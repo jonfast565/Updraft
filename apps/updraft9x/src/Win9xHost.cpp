@@ -182,6 +182,7 @@ std::unique_ptr<legacy::Stream> Win9xHost::openPrivate(const std::string &path)
 {
     const HANDLE made = NtSystem::createPrivate(path);
     if (made != INVALID_HANDLE_VALUE) CloseHandle(made);   // written through the usual way: opening it to write keeps its permissions
+    else if (NtSystem::version() >= 5) return nullptr;     // somebody holds a file of that name open; before Windows 2000 there is no such way
     return open(path, true);
 }
 

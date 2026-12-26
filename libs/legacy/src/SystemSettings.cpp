@@ -189,7 +189,9 @@ SystemPart::Done FileSettings::keep(const SystemItem &item, const Json &now)
 std::string FileSettings::write(const std::string &path, const std::string &text, const std::string &rights) const
 {
     const std::size_t cut = path.find_last_of("/\\");
-    const std::string folder = path.substr(0, cut), beside = folder + path[cut] + "updraft.tmp";
+    const std::string folder = path.substr(0, cut), 
+                      // no name that somebody else can have taken; what is in it stays closed either way (openPrivate)
+                      beside = folder + path[cut] + "u" + Crypto::sha256Hex(path + text + store() + std::to_string(m_host.now().time_since_epoch().count())).substr(0, 7) + ".tmp";
     std::string why;
     if (!m_access.guarded(path) || (cut > 0 && !m_host.makeFolder(folder))) return "failed";
     if (!m_access.guarded(path)) return "others-folder";              // a new folder may let more people in than the one it is in

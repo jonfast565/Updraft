@@ -66,8 +66,9 @@ rule all-kept "Everything is as set": kept.differing == 0
 - **On Linux the screen lock knows only what the system says to everybody.** A longer time than that is never set, but somebody who chose a shorter one for themselves gets the fleet's.
 - **`give_back` left in place** lets the server bring back a firewall that was off, by no longer asking for it. Take it away once it has done its work.
 - **A Mac preference's value** can be seen for a moment by whoever is signed in there, in the list of running programs.
-- When the agent's record of the values from before is damaged, it changes nothing and says "Not known", until somebody deletes `system.json` in its state folder. Those values are gone then.
-- In a folder that others can change, the clients for old systems keep no file.
+- When the agent's record of the values from before is damaged, it changes nothing of the operating system and says "Not known", until somebody deletes `system.json` in its state folder. Those values are gone then.
+- In a folder that others can change, the clients for old systems keep no file. The top of a disk is the exception: on Windows 2000 everybody may change it.
+- **Not tried yet:** Windows 11 and a real Mac. The code is written and tested with stand-ins. Two things may turn out as "not possible": whether macOS follows the values of `com.apple.SoftwareUpdate` when the agent writes them, and whether Windows Home follows the update policy.
 - It doesn't delete files or values, and has nothing for single users, Wi-Fi, certificates, printers or disk encryption.
 
 ## Systems

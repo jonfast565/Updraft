@@ -344,6 +344,7 @@ public:
             const int changes = b.c.changes;
             const auto out = b.pass(motd("newer"));
             REQUIRE((b.is(out, "file:motd") == "unknown" && b.c.changes == changes && read(b.file()) == bad));
+            REQUIRE((SystemKeeper::confirm(SystemRecordFile::at(b.file())) && read(b.file()) == bad));        // other settings can still be proven
         }
         REQUIRE(Fs::writeFileAtomic(b.file(), good));
         b.pass(kNothing);

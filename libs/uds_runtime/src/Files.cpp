@@ -195,6 +195,7 @@ public:
 #ifdef _WIN32
         std::error_code ec;
         if (ok && m_rights && !m_rights->label.empty() && !giveLabel(m_temp, m_rights->label)) { m_why = "its rights can't be set"; ok = false; }
+        if (ok && m_rights && m_rights->label.empty() && !takeFoldersRights(m_temp)) { m_why = "its rights can't be set"; ok = false; }
         if (ok) fs::rename(Fs::path(m_temp), Fs::path(m_final), ec);
         if (ok && !ec) Files::setMode(m_final, m_mode);
         if (ok && !ec) return true;
@@ -243,6 +244,14 @@ private:
         if (h == INVALID_HANDLE_VALUE) return false;
         CloseHandle(h);
         return true;
+    }
+    // Those a new file gets there: an empty list of its own, and what its folder hands down.
+    static bool takeFoldersRights(const std::string &file)
+    {
+        ACL none{};
+        std::wstring name = Fs::path(file).wstring();
+        return InitializeAcl(&none, sizeof none, ACL_REVISION)
+            && SetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, &none, nullptr) == ERROR_SUCCESS;
     }
     static bool giveLabel(const std::string &file, const std::string &sddl)
     {

@@ -42,7 +42,8 @@ bool SystemKeeper::save() const { return (m_record.all().empty() && m_store.read
 bool SystemKeeper::confirm(const Store &store)
 {
     const auto text = store.read();
-    if (!text || SystemRecord::damaged(*text)) return false;
+    if (!text) return false;
+    if (SystemRecord::damaged(*text)) return true;      // nothing could be put back with it, and other settings must not wait for that
     SystemRecord r = SystemRecord::parse(*text);
     bool any = false;
     for (const auto &[id, e] : std::map(r.all())) {
