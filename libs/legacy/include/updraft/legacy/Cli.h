@@ -13,8 +13,8 @@ namespace updraft::legacy {
 // the command line, the Mac OS 9 client from its window. Every run reads the settings and the records again.
 class UPDRAFT_LEGACY_EXPORT Cli {
 public:
-    // Busy, NoAccess and Exposed come from the programs, before or after the engine: then the status file is an old one.
-    enum Exit { Ok = 0, Failed = 1, Usage = 2, Busy = 3, NoAccess = 4, Exposed = 5 };
+    // NotSaved: `settings` or `join` changed nothing. Busy, NoAccess and Exposed come from the programs, before or after the engine: then the status file is an old one.
+    enum Exit { Ok = 0, Failed = 1, Usage = 2, Busy = 3, NoAccess = 4, Exposed = 5, NotSaved = 6 };
     static const char *explain(int code);   // one sentence for a window about those three, else ""
 
     // `folder` holds config.jsn (the owner's settings) and the client's own files.
@@ -36,6 +36,8 @@ private:
     enum class Order { First, After, Alone };
     struct Verb { const char *name; std::size_t words; Order order; bool (*act)(Engine &, const std::vector<std::string> &, std::string *); };
     static const Verb *find(const std::vector<std::string> &args);
+    int work(const std::vector<std::string> &args);
+    int change(const std::vector<std::string> &args);
     bool open(bool starting, bool takesOver = false);
     bool openAndTalk();            // to the fleet server, and again with the settings it had
     bool check();

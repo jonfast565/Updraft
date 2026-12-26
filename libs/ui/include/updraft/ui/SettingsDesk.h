@@ -2,8 +2,7 @@
 #include "updraft/client/SettingsClient.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/quick_style/RowsModel.h"
-#include "updraft/settings/OwnSettings.h"
-#include "updraft/settings/SettingRows.h"
+#include "updraft/settings/SettingDrafts.h"
 #include "updraft/settings_ui/SettingForm.h"
 #include "updraft/ui/AgentHelper.h"
 #include "updraft/ui/Export.h"
@@ -111,38 +110,33 @@ signals:
 private:
     using Row = settings::SettingRow;
     using Source = Row::Source;
-    using Do = settings::SettingsEdit::Do;
-    struct Draft { std::optional<Do> own, lock; base::Json value; };              // own: Set or Clear; lock: Keep or GiveBack
+    using Now = settings::SettingDrafts::Now;
     struct Agent {
         std::string name;
         std::unique_ptr<client::SettingsClient> client;
-        std::optional<settings::SettingRows> rows;
-        std::map<std::string, Draft> drafts;
+        settings::SettingDrafts drafts;
         base::Json known;                                                         // SettingChoices
         bool looked = false;
         QString undone;                                                           // told, and put away
         const base::Json &view() const { return client->view(); }
         bool everybody() const { return view()["scope"].asString() != "user"; }
     };
-    struct Now { Source source; base::Json value, own; bool sure = true; };       // with the drafts; not sure: what it is by itself is not known
     void heard(Agent *a);
     Agent *current() const;
     std::vector<Agent *> seen() const;
     const Row *row() const { return rowOf(m_chosen.toStdString()); }
     const Row *rowOf(const std::string &path) const;
-    Now now(const Row &r) const;
+    Now now(const Row &r) const { return current()->drafts.now(r); }
     bool fits(const Row &r, const Now &n) const;
     QVariantMap shown(const Row &r) const;
     QString whyNotChange(const Row *r) const;
     static QString words(const std::string &path, const base::Json &value);
     static QString fromText(Source s);
     void put(const std::string &path, const base::Json &value);
-    void tidy(const std::string &path);                                           // a draft that changes nothing goes
     void lookAround(Agent *a);
     void offer();
     void refill();
     void say(const QString &text, int tone);
-    settings::SettingsEdit edit() const;
     void apply(const std::string &name, const std::string &text);
     void applied(const std::string &name, const AgentHelper::Result &r);
     io::QtReactor m_reactor;                                                      // before the clients, which run on it

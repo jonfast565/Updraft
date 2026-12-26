@@ -59,7 +59,7 @@ public:
     Json value() const;                                                  // null while something is missing or wrong
 
 private:
-    struct Item { int id; std::string name; Json value; std::map<std::string, std::string> typed; };   // typed: as it stands in the fields
+    struct Item { int id; std::string name; Json value; std::map<std::string, std::string> typed; Json was; };   // typed: as it stands in the fields; was: before anybody typed
     const Item *current() const;
     Item *current() { return const_cast<Item *>(static_cast<const SettingEditor *>(this)->current()); }
     static std::string typed(const Item &i, const SettingPart &p);
@@ -79,6 +79,7 @@ private:
     Json m_file;
     int m_at = 0, m_next = 1, m_option = -1;
     bool m_set = false, m_secret = false;
+    SettingShape::For m_whom = SettingShape::For::Agents;
 };
 
 } // namespace updraft::settings

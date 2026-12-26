@@ -272,6 +272,7 @@ endif()
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_legacy_packages SOURCES legacy/tst_legacy_packages.cpp legacy/LegacyFixture.h LIBS Updraft::legacy Updraft::model Updraft::certs Updraft::package Updraft::uds_lang)
 endif()
+updraft_add_test(tst_legacy_settings SOURCES legacy/tst_legacy_settings.cpp legacy/LegacyFixture.h LIBS Updraft::legacy Updraft::settings Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_random SOURCES legacy/tst_legacy_random.cpp legacy/LegacyFixture.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_network SOURCES legacy/tst_legacy_network.cpp legacy/LegacyFixture.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_batch_wrapper SOURCES legacy/tst_batch_wrapper.cpp ${CMAKE_SOURCE_DIR}/apps/updraft9x/src/BatchWrapper.cpp LIBS Updraft::legacy)

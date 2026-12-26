@@ -2,6 +2,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/model/SettingsSchema.h"
 #include "updraft/settings/Export.h"
+#include "updraft/settings/SettingShape.h"
 
 #include <string>
 #include <string_view>
@@ -12,10 +13,11 @@ namespace updraft::settings {
 // What the agent will not take, although it is of the right type: a relative path, an address with a password in it. "" = good.
 class UPDRAFT_SETTINGS_EXPORT SettingCheck {
 public:
-    static std::string value(const std::string &path, const base::Json &v);
-    static std::string text(const std::string &path, const std::string &one);      // one text, or one of several
+    static std::string value(const std::string &path, const base::Json &v, SettingsFor whom = SettingsFor::Agents);
+    static std::string text(const std::string &path, const std::string &one, SettingsFor whom = SettingsFor::Agents);   // one text, or one of several
     static std::vector<std::string> known(const SettingsSchema::Entry &e);         // the words a list may have, or usually has
-    static std::string hint(const std::string &path);
+    static std::vector<std::string> choices(const SettingsSchema::Entry &e, SettingsFor whom);   // of a Choice
+    static std::string hint(const std::string &path, SettingsFor whom = SettingsFor::Agents);
 
     // The rules behind the texts of more than one setting.
     static bool absolute(const std::string &path);                                 // on any system: the machine may be another one

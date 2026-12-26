@@ -9,6 +9,9 @@
 
 namespace updraft::settings {
 
+// Whose settings: the old clients have fewer of them, with fewer fields and more kinds of addresses, and check paths as their system writes them.
+enum class SettingsFor { Agents, OldClients };
+
 // One field of a setting that has parts of its own. What a person reads and types is text; `write` puts it into the part of the JSON
 // it stands for, and says what is wrong with it.
 struct UPDRAFT_SETTINGS_EXPORT SettingPart {
@@ -40,7 +43,7 @@ struct UPDRAFT_SETTINGS_EXPORT SettingPart {
 struct UPDRAFT_SETTINGS_EXPORT SettingShape {
     using Json = base::Json;
     enum Layout { One, List, Named };
-    enum class For { Agents, OldClients };                      // the old clients' products and collections have fewer fields
+    using For = SettingsFor;
     Layout layout = One;
     std::string entry;                                          // what one of them is called
     std::vector<SettingPart> parts;

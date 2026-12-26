@@ -1,13 +1,14 @@
 #include "updraft/legacy/Cli.h"
 
 #include "updraft/legacy/CentralSettings.h"
+#include "updraft/legacy/OwnFile.h"
 
 namespace updraft::legacy {
 
 namespace {
 constexpr const char *kUsage = "Usage: check | status | install PRODUCT | install-all | pause | resume | skip PRODUCT | unskip PRODUCT | "
                                  "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT | software | get PACKAGE | remove PACKAGE | ask PACKAGE [NOTE] | "
-                                 "ask-help slow|program|device|network|account|other [NOTE]";
+                                 "ask-help slow|program|device|network|account|other [NOTE] | settings FILE SHA256 | join FILE SHA256";
 }
 
 const char *Cli::explain(int code)
@@ -51,11 +52,28 @@ const Cli::Verb *Cli::find(const std::vector<std::string> &args)
 
 int Cli::run(const std::vector<std::string> &args)
 {
+    const int code = work(args);
+    if (code != Usage && args[0] != "take-over") OwnFile::show(m_host, m_folder);
+    return code;
+}
+
+// Before anything else is read: a file that is no good is changed like any other. The check that follows works with the new one.
+int Cli::change(const std::vector<std::string> &args)
+{
+    const std::string why = (args[0] == "join" ? &OwnFile::join : &OwnFile::apply)(m_host, m_folder, args[1], args[2]);
+    if (why.empty()) return work({"check"});
+    open(false);
+    return fail("The settings are as they were: " + why, NotSaved);
+}
+
+int Cli::work(const std::vector<std::string> &args)
+{
     m_error.clear();
     m_checked.clear();
     m_engine.reset();
     m_listsSoftware = args.size() == 1 && args[0] == "software";
     const bool status = args.size() == 1 && args[0] == "status";
+    if (args.size() == 3 && (args[0] == "settings" || args[0] == "join")) return change(args);
     const Verb *verb = find(args);
     if (!verb && !status) return fail(kUsage, Usage);
     if (status) return open(false) ? Ok : Failed;

@@ -22,9 +22,11 @@ public:
     static std::vector<std::string> ignored(const SettingsKeeper &keeper, const Host &host);
     static std::string fileOf(Host &host, const std::string &folder) { return host.paths().join(folder, "config.jsn"); }
 
-private:
+    static bool follows(std::string_view path, const Host &host);     // this client can, on this system
     static base::Json merged(const base::Json &own, const SettingsKeeper &keeper, const Host &host);
-    static bool followed(std::string_view path, const Host &host);    // this client can, on this system
+    static bool alone(const base::Json &own, const Host &host, std::string *why);   // the computer's own file is good by itself
+
+private:
     static std::string beyond(const Config &own, const base::Json &file, const Host &host);   // a setting of its own file that can't be, "" = none
 };
 

@@ -440,9 +440,10 @@ SettingShape proxmox()
 
 // ---- the way to updates
 
-SettingShape proxy()
+SettingShape proxy(bool old)
 {
-    Part kind = Make::choice("kind", "Kind", {"HTTP", "HTTPS", "SOCKS 5", "None, not the system's either"}, {"http", "https", "socks5", "none"});
+    Part kind = old ? Make::choice("kind", "Kind", {"HTTP", "None, not the system's either"}, {"http", "none"})
+                    : Make::choice("kind", "Kind", {"HTTP", "HTTPS", "SOCKS 5", "None, not the system's either"}, {"http", "https", "socks5", "none"});
     const auto used = [](const Json &o) { return o["kind"].asString() != "none"; };
     Part host = Make::text("host", "Host", [](const std::string &t) { return Rules::word(t, ".-:", 253, ".-:") ? std::string() : Rules::host(t); }, "", true), port = Make::number("port", "Port", 1, 65535);
     Part user = Make::text("user", "User name"), password = Make::secret("password", "Password", {});
@@ -524,7 +525,7 @@ SettingShape admins()
 const std::map<std::string, SettingShape> &shapes()
 {
     static const std::map<std::string, SettingShape> all{{"maintenance_window", window()}, {"restart.window", window()}, {"install_schedule", schedule()}, {"nearby", nearby()}, {"products", products()}, {"collect.entries", entries(&Rules::pattern)},
-                                                         {"vms.templates", templates()}, {"vms.networks", networks()}, {"vms.images", images()}, {"vms.proxmox", proxmox()}, {"self_service.admin", admins()}, {"proxy", proxy()},
+                                                         {"vms.templates", templates()}, {"vms.networks", networks()}, {"vms.images", images()}, {"vms.proxmox", proxmox()}, {"self_service.admin", admins()}, {"proxy", proxy(false)},
                                                          {"netboot.dhcp_range", addressRange()}, {"netboot.ipxe.bios", bootFile()}, {"netboot.ipxe.efi", bootFile()}, {"netboot.ipxe.arm64", bootFile()}, {"netboot.windows", windowsShare()}};
     return all;
 }
@@ -592,7 +593,7 @@ void SettingPart::write(Json *entry, const std::string &typed) const
 
 const SettingShape *SettingShape::of(const std::string &path, For whom)
 {
-    static const std::map<std::string, SettingShape> old{{"products", oldProducts()}, {"collect.entries", entries({})}};
+    static const std::map<std::string, SettingShape> old{{"products", oldProducts()}, {"collect.entries", entries({})}, {"proxy", proxy(true)}};
     if (const auto it = old.find(path); whom == For::OldClients && it != old.end()) return &it->second;
     const auto it = shapes().find(path);
     return it == shapes().end() ? nullptr : &it->second;

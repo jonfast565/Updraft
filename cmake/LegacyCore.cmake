@@ -76,7 +76,7 @@ function(updraft_old_roots target folder)
 endfunction()
 
 # The export headers the main build generates; nothing is exported here.
-foreach(_lib IN ITEMS base model fleet package bundle legacy uds_lang uds_runtime sealed desk live)
+foreach(_lib IN ITEMS base model fleet package bundle legacy uds_lang uds_runtime sealed desk live settings)
   string(TOUPPER ${_lib} _upper)
   file(WRITE "${_gen}/updraft/${_lib}/Export.h.in" "#pragma once\n#define UPDRAFT_${_upper}_EXPORT\n#define UPDRAFT_${_upper}_NO_EXPORT\n")
   configure_file("${_gen}/updraft/${_lib}/Export.h.in" "${_gen}/updraft/${_lib}/Export.h" COPYONLY)
@@ -99,12 +99,16 @@ foreach(_f IN ITEMS AccountChange Collect Command CommandDoor CommandEnvelope Co
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Engine EngineSoftware SoftwareIcons Cli MacBinary Charset View Shelf Contents Programs Progress SelfService
+foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Engine EngineSoftware SoftwareIcons Cli OwnFile SettingsBook MacBinary Charset View Shelf Contents Programs Progress SelfService
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Trail setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem setup/ScriptRemoval)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
+endforeach()
+# The settings as a window shows and changes them: the agent's own code, without what only its settings need.
+foreach(_f IN ITEMS LocalSettings OwnSettings SettingCheck SettingDrafts SettingEditor SettingRows SettingShape SettingWords)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/settings/src/${_f}.cpp")
 endforeach()
 # A desktop session: its sealed messages, what travels in them, and the pictures.
 list(APPEND _core "${UPDRAFT_ROOT}/libs/sealed/src/Channel.cpp" "${UPDRAFT_ROOT}/libs/live/src/Parcel.cpp")
@@ -118,9 +122,9 @@ set(UPDRAFT_CLIENT_VERSION "${PROJECT_VERSION}" CACHE STRING "The version the cl
 add_library(updraft_legacy_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/legacy/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Tls.cpp"
   "${UPDRAFT_ROOT}/libs/legacy/cross/Cms.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authorities.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authenticode.cpp")
 target_compile_features(updraft_legacy_core PUBLIC cxx_std_20)
-target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_LEGACY_VERSION="${UPDRAFT_CLIENT_VERSION}")
+target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_LEGACY_VERSION="${UPDRAFT_CLIENT_VERSION}" UPDRAFT_SETTINGS_PLAIN)
 target_include_directories(updraft_legacy_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
-  "${UPDRAFT_ROOT}/libs/legacy/include"
+  "${UPDRAFT_ROOT}/libs/legacy/include" "${UPDRAFT_ROOT}/libs/settings/include"
   "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/legacy/cross" "${_gen}"
   "${UPDRAFT_ROOT}/libs/sealed/include" "${UPDRAFT_ROOT}/libs/live/include" "${UPDRAFT_ROOT}/libs/desk/include")
 target_link_libraries(updraft_legacy_core PUBLIC legacy_sodium legacy_utf8proc legacy_mbedtls legacy_zlib)

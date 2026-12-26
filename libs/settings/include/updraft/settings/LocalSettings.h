@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/model/SettingsSchema.h"
 #include "updraft/settings/Export.h"
+#include "updraft/settings/SettingShape.h"
 
 #include <string>
 #include <string_view>
@@ -38,7 +39,7 @@ public:
     static Json shown(std::string_view path, const Json &stored);
     // The other way round; what is `kept` comes from `before`, the value the file has now. Null and why when it can't be.
     static Json stored(std::string_view path, const Json &shown, const Json &before, std::string *why);
-    static std::string problem(std::string_view path, const Json &shown);         // of the value alone, "" = good
+    static std::string problem(std::string_view path, const Json &shown, SettingsFor whom = SettingsFor::Agents);   // of the value alone, "" = good
 };
 
 } // namespace updraft::settings

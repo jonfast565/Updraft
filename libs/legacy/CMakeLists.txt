@@ -16,6 +16,7 @@ updraft_add_library(legacy
           src/Charset.cpp include/updraft/legacy/Charset.h src/View.cpp include/updraft/legacy/View.h src/Shelf.cpp include/updraft/legacy/Shelf.h
           src/Progress.cpp include/updraft/legacy/Progress.h
           src/Programs.cpp include/updraft/legacy/Programs.h src/SelfService.cpp
+          src/OwnFile.cpp include/updraft/legacy/OwnFile.h src/SettingsBook.cpp include/updraft/legacy/SettingsBook.h
           src/Contents.cpp include/updraft/legacy/Contents.h
           src/MacBinary.cpp include/updraft/legacy/MacBinary.h
           src/Payload.cpp include/updraft/legacy/Payload.h
@@ -23,5 +24,5 @@ updraft_add_library(legacy
           src/stuffit/PrefixCode.cpp src/stuffit/PrefixCode.h src/stuffit/Methods.h src/stuffit/OldMethods.cpp src/stuffit/Method13.cpp
           src/stuffit/Method13Tables.h src/stuffit/Arsenic.cpp
           src/Cli.cpp include/updraft/legacy/Cli.h src/Host.cpp include/updraft/legacy/Host.h
-  PUBLIC_LIBS Updraft::base Updraft::model Updraft::fleet Updraft::bundle Updraft::desk Updraft::sealed
+  PUBLIC_LIBS Updraft::base Updraft::model Updraft::settings Updraft::fleet Updraft::bundle Updraft::desk Updraft::sealed
   PRIVATE_LIBS Updraft::live Updraft::sodium Updraft::uds_lang Updraft::uds_runtime Updraft::package)

@@ -20,7 +20,6 @@ namespace updraft::ui {
 using base::Json;
 using settings::LocalSettings;
 using settings::SettingRows;
-using settings::SettingsEdit;
 using settings::SettingShape;
 using settings::SettingWords;
 using settings_ui::SettingName;
@@ -58,13 +57,10 @@ void SettingsDesk::again() { for (const auto &a : m_agents) a->client->refresh()
 
 void SettingsDesk::heard(Agent *a)
 {
-    if (a->client->problem().empty()) a->rows = SettingRows::fromJson(a->view()["settings"]);
+    if (a->client->problem().empty()) a->drafts.rows(SettingRows::fromJson(a->view()["settings"]));
     const QString undone = q(a->view()["undone"].asString());
     if (undone.isEmpty()) a->undone.clear();
     else if (a == current() && undone != a->undone) m_said.clear();           // that it was saved is no longer so
-    std::vector<std::string> paths;
-    for (const auto &[path, d] : a->drafts) paths.push_back(path);
-    if (a == current()) for (const std::string &p : paths) tidy(p);           // it has become so meanwhile
     refill();
 }
 
@@ -111,7 +107,7 @@ SettingsDesk::State SettingsDesk::state() const
     const Agent *a = current();
     if (!a) return Off;
     if (!a->client->problem().empty()) return Failed;
-    if (!a->rows) return a->view().isNull() ? Loading : Failed;
+    if (!a->drafts.rows()) return a->view().isNull() ? Loading : Failed;
     if (m_rows.count() > 0) return Filled;
     return m_search.trimmed().isEmpty() ? Empty : NoMatch;
 }
@@ -127,24 +123,7 @@ QString SettingsDesk::problem() const
 const settings::SettingRow *SettingsDesk::rowOf(const std::string &path) const
 {
     const Agent *a = current();
-    return a && a->rows ? a->rows->find(path) : nullptr;
-}
-
-SettingsDesk::Now SettingsDesk::now(const Row &r) const
-{
-    Now n{r.source, r.value, r.own, true};
-    const Agent *a = current();
-    const auto it = a->drafts.find(r.path);
-    if (it == a->drafts.end()) return n;
-    const Draft &d = it->second;
-    const bool kept = d.lock ? *d.lock == Do::Keep : !r.lock.empty();
-    if (d.own) n.own = *d.own == Do::Set ? d.value : Json();
-    n.source = kept ? Source::Kept : !r.fleet.isNull() ? Source::Fleet : !n.own.isNull() ? Source::Here : Source::Default;
-    n.value = n.source == Source::Fleet ? r.fleet : n.own;
-    if (!n.own.isNull() || n.source == Source::Fleet) return n;
-    n.sure = r.own.isNull() && r.source != Source::Fleet;
-    if (n.sure) n.value = r.value;
-    return n;
+    return a ? a->drafts.find(path) : nullptr;
 }
 
 bool SettingsDesk::fits(const Row &r, const Now &n) const
@@ -192,7 +171,7 @@ QVariantMap SettingsDesk::shown(const Row &r) const
     if (r.path == "root_certificate" && !n.value.isNull()) value = q(current()->view()["root"].asString()).left(16);
     if (value.isEmpty()) value = secret ? tr("Not set") : tr("None");
     return {{"key", q(r.path)}, {"group", name.section}, {"text", name.name}, {"value", value}, {"from", fromText(n.source)}, {"control", int(control)}, {"on", n.value.asBool()}, {"options", options}, {"option", option},
-            {"able", whyNotChange(&r).isEmpty()}, {"changed", current()->drafts.count(r.path) > 0}};
+            {"able", whyNotChange(&r).isEmpty()}, {"changed", current()->drafts.changed(r.path)}};
 }
 
 void SettingsDesk::refill()
@@ -200,7 +179,7 @@ void SettingsDesk::refill()
     const Agent *a = current();
     std::vector<std::pair<std::size_t, QVariantMap>> rows;
     const auto &sections = SettingWords::sections();
-    if (a && a->rows) for (const Row &r : a->rows->rows) {
+    if (a && a->drafts.rows()) for (const Row &r : a->drafts.rows()->rows) {
         if (!fits(r, now(r))) continue;
         const auto at = std::find(sections.begin(), sections.end(), SettingWords::of(r.path).section);
         rows.emplace_back(std::size_t(at - sections.begin()), shown(r));
@@ -258,10 +237,7 @@ QString SettingsDesk::whyNotChange(const Row *r) const
 {
     if (!r) return tr("Choose a setting.");
     if (m_busy) return tr("Saving");
-    if (const auto *local = LocalSettings::find(r->path); local && *local->fixed) return q(local->fixed);
-    if (r->path == "assigned") return tr("The fleet assigns software.");
-    if (now(*r).source == Source::Fleet) return tr("Set by the fleet.");
-    return r->path.starts_with("report.") && !current()->view()["fleet"].asBool() ? tr("Join a fleet first.") : QString();
+    return q(current()->drafts.whyNot(*r, current()->view()["fleet"].asBool()));
 }
 
 bool SettingsDesk::opens() const
@@ -287,23 +263,8 @@ bool SettingsDesk::canKeep() const
 
 void SettingsDesk::put(const std::string &path, const Json &value)
 {
-    Draft &d = current()->drafts[path];
-    d.own = Do::Set;
-    d.value = value;
-    tidy(path);
+    current()->drafts.set(path, value);
     refill();
-}
-
-void SettingsDesk::tidy(const std::string &path)
-{
-    auto &drafts = current()->drafts;
-    const auto it = drafts.find(path);
-    const Row *r = rowOf(path);
-    if (it == drafts.end() || !r) return;
-    Draft &d = it->second;
-    if (d.own && (*d.own == Do::Set ? d.value == r->own && !r->own.isNull() && !LocalSettings::isKept(d.value) : r->own.isNull())) d.own.reset();
-    if (d.lock && (*d.lock == Do::Keep) == !r->lock.empty()) d.lock.reset();
-    if (!d.own && !d.lock) drafts.erase(it);
 }
 
 void SettingsDesk::set(const QString &path, bool on)
@@ -370,37 +331,27 @@ void SettingsDesk::offer()
 void SettingsDesk::clear()
 {
     if (!whyNotClear().isEmpty()) return;
-    Draft &d = current()->drafts[row()->path];
-    d.own = Do::Clear;
-    d.value = {};
-    tidy(row()->path);
+    current()->drafts.clear(row()->path);
     refill();
 }
 
-// What is in force stays so, until somebody changes it.
 void SettingsDesk::keep()
 {
     if (!canKeep() || keeps()) return;
-    const Row *r = row();
-    const Now n = now(*r);
-    Draft &d = current()->drafts[r->path];
-    d.lock = Do::Keep;
-    if (n.own.isNull() && !n.value.isNull()) { d.own = Do::Set; d.value = n.value; }
-    tidy(r->path);
+    current()->drafts.keep(row()->path);
     refill();
 }
 
 void SettingsDesk::giveBack()
 {
     if (!canKeep() || !keeps()) return;
-    current()->drafts[row()->path].lock = Do::GiveBack;
-    tidy(row()->path);
+    current()->drafts.giveBack(row()->path);
     refill();
 }
 
 // ---- saving
 
-int SettingsDesk::waiting() const { return current() ? int(current()->drafts.size()) : 0; }
+int SettingsDesk::waiting() const { return current() ? int(current()->drafts.count()) : 0; }
 
 bool SettingsDesk::asksFirst() const { return !current() || current()->everybody(); }
 
@@ -411,21 +362,11 @@ QString SettingsDesk::whyNotSave() const
     return current()->client->connected() ? QString() : tr("The updater is not running.");
 }
 
-SettingsEdit SettingsDesk::edit() const
-{
-    SettingsEdit e{current()->rows->version, {}};
-    for (const auto &[path, d] : current()->drafts) {
-        if (d.own) e.changes.push_back({*d.own, path, d.value});
-        if (d.lock) e.changes.push_back({*d.lock, path, {}});
-    }
-    return e;
-}
-
 // The agent is asked first whether it would take them, so that nobody gives a password for nothing.
 void SettingsDesk::save()
 {
     if (!whyNotSave().isEmpty()) return;
-    const std::string text = edit().dump(), name = current()->name;
+    const std::string text = current()->drafts.edit().dump(), name = current()->name;
     m_busy = true;
     say({}, int(Tone::Neutral));
     refill();
@@ -449,7 +390,7 @@ void SettingsDesk::apply(const std::string &name, const std::string &text)
 void SettingsDesk::applied(const std::string &name, const AgentHelper::Result &r)
 {
     m_busy = false;
-    for (const auto &a : m_agents) if (a->name == name && r.ok) a->drafts.clear();
+    for (const auto &a : m_agents) if (a->name == name && r.ok) a->drafts.discard();
     if (r.ok) say(tr("Saved. In force once the current work ends."), int(Tone::Success));
     else if (r.declined) say(tr("Not saved: an administrator has to allow it."), int(Tone::Warning));
     else if (r.code == kStale) say(tr("Not saved: the settings were changed meanwhile. Look at them and save again."), int(Tone::Warning));
@@ -461,7 +402,7 @@ void SettingsDesk::applied(const std::string &name, const AgentHelper::Result &r
 void SettingsDesk::discard()
 {
     if (!current() || m_busy) return;
-    current()->drafts.clear();
+    current()->drafts.discard();
     refill();
 }
 

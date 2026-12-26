@@ -112,7 +112,7 @@ std::string OwnSettings::relock(Json *own, const SettingsEdit &edit)
     return {};
 }
 
-std::string OwnSettings::change(Json *own, const Json &fleet, const SettingsEdit &edit)
+std::string OwnSettings::change(Json *own, const Json &fleet, const SettingsEdit &edit, SettingsFor whom)
 {
     if (const std::string why = relock(own, edit); !why.empty()) return why;
     std::string why;
@@ -125,7 +125,7 @@ std::string OwnSettings::change(Json *own, const Json &fleet, const SettingsEdit
         if (!SettingsSchema::at(fleet, c.path).isNull() && !SettingsSchema::locked(c.path, locks)) return "the fleet decides '" + c.path + "': keep an own value first";
         Json value;
         if (c.what == Do::Set) {
-            if (const std::string wrong = LocalSettings::problem(c.path, c.value); !wrong.empty()) return wrong;
+            if (const std::string wrong = LocalSettings::problem(c.path, c.value, whom); !wrong.empty()) return wrong;
             value = LocalSettings::stored(c.path, c.value, SettingsSchema::at(*own, c.path), &why);
             if (!why.empty()) return why;
         }
@@ -134,7 +134,7 @@ std::string OwnSettings::change(Json *own, const Json &fleet, const SettingsEdit
     return {};
 }
 
-std::optional<std::string> OwnSettings::apply(std::string_view text, const SettingsKeeper &fleet, const SettingsEdit &edit, const Parses &parses, std::string *why)
+std::optional<std::string> OwnSettings::apply(std::string_view text, const SettingsKeeper &fleet, const SettingsEdit &edit, const Reader &reader, std::string *why)
 {
     std::string reason;
     const auto before = Json::parse(text, &reason);
@@ -142,11 +142,11 @@ std::optional<std::string> OwnSettings::apply(std::string_view text, const Setti
     if (!before || !before->isObject()) return fail("the settings file can't be read: " + (reason.empty() ? std::string("it is no object") : reason));
     if (version(*before) != edit.base) return fail("the settings were changed meanwhile: look at them again");
     Json own = *before;
-    if (reason = change(&own, fleet.over(Json::Object{}), edit); !reason.empty()) return fail(reason);
+    if (reason = change(&own, fleet.over(Json::Object{}), edit, reader.whom); !reason.empty()) return fail(reason);
     std::string ignored;
     // Alone too: when the fleet's settings have to be taken back, it is all there is. What was wrong with it before is not this edit's fault.
-    if (!parses(own, &reason) && parses(*before, &ignored)) return fail(reason);
-    if (!parses(fleet.over(own), &reason)) return fail(reason);
+    if (!reader.parses(own, &reason) && reader.parses(*before, &ignored)) return fail(reason);
+    if (!reader.parses(reader.over ? reader.over(own) : fleet.over(own), &reason)) return fail(reason);
     return own.dump(2) + "\n";
 }
 

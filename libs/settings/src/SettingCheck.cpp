@@ -193,8 +193,9 @@ std::string SettingCheck::segment(const std::string &t)
 #endif
 }
 
-std::string SettingCheck::text(const std::string &path, const std::string &one)
+std::string SettingCheck::text(const std::string &path, const std::string &one, SettingsFor whom)
 {
+    if (whom == SettingsFor::OldClients && path == "source.url") return {};      // legacy::Address says it
     using Rule = std::function<std::string(const std::string &)>;
     static const std::map<std::string, Rule> rules{
         {"source.url", &SettingCheck::source}, {"policy_repo", &SettingCheck::repo}, {"downloads.hosts", &SettingCheck::host}, {"downloads.dir", &SettingCheck::path}, {"terminal.shell", &program}, {"vms.dir", &SettingCheck::path},
@@ -208,11 +209,11 @@ std::string SettingCheck::text(const std::string &path, const std::string &one)
     return it == rules.end() ? std::string() : it->second(one);
 }
 
-std::string SettingCheck::value(const std::string &path, const Json &v)
+std::string SettingCheck::value(const std::string &path, const Json &v, SettingsFor whom)
 {
-    if (const SettingShape *shape = SettingShape::of(path)) return shape->problem(v);
-    for (const Json &one : v.array()) if (const std::string why = text(path, one.asString()); !why.empty()) return why;
-    return v.isString() ? text(path, v.asString()) : std::string();
+    if (const SettingShape *shape = SettingShape::of(path, whom)) return shape->problem(v);
+    for (const Json &one : v.array()) if (const std::string why = text(path, one.asString(), whom); !why.empty()) return why;
+    return v.isString() ? text(path, v.asString(), whom) : std::string();
 }
 
 std::vector<std::string> SettingCheck::known(const SettingsSchema::Entry &e)
@@ -221,8 +222,17 @@ std::vector<std::string> SettingCheck::known(const SettingsSchema::Entry &e)
     return path == "vms.hypervisors" ? fleet::Vms::hypervisors() : path == "scripts.interpreters" ? fleet::ScriptLanguages::ids() : e.choices;
 }
 
-std::string SettingCheck::hint(const std::string &path)
+std::vector<std::string> SettingCheck::choices(const SettingsSchema::Entry &e, SettingsFor whom)
 {
+    std::vector<std::string> all = e.choices;
+    if (whom == SettingsFor::OldClients && std::string_view(e.path) == "install_mode") std::erase(all, "download-only");
+    return all;
+}
+
+std::string SettingCheck::hint(const std::string &path, SettingsFor whom)
+{
+    if (whom == SettingsFor::OldClients && path == "source.url") return "A folder or a server: file:///..., http://... or gopher://...";
+    if (whom == SettingsFor::OldClients && path == "self_service.services") return "As this computer calls them.";
     static const std::map<std::string, const char *> hints{{"max_bytes_per_sec", "0: no limit."}, {"source.url", "The https address of an update server."}, {"policy_repo", "As owner/name."},
         {"self_service.services", "As the machine calls them. Services and logs on a machine has them to choose from."},
         {"downloads.hosts", "Host names, without https."}, {"terminal.shell", "The whole path of a program there."},

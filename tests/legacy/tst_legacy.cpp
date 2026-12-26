@@ -742,6 +742,14 @@ public:
         c.read("");
         UPDRAFT_COMPARE(c.status(), std::string("Not checked yet"));
         UPDRAFT_COMPARE(c.detail().title, std::string("No managed software yet"));
+        REQUIRE(!c.hasNotes());
+        legacy::View noted;
+        noted.software.resize(2);
+        noted.software[1].notes = "Faster";
+        Contents withNotes;
+        withNotes.show(noted);
+        withNotes.seek(Tab::Updates, "nothing has this");
+        REQUIRE(withNotes.hasNotes());   // also while the list shows others: the window keeps its form
         REQUIRE(c.can(Action::Check));
         REQUIRE(!c.can(Action::Install));
         REQUIRE(c.selected().empty());

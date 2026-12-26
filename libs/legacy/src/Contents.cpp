@@ -123,6 +123,11 @@ void Contents::choose(int row)
     m_told = true;
 }
 
+bool Contents::hasNotes() const
+{
+    return std::any_of(m_view.software.begin(), m_view.software.end(), [](const View::Software &s) { return !s.notes.empty(); });
+}
+
 Contents::Button Contents::mainButton(Tab tab) const
 {
     const View::Package *p = m_shelf.chosen();

@@ -24,7 +24,7 @@ Json plainProducts(const Json &list)
 }
 }
 
-bool CentralSettings::followed(std::string_view path, const Host &host)
+bool CentralSettings::follows(std::string_view path, const Host &host)
 {
     if (path == "self_service.programs") return host.listsPrograms();
     if (path == "self_service.services") return host.restartsServices();
@@ -38,11 +38,20 @@ std::string CentralSettings::beyond(const Config &own, const Json &file, const H
     return file["self_service"]["programs"].asBool(false) && !host.listsPrograms() ? "self_service.programs: this system cannot tell what runs" : "";
 }
 
+bool CentralSettings::alone(const Json &own, const Host &host, std::string *why)
+{
+    const auto c = Config::fromJson(own.dump(), host.paths(), why, host.speaksHttps());
+    if (!c) return false;
+    const std::string more = beyond(*c, own, host);
+    if (!more.empty()) *why = more;
+    return more.empty();
+}
+
 Json CentralSettings::merged(const Json &own, const SettingsKeeper &keeper, const Host &host)
 {
     const Json fleet = keeper.over(Json(Json::Object{}));
     Json all = keeper.over(own);
-    for (const auto *e : SettingsSchema::in(fleet)) if (!followed(e->path, host)) SettingsSchema::set(&all, e->path, SettingsSchema::at(own, e->path));
+    for (const auto *e : SettingsSchema::in(fleet)) if (!follows(e->path, host)) SettingsSchema::set(&all, e->path, SettingsSchema::at(own, e->path));
     if (!fleet["products"].isNull() && all["products"] == fleet["products"]) all.set("products", plainProducts(fleet["products"]));
     return all;
 }
@@ -50,7 +59,7 @@ Json CentralSettings::merged(const Json &own, const SettingsKeeper &keeper, cons
 std::vector<std::string> CentralSettings::ignored(const SettingsKeeper &keeper, const Host &host)
 {
     std::vector<std::string> out;
-    for (const auto *e : SettingsSchema::in(keeper.over(Json(Json::Object{})))) if (!followed(e->path, host)) out.push_back(e->path);
+    for (const auto *e : SettingsSchema::in(keeper.over(Json(Json::Object{})))) if (!follows(e->path, host)) out.push_back(e->path);
     return out;
 }
 

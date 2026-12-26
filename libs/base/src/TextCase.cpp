@@ -2,6 +2,7 @@
 // boot helper runs as root and may load nothing but the system's own libraries.
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <iterator>
 
 #include <utf8proc.h>

@@ -31,7 +31,7 @@ public:
             const auto e = SettingsEdit::parse(mutate(rng, seed), &why);
             if (!e) { REQUIRE(!why.empty()); continue; }
             REQUIRE(SettingsEdit::parse(e->dump(), &why)->dump() == e->dump());
-            const auto text = OwnSettings::apply(own.dump(), SettingsKeeper(), *e, [](const Json &, std::string *) { return true; }, &why);
+            const auto text = OwnSettings::apply(own.dump(), SettingsKeeper(), *e, {[](const Json &, std::string *) { return true; }}, &why);
             if (!text) { REQUIRE(!why.empty()); continue; }
             ++written;
             const auto now = Json::parse(*text);

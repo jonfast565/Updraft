@@ -206,7 +206,7 @@ Json LocalSettings::stored(std::string_view path, const Json &given, const Json 
     return v;
 }
 
-std::string LocalSettings::problem(std::string_view path, const Json &given)
+std::string LocalSettings::problem(std::string_view path, const Json &given, SettingsFor whom)
 {
     const Entry *own = find(path);
     const Schema *e = any(path);
@@ -214,7 +214,7 @@ std::string LocalSettings::problem(std::string_view path, const Json &given)
     if (own && *own->fixed) return "'" + std::string(path) + "' can't be changed here";
     if (own && own->secret && isKept(given)) return {};
     if (const std::string why = SettingsSchema::valueProblem(*e, given); !why.empty()) return why;
-    const std::string why = SettingCheck::value(e->path, given);
+    const std::string why = SettingCheck::value(e->path, given, whom);
     return why.empty() ? why : std::string(path) + ": " + why;
 }
 

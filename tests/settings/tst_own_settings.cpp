@@ -31,7 +31,7 @@ struct Applied { std::string why; Json file; };
 Applied apply(const Json &own, const SettingsKeeper &fleet, std::vector<SettingsEdit::Change> changes, const OwnSettings::Parses &parses = [](const Json &, std::string *) { return true; })
 {
     Applied a;
-    const auto text = OwnSettings::apply(own.dump(), fleet, {OwnSettings::version(own), std::move(changes)}, parses, &a.why);
+    const auto text = OwnSettings::apply(own.dump(), fleet, {OwnSettings::version(own), std::move(changes)}, {parses}, &a.why);
     if (text) a.file = json(*text);
     REQUIRE(text.has_value() == a.why.empty());
     return a;
@@ -71,7 +71,7 @@ public:
     {
         std::string why;
         const Json own = json(R"({"scripts":{"enabled":false}})");
-        REQUIRE(!OwnSettings::apply(own.dump(), kNoFleet, {"0", {{Do::Set, "scripts.enabled", true}}}, [](const Json &, std::string *) { return true; }, &why));
+        REQUIRE(!OwnSettings::apply(own.dump(), kNoFleet, {"0", {{Do::Set, "scripts.enabled", true}}}, {[](const Json &, std::string *) { return true; }}, &why));
         REQUIRE(why.find("meanwhile") != std::string::npos);
         REQUIRE(OwnSettings::version(own) != OwnSettings::version(json(R"({"scripts":{"enabled":true}})")));
         // A password can't be tried out against the version.

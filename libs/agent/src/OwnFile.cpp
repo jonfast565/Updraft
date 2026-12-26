@@ -45,7 +45,7 @@ std::string OwnFile::change(const std::string &file, const Edit &edit, bool writ
     const Json own = Json::parse(*text).value_or(Json());
     const std::string state = own["state_dir"].isString() ? own["state_dir"].asString() : base::AppPaths::stateDir(own["scope"].asString() == "user" ? Scope::User : Scope::System);
     const auto fleet = SettingsKeeper::parse(Fs::readFile(state + CentralSettings::kFile, CentralSettings::kMaxOwn).value_or(""));
-    const auto next = OwnSettings::apply(*text, fleet, edit, [](const Json &c, std::string *w) { return AgentConfig::fromJson(c.dump(), w).has_value(); }, &why);
+    const auto next = OwnSettings::apply(*text, fleet, edit, {[](const Json &c, std::string *w) { return AgentConfig::fromJson(c.dump(), w).has_value(); }}, &why);
     if (!next) return why;
     return writes ? write(file, *next) : std::string();
 }

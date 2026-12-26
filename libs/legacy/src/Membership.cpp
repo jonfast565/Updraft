@@ -5,6 +5,7 @@
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/Files.h"
+#include "updraft/legacy/OwnFile.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/HelpRequest.h"
 #include "updraft/model/MachineKey.h"
@@ -232,16 +233,12 @@ std::string Membership::talk(const Json &about, Commands &commands, bool take, b
 std::string Membership::dropCode(Host &host, const std::string &folder)
 {
     std::string why;
-    const std::string file = CentralSettings::fileOf(host, folder), next = host.paths().join(folder, "config.new");
-    const auto text = Files::read(host, file, Config::kMaxBytes, &why);
+    const auto text = Files::read(host, CentralSettings::fileOf(host, folder), Config::kMaxBytes, &why);
     const auto o = text ? Json::parse(*text, &why) : std::nullopt;
     if (!o || !o->contains("enrol_code")) return why;
     Json::Object rest = o->object();
     rest.erase("enrol_code");
-    host.remove(next);
-    if (!Files::writePrivate(host, next, Json(std::move(rest)).dump(2) + "\n", &why)) return why;
-    if (host.remove(file) && host.rename(next, file)) return {};
-    return "cannot write " + file;
+    return OwnFile::write(host, folder, Json(std::move(rest)).dump(2) + "\n");
 }
 
 } // namespace updraft::legacy
