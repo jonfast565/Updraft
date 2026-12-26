@@ -244,7 +244,7 @@ public:
         REQUIRE(QuickLook::click(win.window(), place));
         const auto &rows = win.desk()->scripts()->rows()->rows();
         UPDRAFT_COMPARE(rows[0]["name"].toString(), QString("Clean <b>up</b>"));
-        UPDRAFT_COMPARE(rows[0]["next"].toString(), ui::Moments::ahead(soon));
+        UPDRAFT_COMPARE(rows[0]["next"].toString(), "Next: " + ui::Moments::ahead(soon));
         UPDRAFT_COMPARE(rows[1]["next"].toString(), QString("Paused"));
         UPDRAFT_COMPARE(QuickLook::unnamed(win.window()), QString());
         QuickLook::snapBoth(win.window(), "scheduled-scripts");
