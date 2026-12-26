@@ -187,6 +187,7 @@ SystemState SystemKeeper::one(const SystemItem &item, const Wish &wish)
         }
         return seen.state;
     }
+    if (seen.state.is == Is::Differs && seen.managed && !(e && !e->ours.isNull() && p->same(seen.now, e->ours))) return {Is::Elsewhere, "managed"};
     if (seen.state.is != Is::Differs || wish.items.apply != SystemItems::Apply::Keep) return seen.state;
     if (same && e->state.is == Is::Failed && m_now >= e->tried && m_now - e->tried < kRetry) return e->state;
     const bool again = same && e->set;

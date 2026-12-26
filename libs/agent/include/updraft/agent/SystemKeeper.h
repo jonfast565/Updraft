@@ -20,6 +20,7 @@ public:
     struct Seen {
         SystemState state;                      // InPlace, Restart (in place once it has started again) or Differs; anything else: it can't or must not be changed
         base::Json now;                         // what is there, enough to put it back; null = nothing is there
+        bool managed = false;                   // somebody else sets values of this kind on this machine, and there is one: unless it is ours, it is theirs
     };
     struct Done { bool ok = true; std::string why; };
     virtual ~SystemPart() = default;

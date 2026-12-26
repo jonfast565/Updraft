@@ -1,6 +1,7 @@
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/ManagedSystem.h"
 #include "updraft/agent/SystemParts.h"
+#include "updraft/agent/ValueParts.h"
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/DeskEndpoint.h"
@@ -2789,7 +2790,11 @@ SystemKeeper AgentEngine::systemKeeper(const SystemKeeper::Cancelled &cancelled)
     const auto services = std::make_shared<SystemServices>(make ? make(cancelled) : nullptr);
     std::vector<std::string> own{m_config.stateDir};
     if (!m_config.file.empty()) own.push_back(m_config.file);
-    SystemKeeper::Parts parts{{SystemItem::Kind::Service, std::make_shared<ServicePart>(services)}, {SystemItem::Kind::File, std::make_shared<FilePart>(m_config.stateDir + "/system-kept", own, services)}};
+    std::vector<std::string> ours;
+    if (m_config.netboot.enabled) ours.push_back("dnsmasq");        // machines start from it
+    SystemKeeper::Parts parts = SystemParts::here(cancelled, ours);
+    parts[SystemItem::Kind::Service] = std::make_shared<ServicePart>(services);
+    parts[SystemItem::Kind::File] = std::make_shared<FilePart>(m_config.stateDir + "/system-kept", own, services);
     return {file, std::move(parts), SystemKeeper::here(), "not-here", cancelled};
 }
 
