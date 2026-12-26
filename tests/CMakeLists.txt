@@ -87,6 +87,8 @@ updraft_add_test(tst_automation_signer SOURCES fleet_server/tst_automation_signe
 target_compile_definitions(tst_automation_signer PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_automation_signer updraftctl)
 updraft_add_test(tst_server_signer SOURCES fleet_server/tst_server_signer.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs)
+updraft_add_test(tst_own_settings SOURCES settings/tst_own_settings.cpp LIBS Updraft::settings Updraft::model)
+updraft_add_test(tst_fuzz_settings SOURCES fuzz/tst_fuzz_settings.cpp LIBS Updraft::settings Updraft::model)
 updraft_add_test(tst_machine_settings SOURCES fleet_server/tst_machine_settings.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
 target_compile_definitions(tst_machine_settings PRIVATE UPDRAFTD_EXE="$<TARGET_FILE:updraftd>" UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_machine_settings updraftd updraftctl)

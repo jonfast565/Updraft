@@ -1,0 +1,38 @@
+#pragma once
+#include "updraft/base/Json.h"
+#include "updraft/model/SettingsSchema.h"
+#include "updraft/settings/Export.h"
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace updraft::settings {
+
+// What the agent will not take, although it is of the right type: a relative path, an address with a password in it. "" = good.
+class UPDRAFT_SETTINGS_EXPORT SettingCheck {
+public:
+    static std::string value(const std::string &path, const base::Json &v);
+    static std::string text(const std::string &path, const std::string &one);      // one text, or one of several
+    static std::vector<std::string> known(const SettingsSchema::Entry &e);         // the words a list may have, or usually has
+    static std::string hint(const std::string &path);
+
+    // The rules behind the texts of more than one setting.
+    static bool absolute(const std::string &path);                                 // on any system: the machine may be another one
+    static std::string path(const std::string &p);
+    static std::string pattern(const std::string &p);
+    static std::string time(const std::string &t);
+    static std::string moment(const std::string &t);
+    static std::string address(const std::string &t);                              // one IP address of a machine
+    static std::string ipv4(const std::string &t);
+    static std::string peer(const std::string &t);
+    static std::string repo(const std::string &t);
+    static std::string source(const std::string &t);
+    static std::string host(const std::string &t);
+    static std::string segment(const std::string &t);                              // a name that can be part of an update server's address
+    // Letters, digits and `more`, at most `most` of them; `first`: what of `more` may also begin it.
+    static bool word(std::string_view text, std::string_view more, std::size_t most, std::string_view first);
+    static std::string sentence(std::string why);                                  // "Bad time." of a parser's "bad time"
+};
+
+} // namespace updraft::settings
