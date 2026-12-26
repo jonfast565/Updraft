@@ -84,6 +84,24 @@ public:
         editor = kept;
     }
 
+    // What somebody withdrew who has since left does not come back with the older grant.
+    void aWithdrawalOutlivesItsSigner()
+    {
+        const CatalogEditor kept = editor;
+        const Trust before = trust;
+        TestFleet g;
+        const std::string ann = g.person("ann", {"grant"}), ben = g.person("ben", {"grant"});
+        trust = g.trust();
+        const Json old = grant("left", ann);
+        CHECK_EQ(make({old}), "");
+        CHECK_EQ(make({grant("left", ben, 0, Grant::Kind::Withdrawn)}), "");
+        std::erase_if(g.file.accounts, [](const Account &a) { return a.id == "ben"; });
+        trust = g.trust();
+        CHECK_EQ(make({old}), "the grant for left is not newer than the one that is there");
+        editor = kept;
+        trust = before;
+    }
+
     void allOfItOrNothing()
     {
         CHECK_EQ(make({grant("app", pat)}), "");
@@ -129,5 +147,6 @@ public:
 UPDRAFT_CASE(TstCatalogChanges, aPackageIsLetInAndDescribed)
 UPDRAFT_CASE(TstCatalogChanges, onlyAPersonLetsSomethingIn)
 UPDRAFT_CASE(TstCatalogChanges, aMadeUpNumberStandsInNobodysWay)
+UPDRAFT_CASE(TstCatalogChanges, aWithdrawalOutlivesItsSigner)
 UPDRAFT_CASE(TstCatalogChanges, allOfItOrNothing)
 UPDRAFT_CASE(TstCatalogChanges, itIsSignedAndPublished)

@@ -86,13 +86,13 @@ Several read-only reviewers went through the agent, the servers, the console, th
 | Medium | One machine could fill the fleet server: with made-up names of logs, values and live topics. | A share for each machine: 2,000 logs, 100 values with a history. A machine's hints count only for itself (`tst_fleet_care::oneMachineCantFillTheServer`). |
 | Medium | Slow or silent connections could take all places of a server, large requests were read anew with every piece, and an exception in one request ended the server. | Limits for each network until a request is there, a time limit for each part of an answer, one pass over a request, and 500 for the request that failed (`tst_httpserver`). |
 | Medium | Behind a proxy all outsiders shared one limit. | `trusted_proxies` ([accounts.md](accounts.md)); `tst_accounts_api::behindAProxyEachHasTheirOwnLimit`. |
-| Medium | A server could give a grant or a machine's settings a number so high that nothing could follow. | Only a number a clock could have given counts (`tst_catalog_changes::aMadeUpNumberStandsInNobodysWay`), and settings numbered more than a day ahead are not signed. |
+| Medium | A server could give a grant or a machine's settings a number so high that nothing could follow. | Only a number a clock could have given counts (`tst_catalog_changes::aMadeUpNumberStandsInNobodysWay`; a withdrawal still outlives its signer, `aWithdrawalOutlivesItsSigner`), and settings numbered more than a day ahead are not signed. |
 | Medium | Whoever signs settings saw how many machines they were for, not which. | Up to six are named, with the first part of the id: the name is the server's word, the id is what gets signed. |
 | Low | A release put under another one's name on the update server could be joined and signed under the wrong version. | Product and version have to be the same (`tst_repository::anotherReleaseIsNotJoined`). |
 | Low | A pipe in place of a person's `authorized_keys` held up the agent. | Only regular files are read there (`tst_base_fstime::onlyRegularFiles`). |
 | Low | An agent running as root started a `dnsmasq` from Homebrew's folder, which a person can write. | Unless it is named in `netboot.dnsmasq`, it and its folders have to be root's. |
 | Low | The packager took an archive it couldn't look through for one without stray links. | It is refused (`tst_packager`). |
-| Low | The console read an answer of any size. | 64 MB at most. *No test.* |
+| Low | The console read an answer of any size. | 64 MB at most (`tst_fleet_client::anAnswerHasALimit`). |
 | Low (old Mac OS X) | The signer's name was looked for in the whole answer of `pkgutil`, a package's own name included. | Only below "Certificate Chain:". *Not tried.* |
 | Low (Windows) | A pipe's client was known by its process number, which another process can get. A line without an end was read without limit. | The account of who wrote is asked from the pipe itself, and the length is limited. *Checked by a compiler only.* |
 

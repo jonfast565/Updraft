@@ -56,6 +56,26 @@ public:
         UPDRAFT_COMPARE(status, 0);
     }
 
+    // An answer without end is given up, and whoever asked hears of it.
+    void anAnswerHasALimit()
+    {
+        test::TestHttpServer server{[](const std::shared_ptr<test::TestHttpServer::Connection> &c, const test::TestHttpServer::Request &) {
+            const std::string body = R"({"x":")" + std::string(65 * 1024 * 1024, 'x') + "\"}";
+            c->write(test::TestHttpServer::statusLine(200) + "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+            c->close();
+        }};
+        REQUIRE(server.start());
+        io::CurlHttpClient http(test::TestLoop::loop());
+        FleetClient c(test::TestLoop::loop(), http);
+        UPDRAFT_COMPARE(c.setServer("http://127.0.0.1:" + std::to_string(server.port()), "t"), std::string());
+        int status = -1;
+        bool empty = false;
+        c.request("GET", "/admin/other", {}, [&](int s, const Json &o) { status = s; empty = o.object().empty(); });
+        UPDRAFT_TRY(status != -1, 20000);
+        UPDRAFT_COMPARE(status, 0);
+        REQUIRE(empty);
+    }
+
     void pollsTheListsAndSaysWhyItCannot()
     {
         Api api;
@@ -144,6 +164,7 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetClient, addressRules)
+UPDRAFT_CASE(TstFleetClient, anAnswerHasALimit)
 UPDRAFT_CASE(TstFleetClient, pollsTheListsAndSaysWhyItCannot)
 UPDRAFT_CASE(TstFleetClient, serverGoneAndRequest)
 UPDRAFT_CASE(TstFleetClient, destroyedWithCallsInFlight)

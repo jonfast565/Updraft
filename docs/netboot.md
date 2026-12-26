@@ -36,7 +36,7 @@ out so installers reach their package mirrors. In the system agent's config:
 | `lease_minutes` | `60` | |
 | `http_port` | `8069` | Boot files and configs are served on `address:http_port`. |
 | `serve_as` | the address | The address clients use to reach the server, when it differs (behind NAT). |
-| `dnsmasq` | found in the usual sbin folders | An absolute path to dnsmasq. |
+| `dnsmasq` | found in the usual sbin folders | An absolute path to dnsmasq. An agent running as root has to be told one that lies where other people can write, such as Homebrew's `/opt/homebrew/sbin/dnsmasq`: it does not start that by itself. |
 | `ipxe.bios`, `ipxe.efi`, `ipxe.arm64` | | `undionly.kpxe`, `ipxe.efi` and `ipxe-arm64.efi`, pinned by SHA-256, from the downloads folder. dnsmasq needs at least one of them. |
 | `report_clients` | `false` | Name MACs and addresses in the command's output. Without it the output names host names only. |
 | `agent_config` | | The `agent.json` that new machines get with the agent: `root_certificate`, `report.url` and, so that they [join the fleet](central-control.md#machines) by themselves, `enrol_code`. Make a code for as many machines as you install and for a few days: it is readable on the lab network. |
