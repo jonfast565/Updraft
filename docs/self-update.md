@@ -1,30 +1,71 @@
-# Updating the agent
+# Updating Updraft itself
 
-An agent keeps itself up to date like any other software, once a person has granted the package `updraft`.
+Every part of Updraft is kept up to date like any other software, once a person has granted its package. There is no updater of its own.
+
+| Part | Package | Updated by | When |
+|---|---|---|---|
+| Agent | `updraft` | its helper `updraft-swap` | as its policy says; it restarts |
+| Agent's window | Windows: in `updraft`. macOS, Linux: `updraft-window` | the agent | when it is hidden and nothing is going on in it. It comes back by itself |
+| Fleet console | `updraft-fleet` | the agent | when it is closed, from the tray, too |
+| Fleet server installed by a package (Windows, Linux) | `updraft-fleet-server` | the agent | in the maintenance window, then a check |
+| Fleet server set up in the console | none: the console brings it | the console | when a newer console opens |
 
 ```
-cmake --build build/release --target updraft_agent_package                          # updraft-<version>-<platform>.upkg (Linux, macOS)
+cmake -DUPDRAFT_BUILD_VERSION=1.3.0 build/release
+cmake --build build/release --target updraft_release_packages          # every package this system can make
 updraftctl release create updraft-1.3.0-linux-x64.upkg --to dir:/path/to/updates     # approve it like every release
-updraftctl catalog --server URL grant updraft --name "Updraft"                       # once
+updraftctl catalog --server URL grant updraft --name "Updraft"         # once for each package
+updraftctl catalog --server URL grant updraft-window --name "Updraft window" --vendor-installer    # so for each .dmg
 ```
 
-Then put a version of `updraft` in the policy, on the console's Software page or with `updraftctl policy promote`. Channels, staged rollouts, recalls and maintenance windows work as for other products.
-On Windows the package is the one that `UpdraftSetup.exe` is made of.
+A `.dmg` is published as an installer: `updraftctl external add FILE.dmg --platform macos-arm64 -o window.json`, then `release create --product updraft-window --version 1.3.0 --external window.json`.
+On Windows, `updraft_windows_installers` makes the packages together with the installers.
+
+Then put the version in the policy, on the console's Software page or with `updraftctl policy promote`. Channels, staged rollouts, recalls and maintenance windows work as for other products.
+
+**Order:** server, agents, window, console. A newer server understands older agents and consoles.
 
 ## On a machine
 
-- The agent checks the package, starts its helper `updraft-swap` and stops. The helper replaces the files and starts the new agent. When that one isn't up within 3 minutes, the helper puts the old one back. How this works: README, "Self-update".
-- Nothing has to be added to `agent.json`. `"self_update": {"enabled": false}` switches it off for one machine; the fleet can set it too, and `locks` keeps it as it is.
-- The console lists it with the machine's software. People at the machine don't see it in **Get software** and can't remove it.
-- It installs to the folder the agent runs from, so the settings, the service and the state stay as they are.
+- A part that is there already is adopted, also when somebody put it there by hand. One that isn't there is installed only when it is chosen or assigned.
+- `"self_update": {"enabled": false}` switches all of it off for one machine; the fleet can set it too, and `locks` keeps it as it is.
+- The console lists the parts with the machine's software. People at the machine don't see the agent in **Get software** and can't remove it.
+- Everything goes to the folder the part is in, so settings, services and state stay as they are.
+
+## Ways back
+
+| | |
+|---|---|
+| The new agent isn't up within 3 minutes | the helper puts the one before back. How this works: README, "Self-update" |
+| The server doesn't stay up for 30 seconds | the agent or the console puts the version before back |
+| A package was changed, or isn't approved | nothing is replaced |
+
+A version that failed isn't tried again until the policy changes or somebody asks. Every other way to an older version needs a person, as always.
+
+## The server's database
+
+- **SQLite** is copied before a newer server first opens it: `fleet.sqlite.before-<version>`, beside it. The last two are kept.
+- A copy is never put back by itself: what machines reported since would be lost. To use one, stop the server and put it in the database's place.
+- An older server can work with a newer database, because tables only ever gain columns (a test checks).
+- **PostgreSQL:** Updraft makes no copy. Make one before you update the server.
+
+## A console without an agent
+
+It says **Updraft Fleet 1.4.0 is available** on the overview when the approved policy names a newer one, and installs nothing.
 
 ## When it doesn't
 
 | | |
 |---|---|
-| The agent came with an `.msi` | a newer `.msi` updates it. Windows Installer would undo anything else |
-| The program isn't in a folder named `bin` | nothing: such an agent wasn't installed by a package |
+| It came with an `.msi` | a newer `.msi` updates it. Windows Installer would undo anything else |
+| The agent isn't in a folder named `bin` | nothing: such an agent wasn't installed by a package |
 | `agent.json` has a product with `"self": true`, or one called `updraft` | that one counts |
-| Old systems | they replace themselves with a `self` product: [old-systems.md](old-systems.md) |
+| The agent came as a `.deb` | it updates itself all the same; `dpkg` keeps naming the old version |
+| Other people are signed in to the machine | only the window at the screen comes back. The others' open at their next sign-in |
+| The Mac app isn't signed with one stable certificate | macOS may forget its switches in Privacy & Security after an update, and unattended screens stop until they are set again |
+| The packager and the IDE as apps of their own | not covered. The console has both |
+| Old systems | they replace client and window together, with a `self` product: [old-systems.md](old-systems.md) |
 
-**Not tried yet:** a real service restarted by the helper after such an update, and any of it on Windows and Linux. The tests replace an agent's files on macOS with a stand-in for the service.
+**Tried:** on a Mac (Apple silicon), with an agent of one person under `launchd`: agent, window and console from 0.2.0 to 0.3.0, a console that was open and waited, an agent that didn't start and was put back,
+and damaged packages of window and console, which were refused; a server set up as the console does it, updated under `launchd` with its database, and one that ended at once and gave way.
+**Not tried yet:** an agent that runs as root on a Mac (macOS may keep it from replacing an app), and all of it on Windows and Linux beyond the tests: there the packages of window, console and server were never built.

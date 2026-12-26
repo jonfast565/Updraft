@@ -18,7 +18,7 @@ own folder of that account. If a step fails before you are signed in, everything
 
 - **Other computers can join** takes this computer's address, and a certificate for it with its key, because they connect over https. Without it only this computer can join.
 - A computer works for one fleet. If it has one already, the page says which and wants a yes.
-- The console finds the server program beside itself; when it is missing, the page says so.
+- The console brings the server's program and runs it from a copy in that folder. A newer console brings a newer server; when that one doesn't work, the one before goes on ([self-update.md](self-update.md)).
 - On Windows the server has [an installer of its own](windows.md).
 - For a script: `updraftfleetd setup --config server.json --first first.json`, with `{"user", "name", "password_hash"}` in `first.json`, which is removed once it was read.
 

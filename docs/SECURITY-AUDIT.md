@@ -904,6 +904,16 @@ Accepted, or open:
 - **The admin token** is checked with the server before it is saved, and goes to the secret store only.
 - **`fleet init`** turns nothing optional on but the machine's name in its reports, and never writes over a file. **`fleet doctor`** only reads what the server has; it names the owner's setting but cannot change it.
 
+## Updraft's own parts (design review, not an audit of the code)
+- **Which programs are Updraft's is in the code** (`agent::OwnParts`): their folders, what has to be closed and which check follows. No manifest, policy or server can name another folder for them.
+- **The same gates as for other software:** a grant by a person for each package, an approved policy and release, signature, size and hash. On a Mac the app's own code signature is checked, too, and an app with another identifier in that place is left alone.
+- **A part is never put where it is missing** because a policy names it: somebody chooses or assigns it.
+- **The window closes on the agent's word.** The word comes over the agent's own socket, and only makes a hidden, idle window end. The agent starts the program from its own folder again, with the rights of whoever is at the screen, never with its own.
+- **A server set up in the console is updated by the person who owns it.** The agent, as root, never writes into that person's folder. The program is copied into a folder only that person can write to.
+- **Copies of the server's database** have the same content as the database, so the same access: only the server's own account. The two last ones are kept, so data that was deleted since is still in them until two more updates.
+- **On Linux the packaged server has an account of its own** that the system makes (`DynamicUser`), and its data in a folder only that account can read.
+- **What stays:** whoever may approve releases and holds a grant for these packages decides what the agent runs as root. That is the same power as before, with the package `updraft`.
+
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.
 - Package size and hash from the signed manifest are checked after download, on a cache hit, and after a delta rebuild. An unverified delta base is harmless because the output is checked.

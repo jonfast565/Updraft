@@ -707,7 +707,7 @@ takes a whole id, at least its first 6 characters, or an exact label; one that c
 command without sending it. The Rollouts page flags a command when failures reach 20% of the machines that answered (at least 3). See [docs/fleet-console.md](docs/fleet-console.md).
 A failed health check rolls back automatically, and a failed target is not retried until the policy changes or someone asks.
 
-**Self-update.** An agent updates itself once a person granted the package `updraft`: [docs/self-update.md](docs/self-update.md). A product with `"self": true` in its settings is the agent's own package too. The agent never installs it itself: after the
+**Self-update.** An agent updates itself, its window, the console and the server once a person granted their packages: [docs/self-update.md](docs/self-update.md). A product with `"self": true` in its settings is the agent's own package too. The agent never installs it itself: after the
 download and checks it copies `updraft-swap` into `<state_dir>/swap/` (never run from the directory being replaced), writes a
 plan there, starts the helper and exits. The helper waits for the agent to exit, runs the normal journaled install into the real
 directory but does **not** commit it, restarts the agent (`self_restart_command`, default `launchctl kickstart -k` /

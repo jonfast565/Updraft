@@ -84,7 +84,7 @@ There is no uninstall entry of the client's own: `AddUninstallEntry` works on Wi
 
 ### The client itself
 
-A product with `"self": true` is the client: it replaces itself.
+A product with `"self": true` is the client: it replaces itself, program and window together, so there is no package for the window alone ([self-update.md](self-update.md)).
 
 ```
 cmake -S apps/updraft9x -B build/win9x-next -DUPDRAFT_CLIENT_VERSION=0.2.0 ...
