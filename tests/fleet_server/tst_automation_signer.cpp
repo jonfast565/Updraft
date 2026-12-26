@@ -2,6 +2,8 @@
 #include "OldMembers.h"
 
 #include "AutomationSigner.h"
+#include "TestUtil.h"
+#include "updraft/base/Process.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include <algorithm>
@@ -251,6 +253,28 @@ public:
         REQUIRE(b.automation().contains("stopped"));
     }
 
+    void updraftctlStopsIt()
+    {
+        Bench b;
+        b.grant();
+        std::string said;
+        const auto run = [&](std::vector<std::string> args, const std::string &who) {
+            args.insert(args.begin(), {"fleet", "automation"});
+            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(who)});
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+            said = r.output + r.errorOutput;
+            return r.exitCode;
+        };
+        const auto has = [&](const std::string &text) { return Text::contains(said, text); };
+        REQUIRE_MESSAGE((run({}, b.admin) == 0 && has("bot: on, 0 of 60") && has("may command:run-script") && has("on " + b.machine)), said);
+        REQUIRE_MESSAGE((run({"stop"}, b.admin) == 0 && has("stopped by ada")), said);
+        refuses(b, "run_script", b.args(), "stopped automation");
+        b.s->add("oli", Role::Operator);
+        UPDRAFT_COMPARE(run({"resume"}, b.s->token("oli")), 1);
+        REQUIRE_MESSAGE((run({"resume"}, b.admin) == 0 && has("bot: on")), said);
+        UPDRAFT_COMPARE(run({"begin"}, b.admin), 2);
+    }
+
     void severalInOneSecondAllArrive()
     {
         Bench b;
@@ -314,6 +338,7 @@ UPDRAFT_CASE(TstAutomationSigner, aKeyThatIsNoAutomationSignsNothing)
 UPDRAFT_CASE(TstAutomationSigner, aScriptNeedsAVouch)
 UPDRAFT_CASE(TstAutomationSigner, theOwnerOfTheMachineDecides)
 UPDRAFT_CASE(TstAutomationSigner, stopMeansStop)
+UPDRAFT_CASE(TstAutomationSigner, updraftctlStopsIt)
 UPDRAFT_CASE(TstAutomationSigner, severalInOneSecondAllArrive)
 UPDRAFT_CASE(TstAutomationSigner, anHourHasItsLimit)
 UPDRAFT_CASE(TstAutomationSigner, onlyItsOwnWorkIsControlled)

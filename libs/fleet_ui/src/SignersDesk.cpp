@@ -210,6 +210,14 @@ QString SignersDesk::serverKey() const
     return key.empty() ? QString() : SignerChange::fingerprint(key);
 }
 
+QString SignersDesk::automationKey() const
+{
+    const std::string key = m_work.automation().value(u"fingerprint").toString().toStdString();
+    return key.empty() ? QString() : SignerChange::fingerprint(key);
+}
+
+QString SignersDesk::whyNotResume() const { return m_core->session()->gate()->may("admin") ? QString() : m_core->session()->gate()->why("admin"); }
+
 QString SignersDesk::renewText() const { return m_work.ready() > 0 ? tr("Renew all (%1)…").arg(m_work.ready()) : tr("Renew all…"); }
 
 QString SignersDesk::whyNotRenew() const
@@ -273,7 +281,11 @@ void SignersDesk::grant()
     const TrustFile file = m_work.file().value_or(TrustFile());
     const Account *there = file.find(m_request->account());
     offerMachines();
-    if (!there) return m_rights.begin(*m_request, file);
+    if (!there) {
+        m_rights.begin(*m_request, file);
+        if (m_request->fingerprint() == m_work.automation().value(u"fingerprint").toString().toStdString()) m_rights.setKind(int(Account::Kind::Automation));   // as anything else it signs nothing
+        return;
+    }
     ask(SignerChange::renew(*m_request, there->kind, m_doubt.isEmpty() && m_request->provenBy(file) != nullptr));
 }
 
@@ -294,7 +306,16 @@ void SignersDesk::changeMode() { if (whyNotMode().isEmpty()) ask(SignerChange::m
 
 void SignersDesk::askNewName()
 {
+    m_forAutomation = false;
     m_newName = m_work.signer().value(u"account").toString() + QStringLiteral("-2");
+    emit changed();
+    emit newNameAsked();
+}
+
+void SignersDesk::askNewAutomationName()
+{
+    m_forAutomation = true;
+    m_newName = m_work.automation().value(u"account").toString() + QStringLiteral("-2");
     emit changed();
     emit newNameAsked();
 }
@@ -310,7 +331,12 @@ QString SignersDesk::newNameProblem() const
     return std::find(gone.begin(), gone.end(), id) == gone.end() ? QString() : tr("That name was revoked and is never used again.");
 }
 
-void SignersDesk::replaceServer() { if (newNameProblem().isEmpty()) m_work.replaceServer(m_newName.trimmed().toStdString()); }
+void SignersDesk::replaceServer()
+{
+    if (!newNameProblem().isEmpty()) return;
+    const std::string name = m_newName.trimmed().toStdString();
+    m_forAutomation ? m_work.replaceAutomation(name) : m_work.replaceServer(name);
+}
 
 // ---- a root on another computer
 

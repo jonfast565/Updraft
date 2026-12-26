@@ -31,6 +31,7 @@ It acts in the name of the person who made it, and never does more than that per
 | `private` | also script texts, script output, install logs, the server's record, hardware addresses | operator |
 | `change` | changes that need no signature: rules, exceptions, tags, alerts, help requests, and [drafts of commands](#drafts-of-commands). **Also forgetting a machine for good**, shutting one out, and declining a command that waits for a second signature | operator, for some admin |
 | `sign` | what the [server signs itself](central-control.md#the-servers-signer): versions, rollouts, recalls, settings, assigned software. **This reaches every machine without another question** | admin |
+| `run` | [commands without a person](#commands-without-a-person), on the machines granted for that. **Scripts run at once, with nobody looking first** | admin |
 
 - A key ends after at most 366 days, when somebody ends it, and with all other keys of its account when that account's password, role or company
   sign-in changes, its second factor is turned off, or it is disabled.
@@ -44,7 +45,7 @@ One table, `apps/updraft-fleet-server/McpTools.cpp`: each tool is one request of
 same as for the console. A client is shown only the tools its key may use. Long lists come in pages, and an answer that was cut says so.
 
 Not offered, each with its reason in `McpTools::leftOut()`: signing in, accounts, keys and settings of the server (a leaked key must not turn itself into a lasting way
-in), whatever needs a person's key or the root, live sessions, and large files. **A tool never sends a command to a machine**: it makes a draft, and a person signs.
+in), whatever needs a person's key or the root, live sessions, and large files. **Without the tick `run` no tool sends a command to a machine**: it makes a draft, and a person signs.
 
 ## Drafts of commands
 
@@ -66,10 +67,24 @@ updraftctl fleet drafts decline ID
 - The AI sees whether its draft was sent, and with `get_command_results` how the command went. It can't read what a script printed: that is encrypted to the person who signed.
 - A script can't ask for `override_window`: scripts have no maintenance window.
 
+## Commands without a person
+
+For looking into a fault, or for an AI that works by itself. All of this is off until somebody does it:
+
+1. The server gets a key for it: `--automate-as bot-berlin --automate-keys FOLDER` ([how, and its limits](central-control.md#on-the-fleet-server)).
+2. Whoever has the root grants it, for named machines and actions.
+3. Each machine's owner turns on `automation.enabled`.
+4. An admin makes an access key with the tick `run`.
+
+The tools are `run_script`, `run_install`, `run_rollback`, `run_packages`, `run_action` and `control_automatic_command`; `get_automation` tells what is granted. An answer comes at once with the command's id. The AI then asks `get_command_results`,
+and reads what a script printed with `get_automatic_output`: the server can open that output, and the script. `stop_automation` ends all of it; there is no tool to turn it on again.
+
+Name machines where a mistake costs little. **Whoever breaks into the server, or talks the AI into it, runs code there.**
+
 ## What to know before using it
 
 - **An AI may believe what it reads.** Machine names, notes, help requests and script output are written by others, and one of them could tell the AI to do something. The server tells the client
-  that this is data, but can't make sure of it. A key with `private` and `sign` together lets such a text reach your fleet; prefer two keys, or none with `sign`.
+  that this is data, but can't make sure of it. A key with `private` and `sign` together lets such a text reach your fleet; prefer two keys, or none with `sign`. With `run` it is worse: what a script prints may lead to the next script.
 - What a tool answers goes to the AI's provider.
 - Everything a key does is in the server's record as `alice via key Claude on my laptop`.
 

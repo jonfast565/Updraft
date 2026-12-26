@@ -196,7 +196,8 @@ void AccessKeysDesk::showScopes()
         {KeyScope::Read, tr("Read"), tr("Machines, compliance, alerts, commands. Always on.")},
         {KeyScope::Private, tr("Read scripts and output"), tr("Also the server's record and hardware addresses.")},
         {KeyScope::Change, tr("Make changes"), tr("Rules, tags, exceptions, alerts. Also forgets machines for good, shuts them out and declines waiting commands. Never sends a command.")},
-        {KeyScope::Sign, tr("Let the server sign"), tr("Versions, rollouts, settings and assigned software, on every machine.")}};
+        {KeyScope::Sign, tr("Let the server sign"), tr("Versions, rollouts, settings and assigned software, on every machine.")},
+        {KeyScope::Run, tr("Run commands without a person"), tr("Scripts, installs and restarts, at once, on the machines that automation was granted for.")}};
     const auto mine = Roles::parse(role().toStdString());
     QList<QVariantMap> rows;
     for (const auto &[scope, text, hint] : all) {

@@ -217,6 +217,8 @@ updraftfleetd --port 8444 --data fleet.sqlite --admin-token-file FILE [--tls cer
 #   --updates /srv/updates --root root.pem --updates-upload [--updates-limit 100]
 # let it sign versions and rollouts for signed-in admins (docs/central-control.md): it makes its key and asks for a certificate
 #   --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer
+# let AI clients with the right access key run commands without a person, on the machines the root names (docs/mcp.md#commands-without-a-person):
+#   --mcp --updates /srv/updates --root root.pem --automate-as bot-berlin --automate-keys /var/lib/updraft/automation
 # machines join with a code and prove themselves with a key of their own; most settings then come from the console (docs/central-control.md#machines)
 updraftctl fleet enrol-code --server https://fleet.example.com --uses 20 --label "Office laptops"   # shown once
 updraftd enrol --code CODE [--server URL --root ROOT.pem]          # on the machine

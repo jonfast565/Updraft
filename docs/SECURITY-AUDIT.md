@@ -844,6 +844,8 @@ Accepted, or open:
 - **Automation accounts** (decided by the owner) give up that a stolen server runs nothing: whoever has the account's key can run scripts, as the agent, on the machines the root named for it, if their owners turned on `automation.enabled`, until it is
   revoked or 30 days are over. Machines enforce the limits, not the server: seven actions, named machines, no schedule, no second signature. They are in the shared parser and verifier, so the clients for old systems have them too.
   Without such an account nothing changes. A running script can still leave something behind on the machine, which revoking does not undo.
+- **The server signs with one** only for an access key that an admin ticked `run` for. An admin's stolen session can't run anything with it, but can turn automation on again after a stop, and with the password make such a key. The limits per hour and
+  per command, the vouches and Stop are the server's own: they hold against a client that went wrong, not against somebody on the server. Output opened by the server is shown as that; nobody else can check it.
 - **An added signature counts for nothing.** An envelope may carry more signatures than needed. One of an automation account on a person's command is dropped, or it would be named as a signer and get the script's output.
 
 ## Pushing again, and signing in with a token (design review, not an audit of the code)

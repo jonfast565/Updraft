@@ -71,7 +71,7 @@ Item {
     USheet {
         id: renaming
         objectName: "serverNameSheet"
-        title: qsTr("Replace this server's key")
+        title: all.signers.newNameTitle
         words: qsTr("For a key that was stolen. The server makes a new one, which waits to be granted in place of the old account.")
         verb: qsTr("Replace")
         ready: all.signers.newNameProblem === ""

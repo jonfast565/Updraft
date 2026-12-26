@@ -58,7 +58,7 @@ A service account holds a subset of {`software`, `policy`, `settings`}, or exact
 
 ## Automation
 
-An account of the kind `automation` signs commands without a person, for AI clients and for looking into faults. Its key is meant to lie on a fleet server, so whoever takes over that server has it, too. That is why it is kept small,
+An account of the kind `automation` signs commands without a person, for AI clients and for looking into faults. Its key lies on a fleet server, so whoever takes over that server has it, too. That is why it is kept small,
 by the trust file **and** by each machine:
 
 - Named machines only, never `"all"`.
@@ -70,7 +70,20 @@ by the trust file **and** by each machine:
 - In the mode `people` it loses its rights.
 
 Grant it in the console under **Accounts, Signing** with the kind *Automation*, or with `updraftctl cert issue bot.csr --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
-**The fleet server itself doesn't sign with such an account yet.**
+
+### On the fleet server
+
+`automation: {"account": "bot-berlin", "keys": "<folder>"}` in the fleet server's settings, or `--automate-as` and `--automate-keys`. It needs `updates` and `root`, and an account and a folder of its own, apart from
+[the server's signer](#the-servers-signer), whose rules for the folder and the fingerprint hold here too. A key that was granted to an account of another kind signs nothing.
+
+- **Who can cause a command:** only an [access key](mcp.md#what-a-key-may-do) that an admin ticked `run` for. No session, no shared token.
+- It signs one command at a time with a reason, for at most 20 machines and 4 hours (15 minutes unless said otherwise), and at most 60 in an hour. It refuses what the machines would refuse, accepts no licences, and controls only the work of its own commands.
+- A script goes only to machines that a person [vouched for](#machines). It is encrypted for them, for automation, and for everybody who may sign scripts, so that people can read what ran. If they are more than 64, it signs none.
+- **Stop automation** (console: at each such command, and under **Accounts, Signing**; `updraftctl fleet automation stop`; or an AI client): from the role operator. It holds across a restart, and takes back for good what no machine has fetched yet. What already runs goes on.
+  Only an admin turns it on again. Stopping is a matter of the server: whoever took that over is stopped only by `cert revoke`, or by the machines' owners.
+- The record names the person, their key and the reason. In the lists of commands it is marked **Automatic**.
+
+`GET /admin/automation` says what it may do, on which machines, and what it waits for.
 
 **Update all machines first**, agents and the clients for old systems. One from before this refuses a whole trust file that lists the kind `automation`, and with it every later revocation.
 

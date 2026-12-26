@@ -3,6 +3,9 @@
 #include "updraft/fleet_ui/ReviewDesk.h"
 #include "updraft/fleet_ui/SearchWords.h"
 #include "updraft/fleet_ui/SentCommand.h"
+#include "updraft/fleet_ui/ServerReason.h"
+
+#include <QPointer>
 
 namespace updraft::fleet_ui {
 
@@ -67,7 +70,7 @@ void CommandsDesk::refresh()
         const QDateTime sent = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
         const QString text = m_core->scriptNames().describe(c), far = progress(c, m_core->resultsDesk()->targeted(c));
         if (!words.in(text + u' ' + s.text)) continue;
-        rows << QVariantMap{{"key", c.value(u"id").toString()}, {"text", text}, {"line", far.isEmpty() ? s.text : tr("%1, %2").arg(s.text, far)}, {"tone", int(s.tone)}, {"when", QLocale().toString(sent, tr("MMM d, HH:mm"))}};
+        rows << QVariantMap{{"key", c.value(u"id").toString()}, {"text", text}, {"line", (c.value(u"automatic").isObject() ? tr("Automatic · ") : QString()) + (far.isEmpty() ? s.text : tr("%1, %2").arg(s.text, far))}, {"tone", int(s.tone)}, {"when", QLocale().toString(sent, tr("MMM d, HH:mm"))}};
     }
     m_list.put(rows);
     if (m_list.rowOf(m_chosen) < 0) m_chosen = rows.isEmpty() ? QString() : rows.first().value(QStringLiteral("key")).toString();
@@ -85,6 +88,11 @@ void CommandsDesk::putFacts(const QJsonObject &c)
         const auto &trust = m_core->fleetTrust()->trust().file();
         const Account *by = trust ? trust->find(c.value(u"account").toString().toStdString()) : nullptr;
         fact("by", tr("Sent by"), by ? QString::fromStdString(by->name()) : QString());
+        if (const QJsonValue a = c.value(u"automatic"); a.isObject()) {
+            const auto shown = [&a](const char *name) { return QString::fromStdString(fleet::SignerLabel::revealed(a[QLatin1String(name)].toString().toStdString())); };
+            fact("asked", tr("Asked by"), shown("by"));
+            fact("why", tr("Reason"), shown("reason"));
+        }
         fact("applied", tr("Applied"), QString::number(c.value(u"applied").toInt()));
         fact("failed", tr("Failed"), QString::number(c.value(u"failed").toInt()));
         fact("refused", tr("Refused"), QString::number(c.value(u"refused").toInt()));
@@ -152,6 +160,17 @@ QString CommandsDesk::caution() const
 void CommandsDesk::showResults() { if (!m_chosen.isEmpty()) m_core->resultsDesk()->open({m_chosen}); }
 void CommandsDesk::sendAgain() { if (mayRepeat() && m_core->operatorOrSay()) m_core->pushAgain()->again(m_chosen); }
 void CommandsDesk::retryFailed() { if (mayRetry() && m_core->operatorOrSay()) m_core->pushAgain()->retryFailed(m_chosen); }
+
+// At once, without a question: it loses nothing, and whoever presses it is in a hurry.
+void CommandsDesk::stopAutomation()
+{
+    if (!m_core->operatorOrSay()) return;
+    m_core->client()->request("POST", QStringLiteral("/admin/automation/stop"), QByteArrayLiteral("{}"), [this, self = QPointer(this)](int status, const QJsonObject &answer) {
+        if (!self) return;
+        m_core->showNotice(status == 200 ? tr("Automation is stopped. An admin turns it on again under Accounts, Signing.") : ServerReason::text(status, answer.value(u"message").toString()), status == 200 ? Tone::Success : Tone::Danger);
+        m_core->client()->refresh();
+    });
+}
 
 void CommandsDesk::askToRollBack()
 {

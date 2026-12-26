@@ -116,11 +116,12 @@ struct TrustFolder {
 };
 
 struct Signing : TrustFolder, World {
-    explicit Signing(int alexHasDays = 60)
-        : TrustFolder(alexHasDays), World([this](AccountsServer &server) {
+    explicit Signing(int alexHasDays = 60, bool automates = false)
+        : TrustFolder(alexHasDays), World([this, automates](AccountsServer &server) {
               server.options().updates.folder = updates();
               server.options().rootFile = at("root.pem");
               server.options().signer = {"server-berlin", at("signer")};
+              if (automates) server.options().automation = {"bot-berlin", at("automation")};
           })
     {
     }
@@ -852,6 +853,32 @@ public:
         UPDRAFT_COMPARE(b.s.call("GET", "/admin/trust", b.s.token("vera")).status, 200);
     }
 
+    void automationIsGrantedStoppedAndTurnedOnAgain()
+    {
+        Signing b(60, true);
+        b.openSigning();
+        b.pick("bot-berlin");
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
+        UPDRAFT_COMPARE(b.signers()->rights()->kind(), 2);                  // whose key it is, is known
+        b.click("no");
+        b.pick("Everyday work");
+        UPDRAFT_TRY(b.signers()->automates() && b.signers()->automationText().contains("signs nothing"), 5000);
+        b.look("accounts-29-automation");
+        b.click("stopAutomation");
+        UPDRAFT_TRY_COMPARE(b.signers()->automationText(), QString("Stopped by alice."), 5000);
+        b.look("accounts-30-automation-stopped");
+        b.click("resumeAutomation");
+        UPDRAFT_TRY(!b.signers()->automationStopped(), 5000);
+        b.click("replaceAutomation");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "serverName"), 5000);
+        UPDRAFT_COMPARE(b.signers()->newName(), QString("bot-berlin-2"));
+        UPDRAFT_COMPARE(b.signers()->newNameTitle(), QString("Replace automation's key"));
+        b.click("yes");
+        UPDRAFT_TRY_COMPARE(b.waitsAs("bot-berlin-2"), QString("New account"), 10000);
+        UPDRAFT_COMPARE(b.waitsAs("server-berlin"), QString("New account"));  // the other key is as it was
+    }
+
     void aStolenKeyIsReplaced()
     {
         Signing b;
@@ -1429,6 +1456,7 @@ UPDRAFT_CASE(TstAccountsQuick, withoutAMouse)
 UPDRAFT_CASE(TstAccountsQuick, atTheSmallestSize)
 UPDRAFT_CASE(TstAccountsQuick, provenRenewalsAreGrantedAtOnce)
 UPDRAFT_CASE(TstAccountsQuick, aNewAccountIsGrantedOnlyAfterComparing)
+UPDRAFT_CASE(TstAccountsQuick, automationIsGrantedStoppedAndTurnedOnAgain)
 UPDRAFT_CASE(TstAccountsQuick, aStolenKeyIsReplaced)
 UPDRAFT_CASE(TstAccountsQuick, whatEndsIsShownAndToldOnce)
 UPDRAFT_CASE(TstAccountsQuick, aRootKeptHereRenewsByItself)

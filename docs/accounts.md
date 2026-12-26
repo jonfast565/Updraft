@@ -11,6 +11,7 @@ signed, and never see who is signed in here, a role or a session.
 **One thing an admin's sign-in can do on machines:** when the server has a [signing account of its own](central-control.md#the-servers-signer), a signed-in admin
 can have it change versions, rollouts, recalls, settings and assigned software. A password is enough; [a second factor](#passwords-codes-and-sessions) is recommended, because someone who takes over such a session
 can do the same: move machines between versions that were already released, or change their settings. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account signs nothing.
+A server may also have [automation](central-control.md#automation), which runs commands on a few named machines. No session can use it, only an [access key](mcp.md#commands-without-a-person) an admin made for that. An operator can stop it.
 
 ## The first account
 The console makes it together with a [new fleet](fleet-console.md#a-new-fleet). For a server you started yourself:

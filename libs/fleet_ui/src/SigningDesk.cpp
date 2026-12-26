@@ -34,6 +34,11 @@ void SigningDesk::load(Then then)
         self->m_signer = body.value(u"signer").toObject();
         emit self->changed();
     });
+    m_client->request("GET", QStringLiteral("/admin/automation"), {}, [self](int status, const QJsonObject &body) {
+        if (!self || status != 200) return;
+        self->m_automation = body.value(u"automation").toObject();
+        emit self->changed();
+    });
     m_client->request("GET", QStringLiteral("/admin/requests"), {}, [self, then](int status, const QJsonObject &body) {
         if (!self) return;
         std::string why;
@@ -49,7 +54,7 @@ void SigningDesk::forget()
 {
     m_round.reset();
     m_file.reset();
-    m_signer = {};
+    m_signer = m_automation = {};
     m_problem.clear();
     emit changed();
 }
@@ -159,6 +164,14 @@ void SigningDesk::replaceServer(const std::string &newId)
 {
     send("POST", QStringLiteral("/admin/signer"), Json().set("replace", newId), QStringLiteral("The server has a new key. Grant it in place of the old account, which is revoked by that."), {});
 }
+
+void SigningDesk::replaceAutomation(const std::string &newId)
+{
+    send("POST", QStringLiteral("/admin/automation/replace"), Json().set("replace", newId), QStringLiteral("Automation has a new key. Grant it in place of the old account, which is revoked by that."), {});
+}
+
+void SigningDesk::stopAutomation() { send("POST", QStringLiteral("/admin/automation/stop"), Json(Json::Object{}), QStringLiteral("Automation is stopped."), {}); }
+void SigningDesk::resumeAutomation() { send("POST", QStringLiteral("/admin/automation/resume"), Json(Json::Object{}), QStringLiteral("Automation is on."), {}); }
 
 void SigningDesk::publishAnswer(const QByteArray &answer)
 {

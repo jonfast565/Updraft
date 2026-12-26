@@ -23,6 +23,7 @@ Item {
             UButton { objectName: "sendAgain"; visible: pane.desk.mayRepeat; text: qsTr("Send again…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.sendAgain() }
             UButton { objectName: "retryFailed"; visible: pane.desk.mayRetry; text: qsTr("Retry failed…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.retryFailed() }
             UButton { objectName: "rollBackCommand"; visible: pane.desk.mayRollBack; text: qsTr("Roll back…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.askToRollBack() }
+            UButton { objectName: "stopAutomation"; visible: pane.desk.automatic; text: qsTr("Stop automation"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.stopAutomation() }
         }
         UText { width: parent.width; visible: text !== ""; text: pane.desk.whyNot; color: Theme.muted; font.pixelSize: Theme.small }
         Column {

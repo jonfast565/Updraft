@@ -18,7 +18,7 @@ using updraft::base::Text;
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 const char *const kPath = "/admin/access-keys";
-const char *const kText = "usage: updraftctl fleet access-keys --server URL [--make NAME [--scope read|private|change|sign ...] [--days N] | --end ID] [--json]\n"
+const char *const kText = "usage: updraftctl fleet access-keys --server URL [--make NAME [--scope read|private|change|sign|run ...] [--days N] | --end ID] [--json]\n"
                           "Your sign-in is needed (updraftctl fleet login). --make asks for your password, or reads it from standard input.\n";
 
 int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
@@ -62,7 +62,7 @@ int AccessKeysCommand::run(const std::vector<std::string> &args)
     CommandLine p("updraftctl fleet access-keys", "Keys that let a program, such as an AI client, use the fleet server's /mcp in your name. Without --make or --end: yours, and for an admin everybody's");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"make", "name", "Make one with this name", ""})
-        .add({"scope", "name", "What it may do, repeatable: read (always), private (scripts, output, the server's record), change (also forgets machines for good and shuts them out), sign (let the server sign; admins)", "", {}, true})
+        .add({"scope", "name", "What it may do, repeatable: read (always), private (scripts, output, the server's record), change (also forgets machines for good and shuts them out), sign (let the server sign; admins), run (run commands without a person, where automation was granted; admins)", "", {}, true})
         .add({"days", "n", "How long it works, at most 366", "30"})
         .add({"end", "id", "End this one", ""})
         .add({"json", "", "Print the server's answer", ""});

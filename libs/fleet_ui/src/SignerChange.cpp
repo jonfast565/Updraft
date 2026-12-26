@@ -175,6 +175,17 @@ QString SignerChange::serverText(const QJsonObject &s)
     return problem.isEmpty() ? QStringLiteral("This server signs as %1.").arg(account) : QStringLiteral("This server (%1) signs nothing: %2.").arg(account, problem);
 }
 
+QString SignerChange::automationText(const QJsonObject &a)
+{
+    const QString account = a.value(u"account").toString(), problem = a.value(u"problem").toString();
+    if (a.isEmpty()) return QStringLiteral("Every command needs a person.");
+    if (const QJsonObject s = a.value(u"stopped").toObject(); !s.isEmpty()) return QStringLiteral("Stopped by %1.").arg(q(fleet::SignerLabel::revealed(s.value(u"by").toString().toStdString())));
+    if (!problem.isEmpty()) return QStringLiteral("Automation (%1) signs nothing: %2.").arg(account, problem);
+    return QStringLiteral("AI clients with the right access key run commands as %1, on %2. In the last hour: %3 of %4.")
+        .arg(account, a.value(u"machines").toArray().size() == 1 ? QStringLiteral("1 machine") : QStringLiteral("%1 machines").arg(a.value(u"machines").toArray().size()))
+        .arg(a.value(u"last_hour").toInt()).arg(a.value(u"per_hour").toInt());
+}
+
 QString SignerChange::day(base::TimePoint t) { return QLocale().toString(QtTime::fromStd(t).toLocalTime().date(), QLocale::ShortFormat); }
 
 QString SignerChange::fingerprint(const std::string &hex)

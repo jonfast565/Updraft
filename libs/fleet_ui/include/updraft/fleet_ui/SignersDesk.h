@@ -38,6 +38,12 @@ class UPDRAFT_FLEET_UI_EXPORT SignersDesk : public QObject {
     Q_PROPERTY(QString serverText READ serverText NOTIFY changed FINAL)
     Q_PROPERTY(QString serverKey READ serverKey NOTIFY changed FINAL)          // its fingerprint
     Q_PROPERTY(bool serverSigns READ serverSigns NOTIFY changed FINAL)         // it has a key that could be replaced
+    Q_PROPERTY(QString automationText READ automationText NOTIFY changed FINAL)
+    Q_PROPERTY(QString automationKey READ automationKey NOTIFY changed FINAL)
+    Q_PROPERTY(bool automates READ automates NOTIFY changed FINAL)             // this server has a key for commands
+    Q_PROPERTY(bool automationStopped READ automationStopped NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNotResume READ whyNotResume NOTIFY changed FINAL)
+    Q_PROPERTY(QString newNameTitle READ newNameTitle NOTIFY changed FINAL)    // whose key the new name is for
     Q_PROPERTY(QString newName READ newName WRITE setNewName NOTIFY changed FINAL)
     Q_PROPERTY(QString newNameProblem READ newNameProblem NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::RightsForm *rights READ rights CONSTANT FINAL)
@@ -82,6 +88,12 @@ public:
     QString serverText() const { return SignerChange::serverText(m_work.signer()); }
     QString serverKey() const;
     bool serverSigns() const { return !m_work.signer().isEmpty(); }
+    QString automationText() const { return SignerChange::automationText(m_work.automation()); }
+    QString automationKey() const;
+    bool automates() const { return !m_work.automation().isEmpty(); }
+    bool automationStopped() const { return m_work.automation().contains(u"stopped"); }
+    QString whyNotResume() const;
+    QString newNameTitle() const { return m_forAutomation ? tr("Replace automation's key") : tr("Replace this server's key"); }
     QString newName() const { return m_newName; }
     void setNewName(const QString &n) { m_newName = n; emit changed(); }
     QString newNameProblem() const;
@@ -97,7 +109,10 @@ public:
     Q_INVOKABLE void revoke();
     Q_INVOKABLE void changeMode();
     Q_INVOKABLE void askNewName();
-    Q_INVOKABLE void replaceServer();
+    Q_INVOKABLE void askNewAutomationName();
+    Q_INVOKABLE void replaceServer();                                          // or automation: whose name was asked for
+    Q_INVOKABLE void stopAutomation() { m_work.stopAutomation(); }             // at once: it loses nothing
+    Q_INVOKABLE void resumeAutomation() { if (whyNotResume().isEmpty()) m_work.resumeAutomation(); }
     Q_INVOKABLE void saveRequests();                                           // for a root on another computer
     Q_INVOKABLE void openAnswer();
 
@@ -125,6 +140,7 @@ private:
     RowsModel m_list, m_facts;
     Pick m_pick;
     QString m_chosen, m_search, m_doubt, m_newName;
+    bool m_forAutomation = false;                                              // the new name
     std::optional<certs::Renewal> m_request;
     std::optional<Account> m_account;
     std::optional<int> m_mode;                                                 // picked, and not signed yet

@@ -42,6 +42,10 @@ It opens with the key of whoever signed the script; with two signatures, either 
 
 It can still withhold a command or a result. An outcome that differs from the one inside the encrypted output is reported as not from the machine.
 
+## What automation signed
+A script that [the fleet server signed itself](central-control.md#on-the-fleet-server), without a person, was made there: the server can read it and all it prints. Everybody who may sign scripts can read the script, but not the output with their own key; the console
+shows it as the server opened it. Scripts that people sign stay closed to the server and to its automation.
+
 ## What is not encrypted
 Staged rollouts of a script, as the plan is stored on your computer; compliance fixes, as the server stores them; macros; network boot files; install logs; and the
 output of other actions; [messages](fleet-console.md#scripts-downloads-and-install-logs), which everybody at the machine sees anyway. A script with a schedule is encrypted on its way; the machine then keeps it opened in its private state folder, because it needs it again. Files from `collect` are encrypted the same way ([collect.md](collect.md)).

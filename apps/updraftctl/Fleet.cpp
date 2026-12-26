@@ -6,6 +6,7 @@
 #include "CareCommand.h"
 #include "SortingCommand.h"
 #include "AssignCommand.h"
+#include "AutomationCommand.h"
 #include "MachinesCommand.h"
 #include "DoctorCommand.h"
 #include "EnrolCommand.h"
@@ -1011,6 +1012,7 @@ const char *const kUsageText =
     "       updraftctl fleet category|smart-group ...                       (what machines are sorted by; see category --help)\n"
     "       updraftctl fleet help [--take N | --close N]                    (who asked for help at a machine; see help --help)\n"
     "       updraftctl fleet access-keys [--make NAME | --end ID]           (for AI clients at /mcp; see access-keys --help)\n"
+    "       updraftctl fleet automation [stop|resume]                       (commands the server signs without a person)\n"
     "       updraftctl fleet assign|requests ...                            (software for machines, and who asked for some; see assign --help)\n"
     "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token-file FILE | from-osv PATH ...   (compliance rules)\n"
     "       updraftctl fleet push --server URL --token-file FILE --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
@@ -1240,6 +1242,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
     if (!args.empty() && args[0] == "doctor") return DoctorCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "help") return HelpCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "access-keys") return AccessKeysCommand::run({args.begin() + 1, args.end()});
+    if (!args.empty() && args[0] == "automation") return AutomationCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "drafts") return DraftsCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "alerts") return AlertsCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "changes") return ChangesCommand::run({args.begin() + 1, args.end()});

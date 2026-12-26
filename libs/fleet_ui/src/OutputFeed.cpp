@@ -51,10 +51,16 @@ void OutputFeed::poll()
     if (!m_command.isEmpty() && !m_machine.isEmpty() && !m_final && !m_inFlight) fetch();
 }
 
+bool OutputFeed::automatic() const
+{
+    const QJsonArray all = m_client->commands();
+    return std::any_of(all.begin(), all.end(), [this](const QJsonValue &c) { return c[u"id"].toString() == m_command && c[u"automatic"].isObject(); });
+}
+
 void OutputFeed::fetch()
 {
     m_inFlight = true;
-    const QString path = QStringLiteral("/admin/commands/%1/output?machine=%2&after=%3").arg(m_command, m_machine).arg(m_after);
+    const QString path = QStringLiteral("%1/%2/output?machine=%3&after=%4").arg(QLatin1String(automatic() ? "/admin/automation/runs" : "/admin/commands"), m_command, m_machine).arg(m_after);
     m_client->poll(path, [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject &body) {
         if (!self || generation != m_generation) return;
         m_inFlight = false;
@@ -108,6 +114,7 @@ QString OutputFeed::note() const
     if (!m_problem.isEmpty()) return m_problem;
     QStringList out{m_removed};
     if (m_known && !m_final) out << (JobControls::paused(m_job) ? tr("Paused: output goes on when the job is resumed.") : tr("Running: new output appears every few seconds."));
+    if (m_known && automatic()) out << tr("Opened by the fleet server.");
     if (m_cut) out << tr("Cut short at the agent's limit; the rest was not sent.");
     out << ResultText::reason(m_job);
     out.removeAll(QString());

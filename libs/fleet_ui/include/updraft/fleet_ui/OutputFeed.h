@@ -54,6 +54,7 @@ signals:
     void filesWanted();
 
 private:
+    bool automatic() const;                                         // no person signed it: only the server can open what it wrote
     void again();
     void fetch();
     void take(const QJsonObject &page);
