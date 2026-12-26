@@ -291,7 +291,8 @@ public:
             if (SettingsFile::open(changed, sig, trust, id, now, &why)) REQUIRE(changed == file);
             if (const auto s = SettingsFile::open(file, mutate(rng, sig), trust, id, now, &why)) REQUIRE(s->serial == 3);
             const auto k = SettingsKeeper::parse(mutate(rng, kept));
-            for (const auto &[key, value] : k.over(base::Json(base::Json::Object{})).object()) REQUIRE((key == "terminal" && value.isObject()));
+            const base::Json over = k.over(base::Json(base::Json::Object{}));
+            for (const auto &[key, value] : over.object()) REQUIRE((key == "terminal" && value.isObject()));
         }
         REQUIRE(!EnrolCode::checks(EnrolCode::check(code.secret(), id, pair.publicKey), code.secret(), id, other));
     }

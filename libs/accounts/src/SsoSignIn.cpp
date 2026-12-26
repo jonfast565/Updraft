@@ -112,7 +112,13 @@ void SsoSignIn::verify(Attempt attempt, Done done)
     m_pending.erase(it);   // once, whatever comes of it
     const bool taken = m_queue.post({attempt.network, p.site}, [this, p, code, verifier, done] {
         const auto tokens = m_provider.redeem(code, verifier, p.redirect, p.nonce);
-        m_exclusive([&] { done(admit(tokens)); });
+        bool in = false;
+        m_exclusive([&] {
+            const Result r = admit(tokens);
+            in = r.outcome == Outcome::Ok;
+            done(r);
+        });
+        if (!in && !tokens.refresh.empty()) m_provider.revoke(tokens.refresh);   // nobody will use it here
     });
     if (!taken) done(busy());
 }
@@ -174,7 +180,7 @@ void SsoSignIn::renew(const Session &s, const Account &a, std::string refreshTok
 {
     const bool taken = m_queue.post({a.id, {}, true}, [this, s, a, refreshToken = std::move(refreshToken), done]() mutable {
         const auto t = m_provider.renew(refreshToken, a.subject);
-        base::Secret::wipe(refreshToken);
+        bool ended = false;
         m_exclusive([&] {
             if (t.kind == Kind::Unavailable) return done({.outcome = Outcome::Unavailable, .message = config().name + " cannot be asked right now: " + t.why + ".", .account = a.id, .subject = a.name, .detail = t.why});
             const auto decision = t.kind == Kind::Ok ? config().decide(t.claims) : SsoConfig::Decision{std::nullopt, t.why};
@@ -188,9 +194,12 @@ void SsoSignIn::renew(const Session &s, const Account &a, std::string refreshTok
                 m_admin.setRoleFromProvider(a.id, *decision.role);
                 why = "the role changed";
             }
-            if (!why.empty()) return done({.outcome = Outcome::Refused, .message = "Your company sign-in has ended: " + why + ". Sign in again.", .account = a.id, .subject = a.name, .detail = why});
+            ended = !why.empty();
+            if (ended) return done({.outcome = Outcome::Refused, .message = "Your company sign-in has ended: " + why + ". Sign in again.", .account = a.id, .subject = a.name, .detail = why});
             done({.outcome = Outcome::Ok, .account = a.id, .subject = a.name, .refresh = t.refresh});
         });
+        if (ended) m_provider.revoke(t.refresh.empty() ? refreshToken : t.refresh);
+        base::Secret::wipe(refreshToken);
     });
     if (!taken) done(busy());
 }

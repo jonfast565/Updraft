@@ -164,8 +164,10 @@ int TrustEditor::keepReleasesOf(const std::string &id, const std::vector<Manifes
 {
     const auto count = [this] { return m_file.keptReleases.size() + m_file.keptGrants.size(); };
     const std::size_t before = count();
-    const Account *a = m_file.find(id);
-    for (const Manifest &m : releases) if (a && signedBy(*a, m) && !keep(m.kind, base::Crypto::sha256Hex(m.json)).empty()) break;
+    const Account *there = find(id);
+    if (!there) return 0;
+    const Account a = *there;   // keep() puts another file in the place of this one
+    for (const Manifest &m : releases) if (signedBy(a, m) && !keep(m.kind, base::Crypto::sha256Hex(m.json)).empty()) break;
     return int(count() - before);
 }
 
