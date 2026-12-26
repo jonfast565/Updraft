@@ -3,6 +3,7 @@
 #include "updraft/base/Url.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace updraft::results {
 
@@ -14,6 +15,7 @@ struct Collector::Fetch {
     std::string key, path;       // the path without its "after"
     std::int64_t after = 0;
     std::string sealed;          // how opening it went, "" when it is not encrypted
+    bool looked = false;         // at what was signed, because the output is clear text
     TextStore::Writer out, err;
     Fetch(std::size_t r, std::string k, std::string p, TextStore &s) : row(r), key(std::move(k)), path(std::move(p)), out(s), err(s) {}
 };
@@ -23,7 +25,7 @@ std::string keyOf(const Row &r) { return r.command + "/" + r.machine; }
 std::string escape(const std::string &s) { return base::Url::percentEncode(s); }
 }
 
-Collector::Collector(Get get, Request request) : m_get(std::move(get)), m_request(std::move(request))
+Collector::Collector(Get get, Request request, Automatic automatic) : m_get(std::move(get)), m_request(std::move(request)), m_isAutomatic(std::move(automatic))
 {
     if (!m_request.plan) return;
     for (const std::string &id : m_request.plan->commandIds())
@@ -123,19 +125,38 @@ void Collector::outcomes()
             }
             if (it == m_got.end() || r.text == Row::Text::None) continue;
             r.text = it->second.text;
+            r.part = it->second.part;
             r.out = it->second.out;
             r.err = it->second.err;
         }
         changed();
     }
+    for (const auto &[id, answer] : m_sources.commands) if (m_isAutomatic && answer["automatic"].asBool(false)) m_marked.insert(id);
     m_sources = {};
-    if (!m_failed && !m_refused && m_request.output) outputs();
-    m_then = [this] {
-        m_busy = false;
-        ++m_rounds;
-        if (onRound) onRound();
+    const bool wanted = !m_failed && !m_refused && m_request.output;
+    if (wanted) for (const std::string &id : m_marked) if (!m_automatic.count(id)) askWhoSigned(id);
+    m_then = [this, wanted] {
+        if (wanted && !m_refused) outputs();
+        m_then = [this] { over(); };
+        next();
     };
     next();
+}
+
+// The server's mark is only the reason to look. Without an answer nothing is decided, and the next round asks again.
+void Collector::askWhoSigned(const std::string &command)
+{
+    ask("/admin/commands/" + escape(command) + "/envelope", [this, command](int status, const Json &b) {
+        if (status == 200 || status == 404) m_automatic[command] = status == 200 && m_isAutomatic(command, b);
+    });
+}
+
+void Collector::over()
+{
+    m_busy = false;
+    if (std::exchange(m_openAgain, false) && !m_refused) { openAgain(); return poll(); }
+    ++m_rounds;
+    if (onRound) onRound();
 }
 
 void Collector::outputs()
@@ -145,7 +166,10 @@ void Collector::outputs()
         if (m_got.count(keyOf(r))) continue;
         if (r.command.empty()) { if (r.settled) findLog(i); continue; }
         if (r.text != Row::Text::Fetching) continue;
-        auto f = std::make_shared<Fetch>(i, keyOf(r), "/admin/commands/" + escape(r.command) + "/output?machine=" + escape(r.machine) + "&after=", *m_texts);
+        const auto known = m_automatic.find(r.command);   // looked at because of the server's mark
+        if (m_marked.count(r.command) && known == m_automatic.end()) { r.text = Row::Text::NotFetched; continue; }
+        const bool automatic = known != m_automatic.end() && known->second;
+        auto f = std::make_shared<Fetch>(i, keyOf(r), outputPath(r, automatic), *m_texts);
         page(f);
     }
 }
@@ -174,6 +198,7 @@ void Collector::page(const std::shared_ptr<Fetch> &f)
     ask(f->path + std::to_string(f->after), [this, f](int status, const Json &b) {
         if (status != 200) { failed(status); finished(f, false, false, false); return; }
         f->sealed = b["sealed"].asString();
+        if (f->sealed == "unproven" && m_isAutomatic && !std::exchange(f->looked, true)) return look(f);
         for (const Json &c : b["chunks"].array()) {
             if (c["stream"].asString() == "sealed") { f->sealed = "no-key"; continue; }   // nothing opened it on the way
             if (c["stream"].asString() != "file") (c["stream"].asString() == "err" ? f->err : f->out).add(c["data"].asString());   // collected files are not text
@@ -185,17 +210,45 @@ void Collector::page(const std::shared_ptr<Fetch> &f)
     }, f->after > 0);   // go on with an open text before starting another: at most kParallel are open
 }
 
-Row::Text Collector::sealedText(const std::string &note, bool nothing, Row::Text otherwise)
+// Clear text of something that may be a script: what was signed decides how it is read, from where it stopped.
+void Collector::look(const std::shared_ptr<Fetch> &f)
 {
-    if (note == "opened") return nothing ? Row::Text::Empty : otherwise;
+    const Row &r = m_report.rows[f->row];
+    if (const auto known = m_automatic.find(r.command); known != m_automatic.end()) {   // another machine's output led to it
+        if (known->second) f->path = outputPath(r, true);
+        return page(f);
+    }
+    ask("/admin/commands/" + escape(r.command) + "/envelope", [this, f](int status, const Json &b) {
+        if (status != 200 && status != 404) { failed(status); finished(f, false, false, false); return; }
+        const Row &r = m_report.rows[f->row];
+        const bool automatic = m_automatic[r.command] = status == 200 && m_isAutomatic(r.command, b);
+        if (automatic) f->path = outputPath(r, true);
+        page(f);
+    }, true);
+}
+
+std::string Collector::outputPath(const Row &r, bool automatic)
+{
+    return (automatic ? "/admin/automation/runs/" : "/admin/commands/") + escape(r.command) + "/output?machine=" + escape(r.machine) + "&after=";
+}
+
+Row::Text Collector::sealedText(const std::string &note, bool nothing, bool truncated)
+{
+    if (note == "opened") return nothing ? Row::Text::Empty : truncated ? Row::Text::Truncated : Row::Text::Complete;
+    if (note == "server") return truncated ? Row::Text::ServerPart : Row::Text::ServerOpened;
+    if (note == "server-part") return Row::Text::ServerPart;
+    if (note == "unproven") return Row::Text::Unproven;
     if (note == "unchecked") return Row::Text::Unchecked;
     if (note == "missing") return Row::Text::Incomplete;
     return note == "forged" ? Row::Text::Forged : Row::Text::Sealed;
 }
 
+// Also for whoever signed a command: this computer may know more accounts by now. During a round it is done after it.
 void Collector::openAgain()
 {
-    std::erase_if(m_got, [](const auto &g) { return g.second.text == Row::Text::Sealed || g.second.text == Row::Text::Unchecked; });
+    if (m_busy) { m_openAgain = true; return; }
+    std::erase_if(m_automatic, [](const auto &a) { return !a.second; });
+    std::erase_if(m_got, [](const auto &g) { return g.second.text == Row::Text::Sealed || g.second.text == Row::Text::Unchecked || g.second.text == Row::Text::Unproven; });
 }
 
 void Collector::finished(const std::shared_ptr<Fetch> &f, bool ok, bool truncated, bool removed)
@@ -205,12 +258,16 @@ void Collector::finished(const std::shared_ptr<Fetch> &f, bool ok, bool truncate
     if (!ok) { r.text = Row::Text::NotFetched; r.out.clear(); r.err.clear(); changed(); return; }   // the next round tries again
     r.text = m_wanted[f->row];
     const bool nothing = r.out.empty() && r.err.empty();
-    if (removed) r.text = nothing ? Row::Text::Removed : Row::Text::Incomplete;
-    else if (!f->sealed.empty()) r.text = sealedText(f->sealed, nothing, truncated ? Row::Text::Truncated : Row::Text::Complete);
+    const bool byServer = f->sealed.starts_with("server");
+    const bool doubt = f->sealed == "unproven" || f->sealed == "forged";   // whatever else the server says of it
+    r.part = f->sealed == "unproven" && (removed || truncated);
+    if (doubt) r.text = sealedText(f->sealed, nothing, truncated);
+    else if (removed) r.text = nothing ? Row::Text::Removed : byServer ? Row::Text::ServerPart : Row::Text::Incomplete;
+    else if (!f->sealed.empty()) r.text = sealedText(f->sealed, nothing, truncated);
     else if (nothing && r.stored > 0) r.text = Row::Text::Removed;   // it was there a moment ago
     else if (nothing && r.printed <= 0) r.text = Row::Text::Empty;
     else if (truncated) r.text = Row::Text::Truncated;
-    m_got[f->key] = {r.text, r.out, r.err};
+    m_got[f->key] = {r.text, r.part, r.out, r.err};
     changed();
 }
 

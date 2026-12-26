@@ -97,6 +97,7 @@ const std::map<std::string, Setter> &setters()
              return v.isArray();
          }},
         {"mcp", [](const Json &v, const std::string &, FleetServer::Options *o) { o->mcp = v.asBool(); return v.isBool(); }},
+        {"mcp_sign_in", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->mcpSignIn); }},
         {"desk", [](const Json &v, const std::string &, FleetServer::Options *o) { o->desk.on = v.asBool(); return v.isBool(); }},
         {"desk_port", [](const Json &v, const std::string &, FleetServer::Options *o) {
              return port(v, &o->desk.port);
@@ -138,10 +139,11 @@ bool ServerConfig::parse(const std::string &text, const std::string &dir, FleetS
             if (!sso(value, &parsed, &err)) return fail(why, err);
             continue;
         }
-        if (key == "signer") {
-            const bool known = value.isObject() && value.size() == 2 && value["account"].isString() && path(value["keys"], dir, &parsed.signer.keys);
-            if (!known) return fail(why, "'signer' takes {\"account\", \"keys\"}");
-            parsed.signer.account = value["account"].asString();
+        if (key == "signer" || key == "automation") {
+            OwnKey::Options &own = key == "signer" ? parsed.signer : parsed.automation;
+            const bool known = value.isObject() && value.size() == 2 && value["account"].isString() && path(value["keys"], dir, &own.keys);
+            if (!known) return fail(why, "'" + key + "' takes {\"account\", \"keys\"}");
+            own.account = value["account"].asString();
             continue;
         }
         const auto s = setters().find(key);

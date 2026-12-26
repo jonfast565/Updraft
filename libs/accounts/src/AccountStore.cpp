@@ -1,7 +1,6 @@
 #include "updraft/accounts/AccountStore.h"
 
-#include "updraft/accounts/AccessKey.h"
-
+#include "updraft/accounts/ClientGrant.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/TextCodec.h"
 
@@ -50,7 +49,7 @@ bool AccountStore::createTables(std::string *err) const
     db::Transaction tx(m_db);
     bool ok = tx.started();
     for (const char *sql : kTables) ok = ok && m_db.execute(sql);
-    ok = ok && AccessKeyStore(m_db).createTables();
+    ok = ok && AccessKeyStore(m_db).createTables() && ClientGrantStore(m_db).createTables();
     if (!ok) {
         if (err) *err = m_db.lastError();
         return false;

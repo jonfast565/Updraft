@@ -26,7 +26,16 @@ public:
         REQUIRE(!Url::sameOrigin(*Url::parse("https://h"), *Url::parse("http://h")));
         REQUIRE(!Url::sameOrigin(*Url::parse("https://h"), *Url::parse("https://h:8443")));
     }
+
+    void anAddressForACommand()
+    {
+        for (const char *good : {"https://fleet.example.com:8444/mcp", "http://127.0.0.1:9/mcp", "https://[2001:db8::1]/mcp"}) UPDRAFT_COMPARE(Url::forCommand(good), std::string(good));
+        for (const char *bad : {"", "fleet.example.com/mcp", "file:///mcp", "https://u:p@h/mcp", "https://h/mcp\"; echo x; \"", "https://h/$(id)", "https://h/`id`", "https://h/mcp\nid", "https://h/%PATH%", "https://h/a;b",
+                                "https://h/a&b", "https://h/!x", "https://$(id)/mcp", "https://h/mcp?a=b"})
+            REQUIRE_MESSAGE(Url::forCommand(bad).empty(), bad);
+    }
 };
 
 UPDRAFT_CASE(TstBaseUrl, refusesBadResolvedReferences)
 UPDRAFT_CASE(TstBaseUrl, rebuildsAndComparesOrigins)
+UPDRAFT_CASE(TstBaseUrl, anAddressForACommand)

@@ -1,5 +1,7 @@
 #include "updraft/accounts/SsoConfig.h"
 
+#include "updraft/accounts/AuthorizeRequest.h"
+
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/base/Origin.h"
 #include "updraft/base/Text.h"
@@ -199,6 +201,7 @@ bool SsoConfig::provesSecondFactor(const std::string &recorded) const
     return false;
 }
 
+std::string SsoConfig::pageRedirect() const { return OAuthAddress::issuer(publicUrl) + "/oauth/company"; }
 std::string SsoConfig::redirectPath() const { return "/callback/" + base::Origin::tag(publicUrl); }
 
 std::string SsoConfig::amrOf(const Json &claims)

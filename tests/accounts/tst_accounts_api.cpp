@@ -322,7 +322,8 @@ public:
             REQUIRE_MESSAGE(s.call(method, path, std::string(64, 'a')).status == 401, name.c_str());
             for (const Role r : {Role::Viewer, Role::Operator, Role::Admin}) {
                 const std::string token = s.token(accounts::Roles::name(r));   // fresh: some of these end the session
-                const bool may = e.access < Access::Viewer || int(r) >= std::min(int(e.access) - int(Access::Viewer), int(Role::Admin));
+                const bool may = e.access != Access::Automatic &&               // for programs only: no session, whatever its role
+                                 (e.access < Access::Viewer || int(r) >= std::min(int(e.access) - int(Access::Viewer), int(Role::Admin)));
                 REQUIRE_MESSAGE(reach(token) == may, (name + " as " + accounts::Roles::name(r)).c_str());
             }
             const bool own = e.access == Access::OwnAccount || e.access == Access::OwnAccountFull || e.access >= Access::Admin || name == "DELETE /admin/session";

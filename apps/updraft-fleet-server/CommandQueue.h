@@ -28,6 +28,7 @@
 //                                                     refused names envelopes it will not take
 //   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, started, ...}],
 //                                                         action, subject, version, sent, expires, expired, targets}
+//                                                         "automatic": true here and with output: no person signed it (AutomationSigner.h opens the output)
 //   GET  /admin/commands/<id>/output?machine=hex&after=N
 //                                                     -> {"chunks":[{seq, stream, data}], "next":N, "final":bool}
 //   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
@@ -55,7 +56,7 @@
 class CommandQueue {
 public:
     static constexpr int kMaxPerDelivery = 20;
-    static constexpr int kMaxStored = 500;
+    static constexpr int kMaxStored = 500;   // that people signed, and as many that automation did: neither takes the room of the other
 
     explicit CommandQueue(updraft::db::Database &db) : m_db(db) {}
 
@@ -64,8 +65,10 @@ public:
     std::string enqueue(std::string_view envelope, updraft::base::TimePoint now, std::string *id) const;
     // The steps enqueue and PendingCommands share: room for one more, an id or serial in use, and a complete envelope
     // into the queue (empty on success, otherwise the reason).
-    bool acceptsMore() const;
+    bool automatic(const std::string &id) const;                      // no person signed it
+    bool acceptsMore(bool automatic = false) const;
     bool taken(const updraft::fleet::Command &c) const;
+    std::int64_t lastSerial(const std::string &account, std::int64_t ceiling) const;   // the highest that one signature used, 0 = none
     std::string store(const updraft::fleet::CommandEnvelope &envelope, updraft::base::TimePoint now) const;
     // What an agent says it has already taken or refused, from its report.
     struct Seen {

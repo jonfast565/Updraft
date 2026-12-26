@@ -22,12 +22,17 @@ public:
     static Outcome changePolicy(const Json &a, const Work &w);
     static Outcome changeCatalog(const Json &a, const Work &w);
     template <class A> static Outcome draftOf(const Json &a, const Work &w) { return draft(A::kName, a, w); }   // A names the action
+    template <class A> static Outcome runOf(const Json &a, const Work &w) { return runNow(A::kName, a, w); }
+    static Outcome control(const Json &a, const Work &w);
     static Outcome changeSettings(const Json &a, const Work &w);
     static Outcome ruleLanguage(const Json &a, const Work &w);
     static Outcome settingsReference(const Json &a, const Work &w);
 
 private:
+    static Json proposal(const std::string &action, const Json &a);    // {"command", "reason", "valid_minutes"?}
     static Outcome draft(const std::string &action, const Json &a, const Work &w);
+    static Outcome runNow(const std::string &action, const Json &a, const Work &w);
+    static Outcome send(const Json &sent, const Work &w);
     struct Kind { const char *path, *member; };       // where the list is, and its name there
     static const Kind kRules, kCategories, kGroups;
     static std::string revisionOf(const Kind &k, const Json &read);

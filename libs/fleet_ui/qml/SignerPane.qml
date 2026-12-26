@@ -75,6 +75,27 @@ Item {
                 UText { objectName: "serverText"; width: parent.width; text: pane.desk.serverText }
                 USelectable { objectName: "serverKey"; visible: text !== ""; width: parent.width; text: pane.desk.serverKey; font.family: Theme.mono; font.pixelSize: Theme.small; color: Theme.muted; wrapMode: TextEdit.WrapAnywhere; Accessible.name: qsTr("Fingerprint of the server's key: %1").arg(text) }
                 UButton { objectName: "replaceServer"; visible: pane.desk.serverSigns; text: qsTr("Replace this server's key…"); onClicked: pane.desk.askNewName() }
+                Item {
+                    width: parent.width
+                    height: automation.height
+                    GroupHeading { id: automation; x: -Theme.pad; text: qsTr("Commands without a person") }
+                    UInfo {
+                        anchors { left: automation.right; leftMargin: 4; verticalCenter: automation.verticalCenter; verticalCenterOffset: 3 }
+                        about: qsTr("commands without a person")
+                        words: qsTr("This server signs commands by itself, for AI clients whose access key allows it. It reaches only the machines and actions its account was granted, and only machines whose owner turned on automation. Whoever breaks into the server can do the same. The server can read these scripts and what they print.")
+                    }
+                }
+                UText { objectName: "automationText"; width: parent.width; text: pane.desk.automationText }
+                USelectable { objectName: "automationKey"; visible: text !== ""; width: parent.width; text: pane.desk.automationKey; font.family: Theme.mono; font.pixelSize: Theme.small; color: Theme.muted; wrapMode: TextEdit.WrapAnywhere; Accessible.name: qsTr("Fingerprint of automation's key: %1").arg(text) }
+                Flow {
+                    visible: pane.desk.automates
+                    width: parent.width
+                    spacing: 8
+                    UButton { objectName: "stopAutomation"; visible: !pane.desk.automationStopped; text: qsTr("Stop automation"); onClicked: pane.desk.stopAutomation() }
+                    UButton { objectName: "resumeAutomation"; visible: pane.desk.automationStopped; text: qsTr("Turn on again"); enabled: why === ""; why: pane.desk.whyNotResume; onClicked: pane.desk.resumeAutomation() }
+                    UButton { objectName: "replaceAutomation"; text: qsTr("Replace automation's key…"); onClicked: pane.desk.askNewAutomationName() }
+                }
+                UText { objectName: "whyNotResume"; width: parent.width; visible: pane.desk.automationStopped && text !== ""; text: pane.desk.whyNotResume; color: Theme.muted; font.pixelSize: Theme.small }
                 GroupHeading { x: -Theme.pad; text: qsTr("Root on another computer") }
                 Flow {
                     width: parent.width

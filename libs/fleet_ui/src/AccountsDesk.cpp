@@ -222,7 +222,7 @@ QString AccountsDesk::ending(bool known) const
     const int n = m_sessions.count();
     const QString of = !known ? tr("This ends every session of %1.").arg(user()) : n == 0 ? tr("%1 has no session now.").arg(user())
                        : n == 1 ? tr("This ends %1's session.").arg(user()) : tr("This ends %1's %2 sessions.").arg(user()).arg(n);
-    const QString all = of + u' ' + tr("Access keys of the account end too.");
+    const QString all = of + u' ' + tr("Its access keys and connected programs end too.");
     return own() ? all + u' ' + tr("It is your own account: you are signed out.") : all;
 }
 
@@ -312,7 +312,7 @@ void AccountsDesk::showPolicy()
     static const QList<QPair<QString, QString>> rules{{kShared, tr("Accept the shared admin token (nobody can tell who used it)")},
         {kCompanyOnly, tr("Company sign-in only, except admins with a password")}, {kFactor + QStringLiteral("viewer"), tr("Viewers need a second factor")},
         {kFactor + QStringLiteral("operator"), tr("Operators need a second factor")}, {kFactor + QStringLiteral("admin"), tr("Admins need a second factor")},
-        {kKeys, tr("Accept access keys, with which AI clients act for people")}};
+        {kKeys, tr("Let AI clients act for people, with access keys or by signing in")}};
     const QJsonObject o = m_settings.value(u"sso").toObject();
     QList<QVariantMap> rows, facts;
     for (const auto &[key, text] : rules) {
@@ -363,7 +363,7 @@ QString AccountsDesk::lost(const QString &rule, bool on) const
 {
     if (rule == kShared) return on ? tr("Anyone with the shared token is an admin, and its use can't be traced.") : tr("Whatever uses the shared token is refused from then on.");
     if (rule == kCompanyOnly) return on ? tr("Passwords stop working, except for admins.") : tr("Every account with a password can sign in with it.");
-    if (rule == kKeys) return on ? tr("The access keys that people made work again.") : tr("No access key works until this is on again.");
+    if (rule == kKeys) return on ? tr("Access keys and connected programs work again.") : tr("No access key and no connected program works until this is on again.");
     const QString role = rule.mid(kFactor.size());
     if (!on) return tr("A password alone signs in accounts with the role %1.").arg(role);
     const int n = without(role);

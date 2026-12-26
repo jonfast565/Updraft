@@ -47,6 +47,7 @@ public:
             .add({"data", "file", "SQLite file for the reports (default: in memory).", ""})
             .add({"admin-token-file", "file", "File with the shared admin token, - = standard input (accounts are better: updraftfleetd user add).", ""})
             .add({"mcp", "", "Let AI clients use the admin API at /mcp, with access keys that people make in the console (off by default).", ""})
+            .add({"mcp-sign-in", "url", "Let AI clients also sign people in on a page of this server (OAuth). This is its public address, such as https://fleet.example.com:8444 (needs --mcp).", ""})
             .add({"desk", "", "Also relay screen-sharing sessions and terminals, on the same port (off by default).", ""})
             .add({"desk-port", "port", "The same on a port of its own (0 = any free port).", ""})
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
@@ -56,6 +57,8 @@ public:
             .add({"root", "file", "The fleet's root certificate (PEM), so this server checks signatures too; needed for commands two people sign.", ""})
             .add({"sign-as", "account", "Sign everyday work for admins, as this account of the trust file (with --sign-keys, --updates and --root).", ""})
             .add({"sign-keys", "folder", "Where this server keeps the key it makes for that: a folder nobody else can read.", ""})
+            .add({"automate-as", "account", "Sign commands without a person, for access keys made for that: an automation account of the trust file (with --automate-keys; docs/mcp.md).", ""})
+            .add({"automate-keys", "folder", "Where this server keeps the key for that: another folder nobody else can read.", ""})
             .add({"updates-port", "port", "The same over plain HTTP on a port of its own, for old systems (0 = any free port).", ""})
             .add({"gopher-port", "port", "The same over gopher, usually 70 (0 = any free port).", ""})
             .add({"old-clients-port", "port", "Lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join and report, sealed, and get updates: plain HTTP on a port of its own (with --sign-as).", ""})
@@ -77,7 +80,8 @@ public:
         if (c.isSet("port") && !port(c.value("port"), o, err)) return false;
         const std::pair<const char *, std::string *> overrides[] = {
             {"bind", &o->http.bindAddress}, {"tls", &o->http.tlsCert}, {"tls-key", &o->http.tlsKey}, {"data", &o->dataFile},
-            {"db-url", &o->dbUrl}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys}};
+            {"db-url", &o->dbUrl}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys},
+            {"automate-as", &o->automation.account}, {"automate-keys", &o->automation.keys}};
         for (const auto &[name, field] : overrides)
             if (c.isSet(name)) *field = c.value(name);
         if (c.isSet("admin-token-file")) {
@@ -92,6 +96,7 @@ public:
         }
         if (o->http.tlsCert.empty() != o->http.tlsKey.empty()) { *err = "--tls and --tls-key go together"; return false; }
         if (c.isSet("mcp")) o->mcp = true;
+        if (c.isSet("mcp-sign-in")) o->mcpSignIn = c.value("mcp-sign-in");
         if (c.isSet("desk")) o->desk.on = true;
         if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port)) { *err = "invalid --desk-port"; return false; }
         if (c.isSet("desk-url")) o->desk.url = c.value("desk-url");
@@ -152,6 +157,7 @@ public:
         if (!admins && !shared) std::cerr << "note: nobody can use the admin API yet; add an admin: updraftfleetd user add NAME --role admin\n";
         if (shared) std::cerr << "note: the shared admin token is on, so nobody can tell who did what; give each person an account (updraftfleetd user add), then turn it off (user shared-token off)\n";
         if (o.accounts.sso) std::cerr << "note: company sign-in works at " << o.accounts.sso->publicUrl << "; register this redirect address with the provider: http://127.0.0.1" << o.accounts.sso->redirectPath() << "\n";
+        if (o.accounts.sso && !o.mcpSignIn.empty()) std::cerr << "note: for company sign-in to /mcp register this redirect address too: " << o.accounts.sso->pageRedirect() << "\n";
         const std::string file = FleetServer::sqliteFile(o);
         if (!file.empty() && !updraft::base::TrustedPath::isPrivate(file)) std::cerr << "note: other users of this machine can read " << file << ", which holds password hashes\n";
     }

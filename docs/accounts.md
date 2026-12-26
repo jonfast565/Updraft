@@ -11,6 +11,7 @@ signed, and never see who is signed in here, a role or a session.
 **One thing an admin's sign-in can do on machines:** when the server has a [signing account of its own](central-control.md#the-servers-signer), a signed-in admin
 can have it change versions, rollouts, recalls, settings and assigned software. A password is enough; [a second factor](#passwords-codes-and-sessions) is recommended, because someone who takes over such a session
 can do the same: move machines between versions that were already released, or change their settings. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account signs nothing.
+A server may also have [automation](central-control.md#automation), which runs commands on a few named machines. No session can use it, only an [access key](mcp.md#commands-without-a-person) an admin made for that. An operator can stop it.
 
 ## The first account
 The console makes it together with a [new fleet](fleet-console.md#a-new-fleet). For a server you started yourself:
@@ -66,7 +67,7 @@ people. Nothing trusts it.
   after signing in, and nothing else works before. Passkeys are not supported yet; `accounts::SignInMethod` is where they would go.
 - **Sessions** end after 12 hours without anyone using them (keys, clicks and changes count; the console's own polling does not) and after 7 days at
   the latest. They are listed under **My account** and can be ended one by one. A new password, a changed role and disabling the
-  account end all of them.
+  account end all of them. Turning on a second factor ends the others, with the access keys and connected programs.
 - **Guessing** is slowed per address (20 tries, then one every 45 seconds; for IPv6 a /64, and 60 for the /48 around it) and per
   account (30, then one every 30 seconds). A computer that signed in before has ten tries that nobody else can use, and its
   sign-ins go first, so nobody can lock you out of it. When many addresses have used up an account's tries, an address that took no
@@ -96,6 +97,9 @@ machines are not concerned: each signs with a key of its own ([central-control.m
 
 A person with a password can make keys that let a program, such as an AI client, use the server's `/mcp` in their name: with ticks for what it may do, and an end date.
 Ending, limits and the switch for all of them: [mcp.md](mcp.md). A key opens nothing but `/mcp`.
+
+With `--mcp-sign-in` a program can also [send people to a page of the server](mcp.md#signing-in-instead-of-a-key), where they sign in with the same accounts, limits and second factor, and allow it. It never sees the password.
+Company accounts can do that too.
 
 ## On the command line
 
@@ -247,6 +251,19 @@ one. The second-factor requirement per role is about passwords. For company sign
 - Google's list of what ends a refresh token
   ([OAuth 2.0](https://developers.google.com/identity/protocols/oauth2)) does not name a suspended account, so check how fast that
   works before you rely on it.
+
+### A second redirect address for AI clients
+
+Only with [`--mcp-sign-in`](mcp.md#signing-in-instead-of-a-key). That sign-in happens on a page of the server, so the provider sends the browser to `https://<your server>/oauth/company` instead of to the person's computer. **Register that address
+too**, exactly; the server prints it when it starts. `--mcp-sign-in` and `public_url` must be the same address. **None of this was tried with a real provider**; it comes from their documents, as read on 2026-12-26.
+
+- **Microsoft Entra ID**: add it under *Mobile and desktop applications*, beside the loopback one. Entra takes https addresses there
+  ([Redirect URIs](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url)). Under *Web* it would ask for a client secret
+  ([AADSTS7000218](https://learn.microsoft.com/en-us/troubleshoot/entra/entra-id/app-integration/confidential-client-application-authentication-error-aadsts7000218)).
+- **Google Workspace**: a *Desktop app* client takes no https address. Use a client of type *Web application*
+  ([web server apps](https://developers.google.com/identity/protocols/oauth2/web-server)) with its `client_secret`. It compares addresses exactly, so for the console register loopback ones with their ports as well, such as
+  `http://127.0.0.1:8765/callback/<tag>`, and set `"redirect_ports": [8765]`. The server asks Google for a refresh token by itself, so Google shows its consent page each time.
+- **Keycloak, Okta**: add it to the client's redirect addresses.
 
 ### Checks on every sign-in
 

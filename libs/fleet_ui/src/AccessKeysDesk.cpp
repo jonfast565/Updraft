@@ -2,6 +2,7 @@
 
 #include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/base/Url.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/ServerReason.h"
 
@@ -23,7 +24,7 @@ const QString kPath = QStringLiteral("/admin/access-keys");
 constexpr int kDays[] = {7, 30, 90, 366};
 }
 
-AccessKeysDesk::AccessKeysDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core(core), m_rows({"text", "line", "tone"}), m_scopes({"text", "hint", "ticked", "whyNot"})
+AccessKeysDesk::AccessKeysDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core(core), m_rows({"text", "line", "tone", "connected"}), m_scopes({"text", "hint", "ticked", "whyNot"})
 {
     connect(core->session(), &SessionController::changed, this, [this] {
         const bool gone = !m_core->session()->person() || m_core->session()->ended();
@@ -90,6 +91,7 @@ void AccessKeysDesk::load()
         if (status == 200) {
             m_on = body.value(u"on").toBool();
             m_offered = body.value(u"mcp").toBool();
+            m_signInAt = QString::fromStdString(base::Url::forCommand(body.value(u"sign_in_at").toString().toStdString()));   // the server's word
             put(body.value(u"keys").toArray());
         } else {
             m_state = m_rows.count() > 0 ? Shown : Failed;
@@ -107,12 +109,13 @@ void AccessKeysDesk::put(const QJsonArray &keys)
         const QJsonObject k = v.toObject();
         QStringList may, line;
         for (const QJsonValue &s : k.value(u"scopes").toArray()) may << s.toString();
-        const bool over = k.value(u"ended").toBool();
+        const bool over = k.value(u"ended").toBool(), connected = !k.value(u"client").toString().isEmpty();
         const QString until = QLocale().toString(QDateTime::fromString(k.value(u"expires").toString(), Qt::ISODate).toLocalTime().date(), QLocale::ShortFormat), used = k.value(u"last_used").toString();
         if (!k.value(u"mine").toBool()) line << k.value(u"user").toString();
+        if (connected) line << tr("signed in, back to %1").arg(k.value(u"back_to").toString());
         line << may.join(QStringLiteral(", ")) << (over ? tr("ended %1").arg(until) : tr("until %1").arg(until));
         line << (used.isEmpty() ? tr("never used") : tr("used %1").arg(MachinesModel::relativeTime(QDateTime::fromString(used, Qt::ISODate), now).toLower()));
-        rows << QVariantMap{{"key", k.value(u"id").toString()}, {"text", k.value(u"name").toString()}, {"line", line.join(QStringLiteral(" · "))}, {"tone", int(over ? Tone::Warning : Tone::Neutral)}};
+        rows << QVariantMap{{"key", k.value(u"id").toString()}, {"text", k.value(u"name").toString()}, {"line", line.join(QStringLiteral(" · "))}, {"tone", int(over ? Tone::Warning : Tone::Neutral)}, {"connected", connected}};
     }
     m_rows.put(rows);
     m_state = rows.isEmpty() ? Empty : Shown;
@@ -129,7 +132,7 @@ QString AccessKeysDesk::whyNotMake() const
 {
     if (m_state != Shown && m_state != Empty) return tr("The access keys are not loaded.");
     const auto s = m_core->session()->session();
-    return s && !s->hasPassword ? tr("Accounts that sign in through the company can't have any.") : QString();
+    return s && !s->hasPassword ? (signInAt().isEmpty() ? tr("Accounts that sign in through the company can't have any.") : tr("Company accounts have none: let the program sign in.")) : QString();
 }
 
 void AccessKeysDesk::end(const QString &id)
@@ -137,7 +140,10 @@ void AccessKeysDesk::end(const QString &id)
     const int row = m_rows.rowOf(id);
     if (row < 0 || !m_ask) return;
     const QString name = m_rows.rows()[row].value("text").toString();
-    m_ask({tr("End the access key “%1”?").arg(name), tr("Whatever uses it is refused from then on."), tr("End")}, [this, id, name] {
+    const bool connected = m_rows.rows()[row].value("connected").toBool();
+    const SureQuestion words = connected ? SureQuestion{tr("Disconnect “%1”?").arg(name), tr("It is refused from then on, until somebody signs in for it again."), tr("Disconnect")}
+                                                : SureQuestion{tr("End the access key “%1”?").arg(name), tr("Whatever uses it is refused from then on."), tr("End")};
+    m_ask(words, [this, id, name] {
         m_core->client()->request("DELETE", kPath + u'/' + id, {}, [this, self = QPointer(this), name](int status, const QJsonObject &body) {
             if (!self) return;
             m_core->showNotice(status == 200 ? tr("%1 has ended.").arg(name) : ServerReason::text(status, body.value(u"message").toString()), status == 200 ? Tone::Success : Tone::Danger);
@@ -196,7 +202,8 @@ void AccessKeysDesk::showScopes()
         {KeyScope::Read, tr("Read"), tr("Machines, compliance, alerts, commands. Always on.")},
         {KeyScope::Private, tr("Read scripts and output"), tr("Also the server's record and hardware addresses.")},
         {KeyScope::Change, tr("Make changes"), tr("Rules, tags, exceptions, alerts. Also forgets machines for good, shuts them out and declines waiting commands. Never sends a command.")},
-        {KeyScope::Sign, tr("Let the server sign"), tr("Versions, rollouts, settings and assigned software, on every machine.")}};
+        {KeyScope::Sign, tr("Let the server sign"), tr("Versions, rollouts, settings and assigned software, on every machine.")},
+        {KeyScope::Run, tr("Run commands without a person"), tr("Scripts, installs and restarts, at once, on the machines that automation was granted for.")}};
     const auto mine = Roles::parse(role().toStdString());
     QList<QVariantMap> rows;
     for (const auto &[scope, text, hint] : all) {
@@ -241,7 +248,12 @@ void AccessKeysDesk::create(const QString &password)
             m_refused = ServerReason::text(status, answer.value(u"message").toString());
             return emit changed();
         }
-        m_secret = answer.value(u"key").toString();
+        const QString key = answer.value(u"key").toString();
+        if (!accounts::AccessKey::isSecret(key.toStdString())) {
+            m_refused = tr("The server's answer is not an access key.");
+            return emit changed();
+        }
+        m_secret = key;
         go(Made);
     });
 }
@@ -259,5 +271,7 @@ void AccessKeysDesk::copyCommand() const
 {
     QGuiApplication::clipboard()->setText(QStringLiteral("claude mcp add --transport http updraft \"%1\" --header \"Authorization: Bearer %2\"").arg(address(), m_secret));
 }
+
+void AccessKeysDesk::copySignIn() const { QGuiApplication::clipboard()->setText(QStringLiteral("claude mcp add --transport http updraft \"%1\"").arg(m_signInAt)); }
 
 } // namespace updraft::fleet_ui

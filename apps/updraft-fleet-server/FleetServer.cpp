@@ -30,8 +30,10 @@ FleetServer::~FleetServer()
     m_metrics.reset();
     m_live.reset();   // its thread asks the stores
     m_desk.stop();
+    if (m_oauth) m_oauth->stop();
     m_mcp.reset();
     m_accounts.reset();   // its workers finish first; what they answer goes nowhere now
+    m_oauth.reset();
     m_housekeeper.reset();   // stops its thread, then writes what the record still owes
     m_alerts.reset();        // the same: it stops what is on its way
     m_audit.reset();
@@ -82,6 +84,10 @@ bool FleetServer::start(std::string *err)
         if (err) *err = why;
         return false;
     }
+    if (const std::string why = OAuthDoor::problem(m_opt.mcpSignIn, m_opt.mcp, m_opt.accounts.sso); !why.empty()) {
+        if (err) *err = why;
+        return false;
+    }
     const std::string trustFile = m_opt.updates.folder.empty() ? std::string() : m_opt.updates.folder + '/' + updraft::TrustFile::kName;
     if (!m_trust.start({m_opt.rootFile, trustFile}, err)) return false;
     if (!openStores(err)) return false;
@@ -92,9 +98,14 @@ bool FleetServer::start(std::string *err)
     }
     m_signer = std::make_unique<ServerSigner>(m_trust, *m_audit, m_opt.accounts.clock);
     if (!m_signer->start(m_opt.signer, m_opt.updates.folder, Time::now(), err)) return false;
+    m_automation = std::make_unique<AutomationSigner>(*m_db, m_trust, *m_audit, *m_commands, AutomationSigner::Around{
+        [this](const std::string &machine) { return m_register->entry(machine); },
+        [this](const std::string &machine) { return m_machines->machine(machine, Time::now()); },
+        [this](const std::string &envelope, updraft::base::TimePoint now) { std::string id; return push(envelope, {}, now, &id); }});
+    if (!m_automation->start(m_opt.automation, m_opt.signer, m_opt.updates.folder, Time::now(), err)) return false;
     m_repository = std::make_unique<Repository>(m_trust, *m_audit);
     m_repository->start(m_opt.repository, m_opt.updates.folder, m_opt.http.maxRequest);
-    m_trustDesk = std::make_unique<TrustDesk>(*m_db, m_trust, *m_signer, *m_audit, m_opt.updates.folder);
+    m_trustDesk = std::make_unique<TrustDesk>(*m_db, m_trust, *m_signer, *m_automation, *m_audit, m_opt.updates.folder);
     if (!m_trustDesk->createTables()) { *err = "the database refused a table"; return false; }
     m_register = std::make_unique<MachineRegister>(*m_db, *m_signer, *m_audit);
     if (!m_register->open(err)) return false;
@@ -119,6 +130,7 @@ bool FleetServer::start(std::string *err)
         m_care->tick(Time::now());
         m_alerts->tick(Time::now());
         m_signer->tick(Time::now());
+        m_automation->tick(Time::now());
         m_repository->tick(Time::now());
         followAssignments();
     });
@@ -184,6 +196,10 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
         return s->sendJson(401, message(false, "metrics token required"));
     }
     if (r.path == McpDoor::kPath && m_mcp) return m_mcp->serve(s, r);
+    if (m_oauth && m_oauth->serve(s, r)) {
+        if (r.method == "POST") m_live->changed({"record"});
+        return;
+    }
     if (r.path.rfind("/admin/", 0) != 0) return s->sendJson(404, message(false, "not found"));
     handleCaller(s, r, m_accounts->whoIs(r));
 }
@@ -265,6 +281,7 @@ bool FleetServer::startAccounts(std::string *err)
     a.adminToken = m_opt.adminToken;
     a.https = !m_opt.http.tlsCert.empty();
     a.mcp = m_opt.mcp;
+    if (!m_opt.mcpSignIn.empty()) a.signInAt = updraft::accounts::OAuthAddress::issuer(m_opt.mcpSignIn) + McpDoor::kPath;
     a.events = [this, also = m_opt.accounts.events](const updraft::accounts::AccountEvent &e) {
         m_audit->account(e);
         if (also) also(e);
@@ -272,16 +289,21 @@ bool FleetServer::startAccounts(std::string *err)
     a.refused = [this](const Request &r, bool signedIn, const std::string &why) {
         m_audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::AdminToken, r.path, why, Time::now());
     };
-    m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(a), [this](const std::function<void()> &f) {
+    const auto exclusive = [this](const std::function<void()> &f) {
         exclusively([this, &f] { f(); recheckDesktops(); if (m_live && !m_stopping) m_live->recheck(); });
-    });
+    };
+    const auto refused = [this](const Request &r, const std::string &why) { m_audit->requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now()); };
+    m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(a), exclusive);
+    if (!m_opt.mcpSignIn.empty()) m_oauth = std::make_unique<OAuthDoor>(*m_accounts, m_opt.mcpSignIn, OAuthDoor::Around{
+        [this](const ResponderPtr &s, const Request &r) { handleCaller(s, r, Caller{}); }, exclusive, refused, m_opt.accounts.now ? m_opt.accounts.now : [] { return Time::now().time_since_epoch() / std::chrono::seconds(1); },
+        m_opt.clientFetch}, m_opt.accounts.clock);
     if (m_opt.mcp) m_mcp = std::make_unique<McpDoor>(*m_accounts, McpDoor::Around{
         [this](const ResponderPtr &s, const Request &r, const Caller &c) { handleCaller(s, r, c); },
         [this](const std::string &name) {
             const auto file = m_updates.find("/updates/" + name);
             return file ? updraft::base::Fs::readFile(*file, 16 << 20) : std::nullopt;
         },
-        [this](const Request &r, const std::string &why) { m_audit->requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now()); }}, m_opt.accounts.clock);
+        refused, m_oauth ? [this](bool badToken) { return m_oauth->challenge(badToken); } : std::function<std::string(bool)>()}, m_opt.accounts.clock);
     return m_accounts->start(err);
 }
 
@@ -493,6 +515,7 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r, const Cal
         return true;
     }
     if (r.path == "/admin/pending" || r.path.rfind("/admin/pending/", 0) == 0) return handlePending(s, r);
+    if (r.path == "/admin/automation" || r.path.starts_with("/admin/automation/")) return handleAutomation(s, r, caller);
     if (r.path == "/admin/drafts" || r.path.starts_with("/admin/drafts/")) return handleDrafts(s, r, caller);
     if (r.path == "/admin/jobs") return handleJobs(s, r);
     if (r.path == "/admin/schedules") return handleSchedules(s, r);
@@ -620,6 +643,7 @@ bool FleetServer::handleCommandDetail(const ResponderPtr &s, const Request &r)
     auto out = parts[1] == "machines" ? m_commands->machines(parts[0]) : parts[1] == "script" ? m_commands->script(parts[0])
              : parts[1] == "runs" ? m_commands->runs(parts[0], machine) : parts[1] == "envelope" ? m_commands->envelope(parts[0]) : m_commands->output(parts[0], machine, after);
     if (out && parts[1] != "machines" && parts[1] != "runs") m_audit->read(parts[1] + "-read", parts[0], parts[1] == "output" ? machine : std::string(), Time::now());
+    if (out && (parts[1] == "machines" || parts[1] == "output") && m_commands->automatic(parts[0])) out->set("automatic", true);
     if (!out) out = m_removed->commandAnswer(parts[0]);
     if (!out) { s->sendJson(404, message(false, "unknown command")); return true; }
     if (parts[1] == "machines") m_removed->annotateMachines(parts[0], &*out);
@@ -715,26 +739,59 @@ bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r, const 
     const auto now = Time::now();
     if (r.method == "GET") {
         Json out = m_commands->list(now);
+        m_automation->mark(&out, by.readsScripts());
         if (RetentionPolicy::limited(m_opt.retention.commandsDays)) out.set("kept_days", *m_opt.retention.commandsDays);
         s->sendJson(200, out.set("ok", true));
         return true;
     }
     if (r.method != "POST") { s->sendJson(405, message(false, "use GET or POST")); return true; }
     std::string id;
+    const std::string why = push(r.body, {by.account.id, by.session.id}, now, &id);
+    if (!why.empty()) { m_audit->commandRefused(why, now); s->sendJson(400, message(false, why)); return true; }
+    s->sendJson(200, Json().set("id", id).set("ok", true));
+    return true;
+}
+
+std::string FleetServer::push(const std::string &envelope, const DeskRelay::Holder &holder, updraft::base::TimePoint now, std::string *id)
+{
     std::string why;
-    const DeskRelay::Holder holder{by.account.id, by.session.id};
     // The relay must have room before a machine can be told to come to it, and gives a place only to a queued command.
     // Requests are handled one at a time, so nothing comes between.
-    const auto c = CommandQueue::open(r.body, &why);
-    if (c && m_trust.now().file()) why = m_trust.signersOf(*updraft::fleet::CommandEnvelope::parse(r.body), now).error;   // no machine would take it
+    const auto c = CommandQueue::open(envelope, &why);
+    if (c && m_trust.now().file()) why = m_trust.signersOf(*updraft::fleet::CommandEnvelope::parse(envelope), now).error;   // no machine would take it
     if (c && why.empty()) why = m_desk.refusal(*c, now);
-    if (why.empty()) why = m_commands->enqueue(r.body, now, &id);
-    if (why.empty()) m_desk.admit(*c, holder);
-    if (!why.empty()) { m_audit->commandRefused(why, now); s->sendJson(400, message(false, why)); return true; }
-    m_audit->commandPushed(r.body, now);
-    Json ok;
-    s->sendJson(200, ok.set("id", id).set("ok", true));
-    m_live->changed({"commands", "command:" + id});
+    if (why.empty()) why = m_commands->enqueue(envelope, now, id);
+    if (!why.empty()) return why;
+    m_desk.admit(*c, holder);
+    m_audit->commandPushed(envelope, now);
+    m_live->changed({"commands", "command:" + *id});
     m_live->queued(*c);
+    return {};
+}
+
+// Commands that no person signs (AutomationSigner.h). Who may ask was decided at the door.
+bool FleetServer::handleAutomation(const ResponderPtr &s, const Request &r, const Caller &by)
+{
+    const auto parts = updraft::base::Text::split(r.path.substr(std::string("/admin/").size()), '/');
+    const std::string verb = parts.size() > 1 ? parts[1] : std::string();
+    const auto now = Time::now();
+    if (r.method == "GET" && verb.empty()) { s->sendJson(200, Json().set("automation", m_automation->state(now)).set("ok", true)); return true; }
+    if (r.method == "GET") {
+        const std::string machine = r.query.value("machine");
+        std::int64_t after = 0;
+        if (!FleetFields::machineId(machine)) { s->sendJson(400, message(false, "machine must be a machine id")); return true; }
+        if (!r.query.value("after").empty() && (!updraft::base::Text::toInt64(r.query.value("after"), &after) || after < 0)) { s->sendJson(400, message(false, "after must be a number")); return true; }
+        auto out = m_automation->output(parts[2], machine, after);
+        if (!out) { s->sendJson(404, message(false, "automation signed no such command")); return true; }
+        m_audit->read("output-read", parts[2], machine, now);
+        m_removed->annotateOutput(parts[2], machine, &*out);
+        s->sendJson(200, out->set("ok", true));
+        return true;
+    }
+    const Json body = HttpServer::parseObject(r.body).value_or(Json());
+    const auto a = verb == "run" ? m_automation->run(body, by.label(), now) : verb == "stop" ? m_automation->stop(by.label(), now)
+                 : verb == "resume" ? m_automation->resume(now) : m_automation->replace(body["replace"].asString(), now);
+    s->sendJson(a.status, a.body);
+    m_live->changed({"automation", "commands"});
     return true;
 }

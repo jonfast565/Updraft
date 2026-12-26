@@ -31,6 +31,7 @@ public:
 
     struct Start {
         std::string state, nonce, challenge, redirect;
+        bool web = false;                  // back to an https address, not to a program on the person's computer
     };
     std::optional<std::string> authorizeUrl(const Start &s, std::string *why);
 

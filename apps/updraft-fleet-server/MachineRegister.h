@@ -48,6 +48,7 @@ public:
     std::string freshCertificate(const std::string &machine, TimePoint now);
 
     Answer list(TimePoint now) const;
+    std::optional<Json> entry(const std::string &machine) const;                  // one of its machines (certs::EnrolledMachine)
     Answer addCode(const Json &body, const std::string &who, TimePoint now);
     Answer removeCode(const std::string &hash, TimePoint now);
     Answer vouch(const std::string &machine, const Json &body, TimePoint now);
@@ -60,6 +61,7 @@ private:
         std::string access, code, check, chain, vouch, certificate, enrolled, asked;
         ProofLedger ledger;
     };
+    static Json shown(const updraft::db::Row &q);
     std::optional<Row> row(const std::string &machine) const;
     bool save(const Row &r) const;
     bool use(const std::string &hash, TimePoint now) const;

@@ -10,6 +10,7 @@
 #include "HelpDesk.h"
 #include "MachineRegister.h"
 #include "McpDoor.h"
+#include "OAuthDoor.h"
 #include "OldClients.h"
 #include "Assignments.h"
 #include "SettingsDesk.h"
@@ -24,6 +25,7 @@
 #include "Retention.h"
 #include "LiveChannel.h"
 #include "ServerSigner.h"
+#include "AutomationSigner.h"
 #include "TrustDesk.h"
 #include "UpdateFolder.h"
 #include "updraft/httpserver/HttpServer.h"
@@ -64,7 +66,7 @@ namespace updraft::test { class TestMachines; }
 //   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in place of
 //                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
 //   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST /admin/pending/<id>/cosign|decline
-//   This server's own signatures: ServerSigner.h. Requests for certificates and the trust file: TrustDesk.h
+//   This server's own signatures: ServerSigner.h, and commands without a person: AutomationSigner.h. Requests for certificates and the trust file: TrustDesk.h
 //   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk or --desk-port)
 //   GET  /updates/...   -> a file of the signed update folder (UpdateFolder.h, --updates); no token
 //   POST /mcp           the admin API as tools for AI clients (McpDoor.h, --mcp)
@@ -79,10 +81,13 @@ public:
     struct Options {
         updraft::http::HttpServer::Options http;
         ServerSigner::Options signer;   // off: this server signs nothing
+        AutomationSigner::Options automation;   // off: no command goes out that a person did not sign
         std::string dataFile;      // "" = in memory (ignored when dbUrl is set)
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
         std::string adminToken;    // "" = no admin API
         bool mcp = false;          // programs with a person's access key may use the admin API at /mcp (McpDoor.h)
+        std::string mcpSignIn;     // this server's public address: programs may also sign people in on a page (OAuthDoor.h); "" = access keys only
+        OAuthDoor::Fetch clientFetch;   // tests: instead of fetching a program's description
         std::string metricsToken;  // opens /metrics and nothing else; "" = no /metrics
         RetentionPolicy retention;                // nothing set = everything is kept
         std::string rootFile;                     // the fleet's root certificate (PEM), to check signatures here too; "" = only pass on
@@ -139,6 +144,8 @@ private:
     bool handleRollout(const ResponderPtr &s, const Request &r);
     bool handlePending(const ResponderPtr &s, const Request &r);
     bool handleDrafts(const ResponderPtr &s, const Request &r, const Caller &by);
+    std::string push(const std::string &envelope, const DeskRelay::Holder &holder, updraft::base::TimePoint now, std::string *id);   // the one way into the queue; "" or why not
+    bool handleAutomation(const ResponderPtr &s, const Request &r, const Caller &by);
     bool handleCommands(const ResponderPtr &s, const Request &r, const Caller &by);
     void handleAudit(const ResponderPtr &s, const Request &r);
     bool handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller);
@@ -183,6 +190,7 @@ private:
     UpdateFolder m_updates;
     FleetTrust m_trust;
     std::unique_ptr<ServerSigner> m_signer;
+    std::unique_ptr<AutomationSigner> m_automation;
     std::unique_ptr<TrustDesk> m_trustDesk;
     std::unique_ptr<Repository> m_repository;
     std::unique_ptr<MachineRegister> m_register;
@@ -191,6 +199,7 @@ private:
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<McpDoor> m_mcp;               // null: /mcp is not there
+    std::unique_ptr<OAuthDoor> m_oauth;           // null: with access keys only
     std::unique_ptr<LiveChannel> m_live;
     std::unique_ptr<OldClients> m_old;
     std::unique_ptr<updraft::http::HttpServer> m_http;

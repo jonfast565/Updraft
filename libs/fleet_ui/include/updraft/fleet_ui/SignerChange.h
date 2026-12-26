@@ -28,6 +28,7 @@ struct UPDRAFT_FLEET_UI_EXPORT SignerChange {
     static int modeOf(const TrustFile &file);                                   // -1: set one by one
     static QString waitsAs(certs::Renewal::State state);
     static QString stateOf(const Account &account, base::TimePoint now);        // "", "Ends in 12 days", "Ended", "Old and new both count"
+    static QString automationText(const QJsonObject &automation);          // GET /admin/automation
     static QString serverText(const QJsonObject &signer);
     static QString day(base::TimePoint when);
     static QString fingerprint(const std::string &whole);                       // all of it, in groups and on two lines: it is read out and compared

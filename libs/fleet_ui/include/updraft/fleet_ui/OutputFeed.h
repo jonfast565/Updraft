@@ -57,6 +57,7 @@ private:
     bool itsRuns() const;                                           // it is a schedule: each run has output of its own
     void again();
     void fetch();
+    void askWhoSigned();
     void take(const QJsonObject &page);
 
     QtFleetClient *m_client;
@@ -66,6 +67,7 @@ private:
     QByteArray m_files;
     qint64 m_after = 0;
     bool m_tried = false;                                           // keys were added while this was open
+    bool m_judged = false, m_automatic = false;                     // whether automation signed it, once that was looked at: then only the server can open what it wrote
     bool m_known = false, m_final = false, m_cut = false, m_inFlight = false;
     int m_generation = 0;                                           // answers about something else are dropped
 };

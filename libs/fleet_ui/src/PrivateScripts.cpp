@@ -17,6 +17,8 @@ PrivateScripts::PrivateScripts(QtFleetClient *client, QObject *parent)
 {
     m_client->setReader([this](const std::string &path, base::Json answer) { return read(path, std::move(answer)); });
     m_client->setMachineKeys([this](const std::string &machine) { return keysOf(machine); });
+    m_client->setAutomatic([this](const std::string &command, const base::Json &envelope) { return m_reader.automatic(command, envelope); });
+    m_reader.setTrust([this] { return m_trust; });
 }
 
 PrivateScripts::~PrivateScripts()
@@ -24,12 +26,20 @@ PrivateScripts::~PrivateScripts()
     if (!m_client) return;
     m_client->setReader({});
     m_client->setMachineKeys({});
+    m_client->setAutomatic({});
 }
 
 std::vector<std::string> PrivateScripts::keysOf(const std::string &machine) const
 {
     const auto it = std::find_if(m_machines.begin(), m_machines.end(), [&](const auto &m) { return m.machine == machine; });
     return it == m_machines.end() ? std::vector<std::string>() : it->keys;
+}
+
+void PrivateScripts::setTrust(const Trust &trust)
+{
+    const bool same = trust.root() == m_trust.root() && trust.json() == m_trust.json();
+    m_trust = trust;
+    if (!same && m_client) emit m_client->keysChanged(false);   // who signed something may be known now
 }
 
 void PrivateScripts::setMachines(Machines machines)
@@ -84,7 +94,9 @@ BuiltCommand PrivateScripts::seal(const fleet::Command &command, const keys::Key
     if (const std::string why = to.problem(leaveOut); !why.empty()) return {std::nullopt, why};
     const auto others = command.cosign ? ScriptSealer::signers(m_trust, base::Time::now()) : std::vector<std::string>();
     BuiltCommand sealed = ScriptSealer::seal(command, to.keys(), others, key.key);
-    if (sealed.command) addKey(key.key);
+    if (!sealed.command) return sealed;
+    m_reader.expect(sealed.command->id);   // whatever the server says of it later, a person signed it
+    addKey(key.key);
     return sealed;
 }
 

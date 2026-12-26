@@ -1,6 +1,7 @@
 #include "updraft/accounts/AccountAdmin.h"
 
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/accounts/ClientGrant.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TextCodec.h"
@@ -62,10 +63,10 @@ std::string AccountAdmin::edit(const std::string &id, const By &by, const std::s
     return why;
 }
 
-std::string AccountAdmin::endAll(const std::string &id) const
+std::string AccountAdmin::endAll(const std::string &id, const std::string &keep) const
 {
-    m_store.endSessions(id);
-    return AccessKeyStore(m_store.db()).removeAll(id) ? std::string() : std::string("the database did not take the change");
+    m_store.endSessions(id, keep);
+    return AccessKeyStore(m_store.db()).removeAll(id) && ClientGrantStore(m_store.db()).removeAll(id) ? std::string() : std::string("the database did not take the change");
 }
 
 std::string AccountAdmin::create(const NewAccount &n, const By &by, std::string *id)
@@ -147,8 +148,8 @@ std::string AccountAdmin::confirmSecondFactor(const std::string &id, const std::
     return edit(id, by, "second factor turned on", [&](Account &a) {
         if (a.totpSecret.empty() || a.totpConfirmed) return std::string("start setting up the second factor first");
         a.totpConfirmed = true;
-        m_store.endSessions(id, keep);
-        return keepRecoveryCodes(id, recovery) ? std::string() : std::string("the database did not take the change");
+        if (!keepRecoveryCodes(id, recovery)) return std::string("the database did not take the change");
+        return endAll(id, keep);                                   // also what somebody made or connected who knew only the password
     });
 }
 

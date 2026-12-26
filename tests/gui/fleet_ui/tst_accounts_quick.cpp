@@ -116,11 +116,12 @@ struct TrustFolder {
 };
 
 struct Signing : TrustFolder, World {
-    explicit Signing(int alexHasDays = 60)
-        : TrustFolder(alexHasDays), World([this](AccountsServer &server) {
+    explicit Signing(int alexHasDays = 60, bool automates = false)
+        : TrustFolder(alexHasDays), World([this, automates](AccountsServer &server) {
               server.options().updates.folder = updates();
               server.options().rootFile = at("root.pem");
               server.options().signer = {"server-berlin", at("signer")};
+              if (automates) server.options().automation = {"bot-berlin", at("automation")};
           })
     {
     }
@@ -548,7 +549,7 @@ public:
         UPDRAFT_TRY(world.accounts()->sessions()->count() == 1, 5000);
         world.click("resetPassword");
         UPDRAFT_TRY(QuickLook::item(world.w(), "firstPassword"), 5000);
-        UPDRAFT_COMPARE(world.accounts()->form()->words(), QString("This ends vera's session. Access keys of the account end too."));
+        UPDRAFT_COMPARE(world.accounts()->form()->words(), QString("This ends vera's session. Its access keys and connected programs end too."));
         const QString fresh = world.accounts()->form()->password();
         world.click("yes");
         UPDRAFT_TRY(QuickLook::item(world.w(), "handedOver"), 10000);
@@ -850,6 +851,36 @@ public:
         b.click("no");
         UPDRAFT_COMPARE(b.known().serial, serial);
         UPDRAFT_COMPARE(b.s.call("GET", "/admin/trust", b.s.token("vera")).status, 200);
+    }
+
+    void automationIsGrantedStoppedAndTurnedOnAgain()
+    {
+        Signing b(60, true);
+        b.openSigning();
+        b.pick("bot-berlin");
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
+        UPDRAFT_COMPARE(b.signers()->rights()->kind(), 2);                  // whose key it is, is known
+        b.click("no");
+        b.pick("Everyday work");
+        UPDRAFT_TRY(b.signers()->automates() && b.signers()->automationText().contains("signs nothing"), 5000);
+        b.look("accounts-29-automation");
+        b.click("stopAutomation");
+        UPDRAFT_TRY_COMPARE(b.signers()->automationText(), QString("Stopped by alice."), 5000);
+        b.look("accounts-30-automation-stopped");
+        b.click("resumeAutomation");
+        UPDRAFT_TRY(!b.signers()->automationStopped(), 5000);
+        b.click("replaceAutomation");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "serverName"), 5000);
+        UPDRAFT_COMPARE(b.signers()->newName(), QString("bot-berlin-2"));
+        UPDRAFT_COMPARE(b.signers()->newNameTitle(), QString("Replace automation's key"));
+        b.click("yes");
+        UPDRAFT_TRY_COMPARE(b.waitsAs("bot-berlin-2"), QString("New account"), 10000);
+        UPDRAFT_COMPARE(b.waitsAs("server-berlin"), QString("New account"));  // the other key is as it was
+        b.pick("bot-berlin-2");
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
+        UPDRAFT_COMPARE(b.signers()->rights()->kind(), 2);
     }
 
     void aStolenKeyIsReplaced()
@@ -1370,6 +1401,43 @@ public:
         UPDRAFT_COMPARE(answers(), 401);
     }
 
+    void aConnectedProgramIsListedAndDisconnected()
+    {
+        World world([](AccountsServer &server) { server.options().mcp = true; server.options().mcpSignIn = "http://127.0.0.1:9"; });
+        world.s.server().exclusively([&] {
+            accounts::ClientGrant g;
+            g.account = world.s.server().accounts().store().byName("vera")->id;
+            g.client = "https://client.example/c.json";
+            g.name = "Helper (client.example)";
+            g.backTo = "127.0.0.1";
+            g.method = "password";
+            g.scopes = {accounts::KeyScope::Read};
+            g.created = g.lastUsed = world.s.clock;
+            g.expires = g.created + accounts::ClientGrant::kLongest;
+            REQUIRE(world.s.server().accounts().clients().store().add(g) != "");
+        });
+        world.enter("vera");
+        world.desk()->showAccount();
+        world.click("accessKeys");
+        AccessKeysDesk *keys = world.desk()->accessKeys();
+        UPDRAFT_TRY(keys->rows()->count() == 1, 5000);
+        const QVariantMap row = keys->rows()->rows().first();
+        REQUIRE((row.value("text").toString() == "Helper (client.example)" && row.value("line").toString().startsWith("signed in, back to 127.0.0.1")));
+        world.look("access-keys-6-connected");
+        world.click("copySignIn");
+        UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), QString("claude mcp add --transport http updraft \"http://127.0.0.1:9/mcp\""));
+        // a server that writes a command of its own into the one people paste
+        world.desk()->core()->client()->setReader([](const std::string &path, base::Json a) { return path == "/admin/access-keys" ? a.set("sign_in_at", "https://h/mcp\"; echo x; \"") : a; });
+        keys->load();
+        UPDRAFT_TRY(keys->signInAt().isEmpty(), 5000);
+        world.desk()->core()->client()->setReader({});
+        world.click("endKey-" + row.value("key").toString());
+        REQUIRE(world.sure().contains("signs in for it again"));
+        world.say("yes");
+        UPDRAFT_TRY_COMPARE(keys->state(), int(AccessKeysDesk::Empty), 5000);
+        world.s.server().exclusively([&] { REQUIRE(world.s.server().accounts().clients().store().of("").empty()); });
+    }
+
     void anAdminSeesAllAccessKeysAndSwitchesThemOff()
     {
         World world;
@@ -1394,7 +1462,7 @@ public:
         UPDRAFT_TRY(!QuickLook::item(world.w(), "newAccessKey"), 5000);
         world.click("rule-access_keys");
         world.click("applyPolicy");
-        REQUIRE(world.sure().contains("No access key works"));
+        REQUIRE(world.sure().contains("No access key and no connected program works"));
         world.say("yes");
         UPDRAFT_TRY(!world.accounts()->policy()->rows().last().value("ticked").toBool() && world.told("Saved."), 5000);
     }
@@ -1429,6 +1497,7 @@ UPDRAFT_CASE(TstAccountsQuick, withoutAMouse)
 UPDRAFT_CASE(TstAccountsQuick, atTheSmallestSize)
 UPDRAFT_CASE(TstAccountsQuick, provenRenewalsAreGrantedAtOnce)
 UPDRAFT_CASE(TstAccountsQuick, aNewAccountIsGrantedOnlyAfterComparing)
+UPDRAFT_CASE(TstAccountsQuick, automationIsGrantedStoppedAndTurnedOnAgain)
 UPDRAFT_CASE(TstAccountsQuick, aStolenKeyIsReplaced)
 UPDRAFT_CASE(TstAccountsQuick, whatEndsIsShownAndToldOnce)
 UPDRAFT_CASE(TstAccountsQuick, aRootKeptHereRenewsByItself)
@@ -1444,5 +1513,6 @@ UPDRAFT_CASE(TstAccountsQuick, notNowIsAnAnswer)
 UPDRAFT_CASE(TstAccountsQuick, myAccount)
 UPDRAFT_CASE(TstAccountsQuick, aSecondFactorComesAndGoes)
 UPDRAFT_CASE(TstAccountsQuick, anAccessKeyIsMadeShownOnceAndEnded)
+UPDRAFT_CASE(TstAccountsQuick, aConnectedProgramIsListedAndDisconnected)
 UPDRAFT_CASE(TstAccountsQuick, anAdminSeesAllAccessKeysAndSwitchesThemOff)
 UPDRAFT_CASE(TstAccountsQuick, itGoesAwayWithTheSession)

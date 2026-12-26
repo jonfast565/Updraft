@@ -3,11 +3,13 @@
 #include "updraft/fleet/Collect.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ResultText.h"
+#include "updraft/qt_convert/QtJson.h"
 
 #include <QPointer>
 
 namespace updraft::fleet_ui {
 
+using sealed_script::PageReader;
 using ui_style::Tone;
 
 OutputFeed::OutputFeed(QtFleetClient *client, QObject *parent) : QObject(parent), m_client(client)
@@ -35,7 +37,7 @@ void OutputFeed::again()
 {
     ++m_generation;
     m_after = 0;
-    m_known = m_final = m_cut = m_inFlight = false;
+    m_known = m_final = m_cut = m_inFlight = m_judged = m_automatic = false;
     m_sealed.clear();
     m_removed.clear();
     m_problem.clear();
@@ -54,15 +56,35 @@ void OutputFeed::poll()
 void OutputFeed::fetch()
 {
     m_inFlight = true;
-    const QString path = QStringLiteral("/admin/commands/%1/output?machine=%2&after=%3").arg(m_command, m_machine).arg(m_after);
+    const QString path = QStringLiteral("%1?machine=%2&after=%3").arg(QString::fromStdString(PageReader::outputPath(m_command.toStdString(), m_automatic)), m_machine).arg(m_after);
     m_client->poll(path, [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject &body) {
         if (!self || generation != m_generation) return;
         m_inFlight = false;
+        const bool doubt = body.value(u"automatic").toBool() || body.value(u"sealed").toString() == u"unproven";
+        if (status == 200 && doubt && !m_judged) return askWhoSigned();
         if (status == 200) return take(body);
         m_final = status == 403;   // the role may not read this
         const QString message = body.value(u"message").toString();
         m_problem = !message.isEmpty() ? message : status == 0 ? tr("The fleet server can't be reached.") : tr("The output can't be loaded.");
         emit changed();
+    });
+}
+
+// The server calls it automatic, or shows clear text. That is only the reason to look: what was signed, and by whom, decides how it is read.
+void OutputFeed::askWhoSigned()
+{
+    m_inFlight = true;
+    m_client->poll(QString::fromStdString(PageReader::envelopePath(m_command.toStdString())), [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject &body) {
+        if (!self || generation != m_generation) return;
+        m_inFlight = false;
+        m_judged = status != 0 && status < 500;
+        if (!m_judged) {
+            m_problem = tr("The output can't be loaded.");
+            emit changed();
+            return;
+        }
+        m_automatic = status == 200 && m_client->automatic(m_command.toStdString(), QtJson::fromQt(body));
+        fetch();
     });
 }
 
@@ -101,7 +123,7 @@ QString OutputFeed::blank() const
 {
     if (itsRuns()) return tr("Each run has its own output.");
     if (!m_chunks.isEmpty() || m_command.isEmpty() || !m_problem.isEmpty() || !m_removed.isEmpty()) return {};
-    if (!m_sealed.isEmpty() && m_sealed != u"opened") return {};   // the note says what is known of it
+    if (!m_sealed.isEmpty() && m_sealed != u"opened" && m_sealed != u"server") return {};   // the note says what is known of it
     if (!m_known) return tr("Loading");
     return m_final ? tr("It printed nothing.") : tr("Nothing yet.");
 }
@@ -126,7 +148,7 @@ QString OutputFeed::sealNoteOf(const QString &sealed, bool tried)
 
 Tone OutputFeed::sealToneOf(const QString &sealed)
 {
-    return sealed == u"forged" || sealed == u"missing" ? Tone::Danger : sealed == u"no-key" ? Tone::Warning : Tone::Neutral;
+    return sealed == u"forged" || sealed == u"missing" || sealed == u"server-part" ? Tone::Danger : sealed == u"no-key" || sealed == u"unproven" ? Tone::Warning : Tone::Neutral;
 }
 
 } // namespace updraft::fleet_ui

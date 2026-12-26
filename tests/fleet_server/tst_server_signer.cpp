@@ -263,9 +263,9 @@ public:
         UPDRAFT_COMPARE(b.post("/admin/signer", Json().set("replace", "server-berlin-2")).status, 200);
         b.open();
         REQUIRE((b.round().requests.size() == 1 && !b.round().requests[0].hasProof()));
-        const std::string said = ServerSigner::toCompare(b.round().texts[0]);
+        const std::string said = OwnKey::toCompare(b.round().texts[0]);
         REQUIRE((Text::contains(said, "server-berlin-2") && Text::contains(said, b.round().requests[0].fingerprint())));
-        REQUIRE(ServerSigner::toCompare("").empty());
+        REQUIRE(OwnKey::toCompare("").empty());
         const auto done = b.atTheRoot([](const RenewalRound &r, TrustEditor &e) {
             REQUIRE(r.renewAll(&e, Bench::days(90)).renewed.empty());   // nobody proves it: one at a time
             UPDRAFT_COMPARE(e.replace("server-berlin", r.requests[0].request(), Bench::days(90)), std::string());
@@ -452,14 +452,14 @@ public:
         test::TempDir dir;
         const std::string updates = dir.path() + "/updates";
         REQUIRE(Fs::makeDirs(updates + "/in"));
-        const auto problem = [&](const std::string &keys) { return ServerSigner::Options::problem({"berlin", keys}, updates, "root.pem"); };
+        const auto problem = [&](const std::string &keys) { return ServerSigner::problem({"berlin", keys}, updates, "root.pem"); };
         REQUIRE(!problem(updates).empty());
         REQUIRE(!problem(updates + "/in/keys").empty());
         REQUIRE(!problem(dir.path()).empty());
         REQUIRE(!problem(dir.path() + "/x/../updates/keys").empty());
         UPDRAFT_COMPARE(problem(dir.path() + "/updates-keys"), std::string());
-        REQUIRE(!ServerSigner::Options::problem({"berlin", ""}, updates, "root.pem").empty());
-        REQUIRE(!ServerSigner::Options::problem({"berlin", dir.path() + "/k"}, "", "root.pem").empty());
+        REQUIRE(!ServerSigner::problem({"berlin", ""}, updates, "root.pem").empty());
+        REQUIRE(!ServerSigner::problem({"berlin", dir.path() + "/k"}, "", "root.pem").empty());
 #ifndef _WIN32
         std::error_code ec;
         std::filesystem::create_directory_symlink(updates, dir.path() + "/elsewhere", ec);

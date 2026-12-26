@@ -37,6 +37,21 @@ S target()
     return t.needed();
 }
 
+S packageNames() { return S::list("Which ones, where `op` takes names", S::object("", {{"name", S::text("", 200).needed()}, {"version", S::text("", 100)}}), 64); }
+
+std::vector<Param> with(std::vector<Param> a, std::vector<Param> more)
+{
+    a.insert(a.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
+    return a;
+}
+
+std::vector<Param> scriptParams()
+{
+    return {body("interpreter", S::choice("Its language", updraft::fleet::Script::interpreters()).needed()), body("body", S::text("The script itself", updraft::fleet::Script::kMaxBody).needed()),
+            body("args", S::list("Arguments", S::text("", 1000), 32)), body("timeout_sec", S::whole("It is stopped after so many seconds (1800 when not said).", 1, 14400)),
+            body("checks", S::list("What has to hold afterwards", S::object("", {{"name", S::text("", 40).needed()}, {"kind", S::choice("", {"exit-code", "output-contains", "file-exists", "program"}).needed()}, {"value", S::text("The code, the text or the path", 500).needed()}}), 16))};
+}
+
 // Whom a draft is for, and why: the same for every kind.
 std::vector<Param> draft(std::vector<Param> own)
 {
@@ -45,6 +60,14 @@ std::vector<Param> draft(std::vector<Param> own)
     own.push_back(body("host_groups", names("Host groups", 50)));
     own.push_back(body("all", S::flag("Every machine")));
     own.push_back(body("valid_minutes", S::whole("How long machines may still take it, once it is sent (a day when not said).", 1, 43200)));
+    return own;
+}
+// The same for what runs at once.
+std::vector<Param> now(std::vector<Param> own)
+{
+    own.push_back(body("reason", S::text("Why: people read it in the server's record", 1000).needed()));
+    own.push_back(body("machines", names("Machine ids: only those get_automation lists", 20).needed()));
+    own.push_back(body("valid_minutes", S::whole("How long machines may still take it (15 when not said).", 1, 240)));
     return own;
 }
 struct Script { static constexpr const char *kName = "run-script"; };
@@ -156,7 +179,7 @@ std::vector<McpTools::Entry> McpTools::made()
                       {body("id", S::text("Lower-case letters, digits, _ or -", 60).needed()), body("name", S::text("", 240).needed()), body("where", S::text("A condition in the rule language", 2000).needed()), revision("list_smart_groups")}, "", E::setSmartGroup));
     t.push_back(entry(K::Destroys, "remove_smart_group", "Remove a smart group", "Removes a smart group that no assignment uses.", "PUT", "/admin/smart-groups", {body("id", S::text("", 60).needed()), revision("list_smart_groups")}, "", E::removeSmartGroup));
     // ---- commands: read, and no
-    t.push_back(entry(K::Reads, "list_commands", "Commands", "Commands that people signed and sent to machines, the newest first, with how they went.", "GET", "/admin/commands", {}, "commands"));
+    t.push_back(entry(K::Reads, "list_commands", "Commands", "Commands that were signed and sent to machines, the newest first, with how they went. `automatic`: no person signed it.", "GET", "/admin/commands", {}, "commands"));
     t.push_back(entry(K::Reads, "get_command_results", "Results of a command", "What became of a command on each machine: outcome, exit code, checks.", "GET", "/admin/commands/*/machines", {command()}, "machines"));
     t.push_back(entry(K::Reads, "get_command_runs", "Runs of a scheduled script", "The runs of a script that repeats.", "GET", "/admin/commands/*/runs", {command(), query("machine", S::text("Only on this machine (its id)", 200))}, "runs"));
     t.push_back(entry(K::Reads, "list_schedules", "Schedules", "Scripts that run by themselves: when, on how many machines, and how the latest run of each went. Those that still run, or with `ended` the others.", "GET", "/admin/schedules",
@@ -171,17 +194,14 @@ std::vector<McpTools::Entry> McpTools::made()
     // ---- drafts: a person looks at each, signs it with a key of their own and sends it
     const std::string_view post = "POST", drafts = "/admin/drafts";
     t.push_back(entry(K::Changes, "draft_script", "Draft a script", "Proposes a script for machines. A person reads it, signs it and sends it, or declines it. What it prints can be read only by that person; you see how it ended.", post, drafts,
-                      draft({body("interpreter", S::choice("Its language", updraft::fleet::Script::interpreters()).needed()), body("body", S::text("The script itself", updraft::fleet::Script::kMaxBody).needed()),
-                             body("args", S::list("Arguments", S::text("", 1000), 32)), body("timeout_sec", S::whole("It is stopped after so many seconds (1800 when not said).", 1, 14400)),
-                             body("checks", S::list("What has to hold afterwards", S::object("", {{"name", S::text("", 40).needed()}, {"kind", S::choice("", {"exit-code", "output-contains", "file-exists", "program"}).needed()}, {"value", S::text("The code, the text or the path", 500).needed()}}), 16)),
-                             body("schedule", S::open("To repeat it: {\"name\", \"kind\": \"daily\", \"at\": \"03:00\", \"window_minutes\", \"until\": a time in UTC}, or in words: {\"name\", \"kind\": \"rule\", \"rule\": \"the last business day at 18:00\" or \"every other Friday at 9am and 5pm\", \"from\": \"2027-01-01\" (what every other counts from), \"window_minutes\", \"until\"}. The answer says what is wrong with it."))}), "", E::draftOf<Script>));
+                      draft(with(scriptParams(), {body("schedule", S::open("To repeat it: {\"name\", \"kind\": \"daily\", \"at\": \"03:00\", \"window_minutes\", \"until\": a time in UTC}, or in words: {\"name\", \"kind\": \"rule\", \"rule\": \"the last business day at 18:00\" or \"every other Friday at 9am and 5pm\", \"from\": \"2027-01-01\" (what every other counts from), \"window_minutes\", \"until\"}. The answer says what is wrong with it."))})), "", E::draftOf<Script>));
     t.push_back(entry(K::Changes, "draft_install", "Draft an installation", "Proposes to install one version of a product on machines.", post, drafts,
                       draft({body("product", S::text("The product", 100).needed()), body("version", S::text("Such as 2.1.0", 60).needed()), body("override_window", S::flag("Also outside the maintenance window")), body("accept_license", S::text("The name of a licence the person accepts for these machines", 120))}), "", E::draftOf<Install>));
     t.push_back(entry(K::Changes, "draft_rollback", "Draft a rollback", "Proposes to go back to the version before, for one product.", post, drafts, draft({body("product", S::text("The product", 100).needed())}), "", E::draftOf<Rollback>));
     t.push_back(entry(K::Changes, "draft_uninstall", "Draft a removal", "Proposes to remove a product from machines.", post, drafts, draft({body("product", S::text("The product", 100).needed())}), "", E::draftOf<Uninstall>));
     t.push_back(entry(K::Changes, "draft_packages", "Draft a change of system packages", "Proposes to install, remove or update packages of the operating system.", post, drafts,
                       draft({body("op", S::choice("What to do", {"install", "remove", "refresh", "upgrade", "system-update", "hold-updates", "release-updates"}).needed()),
-                             body("packages", S::list("Which ones, where `op` takes names", S::object("", {{"name", S::text("", 200).needed()}, {"version", S::text("", 100)}}), 64)), body("until", S::text("For hold-updates: the last day, 2027-01-31", 10))}), "", E::draftOf<Packages>));
+                             body("packages", packageNames()), body("until", S::text("For hold-updates: the last day, 2027-01-31", 10))}), "", E::draftOf<Packages>));
     t.push_back(entry(K::Changes, "draft_vm", "Draft an action on virtual machines", "Proposes to start, stop or snapshot virtual machines that a machine hosts. People make, revert and delete them in the console.", post, drafts,
                       draft({body("op", S::choice("What to do", {"start", "stop", "suspend", "resume", "snapshot"}).needed()), body("names", names("Names of the virtual machines", 32).needed()), body("snapshot", S::text("For snapshot: its name", 100))}), "", E::draftOf<Vm>));
     t.push_back(entry(K::Changes, "draft_message", "Draft a message", "Proposes a message for the people who sit at machines.", post, drafts, draft({body("title", S::text("", 200).needed()), body("text", S::text("", 4000).needed()), body("urgent", S::flag("It comes to the front"))}), "", E::draftOf<Message>));
@@ -190,6 +210,21 @@ std::vector<McpTools::Entry> McpTools::made()
     t.push_back(entry(K::Changes, "draft_action", "Draft a simple action", "Proposes one of: look for updates now, pause or resume updates, restart.", post, drafts, draft({body("what", S::choice("Which", {"check-now", "pause", "resume", "restart"}).needed())}), "", E::draftOf<Plain>));
     t.push_back(entry(K::Reads, "get_draft", "What became of a draft", "Whether a draft waits, was sent (with the command's id, for get_command_results), was declined, or is too old.", "GET", "/admin/drafts/*", {path("draft", "Its id.")}));
     t.push_back(entry(K::Reads, "list_drafts", "Drafts that wait", "Commands that were proposed and that nobody has decided yet.", "GET", drafts, {}, "drafts"));
+    // ---- commands without a person: signed here by automation, on the machines it was granted for
+    const std::string_view run = "/admin/automation/run";
+    t.push_back(entry(K::Reads, "get_automation", "Automation", "Whether commands can run without a person signing them: which actions and machines, how many in an hour, and whether somebody stopped it.", "GET", "/admin/automation"));
+    t.push_back(entry(K::Destroys, "run_script", "Run a script now", "Runs a script on machines at once, with nobody looking first. Only with the machines and actions that get_automation lists; for anything else use draft_script.", post, run, now(scriptParams()), "", E::runOf<Script>));
+    t.push_back(entry(K::Destroys, "run_install", "Install now", "Installs one version of a product on machines at once, with nobody looking first.", post, run,
+                      now({body("product", S::text("The product", 100).needed()), body("version", S::text("Such as 2.1.0", 60).needed()), body("override_window", S::flag("Also outside the maintenance window"))}), "", E::runOf<Install>));
+    t.push_back(entry(K::Destroys, "run_rollback", "Roll back now", "Goes back to the version before of one product at once, with nobody looking first.", post, run, now({body("product", S::text("The product", 100).needed())}), "", E::runOf<Rollback>));
+    t.push_back(entry(K::Destroys, "run_packages", "Change system packages now", "Installs, removes or updates packages of the operating system at once, with nobody looking first.", post, run,
+                      now({body("op", S::choice("What to do", {"install", "remove", "refresh", "upgrade", "system-update"}).needed()), body("packages", packageNames())}), "", E::runOf<Packages>));
+    t.push_back(entry(K::Destroys, "run_action", "Do a simple action now", "One of: look for updates now, restart. At once, with nobody looking first.", post, run, now({body("what", S::choice("Which", {"check-now", "restart"}).needed())}), "", E::runOf<Plain>));
+    t.push_back(entry(K::Changes, "control_automatic_command", "Stop, pause or resume an automatic command", "For the work of a command that a run_ tool started, wherever it runs.", post, run,
+                      {body("command", S::text("The id that the run_ tool told", 100).needed()), body("op", S::choice("What to do", {"stop", "pause", "resume"}).needed()), body("reason", S::text("Why", 1000).needed())}, "", E::control));
+    t.push_back(entry(K::Reads, "get_automatic_output", "Output of an automatic script", "What a script that run_script started wrote on one machine, in pieces of base64: go on with `after` while `more` is true or `final` is false. `sealed` says whether it is whole and from the machine.", "GET", "/admin/automation/runs/*/output",
+                      {command(), query("machine", S::text("The machine's id", 200).needed()), after()}));
+    t.push_back(entry(K::Again, "stop_automation", "Stop automation", "Signs no more commands without a person, and takes back those that no machine has fetched yet. Only an admin turns it on again, in the console.", post, "/admin/automation/stop"));
     // ---- versions, software and settings: the changes are signed by the server
     t.push_back(entry(K::Reads, "get_policy", "Versions and rollouts", "The signed policy: which version each channel gets, rollouts, pins, recalls, schedules. `base` is needed to change it.", "", "", {}, "", E::policy));
     t.push_back(entry(K::Destroys, "change_policy", "Change versions and rollouts",
@@ -253,7 +288,7 @@ const std::vector<McpTools::Left> &McpTools::leftOut()
         {"GET", "/admin/accounts", raise}, {"POST", "/admin/accounts", raise}, {"PUT", "/admin/accounts/*", raise}, {"POST", "/admin/accounts/*/password", raise}, {"POST", "/admin/accounts/*/reset-two-factor", raise},
         {"POST", "/admin/accounts/*/link", raise}, {"GET", "/admin/accounts/*/sessions", raise}, {"DELETE", "/admin/accounts/*/sessions/*", raise}, {"GET", "/admin/settings", raise}, {"PUT", "/admin/settings", raise},
         {"POST", "/admin/enrolment/codes", "its secret is made on a person's computer"},
-        {"POST", "/admin/machines/*/vouch", root}, {"POST", "/admin/signer", root}, {"POST", "/admin/trust", root}, {"POST", "/admin/requests", root}, {"DELETE", "/admin/requests/*", root}, {"POST", "/admin/machine-settings/signed", root},
+        {"POST", "/admin/machines/*/vouch", root}, {"POST", "/admin/signer", root}, {"POST", "/admin/automation/replace", root}, {"POST", "/admin/automation/resume", "somebody stopped it: a person decides"}, {"POST", "/admin/trust", root}, {"POST", "/admin/requests", root}, {"DELETE", "/admin/requests/*", root}, {"POST", "/admin/machine-settings/signed", root},
         {"POST", "/admin/commands", command}, {"POST", "/admin/pending", command}, {"POST", "/admin/pending/*/cosign", command}, {"POST", "/admin/drafts/*/decline", "a person decides about a draft"}, {"POST", "/admin/drafts/*/sent", "a person decides about a draft"},
         {"GET", "/admin/live", live}, {"POST", "/admin/live", live}, {"GET", "/admin/desk", live}, {"POST", "/admin/desk/ticket", live},
         {"POST", "/admin/uploads", "large files: updraftctl does it"}, {"PUT", "/admin/uploads/*/*", "large files: updraftctl does it"}, {"DELETE", "/admin/uploads/*", "large files: updraftctl does it"},

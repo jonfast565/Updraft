@@ -22,7 +22,9 @@ struct SigningBench {
     TestFleet fleet;
     std::string alex = fleet.person("alex", {"release", "policy"});
     std::string signAs = "server-berlin";
-    int oldClientsPort = -1;   // for open()
+    std::string automateAs;    // for open(): "" = no automation
+    bool mcp = false;
+    int oldClientsPort = -1;
     Repository::Options repository;
     std::size_t maxRequest = 0;   // 0 = as it is
     std::unique_ptr<AccountsServer> s;
@@ -54,6 +56,8 @@ struct SigningBench {
         s->options().updates.folder = updates;
         s->options().rootFile = rootFile;
         s->options().signer = {signAs, keys};
+        if (!automateAs.empty()) s->options().automation = {automateAs, dir.path() + "/automation"};
+        s->options().mcp = mcp;
         s->options().oldClientsPort = oldClientsPort;
         s->options().repository = repository;
         if (maxRequest) s->options().http.maxRequest = maxRequest;

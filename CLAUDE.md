@@ -35,6 +35,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   Administrator rights for a time go through `agent::AdminTerms` and nothing else: it writes the end down before it gives them.
 - `libs/mcp` + `McpTools` in the fleet server (`docs/mcp.md`): the console API as tools for AI clients. **A new endpoint gets a line in `McpTools`, or one in `leftOut()` with the reason** (a test checks). Rights are decided by
   `accounts::EndpointTable` and `KeyScopes`, never by a tool; no tool may make a key, an account or a signature by a person's key.
+  A program can also sign a person in on the server's own pages (`OAuthDoor`, `--mcp-sign-in`): it drives the sign-in of `AccountsApi`, never a second one, and never gives `KeyScope::Run`. Those pages have no scripts, and `OAuthPages` escapes every text.
   What it wants done on machines is a `fleet::CommandDraft`: never a command, and whoever signs makes a new one from what they were shown.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
@@ -86,6 +87,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - A machine's name is the server's word until a person vouched for it (`certs::MachineVouch`, `EnrolledMachine::called`, `MachineName`). Whatever lets a person act on one machine they chose by its name asks when it isn't.
 - Commands without a person come from an account of the kind `Automation` only (decided by the owner; `docs/central-control.md#automation`): named machines, the actions marked for it in `fleet::Rights` and `Right::automatic`, 30 days, never one of two people, and only where
   the machine's owner turned on `automation.enabled`. It is not a person: whoever asks "service, else person" gets it wrong. Never add an action that shows or steers a screen, changes accounts, or makes and boots computers.
+  On the server `AutomationSigner` signs them, for access keys an admin ticked `run` for and nothing else (`Access::Automatic`: no session, no shared token). Its key (`OwnKey`) is apart from the `ServerSigner`'s, and Stop takes back what no machine has fetched.
 - Software gets onto machines by a **grant** a person signed (`Catalog`, right `grant`), never by a service account: vendors' installers with their hosts and licences, and system packages. A machine's owner has the switches
   (`external_installers.enabled`, `os_packages.*`, `portal.enabled`) and can lock them. One exception, decided by the owner: `external_installers.without_grant` (off, protected) lets vendors' installers of a machine's own `products` do without a grant. Never relax a gate because a manifest or the catalogue asks, and never install what nobody chose or signed (`docs/software-portal.md`).
   What a machine offers, and why not, is decided in `SoftwareOffer` (`libs/model`), for the agent and the old clients.

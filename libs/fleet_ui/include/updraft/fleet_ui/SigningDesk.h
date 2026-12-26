@@ -31,6 +31,7 @@ public:
     QList<certs::Renewal::State> states() const;                           // one for each request of the round
     int ready() const;                                                     // requests "Renew all" takes
     const QJsonObject &signer() const { return m_signer; }                 // GET /admin/signer; empty = this server signs nothing
+    const QJsonObject &automation() const { return m_automation; }         // GET /admin/automation; empty = no command is signed there
     QString problem() const { return m_problem; }                          // why there is nothing to show
 
     // Reads the round again, changes it and publishes the result; `done` is said when it worked.
@@ -38,6 +39,9 @@ public:
     void renewAll(const std::string &rootSecret, Then then = {});
     void withdraw(const std::string &fingerprint);
     void replaceServer(const std::string &newId);                          // a new key for the server, to be granted under a new name
+    void replaceAutomation(const std::string &newId);                      // the same for the key that signs commands
+    void stopAutomation();
+    void resumeAutomation();
     void publishAnswer(const QByteArray &answer);                          // made where the root is: updraftctl cert renew --round
     static certs::Issuer::Validity validity(Account::Kind kind = Account::Kind::Person);   // of a certificate made now
     // "" or why this can't be the key of the root chosen on this computer.
@@ -56,7 +60,7 @@ private:
     QtFleetClient *m_client;
     std::optional<Round> m_round;
     std::optional<TrustFile> m_file;
-    QJsonObject m_signer;
+    QJsonObject m_signer, m_automation;
     QString m_problem;
 };
 

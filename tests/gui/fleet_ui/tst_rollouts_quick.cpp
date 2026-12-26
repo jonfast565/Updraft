@@ -50,6 +50,7 @@ struct World {
         o.adminToken = "admin";
         o.rootFile = path("root.pem");
         o.updates.folder = path("updates");
+        o.automation = {"bot", path("automation")};
         return o;
     }()};
     QtFleetClient client;
@@ -497,6 +498,31 @@ public:
         UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 0, 10000);
     }
 
+    // One that automation signed says so, and is stopped from where it is seen. (That the server signs them: tst_automation_signer.)
+    void anAutomaticCommandSaysSo()
+    {
+        World w;
+        w.core.sendCommand(w.command(CommandAction::Install, "acme-app", "2.1.0"), keys::KeyRef::file(w.path("publisher.key")));
+        w.desk()->rollouts()->setView(RolloutsDesk::Commands);
+        UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);
+        REQUIRE((!w.commands()->automatic() && !QuickLook::item(w.w(), "stopAutomation")));
+        const std::string id = w.commands()->chosen().toStdString();
+        w.server.exclusively([&] { REQUIRE(w.server.accounts().store().db().execute("INSERT INTO automatic_commands(command, made, who, reason) VALUES (?,?,?,?)", {id, std::int64_t(1), "eve via key 'laptop'", "It crashes\xE2\x80\xAE"})); });
+        w.client.refresh();
+        UPDRAFT_TRY(w.commands()->automatic(), 10000);
+        REQUIRE(w.commands()->list()->rows()[0].value("line").toString().startsWith("Automatic"));
+        QStringList facts;
+        for (const QVariantMap &f : w.commands()->facts()->rows()) facts << f.value("value").toString();
+        REQUIRE((facts.contains("eve via key 'laptop'") && facts.contains("It crashes<U+202E>")));
+        w.look("rollouts-11-automatic");
+        QString said;
+        QObject::connect(&w.core, &ConsoleCore::notice, &w.core, [&](const QString &text) { said += text; });
+        REQUIRE(QuickLook::click(w.w(), "stopAutomation"));
+        UPDRAFT_TRY(said.contains("Automation is stopped"), 10000);
+        const auto a = Json::parse(test::Fetch::run("GET", w.base().toStdString() + "/admin/automation", "admin", "").body);
+        REQUIRE((a && (*a)["automation"].contains("stopped")));
+    }
+
     void theSecondPersonDecides()
     {
         World w(false);
@@ -567,4 +593,5 @@ UPDRAFT_CASE(TstRolloutsQuick, aFinishedCommandSaysSo)
 UPDRAFT_CASE(TstRolloutsQuick, aCommandSaysHowFarItIs)
 UPDRAFT_CASE(TstRolloutsQuick, theCommandsSent)
 UPDRAFT_CASE(TstRolloutsQuick, aDraftIsSignedOrDeclined)
+UPDRAFT_CASE(TstRolloutsQuick, anAutomaticCommandSaysSo)
 UPDRAFT_CASE(TstRolloutsQuick, theSecondPersonDecides)

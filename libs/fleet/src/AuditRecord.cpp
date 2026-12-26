@@ -123,6 +123,8 @@ std::string account(const AuditEntry &e)
     return who + (who.empty() || note.empty() ? "" : ": ") + note;
 }
 
+std::string ran(const AuditEntry &e) { return e.subject + ": " + e.detail["action"].asString() + ", because: " + e.detail["reason"].asString(); }
+
 std::string drafted(const AuditEntry &e)
 {
     const std::string &action = e.detail["action"].asString(), &command = e.detail["command"].asString();
@@ -211,7 +213,10 @@ constexpr EventText kEvents[] = {
     {"session-ended", "Session ended", account},         {"account-created", "Account made", account},
     {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
     {"access-key-made", "Access key made", account},     {"access-key-ended", "Access key ended", account},
+    {"client-connected", "Program connected", account},  {"client-ended", "Connected program ended", account},
     {"draft-made", "Command drafted", drafted}, {"draft-sent", "Draft signed and sent", drafted}, {"draft-declined", "Draft declined", drafted},
+    {"automation-ran", "Command signed without a person", ran}, {"automation-stopped", "Automation stopped", nothing}, {"automation-resumed", "Automation turned on again", nothing},
+    {"automation-renewed", "Automation has a new key", key}, {"automation-replaced", "New key for automation made", key},
     {"tags-changed", "Tags or note changed", tagged},
     {"policy-signed", "Policy signed by this server", policy}, {"signing-refused", "Not signed", reason},
     {"release-uploaded", "Release uploaded", release}, {"release-removed", "Release removed", release}, {"icon-uploaded", "Picture uploaded", release},

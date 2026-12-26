@@ -217,6 +217,8 @@ updraftfleetd --port 8444 --data fleet.sqlite --admin-token-file FILE [--tls cer
 #   --updates /srv/updates --root root.pem --updates-upload [--updates-limit 100]
 # let it sign versions and rollouts for signed-in admins (docs/central-control.md): it makes its key and asks for a certificate
 #   --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer
+# let AI clients with the right access key run commands without a person, on the machines the root names (docs/mcp.md#commands-without-a-person):
+#   --mcp --updates /srv/updates --root root.pem --automate-as bot-berlin --automate-keys /var/lib/updraft/automation
 # machines join with a code and prove themselves with a key of their own; most settings then come from the console (docs/central-control.md#machines)
 updraftctl fleet enrol-code --server https://fleet.example.com --uses 20 --label "Office laptops"   # shown once
 updraftd enrol --code CODE [--server URL --root ROOT.pem]          # on the machine
@@ -229,6 +231,7 @@ updraftctl cert renew  --server https://fleet.example.com --root root.pem --root
 updraftfleetd user add alice --role admin --data fleet.sqlite
 updraftctl fleet login --server https://fleet.example.com --user alice      # then the fleet commands need no --token-file; --sso for a company login
 # let AI clients use it with access keys that people make (docs/mcp.md): --mcp
+#   and let them sign people in on a page of the server instead: --mcp-sign-in https://fleet.example.com
 # or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 # ageing data out (off until set; see "What the fleet server keeps") and sending the server's record on
 #   --keep-output-days 30 --max-output-mib 2048 --keep-reports-days 180 --keep-commands-days 90 --keep-audit-days 365
@@ -436,7 +439,7 @@ after it expired and nothing more was heard of it, whether machines finished or 
 of silence, but only once its command has expired; a paused job gets a day more, the longest a pause lasts. The size limit never
 takes output of unfinished work, so it can be exceeded, and the record says by how much. Late reports about a removed command are accepted, so the agent stops
 sending them, and dropped.
-The server stores at most 500 commands and then refuses new ones. Expired commands, also those no machine answered, count
+The server stores at most 500 commands of people, and 500 of automation, and then refuses new ones. Expired commands, also those no machine answered, count
 towards the 500 until `--keep-commands-days` is set.
 Answers say what is gone: `"removed": {"at", "reason": "age", "days"}` (or `"reason": "cap", "cap_bytes"`) with an empty
 text, `output_removed` on a job, machine or install in a list, and `kept_days` (`reports_kept_days` on `/admin/fleet`) where a list only goes back that far.

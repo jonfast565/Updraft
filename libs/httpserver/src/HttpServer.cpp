@@ -22,6 +22,7 @@ namespace updraft::http {
 Query Query::parse(std::string_view raw)
 {
     Query q;
+    q.m_raw = raw;
     std::size_t start = 0;
     while (start <= raw.size()) {
         const std::size_t end = std::min(raw.find('&', start), raw.size());
@@ -390,6 +391,7 @@ std::string HttpServer::reasonPhrase(int status)
     case 200: return "OK";
     case 201: return "Created";
     case 202: return "Accepted";
+    case 303: return "See Other";
     case 400: return "Bad Request";
     case 401: return "Unauthorized";
     case 403: return "Forbidden";
@@ -399,6 +401,7 @@ std::string HttpServer::reasonPhrase(int status)
     case 406: return "Not Acceptable";
     case 426: return "Upgrade Required";
     case 413: return "Payload Too Large";
+    case 421: return "Misdirected Request";
     case 429: return "Too Many Requests";
     case 503: return "Service Unavailable";
     default: return status >= 500 ? "Internal Server Error" : "Error";

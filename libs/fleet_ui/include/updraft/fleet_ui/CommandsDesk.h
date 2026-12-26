@@ -31,6 +31,7 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject {
     Q_PROPERTY(bool hasSchedule READ hasSchedule NOTIFY changed FINAL)               // it runs by itself: the page Schedules has more
     Q_PROPERTY(updraft::fleet_ui::CommandOutput *output READ output CONSTANT FINAL)   // what its machines printed
     Q_PROPERTY(bool hasOutput READ hasOutput NOTIFY changed FINAL)
+    Q_PROPERTY(bool automatic READ automatic NOTIFY changed FINAL)                // no person signed it
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                   // the role doesn't allow sending
     Q_PROPERTY(updraft::quick_style::RowsModel *waiting READ waiting CONSTANT FINAL) // text, line, tone
     Q_PROPERTY(updraft::quick_style::RowsModel *waitingFacts READ waitingFacts CONSTANT FINAL)
@@ -74,6 +75,8 @@ public:
     bool hasSchedule() const { return command().value(u"schedule").isObject(); }
     CommandOutput *output() { return &m_output; }
     bool hasOutput() const { return CommandOutput::has(command().value(u"action").toString()); }
+    bool automatic() const { return command().value(u"automatic").isObject(); }
+    Q_INVOKABLE void stopAutomation();
     void setShown(bool on);                                                       // they are on screen
     QString whyNot() const;
     RowsModel *waiting() { return &m_waiting; }

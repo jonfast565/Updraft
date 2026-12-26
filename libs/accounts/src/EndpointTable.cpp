@@ -41,6 +41,13 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"POST", "/admin/requests", Access::Operator},   // one's own, to be granted by whoever has the root
         {"DELETE", "/admin/requests/*", Access::Admin},
         {"POST", "/admin/signer", Access::Signing},
+        // commands that no person signs
+        {"GET", "/admin/automation", Access::Viewer},
+        {"POST", "/admin/automation/run", Access::Automatic},
+        {"GET", "/admin/automation/runs/*/output", Access::Operator},
+        {"POST", "/admin/automation/stop", Access::Operator},
+        {"POST", "/admin/automation/resume", Access::Signing},
+        {"POST", "/admin/automation/replace", Access::Signing},
         {"POST", "/admin/policy", Access::Signing},
         {"POST", "/admin/catalog", Access::Signing},
         {"POST", "/admin/trust", Access::Signing},

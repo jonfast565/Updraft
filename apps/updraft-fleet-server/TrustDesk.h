@@ -1,5 +1,6 @@
 #pragma once
 #include "AuditLog.h"
+#include "AutomationSigner.h"
 #include "FleetTrust.h"
 #include "ServerSigner.h"
 #include "updraft/certs/RenewalRound.h"
@@ -24,8 +25,8 @@ public:
     using Answer = ServerSigner::Answer;
     static constexpr std::int64_t kPerPerson = 10, kInAll = 400;
 
-    TrustDesk(updraft::db::Database &db, FleetTrust &trust, ServerSigner &signer, AuditLog &audit, std::string updates)
-        : m_db(db), m_trust(trust), m_signer(signer), m_audit(audit), m_updates(std::move(updates)) {}
+    TrustDesk(updraft::db::Database &db, FleetTrust &trust, ServerSigner &signer, AutomationSigner &automation, AuditLog &audit, std::string updates)
+        : m_db(db), m_trust(trust), m_signer(signer), m_automation(automation), m_audit(audit), m_updates(std::move(updates)) {}
     bool createTables() const;
 
     Answer round() const;
@@ -40,6 +41,7 @@ private:
     updraft::db::Database &m_db;
     FleetTrust &m_trust;
     ServerSigner &m_signer;
+    AutomationSigner &m_automation;
     AuditLog &m_audit;
     std::string m_updates;
 };
