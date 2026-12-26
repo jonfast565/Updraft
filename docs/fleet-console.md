@@ -316,9 +316,23 @@ per VM. See [vms.md](vms.md).
 **A script** has its own way: the [script editor](#script-editor), or a [staged rollout](#staged-rollouts) of a script file. The script is signed with the command. Machines run it only if their owner turned on `scripts` for its language.
 The language is chosen from the file's first line, then its extension; you can change it.
 
-**On a schedule** in the script's confirmation leaves it on the machines, to run every day or on some days at a time, every so many minutes, or once later. The times are each machine's own.
+### On a schedule
+
+**On a schedule** in the script's confirmation leaves it on the machines, to run every day or on some days at a time, every so many minutes, once later, or **on particular days** that you
+write in words: `the last business day at 18:00` ([the language](schedule-rules.md)). The times are each machine's own.
 It has a last day, at most 366 days off. Machines keep the script, opened, in their private state folder, and check before each run that you may still have it run there. Each run is listed with its
 own output. A run that was missed because the machine was off isn't reported. **Stop** ends the schedule; **Pause** holds it until somebody resumes it.
+
+![Days in words](screenshots/schedules-8-form-light.png)
+
+**Rollouts > Schedules** lists every script that runs by itself, however long ago it was sent: when it runs, how it stands, its next and latest run, and for whom it is. **Runs** has the
+output of each run, **Machines** what each machine said last. **Pause**, **Resume** and **Stop…** are for all its machines, or for the ones you tick. A machine that hasn't answered
+yet can still take the schedule while the command is valid, and can be stopped only then; the page says how many there are. **Show ended** adds those that run nowhere any more, for as long as the server keeps them.
+The server's list is also `GET /admin/schedules` and `updraftctl fleet schedules`.
+
+A schedule can't be changed in place: stop it, and use **Send again…** for a new one.
+
+![Schedules](screenshots/schedules-1-runs-light.png)
 
 ### Script languages
 
@@ -455,7 +469,7 @@ Select several jobs to stop, pause or resume them together: one question names e
 can apply to. The same goes for several VMs of one host.
 
 A paused job reads **Paused** in the list, and its output stops until it is resumed. A pause lasts at most 24 hours (the
-command is valid that long), then the job goes on by itself. Stop and resume commands are valid for an hour.
+command is valid that long), then the job goes on by itself. A paused [schedule](#on-a-schedule) stays paused until it is resumed. Stop and resume commands are valid for an hour.
 
 ![Job controls](screenshots/scripts-5-several-light.png)
 

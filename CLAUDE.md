@@ -14,6 +14,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
   `docs/rule-language.md` all read it; change it there, then regenerate the table with `updraftctl fleet rules reference` (a test checks).
+- `libs/fleet/DayRule`: the language for schedules in words (BasicBudget's, with times of day). One function per grammar rule, the grammar is in `docs/schedule-rules.md` and a test parses its examples.
+  It comes over the network and old clients compile it: no regex, no locale, bounded work. `fleet::RuleTimes` works its days out once, and `TaskSchedule::read` never depends on the time zone.
 - `libs/desk_helper` + `apps/updraft-desk`: the agent's helper for a screen nobody sits at (`desktop.unattended`, protected): root or SYSTEM, one session, no Qt. On a Mac the app does it (`updraft --unattended`), before Qt starts.
 - `libs/terminal_screen` hands libvterm only what `Guard` lets through: libvterm trusts its input, and a machine's output is untrusted.
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt

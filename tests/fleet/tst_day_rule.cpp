@@ -1,10 +1,12 @@
 #include "updraft/fleet/DayRule.h"
+#include "updraft/fleet/RuleTimes.h"
 
 #include "Test.h"
 #include "Utility.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
 
 using namespace updraft;
 using namespace updraft::fleet;
@@ -164,6 +166,24 @@ public:
                                  "the last thursday of november at 09:00", "the twenty-first at 09:00", "the thirty first at 09:00", "Tuesdays and thurs at 9:30"})
             CHECK_MESSAGE(error(good).empty(), good << ": " << error(good));
     }
+
+    // docs/schedule-rules.md: the first column of its tables, what runs before "Refused" and what doesn't after it.
+    void theDocsAreRight()
+    {
+        std::ifstream in(std::string(UPDRAFT_SOURCE_DIR) + "/docs/schedule-rules.md");
+        REQUIRE(in.good());
+        const auto now = sys_days(year(2026) / 12 / 1);
+        int good = 0, bad = 0;
+        bool refused = false;
+        for (std::string line; std::getline(in, line);) {
+            refused = refused || line.starts_with("Refused");
+            if (!line.starts_with("| `")) continue;
+            const std::string rule = line.substr(3, line.find('`', 3) - 3), why = RuleTimes::make(rule, now, now, now + std::chrono::days(366)).problem();
+            CHECK_MESSAGE(why.empty() != refused, rule << ": " << why);
+            ++(refused ? bad : good);
+        }
+        CHECK((good >= 20 && bad >= 6));
+    }
 };
 
 UPDRAFT_CASE(TstDayRule, readsPlainEnglish)
@@ -173,3 +193,4 @@ UPDRAFT_CASE(TstDayRule, addsLaterDays)
 UPDRAFT_CASE(TstDayRule, readsTimes)
 UPDRAFT_CASE(TstDayRule, saysWhatIsWrong)
 UPDRAFT_CASE(TstDayRule, readsWhatTheGrammarHas)
+UPDRAFT_CASE(TstDayRule, theDocsAreRight)
