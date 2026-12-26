@@ -284,7 +284,7 @@ public:
 
         // Removed, and an older one put there afterwards
         f.topExtra.clear();
-        REQUIRE(e.db().removeProduct(0, "acme-app", {}));
+        REQUIRE(e.db().removeProduct(e.db().createJob("acme-app", "uninstall", "1.0.0", ""), "acme-app", {}));
         REQUIRE(e.db().setSetting(Removal::hadKey("acme-app"), "1.0.0"));
         UPDRAFT_COMPARE(says("0.9.0"), std::string());
         word(f.keys.secretKey, "1.0.0", "0.9.0");
