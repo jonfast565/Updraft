@@ -2,7 +2,10 @@
 // agent engine in-process (single-user machines, development).
 #include "EmbeddedAgent.h"
 #include "updraft/quick_style/Theme.h"
+#include "updraft/agent/OwnFile.h"
+#include "updraft/agent/SettingChoices.h"
 #include "updraft/base/AppPaths.h"
+#include "updraft/base/CommandLine.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/quick_style/Graphics.h"
 #include "updraft/ui/AgentWindow.h"
@@ -19,6 +22,9 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QMessageBox>
+
+#include <iostream>
+#include <string_view>
 
 #ifdef __APPLE__
 #include "updraft/desk_helper/HelperMain.h"
@@ -43,8 +49,24 @@ public:
 };
 #endif
 
+// The agent inside this window is this program, so the window runs it for what it would have updraftd do.
+class EmbeddedErrand {
+public:
+    static bool is(int argc, char **argv) { return argc > 1 && (std::string_view(argv[1]) == "settings-apply" || std::string_view(argv[1]) == "setting-choices"); }
+    static int run(int argc, char **argv)
+    {
+        if (std::string_view(argv[1]) == "setting-choices") { std::cout << agent::SettingChoices::here().dump() << std::endl; return 0; }
+        base::CommandLine c("updraft", "Changes the settings of the agent inside the window");
+        c.positionals(1, 1, "settings-apply").add({"config", "file", "The settings file"}).add({"changes", "file", "What to change"}).add({"sha256", "hash", "Of that file"});
+        std::string why;
+        if (!c.parse(argc, argv, &why)) { std::cerr << "error: " << why << std::endl; return 3; }
+        return agent::OwnFile::run(c.value("config"), c.value("changes"), c.value("sha256"));
+    }
+};
+
 int main(int argc, char **argv)
 {
+    if (EmbeddedErrand::is(argc, argv)) return EmbeddedErrand::run(argc, argv);
 #ifdef __APPLE__
     if (AgentsErrand::is(argc, argv)) return AgentsErrand::run(argc, argv);
 #endif
@@ -102,6 +124,7 @@ int main(int argc, char **argv)
     QObject::connect(&tray, &ui::TrayController::productRequested, &window, &ui::AgentWindow::showProduct);
     QObject::connect(&tray, &ui::TrayController::historyRequested, &window, [&window] { window.showPlace(ui::AgentDesk::History); });
     QObject::connect(&tray, &ui::TrayController::computerRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Computer); });
+    QObject::connect(&tray, &ui::TrayController::settingsRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Settings); });
     QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, &ui::AgentWindow::show);
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
     QObject::connect(&tray, &ui::TrayController::notificationSettingsRequested, &window, &ui::AgentWindow::showNotifications);
@@ -113,6 +136,7 @@ int main(int argc, char **argv)
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);
     agentClient.start();
     software->start();
+    window.desk()->settings()->start();
     desk.start();
     restarts.start();
     messages.start();

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
-import Updraft.Style
 
 // Rows with a box each (key, text, ticked, and a line if there is one). The arrow keys move, Space ticks.
 ListView {

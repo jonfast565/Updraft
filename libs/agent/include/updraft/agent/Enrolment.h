@@ -17,7 +17,10 @@ public:
     struct Request {
         std::string config, server, rootFile, code;   // server and rootFile may be left out when the config has them
         Scope scope = Scope::System;
+        std::string root;                         // the certificate itself, instead of rootFile
     };
+    // What the window asks for: {"server", "root", "code"} in a file only its user can read, and the file's hash.
+    static bool read(const std::string &file, const std::string &sha256, Request *r, std::string *why);
     // The config to join with; written only when the request says something new. nullopt and why when it can't be.
     static std::optional<AgentConfig> prepare(const Request &r, std::string *why);
     // `done`: "" when the machine is in, or why not.

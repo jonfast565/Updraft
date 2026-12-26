@@ -1,7 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/JoinCodeForm.h"
-#include "updraft/fleet_ui/PickModel.h"
 #include "updraft/fleet_ui/RowsModel.h"
 
 namespace updraft::fleet_ui {
@@ -49,7 +48,7 @@ class UPDRAFT_FLEET_UI_EXPORT JoiningDesk : public QObject {
     Q_PROPERTY(QString givenProblem READ givenProblem NOTIFY changed FINAL)
     Q_PROPERTY(bool same READ same NOTIFY changed FINAL)
     // the question before names are: several at once
-    Q_PROPERTY(updraft::fleet_ui::PickModel *names READ names CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *names READ names CONSTANT FINAL)
     Q_PROPERTY(QString namesTitle READ namesTitle NOTIFY changed FINAL)
     Q_PROPERTY(QString namesVerb READ namesVerb NOTIFY changed FINAL)
 public:

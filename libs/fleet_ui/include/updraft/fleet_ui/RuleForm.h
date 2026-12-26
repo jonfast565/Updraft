@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/RuleSchema.h"
-#include "updraft/fleet_ui/PickModel.h"
+#include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/code_edit/ScriptText.h"
 
@@ -49,7 +49,7 @@ class UPDRAFT_FLEET_UI_EXPORT RuleForm : public QObject {
     Q_PROPERTY(QString fixHint READ fixHint NOTIFY changed FINAL)
     Q_PROPERTY(bool fixKept READ fixKept NOTIFY changed FINAL)                   // it can't be edited here, and stays as it is
     Q_PROPERTY(QString fixProblem READ fixProblem NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::PickModel *packages READ packages CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *packages READ packages CONSTANT FINAL)
     Q_PROPERTY(bool shown READ isShown WRITE setShown NOTIFY changed FINAL)       // on a computer that fails it
     Q_PROPERTY(QString advice READ advice WRITE setAdvice NOTIFY changed FINAL)  // what to do there
     Q_PROPERTY(QString adviceProblem READ adviceProblem NOTIFY changed FINAL)

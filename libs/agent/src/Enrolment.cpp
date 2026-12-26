@@ -27,6 +27,21 @@ std::string Enrolment::reportUrl(std::string server)
     return server.ends_with("/v1/report") ? server : server + "/v1/report";
 }
 
+bool Enrolment::read(const std::string &file, const std::string &sha256, Request *r, std::string *why)
+{
+    const auto fail = [why](const std::string &reason) { *why = reason; return false; };
+    const auto text = Fs::readFile(file, 2 * Certificate::kMaxPem, why);
+    if (!text) return false;
+    if (base::Crypto::sha256Hex(*text) != sha256) return fail("the request is not the one that was made in the window");
+    const auto o = Json::parse(*text, why);
+    if (!o) return false;
+    for (const auto &[key, to] : {std::pair<const char *, std::string *>{"server", &r->server}, {"root", &r->root}, {"code", &r->code}}) {
+        if (!(*o)[key].isString() || (*o)[key].asString().empty()) return fail(std::string("the request has no ") + key);
+        *to = (*o)[key].asString();
+    }
+    return true;
+}
+
 std::optional<AgentConfig> Enrolment::prepare(const Request &r, std::string *why)
 {
     const auto fail = [why](const std::string &reason) { *why = reason; return std::nullopt; };
@@ -38,14 +53,14 @@ std::optional<AgentConfig> Enrolment::prepare(const Request &r, std::string *why
         if (!parsed || !parsed->isObject()) return fail(r.config + ": " + (why->empty() ? "it is not an object" : *why));
         o = *parsed;
     } else {
-        if (r.server.empty() || r.rootFile.empty()) return fail("there is no " + r.config + " yet: give --server and --root");
+        if (r.server.empty() || (r.rootFile.empty() && r.root.empty())) return fail("there is no " + r.config + " yet: give --server and --root");
         o.set("scope", r.scope == Scope::User ? "user" : "system").set("products", Json::Array{});
     }
     const std::string before = o.dump();
-    if (!r.rootFile.empty()) {
-        const auto pem = Fs::readFile(r.rootFile, Certificate::kMaxPem, why);
+    if (!r.rootFile.empty() || !r.root.empty()) {
+        const auto pem = r.root.empty() ? Fs::readFile(r.rootFile, Certificate::kMaxPem, why) : std::optional(r.root);
         const auto root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
-        if (!root) return fail(r.rootFile + ": " + *why);
+        if (!root) return fail((r.root.empty() ? r.rootFile : "the root certificate") + ": " + *why);
         const std::string &has = o["root_certificate"].asString();
         if (!has.empty() && has != root->text()) return fail("this machine belongs to a fleet with another root certificate: remove " + r.config + " and its state first");
         o.set("root_certificate", root->text());

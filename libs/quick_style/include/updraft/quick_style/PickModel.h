@@ -1,14 +1,14 @@
 #pragma once
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/quick_style/RowsModel.h"
 
 #include <QStringList>
 
 #include <functional>
 
-namespace updraft::fleet_ui {
+namespace updraft::quick_style {
 
 // Names to tick: those that are known, and any other a person types, each checked as it is typed.
-class UPDRAFT_FLEET_UI_EXPORT PickModel : public QObject {
+class UPDRAFT_QUICK_STYLE_EXPORT PickModel : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by a form")
@@ -42,4 +42,4 @@ private:
     RowsModel m_rows;
 };
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::quick_style

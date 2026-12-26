@@ -21,7 +21,7 @@ Item {
         Repeater {
             model: [{ place: AgentDesk.Updates, name: qsTr("Updates"), glyph: UIcon.Update }, { place: AgentDesk.Software, name: qsTr("Get software"), glyph: UIcon.Overview },
                     { place: AgentDesk.History, name: qsTr("History"), glyph: UIcon.Clock }, { place: AgentDesk.Computer, name: qsTr("This computer"), glyph: UIcon.Computer }, { place: AgentDesk.Programs, name: qsTr("Programs"), glyph: UIcon.Activity },
-                    { place: AgentDesk.Scripts, name: qsTr("Schedules"), glyph: UIcon.Rollout }]
+                    { place: AgentDesk.Scripts, name: qsTr("Schedules"), glyph: UIcon.Rollout }, { place: AgentDesk.Settings, name: qsTr("Settings"), glyph: UIcon.Settings }]
             NavItem {
                 required property var modelData
                 objectName: "place" + modelData.place

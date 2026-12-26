@@ -2,9 +2,11 @@
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FleetSettings.h"
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/SettingForm.h"
+#include "updraft/settings_ui/SettingForm.h"
 
 namespace updraft::fleet_ui {
+
+using settings_ui::SettingForm;
 
 // "Settings" on the Machines page without its window: for whom the fleet sets something (everyone, a category, a group, one machine),
 // what holds there and where it comes from, and what waits for a person's signature.
@@ -14,7 +16,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject {
     QML_UNCREATABLE("made by ConsoleDesk")
     Q_PROPERTY(updraft::quick_style::RowsModel *places READ places CONSTANT FINAL)     // group, text, line
     Q_PROPERTY(updraft::quick_style::RowsModel *settings READ settings CONSTANT FINAL) // group, text, value, from, note, own, byPerson
-    Q_PROPERTY(updraft::fleet_ui::SettingForm *form READ form CONSTANT FINAL)
+    Q_PROPERTY(updraft::settings_ui::SettingForm *form READ form CONSTANT FINAL)
     Q_PROPERTY(QString place READ place WRITE setPlace NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
     Q_PROPERTY(QString reach READ reach NOTIFY changed FINAL)                       // "3 machines"

@@ -1,7 +1,8 @@
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
 
 #include "updraft/fleet_ui/PushPlanner.h"
-#include "updraft/fleet_ui/SettingName.h"
+#include "updraft/settings/SettingShape.h"
+#include "updraft/settings_ui/SettingName.h"
 #include "updraft/keys/MachineDesk.h"
 
 #include <QPointer>
@@ -15,6 +16,7 @@ using base::Json;
 using ui_style::Tone;
 using Entry = SettingsSchema::Entry;
 using Part = SettingsSchema::Part;
+using settings_ui::SettingName;
 
 namespace {
 QString q(const std::string &s) { return QString::fromStdString(s); }
@@ -264,8 +266,8 @@ QString MachineSettingsDesk::noOffer() const
 
 QString MachineSettingsDesk::valueText(const Entry &e, const Json &v)
 {
-    const SettingShape *shape = v.isNull() ? nullptr : SettingShape::of(e.path);
-    return shape ? shape->summary(v) : SettingName::value(e, v);
+    const auto *shape = v.isNull() ? nullptr : settings::SettingShape::of(e.path);
+    return shape ? q(shape->summary(v)) : SettingName::value(e, v);
 }
 
 QString MachineSettingsDesk::fromText(const QString &from) const

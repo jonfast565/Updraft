@@ -93,6 +93,7 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     m_menu.addSeparator();
     connect(m_menu.addAction(ui_style::icon(Glyph::Clock), tr("History")), &QAction::triggered, this, &TrayController::historyRequested);
     connect(m_menu.addAction(ui_style::icon(Glyph::Computer), tr("This computer")), &QAction::triggered, this, &TrayController::computerRequested);
+    connect(m_menu.addAction(ui_style::icon(Glyph::Settings), tr("Settings")), &QAction::triggered, this, &TrayController::settingsRequested);
     auto *prefs = m_menu.addAction(ui_style::icon(Glyph::Info), tr("Notifications…"));
     connect(prefs, &QAction::triggered, this, &TrayController::notificationSettingsRequested);
     m_menu.addSeparator();

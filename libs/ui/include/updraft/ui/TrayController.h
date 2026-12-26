@@ -55,6 +55,7 @@ signals:
     void helpRequested();
     void checkRequested();             // through the portal
     void computerRequested();
+    void settingsRequested();
     void notificationSettingsRequested();
     void quitRequested();
 

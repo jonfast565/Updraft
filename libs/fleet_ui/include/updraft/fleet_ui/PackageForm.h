@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/CatalogStore.h"
-#include "updraft/fleet_ui/PickModel.h"
+#include "updraft/fleet_ui/RowsModel.h"
 
 #include <QImage>
 
@@ -20,8 +20,8 @@ class UPDRAFT_FLEET_UI_EXPORT PackageForm : public QObject {
     Q_PROPERTY(QVariantMap problems READ problems NOTIFY changed FINAL)
     Q_PROPERTY(QStringList categories READ categories NOTIFY changed FINAL)      // the first is none
     Q_PROPERTY(int category READ category WRITE setCategory NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::PickModel *audience READ audience CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::PickModel *platforms READ platforms CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *audience READ audience CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *platforms READ platforms CONSTANT FINAL)
     Q_PROPERTY(QImage picture READ picture NOTIFY changed FINAL)
     Q_PROPERTY(bool pictured READ pictured NOTIFY changed FINAL)
     Q_PROPERTY(QString pictureProblem READ pictureProblem NOTIFY changed FINAL)

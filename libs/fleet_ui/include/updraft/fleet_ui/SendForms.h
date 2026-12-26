@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/HowLong.h"
 #include "updraft/fleet_ui/LocalCopy.h"
-#include "updraft/fleet_ui/PickModel.h"
+#include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/fleet_ui/SendForm.h"
 
 namespace updraft::fleet_ui {
@@ -65,7 +65,7 @@ class UPDRAFT_FLEET_UI_EXPORT PackagesForm : public SendForm {
     Q_PROPERTY(bool takesDay READ takesDay NOTIFY changed FINAL)
     Q_PROPERTY(QString day READ day WRITE setDay NOTIFY changed FINAL)
     Q_PROPERTY(QString dayProblem READ dayProblem NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::PickModel *names READ names CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *names READ names CONSTANT FINAL)
 public:
     explicit PackagesForm(QObject *parent = nullptr);
     void setMachines(const QJsonArray &machines) override;
@@ -166,8 +166,8 @@ class UPDRAFT_FLEET_UI_EXPORT CollectForm : public SendForm {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by SendDesk")
-    Q_PROPERTY(updraft::fleet_ui::PickModel *lists READ lists CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::PickModel *vms READ vms CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *lists READ lists CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *vms READ vms CONSTANT FINAL)
 public:
     explicit CollectForm(QObject *parent = nullptr);
     void setMachines(const QJsonArray &machines) override;

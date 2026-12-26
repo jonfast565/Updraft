@@ -7,9 +7,8 @@
 #include "ThisComputer.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/fleet_ui/FleetWindow.h"
-#include "updraft/fleet_ui/SettingName.h"
-#include "updraft/fleet_ui/SettingName.h"
-#include "updraft/fleet_ui/SettingShape.h"
+#include "updraft/settings/SettingShape.h"
+#include "updraft/settings_ui/SettingName.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/legacy/Config.h"
 
@@ -21,6 +20,8 @@
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
+using settings::SettingShape;
+using settings_ui::SettingName;
 using accounts::Role;
 using base::Crypto;
 using base::Json;

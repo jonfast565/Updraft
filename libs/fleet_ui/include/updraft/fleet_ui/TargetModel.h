@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet_ui/PickModel.h"
+#include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
 namespace updraft::fleet_ui {
@@ -11,7 +11,7 @@ class UPDRAFT_FLEET_UI_EXPORT TargetModel : public QObject {
     QML_UNCREATABLE("made by whatever sends")
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel *machines READ machines CONSTANT FINAL)   // text, line, ticked: those shown
-    Q_PROPERTY(updraft::fleet_ui::PickModel *groups READ groups CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *groups READ groups CONSTANT FINAL)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(bool onlyTicked READ onlyTicked WRITE setOnlyTicked NOTIFY changed FINAL)
     Q_PROPERTY(int ticked READ ticked NOTIFY changed FINAL)

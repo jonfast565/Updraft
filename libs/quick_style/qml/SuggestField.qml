@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
-import Updraft.Style
 
 // A field that knows likely answers: they are listed under it while one types, and all of them behind its arrow. Any other
 // text can be typed too.

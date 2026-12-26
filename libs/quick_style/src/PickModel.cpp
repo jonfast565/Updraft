@@ -1,6 +1,6 @@
-#include "updraft/fleet_ui/PickModel.h"
+#include "updraft/quick_style/PickModel.h"
 
-namespace updraft::fleet_ui {
+namespace updraft::quick_style {
 
 PickModel::PickModel(Check check, QObject *parent) : QObject(parent), m_check(std::move(check)), m_rows({"text", "ticked"}) {}
 
@@ -54,4 +54,4 @@ void PickModel::toggle(const QString &name)
     put();
 }
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::quick_style

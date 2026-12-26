@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/CatalogStore.h"
-#include "updraft/fleet_ui/PickModel.h"
+#include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/fleet_ui/SelectorModel.h"
 
 #include <QTimer>
@@ -13,7 +13,7 @@ class UPDRAFT_FLEET_UI_EXPORT AssignForm : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by AssignDesk")
-    Q_PROPERTY(updraft::fleet_ui::PickModel *packages READ packages CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::PickModel *packages READ packages CONSTANT FINAL)
     Q_PROPERTY(QStringList collections READ collections NOTIFY changed FINAL)     // the first is none: single packages
     Q_PROPERTY(int collection READ collection WRITE setCollection NOTIFY changed FINAL)
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)

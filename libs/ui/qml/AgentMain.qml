@@ -12,6 +12,7 @@ T.ApplicationWindow {
         if (desk.place === AgentDesk.Updates) updatesList.find();
         else if (desk.place === AgentDesk.History) historyList.find();
         else if (desk.place === AgentDesk.Programs) programs.find();
+        else if (desk.place === AgentDesk.Settings) settings.find();
         else if (desk.software.offered || desk.place === AgentDesk.Software) { desk.place = AgentDesk.Software; software.find(); }
     }
     title: qsTr("Updraft")
@@ -33,6 +34,7 @@ T.ApplicationWindow {
     Shortcut { sequence: "Ctrl+4"; enabled: win.desk.software.offered; onActivated: win.desk.place = AgentDesk.Software }
     Shortcut { sequence: "Ctrl+5"; enabled: win.desk.programs.offered; onActivated: win.desk.place = AgentDesk.Programs }
     Shortcut { sequence: "Ctrl+6"; enabled: win.desk.scripts.rows.count > 0; onActivated: win.desk.place = AgentDesk.Scripts }
+    Shortcut { sequences: [StandardKey.Preferences, "Ctrl+7"]; onActivated: win.desk.place = AgentDesk.Settings }
     Shortcut { sequences: [StandardKey.Find]; onActivated: win.find() }
 
     Workspace {
@@ -59,6 +61,7 @@ T.ApplicationWindow {
                 SoftwareView { id: software; anchors.fill: parent; visible: win.desk.place === AgentDesk.Software; desk: win.desk }
                 ProgramsPage { id: programs; anchors.fill: parent; visible: win.desk.place === AgentDesk.Programs; desk: win.desk.programs }
                 SchedulesPage { anchors.fill: parent; visible: win.desk.place === AgentDesk.Scripts; desk: win.desk }
+                SettingsPage { id: settings; anchors.fill: parent; visible: win.desk.place === AgentDesk.Settings; desk: win.desk.settings }
                 HistoryDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.History; history: win.desk.history }
                 ComputerPage { anchors.fill: parent; visible: win.desk.place === AgentDesk.Computer; desk: win.desk; onColorsAsked: colors.open() }
             }

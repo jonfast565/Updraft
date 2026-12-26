@@ -1,4 +1,5 @@
 import QtQuick
+import Updraft.Style
 
 Column {
     id: fields

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Updraft.Style
 
 // Names to tick, and a field for one that nothing has reported yet.
 FormField {

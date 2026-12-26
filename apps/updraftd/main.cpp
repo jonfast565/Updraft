@@ -73,6 +73,7 @@ private:
     static bool putBack(const std::string &configPath, Lives *lives, const std::string &why);
     static int runLoop(io::EventLoop &loop, const std::function<int()> &serve, bool underScm);
     static int installService(const std::string &configPath, Scope scope, bool remove);
+    static int startService(const std::string &configPath, Scope scope);
     static std::string serviceText(const ServiceSpec &s);
     static void watchSignals(io::EventLoop &loop);
     static void keepLogSmall(io::EventLoop &loop);
@@ -98,8 +99,9 @@ base::CommandLine Daemon::commandLine()
         .add({"code", "code", "enrol: what an admin made with updraftctl fleet enrol-code or in the console"})
         .add({"server", "url", "enrol: the fleet server, when the config has none yet"})
         .add({"root", "file", "enrol: the fleet's root certificate (PEM), when the config has none yet"})
+        .add({"request", "file", "enrol: what the window asks for, instead of the three above; starts the agent too"})
         .add({"changes", "file", "settings-apply: the changes, as the window wrote them"})
-        .add({"sha256", "hash", "settings-apply: of that file"})
+        .add({"sha256", "hash", "settings-apply, enrol --request: of that file"})
         .add({"sample", "file", "prepare-state: config to start from when there is none"});
     return c;
 }
@@ -144,9 +146,12 @@ int Daemon::command(const base::CommandLine &c, const std::string &name)
 
 int Daemon::enrol(const base::CommandLine &c, Scope scope)
 {
-    if (!c.isSet("code")) { std::cerr << "error: enrol needs --code\n"; return 3; }
+    const bool asked = c.isSet("request");
+    if (!asked && !c.isSet("code")) { std::cerr << "error: enrol needs --code\n"; return 3; }
     std::string why;
-    const auto cfg = Enrolment::prepare({configFile(c), c.value("server"), c.value("root"), c.value("code"), scope}, &why);
+    Enrolment::Request r{configFile(c), c.value("server"), c.value("root"), c.value("code"), scope, {}};
+    if (asked && !Enrolment::read(c.value("request"), c.value("sha256"), &r, &why)) { std::cerr << "error: " << why << "\n"; return 1; }
+    const auto cfg = Enrolment::prepare(r, &why);
     if (!cfg) { std::cerr << "error: " << why << "\n"; return 1; }
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
@@ -154,11 +159,12 @@ int Daemon::enrol(const base::CommandLine &c, Scope scope)
     else http.setProxyResolver(&io::SystemProxy::forUrl);
     bool done = false;
     loop.post([&] {
-        Enrolment::join(*cfg, c.value("code"), std::make_unique<io::ScopedHttpClient>(http), [&](const std::string &w) { why = w; done = true; loop.stop(); });
+        Enrolment::join(*cfg, r.code, std::make_unique<io::ScopedHttpClient>(http), [&](const std::string &w) { why = w; done = true; loop.stop(); });
     });
     loop.run();
     if (!done || !why.empty()) { std::cerr << "error: " << why << "\n"; return 1; }
     std::cout << "This machine has joined " << cfg->report.url << "\nIts key: " << Enrolment::fingerprint(*cfg, &why) << "\n";
+    if (asked) return OwnFile::tell(r.config) ? 0 : startService(r.config, scope);
     std::cerr << "If the agent runs already, start it again.\n";
     return 0;
 }
@@ -332,6 +338,30 @@ std::string Daemon::serviceText(const ServiceSpec &s)
     return ServiceUnit::haikuJob(s);
 #else
     return ServiceUnit::systemdUnit(s);
+#endif
+}
+
+// Installed if it wasn't, and running with the config of now.
+int Daemon::startService(const std::string &configPath, Scope scope)
+{
+    if (const int code = installService(configPath, scope, false); code != 0) return code;
+#ifdef UPDRAFTD_SCM
+    return 0;                                     // that started it
+#else
+    std::vector<std::string> start;
+#ifdef __APPLE__
+    const std::string domain = scope == Scope::System ? std::string("system") : "gui/" + std::to_string(::getuid());
+    start = {"/bin/launchctl", "bootstrap", domain, ServiceUnit::serviceFilePath(scope, base::Platform::homeDir())};
+#elif !defined(__HAIKU__)
+    start = {"systemctl"};
+    if (scope == Scope::User) start.emplace_back("--user");
+    start.insert(start.end(), {"enable", "--now", "updraftd.service"});
+#endif
+    if (!start.empty() && base::Process::run(start.front(), {start.begin() + 1, start.end()}).exitCode == 0) return 0;
+    const auto again = ServiceUnit::defaultRestartCommand(scope);                  // it is known to the system already
+    if (base::Process::run(again.front(), {again.begin() + 1, again.end()}).exitCode == 0) return 0;
+    std::cerr << "The computer has joined, but its agent did not start.\n";
+    return 1;
 #endif
 }
 

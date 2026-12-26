@@ -7,6 +7,7 @@
 #include "updraft/ui/ProgramsDesk.h"
 #include "updraft/ui/ProductPage.h"
 #include "updraft/ui/ScriptsAhead.h"
+#include "updraft/ui/SettingsDesk.h"
 #include "updraft/ui/SoftwareDesk.h"
 #include "updraft/ui/UpdatesModel.h"
 #include "updraft/ui_style/Notifier.h"
@@ -31,6 +32,7 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_PROPERTY(updraft::ui::ProgramsDesk *programs READ programs CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::HelpDesk *help READ help CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::RightsDesk *rights READ rights CONSTANT FINAL)
+    Q_PROPERTY(updraft::ui::SettingsDesk *settings READ settings CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::ScriptsAhead *scripts READ scripts CONSTANT FINAL)
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(bool online READ online NOTIFY changed FINAL)
@@ -51,7 +53,7 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_PROPERTY(QVariantList notifications READ notifications NOTIFY notificationsChanged FINAL)   // [{id, title, hint, on}]
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY notificationsChanged FINAL)
 public:
-    enum Place { Updates, History, Computer, Software, Programs, Scripts };
+    enum Place { Updates, History, Computer, Software, Programs, Scripts, Settings };
     Q_ENUM(Place)
     AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *parent = nullptr);
 
@@ -63,6 +65,7 @@ public:
     HelpDesk *help() { return &m_help; }
     RightsDesk *rights() { return &m_rights; }
     ProgramsDesk *programs() { return &m_programs; }
+    SettingsDesk *settings() { return &m_settings; }
     ScriptsAhead *scripts() { return &m_scripts; }
     int place() const { return m_place; }
     void setPlace(int place);
@@ -116,6 +119,7 @@ private:
     HelpDesk m_help;
     RightsDesk m_rights;
     ScriptsAhead m_scripts;
+    SettingsDesk m_settings;
     int m_place = Updates;
     Message m_message;
     QHash<QString, QString> m_told;                    // by key: a dismissed message stays dismissed

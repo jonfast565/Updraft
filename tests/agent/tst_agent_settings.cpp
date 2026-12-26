@@ -2,6 +2,7 @@
 // does, and a running agent takes a change over, or goes back when it can't start with it.
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CentralSettings.h"
+#include "updraft/agent/Enrolment.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingChoices.h"
 #include "updraft/agent/SettingValues.h"
@@ -206,6 +207,21 @@ public:
 #endif
     }
 
+    void theWindowsRequestToJoinIsChecked()
+    {
+        test::TempDir dir;
+        const std::string file = dir.path() + "/request", text = R"({"server":"https://f.example.org","root":"pem","code":"A-B"})";
+        REQUIRE(Fs::writeFileAtomic(file, text, Fs::Access::Private));
+        std::string why;
+        Enrolment::Request r;
+        REQUIRE((!Enrolment::read(file, std::string(64, '0'), &r, &why) && r.server.empty()));
+        REQUIRE((Enrolment::read(file, base::Crypto::sha256Hex(text), &r, &why) && r.server == "https://f.example.org" && r.root == "pem" && r.code == "A-B"));
+        r.config = dir.path() + "/agent.json";
+        REQUIRE((!Enrolment::prepare(r, &why) && Text::contains(why, "root certificate") && !Fs::existsAny(r.config)));
+        REQUIRE(Fs::writeFileAtomic(file, "{}", Fs::Access::Private));
+        REQUIRE(!Enrolment::read(file, base::Crypto::sha256Hex("{}"), &r, &why));
+    }
+
     void localChangesDoNotCountAsStarts()
     {
         test::TempDir dir;
@@ -229,4 +245,5 @@ UPDRAFT_CASE(TstAgentSettings, aChangeIsCheckedAndWritten)
 UPDRAFT_CASE(TstAgentSettings, aRunningAgentTakesItOver)
 UPDRAFT_CASE(TstAgentSettings, whatTheAgentCannotStartWithIsTakenBack)
 UPDRAFT_CASE(TstAgentSettings, choicesAreThisComputers)
+UPDRAFT_CASE(TstAgentSettings, theWindowsRequestToJoinIsChecked)
 UPDRAFT_CASE(TstAgentSettings, localChangesDoNotCountAsStarts)
