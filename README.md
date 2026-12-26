@@ -72,6 +72,7 @@ still untested (see "Not verified" below).
 | `libs/mail` | mail over SMTP on libcurl, for the fleet server's alerts |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
 | `libs/tls_openssl` | the server's TLS context on OpenSSL 3 (certificate and key files, their checks) |
+| `libs/mcp` | the Model Context Protocol for the fleet server: messages, versions and argument checks; it knows nothing of fleets (std C++; [docs/mcp.md](docs/mcp.md)) |
 | `libs/live`, `libs/live_server` | the [live channel](docs/live.md): the client's line to the server and the server's hub, over a WebSocket, server-sent events or long polling. The agent and the console use the same one |
 | `libs/ws_client` | a WebSocket client on Boost.Beast (TLS against the system's trusted certificates), used by `libs/live` and `libs/desk_net` |
 | `libs/sealed` | the end-to-end encrypted channel between a console and a machine, shared by screen sharing and terminals |
@@ -227,6 +228,7 @@ updraftctl cert renew  --server https://fleet.example.com --root root.pem --root
 # each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:
 updraftfleetd user add alice --role admin --data fleet.sqlite
 updraftctl fleet login --server https://fleet.example.com --user alice      # then the fleet commands need no --token-file; --sso for a company login
+# let AI clients use it with access keys that people make (docs/mcp.md): --mcp
 # or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 # ageing data out (off until set; see "What the fleet server keeps") and sending the server's record on
 #   --keep-output-days 30 --max-output-mib 2048 --keep-reports-days 180 --keep-commands-days 90 --keep-audit-days 365

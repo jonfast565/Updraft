@@ -31,6 +31,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - Alerts of the fleet server (`docs/alerts.md`): `AlertDesk` decides, `AlertSender` tells (`libs/mail`, `Webhook`), `fleet::AlertSettings` checks each field for server and console. A limit is a compliance rule, never a second language.
 - Self-service (`docs/self-service.md`): `agent::SelfService` answers whoever sits at the machine over `PortalEndpoint`. Who that is comes from `ipc::Peer`, never from the window, and what the agent does there with its own rights has a `Protected` setting.
   Administrator rights for a time go through `agent::AdminTerms` and nothing else: it writes the end down before it gives them.
+- `libs/mcp` + `McpTools` in the fleet server (`docs/mcp.md`): the console API as tools for AI clients. **A new endpoint gets a line in `McpTools`, or one in `leftOut()` with the reason** (a test checks). Rights are decided by
+  `accounts::EndpointTable` and `KeyScopes`, never by a tool; no tool may make a key, an account or a signature by a person's key.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable.
@@ -76,7 +78,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - Commands are signed locally with a person's own key, and for them the fleet server is an untrusted relay; agents verify signature, account and right,
   expiry, strictly increasing serial (per account) and target. A fast push never outlives the signed policy.
 - A fleet server may have a service account (`ServerSigner`): it signs `policy`, `settings` and `software` and nothing else, only what it made itself from requested changes, and only for an admin
-  signed in with an account of their own (`accounts::Access::Signing`), never for the shared token. A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
+  signed in with an account of their own (`accounts::Access::Signing`), never for the shared token. One exception, decided by the owner: an access key an admin ticked `sign` for (off by default). A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
   Nothing needs a second factor (decided by the owner): it is recommended, and required only where the owner of a server switches that on for a role.
 - A machine's name is the server's word until a person vouched for it (`certs::MachineVouch`, `EnrolledMachine::called`, `MachineName`). Whatever lets a person act on one machine they chose by its name asks when it isn't.
 - Software gets onto machines by a **grant** a person signed (`Catalog`, right `grant`), never by a service account: vendors' installers with their hosts and licences, and system packages. A machine's owner has the switches

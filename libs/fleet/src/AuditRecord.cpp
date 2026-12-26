@@ -204,6 +204,7 @@ constexpr EventText kEvents[] = {
     {"sign-in-failed", "Sign-in failed", account},       {"sign-out", "Signed out", account},
     {"session-ended", "Session ended", account},         {"account-created", "Account made", account},
     {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
+    {"access-key-made", "Access key made", account},     {"access-key-ended", "Access key ended", account},
     {"tags-changed", "Tags or note changed", tagged},
     {"policy-signed", "Policy signed by this server", policy}, {"signing-refused", "Not signed", reason},
     {"release-uploaded", "Release uploaded", release}, {"release-removed", "Release removed", release}, {"icon-uploaded", "Picture uploaded", release},

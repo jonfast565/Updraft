@@ -443,6 +443,44 @@ public:
         UPDRAFT_COMPARE(LoginCommand::run({"login", "--user", "a", "--server", "http://fleet.example.com"}, {store, type, type, open, o2, e2}), 2);   // no password over plain http
     }
 
+    // Keys for AI clients, with the real program: made with the password from a pipe, listed and ended.
+    void accessKeysOnTheCommandLine()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("it needs a shell");
+#endif
+        AccountsServer s;
+        s.options().mcp = true;
+        s.start();
+        s.add("vera", Role::Viewer);
+        const std::string session = s.token("vera");
+        std::string out;
+        const auto run = [&](const std::string &args, const std::string &password = {}) {
+            test::Process p;
+            p.setProcessChannelMode(test::Process::MergedChannels);
+            p.start("/bin/sh", {"-c", "printf '%s\\n' \"$2\" | UPDRAFT_FLEET_TOKEN=\"$3\" \"$0\" fleet access-keys --server \"$1\" " + args, UPDRAFTCTL_EXE, s.base(), password, session});
+            REQUIRE(p.waitForFinished(30000));
+            out = p.readAll();
+            return p.exitCode();
+        };
+        UPDRAFT_COMPARE(run(""), 0);
+        REQUIRE_MESSAGE(out.find("no access keys") != std::string::npos, out.c_str());
+        UPDRAFT_COMPARE(run("--make laptop", "wrong"), 1);
+        UPDRAFT_COMPARE(run("--make laptop --scope everything", AccountsServer::kPassword), 1);
+        UPDRAFT_COMPARE(run("--make laptop --scope sign", AccountsServer::kPassword), 1);   // more than a viewer may
+        UPDRAFT_COMPARE(run("--make laptop --days 367", AccountsServer::kPassword), 2);
+        UPDRAFT_COMPARE(run("--days 5"), 2);
+        UPDRAFT_COMPARE(run("--end ../accounts"), 2);
+        UPDRAFT_COMPARE(run("--make laptop --days 5", AccountsServer::kPassword), 0);
+        REQUIRE_MESSAGE(out.find("updraft_key_") != std::string::npos, out.c_str());
+        const auto keys = s.call("GET", "/admin/access-keys", session);
+        UPDRAFT_COMPARE(keys.json["keys"].size(), std::size_t(1));
+        UPDRAFT_COMPARE(run(""), 0);
+        REQUIRE_MESSAGE((out.find("laptop  vera  read  until ") != std::string::npos && out.find("never used") != std::string::npos && out.find("updraft_key_") == std::string::npos), out.c_str());
+        UPDRAFT_COMPARE(run("--end " + keys.json["keys"][0]["id"].asString()), 0);
+        UPDRAFT_COMPARE(s.call("GET", "/admin/access-keys", session).json["keys"].size(), std::size_t(0));
+    }
+
     // Reads, writes and removes one entry in this computer's real store; it may ask for permission. Off by default.
     void theSystemsOwnStore()
     {
@@ -470,4 +508,5 @@ UPDRAFT_CASE(TstSignInClient, anEndedSessionStopsThePollingAndRepeatsNothing)
 UPDRAFT_CASE(TstSignInClient, aCompanySessionIsRenewedOnTheWay)
 UPDRAFT_CASE(TstSignInClient, whatIsRemembered)
 UPDRAFT_CASE(TstSignInClient, theCommandLine)
+UPDRAFT_CASE(TstSignInClient, accessKeysOnTheCommandLine)
 UPDRAFT_CASE(TstSignInClient, theSystemsOwnStore)

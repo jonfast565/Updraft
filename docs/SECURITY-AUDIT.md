@@ -823,6 +823,14 @@ Accepted, or open:
 | Info | Passwords pass through JSON values that are not wiped. | Only the copy given to Argon2 is. |
 | Info | Credential Manager and Secret Service code, and the tables on PostgreSQL, are written but were not run. | |
 
+## AI clients and access keys (design review, not an audit of the code)
+- **Off by default** (`--mcp`), and over https or on the server's own computer only. A request with an `Origin` is refused, so no web page reaches it through somebody's browser.
+- **A key is a password that lasts.** Whoever steals one can do what was ticked until it ends. It has an end date, is stored as a hash, starts with `updraft_key_` for scanners of leaked secrets, needs the password to
+  be made, and can't make another key, account or session. The role is read at each request: a demoted or disabled person's keys follow at once.
+- **`sign` makes the server sign for a program** (decided by the owner): off unless ticked, admins only. Stolen, it moves machines between released versions and changes unprotected settings, as a stolen admin session does. It runs no script and adds no software.
+- **One way in.** A tool is turned into a request of the console API and goes through the same table of rights, checks and record. An argument becomes one path segment, so it can't lead to another address. A test fails for an endpoint that is neither a tool nor left out with a reason.
+- **What is not solved:** text that others wrote (names, notes, help requests, output) can talk an AI into something. The limits are the ticks, not the AI's judgement. Commands still need a person's signature.
+
 ## Pushing again, and signing in with a token (design review, not an audit of the code)
 - **A repeated command is a new one.** The server gives back the old envelope; the console checks its signature over the raw bytes against the keys this computer
   knows, and its id against the one asked for, before it reads anything. So a server can hold a command back, but not put another in its place. The new

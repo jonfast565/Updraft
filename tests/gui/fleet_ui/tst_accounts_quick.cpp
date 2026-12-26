@@ -3,6 +3,7 @@
 // UPDRAFT_SCREENSHOTS=<dir> saves the windows in light and dark mode.
 #include "../../accounts/FakeProvider.h"
 #include "../support/FleetPeople.h"
+#include "Fetch.h"
 #include "ThisComputer.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -50,7 +51,7 @@ struct World : FleetPeople {
     {
         desk()->setPlace(ConsoleDesk::Accounts);
         UPDRAFT_TRY_COMPARE(accounts()->state(), int(AccountsDesk::Shown), 10000);
-        UPDRAFT_TRY(accounts()->policy()->count() == 5, 5000);
+        UPDRAFT_TRY(accounts()->policy()->count() == 6, 5000);
     }
     static QString key(RowsModel *list, const QString &text)
     {
@@ -442,7 +443,7 @@ public:
         UPDRAFT_TRY(world.accounts()->sessions()->count() == 1, 5000);
         world.click("resetPassword");
         UPDRAFT_TRY(QuickLook::item(world.w(), "firstPassword"), 5000);
-        UPDRAFT_COMPARE(world.accounts()->form()->words(), QString("This ends vera's session."));
+        UPDRAFT_COMPARE(world.accounts()->form()->words(), QString("This ends vera's session. Access keys of the account end too."));
         const QString fresh = world.accounts()->form()->password();
         world.click("yes");
         UPDRAFT_TRY(QuickLook::item(world.w(), "handedOver"), 10000);
@@ -1186,6 +1187,93 @@ public:
     }
 
     // Somebody signs out, or is signed out, while it is open.
+    // ---- keys for programs
+
+    void anAccessKeyIsMadeShownOnceAndEnded()
+    {
+        World world([](AccountsServer &server) { server.options().mcp = true; });
+        world.enter("vera");
+        world.desk()->showAccount();
+        world.click("accessKeys");
+        AccessKeysDesk *keys = world.desk()->accessKeys();
+        UPDRAFT_TRY_COMPARE(keys->state(), int(AccessKeysDesk::Empty), 5000);
+        UPDRAFT_COMPARE(keys->note(), QString());
+        world.look("access-keys-1-none");
+
+        world.click("newAccessKey");
+        UPDRAFT_TRY_COMPARE(world.focused(), QString("keyName"), 5000);
+        REQUIRE((!QuickLook::enabled(world.w(), "yes") && !QuickLook::enabled(world.w(), "scope-read") && !QuickLook::enabled(world.w(), "scope-sign")));   // a viewer's key never signs
+        UPDRAFT_COMPARE(keys->scopes()->rows()[keys->scopes()->rowOf("sign")].value("hint").toString(), QString("Your role can't do this."));
+        world.type("keyName", QString(41, 'x'));
+        REQUIRE(!keys->nameProblem().isEmpty());
+        world.type("keyName", "Claude on my laptop");
+        world.type("keyPassword", "not my password");
+        world.look("access-keys-2-new");
+        world.click("yes");
+        UPDRAFT_TRY(!keys->refused().isEmpty(), 10000);
+        UPDRAFT_COMPARE(keys->step(), int(AccessKeysDesk::New));
+        world.type("keyPassword", AccountsServer::kPassword);
+        world.click("yes");
+        UPDRAFT_TRY_COMPARE(keys->step(), int(AccessKeysDesk::Made), 10000);
+        const QString secret = keys->secret();
+        REQUIRE(secret.startsWith("updraft_key_"));
+        REQUIRE(!QuickLook::enabled(world.w(), "leaveKeys"));                   // not before it is kept
+        world.press(Qt::Key_Escape);
+        REQUIRE(QuickLook::item(world.w(), "keySecret"));
+        world.look("access-keys-3-made");
+        world.click("copyCommand");
+        const QString command = QGuiApplication::clipboard()->text();
+        REQUIRE((command.contains(secret) && command.contains(QString::fromStdString(world.s.base()) + "/mcp")));
+        world.click("keptKey");
+        world.click("leaveKeys");
+        UPDRAFT_TRY(keys->rows()->count() == 1, 5000);
+        UPDRAFT_COMPARE(keys->secret(), QString());
+        const QVariantMap row = keys->rows()->rows().first();
+        const QString line = row.value("line").toString(), end = "endKey-" + row.value("key").toString();
+        REQUIRE((line.contains("read") && line.contains("never used") && !line.contains("vera")));
+        world.look("access-keys-4-list");
+
+        const auto answers = [&] { return test::Fetch::run("POST", world.s.base() + "/mcp", secret.toStdString(), R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}})").status; };
+        UPDRAFT_COMPARE(answers(), 200);
+        world.click(end);
+        REQUIRE(world.sure().contains("refused from then on"));
+        world.say("no");
+        UPDRAFT_COMPARE(answers(), 200);
+        world.click(end);
+        world.say("yes");
+        UPDRAFT_TRY_COMPARE(keys->state(), int(AccessKeysDesk::Empty), 5000);
+        UPDRAFT_COMPARE(answers(), 401);
+    }
+
+    void anAdminSeesAllAccessKeysAndSwitchesThemOff()
+    {
+        World world;
+        const auto made = world.s.call("POST", "/admin/access-keys", world.s.token("vera"),
+                                       Json().set("password", AccountsServer::kPassword).set("name", "Vera's helper").set("scopes", Json(Json::Array{Json("read")})).set("days", 30));
+        REQUIRE_MESSAGE(made.status == 200, made.text);
+        world.enter("alice");
+        world.open();
+        world.click("allAccessKeys");
+        AccessKeysDesk *keys = world.desk()->accessKeys();
+        UPDRAFT_TRY(keys->rows()->count() == 1, 5000);
+        REQUIRE(keys->rows()->rows().first().value("line").toString().startsWith("vera"));
+        REQUIRE(keys->note().contains("--mcp"));                                // the server was not started with it
+        world.look("access-keys-5-admin");
+        world.click("newAccessKey");
+        const auto ticked = [&](const char *scope) { return keys->scopes()->rows()[keys->scopes()->rowOf(scope)].value("ticked").toBool(); };
+        for (const char *scope : {"private", "change", "sign"}) REQUIRE((QuickLook::enabled(world.w(), QString("scope-") + scope) && !ticked(scope)));   // nothing more by itself
+        world.click("scope-sign");
+        REQUIRE(ticked("sign"));
+        world.click("no");
+        world.click("leaveKeys");
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "newAccessKey"), 5000);
+        world.click("rule-access_keys");
+        world.click("applyPolicy");
+        REQUIRE(world.sure().contains("No access key works"));
+        world.say("yes");
+        UPDRAFT_TRY(!world.accounts()->policy()->rows().last().value("ticked").toBool() && world.told("Saved."), 5000);
+    }
+
     void itGoesAwayWithTheSession()
     {
         World world;
@@ -1227,4 +1315,6 @@ UPDRAFT_CASE(TstAccountsQuick, whatIsOwedIsSettledRightAfterSigningIn)
 UPDRAFT_CASE(TstAccountsQuick, notNowIsAnAnswer)
 UPDRAFT_CASE(TstAccountsQuick, myAccount)
 UPDRAFT_CASE(TstAccountsQuick, aSecondFactorComesAndGoes)
+UPDRAFT_CASE(TstAccountsQuick, anAccessKeyIsMadeShownOnceAndEnded)
+UPDRAFT_CASE(TstAccountsQuick, anAdminSeesAllAccessKeysAndSwitchesThemOff)
 UPDRAFT_CASE(TstAccountsQuick, itGoesAwayWithTheSession)

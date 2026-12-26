@@ -9,6 +9,7 @@
 #include "updraft/fleet_ui/JoiningDesk.h"
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
+#include "updraft/fleet_ui/AccessKeysDesk.h"
 #include "updraft/fleet_ui/MyAccountDesk.h"
 #include "updraft/fleet_ui/NewFleetDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
@@ -46,6 +47,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::ActivityDesk *activity READ activity CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AccountsDesk *accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MyAccountDesk *me READ me CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::AccessKeysDesk *accessKeys READ accessKeys CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::NewFleetDesk *newFleet READ newFleet CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ComplianceDesk *compliance READ compliance CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SoftwareDesk *software READ software CONSTANT FINAL)
@@ -96,6 +98,7 @@ public:
     ActivityDesk *activity() { return &m_activity; }
     AccountsDesk *accounts() { return &m_accounts; }
     MyAccountDesk *me() { return &m_me; }
+    AccessKeysDesk *accessKeys() { return &m_accessKeys; }
     NewFleetDesk *newFleet() { return &m_newFleet; }
     CertificateKeeper *certificates() { return &m_certificates; }
     ComplianceDesk *compliance() { return &m_compliance; }
@@ -195,6 +198,7 @@ private:
     FilesDesk m_files;
     AccountsDesk m_accounts;
     MyAccountDesk m_me;
+    AccessKeysDesk m_accessKeys;
     NewFleetDesk m_newFleet;
     CertificateKeeper m_certificates;
     QPointer<Publishing> m_publishing;

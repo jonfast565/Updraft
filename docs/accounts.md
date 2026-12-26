@@ -92,6 +92,11 @@ settings need a person's admin account, so a leaked token cannot make itself a l
 `updraftfleetd user shared-token off`. The server refuses that while there is no enabled admin with a password. The
 machines are not concerned: each signs with a key of its own ([central-control.md](central-control.md#machines)).
 
+## Access keys
+
+A person with a password can make keys that let a program, such as an AI client, use the server's `/mcp` in their name: with ticks for what it may do, and an end date.
+Ending, limits and the switch for all of them: [mcp.md](mcp.md). A key opens nothing but `/mcp`.
+
 ## On the command line
 
 ```
