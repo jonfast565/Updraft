@@ -25,8 +25,8 @@
 //                                                     commands two people signed (PendingCommands.h) count their serials apart;
 //                                                     refused names envelopes it will not take
 //   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, started, ...}],
-//                                                         "automatic": true here and with output: no person signed it (AutomationSigner.h opens the output)
 //                                                         action, subject, version, sent, expires, expired, targets}
+//                                                         "automatic": true here and with output: no person signed it (AutomationSigner.h opens the output)
 //   GET  /admin/commands/<id>/output?machine=hex&after=N
 //                                                     -> {"chunks":[{seq, stream, data}], "next":N, "final":bool}
 //   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
