@@ -62,12 +62,12 @@ std::string CatalogKeeper::judge(base::TimePoint now)
     for (const Catalog::Package &p : m_catalog->packages) {
         Judged &j = m_judged[p.id];
         j.grant = checked(p, now, known, &next, &j.why);
-        if (j.grant && !numbers.take(*j.grant, nullptr)) j = {std::nullopt, "its grant is older than one that was seen here"};
-        if (j.grant && j.grant->kind == Grant::Kind::Withdrawn) j = {std::nullopt, "it was withdrawn"};
+        if (j.grant && !numbers.take(*j.grant, nullptr)) j = {std::nullopt, "its grant is older than one that was seen here", true};
+        if (j.grant && j.grant->kind == Grant::Kind::Withdrawn) j = {std::nullopt, "it was withdrawn", true};
     }
     std::string why;
     if (keep(std::move(numbers), std::move(next), &why)) return {};
-    for (auto &[id, j] : m_judged) j = {std::nullopt, "its grant could not be remembered: " + why};   // what can't be must not count either
+    for (auto &[id, j] : m_judged) j = {std::nullopt, "its grant could not be remembered: " + why, j.withdrawn};   // what can't be must not count either
     return why.empty() ? "the grants could not be saved" : why;
 }
 
@@ -91,6 +91,12 @@ std::optional<Grant> CatalogKeeper::grant(std::string_view package, base::TimePo
     const auto it = m_judged.find(package);
     if (it == m_judged.end()) return no("it is not in the software catalogue");
     return it->second.grant ? it->second.grant : no(it->second.why);
+}
+
+bool CatalogKeeper::withdrawn(std::string_view package) const
+{
+    const auto it = m_judged.find(package);
+    return it != m_judged.end() && it->second.withdrawn;
 }
 
 std::map<std::string, std::string> CatalogKeeper::systemNames(std::string_view manager, base::TimePoint now) const

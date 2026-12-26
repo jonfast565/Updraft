@@ -93,11 +93,14 @@ public:
             gone.kind = Grant::Kind::Withdrawn;
             CHECK_EQ(w.m.take(w.offer(gone)), "");
             CHECK(contains(w.m.why(), "withdrawn"));
+            CHECK((w.m.keeper->withdrawn("fix") && !w.m.keeper->withdrawn("other")));
             w.c.catalog.packages[0] = before;                  // a server that was taken over offers the old grant again
             CHECK_EQ(w.m.take(w.next()), "");
             CHECK(contains(w.m.why(), "older than one that was seen"));
+            CHECK(w.m.keeper->withdrawn("fix"));
             CHECK_EQ(w.m.take(w.offer()), "");                 // number 3, by a person
             CHECK_EQ(w.m.why(), "");
+            CHECK(!w.m.keeper->withdrawn("fix"));
         }
     }
 

@@ -313,6 +313,47 @@ public:
         UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("1.0.0"), 5000);
     }
 
+    // Switched on by whoever owns the machine: the signed release and policy are enough, until somebody takes a grant back.
+    void withoutAGrantWhereTheSettingsSaySo()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("shell-script installers");
+#endif
+        Fixture f;
+        REQUIRE(f.init());
+        const auto publish = [](Fixture &x) {
+            const Script s = makeScript(x.root, "setup.sh", "touch " + x.root + "/ran; exit 0");
+            const std::string m = externalManifest("1.0.0", s, {}, "setup.sh");
+            x.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
+            x.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
+            x.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(x.keys.secretKey))));
+        };
+        publish(f);
+        f.setPolicy(1, "1.0.0");
+        AgentConfig c = f.config();
+        c.externalInstallers.withoutGrant = true;
+        Grant gone;
+        gone.kind = Grant::Kind::Withdrawn;
+        f.offer("acme-app", gone);
+        {
+            TestEngine e(c);
+            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+            REQUIRE(runUntilIdle(e));
+            REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
+        }
+        Fixture other;
+        REQUIRE(other.init());
+        publish(other);
+        other.setPolicy(1, "1.0.0");
+        c = other.config();
+        c.externalInstallers.withoutGrant = true;
+        TestEngine e(c);
+        { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_TRY(::updraft::test::File::exists(other.root + "/ran"), 5000);
+        UPDRAFT_TRY_COMPARE(other.installed(e.db()), std::string("1.0.0"), 5000);
+    }
+
     void aPinnedDownloadStaysOnItsHostAndSendsNoCredentials()
     {
 #ifdef _WIN32
@@ -579,6 +620,7 @@ UPDRAFT_CASE(TstExternal, anUncheckableSignerIsARefusal)
 UPDRAFT_CASE(TstExternal, environmentIsScrubbed)
 UPDRAFT_CASE(TstExternal, theInstallerSeesOnlyTheCleanEnvironment)
 UPDRAFT_CASE(TstExternal, anAgentRunsNoneWithoutAGrant)
+UPDRAFT_CASE(TstExternal, withoutAGrantWhereTheSettingsSaySo)
 UPDRAFT_CASE(TstExternal, aPinnedDownloadStaysOnItsHostAndSendsNoCredentials)
 UPDRAFT_CASE(TstExternal, aLicenceMustBeAcceptedInTheGrant)
 UPDRAFT_CASE(TstExternal, anAttendedInstallerIsHeldUntilTheUserStartsIt)

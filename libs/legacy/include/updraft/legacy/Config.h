@@ -48,7 +48,8 @@ struct UPDRAFT_LEGACY_EXPORT Config {
     MaintenanceWindow window;
     std::optional<Proxy> proxy;        // instead of the system's
 
-    struct ExternalInstallers { bool enabled = true; } external;   // vendors' installers: which ones is said by the catalogue's grants
+    // Vendors' installers: which ones is said by the catalogue's grants. withoutGrant: the products of these settings need none.
+    struct ExternalInstallers { bool enabled = true, withoutGrant = false; } external;
     struct Portal { bool enabled = true; } portal;                 // people here may install, remove and ask for software of the catalogue
 
     // Its fleet server, when it has one that old clients can reach (updraftfleetd --old-clients-port): http://server:port

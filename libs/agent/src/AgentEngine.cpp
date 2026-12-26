@@ -1205,7 +1205,7 @@ void AgentEngine::acceptManifest(Job &j, const std::string &bytes, const std::st
         failJob("verify", "its installer needs an administrator at the machine: this agent runs in the background");
         return;
     }
-    if (const auto g = art->external() ? m_catalogue->grant(j.spec.product, m_now()) : std::nullopt; g && g->vendor) j.hosts = g->vendor->hosts;
+    if (art->external()) j.hosts = InstallPermit::servers(permitFacts(j.spec.product, *art, false));
     if (art->url.empty() && !j.release.asset(art->asset)) { failJob("resolve", "release is missing asset " + art->asset); return; }
     j.manifest = *m;
     j.artifact = *art;
@@ -1485,20 +1485,26 @@ std::string AgentEngine::vendorRollbackRefusal(const std::string &product) const
     return {};
 }
 
-// Why this machine may not run a vendor installer for `product` ("" = it may). A person signed that in the package's grant: a release's
-// manifest alone never makes the agent run a vendor's code.
-// "" = this release may go on. agent.json's products need a grant only for a vendor's installer; going back to an Updraft package that was here
-// before is always possible.
+// "" = this release may go on. A person signed that in the package's grant: a manifest alone never makes the agent run a vendor's code, unless
+// external_installers.without_grant says so for agent.json's products. Those need no grant for an Updraft package, and going back to one that
+// was here before is always possible.
 std::string AgentEngine::grantRefusal(const std::string &product, const Artifact &art, bool rollback) const
 {
     const ProductConfig *pc = productConfig(product);
     if (art.external() && pc && pc->self) return "the updater cannot update itself with a vendor installer";
+    const auto no = InstallPermit::refusal(permitFacts(product, art, rollback));
+    return no ? product + ": " + no->why : std::string();
+}
+
+InstallPermit::Facts AgentEngine::permitFacts(const std::string &product, const Artifact &art, bool rollback) const
+{
     InstallPermit::Facts f{art, m_config.externalInstallers.enabled, !managed(product) && !rollback, {}, {}, Lookup::value(m_acceptedLicenses, product), {}};
     f.grant = m_catalogue->grant(product, m_now(), &f.missing);
+    f.optional = m_config.externalInstallers.withoutGrant && managed(product);
+    f.withdrawn = f.optional && m_catalogue->withdrawn(product, m_now());
     // ASCII on both sides: the manifest's URL is ASCII, and the hosts list keeps an international name as "xn--..."
     if (const auto url = base::Url::parse(art.url)) f.server = url->host();
-    const auto no = InstallPermit::refusal(f);
-    return no ? product + ": " + no->why : std::string();
+    return f;
 }
 
 // Runs the vendor's installer from the verified cache copy on a worker thread. It cannot be rolled back from here, so a

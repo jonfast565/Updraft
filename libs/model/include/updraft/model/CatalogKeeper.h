@@ -52,11 +52,13 @@ public:
     const Catalog::Package *find(std::string_view package) const;
     // What lets this package in, when somebody still does; else nothing, and *why.
     std::optional<Grant> grant(std::string_view package, base::TimePoint now, std::string *why = nullptr) const;
+    // Whether somebody took its grant back, or an older one than was seen here is offered. It outlives the catalogue's own end.
+    bool withdrawn(std::string_view package) const;
     // The packages whose grant is for the operating system's package manager, by the name it has there.
     std::map<std::string, std::string> systemNames(std::string_view manager, base::TimePoint now) const;
 
 private:
-    struct Judged { std::optional<Grant> grant; std::string why; };
+    struct Judged { std::optional<Grant> grant; std::string why; bool withdrawn = false; };
     std::optional<Grant> checked(const Catalog::Package &p, base::TimePoint now, const std::set<std::string> &known, CheckedGrants *next, std::string *why) const;
     bool keep(GrantNumbers numbers, CheckedGrants checked, std::string *why);
 

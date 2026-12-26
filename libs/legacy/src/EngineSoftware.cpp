@@ -138,15 +138,23 @@ void Engine::putAssigned(const std::string &id)
 // "" = this release may be installed. The settings' own products need a grant only for a vendor's installer.
 std::string Engine::grantRefusal(const Artifact &a, const Product &product, bool *settings, For what) const
 {
+    Address from;
+    if (const std::string bad = a.url.empty() ? std::string() : vendorAddress(a, &from); !bad.empty()) return bad;
+    const auto no = InstallPermit::refusal(permitFacts(a, product, what));
+    if (no && no->settings) *settings = true;
+    return no ? no->why : std::string();
+}
+
+InstallPermit::Facts Engine::permitFacts(const Artifact &a, const Product &product, For what) const
+{
     InstallPermit::Facts f{a, m_config.external.enabled, product.chosen && what != For::Back, {}, {}, {}, {}};
     if (m_catalogue) f.grant = m_catalogue->grant(product.name, &f.missing);
     if (const auto it = m_accepted.find(product.name); it != m_accepted.end()) f.accepted.insert(it->second);
+    f.optional = m_config.external.withoutGrant && !product.chosen;
+    f.withdrawn = m_catalogue && m_catalogue->withdrawn(product.name);
     Address from;
-    if (const std::string bad = a.url.empty() ? std::string() : vendorAddress(a, &from); !bad.empty()) return bad;
-    if (!a.url.empty()) f.server = from.server();
-    const auto no = InstallPermit::refusal(f);
-    if (no && no->settings) *settings = true;
-    return no ? no->why : std::string();
+    if (!a.url.empty() && vendorAddress(a, &from).empty()) f.server = from.server();
+    return f;
 }
 
 // ---------- what a person here may do ----------

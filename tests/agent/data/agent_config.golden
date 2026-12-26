@@ -6,7 +6,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -20,7 +20,7 @@ root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -34,7 +34,7 @@ root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -50,7 +50,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -76,7 +76,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -90,7 +90,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -104,7 +104,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=1 undo=0 interval=1 jitter=50 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -118,7 +118,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -132,7 +132,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=7 undo=72 interval=240 jitter=0 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -146,7 +146,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=1048576
 window=off schedule=-,off mode=auto
 proxy=-
@@ -160,7 +160,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -174,7 +174,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -188,7 +188,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=false maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -202,7 +202,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -216,7 +216,7 @@ root=given machineId=m1
 hostGroups=[a|b||] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -230,7 +230,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -244,7 +244,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=ask
 proxy=-
@@ -260,7 +260,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -274,7 +274,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=120-300/17 schedule=-,off mode=auto
 proxy=-
@@ -290,7 +290,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,180-240/6 mode=auto
 proxy=-
@@ -306,7 +306,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=0 proxy.example:3128 u:p@w
@@ -320,7 +320,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=1 10.0.0.1:1080 :
@@ -336,7 +336,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -350,7 +350,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -368,7 +368,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -382,7 +382,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https https://updates.example.com/base/ auth=Bearer x
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -396,7 +396,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https file:///srv/mirror auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -410,7 +410,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https http://localhost:8080/x auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -440,7 +440,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -454,7 +454,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -468,7 +468,7 @@ root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=https https://u.example.com auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -483,7 +483,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://fleet.example.com/r state=false telemetry=true identify=true commands=true label=Desk 1
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -497,7 +497,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=http://127.0.0.1:9000/r state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -517,7 +517,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://fleet.example.com/r?x=1 state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -533,7 +533,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://f.example.com state=true telemetry=false identify=false commands=false label=012345678901234567890123456789012345678901234567890123456789
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -547,7 +547,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://f.example.com state=true telemetry=false identify=false commands=false label=0123456789012345678901234567890123456789012345678901234567😀
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -563,7 +563,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://f.example.com state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -577,7 +577,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=false packages=true false portal=false
+external=false true packages=true false portal=false
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -591,7 +591,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -606,7 +606,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -621,7 +621,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -648,7 +648,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -669,7 +669,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https https://u.example.com:443/a auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -683,7 +683,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -697,7 +697,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-
@@ -711,7 +711,7 @@ root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= state=true telemetry=false identify=false commands=false label=
-external=true packages=true true portal=true
+external=true false packages=true true portal=true
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
 proxy=-

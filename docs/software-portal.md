@@ -23,7 +23,7 @@ A grant is one of:
 Each has a number that rises. A machine remembers the highest one it saw of each package, so an older grant doesn't come back.
 A grant outlives the certificate that signed it: when that one is renewed, the grants in the catalogue are listed under `kept` in the trust file.
 
-There are no lists on the machines any more. Vendors' installers and system packages, also those of products a machine's settings name, need a grant.
+There are no lists on the machines any more. Vendors' installers and system packages, also those of products a machine's settings name, need a grant. One setting makes an exception for vendors' installers of a machine's own products: [without a grant](external-installers.md#without-a-grant), off from the start.
 An owner has these switches: `external_installers.enabled`, `os_packages.enabled`, `os_packages.remove` and `portal.enabled` are **on** unless the settings say otherwise, and `locks` keeps them as that machine's own file says.
 
 ## Making it

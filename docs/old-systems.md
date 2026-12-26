@@ -171,7 +171,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - Checks of the kind `program` are refused with `old-system`, arguments that cannot be passed there safely with `arguments` (on Mac OS 9: any).
 - **Going back**, by a person or by `rollback`: as with the agent, only to the version before, within `undo_window_hours` of the update, and not past a release published with `--no-undo`.
   A release published with `--allow-downgrade`, the policy, and the way back after a failed health check are not held to that. When the client doesn't know when an update was installed, or the clock went back since, it refuses. The button stays and gives the reason.
-  An Updraft package from the catalogue needs no grant to go back to, a vendor's installer does. When the policy goes back, both do.
+  An Updraft package from the catalogue needs no grant to go back to, a vendor's installer does, unless the settings [do without](external-installers.md#without-a-grant). When the policy goes back, both do.
 - A refused command is reported once. After 32 different ones, a new one is reported only when the oldest is more than an hour old.
 - After a computer changed its key, scripts encrypted for the one before can be opened for 31 days.
 - One command after the other. A computer that went off in the middle reports `interrupted`.
@@ -315,7 +315,7 @@ What [people can do at their own computer](self-service.md), with the same setti
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.
 - `health_check`, in a product: a program and its arguments, or a script, that has to end with 0; `health_check_timeout_ms` (60 seconds if not given). When it fails, a package is put back; a vendor's installer cannot be, so it only counts as failed.
 - `self`, in a product: this client.
-- `external_installers.enabled` and `portal.enabled`: on. Vendors' installers, the servers they may come from (HTTPS only) and their licences are allowed by [grants](software-portal.md#grants), not here.
+- `external_installers.enabled` and `portal.enabled`: on. Vendors' installers, the servers they may come from (HTTPS only) and their licences are allowed by [grants](software-portal.md#grants), not here. `external_installers.without_grant` (off): the products in `products` need [no grant](external-installers.md#without-a-grant).
 - `products` may be left out: then the client only offers what the catalogue has. `report.software`, `report.requests`: as the agent's.
 - `proxy`: `http://[user:password@]server:port`, or `none`. Without it the system's own setting counts: Internet Options on Windows, the Internet control panel on Mac OS 9, Network on Mac OS X. A proxy sees plain HTTP and can hold it back, but not change an update.
   Take `none` when the proxy is one that rewrites pages for old browsers.

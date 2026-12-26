@@ -185,6 +185,7 @@ private:
     bool external()
     {
         m_c.externalInstallers.enabled = Value::flag(m_o["external_installers"]["enabled"], true);
+        m_c.externalInstallers.withoutGrant = Value::flag(m_o["external_installers"]["without_grant"], false);
         m_c.portal.enabled = Value::flag(m_o["portal"]["enabled"], true);
         if (!selfService(m_o["self_service"])) return false;
         m_c.ownUpdate.enabled = Value::flag(m_o["self_update"]["enabled"], true);

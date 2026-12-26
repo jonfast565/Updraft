@@ -1,8 +1,8 @@
 # Vendor installers (MSI, setup.exe, .pkg, .dmg, Qt Installer Framework)
 
 An artifact in a signed manifest may be a vendor's installer instead of an `.upkg`. The agent downloads and verifies it like any
-package, then runs it unattended. Because that runs someone else's code as the agent's user (often root or SYSTEM), **it is off
-until the machine's owner turns it on**.
+package, then runs it unattended. Because that runs someone else's code as the agent's user (often root or SYSTEM), **a person
+has to grant it for each product**, unless a machine's settings [do without](#without-a-grant).
 
 ## Publishing
 ```
@@ -55,6 +55,17 @@ updraftctl catalog --server URL grant qt --vendor-installer --vendor-host downlo
   name that is not valid under IDNA 2008 (for example one with a zero-width character) is refused.
 - `--license`: an installer naming a licence the grant does not list is refused (the error shows the licence text URL).
 - A machine's owner can turn all of them off: `"external_installers": {"enabled": false}`, and lock it.
+
+### Without a grant
+`"external_installers": {"without_grant": true}` is off unless somebody switches it on. In the console it is a protected setting, so a person signs it. Then:
+
+- **The products that the machine's own settings name** (`products`) need no grant for a vendor's installer: the signed release and the signed policy are enough. Going back needs none either.
+- **Software from the catalogue** still needs its grant.
+- **A grant that somebody withdrew still counts:** that installer doesn't run until there is a new grant.
+- **Licences are not asked about.** Whoever publishes the release accepts them.
+- A pinned download, and every redirect, has to stay on the server that the signed manifest names, or on those of a grant. A vendor that redirects to another server needs a grant that names it.
+
+Whoever may sign releases, a build system included, can then run any program on these machines, often as root or SYSTEM, once the policy names that version.
 
 ## What the agent does
 1. The signed manifest's SHA-256 and size are the root of trust; the file is verified after download and **again immediately before launch**.

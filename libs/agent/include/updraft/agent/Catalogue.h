@@ -33,6 +33,7 @@ public:
 
     // What lets this package in, when somebody still does; else nothing, and *why.
     std::optional<Grant> grant(const std::string &package, base::TimePoint now, std::string *why = nullptr) const { return judged(now).grant(package, now, why); }
+    bool withdrawn(const std::string &package, base::TimePoint now) const { return judged(now).withdrawn(package); }
     // The packages whose grant is for the operating system's package manager, by the name it has there.
     std::map<std::string, std::string> systemNames(std::string_view manager, base::TimePoint now) const { return judged(now).systemNames(manager, now); }
 

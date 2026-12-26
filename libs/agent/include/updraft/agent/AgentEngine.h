@@ -7,6 +7,7 @@
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/PackageCache.h"
+#include "updraft/model/InstallPermit.h"
 #include "updraft/model/PolicyTarget.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/Manifest.h"
@@ -344,6 +345,7 @@ private:
     void fetchCatalogue(std::function<void()> then);
     void settleLateInstalls();
     std::string grantRefusal(const std::string &product, const Artifact &art, bool rollback = false) const;
+    InstallPermit::Facts permitFacts(const std::string &product, const Artifact &art, bool rollback) const;
     void phaseRemove(Job &j);
     void finishRemoval(const Removal::Result &r);
     bool removing(const std::string &product) const;

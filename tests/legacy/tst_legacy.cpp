@@ -436,6 +436,22 @@ public:
         REQUIRE(contains(refusedAs(m, u, u.settings()), "does not allow a vendor's installer"));
         u.withdraw("fix");
         REQUIRE(contains(refusedAs(m, u, u.settings()), "not in the software catalogue"));
+        Json free = u.settings();
+        free.set("external_installers", Json().set("without_grant", true));
+        {
+            FakeMachine own;
+            UpdateFolder there;
+            there.policy(1);
+            there.release("1.0.0");
+            there.withdraw("fix");
+            Json o = there.settings();
+            Session s(own, there, o.set("external_installers", Json().set("without_grant", true)));
+            REQUIRE_MESSAGE(s.install(), s.why);
+        }
+        Grant gone;
+        gone.kind = Grant::Kind::Withdrawn;
+        u.offer("fix", gone);
+        REQUIRE(contains(refusedAs(m, u, free), "it was withdrawn"));
         u.allowVendor();
 
         u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) {
@@ -554,6 +570,7 @@ public:
         REQUIRE(contains(refused("public_key", base::Crypto::toBase64(std::string(32, 'k'))), "does not support \"public_key\""));
         REQUIRE(contains(refused("min_policy_serial", "3"), "min_policy_serial"));
         REQUIRE(contains(refused("external_installers", Json().set("enabled", "yes")), "true or false"));
+        REQUIRE(contains(refused("external_installers", Json().set("without_grant", 1)), "true or false"));
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a/b")})), "folder name"));
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a"), Json().set("name", "a")})), "twice"));
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a").set("health_check", Json(Json::Array{"check"}))})), "full path"));

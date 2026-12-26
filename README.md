@@ -794,7 +794,8 @@ It is the package a netboot profile's `agent` names for Debian and Ubuntu machin
 
 ## Vendor installers
 An artifact can be a vendor's MSI, setup `.exe`, `.pkg`, Qt Installer Framework installer or a `.dmg` with an application, hosted with the release or pinned to the vendor's
-https URL. Each needs a grant that a person signed, naming its hosts and licences; a machine's owner can turn them off with `external_installers.enabled`. See
+https URL. Each needs a grant that a person signed, naming its hosts and licences; a machine's owner can turn them off with `external_installers.enabled`.
+`external_installers.without_grant` (off) lets the products in a machine's own settings do without one. See
 [docs/external-installers.md](docs/external-installers.md).
 
 ## Security

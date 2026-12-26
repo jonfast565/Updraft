@@ -89,9 +89,10 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     } report;
     // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM. Which products may use
     // one, from which hosts and with which licences is said by each package's grant (model/Catalog.h), signed by a person; without one
-    // none runs. This is the machine's own no to all of them.
+    // none runs, unless without_grant is on. `enabled` is the machine's own no to all of them.
     struct ExternalInstallers {
         bool enabled = true;
+        bool withoutGrant = false;        // the products of these settings need none: the signed release and policy are enough
     } externalInstallers;
     // "Get software": the catalogue's packages, for whoever sits at this machine to choose from.
     struct Portal {

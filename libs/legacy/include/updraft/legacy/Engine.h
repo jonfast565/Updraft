@@ -10,6 +10,7 @@
 #include "updraft/legacy/State.h"
 #include "updraft/model/AssignedSoftware.h"
 #include "updraft/model/InstallGate.h"
+#include "updraft/model/InstallPermit.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/SoftwareOffer.h"
@@ -167,6 +168,7 @@ private:
     // as on the agent; a vendor's installer does. Leaving: whatever became of its grant, it may go.
     enum class For { Install, Back, Leaving };
     std::string grantRefusal(const Artifact &artifact, const Product &product, bool *settings, For what = For::Install) const;
+    InstallPermit::Facts permitFacts(const Artifact &artifact, const Product &product, For what = For::Install) const;
     SoftwareOffer::Facts offerFacts(const std::string &id, std::string *version) const;
     std::string targetOf(const std::string &id, const Grant &grant, std::string *version) const;   // "" or why there is none to install now
     SoftwareStatus softwareOf(const std::string &id) const;

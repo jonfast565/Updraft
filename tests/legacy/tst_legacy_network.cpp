@@ -301,6 +301,24 @@ public:
             return e.install("fix", &why) ? std::string() : why;
         };
         REQUIRE(contains(install(), "does not name the server acme.example"));   // the grant names a vendor's servers, too
+        {   // without a grant the signed address says which server, where the settings allow that
+            UpdateFolder none;
+            FakeMachine own;
+            own.https = true;
+            own.onFetch = [&none](const Address &a) -> std::unique_ptr<legacy::Stream> {
+                const auto bytes = base::Fs::readFile(a.server() == "acme.example" ? none.releaseFolder("1.0.0") + "/FIX.BAT" : none.root() + a.path().substr(8), 1 << 24);
+                return bytes ? std::make_unique<Text>(*bytes) : nullptr;
+            };
+            none.policy(1);
+            none.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.erase("asset"); a.set("url", "https://acme.example/dl/fix.bat"); });
+            none.withdraw("fix");
+            Json o = none.settings();
+            o.set("source", Json().set("url", "https://server/updates")).set("external_installers", Json().set("without_grant", true));
+            std::string why;
+            legacy::Engine e(own, *legacy::Config::fromJson(o.dump(), Paths(Paths::Style::Posix), &why, true), none.state());
+            REQUIRE_MESSAGE((e.open(&why) && e.check(&why) && e.install("fix", &why)), why);
+            UPDRAFT_COMPARE(own.runs.size(), std::size_t(1));
+        }
         u.allowVendor({"acme.example"});
         c.set("proxy", "http://gate:8080");
         UPDRAFT_COMPARE(install(), std::string());

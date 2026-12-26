@@ -51,6 +51,31 @@ public:
         CHECK(!why(vendors(), TestCatalogue::system({{"apt", "fix"}})).empty());
     }
 
+    // Only where a computer's settings say so, and never for what somebody took back.
+    void withoutAGrant()
+    {
+        const auto free = [](InstallPermit::Facts &f) { f.needed = false; f.optional = true; f.server = "acme.example"; };
+        const Artifact there = vendors("https://acme.example/fix.exe", "ACME");
+        CHECK_EQ(why(there, {}, free), "");
+        CHECK_EQ(why(there, TestCatalogue::release(), free), "");
+        CHECK_EQ(why(vendors(), {}, [&](auto &f) { free(f); f.server.clear(); }), "");
+        CHECK(contains(why(there, {}, [&](auto &f) { free(f); f.withdrawn = true; }), "it was withdrawn"));
+        CHECK(contains(why(there, {}, [&](auto &f) { free(f); f.vendors = false; }), "settings: "));
+        CHECK(contains(why(there, {}, [&](auto &f) { free(f); f.server.clear(); }), "cannot be read"));
+        CHECK(!why(package(), {}, [](auto &f) { f.optional = true; }).empty());            // it is about vendors' installers only
+
+        const auto servers = [&](std::optional<Grant> g, bool optional, bool withdrawn = false) {
+            InstallPermit::Facts f{there, true, false, std::move(g), {}, {}, "acme.example"};
+            f.optional = optional;
+            f.withdrawn = withdrawn;
+            return InstallPermit::servers(f);
+        };
+        CHECK((servers({}, true) == std::vector<std::string>{"acme.example"}));             // a redirect leads nowhere else
+        CHECK((servers(TestCatalogue::vendor({"cdn.example"}, {}), true) == std::vector<std::string>{"cdn.example", "acme.example"}));
+        CHECK((servers(TestCatalogue::vendor({"cdn.example"}, {}), false) == std::vector<std::string>{"cdn.example"}));
+        CHECK((servers({}, false).empty() && servers({}, true, true).empty()));
+    }
+
     void licencesAndServers()
     {
         const Grant g = TestCatalogue::vendor({"acme.example"}, {"ACME"});
@@ -88,5 +113,6 @@ public:
 
 UPDRAFT_CASE(TstInstallPermit, packages)
 UPDRAFT_CASE(TstInstallPermit, vendorsInstallers)
+UPDRAFT_CASE(TstInstallPermit, withoutAGrant)
 UPDRAFT_CASE(TstInstallPermit, licencesAndServers)
 UPDRAFT_CASE(TstInstallPermit, undoing)

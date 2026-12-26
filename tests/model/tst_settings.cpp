@@ -30,7 +30,7 @@ public:
             for (const auto &other : SettingsSchema::entries()) REQUIRE_MESSAGE(!std::string(other.path).starts_with(std::string(e.path) + "."), e.path);   // none inside another
         }
         // what could make a machine run something, or trust somebody, is no everyday setting
-        for (const char *path : {"products", "terminal.shell", "collect.entries", "os_packages.upgrade", "source.url", "downloads.dir", "vms.templates"})
+        for (const char *path : {"products", "terminal.shell", "collect.entries", "os_packages.upgrade", "source.url", "downloads.dir", "vms.templates", "external_installers.without_grant"})
             REQUIRE_MESSAGE(SettingsSchema::find(path)->part == Part::Protected, path);
         // and these are nobody's but the machine's own
         for (const char *path : {"root_certificate", "locks", "report.url", "state_dir", "scope", "machine_id", "proxy", "github_token", "swap_helper", "self_restart_command", "vms.vmcli", "source.authorization",

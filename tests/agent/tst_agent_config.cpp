@@ -54,7 +54,7 @@ std::string dump(const AgentConfig &c)
     o << "source=" << S(c.source.kind) << " " << S(c.source.url) << " auth=" << S(c.source.authorization) << "\n";
     o << "report=" << S(c.report.url) << " state=" << B(c.report.state) << " telemetry=" << B(c.report.telemetry)
       << " identify=" << B(c.report.identify) << " commands=" << B(c.report.commands) << " label=" << S(c.report.label) << "\n";
-    o << "external=" << B(c.externalInstallers.enabled) << " packages=" << B(c.osPackages.enabled) << " " << B(c.osPackages.remove) << " portal=" << B(c.portal.enabled) << "\n";
+    o << "external=" << B(c.externalInstallers.enabled) << " " << B(c.externalInstallers.withoutGrant) << " packages=" << B(c.osPackages.enabled) << " " << B(c.osPackages.remove) << " portal=" << B(c.portal.enabled) << "\n";
     o << "keep=" << c.keepPackages << " undo=" << c.undoWindowHours << " interval=" << c.checkIntervalMinutes << " jitter=" << c.jitterPercent
       << " startup=" << c.startupDelayMs << " metered=" << B(c.deferOnMetered) << " maxBps=" << c.maxBytesPerSec << "\n";
     o << "window=" << W(c.maintenanceWindow) << " schedule=" << Sch(c.installSchedule) << " mode=" << S(c.installMode) << "\n";
@@ -145,7 +145,7 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
         {"reportLabelEmoji", c(R"("report":{"url":"https://f.example.com","label":"0123456789012345678901234567890123456789012345678901234567😀"})")},
         {"reportLabelNewline", c(R"("report":{"url":"https://f.example.com","label":"a\nb"})")},
         {"reportBoolsAsNumbers", c(R"("report":{"url":"https://f.example.com","state":0,"telemetry":1})")},
-        {"software", c(R"("external_installers":{"enabled":false},"os_packages":{"remove":false},"portal":{"enabled":false})")},
+        {"software", c(R"("external_installers":{"enabled":false,"without_grant":true},"os_packages":{"remove":false},"portal":{"enabled":false})")},
         {"products", c(R"("products":[{"name":"app","repo":"acme/app","channel":"beta","install_dir":"/opt/app","tag_prefix":"","health_check":["/bin/true","x"],"health_check_timeout_ms":5000,"install_mode":"download-only","install_schedule":{"at":"04:00"},"self":true,"self_confirm_ms":100,"self_swap_timeout_ms":200}])")},
         {"productDefaults", c(R"("products":[{"name":"app","repo":"acme/app"}])")},
         {"productSelfTimeouts", c(R"("products":[{"name":"app","repo":"acme/app","self_confirm_ms":0,"self_swap_timeout_ms":99999999}])")},

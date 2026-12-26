@@ -128,8 +128,15 @@ private:
                && mode(m_o["install_mode"], "install_mode", &m_c.automatic) && number(m_o["undo_window_hours"], "undo_window_hours", 0, 10000, &m_c.undoWindowHours);
     }
 
-    // Both are only a switch: what may be installed is said by the signed catalogue.
-    bool software() { return enabled("external_installers", &m_c.external.enabled) && enabled("portal", &m_c.portal.enabled); }
+    // Only switches: what may be installed is said by the signed catalogue.
+    bool software()
+    {
+        const Json &vendors = m_o["external_installers"];
+        if (m_o.contains("external_installers")
+            && !(known(vendors, "external_installers", {"enabled", "without_grant"}) && flag(vendors["enabled"], "external_installers.enabled", &m_c.external.enabled)
+                 && flag(vendors["without_grant"], "external_installers.without_grant", &m_c.external.withoutGrant))) return false;
+        return enabled("portal", &m_c.portal.enabled);
+    }
     bool enabled(const char *name, bool *out)
     {
         return !m_o.contains(name) || (known(m_o[name], name, {"enabled"}) && flag(m_o[name]["enabled"], std::string(name) + ".enabled", out));
@@ -302,7 +309,7 @@ private:
 const std::vector<std::string_view> &Config::followed()
 {
     static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "report.disks", "report.identify", "report.details", "messages.enabled", "products", "undo_window_hours", "source.url",
-                                                        "external_installers.enabled", "portal.enabled", "report.software", "report.requests",
+                                                        "external_installers.enabled", "external_installers.without_grant", "portal.enabled", "report.software", "report.requests",
                                                         "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries",
                                                         "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps",
                                                         "self_service.health", "self_service.programs", "self_service.help", "self_service.services"};

@@ -80,7 +80,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   Nothing needs a second factor (decided by the owner): it is recommended, and required only where the owner of a server switches that on for a role.
 - A machine's name is the server's word until a person vouched for it (`certs::MachineVouch`, `EnrolledMachine::called`, `MachineName`). Whatever lets a person act on one machine they chose by its name asks when it isn't.
 - Software gets onto machines by a **grant** a person signed (`Catalog`, right `grant`), never by a service account: vendors' installers with their hosts and licences, and system packages. A machine's owner has the switches
-  (`external_installers.enabled`, `os_packages.*`, `portal.enabled`) and can lock them. Never relax a gate because a manifest or the catalogue asks, and never install what nobody chose or signed (`docs/software-portal.md`).
+  (`external_installers.enabled`, `os_packages.*`, `portal.enabled`) and can lock them. One exception, decided by the owner: `external_installers.without_grant` (off, protected) lets vendors' installers of a machine's own `products` do without a grant. Never relax a gate because a manifest or the catalogue asks, and never install what nobody chose or signed (`docs/software-portal.md`).
   What a machine offers, and why not, is decided in `SoftwareOffer` (`libs/model`), for the agent and the old clients.
 - A value of a machine category is the tag `<category>.<value>`. It decides which settings and software a machine gets, so it changes only through `MachineSorting` (`Access::Signing`): every other way to set tags refuses it.
   The console reads and changes the catalogue only through `fleet_ui::CatalogStore`.

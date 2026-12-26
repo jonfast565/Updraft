@@ -30,6 +30,7 @@ public:
     const Catalog::Package *find(std::string_view id) const { return m_keeper.find(id); }
     // What lets this package in, when somebody still does; else nothing, and *why.
     std::optional<Grant> grant(const std::string &id, std::string *why = nullptr) const { return m_keeper.grant(id, m_host.now(), why); }
+    bool withdrawn(const std::string &id) const { return m_keeper.withdrawn(id); }
 
 private:
     std::string take(const Release::Signed &file);

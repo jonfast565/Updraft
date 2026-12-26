@@ -112,7 +112,7 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
     if (const auto proxy = m_config.updates.web() ? m_host.proxyFor(m_config.updates.server()) : std::nullopt) out.push_back({"Proxy", proxy->text()});
     const Catalog *c = m_catalogue ? m_catalogue->current() : nullptr;
     out.push_back({"Software catalogue", !m_catalogueTrouble.empty() ? m_catalogueTrouble : c ? std::to_string(c->serial) + ", " + std::to_string(c->packages.size()) + " packages" : "none yet"});
-    out.push_back({"Vendors' installers", m_config.external.enabled ? "as the catalogue allows" : "off"});
+    out.push_back({"Vendors' installers", !m_config.external.enabled ? "off" : m_config.external.withoutGrant ? "on, without a grant for its own products" : "as the catalogue allows"});
     if (!m_config.locks.empty()) out.push_back({"Locked here", Text::join(m_config.locks, ", ")});
     if (!m_config.hostGroups.empty()) out.push_back({"Groups", Text::join(m_config.hostGroups, ", ")});
     return out;
@@ -836,9 +836,9 @@ std::string Engine::fetch(const Product &product, const Offer &offer, std::strin
     if (offer.artifact.url.empty()) from = Release::folder(m_config, product, *offer.version).under(offer.artifact.asset);
     else if (why = vendorAddress(offer.artifact, &from); !why.empty()) return why;
     if (!offer.artifact.url.empty()) {
-        const auto g = m_catalogue->grant(product.name, &why);
-        if (!g || !g->vendor || g->vendor->hosts.empty()) return "Not allowed for this computer: " + why;
-        from.stayOn(g->vendor->hosts);
+        const auto servers = InstallPermit::servers(permitFacts(offer.artifact, product));
+        if (servers.empty()) return "Not allowed for this computer: nobody named a server for its download";   // none would mean any
+        from.stayOn(servers);
     }
     return Files::copyChecked(m_host, from, *file, offer.artifact.size, offer.artifact.sha256, &why) ? std::string() : why;
 }
