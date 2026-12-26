@@ -225,6 +225,7 @@ updraft_add_test(tst_catalog_keeper SOURCES model/tst_catalog_keeper.cpp support
 updraft_add_test(tst_install_permit SOURCES model/tst_install_permit.cpp support/TestCatalogue.h LIBS Updraft::model)
 updraft_add_test(tst_accepted_document SOURCES model/tst_accepted_document.cpp support/TestFleet.h LIBS Updraft::certs)
 updraft_add_test(tst_settings SOURCES model/tst_settings.cpp support/TestFleet.h LIBS Updraft::certs)
+updraft_add_test(tst_step_back SOURCES model/tst_step_back.cpp support/TestFleet.h LIBS Updraft::certs)
 updraft_add_test(tst_trust SOURCES model/tst_trust.cpp support/TestFleet.h LIBS Updraft::certs)
 find_program(UPDRAFT_OPENSSL_TOOL openssl HINTS ${OPENSSL_ROOT_DIR}/bin NO_DEFAULT_PATH)
 find_program(UPDRAFT_OPENSSL_TOOL openssl)

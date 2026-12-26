@@ -40,7 +40,7 @@ These numbers come from how the programs are built, not from such computers.
 |---|---|
 | Updates from | a signed folder on a disk, a CD or a file server, or over HTTPS, HTTP and gopher; files named by address from vendors' servers that the product's grant names |
 | When | at once, in a `maintenance_window`, on an `install_schedule`, or at a time a person picks; paused, skipped, put off |
-| What | newer and older versions (when the publisher goes back), rolling back, installing again, their own replacement |
+| What | newer versions, and older ones when [a person](central-control.md#going-back-to-an-older-version) signed for it, rolling back, installing again, their own replacement |
 | How sure | signature over the raw bytes before parsing; serial never goes back; expiry, pins, recalls and staged rollouts; size and SHA-256 on a private copy; the vendor's `signer`; a `health_check` afterwards |
 | Shown | a bar for the package, and a second one for all of them when there are several |
 

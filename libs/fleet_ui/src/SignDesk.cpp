@@ -38,14 +38,14 @@ QString SignDesk::whyNot() const
 {
     if (lossy() && !m_understood) return tr("Tick that you understand what is lost.");
     if (needReason() && m_reason.trimmed().isEmpty()) return tr("Say why you go on.");
-    return byServer() || m_key.ready() ? QString() : tr("Choose the signing key.");
+    return byServer() || m_key.ready() || !m_question.withoutKey.isEmpty() ? QString() : tr("Choose the signing key.");
 }
 
 void SignDesk::sign()
 {
     if (!m_answer || !whyNot().isEmpty()) return;
     const keys::KeyRef key = byServer() ? keys::KeyRef() : m_key.key();
-    if (const QString why = byServer() ? QString() : m_key.accepted(); !why.isEmpty()) {   // it was to be remembered, and could not be
+    if (const QString why = byServer() || !m_key.ready() ? QString() : m_key.accepted(); !why.isEmpty()) {   // it was to be remembered, and could not be
         m_problem = why;
         return emit changed();
     }

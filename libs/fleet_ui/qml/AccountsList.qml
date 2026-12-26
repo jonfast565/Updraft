@@ -35,7 +35,7 @@ Item {
     UInfo {
         anchors { right: parent.right; rightMargin: 6; top: views.top }
         about: qsTr("accounts")
-        words: qsTr("Signing in is separate from signing. An admin can have the server sign rollouts, recalls and settings. Scripts, terminals and new software need a certificate as well: see Signing.")
+        words: qsTr("Signing in is separate from signing. An admin can have the server sign rollouts, recalls and settings. Going back to an older version, scripts, terminals and new software need a certificate as well: see Signing.")
     }
     UField {
         id: seek

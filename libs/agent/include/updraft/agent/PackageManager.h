@@ -55,6 +55,8 @@ public:
     // From a comparison's outcome: <0 when a is older than b, >=0 when it is not (apt cannot tell equal from newer:
     // use sameVersion for that); nullopt when it failed.
     static std::optional<int> compareFrom(Kind k, const std::string &output, int exitCode);
+    // Without a tool for it: only versions that are nothing but numbers and dots.
+    static std::optional<int> compareNumbers(const std::string &a, const std::string &b);
     // Whether `installed` is the version a command or policy asked for (dnf may be given V-R without the epoch).
     static bool sameVersion(const std::string &installed, const std::string &wanted);
     static base::Environment environment(Kind k);   // PATH = toolDirs(k) and nothing else

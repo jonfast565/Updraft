@@ -5,6 +5,7 @@
 #include "updraft/model/InstallSchedule.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/Signatures.h"
+#include "updraft/model/StepBack.h"
 
 #include <regex>
 
@@ -282,6 +283,35 @@ std::string PolicyEditor::clearPlatformOverride(const std::string &prod, const s
     return {};
 }
 
+std::string PolicyEditor::addStepBack(const std::string &document, const std::string &signatures)
+{
+    m_warnings.clear();
+    std::string why;
+    const auto made = StepBack::parse(document, &why);
+    if (!made || !Signatures::parse(signatures, &why)) return why;
+    Json all = Json::Array();
+    for (const Json &o : m_root["step_backs"].array()) {
+        const auto other = StepBack::parse(o["document"].asString(), nullptr);
+        if (!other || other->product != made->product || other->from != made->from || other->to != made->to) all.push(o);
+    }
+    if (all.size() >= Policy::kMaxStepBacks) return "machines may already go back in " + std::to_string(Policy::kMaxStepBacks) + " ways: wait until some have ended";
+    all.push(Json().set("document", document).set("signatures", signatures));
+    m_root.set("step_backs", std::move(all));
+    return {};
+}
+
+void PolicyEditor::dropEnded(base::TimePoint now)
+{
+    if (!m_root.contains("step_backs")) return;
+    Json good = Json::Array();
+    for (const Json &o : m_root["step_backs"].array())
+        if (const auto s = StepBack::parse(o["document"].asString(), nullptr); s && now < s->until) good.push(o);
+    Obj top = m_root.object();
+    if (good.size() == 0) top.erase("step_backs");
+    else top["step_backs"] = std::move(good);
+    m_root = Json(std::move(top));
+}
+
 std::string PolicyEditor::setValidity(int days)
 {
     if (days < 0 || days > kMaxValidDays) return "a policy can be valid for 1 to " + std::to_string(kMaxValidDays) + " days, or never expire";
@@ -317,6 +347,7 @@ bool PolicyEditor::usesNewKeys(const Json &root)
 
 std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secretKey, std::string *error, base::TimePoint now)
 {
+    dropEnded(now);
     Json root = m_root;
     const std::int64_t next = serial() + 1;
     Obj top = root.object();

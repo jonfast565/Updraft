@@ -838,7 +838,7 @@ void AgentEngine::applyPolicy(const Policy &policy)
             continue;
         }
         const ResolveContext ctx = resolveContext(pc);
-        const Resolution res = policy.resolve(ctx);
+        const Resolution res = resolved(policy, ctx);
         m_lastResolution[pc.name] = res;
         if (res.action == Resolution::Action::Blocked) log("warn", pc.name, "blocked: " + res.reason);
         const PolicyTarget ti = PolicyTarget::of(policy, ctx, res);   // when this product may install
@@ -867,6 +867,12 @@ ResolveContext AgentEngine::resolveContext(const ProductConfig &pc) const
     ctx.hostGroups.insert(ctx.hostGroups.end(), m_config.hostGroups.begin(), m_config.hostGroups.end());
     if (rec && !rec->installedVersion.empty()) ctx.installed = base::Version::parse(rec->installedVersion);
     return ctx;
+}
+
+Resolution AgentEngine::resolved(const Policy &policy, const ResolveContext &ctx) const
+{
+    const auto had = ctx.installed ? ctx.installed : Version::parse(m_db.setting(Removal::hadKey(ctx.product)));
+    return goingBack(policy).check(policy.resolve(ctx), ctx.product, had);
 }
 
 bool AgentEngine::hasJobFor(const std::string &product) const
@@ -1605,6 +1611,7 @@ void AgentEngine::forgetVendorInstall(const std::string &product)
     m_db.setSetting("external." + product, {});
     m_db.setSetting("delivery." + product, {});
     ProductRecord rec = productRecord(product);
+    m_db.setSetting(Removal::hadKey(product), rec.installedVersion);
     rec.installedVersion.clear();
     m_db.upsertProduct(rec);
     record("info", product, "the installed version was removed by its uninstaller");
@@ -2124,6 +2131,10 @@ void AgentEngine::startPackageRunner()
     ph.setting = [this](const std::string &key) { return m_db.setting(key); };
     ph.setSetting = [this](const std::string &key, const std::string &value) { m_db.setSetting(key, value); };
     ph.installed = [this](const std::string &product, const std::string &version) { return systemInstalled(product, version); };
+    ph.mayGoBack = [this](const std::string &product, const std::string &had, const std::string &to, const GoingBack::Older &older) {
+        const auto policy = storedPolicy();
+        return policy && goingBack(*policy).allowed(product, had, to, older);
+    };
     m_packageProducts = std::make_unique<PackageProducts>(*m_packages, systemProducts(), m_packageDirs, std::move(ph));
 }
 
@@ -3126,6 +3137,7 @@ base::Json AgentEngine::productJson(const ProductConfig &pc) const
         o.set("action", names[int(action)]);
         if (r.target) o.set("target", r.target->toString());
         o.set("reason", r.reason);
+        if (r.needsPerson) o.set("needsPerson", true);
     }
     o.set("installMode", installModeFor(pc.name));
     o.set("repairable", rec && !rec->installedVersion.empty() && !pc.self);

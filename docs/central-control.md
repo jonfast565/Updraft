@@ -205,6 +205,24 @@ and laid over its `agent.json`.
 
 Going back to `central` gives the server its rights again. It does not give people back the live sessions; grant those again to whoever should have them.
 
+## Going back to an older version
+
+A machine takes an older version only on a person's word. When a person signed the policy, that is enough. When the fleet server signed it, the policy has to carry a **step-back** as well:
+
+```json
+"step_backs": [{"document": "{\"format\":1,\"product\":\"app\",\"from\":\"2.0.0\",\"to\":\"1.9.0\",\"issued\":\"…\",\"until\":\"…\"}", "signatures": "…"}]
+```
+
+- It is signed by itself (kind `step-back`, right `policy`), so it survives the server signing the policy again. A service or automation account can't sign one, whatever its rights say.
+- It lets machines that have `from`, or an older version, go to exactly `to`. It ends by itself, after at most 90 days. A policy carries at most 100; ended ones go with the next signature.
+- The rule covers lowered channels, pins, platform overrides, recalls, system packages, and a product that was removed and comes back older: a machine remembers the last version it had.
+  Versions that can't be compared count as going back. A machine that never had the product takes what the policy says.
+- It does not cover the rollback after a failed health check, the `rollback` command, or undoing a recent update at the machine.
+- **Recall…** in the console signs it with the person's key in the same step; a saved key is used without asking for it. Without a key the version is recalled all the same, so nobody new gets it, and machines that have it keep it. **Recall…** again lets them go back later.
+- `updraftctl policy recall app 2.0.0 --server URL` does the same and asks before it signs for the versions the server names (`--yes`: not). `updraftctl policy step-back app 2.0.0 1.9.0 [--for-days N]` is the word alone.
+
+The rule is `GoingBack` in `libs/model/StepBack.h`, for the agent and the clients for old systems.
+
 ## The server's signer
 
 `signer: {"account": "server-berlin", "keys": "<folder>"}` in the fleet server's settings, or `--sign-as` and `--sign-keys`. It needs `updates` and `root`. The server makes its private key itself, in that folder.

@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/base/Json.h"
+#include "updraft/model/Trust.h"
 #include "updraft/publish/Export.h"
 #include "updraft/publish/PolicyEditor.h"
 
@@ -27,6 +28,8 @@ public:
 
     // "" or why not; then `editor` is as it was.
     std::string apply(PolicyEditor *editor, std::vector<std::string> *warnings = nullptr) const;
+    // Why machines would not take a person's word in it, "" = they would, or there is none.
+    std::string unproven(const Trust &trust, base::TimePoint now) const;
     bool only(std::string_view what) const;   // one change, and it is this one
     std::string describe() const;   // for a record: "promote app 2.0.0 (channel stable, rollout 5); pin app ..."
 

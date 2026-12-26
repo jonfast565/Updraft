@@ -28,6 +28,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - `libs/fleet_setup`: founds a fleet on this computer (`NewFleet`: keys, trust file, first admin, server as a service of the user). All or nothing: until `adopt()`, `undo()` leaves nothing.
 - `libs/certs` (OpenSSL) issues and checks certificates; `libs/model/Trust` (agent: `TrustKeeper`) says whose signature counts for what: ask it, never compare keys yourself (`docs/central-control.md`).
   The root is configured on each machine and chosen by a person in the console and `updraftctl` (`keys::KnownFleet`), never taken from the server. It signs the trust file and nothing else.
+- A machine takes an older version only on a person's word (decided by the owner): `GoingBack` in `libs/model/StepBack` decides it for every agent, and a new way to a version goes through it. A service or automation account never signs a `StepBack`.
 - Machines prove themselves with a key of their own (`model/MachineKey`, server: `MachineRegister`, agent: `Enrolment`); who a machine is comes from the signature, never from the body.
   What the fleet may set on a machine is in `model/SettingsSchema` and nowhere else: a setting that can run code or name a program, path, host or source is `Protected`, and `locks`, trust and the server's address never get in. A new agent setting gets a line there or a reason not to.
 - `libs/settings`: what people see and change of a machine's settings, for the agent's window, the console and the old clients. What only the machine's own file has is in `LocalSettings`, never in `SettingsSchema`. A new setting needs an entry in one of the two, a name in `SettingWords`
@@ -64,6 +65,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   imported and exported by the form. Scripts and compliance rules are languages and keep their editors.
 - **What can be looked up is chosen, not typed.** Names the fleet, a machine or this computer already knows (accounts, services, packages, versions, tags, volumes, addresses) come from a list
   (`USelect`, `PickList`, or `SuggestField` where unknown ones must stay possible). Typing is for what only a person knows, and for machines that report nothing; the form then says so.
+- **The signing key is transparent.** A stored key signs without a key field, a question about the key or a second step, the same in the console, the packager, the IDE and `updraftctl`. A key is asked for only when none is stored or the stored one can't be used,
+  and the one that is chosen then is stored unless the person says no (`KeyEntry` with `KeyModel`, `SigningKey::find`). What is signed is still shown: a question about that is not a question about the key.
 - **Every field is checked as it is edited**, by the validator the parser uses, and shows its problem at the field, not on submit.
 - Windows are Qt Quick, on the controls of `libs/quick_style`. No widgets (`tests/widget_lint.cmake`): only the tray menu and the system's file and colour dialogs.
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.

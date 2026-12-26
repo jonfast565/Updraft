@@ -30,7 +30,7 @@ Item {
                     visible: pane.desk.kind === SignersDesk.Fleet
                     anchors { left: title.right; leftMargin: 4; verticalCenter: title.verticalCenter }
                     about: qsTr("how much needs a person")
-                    words: qsTr("The server signs: rollouts, recalls and settings need only an admin who is signed in. Scripts, terminals and new software need a person's key. Two people: what runs code needs two keys, and terminals and remote desktop are off, because they need only one person. People only: the server signs nothing.")
+                    words: qsTr("The server signs: rollouts, recalls and settings need only an admin who is signed in. Going back to an older version, scripts, terminals and new software need a person's key. Two people: what runs code needs two keys, and terminals and remote desktop are off, because they need only one person. People only: the server signs nothing.")
                 }
             }
             UBadge { objectName: "signerState"; visible: text !== ""; text: pane.desk.about; tone: pane.desk.aboutTone }

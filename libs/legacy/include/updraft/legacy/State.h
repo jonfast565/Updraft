@@ -60,6 +60,7 @@ struct UPDRAFT_LEGACY_EXPORT State {
 
     AcceptedSerials policies{Right::kPolicy};   // which were accepted here, for each account that signed one
     std::map<std::string, ProductState> products;
+    std::map<std::string, base::Version> had;   // the version each one had when it was removed: an older one after that is going back
     AcceptedSerials catalogues{Right::kSoftware};
     GrantNumbers grants;                // what a withdrawn grant may not come back from
     CheckedGrants checked;

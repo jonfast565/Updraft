@@ -8,6 +8,7 @@
 #include "updraft/base/TrustedPath.h"
 #include "updraft/certs/RenewalRound.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/StepBack.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/publish/PolicyPublisher.h"
@@ -89,6 +90,65 @@ public:
         REQUIRE(refused > 5);
         b.s->clock += 3600;
         UPDRAFT_COMPARE(b.change(Bench::promote("3.0.0")).status, 200);
+    }
+
+    // Machines take a person's word for going back, so the server passes on nothing else; and it keeps it when it signs again.
+    void passesOnAPersonsWordForGoingBack()
+    {
+        Bench b;
+        b.admit();
+        REQUIRE(b.change(Bench::promote("1.0.0")).status == 200);
+        REQUIRE(b.change(Bench::promote("2.0.0")).status == 200);
+        const auto now = std::chrono::floor<std::chrono::seconds>(Time::now());
+        const auto word = [&](const std::string &key, int days) {
+            std::string why;
+            const auto s = StepBack::sign({"app", "2.0.0", "1.0.0", now - kDay, now - kDay + days * kDay}, key, &why);
+            REQUIRE_MESSAGE(s, why);
+            return Json(Json::Array{Json().set("do", "step-back").set("document", s->document).set("signatures", s->signatures)});
+        };
+        std::string why;
+        keys::KeyRing ring(secret_store::FileStore::open(b.keys, &why), b.keys + "/keys.json");
+        const auto own = b.change(word(ring.signingKey().key, 10));
+        UPDRAFT_COMPARE(own.status, 400);
+        REQUIRE_MESSAGE(Text::contains(own.text, "No machine would go back"), own.text);
+        UPDRAFT_COMPARE(b.change(word(Crypto::generateKeyPair().secretKey, 10)).status, 400);
+        const auto a = b.change(word(b.alex, 10));
+        REQUIRE_MESSAGE(a.status == 200, a.text);
+        REQUIRE(b.recorded("policy-signed", "step-back app 2.0.0 -> 1.0.0"));
+        REQUIRE(b.change(word(b.alex, 11)).status == 200);                    // in place of the one before
+        REQUIRE(b.change(Bench::promote("1.0.0")).status == 200);
+        const auto p = Policy::fromJson(b.policy().json);
+        REQUIRE(p->stepBacks.size() == 1);
+        UPDRAFT_COMPARE(b.machineSays(), std::string());
+        const auto taken = b.policy();
+        auto e = publish::PolicyEditor::parse(taken.json);                    // an ended one goes with the next signature
+        REQUIRE(Policy::fromJson(e->finish(b.alex, &why, now + 12 * kDay)->json)->stepBacks.empty());
+    }
+
+    // `policy recall --server`: the person's key signs in the same step that machines go back; without one it says that they stay.
+    void recallsWithAPersonsKey()
+    {
+        Bench b;
+        b.admit();
+        for (const char *v : {"1.0.0", "2.0.0", "3.0.0"}) REQUIRE(b.change(Bench::promote(v)).status == 200);
+        const std::string key = b.dir.path() + "/alex.key", own = b.dir.path() + "/server.key";
+        std::string why, said;
+        keys::KeyRing ring(secret_store::FileStore::open(b.keys, &why), b.keys + "/keys.json");
+        REQUIRE((Fs::writeFileAtomic(key, Crypto::toBase64(b.alex), Fs::Access::Private, nullptr) && Fs::writeFileAtomic(own, Crypto::toBase64(ring.signingKey().key), Fs::Access::Private, nullptr)));
+        const auto recall = [&](const std::string &version, const std::vector<std::string> &more) {
+            std::vector<std::string> args{"policy", "recall", "app", version, "--server", b.s->base(), "--fleet-token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile};
+            args.insert(args.end(), more.begin(), more.end());
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+            said = r.output + r.errorOutput;
+            REQUIRE_MESSAGE(r.exitCode == 0, said);
+            return Policy::fromJson(b.policy().json)->stepBacks.size();
+        };
+        UPDRAFT_COMPARE(recall("3.0.0", {"--key", own, "--yes"}), std::size_t(0));   // the recall is made all the same
+        REQUIRE_MESSAGE(Text::contains(said, "policy step-back app 3.0.0 2.0.0"), said);
+        REQUIRE(b.change(Bench::promote("2.0.0")).status == 200);
+        UPDRAFT_COMPARE(recall("2.0.0", {"--key", key, "--yes", "--to", "1.0.0"}), std::size_t(1));
+        REQUIRE_MESSAGE(Text::contains(said, "go back to 1.0.0"), said);
+        UPDRAFT_COMPARE(b.machineSays(), std::string());
     }
 
     // With the server's key, its database and its folder.
@@ -529,3 +589,5 @@ UPDRAFT_CASE(TstServerSigner, followsAnotherRoot)
 UPDRAFT_CASE(TstServerSigner, fromTheCommandLine)
 UPDRAFT_CASE(TstServerSigner, theCatalogue)
 UPDRAFT_CASE(TstServerSigner, keepsItsKeyToItself)
+UPDRAFT_CASE(TstServerSigner, passesOnAPersonsWordForGoingBack)
+UPDRAFT_CASE(TstServerSigner, recallsWithAPersonsKey)

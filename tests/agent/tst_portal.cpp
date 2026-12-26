@@ -480,6 +480,7 @@ public:
         CHECK_EQ(s.e->uninstall("acme-app", "cmd-1", nullptr), "");   // whoever may sign it still can
         s.settle();
         CHECK_EQ(s.installed(), "");
+        CHECK_EQ(s.e->db().setting("had.acme-app"), "1.0.0");         // an older one after this is going back
     }
 
     void systemPackages()

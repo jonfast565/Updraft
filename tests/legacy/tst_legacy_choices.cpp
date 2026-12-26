@@ -217,6 +217,44 @@ public:
         UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));    // and it may come again
     }
 
+    // The same, but the policy is signed by a fleet server that somebody else has.
+    void theServersWordTakesNoComputerBack()
+    {
+        Computer c;
+        std::string server;
+        c.u.trust([&](test::TestFleet &f) { server = f.service("server", {Right::kPolicy, Right::kSettings}); });
+        const auto says = [&](Json product, Json extra = Json(Json::Object{})) {
+            extra.set("serial", ++c.serial).set("products", Json().set("fix", std::move(product)));
+            const std::string text = extra.dump(), file = c.u.root() + "/channels.json";
+            UpdateFolder::put(file, text);
+            UpdateFolder::put(file + ".sig", Signatures::file(DocumentKind::Policy, text, server));
+            REQUIRE_MESSAGE(c.run({"check"}), c.why);
+        };
+        const auto word = [&](const std::string &key, const std::string &from, const std::string &to) {
+            std::string why;
+            const auto s = StepBack::sign({"fix", from, to, c.m.time - hours(1), c.m.time + hours(48)}, key, &why);
+            REQUIRE_MESSAGE(s, why);
+            return Json().set("step_backs", Json(Json::Array{Json().set("document", s->document).set("signatures", s->signatures)}));
+        };
+        c.automatic();
+        REQUIRE(c.run({"check"}));
+        c.u.release("2.0.0", "FIX.BAT", &TstLegacyChoices::removable);
+        says(UpdateFolder::channel("2.0.0"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));
+        const Json lower = UpdateFolder::channel("1.0.0"), pinned = UpdateFolder::channel("2.0.0").set("pins", Json().set("host-group:all", "1.0.0"));
+        c.settings.set("host_groups", Json(Json::Array{"all"}));
+        const Json recalled = UpdateFolder::channel("1.0.0").set("recalled", Json(Json::Array{"2.0.0"}));
+        for (const Json &p : {lower, recalled, pinned}) {
+            says(p);
+            UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));
+            REQUIRE_MESSAGE(contains(c.fix().text + c.fix().state.text, "administrator"), c.fix().text);
+        }
+        says(lower, word(server, "2.0.0", "1.0.0"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));
+        says(lower, word(c.u.secret(), "2.0.0", "1.0.0"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+    }
+
     // A version that changes data one way says so, and then a person cannot go back; the publisher still can.
     void aVersionThatCannotBeUndone()
     {
@@ -475,3 +513,4 @@ UPDRAFT_CASE(TstLegacyChoices, checksWhoSignedIt)
 UPDRAFT_CASE(TstLegacyChoices, whatTheMenusOffer)
 UPDRAFT_CASE(TstLegacyChoices, lookingForAnUpdate)
 UPDRAFT_CASE(TstLegacyChoices, lookingThroughTheHistory)
+UPDRAFT_CASE(TstLegacyChoices, theServersWordTakesNoComputerBack)

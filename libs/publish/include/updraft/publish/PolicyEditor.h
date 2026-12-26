@@ -41,6 +41,9 @@ public:
     std::string setPlatformOverride(const std::string &product, const std::string &platform, const std::string &channel, const std::string &version);
     std::string clearPlatformOverride(const std::string &product, const std::string &platform, const std::string &channel);
 
+    // A person's word that machines may go back (model/StepBack.h). It takes the place of one for the same two versions; ended ones go at finish().
+    std::string addStepBack(const std::string &document, const std::string &signatures);
+
     static constexpr int kMaxValidDays = 3650;
     static constexpr int kDefaultValidDays = 90;   // of a new policy: whoever holds updates back can't do so for longer
     // The policy expires `days` after each signing, so every later edit renews it; 0 = it never expires.
@@ -53,6 +56,7 @@ public:
     // Human-readable notes from the last mutation (e.g. "pin machine:x still targets the recalled version").
     const std::vector<std::string> &warnings() const { return m_warnings; }
     void clearWarnings() { m_warnings.clear(); }
+    std::string json() const { return m_root.dump(); }   // as it is now: not signed, and with the serial of the one before
     std::int64_t serial() const { return m_root["serial"].asInt(); }
 
     struct Signed { std::string json; std::string signature; std::int64_t serial = 0; std::string expires; };
@@ -62,6 +66,7 @@ public:
 private:
     base::Json::Object product(const std::string &name) const { return m_root["products"][name].object(); }
     void setProduct(const std::string &name, base::Json::Object p);
+    void dropEnded(base::TimePoint now);
     static bool usesNewKeys(const base::Json &root);
 
     base::Json m_root;

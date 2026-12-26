@@ -10,6 +10,7 @@
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/StepBack.h"
 
 #include <functional>
 #include <map>
@@ -26,6 +27,8 @@ public:
         std::function<void(const std::string &key, const std::string &value)> setSetting;
         // What the package manager says is there now. False: it is not wanted here any more (somebody took it off by hand).
         std::function<bool(const std::string &product, const std::string &version)> installed;
+        // Whether the policy may take it back from `had` to `to` (GoingBack::allowed). Without it, nothing goes back.
+        std::function<bool(const std::string &product, const std::string &had, const std::string &to, const GoingBack::Older &older)> mayGoBack;
     };
     struct Gates {
         std::string deferral;          // "" = automatic installs may run now (pause, maintenance window, metered)
@@ -39,6 +42,7 @@ public:
     void setProducts(std::vector<ProductConfig> products) { m_products = std::move(products); }
     // Installs one of them now, whatever the gates say. "" when it is under way, `done` then gets how it ended; else why not.
     std::string installNow(const ProductConfig &pc, const PackageTarget &target, base::TimePoint now, PackageRunner::Done done);
+    static std::string hadKey(const std::string &product) { return "package.had." + product; }   // the last version seen here: removing it doesn't forget it
     static std::string badKey(const std::string &product) { return "package.bad." + product; }
 
 private:
@@ -46,7 +50,9 @@ private:
     struct Move {                      // from what is there to what should be
         std::string from, to;
         bool latest = false, downgrade = false, wanted = true;
+        std::string held;              // why the policy may not do this here, "" = it may
     };
+    std::string heldBack(const ProductConfig &pc, const Move &m) const;
     std::optional<Move> moveFor(const ProductConfig &pc, const PackageTarget &target) const;   // nothing when it is not known what is there
     std::string submit(const ProductConfig &pc, const Move &move, base::TimePoint now, PackageRunner::Done done);
     void onInstalled(const ProductConfig &pc, const std::string &from, const std::string &target, const PackageJob::Result &r);
@@ -61,6 +67,7 @@ private:
         base::TimePoint at;
     };
     std::map<std::string, Attempt> m_attempts;
+    std::map<std::string, std::string> m_said;   // why something stays, said once
 };
 
 } // namespace updraft::agent

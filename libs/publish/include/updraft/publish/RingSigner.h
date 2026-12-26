@@ -67,7 +67,7 @@ public:
     // plan's host-group pins come out. Agents don't move a machine whose own pin names a recalled version.
     static std::optional<PolicyFile> recall(const PolicyFile &current, const rollout::Plan &p, std::string_view secretKey, const Trust &trust, std::string *why,
                                             std::vector<std::string> *warnings = nullptr);
-    static PolicyChanges recallOf(const PolicyFile &current, const rollout::Plan &p);   // the same as changes; none when the file is not valid
+    static PolicyChanges recallOf(const PolicyFile &current, const rollout::Plan &p);   // the same as changes; none when the file is not valid, or it is done already
 
 private:
     static std::string policyProblem(const rollout::Plan &p, int ring, const std::string &json, const rollout::Inventory &inv);

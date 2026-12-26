@@ -53,6 +53,7 @@
 #include "updraft/tls_openssl/OpenSsl.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/StepBack.h"
 #include "SignedWith.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
@@ -1097,6 +1098,24 @@ public:
         }
     }
 
+    void stepBacksAreWholeOrRefused()
+    {
+        ::updraft::test::Random rng(0x57E9);
+        const std::string good = R"({"format":1,"product":"acme-app","from":"2.0.0","to":"1.0.0","issued":"2026-12-26T10:00:00Z","until":"2027-01-26T10:00:00Z"})";
+        int read = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            std::string why;
+            const auto s = StepBack::parse(mutate(rng, good), &why);
+            REQUIRE(bool(s) == why.empty());
+            if (!s) continue;
+            REQUIRE((PackagePolicy::validVersion(s->from) && PackagePolicy::validVersion(s->to) && s->from != s->to && !s->product.empty()));
+            REQUIRE((s->issued < s->until && s->until - s->issued <= std::chrono::hours(24 * StepBack::kMaxDays)));
+            REQUIRE(StepBack::parse(s->dump(), nullptr));
+            ++read;
+        }
+        REQUIRE((read > 10 && read < kTextIters));
+    }
+
     void anyChangeToASignedDocumentBreaksTheSignature()
     {
         const auto kp = base::Crypto::generateKeyPair();
@@ -1369,3 +1388,4 @@ UPDRAFT_CASE(TstFuzz, setupCommandLineParserSurvivesGarbage)
 UPDRAFT_CASE(TstFuzz, jobCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, adviceIsPlainOrRefused)
 UPDRAFT_CASE(TstFuzz, helpRequestsAreWholeOrRefused)
+UPDRAFT_CASE(TstFuzz, stepBacksAreWholeOrRefused)

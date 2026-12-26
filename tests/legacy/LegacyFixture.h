@@ -231,8 +231,9 @@ public:
         return *config;
     }
 
-private:
     const std::string &secret() const { return m_secret.empty() ? m_keys.secretKey : m_secret; }
+
+private:
 
     TempDir m_dir;
     base::Crypto::KeyPair m_keys;

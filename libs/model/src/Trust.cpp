@@ -182,6 +182,9 @@ bool Trust::keeps(DocumentKind kind, std::string_view document) const
     return kind == DocumentKind::Grant && m_file->keepsGrant(Crypto::sha256Hex(document));
 }
 
+// Some documents are there to say that a person decided.
+bool Trust::mayBe(DocumentKind kind, const Account &a) { return kind != DocumentKind::StepBack || a.kind == Account::Kind::Person; }
+
 std::string Trust::verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now,
                           std::string *signer) const
 {
@@ -191,12 +194,16 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
     if (!signatures) return why;
     const Verdict v = signersOf(kind, document, signatures->list, now);
     if (!v.ok()) return v.error;
-    for (const Account *a : v.signers)
-        if (a->allows(right) && a->covers(machineId)) {
-            if (signer) *signer = a->id;
-            return {};
-        }
+    const auto able = [&](const Account *a) { return a->allows(right) && a->covers(machineId) && mayBe(kind, *a); };
+    const auto person = [&](const Account *a) { return able(a) && a->kind == Account::Kind::Person; };
+    auto by = std::find_if(v.signers.begin(), v.signers.end(), person);   // where both signed, it is the person's word
+    if (by == v.signers.end()) by = std::find_if(v.signers.begin(), v.signers.end(), able);
+    if (by != v.signers.end()) {
+        if (signer) *signer = (*by)->id;
+        return {};
+    }
     const Account &a = *v.signers.front();
+    if (!mayBe(kind, a)) return a.name() + " may not sign this: only a person may";
     return a.name() + (a.allows(right) ? " may not sign for this machine" : " may not sign this: it needs the right '" + std::string(right) + "'");
 }
 
@@ -208,8 +215,8 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
     if (!signatures) return why;
     const Verdict v = signersOf(kind, document, signatures->list, now);
     if (!v.ok()) return v.error;
-    const bool able = std::any_of(v.signers.begin(), v.signers.end(), [&](const Account *a) { return a->allows(right); });
-    return able ? std::string() : v.signers.front()->name() + " may not sign this: it needs the right '" + std::string(right) + "'";
+    const bool able = std::any_of(v.signers.begin(), v.signers.end(), [&](const Account *a) { return a->allows(right) && mayBe(kind, *a); });
+    return able ? std::string() : !mayBe(kind, *v.signers.front()) ? v.signers.front()->name() + " may not sign this: only a person may" : v.signers.front()->name() + " may not sign this: it needs the right '" + std::string(right) + "'";
 }
 
 std::string Trust::serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const

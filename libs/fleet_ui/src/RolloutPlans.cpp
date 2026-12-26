@@ -8,6 +8,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/SigningKey.h"
+#include "updraft/publish/WayBack.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QPointer>
@@ -324,35 +325,56 @@ void RolloutPlans::setPublishing(Publishing *publishing)
     emit changed();
 }
 
-void RolloutPlans::recall(const QString &id, const keys::KeyRef &which)
+std::vector<std::string> RolloutPlans::wayBack(const PolicyFile &policy, const Plan &p)
+{
+    return p.version ? publish::WayBack::targets(policy.json, RingSigner::recallOf(policy, p), p.version->product, p.version->version) : std::vector<std::string>();
+}
+
+namespace { const char *const kOtherVersions = "Nothing was recalled: the policy has changed, and machines would go back to another version. Review it again."; }
+
+void RolloutPlans::recall(const QString &id, const keys::KeyRef &which, const std::vector<std::string> &back)
 {
     const RolloutView *v = view(id);
     if (!v || !v->plan.version || m_signing.contains(id)) return;
-    if (!publishes(v->plan)) return recallNow(id, which);
+    if (!publishes(v->plan)) return recallNow(id, which, back);
     m_signing.insert(id);
-    m_publishing->prepare(q(v->plan.version->policyFile), [this, self = QPointer(this), id, which](const QString &problem) {
+    m_publishing->prepare(q(v->plan.version->policyFile), [this, self = QPointer(this), id, which, back](const QString &problem) {
         if (!self) return;
         if (!problem.isEmpty()) return finish(id, QStringLiteral("Nothing was recalled. %1").arg(problem), Tone::Danger);
-        if (m_publishing->byServer()) return recallByServer(id);
+        if (m_publishing->byServer()) return recallByServer(id, which, back);
         m_signing.remove(id);
-        recallNow(id, which);
+        recallNow(id, which, back);
     });
 }
 
-void RolloutPlans::recallByServer(const QString &id)
+// The server signs the recall. That machines which have the version leave it needs the person's word beside it.
+void RolloutPlans::recallByServer(const QString &id, const keys::KeyRef &which, const std::vector<std::string> &back)
 {
     std::string why;
     const auto plan = m_store.load(id.toStdString(), &why);
     const auto policy = plan && plan->version ? PolicyFile::read(plan->version->policyFile, &why) : std::nullopt;
     if (!policy) return finish(id, QStringLiteral("Nothing was recalled: %1").arg(q(why)), Tone::Danger);
-    askServer(id, plan->version->policyFile, *policy, RingSigner::recallOf(*policy, *plan), [this, id, plan = *plan](const PolicyFile &, const QString &warnings) mutable {
+    if (wayBack(*policy, *plan) != back) return finish(id, QString::fromLatin1(kOtherVersions), Tone::Danger);
+    publish::PolicyChanges changes = RingSigner::recallOf(*policy, *plan);
+    const QString what = QStringLiteral("%1 %2").arg(q(plan->version->product), q(plan->version->version));
+    QString stay;
+    if (!which.none() && !back.empty()) {
+        const auto key = keys::SigningKey::load(which);
+        why = key.ok() ? publish::WayBack::allow(plan->version->product, plan->version->version, back, key.key, m_trust, base::Time::now(), &changes) : key.error;
+        if (!why.empty()) stay = q(why);
+    }
+    const bool leave = !which.none() && stay.isEmpty() && !back.empty();
+    if (changes.empty()) return finish(id, QStringLiteral("%1 is recalled already. %2").arg(what, stay.isEmpty() ? QStringLiteral("To let machines go back, choose your signing key.") : stay), Tone::Warning);
+    askServer(id, plan->version->policyFile, *policy, changes, [this, id, plan = *plan, what, leave, stay](const PolicyFile &, const QString &warnings) mutable {
         plan.note(base::Time::now(), "Recalled " + plan.version->product + " " + plan.version->version + " in the policy.");
         m_store.save(&plan);
-        finish(id, QStringLiteral("%1 %2 is recalled and published. Machines on it go back at their next check.%3").arg(q(plan.version->product), q(plan.version->version), warnings.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(warnings)), Tone::Success);
+        const QString text = leave ? QStringLiteral("%1 is recalled and published. Machines on it go back at their next check.").arg(what)
+                                   : QStringLiteral("%1 is recalled and published. Machines on it keep it until a person signs that they may go back.%2").arg(what, stay.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(stay));
+        finish(id, text + (warnings.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(warnings)), leave ? Tone::Success : Tone::Warning);
     });
 }
 
-void RolloutPlans::recallNow(const QString &id, const keys::KeyRef &which)
+void RolloutPlans::recallNow(const QString &id, const keys::KeyRef &which, const std::vector<std::string> &back)
 {
     const RolloutView *v = view(id);
     if (!v || !v->plan.version) return;
@@ -364,6 +386,7 @@ void RolloutPlans::recallNow(const QString &id, const keys::KeyRef &which)
     const auto key = keys::SigningKey::load(which);
     if (!key.ok()) { emit notice(q(key.error), Tone::Danger); return; }
     const auto policy = PolicyFile::read(change.policyFile, &why);
+    if (policy && wayBack(*policy, plan) != back) { emit notice(QString::fromLatin1(kOtherVersions), Tone::Danger); return; }
     const auto recalled = policy ? RingSigner::recall(*policy, plan, key.key, m_trust, &why, &warnings) : std::nullopt;
     if (!recalled || !recalled->write(change.policyFile, &why)) { emit notice(QStringLiteral("Nothing was recalled: %1").arg(q(why)), Tone::Danger); return; }
     plan.note(now, "Recalled " + change.product + " " + change.version + " in the policy.");
@@ -463,15 +486,33 @@ void RolloutPlans::askSign(const QString &id)
     });
 }
 
+// The person signs for the versions shown here, so they come from the newest policy there is.
 void RolloutPlans::askRecall(const QString &id)
 {
     const RolloutView *v = view(id);
     if (!v || !v->plan.version || !m_ask.sign) return;
-    const rollout::VersionChange c = *v->plan.version;
-    const QString summary = QStringLiteral("Recalls %1 %2 in %3. %4 machines on it go back to the version before, and this rollout can't go on.")
-                                .arg(q(c.product), q(c.version), q(c.policyFile), publishes(v->plan) ? QStringLiteral("It is published at once:") : QStringLiteral("Once you publish the file,"));
-    m_ask.sign({QStringLiteral("Recall version"), summary, {}, QStringLiteral("Sign the recall"), false, false, byServer(v->plan)},
-               [this, self = QPointer(this), id](const SignQuestion::Signed &s) { if (self) recall(id, s.key); });
+    if (!publishes(v->plan)) return askRecallOf(*v);
+    withCurrentPolicy([this, id] { if (const RolloutView *now = view(id)) askRecallOf(*now); });
+}
+
+void RolloutPlans::askRecallOf(const RolloutView &v)
+{
+    const rollout::VersionChange c = *v.plan.version;
+    const QString id = q(v.plan.id);
+    std::string why;
+    const auto policy = PolicyFile::read(c.policyFile, &why);
+    if (!policy) { emit notice(QStringLiteral("Nothing was recalled: %1").arg(q(why)), Tone::Danger); return; }
+    const std::vector<std::string> back = wayBack(*policy, v.plan);
+    const QString older = q(base::Text::join(back, " or "));
+    const bool done = !policy->json.empty() && RingSigner::recallOf(*policy, v.plan).empty();   // what is left is to let machines go back
+    if (done && back.empty()) { emit notice(QStringLiteral("%1 %2 is recalled already.").arg(q(c.product), q(c.version)), Tone::Neutral); return; }
+    const QString summary = done ? QStringLiteral("%1 %2 is recalled already. Machines on it go back to %3.").arg(q(c.product), q(c.version), older) : QStringLiteral("Recalls %1 %2 in %3. %4 machines on it go back to %5, and this rollout can't go on.")
+                                .arg(q(c.product), q(c.version), q(c.policyFile), publishes(v.plan) ? QStringLiteral("It is published at once:") : QStringLiteral("Once you publish the file,"),
+                                     back.empty() ? QStringLiteral("the version before") : older);
+    SignQuestion ask{done ? QStringLiteral("Let machines go back") : QStringLiteral("Recall version"), summary, {}, done ? QStringLiteral("Sign") : QStringLiteral("Sign the recall")};
+    if (byServer(v.plan) && !done) ask.withoutKey = QStringLiteral("Without your key, machines that have %1 keep it.").arg(q(c.version));
+    if (byServer(v.plan) && back.empty()) ask.byServer = true;   // nobody goes back, so there is nothing for a person to allow
+    m_ask.sign(ask, [this, self = QPointer(this), id, back](const SignQuestion::Signed &s) { if (self) recall(id, s.key, back); });
 }
 
 } // namespace updraft::fleet_ui

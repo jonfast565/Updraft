@@ -4,6 +4,7 @@
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/Contents.h"
 #include "updraft/legacy/SoftwareIcons.h"
+#include "updraft/legacy/State.h"
 #include "updraft/model/MachineSettings.h"
 #include "updraft/model/SoftwareIcon.h"
 
@@ -549,6 +550,35 @@ public:
         REQUIRE(c.m.runs.empty());
     }
 
+    // The server says 1.0.0 once 2.0.0 is gone from here: that is going back, too.
+    void anOlderOneAfterItWasRemoved()
+    {
+        Computer c;
+        std::string server;
+        c.u.trust([&](test::TestFleet &f) { server = f.service("server", {Right::kPolicy}); });
+        c.newer("2.0.0", 2);
+        c.checked();
+        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
+        REQUIRE_MESSAGE(c.engine->remove("fix", &c.why), c.why);
+        UPDRAFT_COMPARE(c.state()["had"]["fix"].asString(), std::string("2.0.0"));
+        const auto says = [&](int serial, const std::string &version) {
+            const std::string text = Json().set("serial", serial).set("products", Json().set("fix", UpdateFolder::channel(version))).dump(), file = c.u.root() + "/channels.json";
+            UpdateFolder::put(file, text);
+            UpdateFolder::put(file + ".sig", Signatures::file(DocumentKind::Policy, text, server));
+            c.checked();
+        };
+        says(3, "1.0.0");
+        UPDRAFT_COMPARE(c.fix().install, std::string("goes-back"));
+        REQUIRE(!c.engine->get("fix", &c.why));
+        REQUIRE(c.fix().installed.empty());
+        says(4, "2.0.0");
+        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
+        c.engine.reset();
+        Json broken = c.state();
+        REQUIRE(legacy::State::fromJson(broken.dump(), &c.why));
+        REQUIRE(!legacy::State::fromJson(broken.set("had", Json().set("fix", "new")).dump(), &c.why));   // not taken for "it never had one"
+    }
+
     // A note is a person's text: it arrives as one word, whatever is in it.
     void wordsOfACommandLine()
     {
@@ -595,3 +625,4 @@ UPDRAFT_CASE(TstLegacyPortal, pictures)
 UPDRAFT_CASE(TstLegacyPortal, theShelf)
 UPDRAFT_CASE(TstLegacyPortal, marks)
 UPDRAFT_CASE(TstLegacyPortal, wordsOfACommandLine)
+UPDRAFT_CASE(TstLegacyPortal, anOlderOneAfterItWasRemoved)

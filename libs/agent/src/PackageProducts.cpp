@@ -1,5 +1,7 @@
 #include "updraft/agent/PackageProducts.h"
 
+#include <utility>
+
 namespace updraft::agent {
 
 PackageProducts::PackageProducts(PackageRunner &runner, std::vector<ProductConfig> products, std::vector<std::string> dirs, Host host)
@@ -24,7 +26,13 @@ void PackageProducts::consider(const ProductConfig &pc, const PackageTarget &tar
     if (last != m_attempts.end() && last->second.target == target.version && gates.now - last->second.at < std::chrono::minutes(gates.retryMinutes)) return;
     const auto move = moveFor(pc, target);
     if (!move) return m_host.log("warn", pc.name, "cannot tell which version of " + pc.package + " is installed");
+    if (!move->from.empty() && m_host.setting(hadKey(pc.name)) != move->from) m_host.setSetting(hadKey(pc.name), move->from);
     if (!move->wanted || (!move->latest && PackageManager::sameVersion(move->from, move->to))) return;
+    if (!move->held.empty()) {
+        if (std::exchange(m_said[pc.name], move->held) != move->held) m_host.log("warn", pc.name, pc.package + " stays as it is: " + move->held);
+        return;
+    }
+    m_said.erase(pc.name);
     if (const std::string why = submit(pc, *move, gates.now, {}); !why.empty()) return m_host.log("warn", pc.name, pc.package + " cannot be installed: " + why);
     m_host.log("info", pc.name, std::string(move->downgrade ? "going back" : "updating") + " " + pc.package + " " + (move->from.empty() ? "(none)" : move->from) + " -> " +
                                     target.version + " (" + target.reason + ")");
@@ -36,7 +44,18 @@ std::string PackageProducts::installNow(const ProductConfig &pc, const PackageTa
     if (target.version.empty()) return "no-version";
     if (m_runner.holdsLabel(pc.name)) return "busy";
     const auto move = moveFor(pc, target);
+    if (move && !move->held.empty()) return "goes-back";
     return move ? submit(pc, *move, now, std::move(done)) : "unknown";
+}
+
+// "" when it is newer, or a person allowed going back. Two versions that can't be compared count as going back: not known is no.
+std::string PackageProducts::heldBack(const ProductConfig &pc, const Move &m) const
+{
+    const std::string had = m.from.empty() ? m_host.setting(hadKey(pc.name)) : m.from;
+    if (had.empty() || m.latest || PackageManager::sameVersion(had, m.to)) return {};
+    const auto older = [this](const std::string &a, const std::string &b) { return PackageJob::older(*m_runner.kind(), a, b, m_dirs); };
+    if (!older(m.to, had).value_or(true)) return {};
+    return m_host.mayGoBack && m_host.mayGoBack(pc.name, had, m.to, older) ? std::string() : GoingBack::reason(had, m.to);
 }
 
 std::optional<PackageProducts::Move> PackageProducts::moveFor(const ProductConfig &pc, const PackageTarget &target) const
@@ -47,6 +66,7 @@ std::optional<PackageProducts::Move> PackageProducts::moveFor(const ProductConfi
     Move m{*installed, target.version, target.version == "latest"};
     m.wanted = !m_host.installed || m_host.installed(pc.name, *installed);
     m.downgrade = !m.latest && !m.from.empty() && PackageJob::older(kind, m.to, m.from, m_dirs).value_or(false);
+    m.held = heldBack(pc, m);
     return m;
 }
 
@@ -72,6 +92,7 @@ void PackageProducts::onInstalled(const ProductConfig &pc, const std::string &fr
     const std::string now = r.versions.contains(pc.package) ? r.versions.at(pc.package) : std::string();
     if (m_host.installed && r.versions.contains(pc.package)) m_host.installed(pc.name, now);
     if (r.outcome == "applied") {
+        if (!now.empty()) m_host.setSetting(hadKey(pc.name), now);
         m_host.setSetting(badKey(pc.name), {});
         return m_host.log("info", pc.name, pc.package + " is at " + now + (now == from ? " (already)" : " (was " + (from.empty() ? std::string("none") : from) + ")"));
     }

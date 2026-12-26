@@ -81,12 +81,12 @@ const ServerSigner::Paper &ServerSigner::Paper::policy()
 {
     static const Paper p{DocumentKind::Policy, Right::kPolicy, "policy", "policy-signed", [](const PolicyPublisher &f) { return f.current(); },
         [](const PolicyPublisher &f, const PolicyFile &file, const updraft::Trust &trust) { return f.publish(file, trust); },
-        [](const std::string &there, const Json &list, const std::string &key, const updraft::Trust &, TimePoint now, std::string *why, int *status) -> std::optional<Made> {
+        [](const std::string &there, const Json &list, const std::string &key, const updraft::Trust &trust, TimePoint now, std::string *why, int *status) -> std::optional<Made> {
             auto editor = PolicyEditor::parse(there);
             if (!editor) { *why = editor.error().message; *status = 409; return std::nullopt; }
             Made m;
             const auto changes = PolicyChanges::parse(list, why);
-            if (!changes || !(*why = changes->apply(&*editor, &m.warnings)).empty()) return std::nullopt;
+            if (!changes || !(*why = changes->unproven(trust, now)).empty() || !(*why = changes->apply(&*editor, &m.warnings)).empty()) return std::nullopt;
             const auto done = editor->finish(key, why, now);
             if (!done) return std::nullopt;
             m.json = done->json; m.signature = done->signature; m.serial = done->serial; m.changes = changes->describe();

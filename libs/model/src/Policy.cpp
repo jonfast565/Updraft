@@ -3,6 +3,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/model/Rollout.h"
+#include "updraft/model/StepBack.h"
 
 namespace updraft {
 
@@ -164,6 +165,20 @@ private:
     std::string m_name, m_error;
 };
 
+// "" or what is wrong with it.
+std::string readStepBacks(const Json &list, std::vector<CarriedStepBack> *out)
+{
+    if (list.isNull()) return {};
+    if (!list.isArray() || list.size() > Policy::kMaxStepBacks) return "step_backs is not valid";
+    for (const Json &o : list.array()) {
+        std::string why;
+        CarriedStepBack c{o["document"].asString(), o["signatures"].asString()};
+        if (!StepBack::parse(c.document, &why) || !Signatures::parse(c.signatures, &why)) return why;
+        out->push_back(std::move(c));
+    }
+    return {};
+}
+
 std::optional<Policy> failed(std::string *error, const std::string &msg)
 {
     if (error) *error = "policy: " + msg;
@@ -209,6 +224,7 @@ std::optional<Policy> Policy::fromJson(std::string_view json, std::string *error
         if (!pp) return failed(error, parser.error());
         p.packages.emplace(name, std::move(*pp));
     }
+    if (const std::string why = readStepBacks(root["step_backs"], &p.stepBacks); !why.empty()) return failed(error, why);
     return p;
 }
 

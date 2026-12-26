@@ -54,6 +54,12 @@ struct UPDRAFT_MODEL_EXPORT Resolution {
     Action action = Action::None;
     std::optional<base::Version> target;
     std::string reason;
+    bool needsPerson = false;   // Blocked only because a person has to allow going back (StepBack.h)
+};
+
+// A StepBack as the policy carries it: the text that was signed, and its signatures as in a .sig file.
+struct UPDRAFT_MODEL_EXPORT CarriedStepBack {
+    std::string document, signatures;
 };
 
 // An OS package the agent installs through the machine's package manager (agent config: a product with "package").
@@ -83,6 +89,8 @@ struct UPDRAFT_MODEL_EXPORT Policy {
     std::optional<base::TimePoint> expires;
     std::map<std::string, ProductPolicy> products;
     std::map<std::string, PackagePolicy> packages;   // "packages": package products, by product name
+    static constexpr std::size_t kMaxStepBacks = 100;
+    std::vector<CarriedStepBack> stepBacks;          // well-formed; whether one counts is for GoingBack to say
 
     const ProductPolicy *product(std::string_view name) const;
     static std::optional<Policy> fromJson(std::string_view json, std::string *error = nullptr);

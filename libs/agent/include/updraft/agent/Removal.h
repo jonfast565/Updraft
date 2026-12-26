@@ -44,6 +44,7 @@ public:
     // Written with every install, for the day it goes: the package's removal script, or the application a disk image brought.
     static std::string scriptKey(const std::string &product) { return "program." + product; }
     static std::string vendorKey(const std::string &product) { return "external." + product; }
+    static std::string hadKey(const std::string &product) { return "had." + product; }   // the version it had when it was removed: an older one is going back
     static std::string areaFor(const std::string &stateDir, const std::string &product) { return stateDir + "/applications/" + product; }
 
 private:

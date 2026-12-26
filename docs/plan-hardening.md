@@ -1,6 +1,6 @@
 # Plan: strengthening the trust model
 
-Status: decided by the owner on 2026-12-26, nothing of it is built. It starts once automatic signing and OAuth are on `main`.
+Status: decided by the owner on 2026-12-26, step 1 is built, the others are not.
 
 ## Why
 The model holds where machines check for themselves. It is weaker in six places:
@@ -25,11 +25,12 @@ What it does not change: whoever has the root's key, or a person's key, has what
 ## Steps
 Each step is a change of its own, merged after build and tests. The order is by how much it gains.
 
-### 1. Machines don't go back on the server's word
+### 1. Machines don't go back on the server's word (built)
+How it works now: [central-control.md](central-control.md#going-back-to-an-older-version).
 - When the policy's signer is a service account, an agent refuses `Resolution::Action::Downgrade` (`libs/model/src/Policy.cpp`; the signer comes from `Trust::verifyPolicy`). That covers lowered channels, pins, platform overrides and recalls.
-- A person allows it with a small signed document of a kind of its own, `step-back`: product, from, to, end date. It lies beside the policy, needs the right `policy`, and refuses a service account. So the server may go on signing
+- A person allows it with a small signed document of a kind of its own, `step-back`: product, from, to, end date. It is carried inside the policy with its own signature, so there is no further file to fetch or keep; it needs the right `policy`, and refuses a service account. So the server may go on signing
   the policy, and the permission survives that.
-- The agent keeps the highest version it had of each product. Removing a product and installing an old one is going back, too.
+- The agent keeps the last version it had of each product. Removing a product and installing an old one is going back, too.
 - Not affected: the rollback after a failed health check, a person's own `rollback` command, and undoing a recent update at the machine.
 - **Cost:** *Recall* still stops new installs at one click. Moving machines off a bad release now takes a person's key. The console asks for that in the same step, with a saved key silently.
 - The clients for old systems get the same check, in shared code (`libs/model`, `libs/legacy`).

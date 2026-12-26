@@ -296,6 +296,17 @@ std::optional<int> PackageManager::compareFrom(Kind k, const std::string &output
     return std::stoi(out);
 }
 
+std::optional<int> PackageManager::compareNumbers(const std::string &a, const std::string &b)
+{
+    const auto x = Text::split(a, '.'), y = Text::split(b, '.');
+    for (std::size_t i = 0; i < std::max(x.size(), y.size()); ++i) {
+        std::int64_t m = 0, n = 0;
+        if ((i < x.size() && !Text::toInt64(x[i], &m)) || (i < y.size() && !Text::toInt64(y[i], &n)) || m < 0 || n < 0) return std::nullopt;
+        if (m != n) return m < n ? -1 : 1;
+    }
+    return 0;
+}
+
 bool PackageManager::sameVersion(const std::string &installed, const std::string &wanted)
 {
     if (installed == wanted) return true;

@@ -705,7 +705,8 @@ public:
         UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.0", "1.1", apt.dirs()), std::optional<bool>(true));
         UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.1", "1.0", apt.dirs()), std::optional<bool>(false));
         UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.1", "1.1", apt.dirs()), std::optional<bool>(false));
-        UPDRAFT_COMPARE(PackageJob::older(Kind::Brew, "1.1", "1.2", apt.dirs()), std::optional<bool>());   // brew cannot say
+        UPDRAFT_COMPARE(PackageJob::older(Kind::Brew, "1.1", "1.10", apt.dirs()), std::optional<bool>(true));   // brew has no tool for it, but these are numbers
+        UPDRAFT_COMPARE(PackageJob::older(Kind::Brew, "1.1", "1.2_1", apt.dirs()), std::optional<bool>());
     }
 
     // The owner's gate: nothing it has not allowed, removal only with its own yes, root only for the system tools.
@@ -777,6 +778,13 @@ public:
         REQUIRE(log.find("install htop") < log.find("install tmux=3.4-1"));
     }
 
+    void numbersAreCompared()
+    {
+        const auto c = [](const char *a, const char *b) { return PackageManager::compareNumbers(a, b); };
+        REQUIRE((c("1.9", "1.10") && *c("1.9", "1.10") < 0 && *c("2.0", "1.10") > 0 && *c("1.2", "1.2") == 0));
+        for (const char *odd : {"", "1.2-3", "1..2", ".1", "1.", "a", "1.2b", "2:1.0"}) REQUIRE_MESSAGE((!c(odd, "1.0") && !c("1.0", odd)), odd);
+    }
+
     // A package product follows the signed policy: "latest" refreshes first, a named version is installed exactly (going
     // back when it is older), and nothing runs outside the gates.
     void packageProductsFollowThePolicy()
@@ -791,6 +799,11 @@ public:
         h.log = [&](const std::string &level, const std::string &, const std::string &m) { logs.push_back(level + ": " + m); };
         h.setting = [&](const std::string &k) { return settings[k]; };
         h.setSetting = [&](const std::string &k, const std::string &v) { settings[k] = v; };
+        bool may = false;
+        h.mayGoBack = [&](const std::string &product, const std::string &had, const std::string &to, const GoingBack::Older &older) {
+            REQUIRE((product == "vm-tools" && older(to, had).value_or(false)));
+            return may;
+        };
         ProductConfig pc;
         pc.name = "vm-tools";
         pc.package = "open-vm-tools";
@@ -811,6 +824,11 @@ public:
         products.apply(policy("latest"), ctx, {"", now + std::chrono::minutes(10), 240});   // refreshed at most every 240 minutes
         REQUIRE(!rig.runner->holdsLabel("vm-tools"));
         UPDRAFT_COMPARE(rig.apt.log(), log);
+        for (int i = 0; i < 3; ++i) products.apply(policy("9.0-1"), ctx, {"", now, 240});   // older, and only the server says so
+        REQUIRE(!rig.runner->holdsLabel("vm-tools"));
+        UPDRAFT_COMPARE(rig.apt.log().find("--allow-downgrades"), std::string::npos);
+        UPDRAFT_COMPARE(std::count_if(logs.begin(), logs.end(), [](const std::string &l) { return base::Text::contains(l, "needs a person"); }), std::ptrdiff_t(1));
+        may = true;
         products.apply(policy("9.0-1"), ctx, {"", now, 240});   // older: downgrades allowed
         settle();
         REQUIRE(base::Text::contains(rig.apt.log(), "--allow-downgrades install open-vm-tools=9.0-1\n"));
@@ -935,3 +953,4 @@ UPDRAFT_CASE(TstOsPackages, aSavedQueueResumes)
 UPDRAFT_CASE(TstOsPackages, wingetIsFoundInTheAppInstallerFolder)
 UPDRAFT_CASE(TstOsPackages, packageProductsFollowThePolicy)
 UPDRAFT_CASE(TstOsPackages, aFailedHealthCheckRollsBack)
+UPDRAFT_CASE(TstOsPackages, numbersAreCompared)

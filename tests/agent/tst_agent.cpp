@@ -4,6 +4,8 @@
 #include "RootText.h"
 #include "../support/FakeGitHub.h"
 #include "../support/TestUtil.h"
+#include "updraft/model/StepBack.h"
+#include "updraft/agent/Removal.h"
 #include "updraft/agent/AgentService.h"
 #include "../support/IpcPeers.h"
 #include <cstdio>
@@ -237,6 +239,56 @@ public:
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(e.status()["lastCheckError"].asString(), "older"), (e.status()["lastCheckError"].asString()).c_str());
+    }
+
+    // Somebody has the fleet server and its key: what is on the machine stays, whichever way it is asked to go back.
+    void theServersWordTakesNoMachineBack()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        const std::string server = f.fleet.service("server", {Right::kPolicy, Right::kSettings});
+        std::string why;
+        for (const std::string version : {"0.9.0", "1.0.0", "2.0.0"}) f.publish(version, f.makePackage(version, {{"app.txt", version}}, &why));
+        TestEngine e(f.config());
+        REQUIRE_MESSAGE(e.start(&why), why);
+        int serial = 0;
+        const auto says = [&](const std::string &version, const std::vector<std::string> &recalled = {}) {
+            f.setPolicy(++serial, version, {}, recalled, server);
+            REQUIRE(runUntilIdle(e));
+            REQUIRE_MESSAGE(e.status()["lastCheckError"].asString().empty(), e.status()["lastCheckError"].asString());
+            return f.installed(e.db());
+        };
+        const auto word = [&](const std::string &key, const std::string &from, const std::string &to) {
+            const auto now = std::chrono::floor<std::chrono::seconds>(base::Time::now());
+            const auto s = StepBack::sign({"acme-app", from, to, now, now + std::chrono::hours(48)}, key, &why);
+            REQUIRE_MESSAGE(s, why);
+            f.topExtra = R"("step_backs":)" + base::Json(base::Json::Array{base::Json().set("document", s->document).set("signatures", s->signatures)}).dump() + ",";
+        };
+        UPDRAFT_COMPARE(says("1.0.0"), std::string("1.0.0"));
+        UPDRAFT_COMPARE(says("2.0.0"), std::string("2.0.0"));              // forward it may
+        UPDRAFT_COMPARE(says("1.0.0"), std::string("2.0.0"));              // a lowered channel
+        UPDRAFT_COMPARE(says("1.0.0", {"2.0.0"}), std::string("2.0.0"));   // a recall
+        f.productExtra = R"("pins":{"machine:machine-1":"1.0.0"})";
+        UPDRAFT_COMPARE(says("2.0.0"), std::string("2.0.0"));              // a pin
+        f.productExtra = R"("platform_overrides":{")" + Fixture::host() + R"(":{"stable":"1.0.0"}})";
+        UPDRAFT_COMPARE(says("2.0.0"), std::string("2.0.0"));
+        f.productExtra.clear();
+        const base::Json status = e.products();                            // and the window says why
+        REQUIRE_MESSAGE(base::Text::contains(status.dump(), "needsPerson"), status.dump());
+        word(server, "2.0.0", "1.0.0");
+        UPDRAFT_COMPARE(says("1.0.0"), std::string("2.0.0"));              // its own word for it
+        word(f.keys.secretKey, "2.0.0", "0.9.0");
+        UPDRAFT_COMPARE(says("1.0.0"), std::string("2.0.0"));              // a person's, for another version
+        word(f.keys.secretKey, "2.0.0", "1.0.0");
+        UPDRAFT_COMPARE(says("1.0.0", {"2.0.0"}), std::string("1.0.0"));
+
+        // Removed, and an older one put there afterwards
+        f.topExtra.clear();
+        REQUIRE(e.db().removeProduct(0, "acme-app", {}));
+        REQUIRE(e.db().setSetting(Removal::hadKey("acme-app"), "1.0.0"));
+        UPDRAFT_COMPARE(says("0.9.0"), std::string());
+        word(f.keys.secretKey, "1.0.0", "0.9.0");
+        UPDRAFT_COMPARE(says("0.9.0"), std::string("0.9.0"));
     }
 
     // The work list's install job: its number, phase and state.
@@ -1673,3 +1725,4 @@ UPDRAFT_CASE(TstAgent, configParsingIsStrict)
 UPDRAFT_CASE(TstAgent, anExpiredPolicyStartsNothingNew)
 UPDRAFT_CASE(TstAgent, aFreshMachineRefusesAnOldPolicy)
 UPDRAFT_CASE(TstAgent, installsInARowAreCounted)
+UPDRAFT_CASE(TstAgent, theServersWordTakesNoMachineBack)

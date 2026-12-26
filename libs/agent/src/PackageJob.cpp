@@ -286,6 +286,10 @@ std::optional<bool> PackageJob::older(PackageManager::Kind kind, const std::stri
 {
     if (PackageManager::sameVersion(a, b)) return false;
     const auto argv = PackageManager::compare(kind, a, b);
+    if (argv.empty()) {
+        const auto c = PackageManager::compareNumbers(a, b);
+        return c ? std::optional(*c < 0) : std::nullopt;
+    }
     const std::string program = argv.empty() ? std::string() : PackageManager::find(argv[0], PackageManager::toolDirs(kind, dirs));
     if (program.empty()) return std::nullopt;
     base::Process::Options q = quiet();

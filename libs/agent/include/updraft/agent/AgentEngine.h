@@ -9,6 +9,7 @@
 #include "updraft/agent/PackageCache.h"
 #include "updraft/model/InstallPermit.h"
 #include "updraft/model/PolicyTarget.h"
+#include "updraft/model/StepBack.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/base/SystemStats.h"
@@ -368,6 +369,9 @@ private:
     void acceptPolicy(const std::string &bytes, const std::string &sig, const std::string &etag);
     void storeAndApply(const Policy &policy, const std::string &bytes, const std::string &etag, const std::string &signer);
     ResolveContext resolveContext(const ProductConfig &pc) const;
+    // What the policy has for it, unless that takes this machine back without a person's word (StepBack.h).
+    Resolution resolved(const Policy &policy, const ResolveContext &ctx) const;
+    GoingBack goingBack(const Policy &policy) const { return {m_trust->trust(), policy, m_policySerials.lastAccount(), machineHash(), m_now()}; }
     bool hasJobFor(const std::string &product) const;
     static std::string jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
     bool scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const std::string &deferral, bool blocked, std::set<std::string> &wanted);

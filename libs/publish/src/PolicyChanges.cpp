@@ -1,6 +1,7 @@
 #include "updraft/publish/PolicyChanges.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/model/StepBack.h"
 
 #include <algorithm>
 #include <map>
@@ -11,7 +12,7 @@ using base::Json;
 
 namespace {
 
-enum class Type { Text, Number, Flag, Object };
+enum class Type { Text, Number, Flag, Object, Signed };
 struct Field { const char *name; Type type; bool needed; };
 using Apply = std::string (*)(const Json &, PolicyEditor &);
 struct Kind { std::vector<Field> fields; Apply apply; };
@@ -47,6 +48,7 @@ const std::map<std::string, Kind> &kinds()
         {"unpin", {{kProduct, {"who", Type::Text, true}}, [](const Json &c, E &e) { return e.unpin(text(c, "product"), text(c, "who")); }}},
         {"override", {{kProduct, {"platform", Type::Text, true}, kChannel, kVersion}, [](const Json &c, E &e) { return e.setPlatformOverride(text(c, "product"), text(c, "platform"), text(c, "channel"), text(c, "version")); }}},
         {"clear-override", {{kProduct, {"platform", Type::Text, true}, kChannel}, [](const Json &c, E &e) { return e.clearPlatformOverride(text(c, "product"), text(c, "platform"), text(c, "channel")); }}},
+        {"step-back", {{{"document", Type::Signed, true}, {"signatures", Type::Signed, true}}, [](const Json &c, E &e) { return e.addStepBack(text(c, "document"), text(c, "signatures")); }}},
         {"expire", {{{"days", Type::Number, true}}, [](const Json &c, E &e) { return e.setValidity(number(c, "days", -1)); }}},
         {"renew", {{}, [](const Json &, E &e) { return e.expires() ? std::string() : std::string("this policy does not expire"); }}},
         {"resign", {{}, [](const Json &, E &) { return std::string(); }}},   // signs what is there once more
@@ -58,6 +60,7 @@ bool fits(const Json &v, Type type)
 {
     switch (type) {
     case Type::Text: return v.isString() && v.asString().size() <= 500;
+    case Type::Signed: return v.isString() && v.asString().size() <= Signatures::kMaxBytes;
     case Type::Number: return v.integer().has_value();
     case Type::Flag: return v.isBool();
     case Type::Object: return v.isObject();
@@ -94,6 +97,15 @@ std::optional<PolicyChanges> PolicyChanges::parse(const Json &list, std::string 
     return out;
 }
 
+std::string PolicyChanges::unproven(const Trust &trust, base::TimePoint now) const
+{
+    for (const Json &c : m_list) {
+        if (text(c, "do") != "step-back") continue;
+        if (const std::string why = trust.vouched(DocumentKind::StepBack, Right::kPolicy, text(c, "document"), text(c, "signatures"), now); !why.empty()) return "No machine would go back: " + why + ".";
+    }
+    return {};
+}
+
 std::string PolicyChanges::apply(PolicyEditor *editor, std::vector<std::string> *warnings) const
 {
     PolicyEditor next = *editor;
@@ -115,6 +127,10 @@ std::string PolicyChanges::describe() const
 {
     std::vector<std::string> all;
     for (const Json &c : m_list) {
+        if (const auto s = StepBack::parse(text(c, "document"), nullptr)) {
+            all.push_back("step-back " + s->product + " " + s->from + " -> " + s->to + " (until " + base::Time::toIso(s->until) + ")");
+            continue;
+        }
         std::vector<std::string> words{text(c, "do")}, more;
         for (const Field &f : kinds().at(text(c, "do")).fields) {
             if (!c.contains(f.name)) continue;

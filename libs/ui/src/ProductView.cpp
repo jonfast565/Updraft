@@ -45,7 +45,7 @@ ProductView::Status ProductView::status() const
     if (a == u"upgrade") return {QObject::tr("Update available"), Tone::Accent};
     if (a == u"install") return {QObject::tr("Not installed"), Tone::Neutral};
     if (a == u"downgrade") return {QObject::tr("Going back to %1").arg(target()), Tone::Warning};
-    if (a == u"blocked") return {QObject::tr("Recalled"), Tone::Warning};
+    if (a == u"blocked") return {waitsForPerson() ? QObject::tr("Waiting for approval") : QObject::tr("Recalled"), Tone::Warning};
     if (staged()) return {QObject::tr("Not its turn yet"), Tone::Neutral};
     if (target().isEmpty()) return {QObject::tr("Nothing offered"), Tone::Warning};
     return {QObject::tr("Up to date"), Tone::Success};
@@ -57,6 +57,7 @@ QString ProductView::detail() const
     if (asks() || a.isEmpty()) return {};
     if (skipped()) return QObject::tr("A version after %1 will be offered again.").arg(target());
     if (a == u"downgrade") return QObject::tr("The installed version was withdrawn; the agent will roll it back.");
+    if (waitsForPerson()) return QObject::tr("An administrator has to allow going back to %1.").arg(target());
     if (a == u"blocked") return QObject::tr("The version on offer was withdrawn and there is no safe one before it.");
     if (staged()) return QObject::tr("A newer version is being released step by step; this computer gets it later.");
     if (!target().isEmpty()) return {};

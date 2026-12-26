@@ -12,6 +12,7 @@ struct SignQuestion {
     bool lossy = false;        // the warning is about something lost for good: it has to be ticked
     bool needReason = false;   // they go on against advice, and say why
     bool byServer = false;     // the fleet server signs, so no key is asked for
+    QString withoutKey = {};        // the fleet server signs it, too, and a key only adds to it: what is missing without one
 
     struct Signed { keys::KeyRef key; QString reason; };
     using Answer = std::function<void(const Signed &)>;   // runs only for yes; never when they said no or closed the window

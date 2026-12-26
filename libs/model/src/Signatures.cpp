@@ -17,7 +17,7 @@ constexpr KindName kKinds[] = {{DocumentKind::Trust, "trust"}, {DocumentKind::Ro
                                {DocumentKind::Release, "release"}, {DocumentKind::Command, "command"},
                                {DocumentKind::Request, "request"}, {DocumentKind::Machine, "machine"}, {DocumentKind::Proof, "proof"},
                                {DocumentKind::Vouch, "vouch"}, {DocumentKind::Settings, "settings"}, {DocumentKind::Session, "session"}, {DocumentKind::Output, "output"}, {DocumentKind::Nearby, "nearby"}, {DocumentKind::Package, "package"}, {DocumentKind::Activation, "activation"},
-                               {DocumentKind::Catalog, "catalog"}, {DocumentKind::Grant, "grant"}};
+                               {DocumentKind::Catalog, "catalog"}, {DocumentKind::Grant, "grant"}, {DocumentKind::StepBack, "step-back"}};
 
 std::string signedBytes(DocumentKind kind, std::string_view document)
 {

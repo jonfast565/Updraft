@@ -20,6 +20,7 @@ class UPDRAFT_FLEET_UI_EXPORT SignDesk : public QObject {
     Q_PROPERTY(bool lossy READ lossy NOTIFY changed FINAL)
     Q_PROPERTY(bool needReason READ needReason NOTIFY changed FINAL)
     Q_PROPERTY(bool byServer READ byServer NOTIFY changed FINAL)   // no key is asked for
+    Q_PROPERTY(QString withoutKey READ withoutKey NOTIFY changed FINAL)   // said while there is no key, which is not needed
     Q_PROPERTY(bool understood READ understood WRITE setUnderstood NOTIFY changed FINAL)
     Q_PROPERTY(QString reason READ reason WRITE setReason NOTIFY changed FINAL)
     Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
@@ -36,6 +37,7 @@ public:
     bool lossy() const { return m_question.lossy; }
     bool needReason() const { return m_question.needReason; }
     bool byServer() const { return m_question.byServer; }
+    QString withoutKey() const { return m_key.ready() ? QString() : m_question.withoutKey; }
     bool understood() const { return m_understood; }
     void setUnderstood(bool on);
     QString reason() const { return m_reason; }

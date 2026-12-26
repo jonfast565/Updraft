@@ -170,7 +170,7 @@ The signed policy versions it in its own section, because distro versions are no
 - A channel names one version or `latest` (refresh, then install the newest). There is no staged rollout, recall or
   schedule here: the parser refuses those keys with a reason rather than ignore them.
 - Each policy check compares the target with what is installed. A version the package manager says is older is installed
-  with downgrades allowed. `latest` and a target that keeps failing are tried at most once per check interval.
+  with downgrades allowed, if [a person signed for it](central-control.md#going-back-to-an-older-version). `latest` and a target that keeps failing are tried at most once per check interval.
 - Installs wait for the same gates as any automatic install: pause, the maintenance window, metered connections and the
   product's `install_schedule`. They share the command queue, so only one holds the package lock.
 - A failed health check goes back to the version that was there before. That target is not tried again until the policy

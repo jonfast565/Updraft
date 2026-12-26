@@ -113,6 +113,7 @@ std::string SoftwareOffer::text(std::string_view why)
         {"other-platform", "It is not made for this system."},
         {"policy", "The list of versions could not be read."},
         {"no-version", "There is no version for this computer yet."},
+        {"goes-back", "An administrator has to allow the older version."},
         {"not-yet", "It can be installed later."},
         {"paused", "Updates are paused."},
         {"vendor-off", "Vendors' installers are turned off on this computer."},

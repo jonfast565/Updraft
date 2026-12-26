@@ -32,7 +32,7 @@ It acts in the name of the person who made it, and never does more than that per
 | `read` (always on) | what a viewer sees: machines, compliance, rules, alerts, versions, which commands ran and how they ended | viewer |
 | `private` | also script texts, script output, install logs, the server's record, hardware addresses | operator |
 | `change` | changes that need no signature: rules, exceptions, tags, alerts, help requests, and [drafts of commands](#drafts-of-commands). **Also forgetting a machine for good**, shutting one out, and declining a command that waits for a second signature | operator, for some admin |
-| `sign` | what the [server signs itself](central-control.md#the-servers-signer): versions, rollouts, recalls, settings, assigned software. **This reaches every machine without another question** | admin |
+| `sign` | what the [server signs itself](central-control.md#the-servers-signer): versions, rollouts, recalls, settings, assigned software. It can't [move a machine back](central-control.md#going-back-to-an-older-version). **This reaches every machine without another question** | admin |
 | `run` | [commands without a person](#commands-without-a-person), on the machines granted for that. **Scripts run at once, with nobody looking first** | admin |
 
 - A key ends after at most 366 days, when somebody ends it, and with all other keys of its account when that account's password, role or company

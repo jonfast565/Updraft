@@ -447,12 +447,21 @@ base::Result<Manifest> Engine::manifest(const Product &product, const Version &v
     return Release::manifest(m_host, m_config, product, version, [this](const Release::Signed &f) { return m_trust.verifyRelease(f.bytes, f.signature, scopeId(), m_host.now()); });
 }
 
+// As AgentEngine::resolved: an older version only where a person allowed it.
+Resolution Engine::resolved(const Policy &policy, const ResolveContext &ctx) const
+{
+    const auto gone = m_state.had.find(ctx.product);
+    const auto had = ctx.installed || gone == m_state.had.end() ? ctx.installed : std::optional<Version>(gone->second);
+    return GoingBack(m_trust, policy, m_state.policies.lastAccount(), scopeId(), m_host.now()).check(policy.resolve(ctx), ctx.product, had);
+}
+
 Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) const
 {
     ResolveContext ctx{product.name, product.channel, m_host.platform(), machineId(), m_config.hostGroups, {}};
     if (const auto it = m_state.products.find(product.name); it != m_state.products.end()) ctx.installed = it->second.installed;
-    const Resolution r = policy.resolve(ctx);
+    const Resolution r = resolved(policy, ctx);
     using Action = Resolution::Action;
+    if (r.needsPerson) return {Offer::Kind::Refused, r.target, "The publisher goes back to " + r.target->toString() + ". An administrator has to allow it", {}};
     if (r.action == Action::Blocked) return {Offer::Kind::Refused, r.target, r.reason, {}};
     if (r.action == Action::Downgrade) return backTo(product, *r.target);
     if (r.action == Action::None) return {Offer::Kind::Current, {}, ctx.installed ? std::string() : r.reason, {}};
@@ -775,6 +784,7 @@ bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std
     if (chosen) p.skipped = leaving;
     p.later.reset();
     if (older.artifact.external()) {   // the newer one is gone; a package takes its place in one step
+        next.had[product.name] = leaving;
         p.previous.reset();
         p.installed.reset();
         p.installedAt.reset();

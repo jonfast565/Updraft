@@ -28,6 +28,7 @@
 #include "updraft/publish/PolicyPublisher.h"
 #include "updraft/publish/ReleaseFolder.h"
 #include "updraft/publish/ServerPublisher.h"
+#include "updraft/publish/WayBack.h"
 #include "updraft/keys/SigningKey.h"
 
 #include <cstdlib>
@@ -299,7 +300,8 @@ public:
         if (!editor) return fail(editor.error().message);
         if (m_action == "show") { std::cout << (cur->empty() ? std::string("(no policy yet)\n") : *cur); return kOk; }
         std::string why;
-        if (!m_byServer && !(m_trust = TrustOption::find(m_p, published(), &why))) return fail(why);   // the server looks for itself
+        // the server looks for itself, but not at what a person signs here
+        if ((!m_byServer || m_action == "step-back") && !(m_trust = TrustOption::find(m_p, published(), &why))) return fail(why);
         // What somebody changed without a signature that counts is never signed over; `resign` is for a signer who has gone since.
         if (!m_byServer && !cur->empty() && m_action != "resign")
             if (const std::string bad = m_trust->vouched(DocumentKind::Policy, Right::kPolicy, *cur, signature(), base::Time::now()); !bad.empty())
@@ -312,7 +314,12 @@ public:
         if (why = handler->second(*this, &changes); why.empty()) why = changes.apply(&*editor, &warnings);
         if (!why.empty()) return fail(why);
         for (const std::string &w : warnings) std::cerr << "warning: " << w << "\n";
-        return m_byServer ? ask(*cur, changes) : save(*editor);
+        if (!m_byServer) return save(*editor);
+        const std::vector<std::string> back = m_action == "recall" ? publish::WayBack::targets(*cur, changes, arg(0), arg(1)) : std::vector<std::string>();
+        const std::string stay = back.empty() ? std::string() : letBack(back, &changes);
+        const int code = ask(*cur, changes);
+        if (code == kOk && !back.empty()) std::cout << (stay.empty() ? "machines on it go back to " + base::Text::join(back, " or ") + " at their next check\n" : stays(back, stay));
+        return code;
     }
 
 private:
@@ -347,6 +354,7 @@ private:
 
     TrustOption::Fetch published() const
     {
+        if (m_byServer) return TrustOption::fromServer(m_p.value("server"));
         if (!m_remote) return TrustOption::beside(m_p.value("file"));
         return [this](std::string *why) -> std::optional<TrustOption::Files> {
             const std::string path = TrustFile::beside(m_path);
@@ -438,6 +446,7 @@ private:
             {"clear-schedule", [](const PolicyEdit &x, C *c) { return add(c, x.needOption(1, "group"), x.change("clear-schedule").set("group", x.m_p.value("group"))); }},
             {"rollout", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("rollout").set("channel", x.m_channel).set("rollout", std::atoi(x.arg(1).c_str()))); }},
             {"recall", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("recall").set("version", x.arg(1)).set("to", x.m_p.value("to"))); }},
+            {"step-back", [](const PolicyEdit &x, C *c) { return x.stepBack(c); }},
             {"unrecall", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("unrecall").set("version", x.arg(1))); }},
             {"pin", [](const PolicyEdit &x, C *c) { return add(c, x.need(3), x.change("pin").set("who", x.arg(1)).set("version", x.arg(2))); }},
             {"unpin", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("unpin").set("who", x.arg(1))); }},
@@ -447,6 +456,36 @@ private:
             {"renew", [](const PolicyEdit &, C *c) { return add(c, {}, base::Json().set("do", "renew")); }},
         };
         return kHandlers;
+    }
+
+    // The key signs without being asked for; the versions come from the server, so a person looks at those. "" or why machines stay.
+    std::string letBack(const std::vector<std::string> &to, PolicyChanges *changes)
+    {
+        const auto key = keys::SigningKey::find(m_p.value("key"));
+        std::string why = key.error;
+        if (!key.ok() || !(m_trust = TrustOption::find(m_p, published(), &why))) return why;
+        if (!m_p.isSet("yes") && to != std::vector<std::string>{m_p.value("to")}) {
+            std::cout << "Machines that have " << arg(1) << " go back to " << base::Text::join(to, " or ") << ". Sign that? [y/N] " << std::flush;
+            std::string answer;
+            if (!std::getline(std::cin, answer) || (answer != "y" && answer != "yes")) return "not signed";
+        }
+        return publish::WayBack::allow(arg(0), arg(1), to, key.key, *m_trust, base::Time::now(), changes);
+    }
+
+    std::string stays(const std::vector<std::string> &all, const std::string &why) const
+    {
+        std::string out = "machines that have " + arg(1) + " keep it (" + why + "). To let them go back:\n";
+        for (const std::string &to : all) out += "  updraftctl policy step-back " + arg(0) + " " + arg(1) + " " + to + " --server " + m_p.value("server") + "\n";
+        return out;
+    }
+
+    std::string stepBack(PolicyChanges *c) const
+    {
+        if (std::string m = need(3); !m.empty()) return m;
+        std::int64_t days = StepBack::kMaxDays;
+        if (m_p.isSet("for-days") && (!base::Text::toInt64(m_p.value("for-days"), &days) || days < 1 || days > StepBack::kMaxDays)) return "--for-days takes 1 to " + std::to_string(StepBack::kMaxDays);
+        const auto key = keys::SigningKey::find(m_p.value("key"));
+        return key.ok() ? publish::WayBack::allow(arg(0), arg(1), {arg(2)}, key.key, *m_trust, base::Time::now(), c, int(days)) : key.error;
     }
 
     static std::string until(const publish::PolicyEditor::Signed &s) { return s.expires.empty() ? std::string() : ", valid until " + s.expires; }
@@ -504,6 +543,8 @@ CommandLine policyOptions()
         .add({"channel", "name", "Channel (default: stable)", ""})
         .add({"rollout", "pct", "Rollout percent 0..100", ""})
         .add({"to", "version", "Fallback version for `recall`", ""})
+        .add({"yes", "", "recall with --server: don't ask before signing that machines go back", ""})
+        .add({"for-days", "n", "step-back: how long machines may still go back, 1 to 90 days (default 90)", ""})
         .add({"platform", "id", "Platform id for `override`", ""})
         .add({"message", "text", "Commit message for --push", ""})
         .add({"install-at", "time", "promote/schedule: not before this date and time (2026-12-20T02:00 = each machine's local time; add Z or +01:00 for one moment everywhere); machines download at once", ""})
@@ -516,7 +557,7 @@ CommandLine policyOptions()
         .add({"fleet-server", "url", "promote/rollout: check the fleet server first and warn when the newest version fails too often", ""})
         .add({"fleet-token-file", "file", "File (- = standard input) with the token for --server and --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""})
         .add({"max-failure-rate", "rate", "With --fleet-server: the failure rate that triggers the warning (default 0.05)", ""})
-        .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]... | expire DAYS|never | renew | resign");
+        .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]... | step-back PRODUCT FROM TO | expire DAYS|never | renew | resign");
     TrustOption::add(&p);
     return p;
 }

@@ -7,6 +7,7 @@
 #include "SignedWith.h"
 #include "Test.h"
 #include "Vouching.h"
+#include "updraft/model/StepBack.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -239,10 +240,16 @@ public:
         UPDRAFT_COMPARE(policy->products.at("acme-app").channels.at("stable").rolloutPct, 100);
         REQUIRE(policy->products.at("acme-app").pins.empty());
 
-        // the separate way back
-        c.plans.recall(c.desk.chosen(), mine(world));
+        // the separate way back, and only to what the person was shown
+        c.plans.recall(c.desk.chosen(), mine(world), {"1.0.0"});
+        UPDRAFT_TRY(c.heard("machines would go back to another version"), 10000);
+        REQUIRE(Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20))->products.at("acme-app").recalled.empty());
+        c.plans.recall(c.desk.chosen(), mine(world), {"2.0.0"});
         UPDRAFT_TRY(c.heard("is recalled"), 10000);
         REQUIRE(Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20))->products.at("acme-app").recalled.count("2.1.0") == 1);
+        const auto after = Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20));
+        REQUIRE(after->stepBacks.size() == 1);
+        UPDRAFT_COMPARE(StepBack::parse(after->stepBacks[0].document, nullptr)->to, std::string("2.0.0"));
     }
 
     // With a place set once, a ring and a recall end up where machines look, without a file copied by hand.
@@ -303,7 +310,7 @@ public:
         UPDRAFT_TRY(c.heard("Ring 2"), 10000);
         UPDRAFT_COMPARE(stable().rolloutPct, 100);
         UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
-        c.plans.recall(c.desk.chosen(), mine(world));
+        c.plans.recall(c.desk.chosen(), mine(world), {"2.0.0"});
         UPDRAFT_TRY(c.heard("The recall of acme-app 2.1.0 is signed and published"), 10000);
         REQUIRE(Policy::fromJson(published()->json)->products.at("acme-app").recalled.count("2.1.0") == 1);
     }

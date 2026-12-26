@@ -64,7 +64,7 @@ Removal::Result Removal::run(const Work &w, const Host &host)
 
 bool Removal::forget(StateDb &db, const Work &w, Result *r)
 {
-    r->ok = db.removeProduct(w.job, w.product, kSettings);
+    r->ok = db.setSetting(hadKey(w.product), w.version) && db.removeProduct(w.job, w.product, kSettings);
     if (!r->ok) r->error = "the removal could not be saved: " + db.lastError();
     return r->ok;
 }

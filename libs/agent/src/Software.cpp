@@ -269,7 +269,8 @@ std::string AgentEngine::targetOf(const Catalog::Package &p, const Grant &g, con
         *version = h.policy->packageTarget(ctx).version;
         return version->empty() ? "no-version" : "";
     }
-    const Resolution res = h.policy->resolve(ctx);
+    const Resolution res = resolved(*h.policy, ctx);
+    if (res.needsPerson) return "goes-back";
     if (!res.target || res.action == Resolution::Action::Blocked) return "no-version";
     *version = res.target->toString();
     return PolicyTarget::of(*h.policy, ctx, res).waitsUntil(m_now()) ? "not-yet" : "";

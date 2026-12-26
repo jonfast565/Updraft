@@ -165,6 +165,7 @@ CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for li
 - Redirects are followed manually; the `Authorization` header never leaves the API origin (GitHub asset downloads redirect to object storage).
 - Downloads land in `<dest>.part` and are renamed only after size and SHA-256 match. Auth headers are never persisted; on resume a request factory re-adds them.
 - Resolution precedence: machine pin > host-group pin > platform override > channel (+ staged rollout); recalled versions are never targeted.
+- An older version than the machine has needs a person's signature: on the policy, or on a [step-back](docs/central-control.md#going-back-to-an-older-version) inside it when the fleet server signs.
 
 ## UDS in 30 seconds
 ```bash
@@ -834,7 +835,7 @@ recommended fix. Rules that affect operators:
   runs say so. Setup always works on a private copy, verified before extraction, and `--sha256 HEX` pins its hash. The
   agent vouches with the signed manifest's hash instead.
 - **Downgrades are opt-in per release:** `updraftctl release create --allow-downgrade`. Without it, a manual install of
-  an older version, or `rollback V`, is refused. Policy recalls and automatic rollbacks always work.
+  an older version, or `rollback V`, is refused. Recalls that a person signed for, and automatic rollbacks, always work.
   **One exception, undoing a recent update:** going back to the version installed just before is allowed without its
   `--allow-downgrade` when all of these hold:
   - the target is the version this machine had immediately before the current one (no chains: after undoing 3 → 2,

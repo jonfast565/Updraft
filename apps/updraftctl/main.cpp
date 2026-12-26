@@ -58,7 +58,7 @@ void usage()
              "  delta     OLD.upkg NEW.upkg -o X.udelta                                                  binary delta between two packages (attach with release --delta)\n"
              "  external  add FILE|--url URL --platform ID -o SPEC.json                                    describe a vendor installer (Qt, an MSI...) to publish with release --external\n"
              "  release   create (--repo O/R | --to dir:PATH) --key K PKG...                               sign a manifest and publish a release (GitHub, or a folder for any static host)\n"
-             "  policy    show|promote|rollout|recall|unrecall|pin|unpin|override|expire|renew ...       edit + sign channels.json\n"
+             "  policy    show|promote|rollout|recall|step-back|unrecall|pin|unpin|override|expire|renew ...       edit + sign channels.json\n"
              "  catalog   show|grant|withdraw|set|remove|category|collection ...                           the software people can choose (catalog.json)\n"
              "  verify    FILE [--root root.pem] [--trust trust.json]                                    check a signed manifest, policy, catalogue or trust file\n"
              "  agent     status|products|check|pause|resume|history [N]|jobs [N]|install P V|rollback P [V]|cancel J\n"

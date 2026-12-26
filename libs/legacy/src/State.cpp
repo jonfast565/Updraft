@@ -254,6 +254,9 @@ std::string State::toJson() const
     for (const auto &[name, p] : products) list.set(name, ProductReader::write(p));
     Json o;
     o.set("format", 1).set("products", std::move(list));
+    Json gone = Json::Object{};
+    for (const auto &[name, v] : had) gone.set(name, v.toString());
+    if (!had.empty()) o.set("had", std::move(gone));
     Json past = Json::Array{};
     for (const Past &h : history) past.push(ProductReader::write(h.attempt).set("product", h.product));
     if (!history.empty()) o.set("history", std::move(past));
@@ -289,6 +292,11 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
         const auto p = ProductReader::read(value);
         if (!p) return fail("the record of " + name + " is damaged");
         s.products[name] = *p;
+    }
+    for (const auto &[name, value] : (*doc)["had"].object()) {
+        const auto v = Version::parse(value.asString());
+        if (!v) return fail("the record of what was removed is damaged");
+        s.had.emplace(name, *v);
     }
     if (!SoftwareReader::read(*doc, &s)) return fail("the record of the catalogue is damaged");
     if (doc->contains("trust")) s.trust = (*doc)["trust"].dump();   // Trust checks it, signature and all

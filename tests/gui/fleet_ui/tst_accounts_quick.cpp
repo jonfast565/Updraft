@@ -5,6 +5,7 @@
 #include "../support/FleetPeople.h"
 #include "Fetch.h"
 #include "ThisComputer.h"
+#include "updraft/model/StepBack.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet_ui/AccountsDesk.h"
@@ -1081,10 +1082,28 @@ public:
         UPDRAFT_COMPARE(plans.view(id)->plan.signedRings.back().policySerial, std::int64_t(publish::PolicyPublisher::serial(policy())));
         UPDRAFT_COMPARE(publish::PolicyFile::read(publishing.workingCopy().toStdString(), nullptr)->json, policy().json);
         UPDRAFT_TRY(!QuickLook::item(b.w(), "byServer"), 5000);
+        // The server recalls it at one click, but machines go back only with a person's key.
         plans.askRecall(id);
-        agree();
-        UPDRAFT_TRY(b.told("app 1.1.0 is recalled and published"), 10000);
+        UPDRAFT_TRY(QuickLook::item(b.w(), "withoutKey"), 10000);
+        REQUIRE(QuickLook::item(b.w(), "keyFile"));
+        QuickLook::snapBoth(b.w(), "recall_without_key");
+        b.click("yes");
+        UPDRAFT_TRY(b.told("Machines on it keep it until a person signs"), 10000);
         REQUIRE(Policy::fromJson(policy().json)->products.at("app").recalled.count("1.1.0") == 1);
+        REQUIRE(Policy::fromJson(policy().json)->stepBacks.empty());
+        UPDRAFT_TRY(!QuickLook::item(b.w(), "withoutKey"), 5000);
+        std::string why;
+        REQUIRE_MESSAGE(KeyRing::shared().add(b.alex.secretKey, &why), why);
+        plans.askRecall(id);                                                // once more, now with the saved key
+        UPDRAFT_TRY(QuickLook::enabled(b.w(), "yes"), 10000);
+        REQUIRE(!QuickLook::item(b.w(), "withoutKey"));
+        b.click("yes");
+        UPDRAFT_TRY(b.told("Machines on it go back at their next check"), 10000);
+        const auto after = Policy::fromJson(policy().json);
+        REQUIRE(after->stepBacks.size() == 1);
+        const Trust trust = b.known().accounts.empty() ? Trust() : keys::KnownFleet::shared().trust();
+        UPDRAFT_COMPARE(GoingBack(trust, *after, "server-berlin", std::string(32, 'a'), base::Time::now()).allowed("app", "1.1.0", "1.0.0", {}), true);
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         plans.setAsk({});                                                   // it asked with the window's sheets
     }
 

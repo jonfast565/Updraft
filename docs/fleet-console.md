@@ -185,7 +185,8 @@ failed, and so does a machine that went back to the old version.
 later results look better. It does **not** undo anything: machines already changed stay changed, and machines of the signed
 rings that have not taken the change yet still can, because those rings are signed. To take a version back for good use **Recall…**
 (or `updraftctl fleet rollout recall ID`): it signs the version's recall into the same policy file and takes this plan's host-group
-pins out with it. A plain `updraftctl policy recall` leaves those pins in, and agents don't move a machine whose pin names a
+pins out with it. Machines go back only on a person's word, so your key signs that in the same step, even when the server signs the policy
+([why](central-control.md#going-back-to-an-older-version)). A plain `updraftctl policy recall` leaves those pins in, and agents don't move a machine whose pin names a
 recalled version. **Roll back…** prepares a signed command instead; it holds only until a machine's next policy check, because the
 ring stays signed. Both are separate actions. A script can't be called back.
 

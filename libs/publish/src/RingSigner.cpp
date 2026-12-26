@@ -1,4 +1,5 @@
 #include "updraft/publish/RingSigner.h"
+#include "updraft/publish/WayBack.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -153,7 +154,7 @@ RingProposal RingSigner::propose(const Plan &p, const Observation &o, const Inve
     const auto doc = Policy::fromJson(policy->json);
     if (doc && PolicyView(*doc, v).overridden(v.channel)) out.warnings.push_back("The policy has a platform override on this channel; machines on that platform follow it, not the rings.");
     if (const int n = ring == 0 ? newerMachines(v, inv) : 0; n > 0)
-        out.warnings.push_back(std::to_string(n) + " machine(s) on this channel have a newer version and go back to " + v.version + " with the first ring.");
+        out.warnings.push_back(std::to_string(n) + " machine(s) on this channel have a newer version and go back to " + v.version + " with the first ring. When the fleet server signs, they keep it.");
     if (const int n = t.everyone() ? elsewhere(v, p.groupsThrough(ring), inv) : 0; n > 0)
         out.warnings.push_back(std::to_string(n) + " machine(s) in this plan's host groups now follow another channel and go back to its version with this ring.");
     return out;
@@ -293,7 +294,8 @@ PolicyChanges RingSigner::recallOf(const PolicyFile &current, const Plan &p)
     const PolicyView now(*policy, v);
     for (const std::string &g : p.groupsThrough(int(p.rings.size()) - 1))
         if (now.pin(g) && !now.pinnedElsewhere(g)) out.add(Json().set("do", "unpin").set("product", v.product).set("who", "host-group:" + g));
-    return out.add(Json().set("do", "recall").set("product", v.product).set("version", v.version));
+    if (!now.recalled()) out.add(Json().set("do", "recall").set("product", v.product).set("version", v.version));
+    return out;
 }
 
 std::optional<PolicyFile> RingSigner::recall(const PolicyFile &current, const Plan &p, std::string_view secretKey, const Trust &trust, std::string *why,
@@ -301,9 +303,14 @@ std::optional<PolicyFile> RingSigner::recall(const PolicyFile &current, const Pl
 {
     if (!p.version) { *why = "a command can't be recalled"; return std::nullopt; }
     if (*why = mayEdit(current, secretKey, trust, false); !why->empty()) return std::nullopt;
-    const PolicyChanges changes = recallOf(current, p);
-    if (changes.empty()) { *why = "the policy file is not valid"; return std::nullopt; }
-    return apply(current, changes, secretKey, why, warnings);
+    if (!Policy::fromJson(current.json, why)) return std::nullopt;
+    PolicyChanges changes = recallOf(current, p);
+    // So that it still holds when a fleet server signs the policy again.
+    const std::string no = WayBack::allow(p.version->product, p.version->version, WayBack::targets(current.json, changes, p.version->product, p.version->version), secretKey, trust,
+                                          base::Time::now(), &changes);
+    const auto done = apply(current, changes, secretKey, why, warnings);
+    if (!no.empty() && warnings) warnings->push_back("machines that have it stay on it: " + no);
+    return done;
 }
 
 } // namespace updraft::publish

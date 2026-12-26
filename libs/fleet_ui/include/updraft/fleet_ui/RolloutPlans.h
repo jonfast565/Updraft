@@ -58,7 +58,8 @@ public:
     // What the person was shown when they decided; signing is refused when it no longer holds.
     struct Decision { keys::KeyRef key; QString reason; std::string phase; std::vector<int> failures; };
     void signRing(const QString &id, const Decision &d);
-    void recall(const QString &id, const keys::KeyRef &which);
+    // `back`: the older versions the person was shown and signs for; another one in the policy by then stops it.
+    void recall(const QString &id, const keys::KeyRef &which, const std::vector<std::string> &back);
     rollout::Plan fresh() const;   // a new plan with the policy file, channel and rings of this server's newest version rollout
     static notify::Notification haltNotice(const rollout::Plan &p, const rollout::Verdict &v);
     static notify::Notification readyNotice(const rollout::Plan &p, const rollout::Verdict &v);
@@ -78,11 +79,13 @@ private:
     // Has the fleet server make these changes to the policy at `file`, which was `before`. `then` gets the new one; it is written there.
     using Changed = std::function<void(const publish::PolicyFile &policy, const QString &warnings)>;
     void askServer(const QString &id, const std::string &file, const publish::PolicyFile &before, const publish::PolicyChanges &changes, Changed then);
-    void recallByServer(const QString &id);
+    void askRecallOf(const RolloutView &v);
+    void recallByServer(const QString &id, const keys::KeyRef &which, const std::vector<std::string> &back);
+    static std::vector<std::string> wayBack(const publish::PolicyFile &policy, const rollout::Plan &p);
     // Puts the plan's signed policy where machines look; `signedText` is what was done before that.
     void publish(const QString &id, const publish::PolicyFile &policy, const QString &signedText);
     QString overtaken(const QString &id, const publish::PolicyFile &ours, const publish::PolicyFile &theirs);   // what to tell the person
-    void recallNow(const QString &id, const keys::KeyRef &which);
+    void recallNow(const QString &id, const keys::KeyRef &which, const std::vector<std::string> &back);
     void load();
     void observe(const RolloutView &v);
     void judge(const QString &id, std::int64_t revision, int status, const QJsonObject &body);

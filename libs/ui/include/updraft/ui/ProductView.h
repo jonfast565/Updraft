@@ -37,6 +37,7 @@ private:
     QString text(QStringView key) const { return m_o.value(key).toString(); }
     QString action() const { return text(u"action"); }
     bool skipped() const { return !target().isEmpty() && text(u"skipped") == target() && action() == u"upgrade"; }
+    bool waitsForPerson() const { return m_o.value(u"needsPerson").toBool() && action() == u"blocked"; }   // going back needs a signature
     bool staged() const { return target().isEmpty() && text(u"reason").startsWith(u"outside staged rollout"); }
     Status pendingStatus() const;
     QJsonObject m_o;

@@ -200,7 +200,8 @@ std::string Engine::targetOf(const std::string &id, const Grant &grant, std::str
     if (const Product *mine = m_config.product(id)) p = *mine;
     ResolveContext ctx{p.name, p.channel, m_host.platform(), machineId(), m_config.hostGroups, {}};
     if (const auto it = m_state.products.find(id); it != m_state.products.end()) ctx.installed = it->second.installed;
-    const Resolution r = m_policy->resolve(ctx);
+    const Resolution r = resolved(*m_policy, ctx);
+    if (r.needsPerson) return "goes-back";
     if (!r.target || r.action == Resolution::Action::Blocked) return "no-version";
     *version = r.target->toString();
     return PolicyTarget::of(*m_policy, ctx, r).waitsUntil(m_host.now()) ? "not-yet" : "";
@@ -340,6 +341,7 @@ bool Engine::removed(const Product &product, std::string *why)
 {
     State next = m_state;
     const Version gone = next.products[product.name].installed.value_or(Version());
+    if (next.products[product.name].installed) next.had[product.name] = gone;
     next.products.erase(product.name);
     next.chosen.erase(product.name);
     next.ended(product.name, {Attempt::Result::Removed, gone, m_host.now(), {}});

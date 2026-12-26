@@ -7,6 +7,7 @@
 #include "SealedScripts.h"
 #include "TestMachines.h"
 #include "Vouching.h"
+#include "updraft/model/StepBack.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -313,6 +314,10 @@ public:
         const Resolution r = parsed(*back).resolve(c);
         REQUIRE_MESSAGE(r.action == Resolution::Action::Downgrade, r.reason.c_str());
         UPDRAFT_COMPARE(r.target->toString(), std::string("2.0.0"));
+        // The person's word for it is in there, for when a server signs the policy after them.
+        const auto after = parsed(*back);
+        REQUIRE(GoingBack(pub.trust, after, "", "raw-1", base::Time::now()).allowed("acme-app", "2.1.0", "2.0.0", {}));
+        REQUIRE(RingSigner::recallOf(*back, one.plan).empty());
         REQUIRE(!RingSigner::recall(*one.policy, one.plan, base::Crypto::generateKeyPair().secretKey, pub.trust, &why));
         REQUIRE(!RingSigner::recall(*one.policy, Make::script(), pub.keys.secretKey, pub.trust, &why));
     }
