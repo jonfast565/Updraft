@@ -80,6 +80,8 @@ endif()
 updraft_add_test(tst_old_desktop SOURCES fleet_server/tst_old_desktop.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/PretendScreen.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::desk Updraft::desk_net Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_stolen_server SOURCES fleet_server/tst_stolen_server.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle Updraft::secret_store)
+  target_compile_definitions(tst_stolen_server PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
+  add_dependencies(tst_stolen_server updraftctl)
 endif()
 updraft_add_test(tst_old_members SOURCES fleet_server/tst_old_members.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
 target_compile_definitions(tst_old_members PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

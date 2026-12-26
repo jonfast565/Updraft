@@ -1,4 +1,5 @@
 #include "Publish.h"
+#include "Question.h"
 #include "TokenFile.h"
 #include "TrustOption.h"
 #include "External.h"
@@ -303,9 +304,11 @@ public:
         // the server looks for itself, but not at what a person signs here
         if ((!m_byServer || m_action == "step-back") && !(m_trust = TrustOption::find(m_p, published(), &why))) return fail(why);
         // What somebody changed without a signature that counts is never signed over; `approve-again` is for a signer who has gone since.
-        if (!m_byServer && !cur->empty() && m_action != "approve-again")
-            if (const std::string bad = m_trust->vouched(DocumentKind::Policy, Right::kPolicy, *cur, signature(), base::Time::now()); !bad.empty())
+        if (const std::string bad = m_byServer || cur->empty() ? std::string() : m_trust->vouched(DocumentKind::Policy, Right::kPolicy, *cur, signature(), base::Time::now()); !bad.empty()) {
+            if (m_action != "approve-again")
                 return fail("the current policy does not verify: " + bad + ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl policy approve-again");
+            if (why = Question::unverified("policy", bad, *cur, m_p.isSet("yes")); !why.empty()) return fail(why);
+        }
         warnFromFleet();
         const auto handler = handlers().find(m_action);
         if (handler == handlers().end()) return usage("unknown policy action '" + m_action + "'");
@@ -555,7 +558,7 @@ CommandLine policyOptions()
         .add({"channel", "name", "Channel (default: stable)", ""})
         .add({"rollout", "pct", "Rollout percent 0..100", ""})
         .add({"to", "version", "Fallback version for `recall`", ""})
-        .add({"yes", "", "recall with --server: don't ask before approving that machines go back", ""})
+        .add({"yes", "", "don't ask: recall with --server, before machines may go back; approve-again, when the policy does not verify and you have looked through it", ""})
         .add({"for-days", "n", "step-back: how long machines may still go back, 1 to 90 days (default 90)", ""})
         .add({"platform", "id", "Platform id for `override`", ""})
         .add({"message", "text", "Commit message for --push", ""})

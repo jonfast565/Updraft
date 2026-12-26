@@ -60,12 +60,12 @@ No end date for the trust file: certificates already end, and a second date woul
 - `RightsForm` warns, by name, about machines that host virtual machines or run the fleet server.
 - Two automation accounts can't be used to get around it: the limit counts the machines of all of them together.
 
-### 5. What the server says is listed, and tested
+### 5. What the server says is listed, and tested (built)
 The three problems found last were of one kind: our own programs believed an unsigned answer.
-- One table, `fleet::ServerWord`: each endpoint the console and `updraftctl` read, with what proves its answer (signature, machine's signature, vouch) or that it is only shown. A test fails for an endpoint without a line, as for `McpTools`.
+- One table, `accounts::ServerWord`: each endpoint the console and `updraftctl` read, with what proves its answer (signature, machine's signature, vouch) or that it is only shown. A test fails for an endpoint without a line, as for `McpTools`.
 - `tst_stolen_server` gets a server that lies: it swaps ids, names, actions, marks and outputs. The real `updraftctl` and the console's models run against it. None may show it as proven, or sign something other than what the person saw.
-- One page in `docs/`: what a thief gets with the server, an admin's session, an access key, automation's key, a person's key, a machine, the root.
-- `CLAUDE.md`: a new kind of account, or a new exception to who may sign, is the owner's decision.
+- One page, [who has what](stolen.md): what a thief gets with the server, an admin's session, an access key, automation's key, a person's key, a machine, the root.
+- `CLAUDE.md`: a new kind of account, or a new exception to who may approve, is the owner's decision.
 
 ### 6. The safe way is the easy one
 - **Fingerprints:** a request without proof is granted only after typing the first eight characters as read on the other computer. The form doesn't show the fingerprint before that; `updraftctl cert issue` takes it as an option and refuses without.

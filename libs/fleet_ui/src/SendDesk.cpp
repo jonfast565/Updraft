@@ -47,6 +47,7 @@ SendDesk::SendDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core
     connect(&m_target, &TargetModel::changed, this, &SendDesk::edited);
     connect(&m_key, &packager_ui::KeyModel::changed, this, &SendDesk::edited);
     connect(m_core->fleetTrust(), &FleetTrust::changed, this, &SendDesk::changed);
+    connect(m_core->joinDesk(), &JoinDesk::changed, this, &SendDesk::changed);
 }
 
 void SendDesk::addForm(SendForm *form, const QList<Kind> &kinds)
@@ -259,6 +260,15 @@ void SendDesk::next()
 void SendDesk::back()
 {
     if (m_step > What) goTo(m_step - 1);
+}
+
+// The names in the review are the server's word until somebody vouched for them.
+QStringList SendDesk::cautions() const
+{
+    QStringList out = m_form->cautions();
+    const fleet::CommandTarget to = m_target.target();
+    if (const QString doubt = to.all ? QString() : m_core->joinDesk()->doubts(to.machines); !doubt.isEmpty()) out.prepend(doubt);
+    return out;
 }
 
 void SendDesk::close() { m_open = false; }

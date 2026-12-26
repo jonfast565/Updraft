@@ -41,6 +41,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `accounts::EndpointTable` and `KeyScopes`, never by a tool; no tool may make a key, an account or a signature by a person's key.
   A program can also sign a person in on the server's own pages (`OAuthDoor`, `--mcp-sign-in`): it drives the sign-in of `AccountsApi`, never a second one, and never gives `KeyScope::Run`. Those pages have no scripts, and `OAuthPages` escapes every text.
   What it wants done on machines is a `fleet::CommandDraft`: never a command, and whoever signs makes a new one from what they were shown.
+- `accounts::ServerWord`: what the console and `updraftctl` may believe of each answer of the fleet server, which can be stolen (`docs/stolen.md`). **A new endpoint gets a line there** (a test checks): who checks its proof, or that it is only shown, and then what keeps
+  a person from approving a lie in it. What is approved is what was on the screen: no `--yes` for the server's words, a machine's unvouched name is said (`JoinDesk::doubts`), and `tests/support/LyingServer.h` tries it.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable.
@@ -91,7 +93,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - Commands are signed locally with a person's own key, and for them the fleet server is an untrusted relay; agents verify signature, account and right,
   expiry, strictly increasing serial (per account) and target. A fast push never outlives the signed policy.
 - A fleet server may have a service account (`ServerSigner`): it signs `policy`, `settings` and `software` and nothing else, only what it made itself from requested changes, and only for an admin
-  signed in with an account of their own (`accounts::Access::Signing`), never for the shared token. One exception, decided by the owner: an access key an admin ticked `approve` for (off by default). A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
+  signed in with an account of their own (`accounts::Access::Signing`), never for the shared token. One exception, decided by the owner: an access key an admin ticked `approve` for (off by default). A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`. A new kind of account, or a new exception to who may approve, is the owner's decision.
   Whatever makes the server sign, or lets somebody else do that, needs a second factor shown in the last 15 minutes (decided by the owner): `AccountsApi::unsure`, for sessions of every kind; a company's provider can answer for it.
   The clients ask for the code in place and send the same request again (`QtFleetClient::setConfirm`, `updraftctl`). For everything else a second factor is recommended, and required only where the owner of a server switches that on for a role.
 - A machine's name is the server's word until a person vouched for it (`certs::MachineVouch`, `EnrolledMachine::called`, `MachineName`). Whatever lets a person act on one machine they chose by its name asks when it isn't.

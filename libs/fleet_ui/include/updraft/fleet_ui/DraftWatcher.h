@@ -5,6 +5,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QJsonObject>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -34,12 +35,14 @@ signals:
 
 private:
     static Draft read(const QJsonObject &o);
+    std::vector<Draft> taken(const QJsonArray &drafts);
     static std::string asks(fleet::Command c);          // what it does, without who, when and where
     void settle(const QString &id, const QString &verb, const QJsonObject &body, const QString &done);
 
     QtFleetClient *m_client;
     quint64 m_watch = 0;
     std::vector<Draft> m_waiting;
+    std::map<QString, QByteArray> m_first;              // digests of the waiting ones as they were first shown here
     QString m_signing;
     std::string m_asks;
 };

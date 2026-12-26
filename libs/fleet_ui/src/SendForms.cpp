@@ -466,10 +466,9 @@ BuiltCommand MessageForm::build(const Order &o) const
 
 LocalAccountForm::LocalAccountForm(QObject *parent) : SendForm(parent) { connect(&m_howLong, &HowLong::changed, this, &LocalAccountForm::changed); }
 
-void LocalAccountForm::use(const fleet::AccountChange &change, const QString &doubt)
+void LocalAccountForm::use(const fleet::AccountChange &change)
 {
     m_change = change;
-    m_doubt = doubt;
     m_other = m_untold && !m_known.contains(name());
     if (change.minutes) m_howLong.set(*change.minutes);
     emit changed();
@@ -485,7 +484,6 @@ fleet::AccountChange LocalAccountForm::change() const
 void LocalAccountForm::begin()
 {
     m_change = {};
-    m_doubt.clear();
     m_howLong.set(60);
     m_other = false;
     emit changed();
@@ -551,7 +549,6 @@ QString LocalAccountForm::sentence() const { return QString::fromStdString(chang
 QStringList LocalAccountForm::cautions() const
 {
     QStringList out;
-    if (!m_doubt.isEmpty()) out << m_doubt;
     if (m_change.op == fleet::AccountChange::Op::Lock) out << MachineAccounts::lockNote();
     if (timed()) out << MachineAccounts::adminNote();
     return out;

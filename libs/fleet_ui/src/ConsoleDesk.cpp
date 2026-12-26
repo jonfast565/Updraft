@@ -52,7 +52,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_core->openPush(fleet::CommandAction::LocalAccount, {}, {machine});
         auto *form = qobject_cast<LocalAccountForm *>(m_sending.form());
         if (form && m_sending.target()->target().machines == std::vector<std::string>{machine.toStdString()}) form->use(   // not one that was open for others
-            {fleet::AccountChange::Op::Admin, account.toStdString(), minutes}, m_core->joinDesk()->doubt(machine));
+            {fleet::AccountChange::Op::Admin, account.toStdString(), minutes});
     });
     connect(core, &ConsoleCore::settingWanted, this, [this](const QString &machine, const QString &path, const base::Json &value) {
         setPlace(Machines);

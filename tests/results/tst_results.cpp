@@ -103,6 +103,25 @@ public:
         UPDRAFT_COMPARE(c.texts()->text(rowOf(c.report(), "web005").out, 100), std::string("bad\n"));
     }
 
+    // "I removed some of it" from the server takes no doubt away.
+    void removedIsNoExcuse()
+    {
+        for (const auto &[note, text] : std::vector<std::pair<const char *, Row::Text>>{{"unproven", Row::Text::Unproven}, {"unchecked", Row::Text::Unchecked}, {"forged", Row::Text::Forged}}) {
+            FakeFleet f;
+            f.addMachines(1);
+            f.all("cmd-1");
+            f.done("cmd-1", 0, 0, "all is well\n");
+            const auto get = [inner = f.get(), &note](const std::string &path, Collector::Reply done) {
+                inner(path, [done, output = Text::contains(path, "/output?"), &note](int status, const Json &b) {
+                    done(status, output ? Json(b).set("sealed", note).set("removed", Json().set("days", 30).set("unfinished", 0)) : b);
+                });
+            };
+            Collector c(get, {{"cmd-1"}, std::nullopt, true});
+            f.round(c);
+            CHECK_MESSAGE(rowOf(c.report(), "web001").text == text, (std::string(note) + " " + Row::textName(rowOf(c.report(), "web001").text)));
+        }
+    }
+
     // What only the server says, because it opened it or nothing shows what was sent, is marked wherever it goes.
     void theServersWordIsMarked()
     {
@@ -727,6 +746,7 @@ public:
 UPDRAFT_CASE(TstResults, fleetListsBecomeCsv)
 UPDRAFT_CASE(TstResults, everythingFinishedIsCompleteAndGrouped)
 UPDRAFT_CASE(TstResults, theServersWordIsMarked)
+UPDRAFT_CASE(TstResults, removedIsNoExcuse)
 UPDRAFT_CASE(TstResults, silenceIsNamedNotCounted)
 UPDRAFT_CASE(TstResults, missingOutputIsNeverShownAsEmpty)
 UPDRAFT_CASE(TstResults, nearlyIdenticalOutputGroupsWhenAsked)

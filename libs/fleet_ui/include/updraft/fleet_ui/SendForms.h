@@ -235,8 +235,7 @@ class UPDRAFT_FLEET_UI_EXPORT LocalAccountForm : public SendForm {
     Q_PROPERTY(updraft::fleet_ui::HowLong *howLong READ howLong CONSTANT FINAL)
 public:
     explicit LocalAccountForm(QObject *parent = nullptr);
-    // `doubt`: why the machine may not be the one it is called. "" = somebody vouched for its name.
-    void use(const fleet::AccountChange &change, const QString &doubt);
+    void use(const fleet::AccountChange &change);
     bool timed() const { return m_change.op == fleet::AccountChange::Op::Admin; }
     HowLong *howLong() { return &m_howLong; }
     void setMachines(const QJsonArray &machines) override;
@@ -263,7 +262,6 @@ private:
     fleet::AccountChange change() const;                                             // with its time
     fleet::AccountChange m_change;
     HowLong m_howLong{HowLong::Ends::OrNever};
-    QString m_doubt;
     QStringList m_known;
     bool m_untold = false, m_other = false;                                          // a machine reports none; a name is typed for it
 };

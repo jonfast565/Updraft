@@ -345,10 +345,11 @@ QJsonObject ConsoleCore::machineById(const QString &id) const
     return m.isEmpty() ? QJsonObject{{"id", id}} : m;
 }
 
-void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then)
+// `warning`: what is lost for good. `doubt`: why a machine may not be the one it is called.
+void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, const QString &doubt, std::function<void(const keys::KeyRef &)> then)
 {
     const QString text = needsTwo(action) ? summary + QStringLiteral(" Needs two approvals: it waits for another person.") : summary;
-    askKey({QStringLiteral("Approve and send"), text, warning, QStringLiteral("Approve and send"), !warning.isEmpty()}, std::move(then));
+    askKey({QStringLiteral("Approve and send"), text, warning.isEmpty() || doubt.isEmpty() ? warning + doubt : warning + u' ' + doubt, QStringLiteral("Approve and send"), !warning.isEmpty()}, std::move(then));
 }
 
 void ConsoleCore::askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then)
@@ -408,8 +409,10 @@ void ConsoleCore::requestControl(const BuiltCommand &built, const QString &summa
 {
     if (!operatorOrSay()) return;
     if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
-    if (!ask && warning.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
-    askWhichKey(built.command->action, summary, warning, [this, built, done = std::move(done)](const keys::KeyRef &key) { sendSigned(built, key, done); });
+    const bool wakes = built.command->action == fleet::CommandAction::Wake;   // what it names is who sends, and any of them may
+    const QString doubt = wakes ? QString() : m_joinDesk->doubts(built.command->machines);
+    if (!ask && warning.isEmpty() && doubt.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
+    askWhichKey(built.command->action, summary, warning, doubt, [this, built, done = std::move(done)](const keys::KeyRef &key) { sendSigned(built, key, done); });
 }
 
 void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs)
@@ -440,6 +443,9 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
     if (!operatorOrSay()) return;
     std::vector<fleet::Command> commands;
     qint64 last = lastSerial();
+    std::vector<std::string> all;
+    for (const QJsonObject &j : jobs)
+        if (std::string id = j.value(u"machine").toString().toStdString(); std::find(all.begin(), all.end(), id) == all.end()) all.push_back(std::move(id));
     for (const auto &[command, on] : machines) {
         BuiltCommand built = jobCommand(op, command, on, last);
         if (needsTwo(fleet::CommandAction::Job)) built = fleet::CommandBuilder::cosigned(built);
@@ -447,7 +453,7 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
         last = built.command->serial;
         commands.push_back(*built.command);
     }
-    askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()), {},
+    askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()), {}, m_joinDesk->doubts(all),
                 [this, commands = std::move(commands)](const keys::KeyRef &key) { sendInTurn(commands, key); });
 }
 
@@ -619,7 +625,7 @@ void ConsoleCore::wake(const fleet::WakePlan &plan)
     };
     if (commands.size() == 1) return requestControl({commands.front(), {}}, (lines + missing).join(u' '), {}, done, woken > 1);
     if (woken == 1 && sendsAtOnce(commands.front())) return sendInTurn(std::move(commands), keys::KeyRef::saved(), done);
-    askWhichKey(fleet::CommandAction::Wake, (lines + missing).join(u'\n'), {}, [this, commands = std::move(commands), done](const keys::KeyRef &key) { sendInTurn(commands, key, done); });
+    askWhichKey(fleet::CommandAction::Wake, (lines + missing).join(u'\n'), {}, {}, [this, commands = std::move(commands), done](const keys::KeyRef &key) { sendInTurn(commands, key, done); });
 }
 
 void ConsoleCore::runFix(const QString &rule, const QStringList &machines)

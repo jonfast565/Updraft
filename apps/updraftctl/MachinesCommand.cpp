@@ -1,4 +1,6 @@
 #include "MachinesCommand.h"
+
+#include "Question.h"
 #include "Fleet.h"
 #include "FleetProfile.h"
 #include "TrustOption.h"
@@ -40,7 +42,7 @@ const char *const kText =
     "       updraftctl fleet settings [ID]                          what the fleet decides, or what one machine gets and why\n"
     "       updraftctl fleet settings set (--all | --category role.kiosk | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
     "       updraftctl fleet settings order GROUP ...               the later group wins\n"
-    "       updraftctl fleet settings approve [--yes]               with your own key: what the server may not approve\n"
+    "       updraftctl fleet settings approve                       with your own key: what the server may not approve\n"
     "       each with --server URL and your sign-in (fleet login) or --token-file FILE\n";
 
 CommandLine options()
@@ -59,7 +61,6 @@ CommandLine options()
         .add({"category", "category.value", "settings set: for the machines with this value", ""})
         .add({"name", "name", "vouch: what the machine is called now, when it was vouched for under another name", ""})
         .add({"group", "name", "settings set: for the machines of this host group", ""})
-        .add({"yes", "", "settings approve: don't ask", ""})
         .positionals(1, 200, "enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
     TrustOption::add(&p);
     return p;
@@ -344,11 +345,8 @@ int MachinesCommand::signSettings()
     std::map<std::string, std::string> names;
     if (known) for (const Json &m : (*known)["machines"].array()) names[m["id"].asString()] = m["label"].asString().empty() ? m["hostname"].asString() : m["label"].asString();
     for (const std::string &line : MachineDesk::describe(*all, [&](const std::string &m) { return names.contains(m) ? names.at(m) : std::string(); })) std::cout << "  " << line << "\n";
-    if (!m_p.isSet("yes")) {
-        std::cout << "Approve? [y/N] " << std::flush;
-        std::string answer;
-        if (!std::getline(std::cin, answer) || (answer != "y" && answer != "yes")) return fail("not approved");
-    }
+    // What waits is the server's word, and can differ from what it showed a moment ago: no yes before this has been read.
+    if (!Question::yes("Approve them?")) return fail("not approved");
     if (!withKey(&why)) return fail(why);
     const auto body = m_desk->sign(*all, Time::now(), &why);
     if (!body || !call("POST", "/admin/machine-settings/signed", *body, &why)) return fail(why);

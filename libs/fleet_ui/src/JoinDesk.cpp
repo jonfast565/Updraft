@@ -98,6 +98,13 @@ QString JoinDesk::doubt(const QString &id) const
     return m && m->believed() && m->called(reported(id)) ? QString() : tr("Nobody has vouched that this is %1: the fleet server says so.").arg(nameOf(id));
 }
 
+QString JoinDesk::doubts(const std::vector<std::string> &ids) const
+{
+    QStringList out;
+    for (const std::string &id : ids) if (const QString why = doubt(q(id)); !why.isEmpty()) out << why;
+    return out.size() > 3 ? out.first(3).join(u' ') + u' ' + tr("And %1 more.").arg(out.size() - 3) : out.join(u' ');
+}
+
 bool JoinDesk::renamed(const Machine &m) const { return m.standing == Standing::Vouched && !m.called(reported(q(m.machine))); }
 
 QString JoinDesk::standing(const Machine &m) const

@@ -76,7 +76,7 @@ public:
     void changeAccount(const QString &machine, const fleet::AccountChange &change);
     // `then` runs once there is a key, and not at all when nothing is to be signed.
     void askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then);   // the same for anything else that is signed
-    void askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then);
+    void askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, const QString &doubt, std::function<void(const keys::KeyRef &)> then);
     bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trust->trust(), action); }   // two people sign this
     ServerAccount *serverAccount() const { return m_serverAccount; }
     // Keeps them up to date: where policies go when this server signs, who may sign, and who can read a staged script.

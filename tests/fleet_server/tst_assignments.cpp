@@ -379,6 +379,12 @@ public:
         good({"requests"}, "for the drawings");
         good({"requests", "approve", "1"}, "to be installed");
         REQUIRE(b.assigned(id(1), {{"lab"}, {}}) == Ids{"fix", "other", "tool"});
+        TestMachines::report(b.s->server(), id(2), Json().set("reports", Json(Json::Array{Json(one).set("machine", id(2))})).set("machine", id(2)));
+        good({"requests"}, "for the drawings");
+        good({"requests", "deny", std::to_string(b.get("/admin/software-requests").body["requests"][0]["id"].asInt())}, "");
+        good({"requests"}, "nobody asked");
+        const auto got = b.assigned(id(2), {{"lab"}, {}});
+        REQUIRE(std::find(got.begin(), got.end(), "other") == got.end());
     }
 
     // A real agent hears of it over its open line, and says what became of it.

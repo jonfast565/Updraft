@@ -3,6 +3,7 @@
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/accounts/EndpointTable.h"
+#include "updraft/accounts/ServerWord.h"
 #include "updraft/accounts/SignInGuard.h"
 #include "updraft/accounts/WorkQueue.h"
 #include "updraft/base/Crypto.h"
@@ -259,6 +260,23 @@ public:
         REQUIRE(!EndpointTable::find("get", "/admin/rules").endpoint);
     }
 
+    // What the console and updraftctl may believe of each answer is written down, for a new endpoint too.
+    void everyAnswerHasItsWorth()
+    {
+        using accounts::ServerWord;
+        using Proof = ServerWord::Proof;
+        std::set<std::string> seen;
+        for (const ServerWord::Line &l : ServerWord::all()) {
+            const std::string at = std::string(l.method) + " " + std::string(l.pattern);
+            REQUIRE_MESSAGE(seen.insert(at).second, at);
+            REQUIRE_MESSAGE(l.guard.size() > 20, at);
+            REQUIRE_MESSAGE(!(l.method == "GET" && l.proof == Proof::Receipt), at);   // whoever asks for something believes or doubts it
+        }
+        for (const Endpoint &e : EndpointTable::all()) REQUIRE_MESSAGE(ServerWord::find(e.method, e.pattern), (std::string(e.method) + " " + std::string(e.pattern) + " has no line in ServerWord"));
+        UPDRAFT_COMPARE(seen.size(), EndpointTable::all().size());
+        for (const ServerWord::Line &l : ServerWord::others()) REQUIRE(l.guard.size() > 20);
+    }
+
     static void adminRulesOn(db::Database &d)
     {
         AccountStore store(d);
@@ -393,5 +411,6 @@ UPDRAFT_CASE(TstAccounts, theQueueKeepsPlacesForPeopleItKnows)
 UPDRAFT_CASE(TstAccounts, originsAreOnePerServer)
 UPDRAFT_CASE(TstAccounts, peersAreReadFromTheSocketAddress)
 UPDRAFT_CASE(TstAccounts, theTableNamesEachEndpointOnce)
+UPDRAFT_CASE(TstAccounts, everyAnswerHasItsWorth)
 UPDRAFT_CASE(TstAccounts, changesNeverLeaveTheServerWithoutAnAdmin)
 UPDRAFT_CASE(TstAccounts, theSameOnPostgres)

@@ -64,7 +64,7 @@ public:
     QVariantList refusals() const;
     QString sentence() const { return m_form->sentence(); }
     QString about() const;
-    QStringList cautions() const { return m_form->cautions(); }
+    QStringList cautions() const;
     QStringList losses() const { return m_form->losses(); }
     bool understood() const { return m_understood; }
     void setUnderstood(bool on);

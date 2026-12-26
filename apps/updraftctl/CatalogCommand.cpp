@@ -1,5 +1,6 @@
 #include "CatalogCommand.h"
 
+#include "Question.h"
 #include "TokenFile.h"
 #include "Fleet.h"
 #include "TrustOption.h"
@@ -58,9 +59,12 @@ public:
         if (m_action == "show") { std::cout << (current->json.empty() ? std::string("(no catalogue yet)\n") : current->json); return kOk; }
         std::string why;
         if (!(m_trust = TrustOption::find(m_p, published(there), &why))) return fail(why);
-        if (!current->json.empty() && m_action != "approve-again")
-            if (const std::string bad = m_trust->vouched(DocumentKind::Catalog, Right::kSoftware, current->json, current->signature, base::Time::now()); !bad.empty())
+        const bool mine = m_to.kind != Destination::Kind::Server;   // with a server it is the server that approves, and it looks for itself
+        if (const std::string bad = current->json.empty() ? std::string() : m_trust->vouched(DocumentKind::Catalog, Right::kSoftware, current->json, current->signature, base::Time::now()); !bad.empty()) {
+            if (m_action != "approve-again")
                 return fail("the current catalogue does not verify: " + bad + ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl catalog approve-again");
+            if (why = mine ? Question::unverified("catalogue", bad, current->json, m_p.isSet("yes")) : std::string(); !why.empty()) return fail(why);
+        }
         const auto handler = handlers().find(m_action);
         if (handler == handlers().end()) return usage("unknown catalog action '" + m_action + "'");
         if (why = picture(there); !why.empty()) return fail(why);
@@ -287,6 +291,7 @@ CommandLine options()
         .add({"picture", "file", "Its icon: a PNG, .icns or .ico, or taken from a Mac application or Windows program", ""})
         .add({"tags", "a,b", "Words to find it by", ""}).add({"platforms", "a,b", "Only for these, e.g. windows-x64", ""}).add({"audience", "a,b", "Only for these host groups", ""})
         .add({"listed", "on|off", "People see it (default: on)", ""}).add({"approval", "on|off", "People have to ask for it (default: off)", ""}).add({"removable", "on|off", "People may remove it (default: on)", ""})
+        .add({"yes", "", "approve-again: don't ask when the catalogue does not verify; you have looked through it", ""})
         .add({"parent", "id", "category: it belongs under this one", ""})
         .positionals(1, 4, "show | grant PACKAGE | withdraw PACKAGE | set PACKAGE | remove PACKAGE | category ID NAME | remove-category ID | collection ID NAME [PACKAGE,...] | remove-collection ID | expire DAYS|never | approve-again");
     TrustOption::add(&p);

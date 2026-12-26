@@ -1,4 +1,5 @@
 // Settings from the fleet: which machine gets which, who has to sign, and what a real agent does with them.
+#include "Answered.h"
 #include "TestUtil.h"
 #include "SigningBench.h"
 #include "ChildProcess.h"
@@ -319,9 +320,9 @@ public:
         b.publishFleet();
         REQUIRE(Fs::writeFileAtomic(dir + "/sam.key", base::Crypto::toBase64(sam), Fs::Access::Private));
         REQUIRE(Fs::writeFileAtomic(dir + "/alex.key", base::Crypto::toBase64(b.alex), Fs::Access::Private));
-        std::string out, said;
+        std::string out, said, answer;
         const auto run = [&](const char *exe, std::vector<std::string> args) {
-            const auto r = base::Process::run(exe, args);
+            const auto r = test::Answered::run(exe, args, answer);
             out = r.output;
             said = r.output + r.errorOutput;
             while (out.ends_with('\n') || out.ends_with('\r')) out.pop_back();
@@ -370,8 +371,10 @@ public:
         REQUIRE_MESSAGE(fleet({"settings", "set", "--all", "keep_packages=6", "scripts.interpreters=sh,bash", "terminal.shell=/bin/sh"}) == 0, said);
         REQUIRE(Text::contains(said, "1 waiting"));
         UPDRAFT_COMPARE(fleet({"settings", "set", "--all", "keep_packages=many"}), 2);
-        UPDRAFT_COMPARE(fleet({"settings", "approve", "--yes"}, "alex"), 1);
-        REQUIRE_MESSAGE(fleet({"settings", "approve", "--yes"}) == 0, said);
+        REQUIRE((fleet({"settings", "approve", "--yes"}) == 2 && fleet({"settings", "approve"}) == 1 && Text::contains(said, "not approved")));   // nobody approves it unread
+        answer = "yes\n";
+        UPDRAFT_COMPARE(fleet({"settings", "approve"}, "alex"), 1);
+        REQUIRE_MESSAGE(fleet({"settings", "approve"}) == 0, said);
         REQUIRE(Text::contains(said, "terminal.shell: \"/bin/sh\" (1 machine: Lobby (" + id.substr(0, 8) + "))"));
         const bool both = until([&] { const Json m = b.about(id); return m["seen"]["protected"].asInt() > 0 && m["seen"]["everyday"].asInt() > 0 && !m["seen"]["trial"].asBool(); });
         REQUIRE_MESSAGE(both, (agent.readAll() + b.about(id).dump()));

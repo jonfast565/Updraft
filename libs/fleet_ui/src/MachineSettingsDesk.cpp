@@ -440,6 +440,13 @@ void MachineSettingsDesk::askToSign()
     });
 }
 
+QString MachineSettingsDesk::signDoubt() const
+{
+    std::vector<std::string> ids;
+    for (const auto &w : m_toSign) if (std::find(ids.begin(), ids.end(), w.file.machine) == ids.end()) ids.push_back(w.file.machine);
+    return m_core->joinDesk()->doubts(ids);
+}
+
 void MachineSettingsDesk::sign()
 {
     const FleetSettings::Waiting all = m_toSign;

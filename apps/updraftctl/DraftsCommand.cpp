@@ -1,5 +1,7 @@
 #include "DraftsCommand.h"
 
+#include "Question.h"
+
 #include "Cosign.h"
 #include "Fleet.h"
 #include "FleetProfile.h"
@@ -28,7 +30,7 @@ constexpr int kOk = 0, kFail = 1, kUsage = 2;
 const char *const kPath = "/admin/drafts";
 const char *const kText = "usage: updraftctl fleet drafts [list] [--json]\n"
                           "       updraftctl fleet drafts show ID\n"
-                          "       updraftctl fleet drafts approve ID [--key FILE] [--two-people] [--leave-out] [--yes]   (shows all of it, then sends a command of yours that does the same)\n"
+                          "       updraftctl fleet drafts approve ID [--key FILE] [--two-people] [--leave-out]   (shows all of it, asks, then sends a command of yours that does the same)\n"
                           "       updraftctl fleet drafts deny ID [--yes]\n";
 
 int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
@@ -80,13 +82,7 @@ void DraftsCommand::print(const Draft &d)
     std::cout << std::endl;
 }
 
-bool DraftsCommand::confirmed(const std::string &question) const
-{
-    if (m_p.isSet("yes")) return true;
-    std::cout << question << " Type yes to go on: " << std::flush;
-    std::string answer;
-    return std::getline(std::cin, answer) && Text::lower(Text::trimmed(answer)) == "yes";
-}
+bool DraftsCommand::confirmed(const std::string &question) const { return m_p.isSet("yes") || Question::yes(question); }
 
 int DraftsCommand::list() const
 {
@@ -127,7 +123,8 @@ int DraftsCommand::sign(const std::string &id) const
     const bool cosign = m_p.isSet("two-people"), script = d->command->action == CommandAction::RunScript;
     if (why = Cosign::pushProblem(*trust, d->command->action, key.key, cosign, d->command->unusuallyLong()); !why.empty()) return fail(why);
     print(*d);
-    if (!confirmed("Approve it, so that these machines run it?")) { std::cout << "not approved; it still waits\n"; return kFail; }
+    // The server could show one draft and hand out another the next time, so nobody says yes before they have read this one.
+    if (!Question::yes("Approve it, so that these machines run it?")) { std::cout << "not approved; it still waits\n"; return kFail; }
 
     const auto sent = call("GET", "/admin/commands", {}, &why), pending = sent ? call("GET", "/admin/pending", {}, &why) : std::nullopt;   // their serials are taken
     if (!pending) return fail(why);
@@ -173,7 +170,7 @@ int DraftsCommand::run(const std::vector<std::string> &args)
         .add({"key", "file", "approve: your approval key (default: the one saved on this computer)", ""})
         .add({"two-people", "", "approve: leave the command waiting until a second person has approved it", ""})
         .add({"leave-out", "", "approve, a script: send it without the machines that can't be sent one (nobody vouched for their keys)", ""})
-        .add({"yes", "", "approve, deny: do not ask", ""})
+        .add({"yes", "", "deny: do not ask", ""})
         .add({"json", "", "list: print the server's answer", ""})
         .positionals(0, 2, "list|show|approve|deny");
     TrustOption::add(&p);
@@ -188,6 +185,7 @@ int DraftsCommand::run(const std::vector<std::string> &args)
     if (verb == "list" && words.size() < 2) return command.list();
     if (words.size() != 2) return bad(verb == "list" ? "list takes no id" : verb + " needs one draft's id (updraftctl fleet drafts)");
     if (verb == "show") return command.show(words[1]);
+    if (verb == "approve" && p.isSet("yes")) return bad("--yes is for deny: nobody has approved what a draft says before you read it here");
     if (verb == "approve") return command.sign(words[1]);
     if (verb == "deny") return command.decline(words[1]);
     return bad("\"" + verb + "\" is not something to do with a draft");

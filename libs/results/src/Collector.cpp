@@ -259,8 +259,8 @@ void Collector::finished(const std::shared_ptr<Fetch> &f, bool ok, bool truncate
     r.text = m_wanted[f->row];
     const bool nothing = r.out.empty() && r.err.empty();
     const bool byServer = f->sealed.starts_with("server");
-    const bool doubt = f->sealed == "unproven" || f->sealed == "forged";   // whatever else the server says of it
-    r.part = f->sealed == "unproven" && (removed || truncated);
+    const bool doubt = f->sealed == "unproven" || f->sealed == "forged" || f->sealed == "unchecked";   // whatever else the server says of it
+    r.part = doubt && f->sealed != "forged" && (removed || truncated);
     if (doubt) r.text = sealedText(f->sealed, nothing, truncated);
     else if (removed) r.text = nothing ? Row::Text::Removed : byServer ? Row::Text::ServerPart : Row::Text::Incomplete;
     else if (!f->sealed.empty()) r.text = sealedText(f->sealed, nothing, truncated);

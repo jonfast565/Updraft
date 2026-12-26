@@ -486,10 +486,9 @@ public:
         UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);
         UPDRAFT_COMPARE(state(install), QString("waiting"));                 // sent by hand, not from the draft
         REQUIRE(QuickLook::click(w.w(), "signDraft"));
-        UPDRAFT_TRY(QuickLook::item(w.w(), "yes"), 5000);
-        REQUIRE(QuickLook::click(w.w(), "yes"));
-        UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 10000);
+        UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 10000);         // one question, which says that, too
         REQUIRE(QuickLook::text(w.w(), "signSummary").contains("Drafted by"));
+        REQUIRE(QuickLook::text(w.w(), "signWarning").contains("Nobody has vouched"));
         w.look("rollouts-10-sign-draft");
         w.useKey();
         REQUIRE(QuickLook::click(w.w(), "yes"));

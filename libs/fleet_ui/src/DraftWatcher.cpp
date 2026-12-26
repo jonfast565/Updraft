@@ -4,6 +4,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ServerReason.h"
 
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QUrl>
@@ -35,10 +36,27 @@ void DraftWatcher::refresh()
 {
     m_client->poll(QStringLiteral("/admin/drafts"), [this](int status, const QJsonObject &body) {
         if (status != 200) return;                       // the role may not see them
-        m_waiting.clear();
-        for (const QJsonValue &v : body.value(u"drafts").toArray()) m_waiting.push_back(read(v.toObject()));
+        m_waiting = taken(body.value(u"drafts").toArray());
         emit changed();
     });
+}
+
+// Nobody can change a draft on a server that does as it should: one that says something else now would be approved for what it said
+// when somebody read it.
+std::vector<DraftWatcher::Draft> DraftWatcher::taken(const QJsonArray &drafts)
+{
+    std::vector<Draft> out;
+    for (const QJsonValue &v : drafts) {
+        const QJsonObject o = v.toObject();
+        Draft d = read(o);
+        const QByteArray says = QCryptographicHash::hash(o.value(u"payload").toString().toUtf8(), QCryptographicHash::Sha256);
+        if (m_first.try_emplace(d.id, says).first->second != says) {
+            d.command.reset();
+            d.problem = tr("It can't be approved: the server changed what it says since it was first shown here.");
+        }
+        out.push_back(std::move(d));
+    }
+    return out;
 }
 
 const DraftWatcher::Draft *DraftWatcher::find(const QString &id) const

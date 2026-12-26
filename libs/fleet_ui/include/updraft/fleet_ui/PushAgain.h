@@ -36,6 +36,7 @@ public:
     static QString whom(const PushTarget &t, const QJsonArray &machines);   // names each machine: "Lobby, Lab host"
 
 private:
+    static PushTarget among(PushTarget failed, const fleet::Command &sent);
     void fetch(const QString &command, std::function<PushTarget(const fleet::Command &)> target);
     void offer(fleet::Command sent, const PushTarget &target, const QString &from = {});   // from: whose draft it is
     void refused(int status, const QJsonObject &body);

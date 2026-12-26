@@ -42,8 +42,16 @@ void PushAgain::retryFailed(const QString &command)
         PushTarget failed;
         for (const results::Row &r : results::Report::read(s).rows) if (r.state == results::Row::State::Failed) failed.machines.push_back(r.machine);
         if (failed.isEmpty()) return m_console.notice(QStringLiteral("It failed nowhere."), Tone::Neutral);
-        fetch(command, [failed](const fleet::Command &) { return failed; });
+        fetch(command, [failed](const fleet::Command &sent) { return among(failed, sent); });
     });
+}
+
+// Where it failed is the server's word. A command that named its machines goes to none but those.
+PushTarget PushAgain::among(PushTarget failed, const fleet::Command &sent)
+{
+    if (!sent.allMachines && sent.hostGroups.empty())
+        std::erase_if(failed.machines, [&](const std::string &m) { return std::find(sent.machines.begin(), sent.machines.end(), m) == sent.machines.end(); });
+    return failed;
 }
 
 void PushAgain::fetch(const QString &command, std::function<PushTarget(const fleet::Command &)> target)

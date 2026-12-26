@@ -262,10 +262,7 @@ QString CommandsDesk::draftCaution() const
 {
     const auto *d = draft();
     if (!d || !d->command) return {};
-    QStringList out;
-    for (const std::string &id : d->command->machines) if (const QString doubt = m_core->joinDesk()->doubt(QString::fromStdString(id)); !doubt.isEmpty()) out << doubt;
-    const qsizetype more = out.size() - 3;
-    return more > 0 ? out.first(3).join(u' ') + u' ' + tr("And %1 more.").arg(more) : out.join(u' ');
+    return m_core->joinDesk()->doubts(d->command->machines);
 }
 
 QVariantList CommandsDesk::draftTexts() const
@@ -288,13 +285,9 @@ void CommandsDesk::signDraft()
 {
     const auto *d = draft();
     if (!d || !whyNotSign().isEmpty() || !m_core->operatorOrSay()) return;
-    const auto go = [this, one = *d] {                    // what was read, whatever the server lists meanwhile
-        m_core->drafts()->signing(one.id);
-        m_core->pushAgain()->draft(*one.command, one.by);
-    };
-    const QString doubt = draftCaution();
-    if (doubt.isEmpty()) return go();
-    if (m_ask) m_ask({tr("Are these the right machines?"), doubt, tr("Go on")}, go);
+    const DraftWatcher::Draft one = *d;                   // what was read, whatever the server lists meanwhile
+    m_core->drafts()->signing(one.id);
+    m_core->pushAgain()->draft(*one.command, one.by);     // which says what is not sure about the machines
 }
 
 void CommandsDesk::declineDraft()

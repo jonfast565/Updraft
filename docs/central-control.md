@@ -1,6 +1,6 @@
 # Certificates, accounts and the trust file
 
-Who may tell a machine what to do. A machine is set up with one thing, the fleet's **root certificate**; everything else it trusts follows from that.
+Who may tell a machine what to do. What each part is worth to a thief: [stolen.md](stolen.md). A machine is set up with one thing, the fleet's **root certificate**; everything else it trusts follows from that.
 
 | Certificate | Private key is kept | Issued by | Good for |
 |---|---|---|---|

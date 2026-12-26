@@ -43,6 +43,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject {
     Q_PROPERTY(int waiting READ waiting NOTIFY changed FINAL)                       // machines
     Q_PROPERTY(QString signText READ signText NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel *signing READ signing CONSTANT FINAL)   // text, value, line: what would be signed
+    Q_PROPERTY(QString signDoubt READ signDoubt NOTIFY signWanted FINAL)               // names in it that nobody vouched for
 public:
     using Place = FleetSettings::Place;
     enum State { Shown, Loading, Failed, NotAllowed };
@@ -91,6 +92,7 @@ public:
     int waiting() const { return m_source.waitingCount(); }
     QString signText() const { return waiting() == 1 ? tr("Approve for 1 machine…") : tr("Approve for %1 machines…").arg(waiting()); }
     RowsModel *signing() { return &m_signing; }
+    QString signDoubt() const;
 
     // What a person reads before signing: every part of every value, and nothing in it that could look like something else.
     static QList<QVariantMap> describe(const FleetSettings::Waiting &all, const keys::MachineDesk::Names &names = {});
