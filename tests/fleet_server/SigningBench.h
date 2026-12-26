@@ -53,6 +53,7 @@ struct SigningBench {
     void open()   // again: it starts from what is on the disk
     {
         s = std::make_unique<AccountsServer>(tokens);
+        s->answersCodes = true;
         s->options().updates.folder = updates;
         s->options().rootFile = rootFile;
         s->options().signer = {signAs, keys};

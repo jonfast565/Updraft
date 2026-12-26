@@ -356,6 +356,30 @@ public:
         UPDRAFT_COMPARE(sessions(b), std::size_t(0));
     }
 
+    // An admin with a second factor can let a program have the server sign, while the code is fresh.
+    void signingTakesASecondFactor()
+    {
+        Bench b;
+        b.start();
+        b.s.add("ada", Role::Admin);
+        const auto asks = [&](bool code) {
+            auto w = std::make_unique<Browser>(Browser{b, {}, {}});
+            w->open(query(b));
+            Page p = w->signIn("ada");
+            if (code) p = w->follow(w->post("/oauth/code", {{"code", b.s.freshCode("ada")}}));
+            return std::pair{std::move(w), p};
+        };
+        auto [bare, there] = asks(false);
+        REQUIRE((has(there.body, "may_change") && !has(there.body, "may_sign")));
+        const Page forged = bare->post("/oauth/consent", {{"decision", "allow"}, {"may_sign", "on"}});           // whatever the form says
+        REQUIRE_MESSAGE(has(bare->follow(forged).body, "second factor"), forged.to());
+        b.s.enrol(b.s.token("ada"));
+        auto [slow, offered] = asks(true);
+        REQUIRE(has(offered.body, "may_sign"));
+        const Page yes = slow->post("/oauth/consent", {{"decision", "allow"}, {"may_sign", "on"}});
+        REQUIRE_MESSAGE(has(yes.body + yes.to(), "code="), yes.body);
+    }
+
     // Commands without a person need a key that an admin made for it: no field, no order of steps and no row gets one here.
     void runIsNeverGranted()
     {
@@ -364,7 +388,7 @@ public:
         b.s.add("ada", Role::Admin);
         Browser w{b, {}, {}};
         w.open(query(b));
-        REQUIRE(has(w.signIn("ada").body, "may_sign"));
+        REQUIRE(has(w.signIn("ada").body, "may_change"));
         const Page p = w.post("/oauth/consent", {{"decision", "allow"}, {"may_run", "on"}});
         REQUIRE_MESSAGE(has(w.follow(p).body, "be allowed here"), p.to());
         b.s.server().exclusively([&] { REQUIRE(b.s.server().accounts().clients().store().of("").empty()); });
@@ -880,6 +904,7 @@ UPDRAFT_CASE(TstMcpOauth, whatClientsReadFirst)
 UPDRAFT_CASE(TstMcpOauth, offUnlessAskedFor)
 UPDRAFT_CASE(TstMcpOauth, theWholeWay)
 UPDRAFT_CASE(TstMcpOauth, whatTheProgramIsTold)
+UPDRAFT_CASE(TstMcpOauth, signingTakesASecondFactor)
 UPDRAFT_CASE(TstMcpOauth, runIsNeverGranted)
 UPDRAFT_CASE(TstMcpOauth, codesWorkOnceForWhoAsked)
 UPDRAFT_CASE(TstMcpOauth, aCopiedRefreshTokenEndsAll)

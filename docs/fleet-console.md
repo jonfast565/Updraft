@@ -10,7 +10,7 @@ admin API and shows what the fleet looks like, whether it is compliant, and lets
 **Set up a fleet…**, on the page that shows when nobody is signed in, makes a fleet on this computer (macOS and Linux):
 
 1. Name the fleet and yourself, and choose a password.
-2. Save a copy of the root's key somewhere else, then add the first machine. A second factor is offered there, too: recommended, not needed.
+2. Save a copy of the root's key somewhere else, then add the first machine. A second factor is offered there, too: the server signs settings, versions and software for you only with one.
 
 It makes the root, your signing key and the server's own, the trust file and the first admin, and starts `updraftfleetd` as a
 service of your user account (launchd, or systemd's user services): it runs while you are logged in. Its files are in `fleet-server` in Updraft's

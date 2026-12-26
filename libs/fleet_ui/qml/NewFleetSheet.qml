@@ -127,7 +127,7 @@ USheet {
         visible: sheet.there && !sheet.desk.secondFactor
         spacing: 4
         UButton { objectName: "addFactor"; text: qsTr("Set up second factor…"); onClicked: sheet.desk.setUpFactor() }
-        UInfo { about: qsTr("the second factor"); words: qsTr("Recommended: a code from an app on your phone when you sign in, so that a stolen password is not enough. You can do it later under My account.") }
+        UInfo { about: qsTr("the second factor"); words: qsTr("A code from an app on your phone, so that a stolen password is not enough. The server signs settings, versions and software for you only with one. You can do it later under My account.") }
     }
     ToneNote { objectName: "copyProblem"; width: parent.width; text: sheet.there ? sheet.desk.copyProblem : ""; tone: 5 }
     Item {

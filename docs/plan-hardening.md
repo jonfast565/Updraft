@@ -1,6 +1,6 @@
 # Plan: strengthening the trust model
 
-Status: decided by the owner on 2026-12-26, steps 1 and 4 are built, the others are not.
+Status: decided by the owner on 2026-12-26, steps 1, 2 and 4 are built, the others are not.
 
 ## Why
 The model holds where machines check for themselves. It is weaker in six places:
@@ -35,7 +35,8 @@ How it works now: [central-control.md](central-control.md#going-back-to-an-older
 - **Cost:** *Recall* still stops new installs at one click. Moving machines off a bad release now takes a person's key. The console asks for that in the same step, with a saved key silently.
 - The clients for old systems get the same check, in shared code (`libs/model`, `libs/legacy`).
 
-### 2. A second factor for what the server signs
+### 2. A second factor for what the server signs (built)
+How it works now: [accounts.md](accounts.md#a-fresh-code-for-what-the-server-signs).
 - `Access::Signing` needs an account with a second factor, confirmed in the last 15 minutes (`AccountsApi::allowed`, `maySign`). The console asks for the code in place and goes on with what was asked.
 - Company sign-in: the provider has to confirm it (`require_second_factor`). Otherwise the server says that signing is off for these accounts.
 - Access keys with `sign` stay as they are: an admin ticked that. Making one, and granting `sign` over OAuth, needs the fresh code.
@@ -43,7 +44,6 @@ How it works now: [central-control.md](central-control.md#going-back-to-an-older
   Should one be wanted anyway (computers without a phone, no outside app allowed), it is a dead simple one, `apps/updraft-codes`: a list of names with their code and a countdown, *Add…* and *Remove*. Names and settings lie in a local SQLite file, through `libs/db`;
   the secrets lie in the system's key store (`libs/secret_store`), because a copied file would otherwise be the second factor. No network, no account, no sync. It says at setup that on the same computer as the console it protects against a stolen password, not against a stolen computer.
 - **Limit:** it helps against a stolen password or session, not against a stolen server. Step 1 is for that.
-- `CLAUDE.md` and `accounts.md` say the opposite today and change with it.
 
 ### 3. Revocation that can be seen
 No end date for the trust file: certificates already end, and a second date would let a lost root stop a whole fleet.

@@ -154,7 +154,9 @@ public:
         UPDRAFT_COMPARE(b.set("fleet", "x", on).status, 400);
         UPDRAFT_COMPARE(b.set("machine", "../x", on).status, 400);
         UPDRAFT_COMPARE(b.set("everyone", "", on).status, 400);
-        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 200);   // a password is enough
+        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 403);   // a password is not enough
+        b.s->enrol(plain);
+        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 200);
         REQUIRE(b.recorded("machine-settings-changed", "scripts.enabled"));
     }
 

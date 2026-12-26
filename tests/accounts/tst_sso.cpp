@@ -88,12 +88,14 @@ class TstSso {
     };
 
 public:
-    // An admin who came through the company may have the server sign, however the provider asked.
+    // An admin who came through the company may have the server sign when the provider says that it asked for a second factor.
     void anAdminOfTheCompanyMaySign()
     {
         Company c([](SsoConfig &s) { s.groupRoles = {{"staff", Role::Admin}}; });
-        c.idp.bendClaims = [](Json &j) { j.set("amr", *Json::parse(R"(["pwd"])")); };
         UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", c.signIn().body["token"].asString()).status, 409);   // it may ask; this server has no signer
+        c.idp.bendClaims = [](Json &j) { j.set("amr", *Json::parse(R"(["pwd"])")); };
+        const auto a = c.s.call("POST", "/admin/policy", c.signIn().body["token"].asString());
+        REQUIRE_MESSAGE((a.status == 403 && a.text.find("nothing is signed") != std::string::npos), a.text);
     }
 
     void signsSomeoneInByIssuerAndSubject()

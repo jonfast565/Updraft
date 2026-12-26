@@ -1,6 +1,7 @@
 #pragma once
 #include "AuditLog.h"
 #include "MachineStore.h"
+#include "MaySign.h"
 
 #include "updraft/httpserver/HttpServer.h"
 
@@ -29,7 +30,7 @@ public:
         : m_db(db), m_machines(machines), m_audit(audit), m_changed(std::move(changed)), m_changesDays(changesDays) {}
 
     // Who asks. `signs`: they may cause a signature of the server, so they may change the tags that decide who gets which software (Assignments).
-    struct By { std::string name; bool signs = false; };
+    struct By { std::string name; MaySign signs; };
     // False for a path it does not own.
     bool handle(const ResponderPtr &s, const Request &r, const By &who) const;
     void tick(updraft::base::TimePoint now);   // once a minute: exceptions whose time is up, and now and then the day's counts
@@ -50,7 +51,7 @@ private:
     void ended(const updraft::fleet::RuleException &e, const std::string &why, updraft::base::TimePoint now) const;
     void changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const By &who) const;
     static std::string machineIn(const std::string &path);   // the <id> of /admin/machines/<id>...
-    void refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why) const;
+    void refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why, Json extra = Json(Json::Object{})) const;
     static void answer(const ResponderPtr &s, Json body = Json(Json::Object{}));
 
     updraft::db::Database &m_db;

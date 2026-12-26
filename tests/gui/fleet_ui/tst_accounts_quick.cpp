@@ -1140,6 +1140,43 @@ public:
         plans.setAsk({});                                                   // it asked with the window's sheets
     }
 
+    // The code is asked for where the server wants it, and what was asked goes on by itself.
+    void theServerAsksForACode()
+    {
+        Signing b;
+        b.openSigning();
+        b.admitServer();
+        const Json one = Json(Json::Array{Json().set("do", "promote").set("product", "app").set("channel", "stable").set("version", "1.0.0")});
+        std::vector<int> answers;
+        const auto ask = [&] { b.client.request("POST", "/admin/policy", QByteArray::fromStdString(Json().set("base", "").set("changes", one).dump()), [&](int status, const QJsonObject &) { answers.push_back(status); }); };
+        b.s.clock += 3600;
+        ask();
+        UPDRAFT_TRY(QuickLook::item(b.w(), "confirmCode"), 5000);
+        b.type("confirmCode", "000000");
+        b.click("yes");
+        UPDRAFT_TRY(QuickLook::text(b.w(), "confirmProblem").contains("wrong"), 5000);
+        covered(b, "confirmCode", "123 456");
+        QuickLook::snapBoth(b.w(), "confirm-code");
+        b.click("no");                                                       // then it was refused, and nothing happened
+        UPDRAFT_TRY_COMPARE(answers, std::vector<int>{403}, 5000);
+        ask();
+        UPDRAFT_TRY(QuickLook::item(b.w(), "confirmCode"), 5000);
+        ask();                                                               // the second waits for the same code
+        test::Wait::wait(300);
+        b.type("confirmCode", QString::fromStdString(b.s.freshCode("alice")));
+        b.click("yes");
+        UPDRAFT_TRY(answers.size() == 3, 10000);
+        UPDRAFT_COMPARE(answers, (std::vector<int>{403, 200, 409}));         // both were sent again; the policy was another one for the second
+        UPDRAFT_TRY(!QuickLook::item(b.w(), "confirmCode"), 5000);
+        // Signed out meanwhile: it isn't sent for whoever comes next.
+        b.s.clock += 3600;
+        ask();
+        UPDRAFT_TRY(QuickLook::item(b.w(), "confirmCode"), 5000);
+        b.core.session()->signOut();
+        UPDRAFT_TRY(answers.size() == 4, 5000);
+        UPDRAFT_COMPARE(answers.back(), 403);
+    }
+
     void onlyAnAdminLoadsAndRenews()
     {
         for (const bool admin : {false, true}) {
@@ -1556,6 +1593,7 @@ UPDRAFT_CASE(TstAccountsQuick, whatEndsIsShownAndToldOnce)
 UPDRAFT_CASE(TstAccountsQuick, aRootKeptHereRenewsByItself)
 UPDRAFT_CASE(TstAccountsQuick, whatEndsIsNamedInTime)
 UPDRAFT_CASE(TstAccountsQuick, theServerSignsARolloutAndItsRecall)
+UPDRAFT_CASE(TstAccountsQuick, theServerAsksForACode)
 UPDRAFT_CASE(TstAccountsQuick, onlyAnAdminLoadsAndRenews)
 UPDRAFT_CASE(TstAccountsQuick, whatEndsWithinAWeekIsUrgent)
 UPDRAFT_CASE(TstAccountsQuick, whatIsNotProvenIsSaidToBeSo)

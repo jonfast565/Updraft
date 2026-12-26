@@ -42,6 +42,7 @@ class TstAutomationSigner {
             again();
             s->add("eve", Role::Admin);
             eve = s->token("eve");
+            s->enrol(eve);
             key = accessKey("read private change run");
         }
         void again()                                    // at the address that the machine knows

@@ -169,7 +169,7 @@ void NewFleetDesk::signedIn(const Answer &a)
 
 bool NewFleetDesk::secondFactor() const { return m_me->secondFactor(); }
 
-// Recommended on the last page, never required. My account takes over, and gives back.
+// On the last page, and not required there: without one the server signs nothing for this person. My account takes over, and gives back.
 void NewFleetDesk::setUpFactor()
 {
     if (m_step != Ready) return;

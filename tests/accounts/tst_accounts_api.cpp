@@ -1,5 +1,6 @@
 // The fleet server's admin API with accounts, over HTTP: signing in, the second factor, sessions and how they end, every
 // endpoint against every role, the shared token, guessing, plain HTTP, upgrading a database, and what must never leak.
+#include "AccountsApi.h"
 #include "AccountsServer.h"
 #include "ChildProcess.h"
 #include "Files.h"
@@ -299,12 +300,62 @@ public:
         UPDRAFT_COMPARE(s.signIn("alice", "handed over in person").body["owes"].asString(), std::string("password"));
     }
 
+    // What makes the server sign, or lets somebody else sign, takes a code of the last 15 minutes. A stolen session has none.
+    void signingTakesAFreshCode()
+    {
+        AccountsServer s;
+        s.start();
+        const std::string olga = s.add("olga", Role::Operator), ada = s.add("ada", Role::Admin);
+        s.add("root", Role::Admin);
+        const std::string root = s.token("root");
+        const auto account = [](const char *name, const char *role) { return Json().set("user", name).set("role", role).set("password", "another made up one"); };
+        const std::vector<std::tuple<std::string, std::string, Json>> takes = {
+            {"POST", "/admin/policy", Json()}, {"POST", "/admin/accounts", account("eve", "admin")}, {"PUT", "/admin/accounts/" + olga, Json().set("role", "admin")},
+            {"POST", "/admin/accounts/" + ada + "/password", Json().set("password", "another made up one")}, {"POST", "/admin/accounts/" + ada + "/reset-two-factor", Json()},
+            {"POST", "/admin/accounts/" + ada + "/link", Json().set("from", olga)}, {"PUT", "/admin/accounts/" + ada, Json().set("enabled", true)},
+            {"POST", "/admin/access-keys", Json().set("password", AccountsServer::kPassword).set("name", "k").set("scopes", *Json::parse(R"(["read","sign"])")).set("days", 1)},
+            {"POST", "/admin/access-keys", Json().set("password", AccountsServer::kPassword).set("name", "k").set("scopes", *Json::parse(R"(["read","run"])")).set("days", 1)}};
+        const auto refused = [&](const char *hint) {
+            for (const auto &[method, path, body] : takes) {
+                const auto a = s.call(method, path, root, body);
+                REQUIRE_MESSAGE((a.status == 403 && a.body[hint].asBool()), (method + " " + path + ": " + a.text));
+            }
+        };
+        refused("set_up");
+        UPDRAFT_COMPARE(s.call("POST", "/admin/session/confirm", root, Json().set("code", "000000")).status, 409);
+        s.enrol(root);
+        UPDRAFT_COMPARE(s.call("POST", "/admin/policy", root).status, 409);                    // setting it up showed a code; this server has no signer
+        s.clock += AccountsApi::kFresh - 1;
+        UPDRAFT_COMPARE(s.call("POST", "/admin/policy", root).status, 409);
+        s.clock += 1;
+        refused("confirm");
+        UPDRAFT_COMPARE(s.call("POST", "/admin/accounts", root, account("vic", "viewer")).status, 200);   // signs nothing, so it takes none
+        UPDRAFT_COMPARE(s.call("PUT", "/admin/accounts/" + ada, root, Json().set("enabled", false)).status, 200);   // taking somebody's rights away never waits
+        UPDRAFT_COMPARE(s.call("POST", "/admin/session/confirm", root, Json().set("code", "000000")).status, 400);
+        refused("confirm");
+        const std::string code = s.freshCode("root");
+        UPDRAFT_COMPARE(s.call("POST", "/admin/session/confirm", root, Json().set("code", code)).status, 200);
+        UPDRAFT_COMPARE(s.call("POST", "/admin/policy", root).status, 409);
+        REQUIRE(s.happened("confirmed", "authenticator code"));
+        UPDRAFT_COMPARE(s.call("POST", "/admin/session/confirm", root, Json().set("code", code)).status, 400);      // once
+        const std::string other = s.token("root");                                             // signing in took a code itself
+        UPDRAFT_COMPARE(s.call("POST", "/admin/policy", other).status, 409);
+        s.clock += AccountsApi::kFresh;
+        REQUIRE(s.confirm(other).status == 200);
+        refused("confirm");                                                                    // each session for itself
+        // guessing is slowed as at the sign-in
+        int judged = 0;
+        for (int i = 0; i < 30; ++i) judged += s.call("POST", "/admin/session/confirm", root, Json().set("code", "000000")).status == 400;
+        REQUIRE_MESSAGE(judged <= 10, judged);
+    }
+
     // Every row of the table against every kind of caller, and nothing that is not in the table.
     void everyEndpointAgainstEveryRole()
     {
         AccountsServer s;
         s.start();
         for (const Role r : {Role::Viewer, Role::Operator, Role::Admin}) s.add(accounts::Roles::name(r), r);
+        s.enrol(s.token("admin"));
         for (const accounts::Endpoint &e : accounts::EndpointTable::all()) {
             const std::string method(e.method), path = concrete(e.pattern), name = method + " " + path;
             const auto reach = [&](const std::string &token) {
@@ -324,6 +375,11 @@ public:
                 const std::string token = s.token(accounts::Roles::name(r));   // fresh: some of these end the session
                 const bool may = e.access != Access::Automatic &&               // for programs only: no session, whatever its role
                                  (e.access < Access::Viewer || int(r) >= std::min(int(e.access) - int(Access::Viewer), int(Role::Admin)));
+                if (e.access == Access::Signing && may) {                       // not with a session alone, however good it is
+                    s.clock += AccountsApi::kFresh;
+                    REQUIRE_MESSAGE(s.call(method, path, token).body["confirm"].asBool(), name);
+                    REQUIRE(s.confirm(token).status == 200);
+                }
                 REQUIRE_MESSAGE(reach(token) == may, (name + " as " + accounts::Roles::name(r)).c_str());
             }
             const bool own = e.access == Access::OwnAccount || e.access == Access::OwnAccountFull || e.access >= Access::Admin || name == "DELETE /admin/session";
@@ -709,6 +765,7 @@ UPDRAFT_CASE(TstAccountsApi, refusedTriesAreCountedAndBodiesAreSmall)
 UPDRAFT_CASE(TstAccountsApi, turningTheSecondFactorOffTakesAPasswordAndACode)
 UPDRAFT_CASE(TstAccountsApi, whatIsOwedComesFirst)
 UPDRAFT_CASE(TstAccountsApi, sessionsEnd)
+UPDRAFT_CASE(TstAccountsApi, signingTakesAFreshCode)
 UPDRAFT_CASE(TstAccountsApi, everyEndpointAgainstEveryRole)
 UPDRAFT_CASE(TstAccountsApi, everyPathInTheSourcesIsInTheTable)
 UPDRAFT_CASE(TstAccountsApi, theSharedTokenWorksUntilItIsTurnedOff)

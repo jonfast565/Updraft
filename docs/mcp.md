@@ -53,7 +53,7 @@ claude mcp add --transport http updraft https://fleet.example.com/mcp
 The client then opens a page of the fleet server in the browser. You sign in there as in the console (password and second factor, or the company), see which program asks and where the answer goes, tick what it may do, and allow it.
 Only `read` is on by itself; what the program asked for is marked. The client address must be exactly the one above plus `/mcp`.
 
-- **`run` can't be given that way**, whatever the program asks for. Commands without a person need an access key an admin made for it. `sign` can, for admins, with a warning.
+- **`run` can't be given that way**, whatever the program asks for. Commands without a person need an access key an admin made for it. `sign` can, for admins who signed in with a second factor, with a warning.
 - The program gets an access token for 15 minutes and a refresh token that works once and brings the next one. It ends 30 days after its last use and after 90 days at most; then you sign in again.
 - **A refresh token that is used twice ends the connection**: somebody may have a copy. Two processes of one client that renew at the same moment look the same, and have to sign in again.
 - It ends with the same changes that end access keys, and the rule that switches those off stops it too. You see and end connections where access keys are listed; an admin everybody's. At most 20 for each person: the one unused the longest makes room.

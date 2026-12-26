@@ -9,8 +9,8 @@ script's output, edits rules, relays a command. Agents do only what an account o
 signed, and never see who is signed in here, a role or a session.
 
 **One thing an admin's sign-in can do on machines:** when the server has a [signing account of its own](central-control.md#the-servers-signer), a signed-in admin
-can have it change versions, rollouts, recalls, settings and assigned software. A password is enough; [a second factor](#passwords-codes-and-sessions) is recommended, because someone who takes over such a session
-can do the same: move machines between versions that were already released, or change their settings. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account signs nothing.
+can have it change versions, rollouts, recalls, settings and assigned software. That takes [a fresh code](#a-fresh-code-for-what-the-server-signs), because someone who takes over such a session
+could do the same: move machines between versions that were already released, or change their settings. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account signs nothing.
 A server may also have [automation](central-control.md#automation), which runs commands on a few named machines. No session can use it, only an [access key](mcp.md#commands-without-a-person) an admin made for that. An operator can stop it.
 
 ## The first account
@@ -61,7 +61,7 @@ people. Nothing trusts it.
 
 - **Passwords** have at least 12 characters, no rules about which, and a list of common ones is refused. They are stored as
   Argon2id hashes (libsodium, 64 MiB, 3 passes) and hashed again at the next sign-in when those settings rise.
-- **Second factor**, recommended and never needed unless you say so: codes from an authenticator app (TOTP, RFC 6238), set up under **My account** by typing the key or copying
+- **Second factor**, needed for [what the server signs](#a-fresh-code-for-what-the-server-signs) and otherwise recommended: codes from an authenticator app (TOTP, RFC 6238), set up under **My account** by typing the key or copying
   an `otpauth://` link (there is no QR code: no library in the project draws one). A code works once. Ten recovery codes are
   shown once and stored as hashes. An admin can require a second factor per role on the Accounts page; it is then asked for right
   after signing in, and nothing else works before. Passkeys are not supported yet; `accounts::SignInMethod` is where they would go.
@@ -84,6 +84,18 @@ The proxy has to add the address it got the request from (nginx: `proxy_set_head
 - Without it the server goes by the address of the connection: **all outsiders share one limit**, and a stranger who keeps guessing keeps everybody on a new device out.
 - The proxy must insist on https. If it also sends `X-Forwarded-Proto`, the server refuses a sign-in that reached the proxy over plain http.
 - A proxy on another machine must speak https to the fleet server. Name only machines of your own: whoever is in the list can say to be anybody.
+
+### A fresh code for what the server signs
+Whatever makes the server sign, and whatever lets somebody else do that, needs a second factor that was shown **in the last 15 minutes**: versions, rollouts, recalls, settings, assigned software, the trust file,
+the tags and groups these go by, access keys that may sign or run commands, and making, promoting, enabling, linking or resetting an admin. Taking rights away needs none.
+
+- The console and `updraftctl` ask for the code where it is needed and go on by themselves. Signing in with a code counts as well. Each session is confirmed for itself, and a restarted server asks again.
+- An admin **without** a second factor can do everything else. The server says that one is missing, and **My account** sets it up. Whoever has the password can do that, too, so set it up early.
+- **Company sign-in** counts when the provider says that it used a second factor (`amr` or `acr`, see `second_factor_values`). Then it counts for as long as the sign-in stands, not for 15 minutes: the provider is asked again after `session_minutes`, and it may
+  answer without asking the person. Otherwise the server signs nothing for these accounts, unless they also have a password and a second factor here.
+- An [access key](mcp.md) with *let the server sign* goes on without a code, until it ends: an admin showed one when making it.
+- `updraftctl` in a script has nobody to ask. Sign in shortly before, or let a program use an access key over MCP.
+- **Limit:** it helps against a stolen password or session, not against a stolen server.
 
 ## The shared admin token
 

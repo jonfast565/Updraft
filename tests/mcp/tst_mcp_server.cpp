@@ -88,6 +88,8 @@ class TstMcpServer {
             viewer = s.token("viewer");
             op = s.token("operator");
             admin = s.token("admin");
+            s.enrol(admin);
+            s.answersCodes = true;
         }
         void machine(const std::string &id = AccountsServer::kMachine, double free = 5)
         {

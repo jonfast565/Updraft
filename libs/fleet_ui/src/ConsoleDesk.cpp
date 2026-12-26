@@ -11,7 +11,7 @@ using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_alerts(core), m_help(core), m_machines(core), m_joining(core), m_machineSettings(core), m_sending(core), m_rollouts(core), m_activity(core),
-      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_accessKeys(core), m_newFleet(core, &m_me), m_certificates(core->client(), m_accounts.signers()->work()), m_settings(core), m_review(core), m_sessions(core)
+      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_accessKeys(core), m_newFleet(core, &m_me), m_certificates(core->client(), m_accounts.signers()->work()), m_settings(core), m_confirm(core->client()), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -86,6 +86,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_rollouts.schedules()->empty();
         m_accounts.empty();
         m_accessKeys.empty();
+        m_confirm.close();
         say({});
     });
     const auto overview = [this, client] {

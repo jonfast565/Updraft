@@ -34,6 +34,7 @@
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/SecretPrompt.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Url.h"
@@ -91,13 +92,18 @@ public:
         HttpSync::Reply r = HttpSync::run(req);
         Json o = cleaned(r.body);
         if (r.status == 401 && o["renew"].asBool() && renew(base)) {   // refused before anything was done, so asking again repeats nothing
-            r = HttpSync::run(std::move(req));
+            r = HttpSync::run(req);
+            o = cleaned(r.body);
+        }
+        if (r.status == 403 && o["confirm"].asBool() && confirm(base)) {   // the server signs only for somebody who showed a code lately
+            r = HttpSync::run(req);
             o = cleaned(r.body);
         }
         answered = r.status != 0 && r.error.empty();
         if (r.status == 401) { *error = "the fleet server refused the token (--token-file), or your sign-in has ended (updraftctl fleet login)"; return std::nullopt; }
         if (r.status != 200 || !r.error.empty()) {
             *error = r.status && r.error.empty() ? Text::trimmed("fleet server: HTTP " + std::to_string(r.status) + " " + ServerText::line(o["message"].asString())) : r.error;
+            if (r.status == 403 && o["confirm"].asBool()) *error += " Run it in a terminal, or sign in again first (updraftctl fleet login).";
             return std::nullopt;
         }
         return o;
@@ -106,6 +112,29 @@ public:
     mutable bool answered = false;   // the last call got an answer, whatever it said
 
 private:
+    // Asks for the code, up to three times. Without a terminal there is nobody to ask: a program uses an access key.
+    bool confirm(const std::string &base) const
+    {
+        using updraft::base::SecretPrompt;
+        for (int tries = 0; tries < 3 && SecretPrompt::interactive(); ++tries) {
+            std::string why;
+            const auto code = SecretPrompt::read("Code from your authenticator app, or a recovery code", &why);
+            if (!code || code->empty()) return false;
+            updraft::io::HttpRequest req;
+            req.method = "POST";
+            req.url = base + "/admin/session/confirm";
+            req.body = Json().set("code", *code).dump();
+            req.setHeader("Authorization", "Bearer " + m_token);
+            req.setHeader("Content-Type", "application/json");
+            req.timeoutMs = 30000;
+            const HttpSync::Reply r = HttpSync::run(std::move(req));
+            if (r.status == 200) return true;
+            std::cerr << ServerText::line(Json::parse(r.body).value_or(Json())["message"].asString()) << "\n";
+            if (r.status != 400) return false;
+        }
+        return false;
+    }
+
     // A company sign-in the provider has to confirm again.
     bool renew(const std::string &base) const
     {

@@ -235,7 +235,7 @@ It signs nothing until the trust file lists its certificate. Until then it print
 
 - The server never signs a document somebody hands it. It is asked for **changes** (`POST /admin/policy {"base": "<sha256 of the policy they were made for>", "changes": [...]}`), makes them itself
   with the same code `updraftctl policy` uses, numbers, signs and publishes the result in one step. A `base` that is no longer published is refused: look again.
-- Only an admin signed in with an account of their own can cause a signature. A password or a company sign-in is enough; a second factor is recommended. The shared admin token never can.
+- Only an admin signed in with an account of their own can cause a signature. It takes [a second factor](accounts.md#a-fresh-code-for-what-the-server-signs), shown in the last 15 minutes. The shared admin token never can.
 - Every signature is in the server's record with who asked and what changed. A limit per person and one for the whole server.
 - A month before the policy ends, and after its own key was renewed, the server signs the policy again by itself, without changing it, as soon as the trust file lists the new certificate: but only a policy that still counted when it did.
   A policy that a **person** signed is theirs to sign again: `updraftctl policy resign`. The console warns before it is due, as far as it knows the policy from this computer.

@@ -26,6 +26,7 @@ public:
         std::chrono::seconds wait{0};    // TooMany
         std::string device;              // the hash of a known device, else ""
         bool ownSecondFactor = false;    // the method answers for the second factor itself (the company's provider)
+        bool confirmed = false;          // a code of ours was shown just now
         std::string amr, refresh;        // what the provider said about how, and its refresh token
     };
     using Done = std::function<void(Result)>;

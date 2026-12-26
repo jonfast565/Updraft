@@ -47,10 +47,10 @@ std::string FleetCare::machineIn(const std::string &path)
     return parts.size() > 3 ? parts[3] : std::string();
 }
 
-void FleetCare::refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why) const
+void FleetCare::refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why, Json extra) const
 {
     m_audit.requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now());
-    s->sendJson(status, Json().set("message", why).set("ok", false));
+    s->sendJson(status, extra.set("message", why).set("ok", false));
 }
 
 void FleetCare::answer(const ResponderPtr &s, Json body) { s->sendJson(200, body.set("ok", true)); }
@@ -186,9 +186,9 @@ void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::
     const auto known = m_machines.known();
     for (const std::string &id : machines)
         if (!known.contains(id)) return refuse(s, r, 404, "unknown machine");
-    if (!who.signs) {
+    if (!who.signs.may) {
         const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
-        for (const std::string &t : MachineAbout(m_db).touched(machines, *change)) if (steering.contains(t)) return refuse(s, r, 403, Assignments::steeringRefusal(t));
+        for (const std::string &t : MachineAbout(m_db).touched(machines, *change)) if (steering.contains(t)) return refuse(s, r, 403, who.signs.refusal(Assignments::steeringRefusal(t)), who.signs.hint);
     }
     if (!MachineAbout(m_db).change(machines, *change, MachineSorting::categories(m_db), who.name, Time::now(), &why)) return refuse(s, r, 400, why);
     m_audit.changed("tags-changed", machines.size() == 1 ? machines[0] : std::string(), change->summary().set("machines", std::int64_t(machines.size())), Time::now());

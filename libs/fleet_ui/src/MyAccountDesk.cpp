@@ -133,7 +133,7 @@ QString MyAccountDesk::verb() const
 QString MyAccountDesk::how() const
 {
     const auto s = session();
-    const QString how = s.method == "sso" ? tr("Signed in through your company.") : s.secondFactor ? tr("Signed in with a password and a second factor.") : tr("Signed in with a password. A second factor is recommended.");
+    const QString how = s.method == "sso" ? tr("Signed in through your company.") : s.secondFactor ? tr("Signed in with a password and a second factor.") : s.role == "admin" ? tr("Signed in with a password. The server signs nothing for you until you set up a second factor.") : tr("Signed in with a password. A second factor is recommended.");
     return s.secondFactor ? how + u' ' + tr("%1 recovery codes left.").arg(s.recoveryCodesLeft) : how;
 }
 

@@ -281,7 +281,7 @@ const std::vector<McpTools::Left> &McpTools::leftOut()
                                       command = "only a person signs a command";
     static const std::vector<Left> list = {
         {"GET", "/admin/sign-in", own}, {"POST", "/admin/session", own}, {"POST", "/admin/session/code", own}, {"POST", "/admin/session/sso/start", own}, {"POST", "/admin/session/sso/finish", own},
-        {"POST", "/admin/session/renew", own}, {"DELETE", "/admin/session", own}, {"GET", "/admin/session", own}, {"POST", "/admin/session/password", own}, {"POST", "/admin/session/two-factor", own},
+        {"POST", "/admin/session/renew", own}, {"DELETE", "/admin/session", own}, {"GET", "/admin/session", own}, {"POST", "/admin/session/password", own}, {"POST", "/admin/session/confirm", own}, {"POST", "/admin/session/two-factor", own},
         {"POST", "/admin/session/two-factor/confirm", own}, {"POST", "/admin/session/two-factor/remove", own}, {"POST", "/admin/session/two-factor/recovery-codes", own}, {"PUT", "/admin/session/operator-key", own},
         {"GET", "/admin/session/all", own}, {"DELETE", "/admin/session/all/*", own},
         {"GET", "/admin/access-keys", raise}, {"POST", "/admin/access-keys", raise}, {"DELETE", "/admin/access-keys/*", raise},
