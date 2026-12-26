@@ -7,6 +7,8 @@
 #include "updraft/model/SettingsSchema.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
 
 using updraft::SettingsSchema;
 using updraft::base::Crypto;
@@ -119,6 +121,37 @@ McpEdits::Outcome McpEdits::setAlertLimits(const Json &a, const Work &w)
     Json limits = Json::Object{};                            // the server answers with the receivers too, which this key may not be allowed to read
     for (const char *part : {"contact", "rules", "help", "rights", "quiet"}) limits.set(part, done.body["settings"][part]);
     return {Json().set("settings", std::move(limits)), {}};
+}
+
+// ---- drafts of commands -----------------------------------------------------------------------------------------------------------
+
+// The arguments of a tool are flat; a command has them in an object of their own for some actions.
+McpEdits::Outcome McpEdits::draft(const std::string &action, const Json &a, const Work &w)
+{
+    static const std::map<std::string, std::string> inner{{"run-script", "script"}, {"packages", "packages"}, {"message", "message"}, {"fetch", "fetch"}};
+    static const std::set<std::string> outer{"machines", "host_groups", "all", "product", "version", "override_window", "accept_license", "schedule"}, beside{"reason", "valid_minutes", "what", "names", "snapshot"};
+    const std::string kind = action.empty() ? a["what"].asString() : action;
+    Json command = Json().set("action", kind), part = Json::Object{};
+    for (const auto &[name, value] : a.object()) {
+        if (outer.contains(name)) command.set(name, value);
+        else if (!beside.contains(name)) part.set(name, value);
+    }
+    if (kind == "vm") {
+        Json vms = Json::Array{};
+        for (const Json &name : a["names"].array()) {
+            Json one = Json().set("op", a["op"]).set("name", name);
+            vms.push(a.contains("snapshot") ? one.set("snapshot", a["snapshot"]) : one);
+        }
+        command.set("vms", std::move(vms));
+    } else if (const auto it = inner.find(kind); it != inner.end()) {
+        if (kind == "packages" && !part.contains("packages")) part.set("packages", Json::Array{});
+        command.set(it->second, std::move(part));
+    }
+    Json sent = Json().set("command", std::move(command)).set("reason", a["reason"]);
+    if (a.contains("valid_minutes")) sent.set("valid_minutes", a["valid_minutes"]);
+    const auto done = w.ask(McpTools::plain("POST", "/admin/drafts", sent));
+    if (done.status != 200) return done.outcome();
+    return {Json().set("id", done.body["id"]).set("state", "waiting").set("note", "Nothing runs yet: a person looks at it in the console and signs it, or declines it. get_draft says what became of it."), {}};
 }
 
 // ---- what the server signs ------------------------------------------------------------------------------------------------------

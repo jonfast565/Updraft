@@ -113,6 +113,11 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"POST", "/admin/pending", Access::Operator},
         {"POST", "/admin/pending/*/cosign", Access::Operator},
         {"POST", "/admin/pending/*/decline", Access::Operator},
+        {"GET", "/admin/drafts", Access::Operator},
+        {"POST", "/admin/drafts", Access::Operator},
+        {"GET", "/admin/drafts/*", Access::Viewer},   // only what became of it
+        {"POST", "/admin/drafts/*/decline", Access::Operator},
+        {"POST", "/admin/drafts/*/sent", Access::Operator},
         {"GET", "/admin/desk", Access::Operator},
         {"POST", "/admin/desk/ticket", Access::Operator},
         // accounts and the server

@@ -17,6 +17,7 @@
 #include "Housekeeper.h"
 #include "MachineStore.h"
 #include "PendingCommands.h"
+#include "CommandDrafts.h"
 #include "ReportStore.h"
 #include "Repository.h"
 #include "Retention.h"
@@ -135,6 +136,7 @@ private:
     bool handleJobs(const ResponderPtr &s, const Request &r);
     bool handleRollout(const ResponderPtr &s, const Request &r);
     bool handlePending(const ResponderPtr &s, const Request &r);
+    bool handleDrafts(const ResponderPtr &s, const Request &r, const Caller &by);
     bool handleCommands(const ResponderPtr &s, const Request &r, const Caller &by);
     void handleAudit(const ResponderPtr &s, const Request &r);
     bool handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller);
@@ -165,6 +167,7 @@ private:
     std::unique_ptr<MachineStore> m_machines;
     std::unique_ptr<CommandQueue> m_commands;
     std::unique_ptr<PendingCommands> m_pending;
+    std::unique_ptr<CommandDrafts> m_drafts;
     std::unique_ptr<ReportStore> m_reports;
     std::unique_ptr<RemovedData> m_removed;
     std::unique_ptr<Retention> m_retention;

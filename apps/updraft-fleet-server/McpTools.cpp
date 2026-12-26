@@ -3,6 +3,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/fleet/Command.h"
 
 #include <algorithm>
 
@@ -35,6 +36,26 @@ S target()
     t.add("all", S::flag("All machines")).add("except", part("Never these"));
     return t.needed();
 }
+
+// Whom a draft is for, and why: the same for every kind.
+std::vector<Param> draft(std::vector<Param> own)
+{
+    own.push_back(body("reason", S::text("Why: the person who decides reads this first", 1000).needed()));
+    own.push_back(body("machines", names("Machine ids (from list_machines). This, `host_groups` or `all`", 100)));
+    own.push_back(body("host_groups", names("Host groups", 50)));
+    own.push_back(body("all", S::flag("Every machine")));
+    own.push_back(body("valid_minutes", S::whole("How long machines may still take it, once it is sent (a day when not said).", 1, 43200)));
+    return own;
+}
+struct Script { static constexpr const char *kName = "run-script"; };
+struct Install { static constexpr const char *kName = "install"; };
+struct Rollback { static constexpr const char *kName = "rollback"; };
+struct Uninstall { static constexpr const char *kName = "uninstall"; };
+struct Packages { static constexpr const char *kName = "packages"; };
+struct Vm { static constexpr const char *kName = "vm"; };
+struct Message { static constexpr const char *kName = "message"; };
+struct Fetch { static constexpr const char *kName = "fetch"; };
+struct Plain { static constexpr const char *kName = ""; };             // the argument `what` says it
 
 enum class Kind { Reads, Changes, Destroys, Again };           // Again: a change that does nothing more the second time
 Entry entry(Kind kind, const char *name, const char *title, const char *about, std::string_view method, std::string_view pattern, std::vector<Param> params = {}, const char *list = "", McpTools::Run run = nullptr)
@@ -145,6 +166,28 @@ std::vector<McpTools::Entry> McpTools::made()
     t.push_back(entry(K::Reads, "list_jobs", "Scripts still running", "Scripts and jobs that run on machines, or did lately.", "GET", "/admin/jobs", {query("machine", S::text("Only on this machine (its id)", 200))}, "jobs"));
     t.push_back(entry(K::Reads, "list_pending_commands", "Commands waiting for a second signature", "Commands that one person signed and that need another one.", "GET", "/admin/pending", {}, "pending"));
     t.push_back(entry(K::Destroys, "decline_pending_command", "Decline a waiting command", "Takes away a command that waits for a second signature. It is not sent.", "POST", "/admin/pending/*/decline", {path("command", "Its id (from list_pending_commands).")}));
+    // ---- drafts: a person looks at each, signs it with a key of their own and sends it
+    const std::string_view post = "POST", drafts = "/admin/drafts";
+    t.push_back(entry(K::Changes, "draft_script", "Draft a script", "Proposes a script for machines. A person reads it, signs it and sends it, or declines it. What it prints can be read only by that person; you see how it ended.", post, drafts,
+                      draft({body("interpreter", S::choice("Its language", updraft::fleet::Script::interpreters()).needed()), body("body", S::text("The script itself", updraft::fleet::Script::kMaxBody).needed()),
+                             body("args", S::list("Arguments", S::text("", 1000), 32)), body("timeout_sec", S::whole("It is stopped after so many seconds (1800 when not said).", 1, 14400)),
+                             body("checks", S::list("What has to hold afterwards", S::object("", {{"name", S::text("", 40).needed()}, {"kind", S::choice("", {"exit-code", "output-contains", "file-exists", "program"}).needed()}, {"value", S::text("The code, the text or the path", 500).needed()}}), 16)),
+                             body("schedule", S::open("To repeat it: {\"name\", \"kind\", \"at\": \"03:00\", \"window_minutes\", \"until\": a time in UTC}. The answer says what is wrong with it."))}), "", E::draftOf<Script>));
+    t.push_back(entry(K::Changes, "draft_install", "Draft an installation", "Proposes to install one version of a product on machines.", post, drafts,
+                      draft({body("product", S::text("The product", 100).needed()), body("version", S::text("Such as 2.1.0", 60).needed()), body("override_window", S::flag("Also outside the maintenance window")), body("accept_license", S::text("The name of a licence the person accepts for these machines", 120))}), "", E::draftOf<Install>));
+    t.push_back(entry(K::Changes, "draft_rollback", "Draft a rollback", "Proposes to go back to the version before, for one product.", post, drafts, draft({body("product", S::text("The product", 100).needed())}), "", E::draftOf<Rollback>));
+    t.push_back(entry(K::Changes, "draft_uninstall", "Draft a removal", "Proposes to remove a product from machines.", post, drafts, draft({body("product", S::text("The product", 100).needed())}), "", E::draftOf<Uninstall>));
+    t.push_back(entry(K::Changes, "draft_packages", "Draft a change of system packages", "Proposes to install, remove or update packages of the operating system.", post, drafts,
+                      draft({body("op", S::choice("What to do", {"install", "remove", "refresh", "upgrade", "system-update", "hold-updates", "release-updates"}).needed()),
+                             body("packages", S::list("Which ones, where `op` takes names", S::object("", {{"name", S::text("", 200).needed()}, {"version", S::text("", 100)}}), 64)), body("until", S::text("For hold-updates: the last day, 2027-01-31", 10))}), "", E::draftOf<Packages>));
+    t.push_back(entry(K::Changes, "draft_vm", "Draft an action on virtual machines", "Proposes to start, stop or snapshot virtual machines that a machine hosts. People make, revert and delete them in the console.", post, drafts,
+                      draft({body("op", S::choice("What to do", {"start", "stop", "suspend", "resume", "snapshot"}).needed()), body("names", names("Names of the virtual machines", 32).needed()), body("snapshot", S::text("For snapshot: its name", 100))}), "", E::draftOf<Vm>));
+    t.push_back(entry(K::Changes, "draft_message", "Draft a message", "Proposes a message for the people who sit at machines.", post, drafts, draft({body("title", S::text("", 200).needed()), body("text", S::text("", 4000).needed()), body("urgent", S::flag("It comes to the front"))}), "", E::draftOf<Message>));
+    t.push_back(entry(K::Changes, "draft_fetch", "Draft a download", "Proposes that machines download a file, checked by its SHA-256.", post, drafts,
+                      draft({body("name", S::text("The file's name there", 255).needed()), body("url", S::text("https", 2048).needed()), body("sha256", S::text("64 lower-case hex digits", 64).needed()), body("size", S::whole("In bytes", 1, INT64_C(1) << 36).needed())}), "", E::draftOf<Fetch>));
+    t.push_back(entry(K::Changes, "draft_action", "Draft a simple action", "Proposes one of: look for updates now, pause or resume updates, restart.", post, drafts, draft({body("what", S::choice("Which", {"check-now", "pause", "resume", "restart"}).needed())}), "", E::draftOf<Plain>));
+    t.push_back(entry(K::Reads, "get_draft", "What became of a draft", "Whether a draft waits, was sent (with the command's id, for get_command_results), was declined, or is too old.", "GET", "/admin/drafts/*", {path("draft", "Its id.")}));
+    t.push_back(entry(K::Reads, "list_drafts", "Drafts that wait", "Commands that were proposed and that nobody has decided yet.", "GET", drafts, {}, "drafts"));
     // ---- versions, software and settings: the changes are signed by the server
     t.push_back(entry(K::Reads, "get_policy", "Versions and rollouts", "The signed policy: which version each channel gets, rollouts, pins, recalls, schedules. `base` is needed to change it.", "", "", {}, "", E::policy));
     t.push_back(entry(K::Destroys, "change_policy", "Change versions and rollouts",
@@ -209,7 +252,7 @@ const std::vector<McpTools::Left> &McpTools::leftOut()
         {"POST", "/admin/accounts/*/link", raise}, {"GET", "/admin/accounts/*/sessions", raise}, {"DELETE", "/admin/accounts/*/sessions/*", raise}, {"GET", "/admin/settings", raise}, {"PUT", "/admin/settings", raise},
         {"POST", "/admin/enrolment/codes", "its secret is made on a person's computer"},
         {"POST", "/admin/machines/*/vouch", root}, {"POST", "/admin/signer", root}, {"POST", "/admin/trust", root}, {"POST", "/admin/requests", root}, {"DELETE", "/admin/requests/*", root}, {"POST", "/admin/machine-settings/signed", root},
-        {"POST", "/admin/commands", command}, {"POST", "/admin/pending", command}, {"POST", "/admin/pending/*/cosign", command},
+        {"POST", "/admin/commands", command}, {"POST", "/admin/pending", command}, {"POST", "/admin/pending/*/cosign", command}, {"POST", "/admin/drafts/*/decline", "a person decides about a draft"}, {"POST", "/admin/drafts/*/sent", "a person decides about a draft"},
         {"GET", "/admin/live", live}, {"POST", "/admin/live", live}, {"GET", "/admin/desk", live}, {"POST", "/admin/desk/ticket", live},
         {"POST", "/admin/uploads", "large files: updraftctl does it"}, {"PUT", "/admin/uploads/*/*", "large files: updraftctl does it"}, {"DELETE", "/admin/uploads/*", "large files: updraftctl does it"},
         {"POST", "/admin/icons", "pictures: the console does it"},

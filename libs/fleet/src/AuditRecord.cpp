@@ -123,6 +123,12 @@ std::string account(const AuditEntry &e)
     return who + (who.empty() || note.empty() ? "" : ": ") + note;
 }
 
+std::string drafted(const AuditEntry &e)
+{
+    const std::string &action = e.detail["action"].asString(), &command = e.detail["command"].asString();
+    return e.subject + (action.empty() ? "" : ": " + action) + (command.empty() ? "" : ", sent as " + command);
+}
+
 std::string tagged(const AuditEntry &e)
 {
     const Json &d = e.detail;
@@ -205,6 +211,7 @@ constexpr EventText kEvents[] = {
     {"session-ended", "Session ended", account},         {"account-created", "Account made", account},
     {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
     {"access-key-made", "Access key made", account},     {"access-key-ended", "Access key ended", account},
+    {"draft-made", "Command drafted", drafted}, {"draft-sent", "Draft signed and sent", drafted}, {"draft-declined", "Draft declined", drafted},
     {"tags-changed", "Tags or note changed", tagged},
     {"policy-signed", "Policy signed by this server", policy}, {"signing-refused", "Not signed", reason},
     {"release-uploaded", "Release uploaded", release}, {"release-removed", "Release removed", release}, {"icon-uploaded", "Picture uploaded", release},

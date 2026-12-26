@@ -41,6 +41,7 @@ FleetServer::~FleetServer()
     m_reports.reset();
     m_machines.reset();
     m_pending.reset();
+    m_drafts.reset();
     m_commands.reset();   // the stores hold a reference to the database: they go first
     m_db.reset();
 }
@@ -136,6 +137,7 @@ bool FleetServer::openStores(std::string *err)
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
     m_pending = std::make_unique<PendingCommands>(*m_db, *m_commands, m_trust);
+    m_drafts = std::make_unique<CommandDrafts>(*m_db);
     m_reports = std::make_unique<ReportStore>(*m_db, *m_machines, *m_commands);
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
@@ -149,7 +151,7 @@ bool FleetServer::openStores(std::string *err)
     }});
     m_opt.desk.offers = m_opt.live.offers;   // one list for everything that stays connected
     if (!m_desk.start(m_opt.desk, m_opt.http, err)) return false;
-    const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err) && m_alerts->open(Time::now());
+    const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_drafts->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err) && m_alerts->open(Time::now());
     return ok && startAccounts(err);
 }
 
@@ -491,6 +493,7 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r, const Cal
         return true;
     }
     if (r.path == "/admin/pending" || r.path.rfind("/admin/pending/", 0) == 0) return handlePending(s, r);
+    if (r.path == "/admin/drafts" || r.path.starts_with("/admin/drafts/")) return handleDrafts(s, r, caller);
     if (r.path == "/admin/jobs") return handleJobs(s, r);
     if (r.path == "/admin/rollout") return handleRollout(s, r);
     if (r.path == "/admin/desk") return handleDesk(s, r);
@@ -666,6 +669,36 @@ bool FleetServer::handlePending(const ResponderPtr &s, const Request &r)
     s->sendJson(200, Json().set("id", id).set("ok", true));
     m_live->changed({"pending", "commands", "command:" + id});
     if (one) wake(waiting);
+    return true;
+}
+
+// /admin/drafts, /admin/drafts/<id> and /admin/drafts/<id>/decline or /sent
+bool FleetServer::handleDrafts(const ResponderPtr &s, const Request &r, const Caller &by)
+{
+    const auto parts = updraft::base::Text::split(r.path.substr(std::string("/admin/").size()), '/');
+    const std::string id = parts.size() > 1 ? parts[1] : std::string(), verb = parts.size() == 3 ? parts[2] : std::string();
+    const auto now = Time::now();
+    if (r.method == "GET") {
+        const auto out = id.empty() ? std::optional<Json>(m_drafts->list(now)) : m_drafts->state(id, now);
+        s->sendJson(out ? 200 : 404, out ? Json(*out).set("ok", true) : message(false, "no such draft"));
+        return true;
+    }
+    const Json body = HttpServer::parseObject(r.body).value_or(Json());
+    if (id.empty()) {
+        std::string made;
+        const std::string why = m_drafts->add(body, by.label(), now, &made);
+        if (!why.empty()) { s->sendJson(400, message(false, why)); return true; }
+        m_audit->changed("draft-made", made, Json().set("action", body["command"]["action"].asString()), now);
+        s->sendJson(200, Json().set("id", made).set("ok", true));
+    } else {
+        const std::string command = body["command"].asString();
+        const bool sent = verb == "sent";
+        if (sent && !m_commands->envelope(command) && m_pending->envelope(command).empty()) { s->sendJson(400, message(false, "the server has no such command")); return true; }
+        if (!(sent ? m_drafts->sent(id, command, now) : m_drafts->decline(id, now))) { s->sendJson(404, message(false, "that draft doesn't wait any more")); return true; }
+        m_audit->changed(sent ? "draft-sent" : "draft-declined", id, sent ? Json().set("command", command) : Json(Json::Object{}), now);
+        s->sendJson(200, message(true, sent ? "sent" : "declined"));
+    }
+    m_live->changed({"drafts"});
     return true;
 }
 

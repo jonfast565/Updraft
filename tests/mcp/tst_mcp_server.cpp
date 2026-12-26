@@ -1,9 +1,11 @@
 // /mcp of the fleet server: who gets in, what each access key may do, that every endpoint is a tool or left out on purpose, and what the tools do.
 #include "../fleet_server/SigningBench.h"
+#include "CommandDrafts.h"
 #include "McpAnswer.h"
 #include "McpDoor.h"
 #include "TestCatalogue.h"
 #include "updraft/accounts/EndpointTable.h"
+#include "updraft/fleet/CommandDraft.h"
 
 #include <set>
 
@@ -379,6 +381,78 @@ public:
         REQUIRE(!c.call(not_, "change_machine_settings", json(R"({"scope":"fleet","name":"","set":{"check_interval_minutes":31}})")).failure.empty());
     }
 
+    // An AI proposes; whatever it says, nothing gets to a machine from here.
+    void draftsWaitForAPerson()
+    {
+        Bench b;
+        b.machine();
+        const std::string key = b.c.key(b.op, "read change"), reads = b.c.key(b.op, "read private", "reads");
+        const Json here = Json(Json::Array{Json(AccountsServer::kMachine)});
+        const Json made = b.c.good(key, "draft_script", Json().set("interpreter", "sh").set("body", "echo made-up-script").set("reason", "The disk is full").set("machines", here).set("timeout_sec", 60));
+        const std::string id = made["id"].asString();
+        UPDRAFT_COMPARE(b.c.good(key, "get_draft", Json().set("draft", id))["state"].asString(), std::string("waiting"));
+        REQUIRE(b.c.good(key, "get_draft", Json().set("draft", id)).dump().find("made-up-script") == std::string::npos);
+        REQUIRE(!b.c.call(key, "list_drafts").failure.empty());                         // the script is for `private`
+        const Json all = b.c.good(reads, "list_drafts")["drafts"];
+        REQUIRE_MESSAGE((all.size() == 1 && all[0]["by"].asString() == "operator via key laptop" && all[0]["reason"].asString() == "The disk is full"), all.dump());
+        std::string why;
+        const auto c = fleet::CommandDraft::open(all[0]["payload"].asString(), &why);
+        REQUIRE_MESSAGE((c && c->script.body == "echo made-up-script" && c->script.timeoutSec == 60 && c->machines == std::vector<std::string>{AccountsServer::kMachine}), why);
+        UPDRAFT_COMPARE(b.s.call("GET", "/admin/commands", b.op).body["commands"].size(), std::size_t(0));
+
+        // one of each other kind
+        const Json base = Json().set("reason", "why").set("machines", here);
+        for (const auto &[tool, more] : std::vector<std::pair<const char *, const char *>>{
+                 {"draft_install", R"({"product":"acme-app","version":"2.1.0"})"}, {"draft_rollback", R"({"product":"acme-app"})"}, {"draft_uninstall", R"({"product":"acme-app"})"},
+                 {"draft_packages", R"({"op":"install","packages":[{"name":"curl"}]})"}, {"draft_packages", R"({"op":"refresh"})"}, {"draft_vm", R"({"op":"start","names":["web"]})"},
+                 {"draft_message", R"({"title":"Hello","text":"The network is slow today."})"}, {"draft_action", R"({"what":"check-now"})"}, {"draft_action", R"({"what":"restart"})"},
+                 {"draft_fetch", R"({"name":"a.iso","url":"https://example.com/a.iso","sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","size":5})"}}) {
+            Json a = base;
+            for (const auto &[n, v] : json(more).object()) a.set(n, v);
+            REQUIRE(!b.c.good(key, tool, a)["id"].asString().empty());
+        }
+        // what is no draft
+        const Json install = Json(base).set("product", "acme-app").set("version", "2.1.0");
+        REQUIRE(!b.c.call(key, "draft_install", Json(install).set("version", "new")).failure.empty());
+        REQUIRE(!b.c.call(key, "draft_install", Json().set("reason", "why").set("product", "acme-app").set("version", "2.1.0")).failure.empty());   // for nobody
+        REQUIRE(!b.c.call(key, "draft_install", Json(install).set("reason", " ")).failure.empty());
+        const auto post = [&](const char *command) { return b.s.call("POST", "/admin/drafts", b.op, Json().set("reason", "why").set("command", json(command))); };
+        for (const char *no : {R"({"action":"terminal","terminal":{},"all":true})", R"({"action":"local-account","all":true})", R"({"action":"vm","vms":[{"op":"delete","name":"web"}],"all":true})", R"({"action":"vm","vms":[{"op":"revert","name":"web","snapshot":"one"}],"all":true})",
+                               R"({"action":"check-now","all":true,"account":"alex"})", R"({"action":"check-now","all":true,"serial":7})", R"({"action":"nonsense","all":true})", R"({})"})
+            REQUIRE_MESSAGE(post(no).status == 400, no);
+        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts", b.viewer, Json()).status, 403);
+
+        // decided once, by a person, and the script is gone
+        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts/" + id + "/sent", b.op, Json().set("command", "made-up")).status, 400);
+        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts/" + id + "/decline", b.viewer, Json()).status, 403);
+        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts/" + id + "/decline", b.op, Json()).status, 200);
+        UPDRAFT_COMPARE(b.s.call("POST", "/admin/drafts/" + id + "/decline", b.op, Json()).status, 404);
+        UPDRAFT_COMPARE(b.c.good(key, "get_draft", Json().set("draft", id))["state"].asString(), std::string("declined"));
+        REQUIRE(b.s.call("GET", "/admin/drafts", b.op).text.find("made-up-script") == std::string::npos);
+        REQUIRE(!b.c.call(key, "get_draft", Json().set("draft", "draft-0")).failure.empty());
+        const std::string record = b.s.call("GET", "/admin/audit?limit=200", b.op).text;
+        REQUIRE((record.find("draft-made") != std::string::npos && record.find("draft-declined") != std::string::npos && record.find("made-up-script") == std::string::npos));
+    }
+
+    void draftsAreForgotten()
+    {
+        std::string why, id;
+        const auto db = db::Database::open("sqlite://:memory:", &why);
+        REQUIRE_MESSAGE(db, why);
+        const CommandDrafts drafts(*db);
+        REQUIRE(drafts.createTables(&why));
+        const auto now = base::Time::now();
+        const Json one = json(R"({"reason":"why","command":{"action":"run-script","all":true,"script":{"interpreter":"sh","body":"echo made-up-script"}}})");
+        UPDRAFT_COMPARE(drafts.add(one, "alex", now, &id), std::string());
+        const auto later = now + std::chrono::days(CommandDrafts::kDays);
+        UPDRAFT_COMPARE((*drafts.state(id, later))["state"].asString(), std::string("expired"));
+        UPDRAFT_COMPARE(db->queryRow("SELECT payload FROM command_drafts")->text(0), std::string());
+        REQUIRE(!drafts.decline(id, later));
+        REQUIRE(!drafts.state(id, later + std::chrono::days(CommandDrafts::kKeptDays)));
+        for (int i = 0; i < CommandDrafts::kMaxWaiting; ++i) REQUIRE(drafts.add(one, "alex", now, &id).empty());
+        REQUIRE(!drafts.add(one, "alex", now, &id).empty());
+    }
+
     void longAnswersSayWhatIsMissing()
     {
         Json many = Json::Array{};
@@ -421,4 +495,6 @@ UPDRAFT_CASE(TstMcpServer, changesOneRuleAtATime)
 UPDRAFT_CASE(TstMcpServer, sortsAndTags)
 UPDRAFT_CASE(TstMcpServer, alertsStayWhereTheyGo)
 UPDRAFT_CASE(TstMcpServer, theServerSignsForAKeyThatMay)
+UPDRAFT_CASE(TstMcpServer, draftsWaitForAPerson)
+UPDRAFT_CASE(TstMcpServer, draftsAreForgotten)
 UPDRAFT_CASE(TstMcpServer, longAnswersSayWhatIsMissing)

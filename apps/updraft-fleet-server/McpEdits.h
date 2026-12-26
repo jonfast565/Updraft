@@ -21,11 +21,13 @@ public:
     static Outcome catalog(const Json &a, const Work &w);
     static Outcome changePolicy(const Json &a, const Work &w);
     static Outcome changeCatalog(const Json &a, const Work &w);
+    template <class A> static Outcome draftOf(const Json &a, const Work &w) { return draft(A::kName, a, w); }   // A names the action
     static Outcome changeSettings(const Json &a, const Work &w);
     static Outcome ruleLanguage(const Json &a, const Work &w);
     static Outcome settingsReference(const Json &a, const Work &w);
 
 private:
+    static Outcome draft(const std::string &action, const Json &a, const Work &w);
     struct Kind { const char *path, *member; };       // where the list is, and its name there
     static const Kind kRules, kCategories, kGroups;
     static std::string revisionOf(const Kind &k, const Json &read);
