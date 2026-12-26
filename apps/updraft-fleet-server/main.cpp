@@ -56,6 +56,8 @@ public:
             .add({"root", "file", "The fleet's root certificate (PEM), so this server checks signatures too; needed for commands two people sign.", ""})
             .add({"sign-as", "account", "Sign everyday work for admins, as this account of the trust file (with --sign-keys, --updates and --root).", ""})
             .add({"sign-keys", "folder", "Where this server keeps the key it makes for that: a folder nobody else can read.", ""})
+            .add({"automate-as", "account", "Sign commands without a person, for access keys made for that: an automation account of the trust file (with --automate-keys; docs/mcp.md).", ""})
+            .add({"automate-keys", "folder", "Where this server keeps the key for that: another folder nobody else can read.", ""})
             .add({"updates-port", "port", "The same over plain HTTP on a port of its own, for old systems (0 = any free port).", ""})
             .add({"gopher-port", "port", "The same over gopher, usually 70 (0 = any free port).", ""})
             .add({"old-clients-port", "port", "Lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join and report, sealed, and get updates: plain HTTP on a port of its own (with --sign-as).", ""})
@@ -77,7 +79,8 @@ public:
         if (c.isSet("port") && !port(c.value("port"), o, err)) return false;
         const std::pair<const char *, std::string *> overrides[] = {
             {"bind", &o->http.bindAddress}, {"tls", &o->http.tlsCert}, {"tls-key", &o->http.tlsKey}, {"data", &o->dataFile},
-            {"db-url", &o->dbUrl}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys}};
+            {"db-url", &o->dbUrl}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys},
+            {"automate-as", &o->automation.account}, {"automate-keys", &o->automation.keys}};
         for (const auto &[name, field] : overrides)
             if (c.isSet(name)) *field = c.value(name);
         if (c.isSet("admin-token-file")) {

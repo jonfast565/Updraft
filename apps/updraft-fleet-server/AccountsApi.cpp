@@ -242,6 +242,7 @@ bool AccountsApi::allowed(const ResponderPtr &s, const Request &r, const Endpoin
         return refuse(s, 403, "Signing in needs https (or this very machine): a password must not cross the network in the clear."), false;
     }
     if (e.access == Access::Renewal) return true;
+    if (e.access == Access::Automatic) return refuse(s, 403, "Only an access key made for that can do this. A person signs a command with a key of their own."), false;
     if (c.kind == Caller::Kind::Lapsed) return refuse(s, 401, "the company sign-in is due for renewal", Json().set("renew", true)), false;
     if (e.access == Access::SignedIn) return true;
     const bool person = c.kind == Caller::Kind::Person;
@@ -554,7 +555,7 @@ std::string AccountsApi::keyProblem(const Json &body, const Account &a, AccessKe
     if (!days || *days < 1 || *days > AccessKey::kLongest / (24 * 3600)) return "An access key lasts 1 to 366 days.";
     for (const Json &one : body["scopes"].array()) {
         const auto scope = KeyScopes::parse(one.asString());
-        if (!scope) return "scopes are read, private, change and sign";
+        if (!scope) return "scopes are read, private, change, sign and run";
         if (!Roles::covers(a.role, KeyScopes::least(*scope))) return std::string("Your role can't hand on '") + KeyScopes::name(*scope) + "'.";
         k->scopes.insert(*scope);
     }

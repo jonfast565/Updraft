@@ -201,6 +201,19 @@ std::string MachineRegister::freshCertificate(const std::string &machine, TimePo
 
 // ---- for the console -----------------------------------------------------------------------------------------------------------
 
+MachineRegister::Json MachineRegister::shown(const updraft::db::Row &q)
+{
+    Json o = Json().set("machine", q.text(0)).set("key", q.text(1)).set("access", q.text(3)).set("code", q.text(4)).set("check", q.text(5)).set("chain", Json::parse(q.text(6)).value_or(Json(Json::Array{})));
+    o.set("vouch", q.text(7)).set("certificate", q.text(8)).set("enrolled", q.text(9));
+    return q.text(10).empty() ? o : o.set("asked", q.text(10));
+}
+
+std::optional<MachineRegister::Json> MachineRegister::entry(const std::string &machine) const
+{
+    const auto q = m_db.queryRow(std::string("SELECT ") + kColumns + " FROM enrolled_machines WHERE machine = ?", {machine});
+    return q ? std::optional(shown(*q)) : std::nullopt;
+}
+
 MachineRegister::Answer MachineRegister::list(TimePoint now) const
 {
     Json codes = Json::Array{}, machines = Json::Array{};
@@ -213,12 +226,7 @@ MachineRegister::Answer MachineRegister::list(TimePoint now) const
         if (q.integer(7)) o.set("old", true);
         codes.push(o.set("ended", q.text(6) <= Time::toIso(now) || q.integer(5) >= q.integer(4)));
     }
-    for (const auto &q : *m) {
-        Json o = Json().set("machine", q.text(0)).set("key", q.text(1)).set("access", q.text(3)).set("code", q.text(4)).set("check", q.text(5)).set("chain", Json::parse(q.text(6)).value_or(Json(Json::Array{})));
-        o.set("vouch", q.text(7)).set("certificate", q.text(8)).set("enrolled", q.text(9));
-        if (!q.text(10).empty()) o.set("asked", q.text(10));
-        machines.push(std::move(o));
-    }
+    for (const auto &q : *m) machines.push(shown(q));
     return {200, Json().set("codes", codes).set("machines", machines).set("ok", true)};
 }
 

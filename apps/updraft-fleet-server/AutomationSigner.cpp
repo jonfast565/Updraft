@@ -1,0 +1,269 @@
+#include "AutomationSigner.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/fleet/CommandDraft.h"
+#include "updraft/fleet/Signers.h"
+#include "updraft/sealed_script/PageReader.h"
+#include "updraft/sealed_script/ScriptSealer.h"
+
+#include <algorithm>
+#include <iostream>
+
+using updraft::Account;
+using updraft::base::Json;
+using updraft::base::Text;
+using updraft::base::Time;
+using updraft::certs::EnrolledMachine;
+using updraft::fleet::BuiltCommand;
+using updraft::fleet::CommandAction;
+using updraft::fleet::CommandBuilder;
+using updraft::fleet::CommandCodec;
+using updraft::fleet::CommandDraft;
+using updraft::fleet::CommandSigner;
+using updraft::fleet::CommandVerifier;
+using updraft::fleet::JobControl;
+using updraft::fleet::Rights;
+using updraft::sealed_script::PageReader;
+using updraft::sealed_script::ScriptSealer;
+
+namespace {
+constexpr const char *kDraft = " Draft it instead: a person signs it.";
+
+std::int64_t seconds(updraft::base::TimePoint t) { return std::chrono::duration_cast<std::chrono::seconds>(t.time_since_epoch()).count(); }
+BuiltCommand no(std::string why) { return {std::nullopt, std::move(why)}; }
+}
+
+// ---- the key ---------------------------------------------------------------------------------------------------------------
+
+std::string AutomationSigner::problem(const Options &o, const Options &signer, const std::string &updates, const std::string &rootFile)
+{
+    if (!o.on()) return {};
+    if (o.account.empty() || o.keys.empty()) return "automation needs both an account and a folder for its keys (--automate-as, --automate-keys)";
+    if (updates.empty() || rootFile.empty()) return "automation needs --updates, where the trust file is, and --root, which says what it may do";
+    if (!Account::validId(o.account)) return "'" + o.account + "' can't be the name of an account";
+    if (o.account == signer.account) return "automation needs an account of its own, not the one of --sign-as";
+    if (!OwnKey::apart(o.keys, updates)) return "automation's keys must not lie in the folder that is handed out, nor around it";
+    return signer.keys.empty() || OwnKey::apart(o.keys, signer.keys) ? std::string() : "automation needs a folder of its own, not the one of --sign-keys";
+}
+
+bool AutomationSigner::start(const Options &o, const Options &signer, const std::string &updates, TimePoint now, std::string *err)
+{
+    // The tables are there without it, too: what it signed before goes on being marked.
+    if (!m_db.execute("CREATE TABLE IF NOT EXISTS automatic_commands (command TEXT PRIMARY KEY, made BIGINT NOT NULL, who TEXT NOT NULL, reason TEXT NOT NULL)")
+        || !m_db.execute("CREATE TABLE IF NOT EXISTS automation_stopped (id INTEGER PRIMARY KEY, who TEXT NOT NULL, at TEXT NOT NULL)")) {
+        *err = "the database refused a table";
+        return false;
+    }
+    if (*err = problem(o, signer, updates, m_trust.hasRoot() ? "root" : ""); !err->empty()) return false;
+    if (!o.on()) return true;
+    if (!m_key.start(o, now, err)) return false;
+    std::cerr << OwnKey::toCompare(waiting());
+    return true;
+}
+
+void AutomationSigner::tick(TimePoint now)
+{
+    m_db.execute("DELETE FROM automatic_commands WHERE made < ? AND command NOT IN (SELECT id FROM commands)", {seconds(now) - 3600});
+    m_key.tick(now);
+}
+
+// An account that is no automation could do far more than this server should: a key granted to one signs nothing.
+std::string AutomationSigner::whyNot(TimePoint now) const
+{
+    const auto me = account();
+    if (!me) return "it has no certificate";
+    if (me->kind != Account::Kind::Automation) return "its key was granted to an account that is no automation: revoke that one, and give it a new key";
+    if (me->may.empty()) return "its account has no rights";
+    const auto key = m_key.active();
+    return m_trust.now().signingProblem(me->may.front(), key->publicKey, now);
+}
+
+Json AutomationSigner::state(TimePoint now) const
+{
+    if (!on()) return Json();
+    Json o = m_key.state(account() ? whyNot(now) : std::string());
+    Json may = Json::Array{}, machines = Json::Array{};
+    if (const auto me = account()) {
+        for (const std::string &r : me->may) may.push(r);
+        for (const std::string &m : me->machines) machines.push(m);
+    }
+    o.set("may", std::move(may)).set("machines", std::move(machines)).set("last_hour", lastHour(now)).set("per_hour", kPerHour).set("machines_at_once", kMostMachines);
+    if (const auto s = m_db.queryRow("SELECT who, at FROM automation_stopped")) o.set("stopped", Json().set("by", s->text(0)).set("at", s->text(1)));
+    return o;
+}
+
+AutomationSigner::Answer AutomationSigner::replace(const std::string &newId, TimePoint now)
+{
+    if (!on()) return {409, Json().set("message", "This server has no automation (--automate-as).").set("ok", false)};
+    Answer a = m_key.replace(newId, now);
+    if (a.status == 200) a.body.set("automation", state(now));
+    return a;
+}
+
+// ---- making a command ------------------------------------------------------------------------------------------------------
+
+std::int64_t AutomationSigner::lastHour(TimePoint now) const
+{
+    const auto n = m_db.queryRow("SELECT COUNT(*) FROM automatic_commands WHERE made > ?", {seconds(now) - 3600});
+    return n ? n->integer(0) : kPerHour;
+}
+
+bool AutomationSigner::mine(const std::string &command) const { return m_db.queryRow("SELECT command FROM automatic_commands WHERE command = ?", {command}).has_value(); }
+
+// Whose key it is comes from a person's vouch, which the root answers for; this server's own list is not enough.
+std::optional<EnrolledMachine> AutomationSigner::machine(const std::string &id) const
+{
+    const auto entry = m_around.enrolled(id);
+    return entry ? EnrolledMachine::read(*entry, m_trust.now(), m_trust.roots(), {}) : std::nullopt;
+}
+
+std::string AutomationSigner::refusal(const Command &c, TimePoint now) const
+{
+    const auto me = account();
+    if (!me) return "Automation has no certificate.";
+    const std::string action = CommandCodec::actionName(c.action);
+    if (c.allMachines || !c.hostGroups.empty() || c.machines.empty()) return std::string("Automation reaches named machines only.") + kDraft;
+    if (c.machines.size() > std::size_t(kMostMachines)) return "Automation reaches at most " + std::to_string(kMostMachines) + " machines at once." + kDraft;
+    if (!c.acceptLicense.empty()) return std::string("Only a person accepts a licence.") + kDraft;
+    if (!Rights::may(*me, c)) return "Automation may not sign that (" + action + (c.schedule ? " with a schedule" : "") + ")." + kDraft;
+    if (Rights::needsTwo(m_trust.now(), c.action)) return "Two people have to sign " + action + " in this fleet." + kDraft;
+    for (const std::string &m : c.machines) if (!me->covers(m)) return "Automation was not granted for the machine " + m + "." + kDraft;
+    const std::string why = m_trust.now().signingProblem(Rights::of(c.action), m_key.active()->publicKey, now);
+    return why.empty() ? why : "Automation may not sign that: " + why + "." + kDraft;
+}
+
+// Work of its own commands only, where it runs.
+BuiltCommand AutomationSigner::makeJob(const Json &wanted, int minutes, TimePoint now) const
+{
+    const auto op = JobControl::opFromName(wanted["job"]["op"].asString());
+    const std::string &id = wanted["job"]["command"].asString();
+    const auto kept = op && mine(id) ? m_queue.envelope(id) : std::nullopt;
+    if (!op) return no("job.op is stop, pause or resume");
+    const auto there = kept ? CommandQueue::open((*kept)["envelope"].dump(), nullptr) : std::nullopt;
+    if (!there) return no("Automation controls only the commands it signed itself.");
+    return CommandBuilder::buildJob({*op, id}, {false, {}, there->machines}, now, 0, minutes);
+}
+
+BuiltCommand AutomationSigner::make(const Json &wanted, int minutes, TimePoint now) const
+{
+    std::string why;
+    if (wanted["action"].asString() == "job") return makeJob(wanted, minutes, now);
+    const auto c = CommandDraft::read(wanted, CommandDraft::kNobody, minutes, now, &why);
+    if (!c) return no(why);
+    if (why = refusal(*c, now); !why.empty()) return no(why);
+    return CommandBuilder::again(*c, {false, {}, c->machines}, now, 0);
+}
+
+// To the machines, and to everybody who may sign scripts themselves: somebody has to be able to read what ran.
+BuiltCommand AutomationSigner::sealed(Command c, const std::string &secret, TimePoint now) const
+{
+    std::vector<ScriptSealer::Machine> to;
+    for (const std::string &id : c.machines) {
+        const auto m = machine(id);
+        if (!m || m->standing != EnrolledMachine::Standing::Vouched || m->access == "shut") return no("Nobody has vouched for the machine " + id + ", so a script can't be encrypted for it. A person does that in the console, under Machines, Joining.");
+        to.push_back({id, m->key});
+    }
+    return ScriptSealer::seal(std::move(c), to, ScriptSealer::signers(m_trust.now(), now), secret);
+}
+
+AutomationSigner::Answer AutomationSigner::refuse(int status, const std::string &why, TimePoint now) const
+{
+    m_audit.commandRefused(why, now);
+    return {status, Json().set("message", why).set("ok", false)};
+}
+
+AutomationSigner::Answer AutomationSigner::run(const Json &body, const std::string &who, TimePoint now)
+{
+    if (!on()) return refuse(409, std::string("This server signs no commands by itself.") + kDraft, now);
+    if (m_db.queryRow("SELECT id FROM automation_stopped")) return refuse(409, std::string("Somebody stopped automation. An admin turns it on again in the console.") + kDraft, now);
+    if (const std::string why = whyNot(now); !why.empty()) return refuse(409, "Automation signs nothing now: " + why + "." + kDraft, now);
+    if (lastHour(now) >= kPerHour) return refuse(429, "Automation signed " + std::to_string(kPerHour) + " commands in the last hour. Wait." + kDraft, now);
+    const std::string reason = Text::trimmed(body["reason"].asString());
+    if (reason.empty() || reason.size() > std::size_t(kMaxReason) || Text::sanitizeUtf8(reason) != reason) return refuse(400, "say why, in at most 1000 characters", now);
+    const auto minutes = body.contains("valid_minutes") ? body["valid_minutes"].integer() : std::optional<std::int64_t>(kUsualMinutes);
+    if (!minutes || *minutes < 1 || *minutes > kMostMinutes) return refuse(400, "valid_minutes: 1 to " + std::to_string(kMostMinutes), now);
+
+    const auto me = account();
+    const auto key = m_key.secret();
+    if (!key.ok()) return refuse(500, key.error, now);
+    BuiltCommand c = make(body["command"], int(*minutes), now);
+    if (!c.command) return refuse(400, c.error, now);
+    c.command->account = me->id;
+    c.command->serial = std::max(c.command->serial, m_queue.lastSerial(c.command->account, CommandVerifier::highestAllowedSerial(now)) + 1);
+    if (const std::string why = refusal(*c.command, now); !why.empty()) return refuse(400, why, now);
+    if (c.command->action == CommandAction::RunScript) c = sealed(std::move(*c.command), key.key, now);
+    if (!c.command) return refuse(409, c.error, now);
+    const std::string id = c.command->id, envelope = CommandSigner::sign(*c.command, key.key);
+    if (envelope.empty()) return refuse(500, "the command could not be signed", now);
+
+    // Noted first: nothing goes out that is not counted, or that nobody asked for.
+    if (!m_db.execute("INSERT INTO automatic_commands(command, made, who, reason) VALUES (?,?,?,?)", {id, seconds(now), who, reason})) return refuse(500, "the server could not note it", now);
+    if (const std::string why = m_around.send(envelope, now); !why.empty()) {
+        m_db.execute("DELETE FROM automatic_commands WHERE command = ?", {id});
+        return refuse(400, why, now);
+    }
+    m_audit.changed("automation-ran", id, Json().set("action", CommandCodec::actionName(c.command->action)).set("reason", updraft::fleet::AuditEntry::clean(reason, 200)), now);
+    return {200, Json().set("id", id).set("ok", true)};
+}
+
+// ---- stopping --------------------------------------------------------------------------------------------------------------
+
+AutomationSigner::Answer AutomationSigner::stop(const std::string &who, TimePoint now)
+{
+    if (!on()) return {409, Json().set("message", "This server has no automation.").set("ok", false)};
+    if (!m_db.queryRow("SELECT id FROM automation_stopped") && !m_db.execute("INSERT INTO automation_stopped(id, who, at) VALUES (1, ?, ?)", {who, Time::toIso(now)}))
+        return {500, Json().set("message", "the server could not store that").set("ok", false)};
+    // Taken back for good: turning it on again sends nothing that was signed before.
+    const bool ended = m_db.execute("UPDATE commands SET expires = ? WHERE expires > ? AND id IN (SELECT command FROM automatic_commands)", {Time::toIso(now), Time::toIso(now)});
+    m_audit.changed("automation-stopped", {}, Json(Json::Object{}), now);
+    if (!ended) return {500, Json().set("message", "Automation is stopped, but what it signed before could not be taken back.").set("ok", false)};
+    return {200, Json().set("automation", state(now)).set("ok", true)};
+}
+
+AutomationSigner::Answer AutomationSigner::resume(TimePoint now)
+{
+    if (!on()) return {409, Json().set("message", "This server has no automation.").set("ok", false)};
+    if (!m_db.execute("DELETE FROM automation_stopped")) return {500, Json().set("message", "the server could not store that").set("ok", false)};
+    m_audit.changed("automation-resumed", {}, Json(Json::Object{}), now);
+    return {200, Json().set("automation", state(now)).set("ok", true)};
+}
+
+// ---- what became of them ---------------------------------------------------------------------------------------------------
+
+// Read from its beginning each time, so that whether something is missing doesn't depend on who asked before.
+std::optional<Json> AutomationSigner::output(const std::string &command, const std::string &id, std::int64_t after) const
+{
+    if (!on() || !mine(command)) return std::nullopt;
+    const auto m = machine(id);
+    PageReader reader([&](const std::string &) { return m ? m->keys : std::vector<std::string>(); });
+    for (const std::string &k : m_key.openingKeys()) reader.addKey(k);
+    const auto page = [&](std::int64_t from) -> std::optional<Json> {
+        auto raw = m_queue.output(command, id, from);
+        if (raw) raw = reader.read("/admin/commands/" + command + "/output?machine=" + id + "&after=" + std::to_string(from), std::move(*raw));
+        return raw;
+    };
+    for (std::int64_t at = 0; at < after;) {
+        const auto one = page(at);
+        if (!one) return std::nullopt;
+        if ((*one)["next"].asInt() <= at) break;
+        at = (*one)["next"].asInt();
+    }
+    auto out = page(after);
+    if (out && out->contains("sealed")) out->set("note", PageReader::text((*out)["sealed"].asString()));
+    return out;
+}
+
+void AutomationSigner::mark(Json *commands, bool names) const
+{
+    std::map<std::string, Json> known;
+    const auto rows = m_db.query("SELECT command, who, reason FROM automatic_commands");
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{})
+        known[q.text(0)] = names ? Json().set("by", q.text(1)).set("reason", q.text(2)) : Json(Json::Object{});
+    if (known.empty()) return;
+    Json list = Json::Array{};
+    for (Json c : (*commands)["commands"].array()) {
+        if (const auto it = known.find(c["id"].asString()); it != known.end()) c.set("automatic", it->second);
+        list.push(std::move(c));
+    }
+    commands->set("commands", std::move(list));
+}

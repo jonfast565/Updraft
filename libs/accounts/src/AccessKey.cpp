@@ -11,13 +11,13 @@ const std::string kCols = "id, account, name, scopes, created, last_used, expire
 
 const std::vector<KeyScope> &KeyScopes::all()
 {
-    static const std::vector<KeyScope> s = {KeyScope::Read, KeyScope::Private, KeyScope::Change, KeyScope::Sign};
+    static const std::vector<KeyScope> s = {KeyScope::Read, KeyScope::Private, KeyScope::Change, KeyScope::Sign, KeyScope::Run};
     return s;
 }
 
 const char *KeyScopes::name(KeyScope s)
 {
-    static const char *const names[] = {"read", "private", "change", "sign"};
+    static const char *const names[] = {"read", "private", "change", "sign", "run"};
     return names[int(s)];
 }
 
@@ -27,12 +27,13 @@ std::optional<KeyScope> KeyScopes::parse(std::string_view text)
     return std::nullopt;
 }
 
-Role KeyScopes::least(KeyScope s) { return s == KeyScope::Read ? Role::Viewer : s == KeyScope::Sign ? Role::Admin : Role::Operator; }
+Role KeyScopes::least(KeyScope s) { return s == KeyScope::Read ? Role::Viewer : s >= KeyScope::Sign ? Role::Admin : Role::Operator; }
 
 std::optional<KeyScope> KeyScopes::of(const Endpoint &e)
 {
     if (e.access < Access::Viewer) return std::nullopt;           // signing in, and a person's own account
     if (e.access == Access::Signing) return KeyScope::Sign;
+    if (e.access == Access::Automatic) return KeyScope::Run;
     const bool asks = e.method == "GET" || e.pattern == "/admin/assignments/preview";
     if (!asks) return KeyScope::Change;
     return e.access == Access::Viewer ? KeyScope::Read : KeyScope::Private;

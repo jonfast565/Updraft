@@ -83,6 +83,7 @@ if(NOT WIN32)   # plays an old computer on this one's Unix file system
 endif()
 updraft_add_test(tst_old_members SOURCES fleet_server/tst_old_members.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
 target_compile_definitions(tst_old_members PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+updraft_add_test(tst_automation_signer SOURCES fleet_server/tst_automation_signer.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::secret_store Updraft::io_curl)
 updraft_add_test(tst_server_signer SOURCES fleet_server/tst_server_signer.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs)
 updraft_add_test(tst_machine_settings SOURCES fleet_server/tst_machine_settings.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
 target_compile_definitions(tst_machine_settings PRIVATE UPDRAFTD_EXE="$<TARGET_FILE:updraftd>" UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")

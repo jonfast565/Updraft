@@ -64,6 +64,7 @@ public:
     // into the queue (empty on success, otherwise the reason).
     bool acceptsMore() const;
     bool taken(const updraft::fleet::Command &c) const;
+    std::int64_t lastSerial(const std::string &account, std::int64_t ceiling) const;   // the highest that one signature used, 0 = none
     std::string store(const updraft::fleet::CommandEnvelope &envelope, updraft::base::TimePoint now) const;
     // What an agent says it has already taken or refused, from its report.
     struct Seen {

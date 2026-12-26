@@ -99,6 +99,12 @@ bool CommandQueue::taken(const Command &c) const
     return m_db.queryRow("SELECT id FROM commands WHERE id = ? OR (account = ? AND cosigned = ? AND serial = ?)", {c.id, c.account, std::int64_t(c.cosign), c.serial}).has_value();
 }
 
+std::int64_t CommandQueue::lastSerial(const std::string &account, std::int64_t ceiling) const
+{
+    const auto r = m_db.queryRow("SELECT COALESCE(MAX(serial), 0) FROM commands WHERE account = ? AND cosigned = 0 AND serial <= ?", {account, ceiling});
+    return r ? r->integer(0) : 0;
+}
+
 std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std::string *id) const
 {
     std::string why;

@@ -22,6 +22,7 @@ bool FleetTrust::start(const Options &o, std::string *err)
     if (!root) { *err = "--root " + o.rootFile + " is not a root certificate: " + why; return false; }
     m_file = o.trustFile;
     m_trust = Certificate::trustIn(*root);
+    m_root = *root;
     now();
     return true;
 }
@@ -35,6 +36,22 @@ const Trust &FleetTrust::now()
     const auto roots = m_trust.rootSigned(*json, *sig) ? std::nullopt : Fs::readFile(updraft::RootChain::beside(m_file), updraft::RootChain::kMaxBytes);
     m_trust.take(*json, *sig, &m_problem, roots.value_or(std::string()));
     return m_trust;
+}
+
+std::vector<Certificate> FleetTrust::roots()
+{
+    std::vector<Certificate> all;
+    if (!m_root) return all;
+    all.push_back(*m_root);
+    const std::string moved = now().movedTo();
+    const auto text = moved.empty() ? std::nullopt : Fs::readFile(updraft::RootChain::beside(m_file), updraft::RootChain::kMaxBytes);
+    const auto chain = text ? updraft::RootChain::parse(*text, nullptr) : std::nullopt;
+    if (!chain) return all;
+    for (const updraft::RootChain::Step *s : chain->after(m_root->key())) {   // up to the one it moved to, whose signatures were checked then
+        if (auto c = Certificate::parse(s->certificate, nullptr)) all.push_back(std::move(*c));
+        if (s->certificate == moved) break;
+    }
+    return all;
 }
 
 Trust::Verdict FleetTrust::signersOf(const updraft::fleet::CommandEnvelope &e, updraft::base::TimePoint when)

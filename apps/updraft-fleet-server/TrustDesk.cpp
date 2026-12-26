@@ -36,11 +36,11 @@ PolicyPublisher TrustDesk::folder() const
     return PolicyPublisher(to, {});
 }
 
-// This server's own request is made anew each time: it is worked out from its keys.
+// This server's own requests are made anew each time: they are worked out from its keys.
 std::vector<Renewal> TrustDesk::waiting(std::vector<std::string> *texts) const
 {
     std::vector<std::string> all;
-    if (const std::string own = m_signer.waiting(); !own.empty()) all.push_back(own);
+    for (const std::string &own : {m_signer.waiting(), m_automation.waiting()}) if (!own.empty()) all.push_back(own);
     const auto rows = m_db.query("SELECT request FROM cert_requests ORDER BY asked, fingerprint");
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) all.push_back(q.text(0));
     std::vector<Renewal> out;
@@ -127,5 +127,6 @@ TrustDesk::Answer TrustDesk::publish(const Json &body, TimePoint now)
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{})
         if (checked.file()->holder(q.text(0))) m_db.execute("DELETE FROM cert_requests WHERE fingerprint = ?", {q.text(0)});
     m_signer.tick(now);
+    m_automation.tick(now);
     return {200, Json().set("serial", checked.serial()).set("ok", true)};
 }
