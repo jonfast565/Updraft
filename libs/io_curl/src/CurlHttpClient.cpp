@@ -2,6 +2,7 @@
 
 #include "FileCall.h"
 #include "updraft/base/Platform.h"
+#include "updraft/io/PublicAddress.h"
 
 #include <curl/curl.h>
 
@@ -85,6 +86,8 @@ public:
 private:
     static size_t onHeader(char *data, size_t size, size_t n, void *self);
     static size_t onWrite(char *data, size_t size, size_t n, void *self);
+    static curl_socket_t onOpen(void *self, curlsocktype purpose, curl_sockaddr *to);
+    void keepPublic(CURL *e);
     bool head();          // hands the head over once; false = the caller cancelled
     size_t take(std::string_view chunk);
     void touch() { m_lastActivity = Clock::now(); }
@@ -161,7 +164,8 @@ bool CurlCall::configure()
         curl_easy_setopt(e, CURLOPT_CAINFO_BLOB, &blob);
     }
 #endif
-    if (m_req.direct) choose(e, ProxyChoice::direct());
+    if (m_req.publicOnly) keepPublic(e);
+    if (m_req.direct || m_req.publicOnly) choose(e, ProxyChoice::direct());   // a proxy would hide where it goes
     else if (const auto &px = m_engine->proxy) setProxy(e, *px);
     else if (m_engine->resolver) choose(e, m_engine->resolver(m_req.url));
     curl_slist *list = curl_slist_append(nullptr, "Expect:");   // no 100-continue round trip
@@ -176,6 +180,22 @@ bool CurlCall::configure()
     }
     if (m_req.method != "GET" && m_req.method != "HEAD" && m_req.method != "POST") curl_easy_setopt(e, CURLOPT_CUSTOMREQUEST, m_req.method.c_str());
     return true;
+}
+
+// Asked with each address right before it is connected to, so what a name says a moment later makes no difference.
+curl_socket_t CurlCall::onOpen(void *, curlsocktype, curl_sockaddr *to)
+{
+    return PublicAddress::is(&to->addr) ? ::socket(to->family, to->socktype, to->protocol) : CURL_SOCKET_BAD;
+}
+
+void CurlCall::keepPublic(CURL *e)
+{
+    curl_easy_setopt(e, CURLOPT_OPENSOCKETFUNCTION, &CurlCall::onOpen);
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(e, CURLOPT_PROTOCOLS_STR, "https");
+#else
+    curl_easy_setopt(e, CURLOPT_PROTOCOLS, long(CURLPROTO_HTTPS));
+#endif
 }
 
 // A status line starts a header block (100 Continue, then the real one); the blank line ends it.
@@ -350,7 +370,7 @@ CurlHttpClient::Engine::~Engine()
 
 std::shared_ptr<HttpCall> CurlHttpClient::Engine::send(HttpRequest request, Handlers handlers)
 {
-    if (request.url.rfind("file:", 0) == 0) return FileCall::start(loop, std::move(request), std::move(handlers));
+    if (request.url.rfind("file:", 0) == 0 && !request.publicOnly) return FileCall::start(loop, std::move(request), std::move(handlers));
     auto call = std::make_shared<CurlCall>(*this, std::move(request), std::move(handlers));
     if (!call->configure()) {
         loop.post([call] { call->finish(CURLE_FAILED_INIT); });

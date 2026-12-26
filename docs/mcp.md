@@ -6,6 +6,8 @@ The fleet server can offer its console API to AI clients such as Claude Code, ov
 
 ## Connecting one
 
+There are two ways: with an access key, below, or by [signing in](#signing-in-instead-of-a-key) without one. Both end up with the same ticks.
+
 1. Make an access key: **My account, Access keys…** in the console, or
 
    ```
@@ -36,8 +38,35 @@ It acts in the name of the person who made it, and never does more than that per
 - A key ends after at most 366 days, when somebody ends it, and with all other keys of its account when that account's password, role or company
   sign-in changes, its second factor is turned off, or it is disabled.
 - A person has at most 20. An admin sees and ends everybody's (**Accounts, Access keys…**) and can switch all of them off with one rule there.
-- Accounts that sign in through a company have none: a key would outlive losing access at the provider.
+- Accounts that sign in through a company have none: a key would outlive losing access at the provider. They can [sign in](#signing-in-instead-of-a-key).
 - A key works at `/mcp` only, and a session or the shared token doesn't work there.
+
+## Signing in instead of a key
+
+Start the server with the address people type for it, besides `--mcp` (config file: `"mcp_sign_in"`):
+
+```
+updraftfleetd ... --mcp --mcp-sign-in https://fleet.example.com
+claude mcp add --transport http updraft https://fleet.example.com/mcp
+```
+
+The client then opens a page of the fleet server in the browser. You sign in there as in the console (password and second factor, or the company), see which program asks and where the answer goes, tick what it may do, and allow it.
+Only `read` is on by itself; what the program asked for is marked. The client address must be exactly the one above plus `/mcp`.
+
+- **`run` can't be given that way**, whatever the program asks for. Commands without a person need an access key an admin made for it. `sign` can, for admins, with a warning.
+- The program gets an access token for 15 minutes and a refresh token that works once and brings the next one. It ends 30 days after its last use and after 90 days at most; then you sign in again.
+- **A refresh token that is used twice ends the connection**: somebody may have a copy. Two processes of one client that renew at the same moment look the same, and have to sign in again.
+- It ends with the same changes that end access keys, and the rule that switches those off stops it too. You see and end connections where access keys are listed; an admin everybody's. At most 20 for each person: the one unused the longest makes room.
+- For a **company account** the provider is asked at each renewal. If it says no, or gives the person another role, the connection is over; if it can't be reached, nothing is renewed until it can.
+  The provider needs [a second redirect address](accounts.md#a-second-redirect-address-for-ai-clients). If it gives no refresh token, people have to sign in again after 15 minutes at the latest.
+- A password an admin set, or a second factor that a role still has to set up, is settled in the console first.
+
+**Which programs can.** Those that publish a description of themselves at an https address and use that address as their client id
+([Client ID Metadata Documents](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/)). Claude, Claude Code and VS Code do. There is no registration, neither by the program
+(it would let strangers write to the server's database, and the MCP specification has deprecated it) nor by an admin. A program without a description uses an access key.
+**There is no list of allowed client hosts**: whoever signs in decides, so look at the host behind **Comes from**. The name is only what the program calls itself, and for one on your own computer any other program there could say the same.
+
+The server fetches the description after you signed in, so it needs a direct way to the internet over https; a proxy is not used. It takes no private address, no redirect and at most 5 KB.
 
 ## What is offered
 
@@ -87,9 +116,14 @@ Name machines where a mistake costs little. **Whoever breaks into the server, or
 - **An AI may believe what it reads.** Machine names, notes, help requests and script output are written by others, and one of them could tell the AI to do something. The server tells the client
   that this is data, but can't make sure of it. A key with `private` and `sign` together lets such a text reach your fleet; prefer two keys, or none with `sign`. With `run` it is worse: what a script prints may lead to the next script.
 - What a tool answers goes to the AI's provider.
-- Everything a key does is in the server's record as `alice via key Claude on my laptop`.
+- Everything a key does is in the server's record as `alice via key Claude on my laptop`; a connected program as `alice via client Claude Code (claude.ai)`.
 
 ## Protocol
 
 Streamable HTTP with plain JSON answers: the stateless revision 2026-07-28, and the `initialize` handshake of 2025-11-25 and 2025-06-18. There is no session and no event
 stream (`GET` gets 405). Requests from web pages (with an `Origin`) are refused. A key has 120 requests at once and then one a second. A request needs a `Content-Length`: the server takes no chunked bodies.
+
+Signing in is OAuth 2.1 as the MCP specification describes it: protected resource and authorization server metadata under `/.well-known/`, authorization code with PKCE (`S256` only) for public clients, exact redirect addresses (any port on the
+own computer), `iss` in the answer, tokens for this `/mcp` only (`resource`), and revocation. A tool whose tick is missing is not listed, so there is no `insufficient_scope` step: to give a program more, connect it again.
+
+**Tried** (2026-12-26): the pages in a browser with the description Claude Code publishes, on one computer. **Not tried:** a real client from start to end, Claude on the web, VS Code, and company sign-in on the page with a real provider.

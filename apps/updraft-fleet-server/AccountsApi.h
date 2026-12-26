@@ -1,4 +1,5 @@
 #pragma once
+#include "ClientGrants.h"
 #include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/accounts/EndpointTable.h"
@@ -16,11 +17,12 @@
 
 // Who is making a request.
 struct Caller {
-    enum class Kind { Nobody, SharedToken, Person, Lapsed, Program };   // Lapsed: a company sign-in the provider must confirm again. Program: with a person's access key, at /mcp only
+    enum class Kind { Nobody, SharedToken, Person, Lapsed, Program };   // Lapsed: a company sign-in the provider must confirm again. Program: with a person's access key or connected by them, at /mcp only
     Kind kind = Kind::Nobody;
     updraft::accounts::Account account;   // Person, Lapsed and Program: whose key it is
     updraft::accounts::Session session;
     updraft::accounts::AccessKey key;     // Program
+    bool client = false;                  // Program: connected on the sign-in page (ClientGrants.h), not with an access key
     std::string owes;                     // "password" or "two-factor": what must be settled before anything else
 
     updraft::accounts::Role role() const { return kind == Kind::SharedToken ? updraft::accounts::Role::Admin : account.role; }
@@ -29,8 +31,8 @@ struct Caller {
     {
         return updraft::accounts::Roles::covers(role(), updraft::accounts::Role::Operator) && (kind != Kind::Program || key.may(updraft::accounts::KeyScope::Private));
     }
-    // How an action is attributed: the user name, "alex via key laptop", or "shared admin token".
-    std::string label() const { return kind == Kind::SharedToken ? "shared admin token" : kind == Kind::Program ? account.name + " via key " + key.name : account.name; }
+    // How an action is attributed: the user name, "alex via key laptop", "alex via client Claude Code (claude.ai)", or "shared admin token".
+    std::string label() const { return kind == Kind::SharedToken ? "shared admin token" : kind == Kind::Program ? account.name + (client ? " via client " : " via key ") + key.name : account.name; }
 };
 
 // The fleet server's front door: every /admin/ request passes admit() before a handler sees it, checked against
@@ -62,6 +64,7 @@ public:
         std::string adminToken;     // the shared one; "" = none
         bool https = false;         // else sign-in and sessions work from this machine only
         bool mcp = false;           // filled in by the server: whether /mcp is there, for whoever makes a key
+        std::string signInAt;       // the same: the address of /mcp that programs can sign in to, "" = only with a key
         std::optional<updraft::accounts::SsoConfig> sso;
         updraft::accounts::AccountEventSink events;   // sign-ins, failures, changes
         std::function<void(const Request &, bool signedIn, const std::string &why)> refused;   // turned away: not signed in, or not that role
@@ -80,7 +83,7 @@ public:
     bool admit(const ResponderPtr &s, const Request &r, const Caller &c);   // `c`: from whoIs() or program(), for this very request
     // The one place that says who is making a request; for attribution and for anything derived from a session.
     Caller whoIs(const Request &r) const;
-    // Whose access key a program shows. Nowhere but at /mcp: whoIs() knows no such key, and this knows no session and no shared token.
+    // Whose access key or connection a program shows. Nowhere but at /mcp: whoIs() knows neither, and this knows no session and no shared token.
     Caller program(const Request &r) const;
     // Why a program with this key may not use that endpoint, "" = it may.
     static std::string programProblem(const updraft::accounts::Endpoint &e, const Caller &c);
@@ -94,6 +97,17 @@ public:
     bool maySign(const Caller &c) const;
 
     updraft::accounts::AccountStore &store() { return m_store; }
+
+    // ---- for the sign-in page of programs (OAuthDoor.h) ----
+    Caller personFor(const std::string &token) const;                      // whose session that is
+    const updraft::accounts::SsoConfig *company() const { return m_sso ? &m_sso->config() : nullptr; }
+    bool companyOnly() const { return m_sso && m_admin.ssoOnly(); }
+    void startCompany(const Request &r, const std::string &challenge, std::function<void(updraft::accounts::SsoSignIn::Started)> done);
+    std::string connectProblem(const std::string &token) const;            // why whoever just signed in can't connect a program, "" = they can
+    // Ends that session and hands its place to a program.
+    ClientGrants::Allowed connect(const std::string &token, const ClientGrants::Asked &asked, const std::string &address);
+    void closeSession(const std::string &token, const std::string &network);   // as signing out does
+    ClientGrants &clients() { return m_clients; }
 
 private:
     std::string owedBy(const updraft::accounts::Account &a) const;   // what a password sign-in must do first: "password", "two-factor" or nothing
@@ -113,13 +127,13 @@ private:
     static void done(const ResponderPtr &s, Json body = Json::Object());
     static void settle(const ResponderPtr &s, const std::string &why, Json body = Json::Object());   // "" = done, else 409
     static updraft::accounts::AccountAdmin::By by(const Request &r, const Caller &c) { return {c.label(), r.client.address}; }
+    static std::string providerToken(const updraft::accounts::Session &session, const std::string &token);   // the company's refresh token of a session, "" = none
     static std::string idIn(const Request &r, std::size_t segment);
     static std::string clientLabel(const Json &body);
 
     bool allowed(const ResponderPtr &s, const Request &r, const updraft::accounts::Endpoint &e, const Caller &c) const;
     bool stillAdmin(const Request &r) const;       // after a worker ran: the session may have ended meanwhile
     bool passwordAllowed(const Account &a) const;   // under company sign-in only
-    Caller personFor(const std::string &token) const;
 
     void signInOptions(const ResponderPtr &s, const Request &r, const Caller &c);
     void signIn(const ResponderPtr &s, const Request &r, const Caller &c);
@@ -137,6 +151,8 @@ private:
     void setOwnKey(const ResponderPtr &s, const Request &r, const Caller &c);
     void accessKeys(const ResponderPtr &s, const Request &r, const Caller &c);
     void makeAccessKey(const ResponderPtr &s, const Request &r, const Caller &c);
+    Json clientJson(const updraft::accounts::ClientGrant &g, const Caller &c) const;
+    bool endClient(const std::string &id, const Request &r, const Caller &c);
     void endAccessKey(const ResponderPtr &s, const Request &r, const Caller &c);
     std::string keyProblem(const Json &body, const Account &a, updraft::accounts::AccessKey *k) const;   // "" and *k, or why there is none
     bool programAllowed(const ResponderPtr &s, const Request &r, const updraft::accounts::Endpoint &e, const Caller &c) const;
@@ -183,6 +199,7 @@ private:
     std::uint64_t m_unrecorded = 0;                  // refused tries since the last count
     std::int64_t m_countAt = 0;
     std::set<std::string> m_renewing;                // sessions being renewed
+    ClientGrants m_clients;
     // The two ways in; last, as their workers use the rest.
     std::unique_ptr<updraft::accounts::PasswordSignIn> m_password;
     std::unique_ptr<updraft::accounts::SsoSignIn> m_sso;   // null without a provider

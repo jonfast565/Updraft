@@ -133,6 +133,8 @@ std::optional<std::string> OidcProvider::authorizeUrl(const Start &s, std::strin
     url += "response_type=code&" + field("client_id", m_config.clientId) + "&" + field("redirect_uri", s.redirect) + "&" + field("scope", base::Text::join(scopes, " ")) +
            "&" + field("state", s.state) + "&" + field("nonce", s.nonce) + "&" + field("code_challenge", s.challenge) + "&code_challenge_method=S256";
     if (m_config.requestAmr) url += "&" + field("claims", R"({"id_token":{"amr":{"essential":true}}})");
+    // Google gives a web client a refresh token only when asked so, and again only after asking the person.
+    if (s.web && m_config.issuer == "https://accounts.google.com") url += "&access_type=offline&prompt=consent";
     return url;
 }
 

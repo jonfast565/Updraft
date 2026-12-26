@@ -549,7 +549,7 @@ public:
         UPDRAFT_TRY(world.accounts()->sessions()->count() == 1, 5000);
         world.click("resetPassword");
         UPDRAFT_TRY(QuickLook::item(world.w(), "firstPassword"), 5000);
-        UPDRAFT_COMPARE(world.accounts()->form()->words(), QString("This ends vera's session. Access keys of the account end too."));
+        UPDRAFT_COMPARE(world.accounts()->form()->words(), QString("This ends vera's session. Its access keys and connected programs end too."));
         const QString fresh = world.accounts()->form()->password();
         world.click("yes");
         UPDRAFT_TRY(QuickLook::item(world.w(), "handedOver"), 10000);
@@ -1401,6 +1401,38 @@ public:
         UPDRAFT_COMPARE(answers(), 401);
     }
 
+    void aConnectedProgramIsListedAndDisconnected()
+    {
+        World world([](AccountsServer &server) { server.options().mcp = true; server.options().mcpSignIn = "http://127.0.0.1:9"; });
+        world.s.server().exclusively([&] {
+            accounts::ClientGrant g;
+            g.account = world.s.server().accounts().store().byName("vera")->id;
+            g.client = "https://client.example/c.json";
+            g.name = "Helper (client.example)";
+            g.backTo = "127.0.0.1";
+            g.method = "password";
+            g.scopes = {accounts::KeyScope::Read};
+            g.created = g.lastUsed = world.s.clock;
+            g.expires = g.created + accounts::ClientGrant::kLongest;
+            REQUIRE(world.s.server().accounts().clients().store().add(g) != "");
+        });
+        world.enter("vera");
+        world.desk()->showAccount();
+        world.click("accessKeys");
+        AccessKeysDesk *keys = world.desk()->accessKeys();
+        UPDRAFT_TRY(keys->rows()->count() == 1, 5000);
+        const QVariantMap row = keys->rows()->rows().first();
+        REQUIRE((row.value("text").toString() == "Helper (client.example)" && row.value("line").toString().startsWith("signed in, back to 127.0.0.1")));
+        world.look("access-keys-6-connected");
+        world.click("copySignIn");
+        UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), QString("claude mcp add --transport http updraft \"http://127.0.0.1:9/mcp\""));
+        world.click("endKey-" + row.value("key").toString());
+        REQUIRE(world.sure().contains("signs in for it again"));
+        world.say("yes");
+        UPDRAFT_TRY_COMPARE(keys->state(), int(AccessKeysDesk::Empty), 5000);
+        world.s.server().exclusively([&] { REQUIRE(world.s.server().accounts().clients().store().of("").empty()); });
+    }
+
     void anAdminSeesAllAccessKeysAndSwitchesThemOff()
     {
         World world;
@@ -1425,7 +1457,7 @@ public:
         UPDRAFT_TRY(!QuickLook::item(world.w(), "newAccessKey"), 5000);
         world.click("rule-access_keys");
         world.click("applyPolicy");
-        REQUIRE(world.sure().contains("No access key works"));
+        REQUIRE(world.sure().contains("No access key and no connected program works"));
         world.say("yes");
         UPDRAFT_TRY(!world.accounts()->policy()->rows().last().value("ticked").toBool() && world.told("Saved."), 5000);
     }
@@ -1476,5 +1508,6 @@ UPDRAFT_CASE(TstAccountsQuick, notNowIsAnAnswer)
 UPDRAFT_CASE(TstAccountsQuick, myAccount)
 UPDRAFT_CASE(TstAccountsQuick, aSecondFactorComesAndGoes)
 UPDRAFT_CASE(TstAccountsQuick, anAccessKeyIsMadeShownOnceAndEnded)
+UPDRAFT_CASE(TstAccountsQuick, aConnectedProgramIsListedAndDisconnected)
 UPDRAFT_CASE(TstAccountsQuick, anAdminSeesAllAccessKeysAndSwitchesThemOff)
 UPDRAFT_CASE(TstAccountsQuick, itGoesAwayWithTheSession)

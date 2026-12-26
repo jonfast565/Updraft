@@ -45,13 +45,14 @@ void McpDoor::serve(const ResponderPtr &s, const Request &r)
     if (!m_accounts.safeChannel(r)) return refuse(s, 403, "This works over https only.");
     const Caller who = m_accounts.program(r);
     if (who.kind != Caller::Kind::Program) {
-        m_around.refused(r, "no valid access key");
-        return refuse(s, 401, "An access key is needed: \"Authorization: Bearer updraft_key_...\". People make them in the console.", {{"WWW-Authenticate", "Bearer"}});
+        const bool shown = !r.header("authorization").empty();
+        if (shown || !m_around.challenge) m_around.refused(r, "no valid access key");   // a program that can sign in asks without one first
+        return refuse(s, 401, "An access key is needed: \"Authorization: Bearer updraft_key_...\". People make them in the console.", {{"WWW-Authenticate", m_around.challenge ? m_around.challenge(shown) : "Bearer"}});
     }
     if (r.method != "POST") return refuse(s, 405, "use POST", {{"Allow", "POST"}});
     if (!m_limits.take(who.key.id, kPerKey)) return refuse(s, 429, "Too many requests. Wait a moment.", {{"Retry-After", "1"}});
     if (r.body.size() > kMaxBody) return refuse(s, 413, "request too large");
-    if (!who.owes.empty()) return refuse(s, 403, "The owner of this access key has to sign in and settle something first.");
+    if (!who.owes.empty()) return refuse(s, 403, "The owner of this access has to sign in and settle something first.");
     const auto header = [&r](const std::string &name) { return r.header(name); };
     const auto step = m_protocol.take(r.body, header, toolsFor(who));
     const Protocol::Answer a = step.answer ? *step.answer : step.call->answer(run(*step.call, r, who));

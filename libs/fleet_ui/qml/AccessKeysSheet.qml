@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
 
-// Keys for AI clients and other programs: the list, a new one, and the new one as it is shown once.
+// Keys for AI clients and other programs, and the programs that signed somebody in: the list, a new key, and the new one as it is shown once.
 USheet {
     id: sheet
     required property AccessKeysDesk desk
@@ -14,7 +14,7 @@ USheet {
     readonly property string whyNot: making ? desk.whyNotCreate(password.text) : made && !desk.kept ? qsTr("Keep the key first.") : ""
     objectName: "accessKeysSheet"
     title: making ? qsTr("New access key") : made ? qsTr("Your access key") : qsTr("Access keys")
-    words: made ? qsTr("It is shown only now. Whoever has it can do what you ticked, in your name.") : listed ? qsTr("They let AI clients use this server in the name of whoever made them.") : ""
+    words: made ? qsTr("It is shown only now. Whoever has it can do what you ticked, in your name.") : listed ? qsTr("They let AI clients use this server in the name of whoever made them or signed in.") : ""
     width: Math.min(560, (T.Overlay.overlay?.width ?? 600) - 40)
     stays: true
     bare: !making
@@ -53,6 +53,7 @@ USheet {
                     required property string text
                     required property string line
                     required property int tone
+                    required property bool connected
                     objectName: "accessKey-" + key
                     width: all.width
                     height: said.height + 9
@@ -65,7 +66,7 @@ USheet {
                         UText { width: parent.width; text: row.text; font.weight: Font.Medium; Accessible.ignored: true }
                         UText { width: parent.width; text: row.line; color: row.tone <= 1 ? Theme.muted : Theme.tones[row.tone]; font.pixelSize: Theme.small; Accessible.ignored: true }
                     }
-                    UButton { id: over; objectName: "endKey-" + row.key; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: qsTr("End…"); Accessible.name: qsTr("End the access key %1").arg(row.text); onClicked: sheet.desk.end(row.key) }
+                    UButton { id: over; objectName: "endKey-" + row.key; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: row.connected ? qsTr("Disconnect…") : qsTr("End…"); Accessible.name: (row.connected ? qsTr("Disconnect %1") : qsTr("End the access key %1")).arg(row.text); onClicked: sheet.desk.end(row.key) }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
                 }
             }
@@ -74,6 +75,9 @@ USheet {
     UText { objectName: "keysState"; visible: sheet.listed && text !== ""; width: parent.width; color: Theme.muted; text: sheet.desk.state === AccessKeysDesk.Loading ? qsTr("Loading") : sheet.desk.state === AccessKeysDesk.Empty ? qsTr("There are none yet.") : "" }
     ToneNote { objectName: "keysProblem"; visible: sheet.listed && text !== ""; width: parent.width; text: sheet.desk.problem; tone: 5 }
     UButton { objectName: "keysAgain"; visible: sheet.listed && sheet.desk.state === AccessKeysDesk.Failed; kind: "quiet"; text: qsTr("Try again"); Accessible.name: qsTr("Load the access keys again"); onClicked: sheet.desk.load() }
+
+    FormField { visible: sheet.listed && sheet.desk.signInAt !== ""; width: parent.width; label: qsTr("Sign in without a key"); USelectable { objectName: "signInAt"; width: parent.width; text: sheet.desk.signInAt; font.family: Theme.mono; Accessible.name: qsTr("Address to sign in at") } }
+    UButton { objectName: "copySignIn"; visible: sheet.listed && sheet.desk.signInAt !== ""; text: qsTr("Copy command for Claude Code"); onClicked: sheet.desk.copySignIn() }
 
     FormField { visible: sheet.making; width: parent.width; label: qsTr("Name"); problem: sheet.desk.nameProblem; hint: qsTr("Where it is used, such as: Claude on my laptop"); UField { id: named; objectName: "keyName"; width: parent.width; text: sheet.desk.name; wrong: sheet.desk.nameProblem !== ""; Accessible.name: qsTr("Name"); onTextEdited: sheet.desk.name = text; onAccepted: password.forceActiveFocus(Qt.TabFocusReason) } }
     FormField { visible: sheet.making; width: parent.width; label: qsTr("Works for"); USelect { objectName: "keyPeriod"; width: Math.min(200, parent.width); model: sheet.desk.periods; currentIndex: sheet.desk.period; Accessible.name: qsTr("Works for"); onActivated: index => sheet.desk.period = index } }

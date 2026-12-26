@@ -231,6 +231,7 @@ updraftctl cert renew  --server https://fleet.example.com --root root.pem --root
 updraftfleetd user add alice --role admin --data fleet.sqlite
 updraftctl fleet login --server https://fleet.example.com --user alice      # then the fleet commands need no --token-file; --sso for a company login
 # let AI clients use it with access keys that people make (docs/mcp.md): --mcp
+#   and let them sign people in on a page of the server instead: --mcp-sign-in https://fleet.example.com
 # or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 # ageing data out (off until set; see "What the fleet server keeps") and sending the server's record on
 #   --keep-output-days 30 --max-output-mib 2048 --keep-reports-days 180 --keep-commands-days 90 --keep-audit-days 365

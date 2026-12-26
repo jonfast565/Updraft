@@ -33,6 +33,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   Administrator rights for a time go through `agent::AdminTerms` and nothing else: it writes the end down before it gives them.
 - `libs/mcp` + `McpTools` in the fleet server (`docs/mcp.md`): the console API as tools for AI clients. **A new endpoint gets a line in `McpTools`, or one in `leftOut()` with the reason** (a test checks). Rights are decided by
   `accounts::EndpointTable` and `KeyScopes`, never by a tool; no tool may make a key, an account or a signature by a person's key.
+  A program can also sign a person in on the server's own pages (`OAuthDoor`, `--mcp-sign-in`): it drives the sign-in of `AccountsApi`, never a second one, and never gives `KeyScope::Run`. Those pages have no scripts, and `OAuthPages` escapes every text.
   What it wants done on machines is a `fleet::CommandDraft`: never a command, and whoever signs makes a new one from what they were shown.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.

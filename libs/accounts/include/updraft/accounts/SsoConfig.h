@@ -46,6 +46,7 @@ struct UPDRAFT_ACCOUNTS_EXPORT SsoConfig {
     bool provesSecondFactor(const std::string &recorded) const;   // what amrOf() kept of an earlier token
     static bool saysHow(const base::Json &claims) { return claims.contains("amr") || claims.contains("acr"); }
     std::string redirectPath() const;      // "/callback/<tag of publicUrl>"
+    std::string pageRedirect() const;      // for the sign-in page of AI clients: "https://fleet.example.com:8444/oauth/company"
     static std::string amrOf(const base::Json &claims);   // "pwd mfa", for people to read
 
     // https, a host, no user, query or fragment; http to loopback when `loopbackHttp`.

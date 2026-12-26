@@ -846,6 +846,12 @@ Accepted, or open:
   Without such an account nothing changes. A running script can still leave something behind on the machine, which revoking does not undo.
 - **The server signs with one** only for an access key that an admin ticked `run` for. An admin's stolen session can't run anything with it, but can turn automation on again after a stop, and with the password make such a key. The limits per hour and
   per command, the vouches and Stop are the server's own: they hold against a client that went wrong, not against somebody on the server. Output opened by the server is shown as that; nobody else can check it.
+- **Signing in on a page of the server** (`--mcp-sign-in`, off by default) gives a program less than a key can have: never `run`, 15 minutes at a time, and only at `/mcp`. The request, the consent and the store each refuse `run`.
+  - The page has no scripts, can't be framed, and escapes everything. A step needs a word from the page and a cookie of the same browser, and a request from another site is refused; a stolen session can't consent, because the page wants a sign-in of its own.
+  - It drives the sign-in the console uses, so limits, second factor and company sign-in are the same code. Its session stays on the server and ends with the answer.
+  - Tokens are stored as hashes. A code works once, for 60 seconds, with the verifier of who asked; a second use, or a refresh token shown again, ends the connection. The company's refresh token is encrypted under the program's own, so a copy of the database can't use it.
+  - The program's description is fetched only for somebody who signed in, over https, from public addresses only (checked at the socket, so a name can't change its mind), without redirects or a proxy. An address inside the network gets the same answer as one that doesn't exist.
+  - **What stays:** a person can be talked into allowing a hostile program that has a harmless name. The page shows the host it comes from and where it goes back to; there is no list of allowed hosts. A program on the person's own computer can claim to be any other there.
 - **An added signature counts for nothing.** An envelope may carry more signatures than needed. One of an automation account on a person's command is dropped, or it would be named as a signer and get the script's output.
 
 ## Pushing again, and signing in with a token (design review, not an audit of the code)

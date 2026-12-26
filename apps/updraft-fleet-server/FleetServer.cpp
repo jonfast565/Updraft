@@ -30,8 +30,10 @@ FleetServer::~FleetServer()
     m_metrics.reset();
     m_live.reset();   // its thread asks the stores
     m_desk.stop();
+    if (m_oauth) m_oauth->stop();
     m_mcp.reset();
     m_accounts.reset();   // its workers finish first; what they answer goes nowhere now
+    m_oauth.reset();
     m_housekeeper.reset();   // stops its thread, then writes what the record still owes
     m_alerts.reset();        // the same: it stops what is on its way
     m_audit.reset();
@@ -79,6 +81,10 @@ bool FleetServer::start(std::string *err)
         return false;
     }
     if (const std::string why = FleetMetrics::problem(m_opt.metricsToken, m_opt.adminToken); !why.empty()) {
+        if (err) *err = why;
+        return false;
+    }
+    if (const std::string why = OAuthDoor::problem(m_opt.mcpSignIn, m_opt.mcp, m_opt.accounts.sso); !why.empty()) {
         if (err) *err = why;
         return false;
     }
@@ -190,6 +196,10 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
         return s->sendJson(401, message(false, "metrics token required"));
     }
     if (r.path == McpDoor::kPath && m_mcp) return m_mcp->serve(s, r);
+    if (m_oauth && m_oauth->serve(s, r)) {
+        if (r.method == "POST") m_live->changed({"record"});
+        return;
+    }
     if (r.path.rfind("/admin/", 0) != 0) return s->sendJson(404, message(false, "not found"));
     handleCaller(s, r, m_accounts->whoIs(r));
 }
@@ -271,6 +281,7 @@ bool FleetServer::startAccounts(std::string *err)
     a.adminToken = m_opt.adminToken;
     a.https = !m_opt.http.tlsCert.empty();
     a.mcp = m_opt.mcp;
+    if (!m_opt.mcpSignIn.empty()) a.signInAt = updraft::accounts::OAuthAddress::issuer(m_opt.mcpSignIn) + McpDoor::kPath;
     a.events = [this, also = m_opt.accounts.events](const updraft::accounts::AccountEvent &e) {
         m_audit->account(e);
         if (also) also(e);
@@ -278,16 +289,21 @@ bool FleetServer::startAccounts(std::string *err)
     a.refused = [this](const Request &r, bool signedIn, const std::string &why) {
         m_audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::AdminToken, r.path, why, Time::now());
     };
-    m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(a), [this](const std::function<void()> &f) {
+    const auto exclusive = [this](const std::function<void()> &f) {
         exclusively([this, &f] { f(); recheckDesktops(); if (m_live && !m_stopping) m_live->recheck(); });
-    });
+    };
+    const auto refused = [this](const Request &r, const std::string &why) { m_audit->requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now()); };
+    m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(a), exclusive);
+    if (!m_opt.mcpSignIn.empty()) m_oauth = std::make_unique<OAuthDoor>(*m_accounts, m_opt.mcpSignIn, OAuthDoor::Around{
+        [this](const ResponderPtr &s, const Request &r) { handleCaller(s, r, Caller{}); }, exclusive, refused, m_opt.accounts.now ? m_opt.accounts.now : [] { return Time::now().time_since_epoch() / std::chrono::seconds(1); },
+        m_opt.clientFetch}, m_opt.accounts.clock);
     if (m_opt.mcp) m_mcp = std::make_unique<McpDoor>(*m_accounts, McpDoor::Around{
         [this](const ResponderPtr &s, const Request &r, const Caller &c) { handleCaller(s, r, c); },
         [this](const std::string &name) {
             const auto file = m_updates.find("/updates/" + name);
             return file ? updraft::base::Fs::readFile(*file, 16 << 20) : std::nullopt;
         },
-        [this](const Request &r, const std::string &why) { m_audit->requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now()); }}, m_opt.accounts.clock);
+        refused, m_oauth ? [this](bool badToken) { return m_oauth->challenge(badToken); } : std::function<std::string(bool)>()}, m_opt.accounts.clock);
     return m_accounts->start(err);
 }
 

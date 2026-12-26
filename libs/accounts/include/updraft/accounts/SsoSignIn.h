@@ -3,11 +3,11 @@
 #include "updraft/accounts/OidcProvider.h"
 #include "updraft/accounts/RateLimiter.h"
 #include "updraft/accounts/SignInMethod.h"
+#include "updraft/accounts/Waiting.h"
 #include "updraft/accounts/WorkQueue.h"
 
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <string>
 
 namespace updraft::accounts {
@@ -39,7 +39,10 @@ public:
         Outcome outcome = Outcome::Unavailable;
         std::string message, url, state;
     };
-    void start(Attempt attempt, std::function<void(Started)> done);
+    // Page: the sign-in page of this server is the program (AI clients, /mcp). It holds the verifier, and the answer goes to SsoConfig::pageRedirect().
+    // Only the server itself says so, never a request.
+    enum class Way { Program, Page };
+    void start(Attempt attempt, std::function<void(Started)> done, Way way = Way::Program);
     void verify(Attempt attempt, Done done) override;   // finish
 
     // Asks the provider about a session's person again. Ok: `refresh` is the token to keep. Refused: the session ends.
@@ -51,17 +54,11 @@ private:
     struct Pending {
         std::string nonce, challenge, redirect, network, site;
         std::int64_t until = 0;
-        std::uint64_t order = 0;   // of starting; several may start in one second
         int wrong = 0;
     };
-    static constexpr std::size_t kMaxPending = 500;
-    static constexpr std::size_t kPerNetwork = 5;
-    static constexpr std::size_t kPerSite = 20;
     static constexpr std::int64_t kPendingLife = 600;
 
-    std::string checkStart(const base::Json &body) const;
-    void keep(const std::string &state, const Pending &p);   // making room, at the cost of whoever holds most
-    void dropOldest(const std::function<bool(const Pending &)> &of);
+    std::string checkStart(const base::Json &body, Way way) const;
     Result admit(const OidcProvider::Tokens &t);
     Result provision(const std::string &subject, const base::Json &claims, Role role);
     std::string freeName(const base::Json &claims) const;
@@ -72,8 +69,7 @@ private:
     std::function<std::int64_t()> m_now;
     RateLimiter m_limits;
     OidcProvider m_provider;
-    std::uint64_t m_started = 0;
-    std::map<std::string, Pending> m_pending;   // by the hash of the state
+    Waiting<Pending> m_pending{{.perNetwork = 5, .perSite = 20, .most = 500}};   // by the hash of the state
     WorkQueue m_queue{{.threads = 2, .queued = 32, .perKey = 4, .perSite = 8, .reserved = 8}};              // last: its workers use the rest
 };
 
