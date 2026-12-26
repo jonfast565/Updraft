@@ -448,10 +448,8 @@ public:
     bool automatic(const std::string &id) const
     {
         std::string why;
-        const auto all = m_admin.call("GET", "/admin/commands", {}, &why);
-        if (!all) return false;
-        const auto &list = (*all)["commands"].array();
-        return std::any_of(list.begin(), list.end(), [&](const Json &c) { return c["id"].asString() == id && c["automatic"].isObject(); });
+        const auto a = m_admin.call("GET", "/admin/commands/" + id + "/machines", {}, &why);
+        return a && (*a)["automatic"].asBool();
     }
 
     // The output as it comes and then the result; kPending when it has not ended after `minutes` (0: no waiting).

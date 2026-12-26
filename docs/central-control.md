@@ -79,7 +79,7 @@ Grant it in the console under **Accounts, Signing** with the kind *Automation*, 
 - **Who can cause a command:** only an [access key](mcp.md#what-a-key-may-do) that an admin ticked `run` for. No session, no shared token.
 - It signs one command at a time with a reason, for at most 20 machines and 4 hours (15 minutes unless said otherwise), and at most 60 in an hour. It refuses what the machines would refuse, accepts no licences, and controls only the work of its own commands.
 - A script goes only to machines that a person [vouched for](#machines). It is encrypted for them, for automation, and for everybody who may sign scripts, so that people can read what ran. If they are more than 64, it signs none.
-- **Stop automation** (console: at each such command, and under **Accounts, Signing**; `updraftctl fleet automation stop`; or an AI client): from the role operator. It holds across a restart, and takes back for good what no machine has fetched yet. What already runs goes on.
+- **Stop automation** (console: at each such command, and under **Accounts, Signing**; `updraftctl fleet automation stop`; or an AI client): from the role operator. It holds across a restart, works also when the option was removed since, and takes back for good what no machine has fetched yet. What already runs goes on.
   Only an admin turns it on again. Stopping is a matter of the server: whoever took that over is stopped only by `cert revoke`, or by the machines' owners.
 - The record names the person, their key and the reason. In the lists of commands it is marked **Automatic**.
 

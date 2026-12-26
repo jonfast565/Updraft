@@ -48,9 +48,8 @@ std::string AutomationSigner::problem(const Options &o, const Options &signer, c
 
 bool AutomationSigner::start(const Options &o, const Options &signer, const std::string &updates, TimePoint now, std::string *err)
 {
-    // The tables are there without it, too: what it signed before goes on being marked.
-    if (!m_db.execute("CREATE TABLE IF NOT EXISTS automatic_commands (command TEXT PRIMARY KEY, made BIGINT NOT NULL, who TEXT NOT NULL, reason TEXT NOT NULL)")
-        || !m_db.execute("CREATE TABLE IF NOT EXISTS automation_stopped (id INTEGER PRIMARY KEY, who TEXT NOT NULL, at TEXT NOT NULL)")) {
+    // There without automation, too: a stop holds, and what it signed before (CommandQueue) goes on being marked.
+    if (!m_db.execute("CREATE TABLE IF NOT EXISTS automation_stopped (id INTEGER PRIMARY KEY, who TEXT NOT NULL, at TEXT NOT NULL)")) {
         *err = "the database refused a table";
         return false;
     }
@@ -108,8 +107,6 @@ std::int64_t AutomationSigner::lastHour(TimePoint now) const
     return n ? n->integer(0) : kPerHour;
 }
 
-bool AutomationSigner::mine(const std::string &command) const { return m_db.queryRow("SELECT command FROM automatic_commands WHERE command = ?", {command}).has_value(); }
-
 // Whose key it is comes from a person's vouch, which the root answers for; this server's own list is not enough.
 std::optional<EnrolledMachine> AutomationSigner::machine(const std::string &id) const
 {
@@ -137,7 +134,7 @@ BuiltCommand AutomationSigner::makeJob(const Json &wanted, int minutes, TimePoin
 {
     const auto op = JobControl::opFromName(wanted["job"]["op"].asString());
     const std::string &id = wanted["job"]["command"].asString();
-    const auto kept = op && mine(id) ? m_queue.envelope(id) : std::nullopt;
+    const auto kept = op && m_queue.automatic(id) ? m_queue.envelope(id) : std::nullopt;
     if (!op) return no("job.op is stop, pause or resume");
     const auto there = kept ? CommandQueue::open((*kept)["envelope"].dump(), nullptr) : std::nullopt;
     if (!there) return no("Automation controls only the commands it signed itself.");
@@ -175,7 +172,9 @@ AutomationSigner::Answer AutomationSigner::refuse(int status, const std::string 
 AutomationSigner::Answer AutomationSigner::run(const Json &body, const std::string &who, TimePoint now)
 {
     if (!on()) return refuse(409, std::string("This server signs no commands by itself.") + kDraft, now);
-    if (m_db.queryRow("SELECT id FROM automation_stopped")) return refuse(409, std::string("Somebody stopped automation. An admin turns it on again in the console.") + kDraft, now);
+    const auto halted = stopped();
+    if (!halted) return refuse(500, "The server can't tell whether somebody stopped automation, so nothing was signed.", now);
+    if (*halted) return refuse(409, std::string("Somebody stopped automation. An admin turns it on again in the console.") + kDraft, now);
     if (const std::string why = whyNot(now); !why.empty()) return refuse(409, "Automation signs nothing now: " + why + "." + kDraft, now);
     if (lastHour(now) >= kPerHour) return refuse(429, "Automation signed " + std::to_string(kPerHour) + " commands in the last hour. Wait." + kDraft, now);
     const std::string reason = Text::trimmed(body["reason"].asString());
@@ -208,10 +207,16 @@ AutomationSigner::Answer AutomationSigner::run(const Json &body, const std::stri
 
 // ---- stopping --------------------------------------------------------------------------------------------------------------
 
+std::optional<bool> AutomationSigner::stopped() const
+{
+    const auto rows = m_db.query("SELECT id FROM automation_stopped");
+    return rows ? std::optional(!rows->empty()) : std::nullopt;
+}
+
+// Also on a server that was started without automation: what it signed before may still wait in the queue.
 AutomationSigner::Answer AutomationSigner::stop(const std::string &who, TimePoint now)
 {
-    if (!on()) return {409, Json().set("message", "This server has no automation.").set("ok", false)};
-    if (!m_db.queryRow("SELECT id FROM automation_stopped") && !m_db.execute("INSERT INTO automation_stopped(id, who, at) VALUES (1, ?, ?)", {who, Time::toIso(now)}))
+    if (!stopped().value_or(false) && !m_db.execute("INSERT INTO automation_stopped(id, who, at) VALUES (1, ?, ?)", {who, Time::toIso(now)}))
         return {500, Json().set("message", "the server could not store that").set("ok", false)};
     // Taken back for good: turning it on again sends nothing that was signed before.
     const bool ended = m_db.execute("UPDATE commands SET expires = ? WHERE expires > ? AND id IN (SELECT command FROM automatic_commands)", {Time::toIso(now), Time::toIso(now)});
@@ -233,7 +238,7 @@ AutomationSigner::Answer AutomationSigner::resume(TimePoint now)
 // Read from its beginning each time, so that whether something is missing doesn't depend on who asked before.
 std::optional<Json> AutomationSigner::output(const std::string &command, const std::string &id, std::int64_t after) const
 {
-    if (!on() || !mine(command)) return std::nullopt;
+    if (!on() || !m_queue.automatic(command)) return std::nullopt;
     const auto m = machine(id);
     PageReader reader([&](const std::string &) { return m ? m->keys : std::vector<std::string>(); });
     for (const std::string &k : m_key.openingKeys()) reader.addKey(k);

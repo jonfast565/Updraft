@@ -145,6 +145,10 @@ public:
         b.s->add("vic", Role::Viewer);
         const Json seen = b.s->call("GET", "/admin/commands", b.s->token("vic")).body["commands"][0];
         REQUIRE((seen["automatic"].isObject() && seen["automatic"].size() == 0));
+        const auto told = [&](const std::string &scopes) { return b.tool("list_commands", Json(Json::Object{}), b.accessKey(scopes, scopes)).value["commands"][0]["automatic"]; };
+        const Json little = told("read");                      // a key made for reading is told no more than a viewer
+        REQUIRE((little.isObject() && little.size() == 0));
+        UPDRAFT_COMPARE(told("read private")["reason"].asString(), std::string("to see what is there"));
         REQUIRE(b.recorded("automation-ran", "to see what is there"));
         const Json sent = b.s->call("GET", "/admin/commands/" + id + "/script", b.admin).body;
         fleet::Command c;
@@ -158,6 +162,39 @@ public:
         // The output of a person's command is not opened here.
         const std::string kims = b.send(b.script("ver\n"));
         REQUIRE(!b.tool("get_automatic_output", Json().set("command", kims).set("machine", b.machine)).failure.empty());
+    }
+
+    // Many newer commands: its output is found all the same. And neither people nor automation take the room of the other.
+    void manyCommandsLaterAndAFullQueue()
+    {
+        Bench b;
+        b.grant();
+        const std::string id = b.runs(b.args());
+        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
+        const auto fill = [&](const std::string &name, int count, bool automatic) {
+            b.s->server().exclusively([&] {
+                auto &db = b.s->server().accounts().store().db();
+                for (int i = 0; i < count; ++i) {
+                    const std::string one = name + std::to_string(i);
+                    REQUIRE(db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, account, cosigned, payload_sha256) "
+                                       "SELECT ?, serial + ?, received, '2020-01-01T00:00:00Z', action, product, version, envelope, targets, ?, 0, payload_sha256 FROM commands WHERE id = ?", {one, std::int64_t(i + 1), name, id}));
+                    if (automatic) REQUIRE(db.execute("INSERT INTO automatic_commands(command, made, who, reason) VALUES (?, 1, 'eve', 'why')", {one}));
+                }
+            });
+        };
+        fill("auto", CommandQueue::kMaxStored - 1, true);
+        for (const std::vector<std::string> &ask : {std::vector<std::string>{"fleet", "output", "--command", id, "--machine", b.machine}, {"fleet", "results", id}}) {
+            std::vector<std::string> args = ask;
+            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin)});
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+            REQUIRE_MESSAGE(Text::contains(r.output, "all quiet"), (r.output + r.errorOutput));
+        }
+        refuses(b, "run_script", b.args(), "keeps as many commands of automation");
+        REQUIRE(!b.send(b.script("ver\n")).empty());
+
+        b.s->server().exclusively([&] { REQUIRE(b.s->server().accounts().store().db().execute("DELETE FROM commands WHERE account = 'auto'")); });
+        fill("people", CommandQueue::kMaxStored - 1, false);
+        b.runs(b.args());
     }
 
     // Neither a session, nor the shared token, nor a key without the tick.
@@ -283,6 +320,26 @@ public:
         UPDRAFT_COMPARE(run({"begin"}, b.admin), 2);
     }
 
+    // Without the option nothing new is signed, but what waits can still be taken back; and what the database can't say is no yes.
+    void stopNeedsNoKeyAndDoubtSignsNothing()
+    {
+        Bench b;
+        b.grant();
+        b.runs(b.args());
+        b.automateAs.clear();
+        b.again();
+        refuses(b, "run_script", b.args(), "signs no commands by itself");
+        UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/stop", b.admin).status, 200);
+        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
+        UPDRAFT_COMPARE(b.ran, 0);
+
+        b.automateAs = "bot";
+        b.again();
+        refuses(b, "run_script", b.args(), "stopped automation");
+        b.s->server().exclusively([&] { REQUIRE(b.s->server().accounts().store().db().execute("DROP TABLE automation_stopped")); });
+        refuses(b, "run_script", b.args(), "can't tell whether");
+    }
+
     void severalInOneSecondAllArrive()
     {
         Bench b;
@@ -340,6 +397,7 @@ public:
 };
 
 UPDRAFT_CASE(TstAutomationSigner, aScriptRunsAndItsOutputIsRead)
+UPDRAFT_CASE(TstAutomationSigner, manyCommandsLaterAndAFullQueue)
 UPDRAFT_CASE(TstAutomationSigner, onlyAKeyMadeForItRunsSomething)
 UPDRAFT_CASE(TstAutomationSigner, whatIsNotGrantedIsNotSigned)
 UPDRAFT_CASE(TstAutomationSigner, aKeyThatIsNoAutomationSignsNothing)
@@ -347,6 +405,7 @@ UPDRAFT_CASE(TstAutomationSigner, aScriptNeedsAVouch)
 UPDRAFT_CASE(TstAutomationSigner, theOwnerOfTheMachineDecides)
 UPDRAFT_CASE(TstAutomationSigner, stopMeansStop)
 UPDRAFT_CASE(TstAutomationSigner, updraftctlStopsIt)
+UPDRAFT_CASE(TstAutomationSigner, stopNeedsNoKeyAndDoubtSignsNothing)
 UPDRAFT_CASE(TstAutomationSigner, severalInOneSecondAllArrive)
 UPDRAFT_CASE(TstAutomationSigner, anHourHasItsLimit)
 UPDRAFT_CASE(TstAutomationSigner, onlyItsOwnWorkIsControlled)

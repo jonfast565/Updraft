@@ -618,6 +618,7 @@ bool FleetServer::handleCommandDetail(const ResponderPtr &s, const Request &r)
     auto out = parts[1] == "machines" ? m_commands->machines(parts[0]) : parts[1] == "script" ? m_commands->script(parts[0])
              : parts[1] == "runs" ? m_commands->runs(parts[0], machine) : parts[1] == "envelope" ? m_commands->envelope(parts[0]) : m_commands->output(parts[0], machine, after);
     if (out && parts[1] != "machines" && parts[1] != "runs") m_audit->read(parts[1] + "-read", parts[0], parts[1] == "output" ? machine : std::string(), Time::now());
+    if (out && (parts[1] == "machines" || parts[1] == "output") && m_commands->automatic(parts[0])) out->set("automatic", true);
     if (!out) out = m_removed->commandAnswer(parts[0]);
     if (!out) { s->sendJson(404, message(false, "unknown command")); return true; }
     if (parts[1] == "machines") m_removed->annotateMachines(parts[0], &*out);
@@ -713,7 +714,7 @@ bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r, const 
     const auto now = Time::now();
     if (r.method == "GET") {
         Json out = m_commands->list(now);
-        m_automation->mark(&out, updraft::accounts::Roles::covers(by.role(), updraft::accounts::Role::Operator));
+        m_automation->mark(&out, by.readsScripts());
         if (RetentionPolicy::limited(m_opt.retention.commandsDays)) out.set("kept_days", *m_opt.retention.commandsDays);
         s->sendJson(200, out.set("ok", true));
         return true;

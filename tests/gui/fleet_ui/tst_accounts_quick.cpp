@@ -877,6 +877,10 @@ public:
         b.click("yes");
         UPDRAFT_TRY_COMPARE(b.waitsAs("bot-berlin-2"), QString("New account"), 10000);
         UPDRAFT_COMPARE(b.waitsAs("server-berlin"), QString("New account"));  // the other key is as it was
+        b.pick("bot-berlin-2");
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
+        UPDRAFT_COMPARE(b.signers()->rights()->kind(), 2);
     }
 
     void aStolenKeyIsReplaced()

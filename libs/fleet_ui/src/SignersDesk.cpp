@@ -283,7 +283,9 @@ void SignersDesk::grant()
     offerMachines();
     if (!there) {
         m_rights.begin(*m_request, file);
-        if (m_request->fingerprint() == m_work.automation().value(u"fingerprint").toString().toStdString()) m_rights.setKind(int(Account::Kind::Automation));   // as anything else it signs nothing
+        const QJsonObject a = m_work.automation();
+        const QString wants = q(m_request->fingerprint());
+        if (wants == a.value(u"fingerprint").toString() || wants == a.value(u"next")[u"fingerprint"].toString()) m_rights.setKind(int(Account::Kind::Automation));   // as anything else it signs nothing
         return;
     }
     ask(SignerChange::renew(*m_request, there->kind, m_doubt.isEmpty() && m_request->provenBy(file) != nullptr));

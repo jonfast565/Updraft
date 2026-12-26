@@ -57,13 +57,13 @@ private:
     using Built = updraft::fleet::BuiltCommand;
     // A copy: the trust file may be read again, and be another one, with any question to it.
     std::optional<updraft::Account> account() const { const auto *a = m_key.account(); return a ? std::optional(*a) : std::nullopt; }
+    std::optional<bool> stopped() const;                        // nullopt: the database does not say
     std::string whyNot(TimePoint now) const;                    // it signs nothing at all now, "" = it does
     Built make(const Json &wanted, int minutes, TimePoint now) const;
     Built makeJob(const Json &wanted, int minutes, TimePoint now) const;
     std::string refusal(const Command &c, TimePoint now) const;
     Built sealed(Command c, const std::string &secret, TimePoint now) const;
     std::optional<updraft::certs::EnrolledMachine> machine(const std::string &id) const;
-    bool mine(const std::string &command) const;
     std::int64_t lastHour(TimePoint now) const;
     Answer refuse(int status, const std::string &why, TimePoint now) const;
 

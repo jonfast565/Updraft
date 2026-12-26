@@ -66,6 +66,7 @@ private:
     QByteArray m_files;
     qint64 m_after = 0;
     bool m_tried = false;                                           // keys were added while this was open
+    bool m_automatic = false;                                       // the server said so: its list names only the newest commands
     bool m_known = false, m_final = false, m_cut = false, m_inFlight = false;
     int m_generation = 0;                                           // answers about something else are dropped
 };

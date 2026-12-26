@@ -70,6 +70,7 @@ bool CommandQueue::createTables(std::string *err) const
             product TEXT, version TEXT, envelope TEXT NOT NULL, targets TEXT NOT NULL, account TEXT NOT NULL, cosigned INTEGER NOT NULL,
             payload_sha256 TEXT NOT NULL, schedule TEXT, runs_until TEXT))") &&
         m_db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_commands_account_serial ON commands(account, cosigned, serial)") &&
+        m_db.execute("CREATE TABLE IF NOT EXISTS automatic_commands (command TEXT PRIMARY KEY, made BIGINT NOT NULL, who TEXT NOT NULL, reason TEXT NOT NULL)") &&   // AutomationSigner
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS command_results (
             command TEXT NOT NULL, machine TEXT NOT NULL, received TEXT NOT NULL, outcome TEXT NOT NULL, code TEXT,
             PRIMARY KEY (command, machine)))") &&
@@ -88,9 +89,11 @@ bool CommandQueue::createTables(std::string *err) const
     return ok;
 }
 
-bool CommandQueue::acceptsMore() const
+bool CommandQueue::automatic(const std::string &id) const { return m_db.queryRow("SELECT command FROM automatic_commands WHERE command = ?", {id}).has_value(); }
+
+bool CommandQueue::acceptsMore(bool automatic) const
 {
-    const auto count = m_db.queryRow("SELECT COUNT(*) FROM commands");
+    const auto count = m_db.queryRow(std::string("SELECT COUNT(*) FROM commands WHERE id ") + (automatic ? "IN" : "NOT IN") + " (SELECT command FROM automatic_commands)");
     return !count || count->integer(0) < kMaxStored;
 }
 
@@ -113,7 +116,8 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     if (c->inClear()) return "a script has to be encrypted for its machines: this one could be read here";
     if (c->cosign) return "this command needs two signatures: send it to /admin/pending";
     if (c->expires <= now) return "command already expired";
-    if (!acceptsMore()) return "too many stored commands; wait for some to expire";
+    if (const bool own = automatic(c->id); !acceptsMore(own))
+        return own ? "the server keeps as many commands of automation as it can: --keep-commands-days removes old ones" : "too many stored commands; wait for some to expire";
     if (m_db.queryRow("SELECT id FROM pending_commands WHERE id = ?", {c->id})) return "a command with this id already exists";
     why = store(*CommandEnvelope::parse(envelope), now);
     if (why.empty()) *id = c->id;

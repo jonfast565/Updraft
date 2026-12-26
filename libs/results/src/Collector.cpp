@@ -128,7 +128,7 @@ void Collector::outcomes()
         }
         changed();
     }
-    for (const Json &c : m_sources.list.array()) if (c["automatic"].isObject()) m_automatic.insert(c["id"].asString());
+    for (const auto &[id, answer] : m_sources.commands) if (answer["automatic"].asBool(false)) m_automatic.insert(id);
     m_sources = {};
     if (!m_failed && !m_refused && m_request.output) outputs();
     m_then = [this] {

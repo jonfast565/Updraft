@@ -35,7 +35,7 @@ void OutputFeed::again()
 {
     ++m_generation;
     m_after = 0;
-    m_known = m_final = m_cut = m_inFlight = false;
+    m_known = m_final = m_cut = m_inFlight = m_automatic = false;
     m_sealed.clear();
     m_removed.clear();
     m_problem.clear();
@@ -54,7 +54,7 @@ void OutputFeed::poll()
 bool OutputFeed::automatic() const
 {
     const QJsonArray all = m_client->commands();
-    return std::any_of(all.begin(), all.end(), [this](const QJsonValue &c) { return c[u"id"].toString() == m_command && c[u"automatic"].isObject(); });
+    return m_automatic || std::any_of(all.begin(), all.end(), [this](const QJsonValue &c) { return c[u"id"].toString() == m_command && c[u"automatic"].isObject(); });
 }
 
 void OutputFeed::fetch()
@@ -64,6 +64,10 @@ void OutputFeed::fetch()
     m_client->poll(path, [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject &body) {
         if (!self || generation != m_generation) return;
         m_inFlight = false;
+        if (status == 200 && body.value(u"automatic").toBool() && !automatic()) {   // asked in the wrong place
+            m_automatic = true;
+            return fetch();
+        }
         if (status == 200) return take(body);
         m_final = status == 403;   // the role may not read this
         const QString message = body.value(u"message").toString();

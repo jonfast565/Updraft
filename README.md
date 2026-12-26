@@ -438,7 +438,7 @@ after it expired and nothing more was heard of it, whether machines finished or 
 of silence, but only once its command has expired; a paused job gets a day more, the longest a pause lasts. The size limit never
 takes output of unfinished work, so it can be exceeded, and the record says by how much. Late reports about a removed command are accepted, so the agent stops
 sending them, and dropped.
-The server stores at most 500 commands and then refuses new ones. Expired commands, also those no machine answered, count
+The server stores at most 500 commands of people, and 500 of automation, and then refuses new ones. Expired commands, also those no machine answered, count
 towards the 500 until `--keep-commands-days` is set.
 Answers say what is gone: `"removed": {"at", "reason": "age", "days"}` (or `"reason": "cap", "cap_bytes"`) with an empty
 text, `output_removed` on a job, machine or install in a list, and `kept_days` (`reports_kept_days` on `/admin/fleet`) where a list only goes back that far.
