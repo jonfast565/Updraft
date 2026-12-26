@@ -79,7 +79,7 @@ void StagedDesk::putRings()
     for (int i = 0; v && i < int(v->plan.rings.size()); ++i) {
         const rollout::Ring &ring = v->plan.rings[std::size_t(i)];
         const RingState s = now ? now->rings[std::size_t(i)] : RingState{};
-        const bool open = now && i <= now->current, wasSigned = i < int(v->plan.signedRings.size());
+        const bool open = now && i <= now->current, wasSigned = i < int(v->plan.approvedRings.size());
         const QString none = QStringLiteral("–");
         const auto count = [&](int n) { return open ? QString::number(n) : none; };
         const QString waiting = !s.waitingKnown ? (s.waiting ? tr("%1 or more").arg(s.waiting) : tr("Not known")) : s.waitingEstimate ? tr("About %1").arg(s.waiting) : QString::number(s.waiting);
@@ -116,18 +116,18 @@ QString StagedDesk::refused() const
 }
 
 QString StagedDesk::whyNot() const { return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator"); }
-bool StagedDesk::overrides() const { const auto v = verdict(); return v && !v->canSign() && v->canOverride(); }
+bool StagedDesk::overrides() const { const auto v = verdict(); return v && !v->canApprove() && v->canOverride(); }
 
-QString StagedDesk::sign() const
+QString StagedDesk::approve() const
 {
     const auto v = verdict();
     return !v || v->next < 0 ? QString() : (overrides() ? tr("Override and approve ring %1…") : tr("Approve ring %1…")).arg(v->next + 1);
 }
 
-QString StagedDesk::whyNotSign() const
+QString StagedDesk::whyNotApprove() const
 {
     const auto v = verdict();
-    return !whyNot().isEmpty() ? whyNot() : v && (v->canSign() || overrides()) ? QString() : reason();
+    return !whyNot().isEmpty() ? whyNot() : v && (v->canApprove() || overrides()) ? QString() : reason();
 }
 
 bool StagedDesk::mayEdit() const { return view() && !view()->plan.started(); }
@@ -141,7 +141,7 @@ void StagedDesk::withRole(void (RolloutPlans::*what)(const QString &))
 }
 
 void StagedDesk::create() { if (m_plans && m_core->operatorOrSay()) m_plans->askCreate(); }
-void StagedDesk::askToSign() { withRole(&RolloutPlans::askSign); }
+void StagedDesk::askToApprove() { withRole(&RolloutPlans::askApprove); }
 void StagedDesk::edit() { withRole(&RolloutPlans::askEdit); }
 void StagedDesk::remove() { withRole(&RolloutPlans::askDelete); }
 void StagedDesk::publishAgain() { withRole(&RolloutPlans::publishAgain); }
@@ -154,7 +154,7 @@ PushTarget StagedDesk::received(const rollout::Plan &p, const rollout::Inventory
     if (!p.version) return t;
     for (const auto &m : inv.machines)
         if (const auto it = m.products.find(p.version->product); it != m.products.end() && it->second.installed == p.version->version) t.machines.push_back(m.id);
-    const int newest = int(p.signedRings.size()) - 1;
+    const int newest = int(p.approvedRings.size()) - 1;
     if (t.machines.empty() && p.percentThrough(newest) == 0) t.groups = p.groupsThrough(newest);
     return t;
 }

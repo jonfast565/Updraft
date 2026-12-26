@@ -20,11 +20,11 @@ using certs::MachineVouch;
 
 std::optional<MachineDesk::Me> MachineDesk::me(std::string_view right, TimePoint now, std::string *why)
 {
-    const auto active = m_ring.signer();
+    const auto active = m_ring.approver();
     if (!active) { *why = "there is no personal key on this computer"; return std::nullopt; }
-    if (*why = m_fleet.trust().signingProblem(right, active->publicKey, now); !why->empty()) return std::nullopt;
+    if (*why = m_fleet.trust().approvalProblem(right, active->publicKey, now); !why->empty()) return std::nullopt;
     const auto account = m_fleet.holder(active->publicKey);
-    const auto key = m_ring.signingKey();
+    const auto key = m_ring.approvalKey();
     if (!account || !key.ok()) { *why = key.ok() ? "this key has no account" : key.error; return std::nullopt; }
     for (const AccountCertificate &c : account->certificates)
         if (c.key == active->publicKey)
@@ -49,7 +49,7 @@ Json MachineDesk::settingsFile(const Certificate &root, const std::string &serve
 {
     Json source = old ? Json().set("url", server + "/updates") : Json().set("kind", "https").set("url", server + "/updates/");
     Json report = Json().set("url", old ? server : server + "/v1/report");
-    report.set("commands", true).set("identify", true);   // as `updraftd enrol` does: a machine that joins takes signed commands and says its name
+    report.set("commands", true).set("identify", true);   // as `updraftd enrol` does: a machine that joins takes approved commands and says its name
     if (!old) report.set("live", true);
     Json o = Json().set("root_certificate", root.text()).set("source", std::move(source)).set("report", std::move(report)).set("products", Json(Json::Array{}));
     if (!code.empty()) o.set("enrol_code", code);
@@ -142,7 +142,7 @@ std::vector<std::string> MachineDesk::rest(const std::vector<Waiting> &all, cons
     return lines;
 }
 
-std::optional<Json> MachineDesk::sign(const std::vector<Waiting> &all, TimePoint now, std::string *why)
+std::optional<Json> MachineDesk::approve(const std::vector<Waiting> &all, TimePoint now, std::string *why)
 {
     // A number far ahead of the clock would stand in the way of every later change to that machine.
     const std::int64_t highest = std::chrono::duration_cast<std::chrono::seconds>((now + kMaxAhead).time_since_epoch()).count();

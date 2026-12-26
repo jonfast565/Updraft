@@ -22,7 +22,7 @@
 #include "updraft/fleet_ui/RuleHighlighter.h"
 #include "updraft/fleet_ui/SecurityFacts.h"
 #include "updraft/fleet_ui/SentCommand.h"
-#include "updraft/fleet_ui/SignedScripts.h"
+#include "updraft/fleet_ui/ApprovedScripts.h"
 #include "updraft/fleet_ui/VmFacts.h"
 #include "updraft/qt_convert/QtTime.h"
 #include "updraft/quick_style/Palette.h"
@@ -258,13 +258,13 @@ public:
     {
         const QString bash = "echo $CACHE\n";
         const auto answer = [](const char *body) { return QJsonObject{{"script", QJsonObject{{"interpreter", "bash"}, {"body", body}}}}; };
-        const SignedScripts::Entry mine{"bash", bash};
+        const ApprovedScripts::Entry mine{"bash", bash};
         UPDRAFT_COMPARE(ScriptOrigin::of(answer("echo $CACHE\n"), mine), ScriptOrigin::Source::Console);
         UPDRAFT_COMPARE(ScriptOrigin::of(answer("rm -rf /\n"), mine), ScriptOrigin::Source::Mismatch);
         UPDRAFT_COMPARE(ScriptOrigin::of(answer("rm -rf /\n"), std::nullopt), ScriptOrigin::Source::Server);
         UPDRAFT_COMPARE(ScriptOrigin::of({}, std::nullopt), ScriptOrigin::Source::None);
         fleet::Script whole = ScriptOrigin::script(answer("echo $CACHE\n")["script"].toObject());   // its arguments were signed too
-        SignedScripts all;
+        ApprovedScripts all;
         all.remember("cmd-1", whole);
         UPDRAFT_COMPARE(ScriptOrigin::of(answer("echo $CACHE\n"), all.find("cmd-1")), ScriptOrigin::Source::Console);
         whole.args = {"--force"};

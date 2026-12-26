@@ -7,8 +7,8 @@
 
 namespace updraft::fleet_ui {
 
-// The second person's decision about one command: all of it, who signed it first, and approve or decline. What is shown
-// is what is signed, whatever the server lists meanwhile.
+// The second person's decision about one command: all of it, who approved it first, and approve or deny. What is shown
+// is what is approved, whatever the server lists meanwhile.
 class UPDRAFT_FLEET_UI_EXPORT ReviewDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -21,7 +21,7 @@ class UPDRAFT_FLEET_UI_EXPORT ReviewDesk : public QObject {
     Q_PROPERTY(QVariantList texts READ texts NOTIFY read FINAL)                 // [{name, text}], in full
     Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                 // approve; "" when it can be
-    Q_PROPERTY(QString whyNotDecline READ whyNotDecline NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNotDeny READ whyNotDeny NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
 public:
     explicit ReviewDesk(ConsoleCore *core, QObject *parent = nullptr);
@@ -36,11 +36,11 @@ public:
     QVariantList texts() const;
     packager_ui::KeyModel *key() { return &m_key; }
     QString whyNot() const;
-    QString whyNotDecline() const;
+    QString whyNotDeny() const;
     QString problem() const { return m_problem; }
 
     Q_INVOKABLE void approve();
-    Q_INVOKABLE void decline();   // for good: the window has asked
+    Q_INVOKABLE void deny();   // for good: the window has asked
     Q_INVOKABLE void close() { m_open = false; }
 
 signals:
@@ -55,7 +55,7 @@ private:
     ConsoleCore *m_core;
     std::optional<fleet::CommandReview> m_review;
     std::size_t m_older = 0;
-    QString m_trouble, m_problem, m_unread;   // m_trouble: why nobody should sign it; m_unread: why its script can't be read
+    QString m_trouble, m_problem, m_unread;   // m_trouble: why nobody should approve it; m_unread: why its script can't be read
     RowsModel m_facts;
     packager_ui::KeyModel m_key;
     bool m_open = false;

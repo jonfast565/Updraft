@@ -14,7 +14,7 @@ namespace updraft::setup {
 struct UPDRAFT_SETUP_EXPORT ActivationOutcome {
     enum Status {
         Approved,      // ok: install, with `values` for the script's /out variables
-        Rejected,      // the server refused the key (message says why)
+        Refused,      // the server refused the key (message says why)
         Unreachable,   // no answer: network, timeout, HTTP error
         Untrusted,     // an answer that cannot be used: unreadable, not for this request, or a bad signature
     };

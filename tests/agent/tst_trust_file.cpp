@@ -164,7 +164,7 @@ public:
     }
 
     // The root signs trust files, and nothing else.
-    void theRootSignsNoPolicyAndNoRelease()
+    void theRootApprovesNoPolicyAndNoRelease()
     {
         Machine m;
         REQUIRE(m.init());
@@ -409,13 +409,13 @@ public:
         k.load();
         REQUIRE(k.trustFor({}).isNull());
         REQUIRE(k.take(m.f.fleet.json(), m.f.fleet.sig(), {}));
-        const Json given = k.trustFor({{fleet::Signer::of(k.trust(), m.f.publisher.fingerprint())}});
+        const Json given = k.trustFor({{fleet::Approver::of(k.trust(), m.f.publisher.fingerprint())}});
         std::string why;
         const auto accounts = TrustFile::parse(given.dump(), &why);
         REQUIRE_MESSAGE(accounts, why);
         UPDRAFT_COMPARE(accounts->accounts.size(), std::size_t(1));
         UPDRAFT_COMPARE(accounts->accounts[0].id, m.f.publisher.id());
-        REQUIRE(TrustFile::parse(k.trustFor({{fleet::Signer::of(k.trust(), m.later[0].fingerprint())}}).dump(), &why).value_or(TrustFile{}).accounts.empty());
+        REQUIRE(TrustFile::parse(k.trustFor({{fleet::Approver::of(k.trust(), m.later[0].fingerprint())}}).dump(), &why).value_or(TrustFile{}).accounts.empty());
     }
 
     // What was learned counts only under the root it was learned with.
@@ -489,7 +489,7 @@ public:
 UPDRAFT_CASE(TstTrustFile, anAccountsKeyIsReplaced)
 UPDRAFT_CASE(TstTrustFile, aMachineThatWasOff)
 UPDRAFT_CASE(TstTrustFile, aFreshMachineHasOnlyTheRoot)
-UPDRAFT_CASE(TstTrustFile, theRootSignsNoPolicyAndNoRelease)
+UPDRAFT_CASE(TstTrustFile, theRootApprovesNoPolicyAndNoRelease)
 UPDRAFT_CASE(TstTrustFile, whatItDoesNotFollow)
 UPDRAFT_CASE(TstTrustFile, aNewFleetSeesItsMachines)
 UPDRAFT_CASE(TstTrustFile, theFleetServerHandsItOver)

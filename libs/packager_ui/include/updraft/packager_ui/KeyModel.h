@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/packager_ui/Export.h"
 
 #include <QObject>

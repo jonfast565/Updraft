@@ -130,14 +130,14 @@ public:
     {
         Json open = Json::Array{};
         for (const std::string &id : c.open) open.push(id);
-        return Json().set("used", fleet::SerialsJson::of(c.used)).set("used_cosigned", fleet::SerialsJson::of(c.usedCosigned)).set("open", std::move(open)).set("last", c.last).set("replacing", c.replacing).set("replacing_with", c.replacingWith);
+        return Json().set("used", fleet::SerialsJson::of(c.used)).set("used_cosigned", fleet::SerialsJson::of(c.usedByTwo)).set("open", std::move(open)).set("last", c.last).set("replacing", c.replacing).set("replacing_with", c.replacingWith);
     }
     // Damaged, it is the whole record that is: a command must not run twice.
     static std::optional<State::Commands> read(const Json &o)
     {
-        const auto used = fleet::SerialsJson::read(o["used"]), cosigned = fleet::SerialsJson::read(o["used_cosigned"]);
-        if (!used || !cosigned) return std::nullopt;
-        State::Commands c{*used, *cosigned, {}, o["last"].asString(), o["replacing"].asString(), o["replacing_with"].asString()};
+        const auto used = fleet::SerialsJson::read(o["used"]), byTwoPeople = fleet::SerialsJson::read(o["used_cosigned"]);
+        if (!used || !byTwoPeople) return std::nullopt;
+        State::Commands c{*used, *byTwoPeople, {}, o["last"].asString(), o["replacing"].asString(), o["replacing_with"].asString()};
         for (const Json &id : o["open"].array()) if (fleet::CommandCodec::validId(id.asString())) c.open.push_back(id.asString());
         return c;
     }
@@ -267,7 +267,7 @@ std::string State::toJson() const
     SoftwareReader::write(*this, &o);
     if (!member.machine.empty()) o.set("member", MemberReader::write(member));
     if (!settings.empty()) o.set("settings", settings);
-    if (!commands.last.empty() || !commands.used.empty() || !commands.usedCosigned.empty()) o.set("commands", CommandsReader::write(commands));
+    if (!commands.last.empty() || !commands.used.empty() || !commands.usedByTwo.empty()) o.set("commands", CommandsReader::write(commands));
     if (!tasks.empty()) o.set("tasks", tasks);
     SelfServiceReader::write(*this, &o);
     if (!messages.empty()) o.set("messages", MessagesReader::write(messages));

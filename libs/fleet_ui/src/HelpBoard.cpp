@@ -3,7 +3,7 @@
 #include "updraft/fleet/AccountChange.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/model/HelpRequest.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QCoreApplication>
@@ -64,7 +64,7 @@ QString HelpBoard::subjectOf(const Json &request)
 {
     const std::string text = HelpRequest::subjectText(request["subject"].asString());
     const Json &r = request["rights"];
-    if (r.isObject()) return tr("%1 wants to be administrator for %2").arg(q(SignerLabel::revealed(r["account"].asString())), q(fleet::AccountChange::howLong(int(r["minutes"].asInt()))));
+    if (r.isObject()) return tr("%1 wants to be administrator for %2").arg(q(ApproverLabel::revealed(r["account"].asString())), q(fleet::AccountChange::howLong(int(r["minutes"].asInt()))));
     return QCoreApplication::translate("HelpBoard", text.c_str());
 }
 
@@ -74,7 +74,7 @@ void HelpBoard::put(const Json &answer)
     QList<QVariantMap> rows;
     for (const Json &r : m_all.array()) {
         const bool fresh = r["state"].asString() == "sent";
-        const QString by = q(r["by"].asString()), note = q(SignerLabel::revealed(r["request"]["note"].asString())).simplified();
+        const QString by = q(r["by"].asString()), note = q(ApproverLabel::revealed(r["request"]["note"].asString())).simplified();
         QStringList line{fresh ? tr("Since %1").arg(moment(r["received"])) : tr("Taken by %1").arg(by), note.size() > 120 ? note.left(119) + QStringLiteral("…") : note};
         line.removeAll(QString());
         rows << QVariantMap{{"key", QString::number(r["number"].asInt())}, {"text", tr("%1: %2").arg(nameOf(r["machine"].asString()), subjectOf(r["request"]))}, {"line", line.join(QStringLiteral(" · "))},
@@ -110,14 +110,14 @@ QString HelpBoard::words() const
 {
     const std::string &note = one()["request"]["note"].asString();
     QStringList lines;
-    for (const QString &l : q(note).split(u'\n')) lines << q(SignerLabel::revealed(l.toStdString()));
+    for (const QString &l : q(note).split(u'\n')) lines << q(ApproverLabel::revealed(l.toStdString()));
     return note.empty() ? tr("No note.") : lines.join(u'\n');
 }
 
 QStringList HelpBoard::problems() const
 {
     QStringList out;
-    for (const Json &p : one()["request"]["problems"].array()) out << moment(p["at"]) + QStringLiteral("  ") + q(SignerLabel::revealed(p["text"].asString()));
+    for (const Json &p : one()["request"]["problems"].array()) out << moment(p["at"]) + QStringLiteral("  ") + q(ApproverLabel::revealed(p["text"].asString()));
     return out;
 }
 

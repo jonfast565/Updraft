@@ -1,6 +1,6 @@
 // Which software is put on which machines: who may say so, whom it reaches, what stops it from reaching too many, and what machines are told.
 #include "TestUtil.h"
-#include "SigningBench.h"
+#include "ApprovalBench.h"
 #include "ChildProcess.h"
 #include "TestCatalogue.h"
 #include "updraft/base/Process.h"
@@ -32,14 +32,14 @@ class TstAssignments {
     static Json json(const std::string &text) { std::string why; const auto j = Json::parse(text, &why); REQUIRE_MESSAGE(j, (why + text)); return *j; }
     static std::string id(int n) { std::string s = std::to_string(n); return std::string(32 - s.size(), 'a') + s; }
 
-    struct Bench : test::SigningBench {
+    struct Bench : test::ApprovalBench {
         TestCatalogue software;
         std::string gina = fleet.person("gina", {"grant"}), publisher = fleet.service("pub", {"software", "policy"});
         base::TimePoint clock = Time::now();
 
-        explicit Bench(bool serverSigns = true)
+        explicit Bench(bool serverApproves = true)
         {
-            if (serverSigns) admit();
+            if (serverApproves) admit();
             publishFleet();
             for (const char *p : {"fix", "tool", "other"}) software.offer(p, TestCatalogue::release("acme/" + std::string(p)), gina, fleet.start);
             software.catalog.collections.push_back({"kit", "The kit", "", {"fix", "tool"}});
@@ -327,7 +327,7 @@ public:
     }
 
     // Where the server may sign nothing, a person does it for it.
-    void aServerThatSignsNothing()
+    void aServerThatApprovesNothing()
     {
         Bench b(false);
         const std::string alex = b.fleet.person("sue", {"software"});
@@ -428,6 +428,6 @@ UPDRAFT_CASE(TstAssignments, itAsksBeforeItReachesMany)
 UPDRAFT_CASE(TstAssignments, whatIsRefused)
 UPDRAFT_CASE(TstAssignments, whoMaySayIt)
 UPDRAFT_CASE(TstAssignments, requestsAreAnswered)
-UPDRAFT_CASE(TstAssignments, aServerThatSignsNothing)
+UPDRAFT_CASE(TstAssignments, aServerThatApprovesNothing)
 UPDRAFT_CASE(TstAssignments, fromTheCommandLine)
 UPDRAFT_CASE(TstAssignments, aRealAgent)

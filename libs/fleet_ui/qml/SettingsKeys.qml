@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
 
-// The signing keys saved on this computer: whose they are, and which one signs. Only what is public about them.
+// The approval keys saved on this computer: whose they are, and which one approves. Only what is public about them.
 Column {
     id: page
     required property SavedKeysDesk desk

@@ -49,7 +49,7 @@ public:
     void rulesChanged(const Json &before, const Json &after, TimePoint now);   // two {"rules":[...]}
     // One thing an admin changed: `detail` holds plain text only, and not what a person wrote freely.
     void changed(const std::string &event, const std::string &subject, Json detail, TimePoint now) { add(event, "ok", subject, byWhom(std::move(detail)), now); }
-    void signingRefused(const std::string &reason, TimePoint now);
+    void approvalRefused(const std::string &reason, TimePoint now);
     void rulesRefused(const std::string &reason, TimePoint now);
     void read(const std::string &event, const std::string &subject, const std::string &machine, TimePoint now);
     void requestRefused(Refusal group, const std::string &path, const std::string &reason, TimePoint now);

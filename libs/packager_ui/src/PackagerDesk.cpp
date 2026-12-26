@@ -204,7 +204,7 @@ std::optional<Maker::Order> PackagerDesk::order(bool replace)
     o.notes = m_output.notes().trimmed().toStdString();
     o.repo = m_output.repo().toStdString();
     if (!o.release) return o;
-    const auto key = keys::SigningKey::load(m_output.key()->key());
+    const auto key = keys::ApprovalKey::load(m_output.key()->key());
     if (!key.ok()) { say(qs(key.error), Tone::Danger); return std::nullopt; }
     o.key = key.key;
     if (!o.github) return o;

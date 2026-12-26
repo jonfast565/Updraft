@@ -74,7 +74,7 @@ public:
         UPDRAFT_COMPARE(db.recentEvents().front().message, std::string("from v1"));
     }
 
-    void rejectsNewerSchema()
+    void refusesNewerSchema()
     {
         ::updraft::test::TempDir dir;
         {
@@ -282,7 +282,7 @@ UPDRAFT_CASE(TstState, migrateFromEmpty)
 UPDRAFT_CASE(TstState, storedTimeFormatIsStable)
 UPDRAFT_CASE(TstState, reopenIsNoop)
 UPDRAFT_CASE(TstState, upgradeFromOlderSchema)
-UPDRAFT_CASE(TstState, rejectsNewerSchema)
+UPDRAFT_CASE(TstState, refusesNewerSchema)
 UPDRAFT_CASE(TstState, jobTimesAndTypicalDuration)
 UPDRAFT_CASE(TstState, theLastPolicyIsKept)
 UPDRAFT_CASE(TstState, productsAndEvents)

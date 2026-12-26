@@ -1,7 +1,7 @@
 import QtQuick
 import Updraft.Style
 
-// The code from the authenticator app, before the server signs something.
+// The code from the authenticator app, before the server approves something.
 USheet {
     id: sheet
     required property ConfirmDesk desk

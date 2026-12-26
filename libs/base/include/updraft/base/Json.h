@@ -14,7 +14,7 @@ namespace updraft::base {
 
 struct JsonParseOptions {
     int maxDepth = 256;                 // nesting of arrays/objects
-    bool rejectDuplicateKeys = true;    // {"a":1,"a":2} is an error rather than "last one wins"
+    bool refuseDuplicateKeys = true;    // {"a":1,"a":2} is an error rather than "last one wins"
 };
 
 // A JSON value (RFC 8259). Numbers are doubles; objects keep their keys sorted, so dump() is deterministic.

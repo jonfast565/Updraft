@@ -17,7 +17,7 @@ public:
     static std::string publicKey(const std::string &code);            // what backups are sealed to: it opens nothing
 };
 
-// All saved signing keys in one file that only the recovery code opens, so it may lie in a synced folder. Making the next one needs only
+// All saved approval keys in one file that only the recovery code opens, so it may lie in a synced folder. Making the next one needs only
 // the public half, and so no person.
 class UPDRAFT_KEYS_EXPORT KeyBackup {
 public:

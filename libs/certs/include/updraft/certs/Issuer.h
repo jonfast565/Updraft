@@ -29,7 +29,7 @@ public:
     // From this root to the next, at the end of the chain; "" also when that step is there already.
     std::string handOver(const Issuer &next, RootChain *chain) const;
     const Certificate &certificate() const { return m_certificate; }
-    std::string signTrust(std::string_view json) const;   // the .sig file of a trust file; "" unless this is a root
+    std::string approveTrust(std::string_view json) const;   // the .sig file of a trust file; "" unless this is a root
 
 private:
     std::optional<Certificate> certify(const std::string &name, const std::string &key, const Wanted &wanted, std::string *why) const;

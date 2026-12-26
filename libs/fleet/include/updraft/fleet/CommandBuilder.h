@@ -78,7 +78,7 @@ public:
     static bool repeatable(CommandAction a);
     static BuiltCommand again(const Command &sent, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial);
     // The same command made for two signatures (Command::cosign), checked again: it is one more thing the codec reads.
-    static BuiltCommand cosigned(BuiltCommand built);
+    static BuiltCommand byTwoPeople(BuiltCommand built);
     // `commands`: the array from GET /admin/commands. `account`: whose serials; every account counts its own. Those above `ceiling` are left
     // out: machines refused them (CommandVerifier::highestAllowedSerial), and counting on from one would get every later command refused.
     static std::int64_t highestSerial(const base::Json &commands, std::string_view account, std::int64_t ceiling);

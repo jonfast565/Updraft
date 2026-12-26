@@ -41,17 +41,17 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"GET", "/admin/requests", Access::Admin},
         {"POST", "/admin/requests", Access::Operator},   // one's own, to be granted by whoever has the root
         {"DELETE", "/admin/requests/*", Access::Admin},
-        {"POST", "/admin/signer", Access::Signing},
+        {"POST", "/admin/signer", Access::Approving},
         // commands that no person signs
         {"GET", "/admin/automation", Access::Viewer},
         {"POST", "/admin/automation/run", Access::Automatic},
         {"GET", "/admin/automation/runs/*/output", Access::Operator},
         {"POST", "/admin/automation/stop", Access::Operator},
-        {"POST", "/admin/automation/resume", Access::Signing},
-        {"POST", "/admin/automation/replace", Access::Signing},
-        {"POST", "/admin/policy", Access::Signing},
-        {"POST", "/admin/catalog", Access::Signing},
-        {"POST", "/admin/trust", Access::Signing},
+        {"POST", "/admin/automation/resume", Access::Approving},
+        {"POST", "/admin/automation/replace", Access::Approving},
+        {"POST", "/admin/policy", Access::Approving},
+        {"POST", "/admin/catalog", Access::Approving},
+        {"POST", "/admin/trust", Access::Approving},
         // the repository: what counts of a release is who signed it, so a build system may bring one
         {"GET", "/admin/releases", Access::Viewer},
         {"DELETE", "/admin/releases/*/*", Access::Admin},
@@ -60,7 +60,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"DELETE", "/admin/uploads/*", Access::Operator},
         {"POST", "/admin/icons", Access::Admin},
         {"GET", "/admin/machine-settings", Access::Operator},
-        {"PUT", "/admin/machine-settings", Access::Signing},
+        {"PUT", "/admin/machine-settings", Access::Approving},
         {"GET", "/admin/machine-settings/machines/*", Access::Operator},
         {"GET", "/admin/machine-settings/waiting", Access::Operator},
         {"POST", "/admin/machine-settings/signed", Access::Operator},   // machines check whose signature it is
@@ -88,8 +88,8 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"PUT", "/admin/machines/*/about", Access::Operator},
         {"POST", "/admin/tags", Access::Operator},
         {"GET", "/admin/machine-categories", Access::Viewer},
-        {"PUT", "/admin/machine-categories", Access::Signing},   // they steer settings and what is offered
-        {"POST", "/admin/machine-categories/values", Access::Signing},
+        {"PUT", "/admin/machine-categories", Access::Approving},   // they steer settings and what is offered
+        {"POST", "/admin/machine-categories/values", Access::Approving},
         {"GET", "/admin/smart-groups", Access::Viewer},
         {"PUT", "/admin/smart-groups", Access::Operator},   // one an assignment uses needs more: MachineSorting
         {"GET", "/admin/alerts", Access::Viewer},
@@ -106,14 +106,14 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"DELETE", "/admin/exceptions/*/*", Access::Operator},
         {"GET", "/admin/software-requests", Access::Operator},   // with what people wrote
         // which software is put on which machines: the server signs that for them
-        {"POST", "/admin/software-requests/*", Access::Signing},
+        {"POST", "/admin/software-requests/*", Access::Approving},
         {"GET", "/admin/assignments", Access::Viewer},
-        {"POST", "/admin/assignments", Access::Signing},
+        {"POST", "/admin/assignments", Access::Approving},
         {"POST", "/admin/assignments/preview", Access::Operator},
         {"GET", "/admin/assignments/*", Access::Viewer},
-        {"DELETE", "/admin/assignments/*", Access::Signing},
-        {"POST", "/admin/assignments/*/confirm", Access::Signing},
-        {"POST", "/admin/assignments/*/retry", Access::Signing},
+        {"DELETE", "/admin/assignments/*", Access::Approving},
+        {"POST", "/admin/assignments/*/confirm", Access::Approving},
+        {"POST", "/admin/assignments/*/retry", Access::Approving},
         {"GET", "/admin/wake", Access::Operator},   // hardware addresses
         {"GET", "/admin/rollout", Access::Viewer},
         // the server's record, commands waiting for a second signature, and screen sharing

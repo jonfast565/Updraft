@@ -57,12 +57,12 @@ class TstLegacyPortal {
         Json state() const { return Json::parse(Fs::readFile(u.state() + "/state.jsn", 1 << 22).value_or("")).value_or(Json()); }
 
         // What the fleet puts on it, as an answer of its server would have left it.
-        void assign(const char *assigned, const char *declined = "[]")
+        void assign(const char *assigned, const char *denied = "[]")
         {
             engine.reset();
             Json all = state();
             SettingsKeeper k = SettingsKeeper::parse(all["settings"].asString());
-            REQUIRE(k.offer({SettingsSchema::Part::Software, ++serial, "aaaaaaaa", m.time, Json().set("assigned", *Json::parse(assigned)).set("declined", *Json::parse(declined))}));
+            REQUIRE(k.offer({SettingsSchema::Part::Software, ++serial, "aaaaaaaa", m.time, Json().set("assigned", *Json::parse(assigned)).set("declined", *Json::parse(denied))}));
             REQUIRE(Fs::writeFileAtomic(u.state() + "/state.jsn", all.set("settings", k.dump()).dump()));
         }
         std::string recorded(int number, bool required) const { return AssignedRecord::parse(state()["assigned"].dump()).why("fix", {number, required}); }

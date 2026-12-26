@@ -54,9 +54,9 @@ std::vector<Certificate> FleetTrust::roots()
     return all;
 }
 
-Trust::Verdict FleetTrust::signersOf(const updraft::fleet::CommandEnvelope &e, updraft::base::TimePoint when)
+Trust::Verdict FleetTrust::approversOf(const updraft::fleet::CommandEnvelope &e, updraft::base::TimePoint when)
 {
-    auto v = now().signersOf(updraft::DocumentKind::Command, e.payload, e.signatures, when);
-    if (v.ok() && v.signers.size() != e.signatures.size()) v.error = "one of its signatures is not genuine, or two are one account's";
+    auto v = now().approversOf(updraft::DocumentKind::Command, e.payload, e.signatures, when);
+    if (v.ok() && v.approvers.size() != e.signatures.size()) v.error = "one of its signatures is not genuine, or two are one account's";
     return v;
 }

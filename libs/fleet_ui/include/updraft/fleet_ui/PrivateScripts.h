@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/certs/MachineVouch.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/sealed_script/PageReader.h"
@@ -38,7 +38,7 @@ public:
     void refresh() { emit listWanted(); }         // before somebody decides by it
 
     Offer offer(const PushTarget &target, bool leaveOut) const;
-    // The command with its script sealed to the machines it means now, the signing key, and whoever may sign it as the second person.
+    // The command with its script sealed to the machines it means now, the approval key, and whoever may approve it as the second person.
     BuiltCommand seal(const fleet::Command &command, const keys::KeyRef &which, const To &whom);
     std::optional<fleet::Script> open(const fleet::Command &command);   // with the keys given so far and the saved ones
     QString openWith(const keys::KeyRef &which);  // from now on what is sealed to this key opens; why not, or ""

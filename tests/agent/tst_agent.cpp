@@ -430,7 +430,7 @@ public:
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     }
 
-    void rejectsPoliciesSignedByAnotherKey()
+    void refusesPoliciesApprovedByAnotherKey()
     {
         Fixture f;
         REQUIRE(f.init());
@@ -447,7 +447,7 @@ public:
         REQUIRE(!::updraft::test::FileInfo::exists(f.instDir()));
     }
 
-    void rejectsTamperedPackagesAndBadManifests()
+    void refusesTamperedPackagesAndBadManifests()
     {
         Fixture f;
         REQUIRE(f.init());
@@ -1698,8 +1698,8 @@ UPDRAFT_CASE(TstAgent, aStoppedInstallRollsBack)
 UPDRAFT_CASE(TstAgent, aPausedInstallHoldsBetweenSteps)
 UPDRAFT_CASE(TstAgent, aPauseEndsByItselfAtItsTimeLimit)
 UPDRAFT_CASE(TstAgent, aPausedInstallDoesNotHoldUpShutdown)
-UPDRAFT_CASE(TstAgent, rejectsPoliciesSignedByAnotherKey)
-UPDRAFT_CASE(TstAgent, rejectsTamperedPackagesAndBadManifests)
+UPDRAFT_CASE(TstAgent, refusesPoliciesApprovedByAnotherKey)
+UPDRAFT_CASE(TstAgent, refusesTamperedPackagesAndBadManifests)
 UPDRAFT_CASE(TstAgent, failingHealthCheckRollsBackAutomatically)
 UPDRAFT_CASE(TstAgent, healthCheckThatCannotStartRollsBack)
 UPDRAFT_CASE(TstAgent, deltaUpdateDownloadsOnlyTheDifference)

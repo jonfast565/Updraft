@@ -70,7 +70,7 @@ public:
     std::unique_ptr<RelayServer> relay;
     HostSession::Options host;
     ViewerSession::Options viewer;
-    fleet::SessionProof::Use signedFor = fleet::SessionProof::Use::Terminal;
+    fleet::SessionProof::Use approvedFor = fleet::SessionProof::Use::Terminal;
     std::unique_ptr<HostSession> h;
     std::unique_ptr<ViewerSession> v;
     ViewerSession *viewing = nullptr;   // for its own callbacks, which still come while v.reset() ends it
@@ -123,7 +123,7 @@ public:
         e.live = [this] { set([&] { live = true; }); };
         e.ended = [this](const HostSession::Summary &s) { set([&] { summary = s; }); };
         h = std::make_unique<HostSession>(host, std::move(e));
-        const std::string t = fleet::SessionProof::text(session, viewer.keys.publicKey, h->publicKey(), machineId, signedFor);
+        const std::string t = fleet::SessionProof::text(session, viewer.keys.publicKey, h->publicKey(), machineId, approvedFor);
         h->start({machine.publicKey, updraft::Signature::make(updraft::DocumentKind::Session, t, machine.secretKey)->signature}, link(true));
     }
     void startViewer()

@@ -10,7 +10,7 @@
 
 namespace updraft::fleet_ui {
 
-// Where the console puts signed policies, and the work of putting them there, off the window's thread and one after the
+// Where the console puts approved policies, and the work of putting them there, off the window's thread and one after the
 // other. Remembers the place; a GitHub token is in the system's secret store (keys::KeyRing).
 class UPDRAFT_FLEET_UI_EXPORT Publishing : public QObject {
     Q_OBJECT
@@ -24,14 +24,14 @@ public:
 
     const publish::Destination &destination() const { return m_to; }
     bool on() const { return m_to.kind != publish::Destination::Kind::None; }
-    bool byServer() const { return m_to.kind == publish::Destination::Kind::Server; }   // it signs too: nobody needs a key
-    // The fleet server this console is connected to. One that signs is where policies go until a person chooses another place.
-    void setServer(const QString &address, bool signs);
+    bool byServer() const { return m_to.kind == publish::Destination::Kind::Server; }   // it approves too: nobody needs a key
+    // The fleet server this console is connected to. One that approves is where policies go until a person chooses another place.
+    void setServer(const QString &address, bool approves);
     QString name() const { return QString::fromStdString(m_to.name()); }
     void setDestination(const publish::Destination &to);
     QString workingCopy() const;                            // the policy file to edit: the published one itself in a folder
 
-    // Before signing an edit of `file`: does it build on what is published? A working copy that is behind is replaced, and
+    // Before approving an edit of `file`: does it build on what is published? A working copy that is behind is replaced, and
     // that is a reason to look again.
     void prepare(const QString &file, Then then);
     void bringUpToDate(Then then);                          // the working copy

@@ -8,7 +8,7 @@
 
 namespace updraft::fleet_ui {
 
-// Who asked for help at a machine, on the Overview: what about, since when, and who has taken it. An answer is a signed message.
+// Who asked for help at a machine, on the Overview: what about, since when, and who has taken it. An answer is an approved message.
 class UPDRAFT_FLEET_UI_EXPORT HelpBoard : public QObject {
     Q_OBJECT
     QML_ELEMENT

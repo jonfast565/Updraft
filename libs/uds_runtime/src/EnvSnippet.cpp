@@ -50,7 +50,7 @@ EnvSnippet EnvSnippet::fromShell(std::string_view text)
     for (const std::string &line : Text::split(text, '\n')) {
         if (line.rfind(kModelPrefix, 0) != 0) continue;
         Json::ParseOptions o;
-        o.rejectDuplicateKeys = false;
+        o.refuseDuplicateKeys = false;
         const auto model = Json::parse(std::string_view(line).substr(kModelPrefix.size()), nullptr, o);
         if (!model || !model->isObject()) break;
         for (const auto &[k, v] : (*model)["vars"].object()) m.vars[k] = v.asString();

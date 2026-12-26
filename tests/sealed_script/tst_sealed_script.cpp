@@ -120,7 +120,7 @@ const std::string kEnd = R"({"outcome":"applied"})";
 
 class TstSealedScript {
 public:
-    void onlyTheMachinesAndTheSignerReadIt()
+    void onlyTheMachinesAndTheApproverReadIt()
     {
         Lab l;
         const fleet::Command sent = l.sealed();
@@ -159,12 +159,12 @@ public:
         f.enter("jo", Account::Kind::Person, {"command:check-now"}, "", l.stranger);
         f.service("berlin", {"policy"});
         f.automation("bot", {"command:run-script"}, {l.a.id});             // its key is on the server: it reads no script of a person
-        const auto people = ScriptSealer::signers(f.trust(), base::Time::now());
+        const auto people = ScriptSealer::approvers(f.trust(), base::Time::now());
         UPDRAFT_COMPARE(people, (std::vector<std::string>{l.me.publicKey, l.second.publicKey}));
-        UPDRAFT_COMPARE(ScriptSealer::signers(f.trust(), base::Time::now() + std::chrono::hours(24 * 200)).size(), std::size_t(0));   // ended
+        UPDRAFT_COMPARE(ScriptSealer::approvers(f.trust(), base::Time::now() + std::chrono::hours(24 * 200)).size(), std::size_t(0));   // ended
         fleet::Command c = l.sealed(people);
         UPDRAFT_COMPARE(SealedLetter::readers(c.sealedScript), std::size_t(4));   // two machines, two people: the signer once
-        c.cosign = true;
+        c.needsTwo = true;
         REQUIRE(fleet::CommandCodec::decode(fleet::CommandCodec::encode(c)));
         UPDRAFT_COMPARE(ScriptSealer::open(c, l.second.secretKey, nullptr)->body, kSecret);
         REQUIRE(!ScriptSealer::open(c, l.stranger.secretKey, nullptr));
@@ -299,7 +299,7 @@ public:
         // its output goes to those who signed, and only while that script runs
         agent::ScriptSecrecy running(*me, l.a.id);
         REQUIRE(!running.seals("cmd-1"));
-        running.begin(c, fleet::SignedBy{{{"alex", "Alex", KeyFingerprint::of(l.me.publicKey), l.me.publicKey}, {"sam", "Sam", KeyFingerprint::of(l.second.publicKey), l.second.publicKey}}});
+        running.begin(c, fleet::ApprovedBy{{{"alex", "Alex", KeyFingerprint::of(l.me.publicKey), l.me.publicKey}, {"sam", "Sam", KeyFingerprint::of(l.second.publicKey), l.second.publicKey}}});
         REQUIRE((running.seals("cmd-1") && !running.seals("cmd-2")));
         const std::string out = running.seal(1, "out", "words");
         for (const std::string &key : {l.me.secretKey, l.second.secretKey}) {
@@ -376,7 +376,7 @@ public:
         UPDRAFT_COMPARE(note({}, "refused", true), std::string());               // it never ran
     }
 
-    void theSignersOwnCopy()
+    void theApproversOwnCopy()
     {
         Lab l;
         const Json answer = Json().set("account", "alex").set("sealed", Crypto::toBase64(l.sealed().sealedScript));
@@ -448,7 +448,7 @@ public:
     }
 
     // Results as every client collects them, from a server that lies about whose command it was and what it was.
-    void resultsLookWhoSignedIt()
+    void resultsLookWhoApprovedIt()
     {
         using Text = results::Row::Text;
         test::MarkedCommand s;
@@ -543,7 +543,7 @@ public:
     }
 
     // The server says that a person's script was automatic, and what it printed: updraftctl looks who signed it.
-    void updraftctlLooksWhoSignedIt()
+    void updraftctlLooksWhoApprovedIt()
     {
         test::MarkedCommand server;
         const std::string base = server.serve();
@@ -681,7 +681,7 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstSealedScript, onlyTheMachinesAndTheSignerReadIt)
+UPDRAFT_CASE(TstSealedScript, onlyTheMachinesAndTheApproverReadIt)
 UPDRAFT_CASE(TstSealedScript, theSecondPersonReadsIt)
 UPDRAFT_CASE(TstSealedScript, whatCannotBeSealed)
 UPDRAFT_CASE(TstSealedScript, lettersWithoutRandomNumbers)
@@ -689,10 +689,10 @@ UPDRAFT_CASE(TstSealedScript, whoGetsIt)
 UPDRAFT_CASE(TstSealedScript, theMachinesSide)
 UPDRAFT_CASE(TstSealedScript, theOutputOpens)
 UPDRAFT_CASE(TstSealedScript, whatAHostileServerTries)
-UPDRAFT_CASE(TstSealedScript, theSignersOwnCopy)
+UPDRAFT_CASE(TstSealedScript, theApproversOwnCopy)
 UPDRAFT_CASE(TstSealedScript, theSecondPersonsReview)
 UPDRAFT_CASE(TstSealedScript, whatWasSignedDecides)
-UPDRAFT_CASE(TstSealedScript, resultsLookWhoSignedIt)
+UPDRAFT_CASE(TstSealedScript, resultsLookWhoApprovedIt)
 UPDRAFT_CASE(TstSealedScript, theServersPageNeedsAReason)
-UPDRAFT_CASE(TstSealedScript, updraftctlLooksWhoSignedIt)
+UPDRAFT_CASE(TstSealedScript, updraftctlLooksWhoApprovedIt)
 UPDRAFT_CASE(TstSealedScript, allTheWayAndBack)

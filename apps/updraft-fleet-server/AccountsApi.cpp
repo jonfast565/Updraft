@@ -141,12 +141,12 @@ Caller AccountsApi::personFor(const std::string &token) const
     return c;
 }
 
-MaySign AccountsApi::maySign(const Caller &c) const
+MayApprove AccountsApi::mayApprove(const Caller &c) const
 {
     const bool may = c.kind == Caller::Kind::Person || (c.kind == Caller::Kind::Program && c.key.may(KeyScope::Sign));
     if (!may || !c.owes.empty() || !Roles::covers(c.role(), Role::Admin)) return {};
     const auto no = unsure(c);
-    return no ? MaySign{false, no->message, no->extra} : MaySign{true, {}};
+    return no ? MayApprove{false, no->message, no->extra} : MayApprove{true, {}};
 }
 
 // A company sign-in counts when the provider said how the person signed in and that is a second factor: it is asked again by itself (renew()).
@@ -299,7 +299,7 @@ bool AccountsApi::allowed(const ResponderPtr &s, const Request &r, const Endpoin
     if (e.access == Access::OwnAccountFull) return true;
     if (e.access >= Access::Admin && !person) return refuse(s, 403, "This needs a person's admin account, not the shared admin token."), false;
     const Role needs = e.access == Access::Viewer ? Role::Viewer : e.access == Access::Operator ? Role::Operator : Role::Admin;
-    if (Roles::covers(c.role(), needs)) return e.access != Access::Signing || sure(s, c);
+    if (Roles::covers(c.role(), needs)) return e.access != Access::Approving || sure(s, c);
     if (m_opt.refused) m_opt.refused(r, true, std::string("needs the ") + Roles::name(needs) + " role");
     refuse(s, 403, std::string("This needs the ") + Roles::name(needs) + " role; yours is " + Roles::name(c.role()) + ".", Json().set("needs", Roles::name(needs)));
     return false;

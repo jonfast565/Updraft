@@ -33,7 +33,7 @@ DeskBroker::DeskBroker(io::Scheduler &scheduler, Options options, Host host)
     m_timer.setCallback([this] { tick(); });
 }
 
-std::string DeskBroker::start(const fleet::Command &c, const std::string &envelope, const fleet::SignedBy &by)
+std::string DeskBroker::start(const fleet::Command &c, const std::string &envelope, const fleet::ApprovedBy &by)
 {
     Offer o;
     o.command = c;

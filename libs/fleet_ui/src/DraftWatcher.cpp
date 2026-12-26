@@ -23,7 +23,7 @@ DraftWatcher::~DraftWatcher() { m_client->unwatch(m_watch); }
 
 DraftWatcher::Draft DraftWatcher::read(const QJsonObject &o)
 {
-    const auto shown = [&o](const char *name) { return QString::fromStdString(fleet::SignerLabel::revealed(o.value(QLatin1String(name)).toString().toStdString())); };
+    const auto shown = [&o](const char *name) { return QString::fromStdString(fleet::ApproverLabel::revealed(o.value(QLatin1String(name)).toString().toStdString())); };
     Draft d{o.value(u"id").toString(), shown("by"), shown("reason"), {}, {}};
     std::string why;
     d.command = fleet::CommandDraft::open(o.value(u"payload").toString().toStdString(), &why);
@@ -67,31 +67,31 @@ const DraftWatcher::Draft *DraftWatcher::find(const QString &id) const
 
 std::string DraftWatcher::asks(fleet::Command c)
 {
-    c.cosign = c.allMachines = false;
+    c.needsTwo = c.allMachines = false;
     c.id = c.account = {};
     c.serial = 0;
     c.issued = c.expires = {};
     c.machines.clear();
     c.hostGroups.clear();
     c.sealedScript.clear();
-    c.schedule.reset();                                  // may be chosen anew when it is signed
+    c.schedule.reset();                                  // may be chosen anew when it is approved
     return fleet::CommandCodec::encode(c);
 }
 
-void DraftWatcher::signing(const QString &id)
+void DraftWatcher::approving(const QString &id)
 {
     const Draft *d = find(id);
-    m_signing = d && d->command ? id : QString();
-    m_asks = m_signing.isEmpty() ? std::string() : asks(*d->command);
+    m_approving = d && d->command ? id : QString();
+    m_asks = m_approving.isEmpty() ? std::string() : asks(*d->command);
 }
 
 void DraftWatcher::sent(const fleet::Command &c)
 {
-    if (m_signing.isEmpty() || asks(c) != m_asks) return;
-    settle(std::exchange(m_signing, {}), QStringLiteral("sent"), {{"command", QString::fromStdString(c.id)}}, {});
+    if (m_approving.isEmpty() || asks(c) != m_asks) return;
+    settle(std::exchange(m_approving, {}), QStringLiteral("sent"), {{"command", QString::fromStdString(c.id)}}, {});
 }
 
-void DraftWatcher::decline(const QString &id) { settle(id, QStringLiteral("decline"), {}, tr("Denied. No machine runs it.")); }
+void DraftWatcher::deny(const QString &id) { settle(id, QStringLiteral("decline"), {}, tr("Denied. No machine runs it.")); }
 
 void DraftWatcher::settle(const QString &id, const QString &verb, const QJsonObject &body, const QString &done)
 {

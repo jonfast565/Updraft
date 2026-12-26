@@ -27,14 +27,14 @@ std::string UserMessage::textProblem(std::string_view text) { return Words::prob
 
 bool UserMessage::read(const Json &o, UserMessage *out, std::string *why)
 {
-    const auto reject = [why](std::string text) { if (why) *why = std::move(text); return false; };
-    if (!o.isObject()) return reject("message must be an object");
+    const auto refuse = [why](std::string text) { if (why) *why = std::move(text); return false; };
+    if (!o.isObject()) return refuse("message must be an object");
     for (const auto &[key, v] : o.object())
-        if (key != "title" && key != "text" && key != "urgent") return reject("message: unknown field " + key);
-    if (!o["title"].isString() || !o["text"].isString() || (o.contains("urgent") && !o["urgent"].isBool())) return reject("message needs a title and a text");
+        if (key != "title" && key != "text" && key != "urgent") return refuse("message: unknown field " + key);
+    if (!o["title"].isString() || !o["text"].isString() || (o.contains("urgent") && !o["urgent"].isBool())) return refuse("message needs a title and a text");
     UserMessage m{o["title"].asString(), o["text"].asString(), o["urgent"].asBool(false)};
-    if (std::string bad = titleProblem(m.title); !bad.empty()) return reject(std::move(bad));
-    if (std::string bad = textProblem(m.text); !bad.empty()) return reject(std::move(bad));
+    if (std::string bad = titleProblem(m.title); !bad.empty()) return refuse(std::move(bad));
+    if (std::string bad = textProblem(m.text); !bad.empty()) return refuse(std::move(bad));
     *out = std::move(m);
     return true;
 }

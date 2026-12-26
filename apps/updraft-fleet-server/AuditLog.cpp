@@ -2,7 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 
 #include <algorithm>
 #include <iostream>
@@ -82,7 +82,7 @@ void AuditLog::command(const std::string &event, std::string_view envelope, cons
     Json keys = Json::Array{};
     for (const updraft::Signature &one : env->signatures) keys.push(one.key);
     if (updraft::KeyFingerprint::valid(secondKey)) keys.push(secondKey);   // PendingCommands checked it
-    detail.set("account", c->account).set("keys", std::move(keys)).set("verified", m_trust.signersOf(*env, now).ok());
+    detail.set("account", c->account).set("keys", std::move(keys)).set("verified", m_trust.approversOf(*env, now).ok());
     if (!c->product.empty()) detail.set("product", AuditEntry::clean(c->product, 100));
     if (!c->version.empty()) detail.set("version", AuditEntry::clean(c->version, 64));
     add(event, "ok", c->id, byWhom(std::move(detail)), now);
@@ -128,7 +128,7 @@ void AuditLog::read(const std::string &event, const std::string &subject, const 
 Json AuditLog::reasonOf(const std::string &reason) { return Json().set("reason", AuditEntry::clean(reason, 200)); }
 
 void AuditLog::commandRefused(const std::string &reason, TimePoint now) { refused(Refusal::Admin, "command-refused", byWhom(reasonOf(reason)), now); }
-void AuditLog::signingRefused(const std::string &reason, TimePoint now) { refused(Refusal::Admin, "signing-refused", byWhom(reasonOf(reason)), now); }
+void AuditLog::approvalRefused(const std::string &reason, TimePoint now) { refused(Refusal::Admin, "signing-refused", byWhom(reasonOf(reason)), now); }
 void AuditLog::rulesRefused(const std::string &reason, TimePoint now) { refused(Refusal::Admin, "rules-refused", byWhom(reasonOf(reason)), now); }
 
 void AuditLog::requestRefused(Refusal group, const std::string &path, const std::string &reason, TimePoint now)

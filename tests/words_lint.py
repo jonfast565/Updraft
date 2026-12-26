@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What people read says approve and deny, not sign and decline (CLAUDE.md). Reads the texts of QML and C++ files in libs/ and apps/.
+"""What people read says approve and deny, not sign and decline (CLAUDE.md). Reads the texts and the names of QML and C++ files in libs/ and apps/.
 
 A text is a string literal with a space or a line break in it, a capital at its start or tr() around it; ids, keys and formats are neither. "Sign in" means logging in.
 What may keep the technical word is in ALLOWED, with the reason."""
@@ -86,6 +86,18 @@ ALLOWED = [
     ("apps/updraft-fleet-server/McpTools.cpp", ", resign", "the name of a change in the protocol"),
 ]
 
+# Names in the code follow the same words. What is left of "sign" is about the bytes: Signature, CommandSigner, Crypto::sign.
+NAME = re.compile(r"\b(\w*(?:[Cc]osign|[Dd]eclin(?:e|ing)|[Rr]eject)\w*|signingKey\w*|Signing(?:Key|Mode|Desk)\w*|Sign(?:er(?:s|Label|Change|Pane)|Desk|Sheet|Question)\w*)\b")
+NAMES_OF_OTHERS = {"onRejected", "PIPE_REJECT_REMOTE_CLIENTS", "cosigned"}   # Qt, Windows and a column of the database
+
+
+def names(path):
+    for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        for match in NAME.finditer(COMMENT.sub("", LITERAL.sub("", line))):
+            other = match.group(1) in NAMES_OF_OTHERS or (path.suffix == ".qml" and match.group(1) == "reject")   # of Qt's dialogs
+            if not other and not line.lstrip().startswith("#include"):
+                yield number, match.group(1)
+
 
 def texts(path):
     """Neighbouring literals are one text for a reader, but one line is enough to find it."""
@@ -110,6 +122,8 @@ def misses(root):
             for number, text in texts(path):
                 if WORD.search(SIGN_IN.sub("", text)) and not any(p in name and t in text for p, t, _ in ALLOWED):
                     yield f"{name}:{number}: {text}"
+            for number, word in names(path) if "zlib" not in name else ():
+                yield f"{name}:{number}: the name {word}"
 
 
 if __name__ == "__main__":

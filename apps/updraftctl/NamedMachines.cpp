@@ -3,7 +3,7 @@
 #include "Fleet.h"
 #include "Question.h"
 #include "updraft/model/MachineName.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 
 #include <algorithm>
 #include <iostream>
@@ -41,7 +41,7 @@ void NamedMachines::show(const std::vector<std::string> &ids) const
 {
     for (const std::string &id : ids) {
         const std::string called = name(id), why = doubt(id);
-        std::cerr << "  " << SignerLabel::revealed(id) << "  " << (called.empty() ? "-" : SignerLabel::revealed(called)) << (why.empty() ? "" : "  (" + why + ")") << "\n";
+        std::cerr << "  " << ApproverLabel::revealed(id) << "  " << (called.empty() ? "-" : ApproverLabel::revealed(called)) << (why.empty() ? "" : "  (" + why + ")") << "\n";
     }
 }
 
@@ -54,7 +54,7 @@ bool NamedMachines::meant(const base::CommandLine &p, const std::vector<std::str
     bool sure = true;
     for (const auto &[name, id] : named)
         if (const std::string why = known.doubtThat(id, name); !why.empty()) {
-            std::cerr << SignerLabel::revealed(name) << " is " << SignerLabel::revealed(id) << ": " << why << "\n";
+            std::cerr << ApproverLabel::revealed(name) << " is " << ApproverLabel::revealed(id) << ": " << why << "\n";
             sure = false;
         }
     return sure || Question::yes("Approve it for " + std::string(named.size() == 1 ? "that machine" : "those machines") + "?");

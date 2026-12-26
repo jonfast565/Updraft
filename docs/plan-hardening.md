@@ -37,7 +37,7 @@ How it works now: [central-control.md](central-control.md#going-back-to-an-older
 
 ### 2. A second factor for what the server signs (built)
 How it works now: [accounts.md](accounts.md#a-fresh-code-for-what-the-server-approves).
-- `Access::Signing` needs an account with a second factor, confirmed in the last 15 minutes (`AccountsApi::allowed`, `maySign`). The console asks for the code in place and goes on with what was asked.
+- `Access::Approving` needs an account with a second factor, confirmed in the last 15 minutes (`AccountsApi::allowed`, `mayApprove`). The console asks for the code in place and goes on with what was asked.
 - Company sign-in: the provider has to confirm it (`require_second_factor`). Otherwise the server says that signing is off for these accounts.
 - Its review found that a password alone could make recovery codes, and so a second factor. That and the ways around it by demoting, linking and the settings are closed.
 - Access keys with `approve` stay as they are: an admin ticked that. Making one, and granting `approve` over OAuth, needs the fresh code.

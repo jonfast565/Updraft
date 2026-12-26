@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/fleet_ui/SigningDesk.h"
+#include "updraft/fleet_ui/ApprovalsDesk.h"
 #include "updraft/ui_style/Notifier.h"
 
 #include <QList>
@@ -27,7 +27,7 @@ public:
     };
     static constexpr std::chrono::hours kRootBefore{180 * 24};
 
-    CertificateKeeper(QtFleetClient *client, SigningDesk *desk, QObject *parent = nullptr);
+    CertificateKeeper(QtFleetClient *client, ApprovalsDesk *desk, QObject *parent = nullptr);
     void setAdmin(std::function<bool()> admin) { m_admin = std::move(admin); }          // who is signed in may see the requests
     void setPolicy(std::function<std::string()> file) { m_policy = std::move(file); }   // this computer's copy of the published policy, or ""
 
@@ -50,7 +50,7 @@ private:
     void tell(base::TimePoint now);
 
     QtFleetClient *m_client;
-    SigningDesk *m_desk;
+    ApprovalsDesk *m_desk;
     std::function<bool()> m_admin;
     std::function<std::string()> m_policy;
     QList<Due> m_due;

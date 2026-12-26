@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
 
-// What an account may sign, and whether a request is really from who it says.
+// What an account may approve, and whether a request is really from who it says.
 USheet {
     id: sheet
     required property RightsForm form

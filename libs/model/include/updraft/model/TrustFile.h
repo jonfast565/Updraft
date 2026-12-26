@@ -110,7 +110,7 @@ public:
     std::int64_t serial = 0;
     base::TimePoint issued{};
     std::vector<Account> accounts;
-    std::vector<std::string> cosign;                                 // actions of commands that need two people
+    std::vector<std::string> twoPersonActions;                                 // actions of commands that need two people
     std::vector<std::string> revoked;                                // ids that may not be used again
     std::vector<std::string> keptReleases;                           // SHA-256 of manifests that outlive their signer's certificate
     std::vector<std::string> keptGrants;                             // the same of grants for software (Catalog.h)

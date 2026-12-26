@@ -155,10 +155,10 @@ void FleetSettings::loadWaiting(std::function<void(const Waiting &, const QStrin
     });
 }
 
-void FleetSettings::sign(const Waiting &all)
+void FleetSettings::approve(const Waiting &all)
 {
     std::string why;
-    const auto body = MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).sign(all, base::Time::now(), &why);
+    const auto body = MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).approve(all, base::Time::now(), &why);
     if (!body) return emit said(ServerReason::text(1, q(why)), Tone::Danger);
     send("POST", kPath + QStringLiteral("/signed"), *body, all.size() == 1 ? QStringLiteral("Approved for 1 machine.") : QStringLiteral("Approved for %1 machines.").arg(all.size()));
 }

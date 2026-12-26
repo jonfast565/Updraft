@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
 
-// Where signed policies go. The token is only in its field, until it is saved or this is left.
+// Where approved policies go. The token is only in its field, until it is saved or this is left.
 Column {
     id: page
     required property PublishingForm form

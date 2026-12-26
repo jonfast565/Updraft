@@ -26,13 +26,13 @@ public:
 
     std::string problem() const;             // the file can't be read, and why; then nobody is known
     std::optional<certs::Certificate> root() const;   // the one that counts now: the chosen one, or one that followed it
-    std::vector<certs::Certificate> roots() const;    // every one since the chosen one: what somebody signed under an older one can still be checked
+    std::vector<certs::Certificate> roots() const;    // every one since the chosen one: what somebody approved under an older one can still be checked
     // Another root than before starts afresh: accounts of the old fleet count no longer.
     bool setRoot(const certs::Certificate &root, std::string *why);
     Trust trust() const;                     // without a root it trusts nothing
-    // Takes a trust file from wherever it was found, if this root signed it. An older one than the one known changes nothing.
+    // Takes a trust file from wherever it was found, if this root approved it. An older one than the one known changes nothing.
     Trust::Taken take(std::string_view json, std::string_view sig, std::string *why, std::string_view roots = {});
-    // The key that waits on this computer signs from the moment the trust file lists its certificate. False with "" in *why: none waits, or it
+    // The key that waits on this computer approves from the moment the trust file lists its certificate. False with "" in *why: none waits, or it
     // is not listed yet.
     bool switchToNewKey(KeyRing &ring, std::string *why) const;
     std::optional<Account> holder(std::string_view publicKey) const;   // whose key that is, 32 raw bytes

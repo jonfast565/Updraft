@@ -1,11 +1,11 @@
 #include "updraft/fleet_ui/SendDesk.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/ScriptRun.h"
 #include "updraft/fleet_ui/BootProfilesForm.h"
 #include "updraft/fleet_ui/SendForms.h"
 #include "updraft/fleet_ui/VmListForm.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <algorithm>
 #include <iterator>
@@ -162,8 +162,8 @@ QVariantList SendDesk::refusals() const
 
 QString SendDesk::about() const
 {
-    const QString signedHere = tr("The command is signed here with your key. The server only relays it; machines verify the signature first.");
-    return m_form->takenBy().isEmpty() ? signedHere : m_form->takenBy() + QStringLiteral("\n\n") + signedHere;
+    const QString approvedHere = tr("The command is signed here with your key. The server only relays it; machines verify the signature first.");
+    return m_form->takenBy().isEmpty() ? approvedHere : m_form->takenBy() + QStringLiteral("\n\n") + approvedHere;
 }
 
 int SendDesk::mustCount() const
@@ -223,7 +223,7 @@ void SendDesk::setShowResults(bool on)
 
 QString SendDesk::verb() const { return m_step != Review ? tr("Continue") : second() ? tr("Approve first") : tr("Approve and send"); }
 
-QString SendDesk::whyNotSign() const
+QString SendDesk::whyNotApprove() const
 {
     if (!losses().isEmpty() && !m_understood) return tr("Tick that you understand what is lost.");
     if (const int n = mustCount(); n > 0 && m_counted != QString::number(n)) return tr("Type the number of machines.");
@@ -233,7 +233,7 @@ QString SendDesk::whyNotSign() const
 QString SendDesk::whyNotLeave(int step) const
 {
     if (step == What) return m_form->problem();
-    if (step == Review) return whyNotSign();
+    if (step == Review) return whyNotApprove();
     if (!m_target.target().isEmpty()) return plan().matched() == 0 ? tr("No machine matches.") : QString();
     return m_target.kind() == TargetModel::Groups ? tr("Tick a group.") : m_target.kind() == TargetModel::Chosen ? tr("Tick a machine.") : tr("Choose who it is for.");
 }
@@ -276,14 +276,14 @@ void SendDesk::close() { m_open = false; }
 BuiltCommand SendDesk::build() const
 {
     SendForm::Order o{m_target.target(), QDateTime::currentDateTimeUtc(), m_core->lastSerial(), kPeriods[period()].minutes};
-    const auto key = keys::SigningKey::load(m_key.key());
+    const auto key = keys::ApprovalKey::load(m_key.key());
     if (!key.ok()) return {std::nullopt, key.error};
     const Trust &trust = m_core->fleetTrust()->trust();   // without a file in it, sending says what is missing
     BuiltCommand built = m_form->build(o);
     if (!built.command) return built;
-    const std::string why = trust.file() ? fleet::Rights::signingProblem(trust, m_form->action(), KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), second(), built.command->unusuallyLong()) : std::string();
+    const std::string why = trust.file() ? fleet::Rights::approvalProblem(trust, m_form->action(), KeyFingerprint::of(keys::ApprovalKey::publicKeyOf(key.key)), second(), built.command->unusuallyLong()) : std::string();
     if (!why.empty()) return {std::nullopt, why};
-    return second() ? fleet::CommandBuilder::cosigned(std::move(built)) : built;
+    return second() ? fleet::CommandBuilder::byTwoPeople(std::move(built)) : built;
 }
 
 void SendDesk::send()

@@ -435,11 +435,11 @@ public:
         p.command = change;
         std::vector<std::string> first, second;
         for (int i = 0; i < 8; ++i) (i < 5 ? first : second).push_back(FakeFleet::id(i));
-        rollout::SignedRing a, b;
+        rollout::ApprovedRing a, b;
         a.at = b.at = FakeFleet::at(0);
         a.sends = {{"cmd-a", first, true}};
         b.sends = {{"cmd-b", second, true}};
-        p.signedRings = {a, b};
+        p.approvedRings = {a, b};
         Json list = Json::Array{};
         for (const std::string &m : first) list.push(m);
         f.commands["cmd-a"].targets = Json().set("machines", list);
@@ -498,10 +498,10 @@ public:
         p.created = FakeFleet::at(0);
         p.version = rollout::VersionChange{"acme", "2.0.0", "stable", "/x"};
         p.rings = {*rollout::PlanCodec::ringFromText("everyone")};
-        rollout::SignedRing ring;
+        rollout::ApprovedRing ring;
         ring.at = FakeFleet::at(0);
         ring.mark = 5;
-        p.signedRings = {ring};
+        p.approvedRings = {ring};
         const auto answers = [&](int n) {
             Json results = Json::Array{};
             for (int i = 0; i < n; ++i) results.push(Json().set("machine", FakeFleet::id(i)).set("first", 10).set("outcome", "succeeded").set("code", "").set("at", "2026-12-20T10:00:05Z"));

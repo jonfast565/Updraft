@@ -76,7 +76,7 @@ public:
     Q_INVOKABLE void copyLink() const;                                      // otpauth, which password managers take
     Q_INVOKABLE void copyCodes() const;
     Q_INVOKABLE void fromFile();
-    Q_INVOKABLE static bool hasSaved() { return keys::KeyRing::shared().signer().has_value(); }
+    Q_INVOKABLE static bool hasSaved() { return keys::KeyRing::shared().approver().has_value(); }
     Q_INVOKABLE void fromSaved() { take(keys::KeyRef::saved()); }
     Q_INVOKABLE void save();                                                // the fingerprint
 

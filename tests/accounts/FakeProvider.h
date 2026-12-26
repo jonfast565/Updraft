@@ -27,10 +27,10 @@
 namespace updraft::test {
 
 // A throwaway signing key.
-class SigningKey {
+class ApprovalKey {
 public:
     enum class Kind { Rsa, Ec };
-    explicit SigningKey(Kind kind, std::string id, int bits = 2048)
+    explicit ApprovalKey(Kind kind, std::string id, int bits = 2048)
         : m_kind(kind), m_id(std::move(id)), m_key(kind == Kind::Rsa ? EVP_PKEY_Q_keygen(nullptr, nullptr, "RSA", std::size_t(bits)) : EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-256"), EVP_PKEY_free) {}
 
     std::string sign(const std::string &text) const
@@ -106,12 +106,12 @@ public:
     std::atomic<int> delayMs{0};
     std::atomic<int> keyFetches{0}, discoveryFetches{0}, tokenCalls{0}, revoked{0};
 
-    std::shared_ptr<SigningKey> key = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k1");
-    std::shared_ptr<SigningKey> published = key;          // what the key set shows
+    std::shared_ptr<ApprovalKey> key = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k1");
+    std::shared_ptr<ApprovalKey> published = key;          // what the key set shows
     Json lastAuthorize;
 
     std::string token(const Json &claims) const { return token(claims, *key, Json().set("alg", key->algorithm()).set("kid", key->id()).set("typ", "JWT")); }
-    static std::string token(const Json &claims, const SigningKey &k, const Json &header)
+    static std::string token(const Json &claims, const ApprovalKey &k, const Json &header)
     {
         const std::string head = base::Base64Url::encode(header.dump()) + "." + base::Base64Url::encode(claims.dump());
         return head + "." + base::Base64Url::encode(k.sign(head));

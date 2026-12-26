@@ -707,7 +707,7 @@ public:
         }
     }
 
-    void rulesRejectBadArguments()
+    void rulesRefuseBadArguments()
     {
         const auto fails = [&](const char *op) {
             const std::string src = std::string("Product \"a\"\nName \"a\"\nVersion 1.0.0\nSection \"S\"\n") + op + "\nSectionEnd\n";
@@ -892,7 +892,7 @@ UPDRAFT_CASE(TstUdsPlatform, macAssociationNeedsBundleAndSetsAndRestoresTheDefau
 UPDRAFT_CASE(TstUdsPlatform, rulesAndTasksOnLinuxAreRecordedAndUnitsWritten)
 UPDRAFT_CASE(TstUdsPlatform, rulesAndTasksRollBackAtEveryOp)
 UPDRAFT_CASE(TstUdsPlatform, rulesAndTasksOnMacAndWindows)
-UPDRAFT_CASE(TstUdsPlatform, rulesRejectBadArguments)
+UPDRAFT_CASE(TstUdsPlatform, rulesRefuseBadArguments)
 UPDRAFT_CASE(TstUdsPlatform, commandGeneratorsProduceTheNativeCommandLines)
 UPDRAFT_CASE(TstUdsPlatform, userValuesCannotInjectIntoGeneratedFiles)
 UPDRAFT_CASE(TstUdsPlatform, macOsServiceIsAPlist)

@@ -2,7 +2,7 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/base/Json.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/model/Trust.h"
 #include "updraft/state/StateDb.h"
 
@@ -21,7 +21,7 @@ public:
 
     const Trust &trust() const { return m_trust; }
     // For the tray app, to check one command again: the accounts that signed it, as this machine knows them.
-    base::Json trustFor(const fleet::SignedBy &by) const;
+    base::Json trustFor(const fleet::ApprovedBy &by) const;
     std::string machineHash() const;             // from the root in agent.json: the id stays when the fleet's root changes
 
     // Takes over a trust file, from wherever it came. Nothing changes unless it could be saved; false when it has to come again.

@@ -50,10 +50,10 @@ class TstTasks {
         c.allMachines = true;
         return c;
     }
-    static SignedBy by(std::vector<std::string> ids)
+    static ApprovedBy by(std::vector<std::string> ids)
     {
-        SignedBy b;
-        for (const std::string &id : ids) b.signers.push_back({id, {}, {}});
+        ApprovedBy b;
+        for (const std::string &id : ids) b.approvers.push_back({id, {}, {}});
         return b;
     }
 
@@ -301,7 +301,7 @@ public:
         REQUIRE(!book.restore("{"));
     }
 
-    void itRunsOnlyWhileItsSignersMay()
+    void itRunsOnlyWhileItsApproversMay()
     {
         const TimePoint now = base::Time::now();
         test::TestFleet f(now);
@@ -314,16 +314,16 @@ public:
         TaskBook book;
         book.add(task("cmd-1", s, now), by({"alex"}));
         const ScheduledTask &t = *book.find("cmd-1");
-        SignedBy who;
+        ApprovedBy who;
         using S = TaskBook::Standing;
         REQUIRE(TaskBook::standing(t, f.trust(), "ab12", now, &who) == S::Good);
         UPDRAFT_COMPARE(who.describe(), "Alex");
         REQUIRE(who.keys().size() == 1u);
         REQUIRE(TaskBook::standing(t, Trust(), "ab12", now, &who) == S::Wait);
         REQUIRE(TaskBook::standing(t, f.trust(), "ab12", now + hours(24 * 100), &who) == S::Wait);   // their certificate ended
-        f.file.cosign = {"run-script"};
+        f.file.twoPersonActions = {"run-script"};
         REQUIRE(TaskBook::standing(t, f.trust(), "ab12", now, &who) == S::Ended);
-        f.file.cosign.clear();
+        f.file.twoPersonActions.clear();
         f.account("alex").may = {"command:install"};
         REQUIRE(TaskBook::standing(t, f.trust(), "ab12", now, &who) == S::Ended);
         f.account("alex").may = {"command:run-script"};
@@ -344,4 +344,4 @@ UPDRAFT_CASE(TstTasks, aRunHasAnIdOfItsOwn)
 UPDRAFT_CASE(TstTasks, theBookRunsEachSlotOnce)
 UPDRAFT_CASE(TstTasks, itSaysWhatIsComing)
 UPDRAFT_CASE(TstTasks, aDamagedBookRunsNothing)
-UPDRAFT_CASE(TstTasks, itRunsOnlyWhileItsSignersMay)
+UPDRAFT_CASE(TstTasks, itRunsOnlyWhileItsApproversMay)

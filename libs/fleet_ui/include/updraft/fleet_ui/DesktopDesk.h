@@ -12,7 +12,7 @@
 
 namespace updraft::fleet_ui {
 
-// One machine's screen without its window: asks for a session (a signed desktop command), waits for the machine and the
+// One machine's screen without its window: asks for a session (an approved desktop command), waits for the machine and the
 // person at it, then shows and, when allowed, controls it. Macros are recorded, edited and played here, or sent.
 class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk {
     Q_OBJECT
@@ -72,7 +72,7 @@ public:
     QString whyNotHold() const;
     Q_INVOKABLE void record();                                 // starts, or stops
     Q_INVOKABLE void play();                                   // the same
-    Q_INVOKABLE void send();                                   // as a signed command, to run without a session
+    Q_INVOKABLE void send();                                   // as an approved command, to run without a session
     Q_INVOKABLE void openMacro();
 
 signals:

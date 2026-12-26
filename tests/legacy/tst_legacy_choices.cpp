@@ -401,11 +401,11 @@ public:
         REQUIRE(contains(c.why, "cannot run the health check"));
     }
 
-    void checksWhoSignedIt()
+    void checksWhoApprovedIt()
     {
         Computer c;
         const auto by = [](const char *name) { return [name](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("signer", Json().set("subject", name))); }; };
-        c.m.signers = true;
+        c.m.approvers = true;
         c.offer("1.1.0", by("Somebody"));
         REQUIRE(!c.run({"install", "fix"}));
         REQUIRE(contains(c.why, "signed by ACME"));
@@ -529,7 +529,7 @@ UPDRAFT_CASE(TstLegacyChoices, howLongAnUpdateCanBeUndone)
 UPDRAFT_CASE(TstLegacyChoices, whyItCannotGoBack)
 UPDRAFT_CASE(TstLegacyChoices, installsAgain)
 UPDRAFT_CASE(TstLegacyChoices, aFailedHealthCheckGoesBack)
-UPDRAFT_CASE(TstLegacyChoices, checksWhoSignedIt)
+UPDRAFT_CASE(TstLegacyChoices, checksWhoApprovedIt)
 UPDRAFT_CASE(TstLegacyChoices, whatTheMenusOffer)
 UPDRAFT_CASE(TstLegacyChoices, lookingForAnUpdate)
 UPDRAFT_CASE(TstLegacyChoices, lookingThroughTheHistory)

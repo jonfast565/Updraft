@@ -39,7 +39,7 @@ public:
     // A manifest that stays good after the certificate that signed it has ended; or a grant for software (Catalog.h).
     std::string keep(DocumentKind kind, const std::string &sha256);
     struct Manifest { std::string json, signature; DocumentKind kind = DocumentKind::Release; };
-    static bool signedBy(const Account &a, const Manifest &m);   // with a certificate listed now, and allowed to
+    static bool approvedBy(const Account &a, const Manifest &m);   // with a certificate listed now, and allowed to
     // Those that `id` signed with a certificate listed now, ended ones too: how many are new. Before its certificates change.
     int keepReleasesOf(const std::string &id, const std::vector<Manifest> &releases);
     // Takes them back, for a key that turned out to be stolen: how many.

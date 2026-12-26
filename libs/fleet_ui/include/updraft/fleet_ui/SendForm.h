@@ -8,7 +8,7 @@
 namespace updraft::fleet_ui {
 
 // One kind of command while it is filled in: what is missing, what it will do, and the command itself. SendDesk asks who
-// it is for and signs it; a new kind of command is a new form, listed in SendDesk::forms.
+// it is for and approves it; a new kind of command is a new form, listed in SendDesk::forms.
 class UPDRAFT_FLEET_UI_EXPORT SendForm : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -32,7 +32,7 @@ public:
     virtual QString problem() const = 0;                                        // why it can't go on yet; "" when it can
     virtual QString sentence() const = 0;                                       // "Install acme-app 2.1.0"
     virtual QString takenBy() const { return {}; }                              // which machines act on it, and what comes back
-    virtual QStringList cautions() const { return {}; }                         // good to know before signing
+    virtual QStringList cautions() const { return {}; }                         // good to know before approving
     virtual QStringList losses() const { return {}; }                           // gone for good: asks to be acknowledged
     virtual QString refusal(const QJsonObject &) const { return {}; }           // why this machine is known not to do it
     virtual int validMinutes() const { return 24 * 60; }                        // "Valid for", until somebody chooses

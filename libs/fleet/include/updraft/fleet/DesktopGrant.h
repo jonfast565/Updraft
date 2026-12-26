@@ -70,7 +70,7 @@ private:
 struct UPDRAFT_FLEET_EXPORT SessionProof {
     enum class Use { Desktop, Terminal, Manage };
     static std::string text(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId, Use use = Use::Desktop);
-    static bool signedBy(std::string_view machineKey, std::string_view signature, std::string_view text);
+    static bool approvedBy(std::string_view machineKey, std::string_view signature, std::string_view text);
 };
 
 } // namespace updraft::fleet

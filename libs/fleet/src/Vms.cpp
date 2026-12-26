@@ -15,7 +15,7 @@ const OpName kOps[] = {{VmEntry::Op::Create, "create"}, {VmEntry::Op::Start, "st
                        {VmEntry::Op::Suspend, "suspend"}, {VmEntry::Op::Resume, "resume"}, {VmEntry::Op::Delete, "delete"},
                        {VmEntry::Op::Snapshot, "snapshot"}, {VmEntry::Op::Revert, "revert"}, {VmEntry::Op::DeleteSnapshot, "delete-snapshot"}};
 
-bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
+bool refuse(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 bool oneOf(const std::vector<std::string> &list, const std::string &s) { return std::find(list.begin(), list.end(), s) != list.end(); }
 bool hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }
 int hexValue(char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }
@@ -36,14 +36,14 @@ public:
 
     bool read(VmEntry *out, std::string *why)
     {
-        if (!m_e.isObject()) return reject(why, m_at + " must be an object");
+        if (!m_e.isObject()) return refuse(why, m_at + " must be an object");
         const auto op = Vms::opFromName(m_e["op"].asString());
-        if (!op) return reject(why, m_at + ".op must be create, start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot");
+        if (!op) return refuse(why, m_at + ".op must be create, start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot");
         out->op = *op;
         out->name = m_e["name"].asString();
         out->snapshot = m_e["snapshot"].asString();
         if (Vms::usesSnapshot(out->op)) return only({"op", "name", "snapshot"}, "the snapshot ops name the VM and the snapshot", why);
-        if (m_e.contains("snapshot")) return reject(why, m_at + ": snapshot is only for snapshot, revert and delete-snapshot");
+        if (m_e.contains("snapshot")) return refuse(why, m_at + ": snapshot is only for snapshot, revert and delete-snapshot");
         if (out->op != VmEntry::Op::Create) return only({"op", "name"}, "the other ops name the VM", why);
         return create(out, why);
     }
@@ -52,7 +52,7 @@ private:
     bool only(const std::vector<std::string> &keys, const char *because, std::string *why) const
     {
         for (const auto &[key, v] : m_e.object())
-            if (!oneOf(keys, key)) return reject(why, m_at + ": " + key + " is only for create (" + because + ")");
+            if (!oneOf(keys, key)) return refuse(why, m_at + ": " + key + " is only for create (" + because + ")");
         return true;
     }
     bool create(VmEntry *out, std::string *why) const
@@ -66,13 +66,13 @@ private:
         out->network = m_e["network"].asString();
         if (m_e.contains("boot")) out->boot = m_e["boot"].asString();
         if (int(m_e.contains("template")) + int(m_e.contains("copy_of")) + int(m_e.contains("from_vm")) + int(m_e.contains("spec")) > 1)
-            return reject(why, m_at + " needs either a template or a spec or copy_of or from_vm, not two of them");
-        if (m_e.contains("from_vm") && out->fromVm.empty()) return reject(why, m_at + ".from_vm must be the name of a VM on the host");
-        if (m_e.contains("image") && (!m_e.contains("spec") || out->image.empty())) return reject(why, m_at + ".image must name an image, beside a spec");
-        if (m_e.contains("start") && !m_e["start"].isBool()) return reject(why, m_at + ".start must be true or false");
+            return refuse(why, m_at + " needs either a template or a spec or copy_of or from_vm, not two of them");
+        if (m_e.contains("from_vm") && out->fromVm.empty()) return refuse(why, m_at + ".from_vm must be the name of a VM on the host");
+        if (m_e.contains("image") && (!m_e.contains("spec") || out->image.empty())) return refuse(why, m_at + ".image must name an image, beside a spec");
+        if (m_e.contains("start") && !m_e["start"].isBool()) return refuse(why, m_at + ".start must be true or false");
         out->start = m_e["start"].asBool(true);
         if (!m_e.contains("spec")) return true;
-        if (!m_e["spec"].isObject()) return reject(why, m_at + ".spec must be an object");
+        if (!m_e["spec"].isObject()) return refuse(why, m_at + ".spec must be an object");
         out->spec = spec(m_e["spec"]);
         return true;
     }
@@ -356,7 +356,7 @@ FieldProblems Vms::check(const Vms &v, std::size_t index)
 
 bool Vms::read(const Json &list, Vms *out, std::string *why)
 {
-    if (!list.isArray() || list.array().empty() || list.size() > kMaxVms) return reject(why, "vms must list 1 to 32 virtual machines");
+    if (!list.isArray() || list.array().empty() || list.size() > kMaxVms) return refuse(why, "vms must list 1 to 32 virtual machines");
     const auto at = [](std::size_t i) { return "vms[" + std::to_string(i) + "]"; };
     Vms v;
     for (std::size_t i = 0; i < list.size(); ++i) {
@@ -365,7 +365,7 @@ bool Vms::read(const Json &list, Vms *out, std::string *why)
         v.vms.push_back(std::move(e));
     }
     for (std::size_t i = 0; i < v.vms.size(); ++i)
-        if (const FieldProblems wrong = check(v, i); !wrong.empty()) return reject(why, at(i) + "." + wrong[0].field + " " + wrong[0].text);
+        if (const FieldProblems wrong = check(v, i); !wrong.empty()) return refuse(why, at(i) + "." + wrong[0].field + " " + wrong[0].text);
     *out = std::move(v);
     return true;
 }

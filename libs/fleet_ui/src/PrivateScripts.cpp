@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/qt_convert/QtJson.h"
 
 
@@ -40,7 +40,7 @@ void PrivateScripts::setTrust(const Trust &trust)
 {
     const bool same = trust.root() == m_trust.root() && trust.json() == m_trust.json();
     m_trust = trust;
-    if (!same && m_client) emit m_client->keysChanged(false);   // who signed something may be known now
+    if (!same && m_client) emit m_client->keysChanged(false);   // who approved something may be known now
 }
 
 void PrivateScripts::setMachines(Machines machines)
@@ -91,7 +91,7 @@ void PrivateScripts::addKey(const std::string &secretKey)
 
 BuiltCommand PrivateScripts::seal(const fleet::Command &command, const keys::KeyRef &which, const To &whom)
 {
-    const auto key = keys::SigningKey::load(which);
+    const auto key = keys::ApprovalKey::load(which);
     if (!key.ok()) return {std::nullopt, key.error};
     const Recipients to = Recipients::of(QtJson::fromQt(m_client->machines()), {command.allMachines, command.hostGroups, command.machines}, m_machines);
     if (const std::string why = to.problem(whom.leaveOut); !why.empty()) return {std::nullopt, why};
@@ -99,10 +99,10 @@ BuiltCommand PrivateScripts::seal(const fleet::Command &command, const keys::Key
     for (const auto &m : to.ready) now.insert(m.id);
     const bool named = !command.allMachines && command.hostGroups.empty();
     if (whom.seen ? now != std::set(whom.seen->begin(), whom.seen->end()) : !named) return {std::nullopt, "The machines have changed since they were shown. Look at them again."};
-    const auto others = command.cosign ? ScriptSealer::signers(m_trust, base::Time::now()) : std::vector<std::string>();
+    const auto others = command.needsTwo ? ScriptSealer::approvers(m_trust, base::Time::now()) : std::vector<std::string>();
     BuiltCommand sealed = ScriptSealer::seal(command, to.keys(), others, key.key);
     if (!sealed.command) return sealed;
-    m_reader.expect(sealed.command->id);   // whatever the server says of it later, a person signed it
+    m_reader.expect(sealed.command->id);   // whatever the server says of it later, a person approved it
     addKey(key.key);
     return sealed;
 }
@@ -117,7 +117,7 @@ std::optional<fleet::Script> PrivateScripts::open(const fleet::Command &command)
 
 QString PrivateScripts::openWith(const keys::KeyRef &which)
 {
-    const auto key = keys::SigningKey::load(which);
+    const auto key = keys::ApprovalKey::load(which);
     if (!key.ok()) return QString::fromStdString(key.error);
     addKey(key.key);
     return {};

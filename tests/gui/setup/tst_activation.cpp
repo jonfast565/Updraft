@@ -190,7 +190,7 @@ public:
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey, "licensed")).status, ActivationOutcome::Approved);   // same computer again: no new seat
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey, "licensed-2")).status, ActivationOutcome::Approved);
         const ActivationOutcome third = ActivationClient::run(request(kGoodKey, "licensed-3"));
-        UPDRAFT_COMPARE(third.status, ActivationOutcome::Rejected);
+        UPDRAFT_COMPARE(third.status, ActivationOutcome::Refused);
         REQUIRE_MESSAGE(Text::contains(third.message, "All 2 activations"), third.message.c_str());
 
         const auto acts = srv.admin("GET", "/admin/activations/" + kGoodKey);
@@ -203,13 +203,13 @@ public:
         // revoked, expired, unknown, bound to another product
         UPDRAFT_COMPARE(srv.admin("POST", "/admin/keys/" + kGoodKey + "/revoke").first, 200);
         const ActivationOutcome revoked = ActivationClient::run(request(kGoodKey));
-        UPDRAFT_COMPARE(revoked.status, ActivationOutcome::Rejected);
+        UPDRAFT_COMPARE(revoked.status, ActivationOutcome::Refused);
         REQUIRE(Text::contains(revoked.message, "revoked"));
         REQUIRE(srv.addKey({{"key", "OLD0-0000-0000-0000"}, {"expires", "2020-01-31"}}));
         REQUIRE(Text::contains(ActivationClient::run(request("OLD0-0000-0000-0000")).message, "expired on 2020-01-31"));
-        UPDRAFT_COMPARE(ActivationClient::run(request("NOPE-0000-0000-0000")).status, ActivationOutcome::Rejected);
+        UPDRAFT_COMPARE(ActivationClient::run(request("NOPE-0000-0000-0000")).status, ActivationOutcome::Refused);
         REQUIRE(srv.addKey({{"key", "ONLY-OTHER-PRODUCT0"}, {"product", "other"}}));
-        UPDRAFT_COMPARE(ActivationClient::run(request("ONLY-OTHER-PRODUCT0")).status, ActivationOutcome::Rejected);
+        UPDRAFT_COMPARE(ActivationClient::run(request("ONLY-OTHER-PRODUCT0")).status, ActivationOutcome::Refused);
 
         // keys survive a restart of the server (--data)
         UPDRAFT_COMPARE(srv.admin("DELETE", "/admin/keys/OLD0-0000-0000-0000").first, 200);
@@ -223,7 +223,7 @@ public:
         REQUIRE(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}, {"seats", 5}}));
         struct Case { QString mode; int ms; ActivationOutcome::Status expect; QString text; };
         const QList<Case> cases = {
-            {"reject", 0, ActivationOutcome::Rejected, "not valid"},
+            {"reject", 0, ActivationOutcome::Refused, "not valid"},
             {"http500", 0, ActivationOutcome::Unreachable, "HTTP 500"},
             {"drop", 0, ActivationOutcome::Unreachable, "reach"},
             {"delay", 4000, ActivationOutcome::Unreachable, "in time"},       // the client gives up after /timeout 2

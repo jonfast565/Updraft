@@ -61,7 +61,7 @@ class TstOldDesktop {
             s = std::make_unique<test::AccountsServer>(tokens);
             s->options().updates.folder = updates;
             s->options().rootFile = rootFile;
-            s->options().signer = {signAs, keys};
+            s->options().approver = {approveAs, keys};
             s->options().oldClientsPort = 0;
             s->options().desk.on = true;
             s->start();
@@ -350,7 +350,7 @@ public:
         commands.take(envelopes);
         REQUIRE(commands.waiting());
         int asked = 0;
-        const auto run = [&] { commands.run({{}, {}, {}, {}, {}, [&](const Command &, const fleet::SignedBy &, std::string *) { ++asked; return legacy::Commands::Outcome{"applied", ""}; }}); };
+        const auto run = [&] { commands.run({{}, {}, {}, {}, {}, [&](const Command &, const fleet::ApprovedBy &, std::string *) { ++asked; return legacy::Commands::Outcome{"applied", ""}; }}); };
         run();
         commands.take(envelopes);
         REQUIRE(!commands.waiting());
@@ -362,13 +362,13 @@ public:
         legacy::Desk again(b.pc.m, config->desktop, state, b.machine);
         const auto v = fleet::CommandVerifier::verify(envelopes[std::size_t(0)].dump(), trust, {b.machine, {}, b.pc.m.now(), {}, {}});
         REQUIRE(v.command);
-        const auto end = again.run(*v.command, v.signedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
+        const auto end = again.run(*v.command, v.approvedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
         UPDRAFT_COMPARE(end.code, std::string("serial"));
 
         // And a computer whose signatures take so long that the viewer would give up says so before it asks anybody.
         state.commands.used[v.command->account] = v.command->serial;
         const std::size_t before = b.screen.asked.size();
-        const auto slow = legacy::Desk(b.pc.m, config->desktop, state, b.machine, 13).run(*v.command, v.signedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
+        const auto slow = legacy::Desk(b.pc.m, config->desktop, state, b.machine, 13).run(*v.command, v.approvedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
         REQUIRE((slow.outcome == "refused" && slow.code == "view-unsupported" && slow.detail.find("13 seconds") != std::string::npos));
         UPDRAFT_COMPARE(b.screen.asked.size(), before);
     }

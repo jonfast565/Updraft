@@ -29,7 +29,7 @@ public:
 
     const Command &command() const { return m_command; }
     First first() const { return m_first; }
-    const Signer &firstSigner() const { return m_signer; }
+    const Approver &firstApprover() const { return m_approver; }
     std::string firstText() const;    // "Alex from IT", "unknown key 0123456789abcdef: signed by a key this machine does not trust", ...
 
     // A script is encrypted for whoever may sign it: shown and approved only after it was opened (sealed_script::ScriptSealer::open).
@@ -66,7 +66,7 @@ private:
     Command m_command;
     First m_first = First::Unknown;
     std::string m_doubt;     // why the first signature does not count
-    Signer m_signer;
+    Approver m_approver;
     Trust m_trust;
 };
 

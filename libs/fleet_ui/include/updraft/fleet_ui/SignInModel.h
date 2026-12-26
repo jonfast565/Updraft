@@ -82,7 +82,7 @@ private:
     QtFleetClient *m_client;
     secret_store::SecretStore *m_store;
     Open m_browser;
-    std::unique_ptr<fleet_client::SignIn> m_signing;
+    std::unique_ptr<fleet_client::SignIn> m_approving;
     fleet_client::SignIn::Options m_options;
     Step m_step = Form;
     bool m_busy = false;

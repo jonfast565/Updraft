@@ -42,7 +42,7 @@ bool OwnKey::start(const Options &o, TimePoint now, std::string *err)
     m_ring->all(err);
     if (!err->empty()) return false;
     Names n = names();
-    const auto mine = m_ring->signer();
+    const auto mine = m_ring->approver();
     // Another name than last time, and nobody knows the key there is: it may have been given up for a reason, so it gets no second chance.
     const bool fresh = !mine || (n.askedAs != o.account && !listed(mine->publicKey));
     if (fresh && (!m_ring->add(newKey(), err))) return false;
@@ -107,7 +107,7 @@ void OwnKey::tick(TimePoint now)
             m_audit.changed(m_events.renewed, listed(next->publicKey)->id, Json().set("key", KeyFingerprint::of(next->publicKey)), now);
         }
     }
-    const auto key = m_ring->signer();
+    const auto key = m_ring->approver();
     const Account *me = key ? listed(key->publicKey) : nullptr;
     if (!me) return;
     const std::string fingerprint = KeyFingerprint::of(key->publicKey);
@@ -119,7 +119,7 @@ std::string OwnKey::waiting() const
 {
     if (!on()) return {};
     const Names n = names();
-    const auto key = m_ring->signer(), next = m_ring->next();
+    const auto key = m_ring->approver(), next = m_ring->next();
     if (next) {
         const std::string present = n.next == n.account || (key && listed(key->publicKey) && listed(key->publicKey)->id == n.next) ? m_ring->secretOf(key->publicKey).key : std::string();
         return Renewal::make(n.next, m_ring->secretOf(next->publicKey).key, present);
@@ -133,7 +133,7 @@ std::string OwnKey::waiting() const
 Json OwnKey::state(const std::string &other) const
 {
     const Names n = names();
-    const auto key = m_ring->signer(), next = m_ring->next();
+    const auto key = m_ring->approver(), next = m_ring->next();
     const Account *me = account();
     Json o = Json().set("account", me ? me->id : n.account).set("fingerprint", key ? KeyFingerprint::of(key->publicKey) : std::string());
     std::string problem = m_problem;

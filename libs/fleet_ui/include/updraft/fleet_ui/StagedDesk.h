@@ -7,7 +7,7 @@
 namespace updraft::fleet_ui {
 
 // The staged rollouts: the chosen one's rings with their counts, and what can be done now. It shows what rollout::Judge
-// says and asks; RolloutPlans signs and saves.
+// says and asks; RolloutPlans approves and saves.
 class UPDRAFT_FLEET_UI_EXPORT StagedDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -22,9 +22,9 @@ class UPDRAFT_FLEET_UI_EXPORT StagedDesk : public QObject {
     Q_PROPERTY(QString reason READ reason NOTIFY changed FINAL)
     Q_PROPERTY(QStringList notes READ notes NOTIFY changed FINAL)
     Q_PROPERTY(QString refused READ refused NOTIFY changed FINAL)                // files that can't be trusted
-    Q_PROPERTY(QString sign READ sign NOTIFY changed FINAL)                      // what the button says, "" for no button
+    Q_PROPERTY(QString approve READ approve NOTIFY changed FINAL)                      // what the button says, "" for no button
     Q_PROPERTY(bool overrides READ overrides NOTIFY changed FINAL)
-    Q_PROPERTY(QString whyNotSign READ whyNotSign NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNotApprove READ whyNotApprove NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                  // the role doesn't allow changes
     Q_PROPERTY(bool mayEdit READ mayEdit NOTIFY changed FINAL)
     Q_PROPERTY(bool mayPublish READ mayPublish NOTIFY changed FINAL)
@@ -48,9 +48,9 @@ public:
     QString reason() const;
     QStringList notes() const;
     QString refused() const;
-    QString sign() const;
+    QString approve() const;
     bool overrides() const;
-    QString whyNotSign() const;
+    QString whyNotApprove() const;
     QString whyNot() const;
     bool mayEdit() const;
     bool mayPublish() const;
@@ -58,7 +58,7 @@ public:
     QString rollBack() const;
 
     Q_INVOKABLE void create();
-    Q_INVOKABLE void askToSign();
+    Q_INVOKABLE void askToApprove();
     Q_INVOKABLE void edit();
     Q_INVOKABLE void remove();
     Q_INVOKABLE void publishAgain();

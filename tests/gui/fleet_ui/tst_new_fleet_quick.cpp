@@ -115,7 +115,7 @@ struct TstNewFleetQuick {
         world.look("new-fleet-2-ready");
         REQUIRE((world.client.connected() && world.made->desk()->admin()));
         UPDRAFT_COMPARE(world.desk()->address(), QString("http://127.0.0.1:%1").arg(world.port));
-        REQUIRE((keys::KeyRing::shared().signer() && keys::KnownFleet::shared().root()));
+        REQUIRE((keys::KeyRing::shared().approver() && keys::KnownFleet::shared().root()));
         world.picked = world.dir.filePath("root.key");
         world.click("copyRoot");
         UPDRAFT_COMPARE(world.desk()->copyProblem(), QString());
@@ -139,7 +139,7 @@ struct TstNewFleetQuick {
         world.click("yes");
         UPDRAFT_TRY_COMPARE(world.desk()->problem(), QString("launchd did not take it."), 30000);
         REQUIRE((world.desk()->step() == NewFleetDesk::Form && !base::Fs::existsAny(world.folder())));
-        REQUIRE((!keys::KeyRing::shared().signer() && !keys::KnownFleet::shared().root()));
+        REQUIRE((!keys::KeyRing::shared().approver() && !keys::KnownFleet::shared().root()));
         world.look("new-fleet-5-failed");
         world.server->refuses.clear();                           // and it can be tried again at once
         world.click("yes");

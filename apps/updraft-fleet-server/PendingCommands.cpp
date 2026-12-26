@@ -26,11 +26,11 @@ bool PendingCommands::createTables(std::string *err) const
 std::string PendingCommands::refusal(const CommandEnvelope &e, const updraft::fleet::Command &c, TimePoint now) const
 {
     if (!m_trust.hasRoot()) return "this server can't check signatures: start it with --root and the fleet's root certificate";
-    const auto v = m_trust.signersOf(e, now);
+    const auto v = m_trust.approversOf(e, now);
     if (!v.ok()) return v.error;
-    const bool own = std::any_of(v.signers.begin(), v.signers.end(), [&](const updraft::Account *a) { return a->id == c.account; });
+    const bool own = std::any_of(v.approvers.begin(), v.approvers.end(), [&](const updraft::Account *a) { return a->id == c.account; });
     if (!own) return "the command names another account than the one that approved it";
-    for (const updraft::Account *a : v.signers)
+    for (const updraft::Account *a : v.approvers)
         if (!updraft::fleet::Rights::may(*a, c)) return a->name() + " may not approve this";
     return {};
 }
@@ -45,7 +45,7 @@ std::string PendingCommands::add(const Json &body, TimePoint now, std::string *i
     std::string why;
     const auto c = CommandCodec::decode(env->payload, &why);
     if (!c) return why;
-    if (!c->cosign) return "the command is not made for two approvals";
+    if (!c->needsTwo) return "the command is not made for two approvals";
     if (c->inClear()) return "a script has to be encrypted for its machines: this one could be read here";
     if (c->sessionGrant()) return "a " + updraft::fleet::CommandCodec::actionName(c->action) + " session can't wait for a second approval";   // nor would it get a place at the relay
     if (c->expires <= now) return "command already expired";
@@ -70,7 +70,7 @@ std::string PendingCommands::envelope(const std::string &id) const
     return row ? row->text(0) : std::string();
 }
 
-std::string PendingCommands::cosign(const std::string &id, const Json &body, TimePoint now) const
+std::string PendingCommands::approve(const std::string &id, const Json &body, TimePoint now) const
 {
     dropExpired(now);
     updraft::db::Transaction tx(m_db);
@@ -90,7 +90,7 @@ std::string PendingCommands::cosign(const std::string &id, const Json &body, Tim
     return {};
 }
 
-bool PendingCommands::decline(const std::string &id) const
+bool PendingCommands::deny(const std::string &id) const
 {
     if (!m_db.queryRow("SELECT id FROM pending_commands WHERE id = ?", {id})) return false;
     return m_db.execute("DELETE FROM pending_commands WHERE id = ?", {id});

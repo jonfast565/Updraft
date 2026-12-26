@@ -40,11 +40,11 @@ public:
     // Every answer to a request, before anyone else sees it: opens what is encrypted (PrivateScripts).
     using Reader = std::function<base::Json(const std::string &path, base::Json answer)>;
     void setReader(Reader reader) { m_reader = std::move(reader); }
-    // A machine's keys as far as somebody vouched for them (certs::EnrolledMachine::keys), for what it signed; empty = nobody did.
+    // A machine's keys as far as somebody vouched for them (certs::EnrolledMachine::keys), for what it approved; empty = nobody did.
     using MachineKeys = std::function<std::vector<std::string>(const std::string &machine)>;
     void setMachineKeys(MachineKeys keys) { m_machineKeys = std::move(keys); }
     std::vector<std::string> machineKeys(const QString &machine) const { return m_machineKeys ? m_machineKeys(machine.toStdString()) : std::vector<std::string>(); }
-    // Whether automation signed a script, by its signed envelope (sealed_script::PageReader::automatic); without anybody who can tell, none is.
+    // Whether automation approved a script, by its approved envelope (sealed_script::PageReader::automatic); without anybody who can tell, none is.
     using Automatic = std::function<bool(const std::string &command, const base::Json &envelope)>;
     void setAutomatic(Automatic automatic) { m_automatic = std::move(automatic); }
     bool automatic(const std::string &command, const base::Json &envelope) const { return m_automatic && m_automatic(command, envelope); }
@@ -83,7 +83,7 @@ signals:
     void connectionChanged(bool connected, const QString &problem);
     void liveChanged(bool live);             // whether the server says by itself what changed
     void keysChanged(bool given);            // encrypted output that did not open before may open now: a key was given, or a machine vouched for
-    void keyWanted();                        // a view has output that needs the signing key
+    void keyWanted();                        // a view has output that needs the approval key
     void sessionEnded(const QString &why);   // someone has to sign in again; polling has stopped
 
 private:

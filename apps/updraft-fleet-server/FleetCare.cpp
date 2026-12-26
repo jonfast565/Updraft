@@ -92,7 +92,7 @@ void FleetCare::forget(const ResponderPtr &s, const Request &r, const By &who) c
     const std::string &presence = m["presence"].asString();
     if (presence == "Online" || presence == "Stale") return refuse(s, r, 409, "only a machine that is offline can be forgotten");
     // Its tags go, too. Without them it may get other settings and software when it joins again.
-    if (!who.signs.may && steered(id)) return refuse(s, r, 403, who.signs.refusal("its tags decide which settings and software it gets. An admin forgets it."), who.signs.hint);
+    if (!who.approves.may && steered(id)) return refuse(s, r, 403, who.approves.refusal("its tags decide which settings and software it gets. An admin forgets it."), who.approves.hint);
     const auto exceptions = ExceptionStore(m_db).all();
     if (!ForgottenMachines(m_db).forget(id, now)) return refuse(s, r, 500, "the server could not remove it");
     for (const auto &[key, e] : exceptions)
@@ -196,9 +196,9 @@ void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::
     const auto known = m_machines.known();
     for (const std::string &id : machines)
         if (!known.contains(id)) return refuse(s, r, 404, "unknown machine");
-    if (!who.signs.may) {
+    if (!who.approves.may) {
         const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
-        for (const std::string &t : MachineAbout(m_db).touched(machines, *change)) if (steering.contains(t)) return refuse(s, r, 403, who.signs.refusal(Assignments::steeringRefusal(t)), who.signs.hint);
+        for (const std::string &t : MachineAbout(m_db).touched(machines, *change)) if (steering.contains(t)) return refuse(s, r, 403, who.approves.refusal(Assignments::steeringRefusal(t)), who.approves.hint);
     }
     if (!MachineAbout(m_db).change(machines, *change, MachineSorting::categories(m_db), who.name, Time::now(), &why)) return refuse(s, r, 400, why);
     m_audit.changed("tags-changed", machines.size() == 1 ? machines[0] : std::string(), change->summary().set("machines", std::int64_t(machines.size())), Time::now());

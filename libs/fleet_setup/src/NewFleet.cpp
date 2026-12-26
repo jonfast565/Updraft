@@ -10,8 +10,8 @@
 #include "updraft/base/TrustedPath.h"
 #include "updraft/base/Url.h"
 #include "updraft/certs/Renewal.h"
-#include "updraft/fleet/Signers.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/fleet/Approvers.h"
+#include "updraft/keys/ApprovalKey.h"
 
 namespace updraft::fleet_setup {
 
@@ -102,7 +102,7 @@ std::string NewFleet::personProblem(const std::string &name)
 {
     if (name.empty()) return {};
     if (const std::string why = AccountRules::checkDisplayName(name); !why.empty()) return why;
-    return SignerLabel::valid(name) ? std::string() : "One line of characters that all show.";
+    return ApproverLabel::valid(name) ? std::string() : "One line of characters that all show.";
 }
 
 std::string NewFleet::passwordProblem(const std::string &password, const std::string &user)

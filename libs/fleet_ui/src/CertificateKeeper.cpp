@@ -1,11 +1,11 @@
 #include "updraft/fleet_ui/CertificateKeeper.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet/SigningMode.h"
+#include "updraft/fleet/ApprovalMode.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/publish/PolicyEditor.h"
-#include "updraft/publish/RingSigner.h"
+#include "updraft/publish/RingApproval.h"
 
 #include <QPointer>
 
@@ -22,7 +22,7 @@ using keys::KnownFleet;
 
 namespace { QString q(const std::string &s) { return QString::fromStdString(s); } }
 
-CertificateKeeper::CertificateKeeper(QtFleetClient *client, SigningDesk *desk, QObject *parent) : QObject(parent), m_client(client), m_desk(desk)
+CertificateKeeper::CertificateKeeper(QtFleetClient *client, ApprovalsDesk *desk, QObject *parent) : QObject(parent), m_client(client), m_desk(desk)
 {
     connect(&m_timer, &QTimer::timeout, this, [this] { look(Time::now()); });
     connect(client, &QtFleetClient::connectionChanged, this, [this](bool ok) {
@@ -59,14 +59,14 @@ QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust &trust, TimePo
     if (!file) return out;
     for (const Account &a : file->accounts)
         if (!a.may.empty() && a.until() <= now + a.renewBefore()) out << Due{QStringLiteral("account:") + q(a.id), q(a.name()), a.until(), Due::Kind::Account};
-    // A fleet server signs its policy again by itself; a person's has to be signed again by a person.
+    // A fleet server approves its policy again by itself; a person's has to be approved again by a person.
     const auto signatures = policy.empty() ? std::nullopt : Signatures::parse(signature, nullptr);
     std::optional<Due> last;
     bool byServer = false;
     for (const Signature &s : signatures ? signatures->list : std::vector<Signature>{}) {
         const Account *a = file->holder(s.key);
-        byServer = byServer || (a && fleet::SigningMode::fleetServer(*a));
-        if (!a || fleet::SigningMode::fleetServer(*a)) continue;
+        byServer = byServer || (a && fleet::ApprovalMode::fleetServer(*a));
+        if (!a || fleet::ApprovalMode::fleetServer(*a)) continue;
         for (const AccountCertificate &c : a->certificates)
             if (c.fingerprint() == s.key && (!last || c.until > last->until)) last = Due{QStringLiteral("policy:") + q(s.key), q(a->name()), c.until, Due::Kind::Policy};
     }
@@ -102,12 +102,12 @@ void CertificateKeeper::tell(TimePoint now)
 
 // ---- this person's own ------------------------------------------------------------------------------------------------------------
 
-// The new key is made and kept here; only the request leaves. The key before goes on signing until the trust file lists the new one, which is
+// The new key is made and kept here; only the request leaves. The key before goes on approving until the trust file lists the new one, which is
 // when FleetTrust switches over.
 void CertificateKeeper::askForMine(TimePoint now)
 {
     KeyRing &ring = KeyRing::shared();
-    const auto active = ring.signer();
+    const auto active = ring.approver();
     const auto me = active ? KnownFleet::shared().holder(active->publicKey) : std::nullopt;
     if (!me || !m_client->connected() || !ring.lasting()) return;
     const std::string fingerprint = KeyFingerprint::of(active->publicKey);

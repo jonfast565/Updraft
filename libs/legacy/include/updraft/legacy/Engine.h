@@ -56,7 +56,7 @@ struct UPDRAFT_LEGACY_EXPORT SoftwareStatus {
     std::string installed, version;   // version: the one the policy has for this computer, "" = none
     std::string state;                // SoftwareOffer::state
     std::string install, remove, request;
-    bool declined = false;            // somebody here asked for it, and an administrator said no
+    bool denied = false;            // somebody here asked for it, and an administrator said no
 };
 
 // Check, verify, copy, run, remember: one step after the other, on the caller's thread. Only one engine may use a state
@@ -151,7 +151,7 @@ private:
     Commands::Outcome installOrdered(const fleet::Command &command);
     Commands::Outcome orderedBack(const fleet::Command &command);
     Commands::Outcome orderedAway(const fleet::Command &command);
-    Commands::Outcome orderedDesk(const fleet::Command &command, const fleet::SignedBy &by, std::string *said);
+    Commands::Outcome orderedDesk(const fleet::Command &command, const fleet::ApprovedBy &by, std::string *said);
 
     // The catalogue's part (EngineSoftware.cpp)
     bool managed(const std::string &id) const;    // the settings name it

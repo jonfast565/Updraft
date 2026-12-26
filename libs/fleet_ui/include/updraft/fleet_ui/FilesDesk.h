@@ -9,7 +9,7 @@
 namespace updraft::fleet_ui {
 
 // Saves what a machine sent back: with which key it opens, and where the archive goes. For every role: who has no key
-// that signed it can't open it.
+// that approved it can't open it.
 class UPDRAFT_FLEET_UI_EXPORT FilesDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT

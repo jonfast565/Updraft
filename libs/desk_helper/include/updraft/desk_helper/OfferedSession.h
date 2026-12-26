@@ -11,8 +11,8 @@ namespace updraft::desk_helper {
 class UPDRAFT_DESK_HELPER_EXPORT OfferedSession {
 public:
     static desk::HostSession::Options options(const client::DeskOffer &offer);
-    // `signedBy`: the agent's answer to deskSign.
-    static void start(desk::HostSession *session, const fleet::DesktopGrant &grant, const base::Json &signedBy);
+    // `approvedBy`: the agent's answer to deskSign.
+    static void start(desk::HostSession *session, const fleet::DesktopGrant &grant, const base::Json &approvedBy);
     static base::Json summary(const desk::HostSession::Summary &s);   // for deskEnded
 };
 

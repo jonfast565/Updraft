@@ -1,5 +1,5 @@
 #pragma once
-#include "MaySign.h"
+#include "MayApprove.h"
 #include "ClientGrants.h"
 #include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountAdmin.h"
@@ -55,7 +55,7 @@ struct Caller {
 //
 // A session is {"token", "device"?, "user", "role", "owes", "renew_in", ...}; the token goes in "Authorization: Bearer".
 // Signing in decides who may use this API. Agents go by signatures and never see an account, a role or a session;
-// what a sign-in can cause is a signature by the server's own account (ServerSigner).
+// what a sign-in can cause is a signature by the server's own account (ServerApprover).
 //
 // Not thread-safe: everything runs inside the server's lock (Exclusive), the workers' last steps too.
 class AccountsApi {
@@ -95,8 +95,8 @@ public:
     bool stillAllowed(updraft::accounts::Role role, const std::string &account, const std::string &session) const;
     void record(const std::string &kind, const Request &r, const std::string &subject, const std::string &detail) const;
 
-    // Whether this caller may cause a signature of the server (Access::Signing), for what is only sometimes that.
-    MaySign maySign(const Caller &c) const;
+    // Whether this caller may cause a signature of the server (Access::Approving), for what is only sometimes that.
+    MayApprove mayApprove(const Caller &c) const;
     // A signature needs a second factor, shown within kFresh. A program's key had its own yes when it was made.
     struct Unsure { std::string message; updraft::base::Json extra = updraft::base::Json::Object(); };   // extra: "confirm": true = a code is enough, "set_up": true = there is no factor
     std::optional<Unsure> unsure(const Caller &c) const;

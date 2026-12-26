@@ -98,7 +98,7 @@ T.ApplicationWindow {
             SettingsPane { anchors.fill: parent; visible: win.onSettings; desk: win.desk; onColorsAsked: colors.open() }
             RulePane { anchors.fill: parent; visible: win.onCompliance && space.listShown; desk: win.desk.compliance }
             AccountPane { anchors.fill: parent; visible: win.onAccounts && space.listShown && win.desk.accounts.view === AccountsDesk.SigningIn; desk: win.desk.accounts; onLinkAsked: accountSheets.link(); onKeysAsked: win.desk.accessKeys.begin() }
-            SignerPane { anchors.fill: parent; visible: win.onAccounts && space.listShown && win.desk.accounts.view === AccountsDesk.Signing; desk: win.desk.accounts.signers }
+            ApproverPane { anchors.fill: parent; visible: win.onAccounts && space.listShown && win.desk.accounts.view === AccountsDesk.Approvals; desk: win.desk.accounts.approvers }
             CatalogPane { anchors.fill: parent; visible: win.shelves && win.desk.software.view === SoftwareDesk.Catalogue; desk: win.desk.software.catalog; assigning: win.desk.software.assigned }
             SortingPane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding && win.desk.software.view === SoftwareDesk.Categories; desk: win.desk.software.sorting }
             AssignPane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding && win.desk.software.view === SoftwareDesk.Assigned; desk: win.desk.software.assigned }
@@ -146,7 +146,7 @@ T.ApplicationWindow {
     RunSheet { desk: win.desk.review; here: !win.desk.inEditor }
     SureSheet { desk: win.desk.sure; here: !win.desk.inEditor }
     ConfirmSheet { desk: win.desk.confirm; here: !win.desk.inEditor }
-    SignSheet { desk: win.desk.signing; here: !win.desk.inEditor }
+    ApproveSheet { desk: win.desk.approving; here: !win.desk.inEditor }
     UColors { id: colors }
     SignInSheet { model: win.desk.signIn; onNewFleetAsked: win.desk.newFleet.begin() }
     NewFleetSheet { desk: win.desk.newFleet }

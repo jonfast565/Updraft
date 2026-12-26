@@ -63,7 +63,7 @@ QString ScriptNames::of(const QString &command) const
     return it == m_entries.end() ? QString() : it->name;
 }
 
-// One with a schedule has the name that was signed with it.
+// One with a schedule has the name that was approved with it.
 QString ScriptNames::named(const QJsonObject &one, const QString &command) const
 {
     if (one.value(u"action").toString() != u"run-script" || !one.value(u"subject").toString().isEmpty()) return {};

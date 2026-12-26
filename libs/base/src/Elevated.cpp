@@ -16,7 +16,7 @@
 
 namespace updraft::base {
 
-namespace { constexpr const char *kDeclined = "elevation was denied"; }
+namespace { constexpr const char *kDenied = "elevation was denied"; }
 
 // Waits for the helper however long the person takes at the prompt.
 Elevated::Result Elevated::helper(const std::string &program, const std::vector<std::string> &args, bool forward)
@@ -48,7 +48,7 @@ Elevated::Result Elevated::run(const std::string &program, const std::vector<std
     sei.lpParameters = params.c_str();
     sei.nShow = forward ? SW_NORMAL : SW_HIDE;
     if (!ShellExecuteExW(&sei) || !sei.hProcess) {
-        r.declined = GetLastError() == ERROR_CANCELLED;
+        r.denied = GetLastError() == ERROR_CANCELLED;
         r.why = "elevation was denied or failed";
         return r;
     }
@@ -71,8 +71,8 @@ Elevated::Result Elevated::run(const std::string &program, const std::vector<std
     for (const std::string &a : args) command += ' ' + Text::shellQuote(a);
     Result r = helper("/usr/bin/osascript", {"-e", "do shell script " + quoted(command) + (prompt.empty() ? "" : " with prompt " + quoted(prompt)) + " with administrator privileges"}, false);
     // Its words are in the person's language; the number is not.
-    r.declined = r.exitCode != 0 && (Text::contains(r.output, "(-128)") || Text::contains(r.output, "User canceled"));
-    if (r.declined || !r.ran) { r.ran = false; r.why = kDeclined; }
+    r.denied = r.exitCode != 0 && (Text::contains(r.output, "(-128)") || Text::contains(r.output, "User canceled"));
+    if (r.denied || !r.ran) { r.ran = false; r.why = kDenied; }
     return r;
 }
 #else
@@ -84,8 +84,8 @@ Elevated::Result Elevated::run(const std::string &program, const std::vector<std
     std::vector<std::string> full{program};
     full.insert(full.end(), args.begin(), args.end());
     r = helper(pkexec, full, forward);
-    r.declined = r.exitCode == 126 || r.exitCode == 127;
-    if (r.declined) { r.ran = false; r.why = kDeclined; }
+    r.denied = r.exitCode == 126 || r.exitCode == 127;
+    if (r.denied) { r.ran = false; r.why = kDenied; }
     return r;
 }
 #endif

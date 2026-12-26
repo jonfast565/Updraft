@@ -8,7 +8,7 @@ using test::TestFleet;
 
 class TstTrust {
 public:
-    static std::string signedBy(const std::string &secret, DocumentKind kind, const std::string &text) { return Signatures::file(kind, text, secret); }
+    static std::string approvedBy(const std::string &secret, DocumentKind kind, const std::string &text) { return Signatures::file(kind, text, secret); }
 
     void rightsDecide()
     {
@@ -16,20 +16,20 @@ public:
         const auto alex = f.person("alex", {"release"}), server = f.service("server", {"policy", "software"});
         const Trust t = f.trust();
         const auto now = base::Time::now();
-        CHECK_EQ(t.verifyRelease("m", signedBy(alex, DocumentKind::Release, "m"), "aa", now), "");
-        CHECK_EQ(t.verifyPolicy("p", signedBy(server, DocumentKind::Policy, "p"), "aa", now), "");
-        CHECK_EQ(t.verifyPolicy("p", signedBy(alex, DocumentKind::Policy, "p"), "aa", now), "alex may not approve this: it needs the right 'policy'");
-        CHECK_EQ(t.verifyRelease("m", signedBy(server, DocumentKind::Release, "m"), "aa", now), "server may not approve this: it needs the right 'release'");
+        CHECK_EQ(t.verifyRelease("m", approvedBy(alex, DocumentKind::Release, "m"), "aa", now), "");
+        CHECK_EQ(t.verifyPolicy("p", approvedBy(server, DocumentKind::Policy, "p"), "aa", now), "");
+        CHECK_EQ(t.verifyPolicy("p", approvedBy(alex, DocumentKind::Policy, "p"), "aa", now), "alex may not approve this: it needs the right 'policy'");
+        CHECK_EQ(t.verifyRelease("m", approvedBy(server, DocumentKind::Release, "m"), "aa", now), "server may not approve this: it needs the right 'release'");
         // the root signs trust files and nothing else
-        CHECK_EQ(t.verifyPolicy("p", signedBy(f.rootPair.secretKey, DocumentKind::Policy, "p"), "aa", now), "approved by a key this machine does not trust");
-        CHECK_EQ(t.verifyRelease("m", signedBy(f.rootPair.secretKey, DocumentKind::Release, "m"), "aa", now), "approved by a key this machine does not trust");
-        CHECK_EQ(t.signersOf(DocumentKind::Command, "c", {*Signature::make(DocumentKind::Command, "c", f.rootPair.secretKey)}, now).error, "approved by a key this machine does not trust");
+        CHECK_EQ(t.verifyPolicy("p", approvedBy(f.rootPair.secretKey, DocumentKind::Policy, "p"), "aa", now), "approved by a key this machine does not trust");
+        CHECK_EQ(t.verifyRelease("m", approvedBy(f.rootPair.secretKey, DocumentKind::Release, "m"), "aa", now), "approved by a key this machine does not trust");
+        CHECK_EQ(t.approversOf(DocumentKind::Command, "c", {*Signature::make(DocumentKind::Command, "c", f.rootPair.secretKey)}, now).error, "approved by a key this machine does not trust");
         // one kind is never taken for another, though the same key may sign both
         f.account("alex").may = {"policy", "release"};
         f.file.serial = 2;
         const Trust both = f.trust();
-        CHECK_EQ(both.verifyPolicy("x", signedBy(alex, DocumentKind::Release, "x"), "aa", now), "signature verification failed");
-        CHECK_EQ(both.verifyPolicy("other", signedBy(alex, DocumentKind::Policy, "x"), "aa", now), "signature verification failed");
+        CHECK_EQ(both.verifyPolicy("x", approvedBy(alex, DocumentKind::Release, "x"), "aa", now), "signature verification failed");
+        CHECK_EQ(both.verifyPolicy("other", approvedBy(alex, DocumentKind::Policy, "x"), "aa", now), "signature verification failed");
     }
 
     void scopeDecides()
@@ -39,7 +39,7 @@ public:
         f.account("berlin").allMachines = false;
         f.account("berlin").machines = {"aa", "bb"};
         const Trust t = f.trust();
-        const std::string sig = signedBy(server, DocumentKind::Policy, "p");
+        const std::string sig = approvedBy(server, DocumentKind::Policy, "p");
         CHECK_EQ(t.verifyPolicy("p", sig, "bb", base::Time::now()), "");
         CHECK_EQ(t.verifyPolicy("p", sig, "cc", base::Time::now()), "berlin may not approve for this machine");
     }
@@ -49,7 +49,7 @@ public:
         TestFleet f;
         const auto alex = f.person("alex", {"release"}, "Alex from IT");
         const Trust t = f.trust();
-        const std::string sig = signedBy(alex, DocumentKind::Release, "m");
+        const std::string sig = approvedBy(alex, DocumentKind::Release, "m");
         CHECK(t.verifyRelease("m", sig, "aa", f.start + 89 * TestFleet::kDay).empty());
         CHECK(t.verifyRelease("m", sig, "aa", f.start + 90 * TestFleet::kDay).find("Alex from IT's certificate ended ") == 0);
         CHECK(t.verifyRelease("m", sig, "aa", f.start - TestFleet::kDay).find("this computer's clock is wrong") == 0);
@@ -59,7 +59,7 @@ public:
         f.file.serial = 2;
         const Trust later = f.trust();
         CHECK_EQ(later.verifyRelease("m", sig, "aa", f.start + 900 * TestFleet::kDay), "");
-        CHECK_EQ(later.verifyRelease("n", signedBy(alex, DocumentKind::Release, "n"), "aa", base::Time::now()), "approved by a key this machine does not trust");
+        CHECK_EQ(later.verifyRelease("n", approvedBy(alex, DocumentKind::Release, "n"), "aa", base::Time::now()), "approved by a key this machine does not trust");
         CHECK_NE(later.verifyPolicy("m", sig, "aa", base::Time::now()), "");
     }
 
@@ -100,8 +100,8 @@ public:
         t.restore("unreadable");
         std::string why;
         CHECK(t.take(f.json(), f.sig(), &why) == Trust::Taken::Refused);
-        CHECK_EQ(t.verifyRelease("m", signedBy(alex, DocumentKind::Release, "m"), "aa", base::Time::now()), "the record of trusted accounts is damaged");
-        CHECK_EQ(Trust().verifyRelease("m", signedBy(alex, DocumentKind::Release, "m"), "aa", base::Time::now()), "no trust file yet");
+        CHECK_EQ(t.verifyRelease("m", approvedBy(alex, DocumentKind::Release, "m"), "aa", base::Time::now()), "the record of trusted accounts is damaged");
+        CHECK_EQ(Trust().verifyRelease("m", approvedBy(alex, DocumentKind::Release, "m"), "aa", base::Time::now()), "no trust file yet");
     }
 
     static std::string problemAfter(const std::function<void(TestFleet &)> &change)
@@ -186,7 +186,7 @@ public:
         TestFleet f;
         f.person("alex", {"command:run-script"});
         f.automation("bot", {"command:run-script"}, {"0011223344556677"});
-        f.file.cosign = {"run-script"};
+        f.file.twoPersonActions = {"run-script"};
         CHECK_EQ(f.file.problem(), "");                      // a warning: it must not stand in the way of a revocation
         CHECK_EQ(f.file.warnings(base::Time::now()), (std::vector<std::string>{"run-script needs two people, and 1 may approve it", "run-script needs two people, so bot can't approve it"}));
     }
@@ -197,7 +197,7 @@ public:
         TestFleet f;
         f.person("alex", {"command:run-script", "a-right-of-tomorrow"});
         f.service("server", {"policy", "another-new-one"});
-        f.file.cosign = {"run-script", "an-action-of-tomorrow"};
+        f.file.twoPersonActions = {"run-script", "an-action-of-tomorrow"};
         CHECK_EQ(f.file.problem(), "");
         const auto w = f.file.warnings(base::Time::now());
         CHECK_EQ(w.size(), 2u);
@@ -226,13 +226,13 @@ public:
         CHECK_EQ(refused([](TestFleet &f) { f.account("alex").certificates[0].x509 = "nonsense"; }), "it is not a certificate");
     }
 
-    void twoCertificatesAreOneSigner()
+    void twoCertificatesAreOneApprover()
     {
         TestFleet f;
         const auto old = f.person("alex", {"release"}), next = f.certify("alex");
         const Trust t = f.trust();
         const std::vector<Signature> both{*Signature::make(DocumentKind::Command, "c", old), *Signature::make(DocumentKind::Command, "c", next)};
-        CHECK_EQ(t.signersOf(DocumentKind::Command, "c", both, base::Time::now()).signers.size(), 1u);
+        CHECK_EQ(t.approversOf(DocumentKind::Command, "c", both, base::Time::now()).approvers.size(), 1u);
     }
 
     void followsItsRoots()
@@ -285,5 +285,5 @@ UPDRAFT_CASE(TstTrust, automationIsKeptSmall)
 UPDRAFT_CASE(TstTrust, automationIsNoSecondPerson)
 UPDRAFT_CASE(TstTrust, whatIsOnlyWarnedAbout)
 UPDRAFT_CASE(TstTrust, certificatesMustMatch)
-UPDRAFT_CASE(TstTrust, twoCertificatesAreOneSigner)
+UPDRAFT_CASE(TstTrust, twoCertificatesAreOneApprover)
 UPDRAFT_CASE(TstTrust, followsItsRoots)

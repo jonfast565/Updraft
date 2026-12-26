@@ -56,7 +56,7 @@ public:
     virtual JobAnswer controlJob(const fleet::Command &) { return {"no-job"}; }
     // Who signed the command about to run, as this machine verified it. Anything that names a person uses this, never a
     // name written in the command.
-    virtual void beginSigned(const fleet::SignedBy &) {}
+    virtual void beginSigned(const fleet::ApprovedBy &) {}
     // desktop and macro: "" when it was offered to the tray app, else the refusal code.
     virtual std::string startDesk(const fleet::Command &) { return "desktop-off"; }
     virtual std::string startTerminal(const fleet::Command &) { return "terminal-off"; }

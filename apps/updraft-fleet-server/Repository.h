@@ -1,7 +1,7 @@
 #pragma once
 #include "AuditLog.h"
 #include "FleetTrust.h"
-#include "ServerSigner.h"
+#include "ServerApprover.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -33,7 +33,7 @@ class Repository {
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
-    using Answer = ServerSigner::Answer;
+    using Answer = ServerApprover::Answer;
     struct Options {
         bool on = false;
         std::int64_t limit = std::int64_t(100) << 30;       // all of the folder

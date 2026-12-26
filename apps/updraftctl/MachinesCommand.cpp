@@ -8,10 +8,10 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/model/MachineName.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 #include "updraft/model/TrustFile.h"
 
 #include <map>
@@ -27,12 +27,12 @@ using updraft::base::Json;
 using updraft::base::Text;
 using updraft::base::Time;
 using updraft::MachineName;
-using updraft::SignerLabel;
+using updraft::ApproverLabel;
 using updraft::certs::EnrolledMachine;
 using updraft::keys::KeyRing;
 using updraft::keys::KnownFleet;
 using updraft::keys::MachineDesk;
-using updraft::keys::SigningKey;
+using updraft::keys::ApprovalKey;
 
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
@@ -97,7 +97,7 @@ std::string nameNote(const EnrolledMachine &m, const std::map<std::string, std::
 std::shared_ptr<KeyRing> MachinesCommand::ringFor(const CommandLine &p, std::string *why)
 {
     if (!p.isSet("key") && !std::getenv("UPDRAFT_APPROVAL_KEY")) return std::shared_ptr<KeyRing>(std::shared_ptr<void>(), &KeyRing::shared());
-    const auto given = SigningKey::find(p.value("key"));
+    const auto given = ApprovalKey::find(p.value("key"));
     if (!given.ok()) { *why = given.error; return nullptr; }
     auto ring = std::make_shared<KeyRing>(std::make_shared<updraft::secret_store::MemoryStore>(), std::string());
     return ring->add(given.key, why) ? ring : nullptr;
@@ -245,7 +245,7 @@ int MachinesCommand::settings()
     const std::vector<std::string> more(rest.begin() + 1, rest.end());
     if (rest[0] == "set") return setSettings(more);
     if (rest[0] == "order") return order(more);
-    if (rest[0] == "approve" && more.empty()) return signSettings();
+    if (rest[0] == "approve" && more.empty()) return approveSettings();
     return more.empty() ? showMachine(rest[0]) : bad("unexpected " + more[0]);
 }
 
@@ -336,7 +336,7 @@ int MachinesCommand::order(const std::vector<std::string> &groups)
     return kOk;
 }
 
-int MachinesCommand::signSettings()
+int MachinesCommand::approveSettings()
 {
     std::string why;
     const std::string server = m_p.value("server");
@@ -347,16 +347,16 @@ int MachinesCommand::signSettings()
     std::cout << "You would approve:\n";
     const NamedMachines known = NamedMachines::read(m_p, {server, m_p.value("token-file")});
     const auto name = [&](const std::string &m) { return known.name(m); };
-    for (const std::string &line : MachineDesk::describe(*all, name, all->size())) std::cout << "  " << SignerLabel::revealed(line) << "\n";
-    for (const std::string &line : MachineDesk::rest(*all, name, all->size())) std::cout << SignerLabel::revealed(line) << "\n";
+    for (const std::string &line : MachineDesk::describe(*all, name, all->size())) std::cout << "  " << ApproverLabel::revealed(line) << "\n";
+    for (const std::string &line : MachineDesk::rest(*all, name, all->size())) std::cout << ApproverLabel::revealed(line) << "\n";
     std::set<std::string> told;
     for (const auto &w : *all)
         if (const std::string doubt = known.doubt(w.file.machine); !doubt.empty() && told.insert(w.file.machine).second)
-            std::cout << SignerLabel::revealed(w.file.machine.substr(0, 8) + " is " + name(w.file.machine)) << ": " << doubt << "\n";
+            std::cout << ApproverLabel::revealed(w.file.machine.substr(0, 8) + " is " + name(w.file.machine)) << ": " << doubt << "\n";
     // What waits is the server's word, and can differ from what it showed a moment ago: no yes before this has been read.
     if (!Question::yes("Approve them?")) return fail("not approved");
     if (!withKey(&why)) return fail(why);
-    const auto body = m_desk->sign(*all, Time::now(), &why);
+    const auto body = m_desk->approve(*all, Time::now(), &why);
     if (!body || !call("POST", "/admin/machine-settings/signed", *body, &why)) return fail(why);
     std::cout << "approved for " << all->size() << (all->size() == 1 ? " machine\n" : " machines\n");
     return kOk;

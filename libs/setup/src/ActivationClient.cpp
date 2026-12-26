@@ -151,7 +151,7 @@ ActivationOutcome ActivationClient::evaluateBody(const Request &r, const std::st
     if (!o["nonce"].isString() || o["nonce"].asString() != nonce)
         return outcome(ActivationOutcome::Untrusted, "The activation server's answer does not belong to this request.");
     const std::string message = cleanMessage(o["message"].isString() ? o["message"].asString() : std::string());
-    if (!o["ok"].asBool()) return outcome(ActivationOutcome::Rejected, message.empty() ? "The license key was not accepted." : message);
+    if (!o["ok"].asBool()) return outcome(ActivationOutcome::Refused, message.empty() ? "The license key was not accepted." : message);
 
     ActivationOutcome ok = outcome(ActivationOutcome::Approved, message);
     if (!o["values"].isObject()) return ok;

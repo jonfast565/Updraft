@@ -61,7 +61,7 @@ void OutputFeed::fetch()
         if (!self || generation != m_generation) return;
         m_inFlight = false;
         const bool doubt = body.value(u"automatic").toBool() || body.value(u"sealed").toString() == u"unproven";
-        if (status == 200 && doubt && !m_judged) return askWhoSigned();
+        if (status == 200 && doubt && !m_judged) return askWhoApproved();
         if (status == 200) return take(body);
         m_final = status == 403;   // the role may not read this
         const QString message = body.value(u"message").toString();
@@ -70,8 +70,8 @@ void OutputFeed::fetch()
     });
 }
 
-// The server calls it automatic, or shows clear text. That is only the reason to look: what was signed, and by whom, decides how it is read.
-void OutputFeed::askWhoSigned()
+// The server calls it automatic, or shows clear text. That is only the reason to look: what was approved, and by whom, decides how it is read.
+void OutputFeed::askWhoApproved()
 {
     m_inFlight = true;
     m_client->poll(QString::fromStdString(PageReader::envelopePath(m_command.toStdString())), [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject &body) {

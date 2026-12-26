@@ -134,7 +134,7 @@ void Collector::outcomes()
     for (const auto &[id, answer] : m_sources.commands) if (m_isAutomatic && answer["automatic"].asBool(false)) m_marked.insert(id);
     m_sources = {};
     const bool wanted = !m_failed && !m_refused && m_request.output;
-    if (wanted) for (const std::string &id : m_marked) if (!m_automatic.count(id)) askWhoSigned(id);
+    if (wanted) for (const std::string &id : m_marked) if (!m_automatic.count(id)) askWhoApproved(id);
     m_then = [this, wanted] {
         if (wanted && !m_refused) outputs();
         m_then = [this] { over(); };
@@ -144,7 +144,7 @@ void Collector::outcomes()
 }
 
 // The server's mark is only the reason to look. Without an answer nothing is decided, and the next round asks again.
-void Collector::askWhoSigned(const std::string &command)
+void Collector::askWhoApproved(const std::string &command)
 {
     ask("/admin/commands/" + escape(command) + "/envelope", [this, command](int status, const Json &b) {
         if (status == 200 || status == 404) m_automatic[command] = status == 200 && m_isAutomatic(command, b);

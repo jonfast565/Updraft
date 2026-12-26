@@ -95,7 +95,7 @@ class TstPackage {
         { const std::string c = ZstdCompressor::compress(std::string_view(tar.c_str(), size_t(tar.size()))); f.write(c.data(), std::int64_t(c.size())); }
         return p;
     }
-    std::string rejectReason(const std::string &name, const std::string &tar, const PackageLimits &lim = {})
+    std::string refuseReason(const std::string &name, const std::string &tar, const PackageLimits &lim = {})
     {
         const std::string p = writePkg(name, tar);
         const auto r = Package::extract((p), (dir(name + "-out")), lim);
@@ -230,7 +230,7 @@ public:
         REQUIRE(::updraft::test::FileInfo(q(r->payloadDir)).isDir());
     }
 
-    void buildRejectsSymlinksAndLongPaths()
+    void buildRefusesSymlinksAndLongPaths()
     {
         PackageInfo info{1, "acme", "1.0.0", "linux-x64"};
         const std::string src = dir("bad");
@@ -250,7 +250,7 @@ public:
     }
 
     // ---------- hostile archives ----------
-    void rejectsUnsafePaths_data()
+    void refusesUnsafePaths_data()
     {
         ::updraft::test::Rows::column("path");
         ::updraft::test::Rows::column("needle");
@@ -265,17 +265,17 @@ public:
         ::updraft::test::Rows::newRow("empty-comp") << static_cast<std::string>("payload//x") << static_cast<std::string>("empty path component");
         ::updraft::test::Rows::newRow("ctrl") << static_cast<std::string>(std::string("payload/a\x01" "b")) << static_cast<std::string>("control");
     }
-    void rejectsUnsafePaths()
+    void refusesUnsafePaths()
     {
         UPDRAFT_FETCH(std::string, path);
         UPDRAFT_FETCH(std::string, needle);
-        const std::string why = rejectReason("path-" + std::to_string(std::hash<std::string>{}(path)), tarBytes(baseEntries({file(path, "evil")})));
+        const std::string why = refuseReason("path-" + std::to_string(std::hash<std::string>{}(path)), tarBytes(baseEntries({file(path, "evil")})));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(why, needle), (why).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(m_tmp.path() + "/evil.txt"));
         REQUIRE(!::updraft::test::FileInfo::exists("/etc/updraft-test-evil"));
     }
 
-    void rejectsLinksDevicesAndExtensions_data()
+    void refusesLinksDevicesAndExtensions_data()
     {
         ::updraft::test::Rows::column("type");
         ::updraft::test::Rows::column("needle");
@@ -288,44 +288,44 @@ public:
         ::updraft::test::Rows::newRow("pax-global") << static_cast<char>('g') << static_cast<std::string>("pax");
         ::updraft::test::Rows::newRow("gnu-longname") << static_cast<char>('L') << static_cast<std::string>("GNU long-name");
     }
-    void rejectsLinksDevicesAndExtensions()
+    void refusesLinksDevicesAndExtensions()
     {
         UPDRAFT_FETCH(char, type);
         UPDRAFT_FETCH(std::string, needle);
-        const std::string why = rejectReason(std::string("type-") + type, tarBytes(baseEntries({special("payload/thing", type, "/etc/passwd")})));
+        const std::string why = refuseReason(std::string("type-") + type, tarBytes(baseEntries({special("payload/thing", type, "/etc/passwd")})));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(why, needle), (why).c_str());
     }
 
-    void rejectsStructureProblems()
+    void refusesStructureProblems()
     {
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s1", tarBytes({file("install.udsc", "{}"), file("package.json", goodJson())})), "package.json must be the first"), "order");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s2", tarBytes(baseEntries({}, false))), "no install.udsc"), "missing install");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s3", tarBytes(baseEntries({file("README.md", "x")}))), "unexpected entry"), "stray top-level file");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s4", tarBytes(baseEntries({file("payload/a", "1"), file("payload/a", "2")}))), "duplicate"), "dup");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s5", tarBytes(baseEntries({file("payload/Readme", "1"), file("payload/README", "2")}))), "duplicate"), "case-insensitive dup");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s6", tarBytes(baseEntries({file("payload/a", "1"), file("payload/a/b", "2")}))), "conflicts"), "file/dir conflict");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s7", tarBytes({file("package.json", goodJson(2)), file("install.udsc", "{}")})), "format version 2"), "newer format");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s8", tarBytes({file("package.json", goodJson(0)), file("install.udsc", "{}")})), "format_version"), "format 0");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s9", tarBytes({file("package.json", "not json"), file("install.udsc", "{}")})), "not valid JSON"), "bad json");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("s10", tarBytes({file("package.json", "{\"format_version\":1}"), file("install.udsc", "{}")})), "missing product"), "missing fields");
-        REQUIRE_MESSAGE((::updraft::base::Text::contains(rejectReason("s11", tarBytes({})), "empty") || true), "empty archive");
-        REQUIRE_MESSAGE(!rejectReason("s12", tarBytes({file("package.json", goodJson())})).empty(), "no install, no payload");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s1", tarBytes({file("install.udsc", "{}"), file("package.json", goodJson())})), "package.json must be the first"), "order");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s2", tarBytes(baseEntries({}, false))), "no install.udsc"), "missing install");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s3", tarBytes(baseEntries({file("README.md", "x")}))), "unexpected entry"), "stray top-level file");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s4", tarBytes(baseEntries({file("payload/a", "1"), file("payload/a", "2")}))), "duplicate"), "dup");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s5", tarBytes(baseEntries({file("payload/Readme", "1"), file("payload/README", "2")}))), "duplicate"), "case-insensitive dup");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s6", tarBytes(baseEntries({file("payload/a", "1"), file("payload/a/b", "2")}))), "conflicts"), "file/dir conflict");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s7", tarBytes({file("package.json", goodJson(2)), file("install.udsc", "{}")})), "format version 2"), "newer format");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s8", tarBytes({file("package.json", goodJson(0)), file("install.udsc", "{}")})), "format_version"), "format 0");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s9", tarBytes({file("package.json", "not json"), file("install.udsc", "{}")})), "not valid JSON"), "bad json");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("s10", tarBytes({file("package.json", "{\"format_version\":1}"), file("install.udsc", "{}")})), "missing product"), "missing fields");
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(refuseReason("s11", tarBytes({})), "empty") || true), "empty archive");
+        REQUIRE_MESSAGE(!refuseReason("s12", tarBytes({file("package.json", goodJson())})).empty(), "no install, no payload");
     }
 
     void enforcesLimits()
     {
         PackageLimits lim;
         lim.maxTotalBytes = 1000;
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("l1", tarBytes(baseEntries({file("payload/big", std::string(5000, 'x'))})), lim), "limit"), "declared size");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("l1", tarBytes(baseEntries({file("payload/big", std::string(5000, 'x'))})), lim), "limit"), "declared size");
         lim = {};
         lim.maxEntries = 5;
         std::vector<TarEntry> many;
         for (int i = 0; i < 20; ++i) ::updraft::test::ListOps::append(many, {file(::updraft::base::Text::qtArg(std::string("payload/f%1"), std::to_string(i)), "x")});
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("l2", tarBytes(baseEntries(many)), lim), "too many"), "entry count");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("l2", tarBytes(baseEntries(many)), lim), "too many"), "entry count");
         lim = {};
         lim.maxScriptBytes = 10;
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("l3", tarBytes({file("package.json", goodJson()), file("install.udsc", std::string(100, 'x'))}), lim), "too large"), "script size");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("l4", tarBytes({file("package.json", std::string(70000, ' ') + goodJson()), file("install.udsc", "{}")})), "package.json is too large"), "json size");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("l3", tarBytes({file("package.json", goodJson()), file("install.udsc", std::string(100, 'x'))}), lim), "too large"), "script size");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("l4", tarBytes({file("package.json", std::string(70000, ' ') + goodJson()), file("install.udsc", "{}")})), "package.json is too large"), "json size");
     }
 
     void decompressionBombIsStopped()
@@ -344,12 +344,12 @@ public:
         REQUIRE(!::updraft::test::FileInfo::exists(dir("bomb-out")));
     }
 
-    void rejectsCorruptionAndTruncation()
+    void refusesCorruptionAndTruncation()
     {
         const std::string tar = tarBytes(baseEntries({file("payload/a.txt", std::string(4000, 'a')), file("payload/b.txt", std::string(4000, 'b'))}));
         // truncated tar (no end marker) inside a valid zstd frame
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("c1", tarBytes(baseEntries({file("payload/a.txt", "a")}), false)), "truncated"), "no end marker");
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("c2", tar.substr(0, std::ssize(tar) - 700)), "truncated"), "tar cut mid-file");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("c1", tarBytes(baseEntries({file("payload/a.txt", "a")}), false)), "truncated"), "no end marker");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("c2", tar.substr(0, std::ssize(tar) - 700)), "truncated"), "tar cut mid-file");
         // truncated compressed stream at every interesting offset
         const std::string compStd = ZstdCompressor::compress(std::string_view(tar.c_str(), size_t(tar.size())), 3);
         const std::string comp(compStd.data(), std::ptrdiff_t(compStd.size()));
@@ -385,11 +385,11 @@ public:
         // a corrupted tar header checksum
         std::string badTar = tar;
         badTar[10] = char(badTar[10] ^ 1);                 // inside the first header's name field
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("c3", badTar), "checksum"), "tar checksum");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("c3", badTar), "checksum"), "tar checksum");
         // junk after the end marker
         std::string junk = tar;
         junk += "JUNK";
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(rejectReason("c4", junk), "after the end"), "trailing junk");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(refuseReason("c4", junk), "after the end"), "trailing junk");
         // two concatenated zstd frames are not a package either
         const std::string p2 = dir("two.upkg");
         ::updraft::test::File f2(p2);
@@ -507,13 +507,13 @@ UPDRAFT_CASE(TstPackage, roundTrip)
 UPDRAFT_CASE(TstPackage, buildIsDeterministic)
 UPDRAFT_CASE(TstPackage, relativePayloadDirectory)
 UPDRAFT_CASE(TstPackage, emptyPayloadAndNoUninstall)
-UPDRAFT_CASE(TstPackage, buildRejectsSymlinksAndLongPaths)
-UPDRAFT_DATA_CASE(TstPackage, rejectsUnsafePaths)
-UPDRAFT_DATA_CASE(TstPackage, rejectsLinksDevicesAndExtensions)
-UPDRAFT_CASE(TstPackage, rejectsStructureProblems)
+UPDRAFT_CASE(TstPackage, buildRefusesSymlinksAndLongPaths)
+UPDRAFT_DATA_CASE(TstPackage, refusesUnsafePaths)
+UPDRAFT_DATA_CASE(TstPackage, refusesLinksDevicesAndExtensions)
+UPDRAFT_CASE(TstPackage, refusesStructureProblems)
 UPDRAFT_CASE(TstPackage, enforcesLimits)
 UPDRAFT_CASE(TstPackage, decompressionBombIsStopped)
-UPDRAFT_CASE(TstPackage, rejectsCorruptionAndTruncation)
+UPDRAFT_CASE(TstPackage, refusesCorruptionAndTruncation)
 UPDRAFT_CASE(TstPackage, refusesNonEmptyDestination)
 UPDRAFT_CASE(TstPackage, inspectDoesNotWrite)
 UPDRAFT_CASE(TstPackage, deltaRebuildsTheTargetExactlyAndIsSmall)

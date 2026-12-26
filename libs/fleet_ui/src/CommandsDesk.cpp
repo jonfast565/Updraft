@@ -90,7 +90,7 @@ void CommandsDesk::putFacts(const QJsonObject &c)
         const Account *by = trust ? trust->find(c.value(u"account").toString().toStdString()) : nullptr;
         fact("by", tr("Sent by"), by ? QString::fromStdString(by->name()) : QString());
         if (const QJsonValue a = c.value(u"automatic"); a.isObject()) {
-            const auto shown = [&a](const char *name) { return QString::fromStdString(fleet::SignerLabel::revealed(a[QLatin1String(name)].toString().toStdString())); };
+            const auto shown = [&a](const char *name) { return QString::fromStdString(fleet::ApproverLabel::revealed(a[QLatin1String(name)].toString().toStdString())); };
             fact("asked", tr("Asked by"), shown("by"));
             fact("why", tr("Reason"), shown("reason"));
         }
@@ -195,11 +195,11 @@ void CommandsDesk::refreshWaiting()
     QList<QVariantMap> rows;
     for (const fleet::CommandReview &r : m_core->pending()->waiting()) {
         const std::string why = r.problem(now);
-        rows << QVariantMap{{"key", QString::fromStdString(r.command().id)}, {"text", SignerText::describe(r.command())},
+        rows << QVariantMap{{"key", QString::fromStdString(r.command().id)}, {"text", ApproverText::describe(r.command())},
                             {"line", why.empty() ? tr("Approved first by %1").arg(QString::fromStdString(r.firstText())) : QString::fromStdString(why)}, {"tone", int(why.empty() ? Tone::Neutral : Tone::Danger)}};
     }
     for (const DraftWatcher::Draft &d : m_core->drafts()->waiting())
-        rows << QVariantMap{{"key", d.id}, {"text", d.command ? SignerText::describe(*d.command) : tr("A draft")}, {"line", d.command ? tr("Drafted by %1").arg(d.by) : d.problem}, {"tone", int(d.command ? Tone::Accent : Tone::Danger)}};
+        rows << QVariantMap{{"key", d.id}, {"text", d.command ? ApproverText::describe(*d.command) : tr("A draft")}, {"line", d.command ? tr("Drafted by %1").arg(d.by) : d.problem}, {"tone", int(d.command ? Tone::Accent : Tone::Danger)}};
     m_waiting.put(rows);
     if (m_waiting.rowOf(m_chosenWaiting) < 0) m_chosenWaiting = rows.isEmpty() ? QString() : rows.first().value(QStringLiteral("key")).toString();
     if (const auto *d = draft()) putDraftFacts(*d);
@@ -214,7 +214,7 @@ void CommandsDesk::chooseWaiting(const QString &id)
     refreshWaiting();
 }
 
-QString CommandsDesk::waitingTitle() const { if (const auto *d = draft()) return d->command ? SignerText::describe(*d->command) : tr("A draft"); const auto *r = pendingOne(); return r ? SignerText::describe(r->command()) : QString(); }
+QString CommandsDesk::waitingTitle() const { if (const auto *d = draft()) return d->command ? ApproverText::describe(*d->command) : tr("A draft"); const auto *r = pendingOne(); return r ? ApproverText::describe(r->command()) : QString(); }
 
 QString CommandsDesk::waitingLine() const
 {
@@ -236,7 +236,7 @@ QString CommandsDesk::waitingNote() const
     return out.join(u' ');
 }
 
-// ---- drafts of AI clients: a person reads one, and signs a command of their own that does the same ----------------
+// ---- drafts of AI clients: a person reads one, and approves a command of their own that does the same ----------------
 
 void CommandsDesk::putDraftFacts(const DraftWatcher::Draft &d)
 {
@@ -244,7 +244,7 @@ void CommandsDesk::putDraftFacts(const DraftWatcher::Draft &d)
     const auto fact = [&rows](const QString &name, const QString &value) { rows << QVariantMap{{"key", QString::number(rows.size())}, {"name", name}, {"value", value}}; };
     if (d.command) {
         fact(tr("For"), PushAgain::whom({d.command->allMachines, d.command->hostGroups, d.command->machines}, m_core->client()->machines()));
-        QStringList apart{QStringLiteral("Valid until")};                           // counted anew when it is signed
+        QStringList apart{QStringLiteral("Valid until")};                           // counted anew when it is approved
         if (d.command->machines.empty()) apart << QStringLiteral("Targets");        // "For" says the same; the ids of named machines are shown too
         for (const auto &t : fleet::CommandReview::textsOf(*d.command)) apart << QString::fromStdString(t.name);   // stand above, in full
         for (const auto &f : fleet::CommandReview::factsOf(*d.command))
@@ -275,25 +275,25 @@ QVariantList CommandsDesk::draftTexts() const
     return out;
 }
 
-QString CommandsDesk::whyNotSign() const
+QString CommandsDesk::whyNotApprove() const
 {
     const auto *d = draft();
     return d && !d->command ? d->problem : whyNot();
 }
 
-void CommandsDesk::signDraft()
+void CommandsDesk::approveDraft()
 {
     const auto *d = draft();
-    if (!d || !whyNotSign().isEmpty() || !m_core->operatorOrSay()) return;
+    if (!d || !whyNotApprove().isEmpty() || !m_core->operatorOrSay()) return;
     const DraftWatcher::Draft one = *d;                   // what was read, whatever the server lists meanwhile
-    m_core->drafts()->signing(one.id);
+    m_core->drafts()->approving(one.id);
     m_core->pushAgain()->draft(*one.command, one.by);     // which says what is not sure about the machines
 }
 
-void CommandsDesk::declineDraft()
+void CommandsDesk::denyDraft()
 {
     if (!drafted() || !whyNot().isEmpty() || !m_ask) return;
-    m_ask({tr("Deny this draft?"), tr("It is taken off the server and no machine runs it."), tr("Deny")}, [this, id = m_chosenWaiting] { m_core->drafts()->decline(id); });
+    m_ask({tr("Deny this draft?"), tr("It is taken off the server and no machine runs it."), tr("Deny")}, [this, id = m_chosenWaiting] { m_core->drafts()->deny(id); });
 }
 
 void CommandsDesk::review() { if (!m_chosenWaiting.isEmpty() && !drafted()) m_core->pending()->review(m_chosenWaiting); }

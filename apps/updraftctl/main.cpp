@@ -606,7 +606,7 @@ const std::map<std::string, Command, std::less<>> &commands()
         {"macapp", MacPackaging::app}, {"dmg", MacPackaging::dmg}, {"pkg", MacPackaging::pkg},
 #endif
         {"agent", AgentCommand::run}, {"fleet", FleetCommand::run}, {"external", ExternalCommand::run},
-        {"delta", PublishCommands::delta}, {"approve-package", PublishCommands::signPackage},
+        {"delta", PublishCommands::delta}, {"approve-package", PublishCommands::approvePackage},
         {"key", [](const std::vector<std::string> &args) { return KeyCommand::run(args); }}, {"cert", [](const std::vector<std::string> &args) { return CertCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"catalog", CatalogCommand::run}, {"verify", PublishCommands::verify},
     };
     return table;

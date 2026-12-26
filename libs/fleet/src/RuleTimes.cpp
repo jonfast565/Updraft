@@ -18,18 +18,18 @@ RuleTimes RuleTimes::make(std::string_view rule, Day start, TimePoint issued, Ti
     RuleTimes t;
     t.m_text = base::Text::trimmed(rule);
     t.m_start = start;
-    const Day signedOn = floor<std::chrono::days>(issued), last = floor<std::chrono::days>(until) + std::chrono::days(1);
+    const Day approvedOn = floor<std::chrono::days>(issued), last = floor<std::chrono::days>(until) + std::chrono::days(1);
     const DayRule read = DayRule::parse(t.m_text);
     t.m_problem = read.error();
     if (!t.m_problem.empty()) return t;
-    if (abs(start - signedOn) > std::chrono::days(kMostDaysOff)) t.m_problem = "It can count from a day at most 366 days away";
-    if (last - signedOn > std::chrono::days(kMostDaysOff + 2)) t.m_problem = "It can run for at most 366 days";
+    if (abs(start - approvedOn) > std::chrono::days(kMostDaysOff)) t.m_problem = "It can count from a day at most 366 days away";
+    if (last - approvedOn > std::chrono::days(kMostDaysOff + 2)) t.m_problem = "It can run for at most 366 days";
     if (!t.m_problem.empty()) return t;
     t.m_counts = read.countsFromStart();
     for (const DayRule::Part &p : read.parts()) {
         Part &mine = t.m_parts.emplace_back();
         mine.minutes.assign(p.times.begin(), p.times.end());
-        for (const Day d : read.days(p, start, signedOn - std::chrono::days(1), last)) mine.days.push_back(std::uint16_t((d - start).count()));
+        for (const Day d : read.days(p, start, approvedOn - std::chrono::days(1), last)) mine.days.push_back(std::uint16_t((d - start).count()));
     }
     t.m_problem = t.spacing();
     return t;

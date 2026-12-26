@@ -281,7 +281,7 @@ public:
             REQUIRE_MESSAGE(!Policy::fromJson("{\"serial\":1,\"products\":{},\"expires\":" + std::string(bad) + "}"), bad);
     }
 
-    void editorRejectsBadInput()
+    void editorRefusesBadInput()
     {
         auto ed = PolicyEditor::empty();
         REQUIRE(!ed.promote("app", "stable", "banana").empty());
@@ -362,7 +362,7 @@ public:
         REQUIRE(!ed->clearSchedule("app", "lab").empty());
     }
 
-    void manifestBuilderValidatesAndSigns()
+    void manifestBuilderValidatesAndApproves()
     {
         Fixture f;
         REQUIRE(f.init());
@@ -625,10 +625,10 @@ UPDRAFT_CASE(TstPublish, deltasAreBuiltFromTheLastReleases)
 UPDRAFT_CASE(TstPublish, vendorInstallersAreDescribedHashedAndSigned)
 UPDRAFT_CASE(TstPublish, httpSyncFollowsRedirectsSafely)
 UPDRAFT_CASE(TstPublish, promoteRolloutRecallSemantics)
-UPDRAFT_CASE(TstPublish, editorRejectsBadInput)
+UPDRAFT_CASE(TstPublish, editorRefusesBadInput)
 UPDRAFT_CASE(TstPublish, editorPreservesUnknownFieldsAndRecallWarnsAboutPins)
 UPDRAFT_CASE(TstPublish, editorWritesScheduleKeysAndOnlyThenMarksTheFormat)
-UPDRAFT_CASE(TstPublish, manifestBuilderValidatesAndSigns)
+UPDRAFT_CASE(TstPublish, manifestBuilderValidatesAndApproves)
 UPDRAFT_CASE(TstPublish, cliPublishesAndTheAgentFollowsPolicy)
 UPDRAFT_CASE(TstPublish, deltaTravelsFromTheCliToTheAgent)
 UPDRAFT_CASE(TstPublish, everySigningRenewsAnExpiringPolicy)

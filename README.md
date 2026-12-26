@@ -872,8 +872,8 @@ Two flags, both off by default:
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
 
 ## Not verified / not done (be skeptical of these)
-- **Second approvals** are tested end to end on macOS with throwaway keys (`tst_signers`, `tst_cosign`,
-  `tst_fuzz_cosign`, `tst_console_core`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
+- **Second approvals** are tested end to end on macOS with throwaway keys (`tst_approvers`, `tst_two_people`,
+  `tst_fuzz_two_people`, `tst_console_core`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
   by hand. The suites also pass on Windows and Linux. There is no hardware key support.
 - **Pausing a script on Windows** (a job object, then `NtSuspendProcess` on each of its processes) and stopping its whole
   process tree are covered by the suites on Windows 11 arm64. `vmrun suspend` and UTM's `suspend … with saving` are

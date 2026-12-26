@@ -23,12 +23,12 @@ public:
     using Save = std::function<bool(const Command &, bool runs)>;     // with the serials as they are now. Not `runs`: only its serial is used up
 
     // The command, when it may run now. `save` false: it stays out, and the serials are as before, or it could run twice.
-    static VerifiedCommand admit(std::string_view envelope, const Trust &trust, const CommandContext &ctx, Serials *single, Serials *cosigned, const Save &save);
+    static VerifiedCommand admit(std::string_view envelope, const Trust &trust, const CommandContext &ctx, Serials *single, Serials *byTwoPeople, const Save &save);
     // The report of a refusal, once per envelope; nullopt when there is nothing (more) to say. Reporting makes the server answer, and it may
     // answer with the same command, so this is what keeps the two from going round for ever.
     std::optional<base::Json> refusal(const VerifiedCommand &v, const std::string &machine, std::string_view envelope, base::TimePoint now);
     // What the server has to know to send only commands that could run: the serials used, and the envelopes refused since the start.
-    void describe(base::Json *report, const Serials &single, const Serials &cosigned) const;
+    void describe(base::Json *report, const Serials &single, const Serials &byTwoPeople) const;
 
 private:
     bool remember(std::string_view envelope, base::TimePoint now);

@@ -32,24 +32,24 @@ public:
     }
 
 private:
-    bool reject(const std::string &msg) { if (m_why) *m_why = m_prefix + msg; return false; }
+    bool refuse(const std::string &msg) { if (m_why) *m_why = m_prefix + msg; return false; }
 
     bool place()
     {
         m_n->interfaceName = str(m_o["interface"]);
         const auto ok = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-'; };
         const std::string &i = m_n->interfaceName;
-        if (i.empty() || i.size() > 15 || !std::all_of(i.begin(), i.end(), ok)) return reject("interface must name the lab network's interface");
+        if (i.empty() || i.size() > 15 || !std::all_of(i.begin(), i.end(), ok)) return refuse("interface must name the lab network's interface");
         m_n->address = str(m_o["address"]);
         m_n->netmask = str(m_o["netmask"], m_n->netmask);
         const auto mask = Ipv4::parse(m_n->netmask);
-        if (!mask || !Ipv4::isNetmask(*mask) || *mask == 0) return reject("netmask must be a netmask such as 255.255.255.0");
-        if (!Ipv4::parse(m_n->address)) return reject("address must be this host's IPv4 address on the lab network");
+        if (!mask || !Ipv4::isNetmask(*mask) || *mask == 0) return refuse("netmask must be a netmask such as 255.255.255.0");
+        if (!Ipv4::parse(m_n->address)) return refuse("address must be this host's IPv4 address on the lab network");
         m_n->serveAs = str(m_o["serve_as"], m_n->address);
-        if (!Ipv4::parse(m_n->serveAs)) return reject("serve_as must be an IPv4 address");
+        if (!Ipv4::parse(m_n->serveAs)) return refuse("serve_as must be an IPv4 address");
         const std::string name = str(m_o["dhcp"], "dnsmasq");
         const auto it = std::find_if(std::begin(kDhcp), std::end(kDhcp), [&](const DhcpName &d) { return name == d.name; });
-        if (it == std::end(kDhcp)) return reject("dhcp must be dnsmasq, proxy or none");
+        if (it == std::end(kDhcp)) return refuse("dhcp must be dnsmasq, proxy or none");
         m_n->dhcp = it->dhcp;
         return true;
     }
@@ -58,7 +58,7 @@ private:
     {
         if (m_n->dhcp != Dhcp::Dnsmasq) return true;
         const Json &r = m_o["dhcp_range"];
-        if (!r.isArray() || r.size() != 2) return reject("dhcp_range must be [first, last]");
+        if (!r.isArray() || r.size() != 2) return refuse("dhcp_range must be [first, last]");
         m_n->rangeFirst = str(r.array()[0]);
         m_n->rangeLast = str(r.array()[1]);
         m_n->router = str(m_o["router"], m_n->address);
@@ -72,11 +72,11 @@ private:
         const std::uint32_t mask = *Ipv4::parse(m_n->netmask), self = *Ipv4::parse(m_n->address);
         const auto first = Ipv4::parse(m_n->rangeFirst), last = Ipv4::parse(m_n->rangeLast), router = Ipv4::parse(m_n->router);
         const auto inside = [&](std::optional<std::uint32_t> a) { return a && (*a & mask) == (self & mask); };
-        if (!inside(first) || !inside(last) || *first > *last) return reject("dhcp_range must be two addresses in " + m_prefix + "address's subnet, in order");
-        if (self >= *first && self <= *last) return reject("dhcp_range must not include " + m_prefix + "address");
-        if (!inside(router)) return reject("router must be in " + m_prefix + "address's subnet");
+        if (!inside(first) || !inside(last) || *first > *last) return refuse("dhcp_range must be two addresses in " + m_prefix + "address's subnet, in order");
+        if (self >= *first && self <= *last) return refuse("dhcp_range must not include " + m_prefix + "address");
+        if (!inside(router)) return refuse("router must be in " + m_prefix + "address's subnet");
         if (!std::all_of(m_n->dns.begin(), m_n->dns.end(), [](const std::string &d) { return Ipv4::parse(d).has_value(); }))
-            return reject("dns must list IPv4 addresses");
+            return refuse("dns must list IPv4 addresses");
         return true;
     }
 
@@ -84,8 +84,8 @@ private:
     {
         m_n->leaseMinutes = m_o["lease_minutes"].isNumber() ? int(m_o["lease_minutes"].integer().value_or(0)) : m_n->leaseMinutes;
         m_n->httpPort = m_o["http_port"].isNumber() ? int(m_o["http_port"].integer().value_or(0)) : m_n->httpPort;
-        if (m_n->leaseMinutes < 2 || m_n->leaseMinutes > 24 * 60) return reject("lease_minutes must be 2 to 1440");
-        if (m_n->httpPort < 1 || m_n->httpPort > 65535) return reject("http_port must be a port number");
+        if (m_n->leaseMinutes < 2 || m_n->leaseMinutes > 24 * 60) return refuse("lease_minutes must be 2 to 1440");
+        if (m_n->httpPort < 1 || m_n->httpPort > 65535) return refuse("http_port must be a port number");
         return true;
     }
 
@@ -93,9 +93,9 @@ private:
     {
         const Json &x = m_o["ipxe"];
         if (!BootFile::read(x["bios"], &m_n->ipxeBios) || !BootFile::read(x["efi"], &m_n->ipxeEfi) || !BootFile::read(x["arm64"], &m_n->ipxeArm64))
-            return reject("ipxe.bios, .efi and .arm64 must be {name, sha256} of files in the downloads folder");
+            return refuse("ipxe.bios, .efi and .arm64 must be {name, sha256} of files in the downloads folder");
         const bool pinned = !m_n->ipxeBios.empty() || !m_n->ipxeEfi.empty() || !m_n->ipxeArm64.empty();
-        if (m_n->dhcp != Dhcp::None && !pinned) return reject("ipxe must pin bios (undionly.kpxe), efi and/or arm64 (ipxe.efi) for dnsmasq to hand out");
+        if (m_n->dhcp != Dhcp::None && !pinned) return refuse("ipxe must pin bios (undionly.kpxe), efi and/or arm64 (ipxe.efi) for dnsmasq to hand out");
         return true;
     }
 

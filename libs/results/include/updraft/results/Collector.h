@@ -52,7 +52,7 @@ private:
     void next();
     void askInstalls();
     void outcomes();
-    void askWhoSigned(const std::string &command);
+    void askWhoApproved(const std::string &command);
     void outputs();
     void over();
     void findLog(std::size_t row);

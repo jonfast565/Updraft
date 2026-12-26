@@ -140,7 +140,7 @@ public:
         UPDRAFT_COMPARE(PresenceClassifier::classify(::updraft::test::DateTime::toStd(kNow.addSecs(-60)), ::updraft::test::DateTime::toStd(kNow), 0), P::Online);   // a bad interval is treated as 1 minute
     }
 
-    void ruleParserRejectsBadRules()
+    void ruleParserRefusesBadRules()
     {
         REQUIRE(fromQ(::updraft::test::JsonOps::parse(R"({"id":"a","title":"t","fact":"x","op":"present"})")));
         const std::vector<std::string> bad = {
@@ -233,7 +233,7 @@ public:
         UPDRAFT_COMPARE(back->expires, c.expires);
     }
 
-    void aSignedCommandCarriesTheAcceptedLicence()
+    void anApprovedCommandCarriesTheAcceptedLicence()
     {
         Command c = install();
         c.acceptLicense = "LGPL-3.0";
@@ -251,7 +251,7 @@ public:
         REQUIRE(!dec(::updraft::base::Json(o).dumpPretty()));
     }
 
-    void commandCodecRejectsBadCommands()
+    void commandCodecRefusesBadCommands()
     {
         const auto base = [] { return ::updraft::test::JsonOps::parse(enc(install())); };
         const auto without = [&](const char *key) { ::updraft::base::Json o = base(); o.erase(std::string_view(key)); return ::updraft::base::Json(o).dumpPretty(); };
@@ -278,7 +278,7 @@ public:
         REQUIRE(c.targets("anyone", {}));
     }
 
-    void signedCommandVerifies()
+    void approvedCommandVerifies()
     {
         const Operator kp = Operator::everything();
         const std::string env = Operators::sign(install(), kp);
@@ -426,12 +426,12 @@ public:
         UPDRAFT_COMPARE(v.command->script.body, c.script.body);
     }
 
-    void runScriptRejectsBadScripts()
+    void runScriptRefusesBadScripts()
     {
         const auto refused = [](Command c, const std::string &expect) {
             std::string why;
-            const bool rejected = !dec(enc(c), &why);
-            REQUIRE(rejected);
+            const bool refused = !dec(enc(c), &why);
+            REQUIRE(refused);
             REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
         };
         Command c = script();
@@ -484,7 +484,7 @@ public:
         return c;
     }
 
-    void fetchRoundTripsAndIsSigned()
+    void fetchRoundTripsAndIsApproved()
     {
         const Command c = fetch();
         std::string why;
@@ -503,12 +503,12 @@ public:
     }
 
     // The command names a file, never a path; the address carries no credentials; the hash and size are the file's identity.
-    void fetchRejectsBadFiles()
+    void fetchRefusesBadFiles()
     {
         const auto refused = [](Command c, const std::string &expect) {
             std::string why;
-            const bool rejected = !dec(enc(c), &why);
-            REQUIRE(rejected);
+            const bool refused = !dec(enc(c), &why);
+            REQUIRE(refused);
             REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
         };
         for (const char *name : {"../etc/passwd", "a/b.iso", "a\\b.iso", ".hidden", "", "space name.iso", "nul\x01.iso"}) {
@@ -570,7 +570,7 @@ public:
         return c;
     }
 
-    void netbootRoundTripsAndIsSigned()
+    void netbootRoundTripsAndIsApproved()
     {
         const Command c = netboot();
         std::string why;
@@ -711,12 +711,12 @@ public:
     }
 
     // What lands in an iPXE script or a file path is checked: MACs, names, files, the kernel command line.
-    void netbootRejectsBadProfiles()
+    void netbootRefusesBadProfiles()
     {
         const auto refused = [](Command c, const std::string &expect) {
             std::string why;
-            const bool rejected = !dec(enc(c), &why);
-            REQUIRE(rejected);
+            const bool refused = !dec(enc(c), &why);
+            REQUIRE(refused);
             REQUIRE_MESSAGE(why.find(expect) != std::string::npos, why);
         };
         using Edit = std::function<void(BootProfile &)>;
@@ -1159,7 +1159,7 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetLib, presenceUsesIntervalMultiples)
-UPDRAFT_CASE(TstFleetLib, ruleParserRejectsBadRules)
+UPDRAFT_CASE(TstFleetLib, ruleParserRefusesBadRules)
 UPDRAFT_CASE(TstFleetLib, ruleRoundTripsThroughJson)
 UPDRAFT_CASE(TstFleetLib, aRuleCarriesAFix)
 UPDRAFT_CASE(TstFleetLib, aFixCanBeAPackagesOperation)
@@ -1169,22 +1169,22 @@ UPDRAFT_CASE(TstFleetLib, numericAndBoolComparisons)
 UPDRAFT_CASE(TstFleetLib, presentAndAbsent)
 UPDRAFT_CASE(TstFleetLib, hostGroupScopeAndPassRate)
 UPDRAFT_CASE(TstFleetLib, commandCodecRoundTrips)
-UPDRAFT_CASE(TstFleetLib, aSignedCommandCarriesTheAcceptedLicence)
-UPDRAFT_CASE(TstFleetLib, commandCodecRejectsBadCommands)
+UPDRAFT_CASE(TstFleetLib, anApprovedCommandCarriesTheAcceptedLicence)
+UPDRAFT_CASE(TstFleetLib, commandCodecRefusesBadCommands)
 UPDRAFT_CASE(TstFleetLib, targetingByMachineGroupAndAll)
-UPDRAFT_CASE(TstFleetLib, signedCommandVerifies)
+UPDRAFT_CASE(TstFleetLib, approvedCommandVerifies)
 UPDRAFT_CASE(TstFleetLib, aSentCommandIsReadAndMadeAnew)
 UPDRAFT_CASE(TstFleetLib, wrongKeyOrTamperedPayloadIsRefused)
 UPDRAFT_CASE(TstFleetLib, expiredReplayedFutureAndForeignCommandsAreRefused)
 UPDRAFT_CASE(TstFleetLib, malformedEnvelopesAreRefusedWithoutCrashing)
 UPDRAFT_CASE(TstFleetLib, runScriptRoundTrips)
-UPDRAFT_CASE(TstFleetLib, runScriptRejectsBadScripts)
+UPDRAFT_CASE(TstFleetLib, runScriptRefusesBadScripts)
 UPDRAFT_CASE(TstFleetLib, builderMakesScriptCommands)
-UPDRAFT_CASE(TstFleetLib, fetchRoundTripsAndIsSigned)
-UPDRAFT_CASE(TstFleetLib, fetchRejectsBadFiles)
+UPDRAFT_CASE(TstFleetLib, fetchRoundTripsAndIsApproved)
+UPDRAFT_CASE(TstFleetLib, fetchRefusesBadFiles)
 UPDRAFT_CASE(TstFleetLib, builderMakesFetchCommands)
-UPDRAFT_CASE(TstFleetLib, netbootRoundTripsAndIsSigned)
-UPDRAFT_CASE(TstFleetLib, netbootRejectsBadProfiles)
+UPDRAFT_CASE(TstFleetLib, netbootRoundTripsAndIsApproved)
+UPDRAFT_CASE(TstFleetLib, netbootRefusesBadProfiles)
 UPDRAFT_CASE(TstFleetLib, netbootProfilesCarryTheGuest)
 UPDRAFT_CASE(TstFleetLib, packagesCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, builderMakesNetbootCommands)

@@ -14,7 +14,7 @@
 namespace updraft::fleet_ui {
 
 // Which machines are in the fleet, and the codes they join with. What the server says of a machine's key is checked here with this
-// person's keys and the trust file (keys::MachineDesk); vouching is signed on this computer.
+// person's keys and the trust file (keys::MachineDesk); vouching is approved on this computer.
 class UPDRAFT_FLEET_UI_EXPORT JoinDesk : public QObject {
     Q_OBJECT
 public:

@@ -169,7 +169,7 @@ QString AssignForm::verb() const { return m_known && !m_reached.isEmpty() ? tr("
 
 QString AssignForm::whyNot() const
 {
-    if (const QString why = m_core->sorting()->whyNotSign(); !why.isEmpty()) return why;
+    if (const QString why = m_core->sorting()->whyNotApprove(); !why.isEmpty()) return why;
     if (m_collection.isEmpty() && m_packages.count() == 0) return tr("Choose the software.");
     if (target().include.empty()) return tr("Say which machines get it.");
     if (!m_problem.isEmpty()) return tr("Something above is not right.");

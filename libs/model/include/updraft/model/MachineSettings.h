@@ -49,7 +49,7 @@ public:
     base::Json over(const base::Json &own) const;
     // What the fleet puts on it, unless its owner locked "assigned"; and what somebody here asked for in vain. No part of agent.json, never on trial.
     AssignedSoftware::Items assigned(const std::vector<std::string> &locks) const;
-    std::vector<std::string> declined() const;
+    std::vector<std::string> denied() const;
     static std::vector<std::string> locksOf(const base::Json &own, std::string *why);
 
     // Newer settings that were checked. False when there is nothing new in it, or it was tried and failed. What puts software on it counts at once.

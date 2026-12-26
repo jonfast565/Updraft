@@ -18,7 +18,7 @@ void TaskRunner::resume(const std::string &state)
     if (!m_book.all().empty()) m_timer.start(kLook);
 }
 
-std::string TaskRunner::add(const fleet::Command &opened, const fleet::SignedBy &by)
+std::string TaskRunner::add(const fleet::Command &opened, const fleet::ApprovedBy &by)
 {
     if (const std::string why = m_book.add(opened, by); !why.empty()) return why;
     store();
@@ -55,7 +55,7 @@ void TaskRunner::look()
 void TaskRunner::run(const ScheduledTask &task)
 {
     const base::TimePoint now = m_host.now();
-    fleet::SignedBy by;
+    fleet::ApprovedBy by;
     const TaskBook::Standing standing = TaskBook::standing(task, m_host.trust(), m_machine, now, &by);
     if (standing == TaskBook::Standing::Ended) return end(task.id, "refused", "not-allowed");
     const std::string why = standing == TaskBook::Standing::Wait ? "certificate-ended" : m_host.refusal(task.script);

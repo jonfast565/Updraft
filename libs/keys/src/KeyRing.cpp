@@ -1,5 +1,5 @@
 #include "updraft/keys/KeyRing.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Crypto.h"
@@ -101,7 +101,7 @@ std::vector<SavedKey> KeyRing::all(std::string *problem) const
     return readIndex(problem).value_or(Index()).keys;
 }
 
-std::optional<SavedKey> KeyRing::signer() const
+std::optional<SavedKey> KeyRing::approver() const
 {
     for (const SavedKey &k : all()) if (k.state == State::Active) return k;
     return std::nullopt;
@@ -117,19 +117,19 @@ KeyRing::Loaded KeyRing::load(const SavedKey &k)
     auto answer = m_store->read(entry(k.publicKey));
     if (answer.refused) return failed("The saved approval key was refused by " + m_store->describe() + ".", true);
     if (!answer.secret) return failed("The saved approval key is no longer in " + m_store->describe() + ". Save it again.");
-    auto key = SigningKey::parse(*answer.secret);
+    auto key = ApprovalKey::parse(*answer.secret);
     base::Secret::wipe(*answer.secret);
-    if (!key.ok() || SigningKey::publicKeyOf(key.key) != k.publicKey) return failed("The saved approval key is damaged. Save it again.");
+    if (!key.ok() || ApprovalKey::publicKeyOf(key.key) != k.publicKey) return failed("The saved approval key is damaged. Save it again.");
     m_loaded[k.publicKey] = key.key;
     return {key.key, {}};
 }
 
-KeyRing::Loaded KeyRing::signingKey()
+KeyRing::Loaded KeyRing::approvalKey()
 {
     const std::lock_guard lock(m_mutex);
     std::string why;
     if (!readIndex(&why)) return {{}, why};
-    const auto k = signer();
+    const auto k = approver();
     return k ? load(*k) : Loaded{{}, "No approval key is saved on this computer."};
 }
 
@@ -148,7 +148,7 @@ std::vector<std::string> KeyRing::openingKeys(std::string *problem)
 std::string KeyRing::problem() const
 {
     const std::lock_guard lock(m_mutex);
-    const auto k = signer();
+    const auto k = approver();
     const auto it = k ? m_failed.find(k->publicKey) : m_failed.end();
     return it == m_failed.end() ? std::string() : it->second.error;
 }
@@ -166,7 +166,7 @@ void KeyRing::askAgain()
 bool KeyRing::add(const std::string &key, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    const std::string pub = SigningKey::publicKeyOf(key);
+    const std::string pub = ApprovalKey::publicKeyOf(key);
     if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
     auto index = readIndex(why);
     if (!index) return false;
@@ -188,7 +188,7 @@ bool KeyRing::add(const std::string &key, std::string *why)
 
 bool KeyRing::store(const std::string &key, std::string *why)
 {
-    if (m_store->keep(entry(SigningKey::publicKeyOf(key)), Crypto::toBase64(key), "Updraft approval key")) return true;
+    if (m_store->keep(entry(ApprovalKey::publicKeyOf(key)), Crypto::toBase64(key), "Updraft approval key")) return true;
     *why = "The key could not be saved in " + m_store->describe() + ".";
     return false;
 }
@@ -204,7 +204,7 @@ std::optional<SavedKey> KeyRing::next() const
 bool KeyRing::addNext(const std::string &key, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    const std::string pub = SigningKey::publicKeyOf(key);
+    const std::string pub = ApprovalKey::publicKeyOf(key);
     auto index = readIndex(why);
     if (!index) return false;
     if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
@@ -337,16 +337,16 @@ KeyRing::Loaded KeyRing::rootKey(const std::string &publicKey)
     if (!hasRootKey(publicKey)) return {{}, "The root's key is not saved on this computer."};
     auto answer = m_store->read(rootEntry(publicKey));
     if (!answer.secret) return {{}, "The root's key was not given out by " + m_store->describe() + ".", answer.refused};
-    auto key = SigningKey::parse(*answer.secret);
+    auto key = ApprovalKey::parse(*answer.secret);
     base::Secret::wipe(*answer.secret);
-    if (!key.ok() || SigningKey::publicKeyOf(key.key) != publicKey) return {{}, "The saved root key is damaged."};
+    if (!key.ok() || ApprovalKey::publicKeyOf(key.key) != publicKey) return {{}, "The saved root key is damaged."};
     return {key.key, {}};
 }
 
 bool KeyRing::saveRootKey(const std::string &key, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    const std::string pub = SigningKey::publicKeyOf(key);
+    const std::string pub = ApprovalKey::publicKeyOf(key);
     if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
     auto index = readIndex(why);
     if (!index) return false;

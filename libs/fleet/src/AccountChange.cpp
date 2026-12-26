@@ -74,16 +74,16 @@ std::string AccountChange::refusal(const AccountReport &now) const
 
 bool AccountChange::read(const Json &o, AccountChange *out, std::string *why)
 {
-    const auto reject = [why](std::string text) { if (why) *why = std::move(text); return false; };
-    if (!o.isObject()) return reject("local_account must be an object");
-    for (const auto &[key, v] : o.object()) if (key != "do" && key != "name" && key != "minutes") return reject("local_account: unknown field " + key);
+    const auto refuse = [why](std::string text) { if (why) *why = std::move(text); return false; };
+    if (!o.isObject()) return refuse("local_account must be an object");
+    for (const auto &[key, v] : o.object()) if (key != "do" && key != "name" && key != "minutes") return refuse("local_account: unknown field " + key);
     const auto op = o["do"].isString() ? opFrom(o["do"].asString()) : std::nullopt;
-    if (!op) return reject("local_account.do must be lock, unlock, admin or no-admin");
-    if (!o["name"].isString()) return reject("local_account needs a name");
-    if (std::string bad = nameProblem(o["name"].asString()); !bad.empty()) return reject(std::move(bad));
+    if (!op) return refuse("local_account.do must be lock, unlock, admin or no-admin");
+    if (!o["name"].isString()) return refuse("local_account needs a name");
+    if (std::string bad = nameProblem(o["name"].asString()); !bad.empty()) return refuse(std::move(bad));
     const Json &m = o["minutes"];
-    if (*op != Op::Admin && !m.isNull()) return reject("local_account.minutes belongs to admin");
-    if (*op == Op::Admin && (!m.isNumber() || m.asNumber() != double(m.asInt()) || (m.asInt() != 0 && !validMinutes(m.asInt())))) return reject("local_account.minutes must be 0 (for good) or 15 and more, at most ten years");
+    if (*op != Op::Admin && !m.isNull()) return refuse("local_account.minutes belongs to admin");
+    if (*op == Op::Admin && (!m.isNumber() || m.asNumber() != double(m.asInt()) || (m.asInt() != 0 && !validMinutes(m.asInt())))) return refuse("local_account.minutes must be 0 (for good) or 15 and more, at most ten years");
     *out = {*op, o["name"].asString(), std::nullopt};
     if (*op == Op::Admin) out->minutes = int(m.asInt());
     return true;

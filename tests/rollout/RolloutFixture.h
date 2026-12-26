@@ -46,9 +46,9 @@ public:
         p.command = std::move(c);
         return p;
     }
-    static SignedRing record(base::TimePoint at, std::int64_t mark = 0)
+    static ApprovedRing record(base::TimePoint at, std::int64_t mark = 0)
     {
-        SignedRing r;
+        ApprovedRing r;
         r.at = at;
         r.mark = mark;
         r.policySerial = mark + 1;

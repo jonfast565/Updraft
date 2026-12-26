@@ -11,7 +11,7 @@ namespace updraft::fleet_ui {
 
 class MyAccountDesk;
 
-// "Set up a fleet": a few names and a password, and there is a fleet server on this computer, a root, a signing key and an admin, who is signed
+// "Set up a fleet": a few names and a password, and there is a fleet server on this computer, a root, an approval key and an admin, who is approved
 // in. The last page keeps a copy of the root's key, recommends a second factor and adds a machine. When something goes wrong before the end,
 // nothing is left. Passwords come in with the call that uses them; this one is kept until the person is signed in.
 class UPDRAFT_FLEET_UI_EXPORT NewFleetDesk : public QObject {
@@ -115,7 +115,7 @@ private:
     Make m_make;
     Pick m_pick;
     std::unique_ptr<fleet_setup::NewFleet> m_new;
-    std::unique_ptr<fleet_client::SignIn> m_signing;
+    std::unique_ptr<fleet_client::SignIn> m_approving;
     Step m_step = Form;
     QString m_whyNotHere, m_replaces, m_fleet, m_user, m_person, m_host, m_certificate, m_certificateKey, m_doing, m_problem, m_address, m_copy, m_copyProblem, m_password;
     bool m_open = false, m_replaceIt = false, m_atFactor = false;

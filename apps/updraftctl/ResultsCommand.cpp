@@ -215,7 +215,7 @@ int ResultsCommand::run(const std::vector<std::string> &args)
         if (!request.plan) { std::cerr << "error: " << why << "\n"; return kFail; }
         if (!request.plan->started()) { std::cerr << "error: no ring of that rollout is approved yet\n"; return kFail; }
         ring = p.isSet("ring") ? std::atoi(p.value("ring").c_str()) - 1 : -1;
-        if (p.isSet("ring") && (ring < 0 || std::size_t(ring) >= request.plan->signedRings.size())) return usage("--ring must be an approved ring, from 1");
+        if (p.isSet("ring") && (ring < 0 || std::size_t(ring) >= request.plan->approvedRings.size())) return usage("--ring must be an approved ring, from 1");
         if (!p.isSet("server")) {   // the plan names the server whose answers it is judged by
             std::vector<std::string> with = args;
             with.insert(with.end(), {"--server", request.plan->server});

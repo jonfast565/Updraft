@@ -2,7 +2,7 @@
 
 #include "updraft/fleet_ui/ManageDesk.h"
 #include "updraft/manage/Machine.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 
 #include <QCollator>
 #include <QDateTime>
@@ -20,7 +20,7 @@ using manage::LogLevel;
 using manage::ServiceState;
 
 namespace {
-QString clean(const std::string &s) { return QString::fromStdString(SignerLabel::revealed(s)); }   // text the machine sent
+QString clean(const std::string &s) { return QString::fromStdString(ApproverLabel::revealed(s)); }   // text the machine sent
 }
 
 // ---------- a table ----------

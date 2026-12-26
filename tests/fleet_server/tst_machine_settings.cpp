@@ -1,7 +1,7 @@
 // Settings from the fleet: which machine gets which, who has to sign, and what a real agent does with them.
 #include "Answered.h"
 #include "TestUtil.h"
-#include "SigningBench.h"
+#include "ApprovalBench.h"
 #include "ChildProcess.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/base/Process.h"
@@ -20,8 +20,8 @@ using Part = SettingsSchema::Part;
 class TstMachineSettings {
     static inline const std::string kBerlin = std::string(32, '1'), kKiosk = std::string(32, '2');
 
-    struct Bench : test::SigningBench {
-        explicit Bench(bool serverSigns = true) { if (serverSigns) admit(); }
+    struct Bench : test::ApprovalBench {
+        explicit Bench(bool serverApproves = true) { if (serverApproves) admit(); }
         AccountsServer::Answer set(const std::string &scope, const std::string &name, const Json &what, const std::string &who = {})
         {
             return s->call("PUT", "/admin/machine-settings", who.empty() ? admin : who, Json().set("scope", scope).set("name", name).set("set", what));
@@ -209,11 +209,11 @@ public:
         REQUIRE(!SettingsFile::open(own[0]["file"].asString(), own[0]["signature"].asString(), b.now(), kKiosk, Time::now(), &why));
         const std::string forged = SettingsFile{Part::Everyday, 99, kKiosk, Time::now(), json(R"({"scripts":{"enabled":true}})")}.dump();
         REQUIRE(!SettingsFile::open(forged, Signatures::file(DocumentKind::Settings, forged, stolen.key.secretKey), b.now(), kKiosk, Time::now(), &why));
-        for (const char *right : {Right::kSettings, Right::kPolicy, Right::kRelease}) REQUIRE(!b.now().signingProblem(right, stolen.key.publicKey, Time::now()).empty());
+        for (const char *right : {Right::kSettings, Right::kPolicy, Right::kRelease}) REQUIRE(!b.now().approvalProblem(right, stolen.key.publicKey, Time::now()).empty());
         for (const char *path : {"/admin/machine-settings", "/admin/machine-settings/waiting"}) UPDRAFT_COMPARE(b.s->call("GET", path, "none").status, 401);
     }
 
-    void aServerThatSignsNothing()
+    void aServerThatApprovesNothing()
     {
         Bench b(false);
         b.ok("fleet", "", json(R"({"scripts.enabled":true})"));
@@ -399,7 +399,7 @@ UPDRAFT_CASE(TstMachineSettings, theLaterLayerWins)
 UPDRAFT_CASE(TstMachineSettings, whoMaySetWhat)
 UPDRAFT_CASE(TstMachineSettings, whatNeedsAPerson)
 UPDRAFT_CASE(TstMachineSettings, aStolenMachineGetsNoFurther)
-UPDRAFT_CASE(TstMachineSettings, aServerThatSignsNothing)
+UPDRAFT_CASE(TstMachineSettings, aServerThatApprovesNothing)
 UPDRAFT_CASE(TstMachineSettings, anAgentRunsWithThem)
 UPDRAFT_CASE(TstMachineSettings, eachTransportSaysSo)
 UPDRAFT_CASE(TstMachineSettings, withoutItsServerItGoesBack)

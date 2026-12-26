@@ -288,10 +288,10 @@ BuiltCommand CommandBuilder::again(const Command &sent, const CommandTarget &tar
     return finish(std::move(c), target, now, lastSerial, int(std::clamp<std::int64_t>(valid, 1, 30 * 24 * 60)));
 }
 
-BuiltCommand CommandBuilder::cosigned(BuiltCommand built)
+BuiltCommand CommandBuilder::byTwoPeople(BuiltCommand built)
 {
     if (!built.command) return built;
-    built.command->cosign = true;
+    built.command->needsTwo = true;
     std::string why;
     return CommandCodec::decode(wireOf(*built.command), &why) ? built : refuse(why);
 }

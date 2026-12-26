@@ -68,7 +68,7 @@ public:
         const auto n = Time::now();
         UPDRAFT_COMPARE(*Time::parseIso(Time::toIso(n, true)), n);
     }
-    void isoRejects()
+    void isoRefuses()
     {
         for (const char *s : {"", "2026-12-18", "2026-12-18T09:30:05", "2026-02-30T00:00:00Z", "2026-12-18T24:00:00Z", "2026-12-18T09:30:05.Z",
                               "2026-12-18T09:30:05Zjunk", "2026-12-18 09:30:05Z", "2026-1a-18T09:30:05Z", "2026-12-18T09:30:05+0100"})
@@ -230,7 +230,7 @@ public:
 UPDRAFT_CASE(TstBaseFsTime, onlyRegularFiles)
 UPDRAFT_CASE(TstBaseFsTime, removeAndRemoveTree)
 UPDRAFT_CASE(TstBaseFsTime, isoRoundTrip)
-UPDRAFT_CASE(TstBaseFsTime, isoRejects)
+UPDRAFT_CASE(TstBaseFsTime, isoRefuses)
 UPDRAFT_CASE(TstBaseFsTime, files)
 UPDRAFT_CASE(TstBaseFsTime, scratchDirIsPrivateAndGoesAway)
 UPDRAFT_CASE(TstBaseFsTime, sharedAndPrivateWrites)

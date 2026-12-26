@@ -188,7 +188,7 @@ std::optional<Json> JsonPath::value(const std::string &arg, std::string *err)
 {
     if (arg.rfind("json:", 0) != 0) return Json(arg);
     Json::ParseOptions o;
-    o.rejectDuplicateKeys = false;
+    o.refuseDuplicateKeys = false;
     const auto v = Json::parse("[" + arg.substr(5) + "]", nullptr, o);
     if (!v || v->array().size() != 1) { *err = "invalid JSON value after 'json:'"; return std::nullopt; }
     return v->array()[0];
@@ -210,7 +210,7 @@ std::string JsonPath::text(const Json &v)
 std::optional<Json> JsonPath::document(std::string_view text, std::string *err)
 {
     Json::ParseOptions o;
-    o.rejectDuplicateKeys = false;
+    o.refuseDuplicateKeys = false;
     auto doc = Json::parse(text, err, o);
     if (doc && !doc->isObject() && !doc->isArray()) {
         if (err) *err = "the document is neither an object nor an array";

@@ -56,12 +56,12 @@ public:
 
     // Who signed something, established here: never from anything typed into the document.
     struct UPDRAFT_MODEL_EXPORT Verdict {
-        std::vector<const Account *> signers;               // different accounts with a good signature, in the trust file's order
+        std::vector<const Account *> approvers;               // different accounts with a good signature, in the trust file's order
         std::string error;                                  // why nobody counts; "" = somebody does
         std::string code;                                   // unknown-key, bad-signature, certificate-ended, clock-wrong, no-trust-file
         bool ok() const { return error.empty(); }
     };
-    Verdict signersOf(DocumentKind kind, std::string_view document, const std::vector<Signature> &signatures, base::TimePoint now) const;
+    Verdict approversOf(DocumentKind kind, std::string_view document, const std::vector<Signature> &signatures, base::TimePoint now) const;
     // "" when an account with this right over this machine signed the document. `sigFile`: the text of the .sig file.
     // `signer`: that account's id, a person's before a server's when both signed. A release or grant the root vouches for by its hash needs no signature any more.
     std::string verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now,
@@ -77,7 +77,7 @@ public:
     // right a server may not have, for this machine, with a certificate that is valid now. "" or why not.
     std::string serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const;
     // Why a document signed now with this key would count nowhere, "" = it would. `publicKey`: 32 raw bytes.
-    std::string signingProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const;
+    std::string approvalProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const;
 
 private:
     std::optional<TrustFile> read(std::string_view json, std::string_view sigFile, std::string *why) const;

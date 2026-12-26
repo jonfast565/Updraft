@@ -3,7 +3,7 @@
 #include "updraft/fleet_ui/FleetTrust.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/fleet_ui/VmFacts.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 
 #include <algorithm>
 
@@ -30,7 +30,7 @@ void RightsForm::begin(const certs::Renewal &request, const TrustFile &file)
     m_file = file;
     m_account = {};
     m_kind = Account::Kind::Person;
-    m_may = SignerChange::usual(m_kind);
+    m_may = ApproverChange::usual(m_kind);
     countOthers(file, {});
     open();
 }
@@ -85,7 +85,7 @@ void RightsForm::open()
     m_label.clear();
     m_place = 0;
     m_compared = false;
-    QJsonArray all = m_known;                            // with those it has and the server doesn't list: nothing is signed or dropped unseen
+    QJsonArray all = m_known;                            // with those it has and the server doesn't list: nothing is approved or dropped unseen
     for (const std::string &id : m_account.machines)
         if (std::none_of(m_known.begin(), m_known.end(), [&](const QJsonValue &m) { return m[u"id"].toString() == q(id); })) all.append(QJsonObject{{"id", q(id)}});
     m_machines.setMachines(all);
@@ -99,7 +99,7 @@ void RightsForm::show()
 {
     static const std::string kCommand = "command:";
     QList<QVariantMap> rows;
-    for (const std::string &r : SignerChange::possible(m_kind))
+    for (const std::string &r : ApproverChange::possible(m_kind))
         rows << QVariantMap{{"key", q(r)}, {"text", q(r.starts_with(kCommand) ? r.substr(kCommand.size()) : r)}, {"ticked", has(m_may, r)}};
     m_rows.put(rows);
     emit changed();
@@ -138,7 +138,7 @@ bool RightsForm::otherMachines() const { return automation() && sorted(m_machine
 QStringList RightsForm::kinds()
 {
     QStringList out;
-    for (const auto k : kKinds) out << SignerChange::kindName(k);
+    for (const auto k : kKinds) out << ApproverChange::kindName(k);
     return out;
 }
 
@@ -158,7 +158,7 @@ void RightsForm::setKind(int at)
 {
     if (at < 0 || at >= int(std::size(kKinds)) || at == kind()) return;
     m_kind = kKinds[at];
-    m_may = SignerChange::usual(m_kind);
+    m_may = ApproverChange::usual(m_kind);
     show();
 }
 
@@ -166,9 +166,9 @@ QString RightsForm::labelProblem() const
 {
     const std::string label = m_label.trimmed().toStdString();
     if (!granting() || replaced() || label.empty()) return {};
-    if (!SignerLabel::valid(label)) return tr("One line of up to %1 characters that all show.").arg(int(SignerLabel::kMaxLength));
-    const std::string folded = SignerLabel::folded(label);
-    const auto same = std::find_if(m_file.accounts.begin(), m_file.accounts.end(), [&](const Account &a) { return SignerLabel::folded(a.name()) == folded; });
+    if (!ApproverLabel::valid(label)) return tr("One line of up to %1 characters that all show.").arg(int(ApproverLabel::kMaxLength));
+    const std::string folded = ApproverLabel::folded(label);
+    const auto same = std::find_if(m_file.accounts.begin(), m_file.accounts.end(), [&](const Account &a) { return ApproverLabel::folded(a.name()) == folded; });
     return same == m_file.accounts.end() ? QString() : tr("It looks the same as the name of another account.");
 }
 
@@ -211,8 +211,8 @@ void RightsForm::submit()
     if (!whyNot().isEmpty()) return;
     const Account *old = replaced();
     const std::vector<std::string> machines = automation() ? m_machines.target().machines : std::vector<std::string>();
-    SignerChange change = granting() ? SignerChange::grant(*m_request, old ? old->id : std::string(), {m_kind, m_label.trimmed().toStdString(), may(), machines}, old) : SignerChange::rights(m_account, may(), otherMachines() ? std::optional(machines) : std::nullopt);
-    if (automation()) change = SignerChange::automation(std::move(change), m_machines.text(), doubt());
+    ApproverChange change = granting() ? ApproverChange::grant(*m_request, old ? old->id : std::string(), {m_kind, m_label.trimmed().toStdString(), may(), machines}, old) : ApproverChange::rights(m_account, may(), otherMachines() ? std::optional(machines) : std::nullopt);
+    if (automation()) change = ApproverChange::automation(std::move(change), m_machines.text(), doubt());
     emit finished();
     emit wanted(change);
 }

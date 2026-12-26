@@ -157,7 +157,7 @@ public:
 
         const std::string seen = updraft::Trust::seenAs(f.u.fleet.json(), f.u.fleet.sig(), {});
         REQUIRE((*Json::parse(body(trust(seen))))["trust"].isNull());
-        f.u.trust([](updraft::test::TestFleet &t) { t.file.cosign = {"run-script"}; });
+        f.u.trust([](updraft::test::TestFleet &t) { t.file.twoPersonActions = {"run-script"}; });
         UPDRAFT_COMPARE((*Json::parse(body(trust(seen))))["trust"]["file"].asString(), f.u.fleet.json());   // without a restart
         std::filesystem::remove(Fs::path(f.u.root() + "/trust.json.sig"));
         REQUIRE((*Json::parse(body(trust(seen))))["trust"].isNull());   // half of it is nothing

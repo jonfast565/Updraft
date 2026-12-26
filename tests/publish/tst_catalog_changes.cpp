@@ -74,8 +74,8 @@ public:
         CHECK_EQ(make({grant("app", pat)}), "");
         Json there = Json::parse(editor.catalog().dump())->set("serial", 1);
         Json::Array packages = there["packages"].array();
-        Json signedOne = packages[0]["grant"], one = *Json::parse(signedOne["text"].asString());
-        packages[0].set("grant", signedOne.set("text", one.set("number", std::int64_t(9'000'000'000'000'000)).dump()));
+        Json approvedOne = packages[0]["grant"], one = *Json::parse(approvedOne["text"].asString());
+        packages[0].set("grant", approvedOne.set("text", one.set("number", std::int64_t(9'000'000'000'000'000)).dump()));
         const auto made = CatalogEditor::parse(there.set("packages", Json(std::move(packages))).dump());
         REQUIRE(made);
         editor = *made;
@@ -85,7 +85,7 @@ public:
     }
 
     // What somebody withdrew who has since left does not come back with the older grant.
-    void aWithdrawalOutlivesItsSigner()
+    void aWithdrawalOutlivesItsApprover()
     {
         const CatalogEditor kept = editor;
         const Trust before = trust;
@@ -117,7 +117,7 @@ public:
         CHECK_EQ(editor.catalog().dump(), before);
     }
 
-    void itIsSignedAndPublished()
+    void itIsApprovedAndPublished()
     {
         test::TempDir dir;
         publish::Destination to;
@@ -147,6 +147,6 @@ public:
 UPDRAFT_CASE(TstCatalogChanges, aPackageIsLetInAndDescribed)
 UPDRAFT_CASE(TstCatalogChanges, onlyAPersonLetsSomethingIn)
 UPDRAFT_CASE(TstCatalogChanges, aMadeUpNumberStandsInNobodysWay)
-UPDRAFT_CASE(TstCatalogChanges, aWithdrawalOutlivesItsSigner)
+UPDRAFT_CASE(TstCatalogChanges, aWithdrawalOutlivesItsApprover)
 UPDRAFT_CASE(TstCatalogChanges, allOfItOrNothing)
-UPDRAFT_CASE(TstCatalogChanges, itIsSignedAndPublished)
+UPDRAFT_CASE(TstCatalogChanges, itIsApprovedAndPublished)

@@ -140,7 +140,7 @@ bool ServerConfig::parse(const std::string &text, const std::string &dir, FleetS
             continue;
         }
         if (key == "approver" || key == "automation") {
-            OwnKey::Options &own = key == "approver" ? parsed.signer : parsed.automation;
+            OwnKey::Options &own = key == "approver" ? parsed.approver : parsed.automation;
             const bool known = value.isObject() && value.size() == 2 && value["account"].isString() && path(value["keys"], dir, &own.keys);
             if (!known) return fail(why, "'" + key + "' takes {\"account\", \"keys\"}");
             own.account = value["account"].asString();

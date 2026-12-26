@@ -21,7 +21,7 @@ TerminalBroker::~TerminalBroker()
     m_session.reset();
 }
 
-std::string TerminalBroker::start(const fleet::Command &c, const fleet::SignedBy &by)
+std::string TerminalBroker::start(const fleet::Command &c, const fleet::ApprovedBy &by)
 {
     const std::string who = by.describe();
     std::string why = refusal(c);

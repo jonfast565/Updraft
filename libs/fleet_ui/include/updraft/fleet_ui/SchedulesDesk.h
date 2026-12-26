@@ -35,7 +35,7 @@ class UPDRAFT_FLEET_UI_EXPORT SchedulesDesk : public QObject {
     Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel *runs READ runs CONSTANT FINAL)       // text, line, tone, when
     Q_PROPERTY(QString run READ run WRITE chooseRun NOTIFY changed FINAL)
-    Q_PROPERTY(QString about READ about NOTIFY changed FINAL)                        // of that run: exit code, checks, signers
+    Q_PROPERTY(QString about READ about NOTIFY changed FINAL)                        // of that run: exit code, checks, approvers
     Q_PROPERTY(updraft::fleet_ui::OutputFeed *feed READ feed CONSTANT FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel *machines READ machines CONSTANT FINAL)   // text, line, tone, marked
     Q_PROPERTY(QString blank READ blank NOTIFY changed FINAL)                        // in place of the runs or the machines

@@ -52,7 +52,7 @@ std::string SoftwareOffer::remove(bool person) const
 std::string SoftwareOffer::request() const
 {
     if (install() != "approval") return "not-needed";
-    return !m.requests ? "off" : m.asked && !m.declined ? "asked" : "";
+    return !m.requests ? "off" : m.asked && !m.denied ? "asked" : "";
 }
 
 std::string SoftwareOffer::state() const

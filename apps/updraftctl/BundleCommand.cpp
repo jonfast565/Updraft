@@ -3,7 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Url.h"
 #include "updraft/bundle/BundleReader.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "SealedCommand.h"
 
 #include <iostream>
@@ -39,7 +39,7 @@ int BundleCommand::save(const updraft::base::CommandLine &p, const Call &call)
     if (command.empty() || machines.size() != 1 || out.empty()) return fail("files needs --command ID, one --machine ID, --key FILE and --out FILE.tar", kUsage);
     if (Fs::existsAny(out)) return fail(out + " is already there", kUsage);
     std::string why;
-    const auto keys = updraft::keys::SigningKey::opening(p.value("key"), &why);
+    const auto keys = updraft::keys::ApprovalKey::opening(p.value("key"), &why);
     if (keys.empty()) return fail(why, kUsage);
     const auto text = pieces(command, machines[0], call, &why);
     if (!text) return fail(why);

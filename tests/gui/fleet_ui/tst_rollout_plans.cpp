@@ -135,14 +135,14 @@ struct Console {
         return p;
     }
     // Sign as the sheet would, with what the page shows now.
-    void sign(const QString &key, const QString &reason = {})
+    void approve(const QString &key, const QString &reason = {})
     {
         UPDRAFT_TRY(judged(), 10000);
         said.clear();
         const RolloutView &v = *plans.view(desk.chosen());
         const auto verdict = *v.verdict();
-        const auto machines = publish::RingSigner::propose(v.plan, *v.seen, plans.inventory(), std::nullopt).machines;
-        plans.signRing(desk.chosen(), {keys::KeyRef::file(key.toStdString()), reason, verdict.phaseName(), verdict.failures(), machines});
+        const auto machines = publish::RingApproval::propose(v.plan, *v.seen, plans.inventory(), std::nullopt).machines;
+        plans.approveRing(desk.chosen(), {keys::KeyRef::file(key.toStdString()), reason, verdict.phaseName(), verdict.failures(), machines});
     }
     void publishAgain()
     {
@@ -171,13 +171,13 @@ public:
         for (int i = 0; i < 20; ++i) world.state(i, "2.0.0");
         Console c(world);
         c.version(world, {"group:canary,soak=0m,max-failures=20%,min-results=4", "50%,soak=4h,max-failures=20%,min-results=3", "everyone,soak=0m,max-failures=20%,min-results=3"});
-        UPDRAFT_COMPARE(c.desk.sign(), QString::fromUtf8("Approve ring 1…"));
+        UPDRAFT_COMPARE(c.desk.approve(), QString::fromUtf8("Approve ring 1…"));
         REQUIRE(c.desk.mayEdit());
 
-        c.sign("/nonexistent/key");
+        c.approve("/nonexistent/key");
         UPDRAFT_TRY(c.heard("Can't read the key file"), 10000);
         REQUIRE(!c.plan().started());
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.heard("is approved, in "), 10000);
         UPDRAFT_TRY(c.status().contains("0 of the 4 results"), 10000);
         REQUIRE(c.status().contains("publish the approved policy file"));
@@ -201,7 +201,7 @@ public:
             REQUIRE(later.notices.isEmpty());
         }
         c.notices.clear();
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
         for (int i = 4; i < 9; ++i) world.installed(i, "succeeded");
         c.client.refresh();
@@ -215,7 +215,7 @@ public:
         // Deciding on what the page shows while machines fail: the signature is refused, the halt is found and announced.
         const auto shown = *c.plans.view(c.desk.chosen())->verdict();
         for (int i = 9; i < 12; ++i) world.installed(i, "failed");
-        c.plans.signRing(c.desk.chosen(), {mine(world), "looks fine to me", shown.phaseName(), shown.failures()});
+        c.plans.approveRing(c.desk.chosen(), {mine(world), "looks fine to me", shown.phaseName(), shown.failures()});
         UPDRAFT_TRY(c.heard("the rollout has changed"), 10000);
         UPDRAFT_TRY(c.status().contains("Halted"), 10000);
         UPDRAFT_COMPARE(c.notices.size(), 1);
@@ -227,17 +227,17 @@ public:
         test::Wait::wait(300);
         UPDRAFT_COMPARE(c.notices.size(), 1);
 
-        c.sign(world.keyFile());   // no reason given
+        c.approve(world.keyFile());   // no reason given
         UPDRAFT_TRY(c.heard("needs an override with a reason"), 10000);
-        UPDRAFT_COMPARE(c.plan().signedRings.size(), std::size_t(2));
+        UPDRAFT_COMPARE(c.plan().approvedRings.size(), std::size_t(2));
         {
             Console later(world);
             UPDRAFT_TRY(later.status().contains("Halted"), 10000);
             REQUIRE(later.notices.isEmpty());
         }
-        c.sign(world.keyFile(), "Three machines had a full disk");
+        c.approve(world.keyFile(), "Three machines had a full disk");
         UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
-        UPDRAFT_COMPARE(c.plan().signedRings[2].override->reason, std::string("Three machines had a full disk"));
+        UPDRAFT_COMPARE(c.plan().approvedRings[2].override->reason, std::string("Three machines had a full disk"));
         const auto policy = Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20));
         UPDRAFT_COMPARE(policy->products.at("acme-app").channels.at("stable").rolloutPct, 100);
         REQUIRE(policy->products.at("acme-app").pins.empty());
@@ -255,7 +255,7 @@ public:
     }
 
     // With a place set once, a ring and a recall end up where machines look, without a file copied by hand.
-    void aSignedRingIsPublished()
+    void anApprovedRingIsPublished()
     {
         World world;
         for (int i = 0; i < 20; ++i) world.state(i, "2.0.0");
@@ -268,7 +268,7 @@ public:
         c.publishing.setDestination(folder(site));
         c.version(world, {"group:canary,soak=0m,max-failures=20%,min-results=4", "everyone,soak=0m,max-failures=20%,min-results=3"});
         REQUIRE(!c.desk.mayPublish());
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.heard("and published to"), 10000);
         UPDRAFT_COMPARE(published()->json, *base::Fs::readFile(world.policyFile(), 1 << 20));
         REQUIRE(test::SignedWith::key(world.keys.publicKey, DocumentKind::Policy, published()->json, published()->signature));
@@ -280,9 +280,9 @@ public:
         c.client.refresh();
         UPDRAFT_TRY(c.status().contains("Ready for ring 2"), 10000);
         REQUIRE(QDir().rename(site, site + "-away"));
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.heard("Nothing was approved. The folder is not there"), 10000);
-        UPDRAFT_COMPARE(c.plan().signedRings.size(), std::size_t(1));
+        UPDRAFT_COMPARE(c.plan().approvedRings.size(), std::size_t(1));
         REQUIRE(QDir().rename(site + "-away", site));
 
         // somebody else published meanwhile: nothing is signed over it
@@ -291,7 +291,7 @@ public:
         REQUIRE(e.promote("other-app", "stable", "1.0.0").empty());
         const auto theirs = e.finish(world.keys.secretKey, nullptr);
         REQUIRE((publish::PolicyFile{theirs->json, theirs->signature}.write((site + "/channels.json").toStdString(), nullptr)));
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.heard("Somebody else published serial"), 10000);
         UPDRAFT_COMPARE(published()->json, theirs->json);
         REQUIRE(ours.write((site + "/channels.json").toStdString(), nullptr));
@@ -308,7 +308,7 @@ public:
         keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         UPDRAFT_COMPARE(published()->signature, ours.signature);
 
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.heard("Ring 2"), 10000);
         UPDRAFT_COMPARE(stable().rolloutPct, 100);
         UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
@@ -318,7 +318,7 @@ public:
     }
 
     // Signed and published, and then a colleague's policy is there instead: that ring is taken back and signed again.
-    void aRingSomebodyOvertookIsSignedAgain()
+    void aRingSomebodyOvertookIsApprovedAgain()
     {
         World world;
         for (int i = 0; i < 20; ++i) world.state(i, "2.0.0");
@@ -329,7 +329,7 @@ public:
         c.publishing.setDestination(folder(QString::fromStdString(site)));
         c.version(world, {"group:canary,soak=0m,max-failures=20%,min-results=4", "everyone,soak=0m,max-failures=20%,min-results=3"});
         const publish::PolicyFile base = *publish::PolicyFile::read(world.policyFile(), nullptr);
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.heard("and published to"), 10000);
         auto e = *publish::PolicyEditor::parse(base.json);
         REQUIRE(e.promote("other-app", "stable", "1.0.0").empty());
@@ -342,7 +342,7 @@ public:
         UPDRAFT_COMPARE(publish::PolicyFile::read(world.policyFile(), nullptr)->json, rival->json);
         UPDRAFT_COMPARE(publish::PolicyFile::read(there, nullptr)->json, rival->json);
         UPDRAFT_TRY(c.status().contains("Not started"), 10000);
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.heard("and published to"), 10000);
         const auto policy = Policy::fromJson(publish::PolicyFile::read(there, nullptr)->json);
         REQUIRE((policy->product("other-app") && policy->product("acme-app")->pins.count("host-group:canary") == 1));   // both changes
@@ -355,7 +355,7 @@ public:
         UPDRAFT_TRY(c.desk.mayPublish(), 10000);
         c.publishAgain();
         UPDRAFT_TRY(c.heard("this ring is in it"), 10000);
-        UPDRAFT_COMPARE(c.plan().signedRings.size(), std::size_t(1));
+        UPDRAFT_COMPARE(c.plan().approvedRings.size(), std::size_t(1));
     }
 
     void aScriptIsSentToEachRingOnce()
@@ -373,9 +373,9 @@ public:
         REQUIRE(c.plans.save(p));
         UPDRAFT_TRY(c.judged() && c.status().contains("Not started"), 10000);
         UPDRAFT_TRY(c.client.connected(), 5000);
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY_MESSAGE(c.status().contains("0 of the 3 results"), qPrintable(c.said.join('|') + c.status()), 10000);
-        const auto sends = c.plan().signedRings[0].sends;
+        const auto sends = c.plan().approvedRings[0].sends;
         UPDRAFT_COMPARE(sends.size(), std::size_t(1));
         REQUIRE(sends[0].confirmed);
         UPDRAFT_COMPARE(sends[0].machines.size(), std::size_t(4));
@@ -383,10 +383,10 @@ public:
         for (int i = 0; i < 4; ++i) world.result(i, sends[0].command, "applied");
         c.client.refresh();
         UPDRAFT_TRY(c.status().contains("Ready for ring 2"), 10000);
-        c.sign(world.keyFile());
+        c.approve(world.keyFile());
         UPDRAFT_TRY(c.cell(1, "waiting") == "8", 10000);
         UPDRAFT_COMPARE(c.plan().addressed().size(), std::size_t(12));
-        REQUIRE((c.desk.recall().isEmpty() && c.desk.sign().isEmpty()));   // a script has no version to recall, and no ring is left
+        REQUIRE((c.desk.recall().isEmpty() && c.desk.approve().isEmpty()));   // a script has no version to recall, and no ring is left
     }
 
     void plansAreEditedBeforeTheyStartAndBadFilesAreShown()
@@ -417,14 +417,14 @@ public:
         other.revision = 0;
         REQUIRE(c.plans.save(other));
         REQUIRE(c.desk.reason().contains("another fleet server"));
-        REQUIRE(c.desk.sign().isEmpty());
+        REQUIRE(c.desk.approve().isEmpty());
 
         // without a window to ask in, nothing is saved, signed or deleted
         c.plans.setAsk({});
         c.plans.askCreate();
         c.plans.askEdit(c.desk.chosen());
         c.plans.askDelete(c.desk.chosen());
-        c.plans.askSign(c.desk.chosen());
+        c.plans.askApprove(c.desk.chosen());
         c.plans.askRecall(c.desk.chosen());
         UPDRAFT_COMPARE(c.desk.list()->count(), 1);
     }
@@ -457,8 +457,8 @@ public:
 };
 
 UPDRAFT_CASE(TstRolloutPlans, aVersionGoesFromPlanToHaltToOverride)
-UPDRAFT_CASE(TstRolloutPlans, aSignedRingIsPublished)
-UPDRAFT_CASE(TstRolloutPlans, aRingSomebodyOvertookIsSignedAgain)
+UPDRAFT_CASE(TstRolloutPlans, anApprovedRingIsPublished)
+UPDRAFT_CASE(TstRolloutPlans, aRingSomebodyOvertookIsApprovedAgain)
 UPDRAFT_CASE(TstRolloutPlans, aScriptIsSentToEachRingOnce)
 UPDRAFT_CASE(TstRolloutPlans, plansAreEditedBeforeTheyStartAndBadFilesAreShown)
 UPDRAFT_CASE(TstRolloutPlans, aNewPlanStartsLikeTheLastOne)

@@ -3,7 +3,7 @@ import QtQuick
 import QtQml.Models
 import Updraft.Style
 
-// The root's key for one change to who may sign.
+// The root's key for one change to who may approve.
 USheet {
     id: sheet
     required property RootKeyForm form
@@ -16,7 +16,7 @@ USheet {
     ready: form.whyNot === ""
     why: form.whyNot
     first: form.saved ? null : pick
-    onSubmitted: form.sign()
+    onSubmitted: form.approve()
     onClosed: form.close()
     Connections {
         target: sheet.form

@@ -27,7 +27,7 @@ class UPDRAFT_FLEET_UI_EXPORT PackageForm : public QObject {
     Q_PROPERTY(QString pictureProblem READ pictureProblem NOTIFY changed FINAL)
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
     Q_PROPERTY(QStringList managers READ managers CONSTANT FINAL)
-    Q_PROPERTY(bool grants READ grants NOTIFY changed FINAL)                     // saving signs a grant
+    Q_PROPERTY(bool grants READ grants NOTIFY changed FINAL)                     // saving approves a grant
     Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
     Q_PROPERTY(QString refused READ refused NOTIFY changed FINAL)                // what came of saving

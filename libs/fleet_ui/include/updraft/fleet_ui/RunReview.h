@@ -8,8 +8,8 @@ namespace updraft::fleet_ui {
 
 class ConsoleCore;
 
-// The one question before a script is signed: exactly what will run, where, and with
-// which key. What is asked about is a copy, so nothing typed meanwhile changes what is signed.
+// The one question before a script is approved: exactly what will run, where, and with
+// which key. What is asked about is a copy, so nothing typed meanwhile changes what is approved.
 class UPDRAFT_FLEET_UI_EXPORT RunReview : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -69,7 +69,7 @@ public:
     Q_INVOKABLE void run();
     Q_INVOKABLE void stage();
     Q_INVOKABLE void copyFingerprint() const;
-    Q_INVOKABLE void close();                                                // nothing is signed
+    Q_INVOKABLE void close();                                                // nothing is approved
 
 signals:
     void changed();

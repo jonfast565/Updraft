@@ -178,12 +178,12 @@ void Engine::obey()
     if (hasOrders()) m_commands->run({[this, &why] { return check(&why); }, [this, &why](bool paused) { return pause(paused, &why); },
                      [this](const fleet::Command &c) { return ordered(c); }, [this](const fleet::Command &c) { return orderedBack(c); },
                      [this](const fleet::Command &c) { return orderedAway(c); },
-                     [this](const fleet::Command &c, const fleet::SignedBy &by, std::string *said) { return orderedDesk(c, by, said); }});
+                     [this](const fleet::Command &c, const fleet::ApprovedBy &by, std::string *said) { return orderedDesk(c, by, said); }});
     m_commands->runTasks();
     m_commands->tellPeople();
 }
 
-Commands::Outcome Engine::orderedDesk(const fleet::Command &c, const fleet::SignedBy &by, std::string *said)
+Commands::Outcome Engine::orderedDesk(const fleet::Command &c, const fleet::ApprovedBy &by, std::string *said)
 {
     const auto relay = [this](const std::string &session, const base::Json &body, int *status, base::Json *answer) { return m_membership->relay(session, body, status, answer); };
     Desk::End end = Desk(m_host, m_config.desktop, m_state, scopeId(), m_membership->signing()).run(c, by, m_membership->ticket(c.desktop.session), relay);

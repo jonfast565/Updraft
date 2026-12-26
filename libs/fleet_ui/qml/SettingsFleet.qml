@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
 
-// The root certificate this computer goes by, and who may sign.
+// The root certificate this computer goes by, and who may approve.
 Column {
     id: page
     required property FleetDesk desk

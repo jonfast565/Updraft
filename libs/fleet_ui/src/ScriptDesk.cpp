@@ -42,7 +42,7 @@ void ScriptDesk::say(const From &from, const QString &text, Tone tone)
     else m_console.notice(text, tone);   // it is not in the editor, or its tab was closed meanwhile
 }
 
-// The request is a copy taken now: what is confirmed is what is signed, whatever is typed meanwhile.
+// The request is a copy taken now: what is confirmed is what is approved, whatever is typed meanwhile.
 void ScriptDesk::run(Seat &seat, bool again)
 {
     if (again && !seat.m_target) return;

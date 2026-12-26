@@ -10,7 +10,7 @@ namespace updraft::boot_net {
 using base::Json;
 
 namespace {
-bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
+bool refuse(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 } // namespace
 
 Json HelperWire::hosts(const std::vector<BootHost> &hosts)
@@ -26,15 +26,15 @@ Json HelperWire::hosts(const std::vector<BootHost> &hosts)
 bool HelperWire::readHosts(const Json &params, std::vector<BootHost> *out, std::string *why)
 {
     const Json &list = params["hosts"];
-    if (!params.isObject() || params.object().size() != 1 || !list.isArray()) return reject(why, "serve takes hosts and nothing else");
-    if (list.size() > kMaxHosts) return reject(why, "at most " + std::to_string(kMaxHosts) + " hosts");
+    if (!params.isObject() || params.object().size() != 1 || !list.isArray()) return refuse(why, "serve takes hosts and nothing else");
+    if (list.size() > kMaxHosts) return refuse(why, "at most " + std::to_string(kMaxHosts) + " hosts");
     std::vector<BootHost> all;
     std::set<std::string> seen;
     for (const Json &h : list.array()) {
-        if (!h.isObject() || h.object().size() != 2 || !h["mac"].isString() || !h["hostname"].isString()) return reject(why, "a host has a mac and a hostname");
+        if (!h.isObject() || h.object().size() != 2 || !h["mac"].isString() || !h["hostname"].isString()) return refuse(why, "a host has a mac and a hostname");
         BootHost one{h["mac"].asString(), h["hostname"].asString()};
-        if (!base::NetNames::mac(one.mac) || !base::NetNames::host(one.hostname)) return reject(why, "a host's mac or hostname is not valid");
-        if (!seen.insert(one.mac).second) return reject(why, "a mac is there twice");
+        if (!base::NetNames::mac(one.mac) || !base::NetNames::host(one.hostname)) return refuse(why, "a host's mac or hostname is not valid");
+        if (!seen.insert(one.mac).second) return refuse(why, "a mac is there twice");
         all.push_back(std::move(one));
     }
     *out = std::move(all);
@@ -49,8 +49,8 @@ Json HelperWire::network(const BootNetwork &n)
 
 bool HelperWire::readNetwork(const Json &answer, BootNetwork *out, std::string *why)
 {
-    if (!answer.isObject() || !answer["protocol"].isNumber()) return reject(why, "the boot helper's answer makes no sense");
-    if (answer["protocol"].integer().value_or(0) != kProtocol) return reject(why, "the boot helper is of another version: install it again (sudo updraft-boot-helper install)");
+    if (!answer.isObject() || !answer["protocol"].isNumber()) return refuse(why, "the boot helper's answer makes no sense");
+    if (answer["protocol"].integer().value_or(0) != kProtocol) return refuse(why, "the boot helper is of another version: install it again (sudo updraft-boot-helper install)");
     return BootNetwork::read(answer["network"], "the boot helper's ", out, why);
 }
 

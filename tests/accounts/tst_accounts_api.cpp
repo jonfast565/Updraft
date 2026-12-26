@@ -382,7 +382,7 @@ public:
                 const std::string token = s.token(accounts::Roles::name(r));   // fresh: some of these end the session
                 const bool may = e.access != Access::Automatic &&               // for programs only: no session, whatever its role
                                  (e.access < Access::Viewer || int(r) >= std::min(int(e.access) - int(Access::Viewer), int(Role::Admin)));
-                if (e.access == Access::Signing && may) {                       // not with a session alone, however good it is
+                if (e.access == Access::Approving && may) {                       // not with a session alone, however good it is
                     s.clock += AccountsApi::kFresh;
                     REQUIRE_MESSAGE(s.call(method, path, token).body["confirm"].asBool(), name);
                     REQUIRE(s.confirm(token).status == 200);

@@ -132,15 +132,15 @@ int Plan::percentThrough(int ring) const
 std::vector<std::string> Plan::addressed() const
 {
     std::vector<std::string> out;
-    for (const SignedRing &r : signedRings)
+    for (const ApprovedRing &r : approvedRings)
         for (const Send &s : r.sends) out.insert(out.end(), s.machines.begin(), s.machines.end());
     return out;
 }
 
 int Plan::ringOf(const std::string &id, const std::string &machine) const
 {
-    for (std::size_t i = 0; i < signedRings.size(); ++i)
-        for (const Send &s : signedRings[i].sends)
+    for (std::size_t i = 0; i < approvedRings.size(); ++i)
+        for (const Send &s : approvedRings[i].sends)
             if (s.command == id && std::find(s.machines.begin(), s.machines.end(), machine) != s.machines.end()) return int(i);
     return -1;
 }
@@ -148,14 +148,14 @@ int Plan::ringOf(const std::string &id, const std::string &machine) const
 std::vector<std::string> Plan::commandIds() const
 {
     std::vector<std::string> out;
-    for (const SignedRing &r : signedRings)
+    for (const ApprovedRing &r : approvedRings)
         for (const Send &s : r.sends) out.push_back(s.command);
     return out;
 }
 
 void Plan::confirm(const std::string &id)
 {
-    for (SignedRing &r : signedRings)
+    for (ApprovedRing &r : approvedRings)
         for (Send &s : r.sends) s.confirmed = s.confirmed || s.command == id;
 }
 

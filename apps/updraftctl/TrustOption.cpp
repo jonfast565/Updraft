@@ -3,10 +3,10 @@
 #include "HttpSync.h"
 
 #include "updraft/base/Fs.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/model/RootChain.h"
 
 #include <cstdlib>
@@ -107,5 +107,5 @@ std::optional<Trust> TrustOption::find(const CommandLine &p, const Fetch &fetch,
 
 std::string TrustOption::accountOf(const Trust &trust, const std::string &secretKey)
 {
-    return fleet::Signer::of(trust, KeyFingerprint::of(keys::SigningKey::publicKeyOf(secretKey))).account;
+    return fleet::Approver::of(trust, KeyFingerprint::of(keys::ApprovalKey::publicKeyOf(secretKey))).account;
 }

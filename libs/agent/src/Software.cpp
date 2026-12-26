@@ -172,7 +172,7 @@ bool AgentEngine::installLater(const fleet::Command &command)
 {
     constexpr std::size_t kMost = 32;
     if (m_late.size() >= kMost) return false;
-    m_late.push_back({command, m_commandSignedBy, m_checking});
+    m_late.push_back({command, m_commandApprovedBy, m_checking});
     m_scheduler->post([this] { checkNow(); });
     return true;
 }
@@ -309,7 +309,7 @@ AgentEngine::Offer AgentEngine::offerOf(const std::string &id, const Here &h) co
     f.newer = !o.system && now && next && *now < *next && f.target.empty();
     if (f.grant && f.grant->kind == Grant::Kind::System) f.system = systemRefusal(*f.grant);
     f.asked = askedLately(id);
-    f.declined = m_settings->declined(id);
+    f.denied = m_settings->denied(id);
     const PendingRelease ready = pending(id);
     f.waiting = !ready.empty() && !HoldRule::fetchedAhead(ready.reason());
     const SoftwareOffer offer(std::move(f));
@@ -384,7 +384,7 @@ Json AgentEngine::summaryOf(const std::string &id, const Here &h) const
     j.set("id", id).set("name", p ? p->name : mine ? mine->name : id).set("state", o.state).set("installed", o.installed).set("version", o.version)
         .set("install", o.install).set("remove", o.remove).set("request", o.request).set("system", o.system);
     if (const auto it = m_softwareFailed.find(id); it != m_softwareFailed.end()) j.set("failed", it->second);
-    if (askedLately(id) && m_settings->declined(id)) j.set("declined", true);
+    if (askedLately(id) && m_settings->denied(id)) j.set("declined", true);
     if (p) j.set("summary", p->summary).set("publisher", p->publisher).set("category", p->category).set("icon", p->icon).set("tags", textList(p->tags));
     return j;
 }

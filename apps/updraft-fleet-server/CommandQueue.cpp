@@ -3,7 +3,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 
 #include <algorithm>
 #include <cctype>
@@ -71,7 +71,7 @@ bool CommandQueue::createTables(std::string *err) const
             product TEXT, version TEXT, envelope TEXT NOT NULL, targets TEXT NOT NULL, account TEXT NOT NULL, cosigned INTEGER NOT NULL,
             payload_sha256 TEXT NOT NULL, schedule TEXT, runs_until TEXT))") &&
         m_db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_commands_account_serial ON commands(account, cosigned, serial)") &&
-        m_db.execute("CREATE TABLE IF NOT EXISTS automatic_commands (command TEXT PRIMARY KEY, made BIGINT NOT NULL, who TEXT NOT NULL, reason TEXT NOT NULL)") &&   // AutomationSigner
+        m_db.execute("CREATE TABLE IF NOT EXISTS automatic_commands (command TEXT PRIMARY KEY, made BIGINT NOT NULL, who TEXT NOT NULL, reason TEXT NOT NULL)") &&   // AutomationApprover
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS command_results (
             command TEXT NOT NULL, machine TEXT NOT NULL, received TEXT NOT NULL, outcome TEXT NOT NULL, code TEXT,
             PRIMARY KEY (command, machine)))") &&
@@ -100,7 +100,7 @@ bool CommandQueue::acceptsMore(bool automatic) const
 
 bool CommandQueue::taken(const Command &c) const
 {
-    return m_db.queryRow("SELECT id FROM commands WHERE id = ? OR (account = ? AND cosigned = ? AND serial = ?)", {c.id, c.account, std::int64_t(c.cosign), c.serial}).has_value();
+    return m_db.queryRow("SELECT id FROM commands WHERE id = ? OR (account = ? AND cosigned = ? AND serial = ?)", {c.id, c.account, std::int64_t(c.needsTwo), c.serial}).has_value();
 }
 
 std::int64_t CommandQueue::lastSerial(const std::string &account, std::int64_t ceiling) const
@@ -115,7 +115,7 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     const auto c = open(envelope, &why);
     if (!c) return why;
     if (c->inClear()) return "a script has to be encrypted for its machines: this one could be read here";
-    if (c->cosign) return "this command needs two approvals: send it to /admin/pending";
+    if (c->needsTwo) return "this command needs two approvals: send it to /admin/pending";
     if (c->expires <= now) return "command already expired";
     if (const bool own = automatic(c->id); !acceptsMore(own))
         return own ? "the server keeps as many commands of automation as it can: --keep-commands-days removes old ones" : "too many stored commands; wait for some to expire";
@@ -130,14 +130,14 @@ std::string CommandQueue::store(const CommandEnvelope &env, TimePoint now) const
     std::string why;
     const auto c = CommandCodec::decode(env.payload, &why);
     if (!c) return why;
-    if (c->cosign ? env.signatures.size() < 2 : env.signatures.size() != 1) return "the command does not carry the approvals it needs";
+    if (c->needsTwo ? env.signatures.size() < 2 : env.signatures.size() != 1) return "the command does not carry the approvals it needs";
     Json::Array machines(c->machines.begin(), c->machines.end()), groups(c->hostGroups.begin(), c->hostGroups.end());
     Json targets;   // keys in the order the Qt server wrote them (sorted), so stored rows stay byte-identical
     targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
     const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, cosigned, payload_sha256, account, schedule, runs_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                      {c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires),
                                       CommandCodec::actionName(c->action), subject(*c), c->version,
-                                      env.dump(), targets.dump(), std::int64_t(c->cosign), updraft::base::Crypto::sha256Hex(env.payload), c->account,
+                                      env.dump(), targets.dump(), std::int64_t(c->needsTwo), updraft::base::Crypto::sha256Hex(env.payload), c->account,
                                       c->schedule ? Value(TaskSchedule::toJson(*c->schedule).dump()) : Value(), c->schedule ? Value(Time::toIso(c->schedule->over())) : Value()});
     return stored ? std::string() : "a command with this id or serial already exists";
 }
@@ -145,7 +145,7 @@ std::string CommandQueue::store(const CommandEnvelope &env, TimePoint now) const
 CommandQueue::Seen CommandQueue::Seen::of(const Json &report)
 {
     Seen s;
-    for (const auto &[name, into] : {std::pair{"after", &s.after}, std::pair{"after_cosigned", &s.afterCosigned}})
+    for (const auto &[name, into] : {std::pair{"after", &s.after}, std::pair{"after_cosigned", &s.afterByTwo}})
         for (const auto &[account, serial] : report[name].object())
             if (into->size() < updraft::TrustFile::kMaxAccounts) (*into)[account] = serial.asInt();
     for (const Json &h : report["refused"].array()) if (s.refused.size() < 100) s.refused.insert(h.asString());
@@ -159,7 +159,7 @@ Json CommandQueue::deliverable(const std::string &machine, const std::vector<std
     if (!rows) return out;
     for (const updraft::db::Row &row : *rows) {
         if (out.size() >= std::size_t(kMaxPerDelivery)) break;
-        const updraft::fleet::Serials &used = row.integer(2) ? seen.afterCosigned : seen.after;
+        const updraft::fleet::Serials &used = row.integer(2) ? seen.afterByTwo : seen.after;
         const auto last = used.find(row.text(1));
         if (last != used.end() && row.integer(3) <= last->second) continue;
         std::string why;
@@ -222,7 +222,7 @@ bool CommandQueue::storeResult(const Json &o, const std::string &now) const
                         {command, machine, now, outcome, code, std::int64_t(final),
                          script ? Value(extras["exit_code"].asInt()) : none, script ? Value(std::int64_t(extras["timed_out"].asBool())) : none,
                          script ? Value(extras["bytes"].asInt()) : none, script ? Value(std::int64_t(extras["truncated"].asBool())) : none,
-                         script ? Value(extras["checks"].dump()) : none, signersOf(o), now,
+                         script ? Value(extras["checks"].dump()) : none, approversOf(o), now,
                          parent.empty() ? none : Value(parent)});   // started: the first word of it, kept
 }
 
@@ -235,7 +235,7 @@ std::string CommandQueue::commandOf(const Json &o) const
 }
 
 // Only the first result of a command names its signers; null keeps what is there.
-updraft::db::Value CommandQueue::signersOf(const Json &o)
+updraft::db::Value CommandQueue::approversOf(const Json &o)
 {
     std::vector<std::string> keys;
     for (const Json &k : o["signers"].array())
@@ -243,7 +243,7 @@ updraft::db::Value CommandQueue::signersOf(const Json &o)
     return keys.empty() ? updraft::db::Value() : updraft::db::Value(updraft::base::Text::join(keys, ","));
 }
 
-Json CommandQueue::signersJson(const std::string &stored)
+Json CommandQueue::approversJson(const std::string &stored)
 {
     Json out = Json::Array{};
     if (!stored.empty()) for (const std::string &k : updraft::base::Text::split(stored, ',')) out.push(k);
@@ -300,7 +300,7 @@ std::optional<Json> CommandQueue::machines(const std::string &id) const
         "FROM command_results r WHERE r.command = ? ORDER BY r.machine", {id});
     Json list = Json::Array{};
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
-        Json o = resultJson(q).set("signers", signersJson(q.text(12)));
+        Json o = resultJson(q).set("signers", approversJson(q.text(12)));
         if (!q.text(13).empty()) o.set("started", q.text(13));
         list.push(std::move(o));
     }
@@ -427,7 +427,7 @@ Json CommandQueue::jobs(const std::string &machine) const
     Json list = Json::Array{};
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         Json o = resultJson(q);
-        o.set("command", q.text(12)).set("action", q.text(13)).set("subject", q.text(14)).set("version", q.text(17)).set("sent", q.text(15)).set("updated", q.text(1)).set("signers", signersJson(q.text(18)));
+        o.set("command", q.text(12)).set("action", q.text(13)).set("subject", q.text(14)).set("version", q.text(17)).set("sent", q.text(15)).set("updated", q.text(1)).set("signers", approversJson(q.text(18)));
         if (!q.isNull(19)) o.set("task", q.text(19));
         if (!q.isNull(20)) o.set("schedule", Json::parse(q.text(20)).value_or(Json()));
         list.push(std::move(o));

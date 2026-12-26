@@ -89,7 +89,7 @@ Item {
         text: side.desk.catalog.notice
         tone: 4
         action: side.desk.catalog.whyNot === "" ? qsTr("Approve again…") : ""
-        onTriggered: side.desk.catalog.resign()
+        onTriggered: side.desk.catalog.approveAgain()
         onDismissed: read = text
     }
     component Shelf: SoftwareBrowser {

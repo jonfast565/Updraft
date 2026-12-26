@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Export.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 
 #include <optional>
 #include <string>
@@ -14,7 +14,7 @@ namespace updraft::fleet {
 struct UPDRAFT_FLEET_EXPORT ScheduledTask {
     std::string id;                          // of the command
     std::vector<std::string> accounts;       // who signed it, asked again before every run
-    bool cosign = false;
+    bool needsTwo = false;
     Script script;
     TaskSchedule schedule;
     base::TimePoint issued{};
@@ -34,7 +34,7 @@ public:
     bool restore(std::string_view text);
     std::string dump() const;                                          // "" = no tasks
 
-    std::string add(const Command &opened, const SignedBy &by);        // "" or the code of why not: "too-many"
+    std::string add(const Command &opened, const ApprovedBy &by);        // "" or the code of why not: "too-many"
     bool remove(std::string_view id);
     bool setPaused(std::string_view id, bool paused);
     const ScheduledTask *find(std::string_view id) const;
@@ -51,7 +51,7 @@ public:
 
     // Whether the people who signed it may still have it run here, and who reads what it prints.
     enum class Standing { Good, Wait, Ended };                         // Wait: a certificate or the trust file is missing, which may change
-    static Standing standing(const ScheduledTask &task, const Trust &trust, std::string_view machine, base::TimePoint now, SignedBy *by);
+    static Standing standing(const ScheduledTask &task, const Trust &trust, std::string_view machine, base::TimePoint now, ApprovedBy *by);
 
 private:
     std::vector<ScheduledTask> m_tasks;

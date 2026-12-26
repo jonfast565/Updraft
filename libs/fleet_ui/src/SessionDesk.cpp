@@ -93,8 +93,8 @@ void SessionDesk::start()
     if (!whyNot().isEmpty() || !m_core->operatorOrSay()) return;
     m_settings->setValue("desk/minutes", m_minutes.toInt());
     m_settings->setValue("desk/wait", waitMinutes());
-    m_signer = m_key.key();
-    if (!m_signer.path().empty()) m_settings->setValue("desk/keyfile", QString::fromStdString(m_signer.path()));
+    m_approver = m_key.key();
+    if (!m_approver.path().empty()) m_settings->setValue("desk/keyfile", QString::fromStdString(m_approver.path()));
     if (const QString unsaved = m_key.accepted(); !unsaved.isEmpty()) m_core->showNotice(unsaved, Tone::Warning);
     m_problem.clear();
     m_asking = true;
@@ -120,20 +120,20 @@ void SessionDesk::recognise(const std::string &relay)
 }
 
 // A session is asked for and joined at once, so it can't wait for a second person's signature.
-QString SessionDesk::whyNotSign() const
+QString SessionDesk::whyNotApprove() const
 {
     const Trust &trust = m_core->fleetTrust()->trust();
     if (!trust.file()) return {};   // sending says what is missing
     if (m_core->needsTwo(m_action)) return tr("This needs two approvals, and a session can't wait for the second.");
-    const auto key = keys::SigningKey::load(m_signer);
+    const auto key = keys::ApprovalKey::load(m_approver);
     if (!key.ok()) return QString::fromStdString(key.error);
-    return QString::fromStdString(fleet::Rights::signingProblem(trust, m_action, KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), false, m_minutes.toInt() > fleet::SessionGrant::kUsualMinutes));
+    return QString::fromStdString(fleet::Rights::approvalProblem(trust, m_action, KeyFingerprint::of(keys::ApprovalKey::publicKeyOf(key.key)), false, m_minutes.toInt() > fleet::SessionGrant::kUsualMinutes));
 }
 
-// A new session with keys of its own, asked for with a signed command.
+// A new session with keys of its own, asked for with an approved command.
 void SessionDesk::askFor(const std::string &relay, const std::string &knownKey)
 {
-    if (const QString why = whyNotSign(); !why.isEmpty()) {
+    if (const QString why = whyNotApprove(); !why.isEmpty()) {
         m_key.offerOther();
         return fail(why);
     }
@@ -146,7 +146,7 @@ void SessionDesk::askFor(const std::string &relay, const std::string &knownKey)
     const auto built = command(g, m_core->lastSerial());
     if (!built.command) return fail(QString::fromStdString(built.error));
     m_command = QString::fromStdString(built.command->id);
-    m_core->sendCommand(*built.command, m_signer, [this, self = QPointer(this), g, keys, knownKey, turn = m_turn](bool ok, const QString &message) {
+    m_core->sendCommand(*built.command, m_approver, [this, self = QPointer(this), g, keys, knownKey, turn = m_turn](bool ok, const QString &message) {
         if (!self || turn != m_turn) return;
         if (!ok) return fail(message);
         const QByteArray body = QByteArray::fromStdString(base::Json().set("session", g.session).dump());
@@ -257,9 +257,9 @@ void SessionDesk::onEnded(const QString &reason)
 
 void SessionDesk::requestHere(const fleet::BuiltCommand &built, const QString &summary, PushController::Done done)
 {
-    m_signsHere = true;
+    m_approvesHere = true;
     m_core->requestControl(built, summary, {}, std::move(done));
-    m_signsHere = false;
+    m_approvesHere = false;
 }
 
 } // namespace updraft::fleet_ui

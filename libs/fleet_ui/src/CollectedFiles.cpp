@@ -2,7 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/bundle/BundleReader.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include "updraft/fleet/Collect.h"
 
@@ -17,7 +17,7 @@
 namespace updraft::fleet_ui {
 
 namespace {
-std::vector<std::string> one(const keys::SigningKey &k, std::string *why)
+std::vector<std::string> one(const keys::ApprovalKey &k, std::string *why)
 {
     *why = k.error;
     return k.ok() ? std::vector<std::string>{k.key} : std::vector<std::string>();
@@ -27,7 +27,7 @@ std::vector<std::string> one(const keys::SigningKey &k, std::string *why)
 std::optional<bundle::BundleReader::Bundle> CollectedFiles::open(const keys::KeyRef &key, QString *why) const
 {
     std::string problem;
-    const auto keys = key.isSaved() ? keys::KeyRing::shared().openingKeys(&problem) : one(keys::SigningKey::load(key), &problem);
+    const auto keys = key.isSaved() ? keys::KeyRing::shared().openingKeys(&problem) : one(keys::ApprovalKey::load(key), &problem);
     bundle::BundleReader::Bundle b;
     for (const std::string &k : keys)
         if (b = bundle::BundleReader::open(sealed.toStdString(), k, command.toStdString(), machine.toStdString(), machineKeys); b.ok()) return b;

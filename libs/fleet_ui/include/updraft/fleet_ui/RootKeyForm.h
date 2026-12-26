@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet_ui/SignerChange.h"
+#include "updraft/fleet_ui/ApproverChange.h"
 
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
@@ -11,7 +11,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT RootKeyForm : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by SignersDesk")
+    QML_UNCREATABLE("made by ApproversDesk")
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
     Q_PROPERTY(QString summary READ summary NOTIFY changed FINAL)
     Q_PROPERTY(QString warning READ warning NOTIFY changed FINAL)
@@ -31,7 +31,7 @@ public:
     using Pick = std::function<QString()>;                              // the file a person chose, or ""
     explicit RootKeyForm(QObject *parent = nullptr);
     void setPick(Pick pick) { m_pick = std::move(pick); }
-    void ask(const SignerChange &what, Answer answer);                  // `answer` runs once, only for yes
+    void ask(const ApproverChange &what, Answer answer);                  // `answer` runs once, only for yes
 
     QString title() const { return m_what.title; }
     QString summary() const { return m_what.summary; }
@@ -53,7 +53,7 @@ public:
     Q_INVOKABLE void choose();
     Q_INVOKABLE void use(const QString &file);
     Q_INVOKABLE void forget();                                          // the saved one
-    Q_INVOKABLE void sign();
+    Q_INVOKABLE void approve();
     Q_INVOKABLE void close();                                           // without
 
 signals:
@@ -64,7 +64,7 @@ signals:
 private:
     std::string load(std::string *why) const;
     void say(const QString &problem);
-    SignerChange m_what;
+    ApproverChange m_what;
     Answer m_answer;
     Pick m_pick;
     QString m_file, m_problem;

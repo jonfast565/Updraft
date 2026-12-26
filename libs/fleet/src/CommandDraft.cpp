@@ -38,7 +38,7 @@ std::optional<Command> CommandDraft::open(std::string_view payload, std::string 
     auto c = CommandCodec::decode(payload, why);
     if (!c) return std::nullopt;
     std::string bad = problem(*c);
-    if (bad.empty() && (c->account != kNobody || c->cosign)) bad = "that is no draft";
+    if (bad.empty() && (c->account != kNobody || c->needsTwo)) bad = "that is no draft";
     if (bad.empty() && CommandCodec::encode(*c) != payload) bad = "it holds something this version can't show";   // nobody signs what they can't see
     if (bad.empty()) return c;
     *why = std::move(bad);

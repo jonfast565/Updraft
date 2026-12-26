@@ -4,7 +4,7 @@ import QtQuick.Templates as T
 import Updraft.Packager
 import Updraft.Style
 
-// All of a command that waits for a second person: who signed it first, and approve or decline.
+// All of a command that waits for a second person: who approved it first, and approve or deny.
 USheet {
     id: sheet
     required property ReviewDesk desk
@@ -61,18 +61,18 @@ USheet {
                     }
                 }
             }
-            KeyEntry { wanted: sheet.desk.whyNotDecline === "" && sheet.desk.genuine; width: parent.width; model: sheet.desk.key }
-            UButton { objectName: "decline"; x: -7; kind: "quiet"; text: qsTr("Deny…"); enabled: sheet.desk.whyNotDecline === ""; why: sheet.desk.whyNotDecline; onClicked: declining.open() }
+            KeyEntry { wanted: sheet.desk.whyNotDeny === "" && sheet.desk.genuine; width: parent.width; model: sheet.desk.key }
+            UButton { objectName: "decline"; x: -7; kind: "quiet"; text: qsTr("Deny…"); enabled: sheet.desk.whyNotDeny === ""; why: sheet.desk.whyNotDeny; onClicked: denying.open() }
             UText { objectName: "reviewProblem"; width: parent.width; visible: text !== ""; text: sheet.desk.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
         }
     }
     USheet {
-        id: declining
-        objectName: "declineSheet"
+        id: denying
+        objectName: "denySheet"
         title: qsTr("Deny this command?")
         words: qsTr("It is taken off the server and no machine runs it. To do it after all, it has to be sent anew.")
         verb: qsTr("Deny")
         danger: true
-        onAccepted: sheet.desk.decline()
+        onAccepted: sheet.desk.deny()
     }
 }

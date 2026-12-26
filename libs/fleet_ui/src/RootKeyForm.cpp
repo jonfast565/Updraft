@@ -3,7 +3,7 @@
 #include "updraft/base/Secret.h"
 #include "updraft/fleet_ui/Recent.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <QFileDialog>
 
@@ -23,9 +23,9 @@ std::string rootKeyId()
 
 RootKeyForm::RootKeyForm(QObject *parent) : QObject(parent), m_pick([this] { return QFileDialog::getOpenFileName(nullptr, tr("Root key file"), m_file); }) {}
 
-void RootKeyForm::ask(const SignerChange &what, Answer answer)
+void RootKeyForm::ask(const ApproverChange &what, Answer answer)
 {
-    if (m_answer) return;                                               // one at a time: nothing is signed for the other
+    if (m_answer) return;                                               // one at a time: nothing is approved for the other
     m_what = what;
     m_answer = std::move(answer);
     m_file.clear();
@@ -65,16 +65,16 @@ std::string RootKeyForm::load(std::string *why) const
         *why = l.error;
         return l.ok() ? l.key : std::string();
     }
-    const auto l = keys::SigningKey::load(keys::KeyRef::file(m_file.toStdString()));
+    const auto l = keys::ApprovalKey::load(keys::KeyRef::file(m_file.toStdString()));
     *why = l.error;
     return l.ok() ? l.key : std::string();
 }
 
-void RootKeyForm::sign()
+void RootKeyForm::approve()
 {
     if (!m_answer || !whyNot().isEmpty()) return;
     std::string why, key = load(&why);
-    if (why.empty()) why = SigningDesk::rootProblem(key);
+    if (why.empty()) why = ApprovalsDesk::rootProblem(key);
     if (why.empty() && mayKeep() && m_keep) KeyRing::shared().saveRootKey(key, &why);
     if (why.empty()) {
         std::exchange(m_answer, {})(key);

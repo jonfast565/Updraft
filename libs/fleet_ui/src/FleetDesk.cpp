@@ -1,8 +1,8 @@
 #include "updraft/fleet_ui/FleetDesk.h"
 
 #include "updraft/base/Fs.h"
-#include "updraft/fleet/Signers.h"
-#include "updraft/fleet_ui/SignerChange.h"
+#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet_ui/ApproverChange.h"
 #include "updraft/qt_convert/QtTime.h"
 
 #include <QFileDialog>
@@ -53,7 +53,7 @@ void FleetDesk::look()
             base::TimePoint until{};
             for (const AccountCertificate &c : a.certificates) until = std::max(until, c.until);
             const bool ended = until <= now;
-            const QString kind = SignerChange::kindName(a.kind);
+            const QString kind = ApproverChange::kindName(a.kind);
             rows << QVariantMap{{"key", q(a.id)}, {"name", q(a.name())}, {"may", a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a)},
                                 {"about", (ended ? tr("%1, ended %2") : tr("%1, until %2")).arg(kind, day(until))}, {"tone", int(ended ? Tone::Danger : Tone::Neutral)}};
         }

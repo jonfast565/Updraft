@@ -598,7 +598,7 @@ SectionEnd
         REQUIRE(::updraft::base::Text::contains(r.error, "step limit"));
     }
 
-    void rejectsScriptForAnotherOs()
+    void refusesScriptForAnotherOs()
     {
         CompileOptions c;
         c.target = *Target::parse(hostTarget().starts_with("linux") ? "windows-x64" : "linux-x64");
@@ -1194,7 +1194,7 @@ UPDRAFT_CASE(TstUdsRun, quitKeepsWhatWasInstalled)
 UPDRAFT_CASE(TstUdsRun, cancelRollsBack)
 UPDRAFT_CASE(TstUdsRun, dryRunTouchesNothing)
 UPDRAFT_CASE(TstUdsRun, stepLimitStopsInfiniteLoops)
-UPDRAFT_CASE(TstUdsRun, rejectsScriptForAnotherOs)
+UPDRAFT_CASE(TstUdsRun, refusesScriptForAnotherOs)
 UPDRAFT_CASE(TstUdsRun, fileOpRefusesTamperedPayload)
 UPDRAFT_CASE(TstUdsRun, fileOpRefusesSourceOutsidePayload)
 UPDRAFT_CASE(TstUdsRun, execOps)

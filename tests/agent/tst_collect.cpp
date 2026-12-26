@@ -322,7 +322,7 @@ public:
     }
 
     // Agent -> outbox -> relay -> updraftctl. The relay holds only sealed bytes.
-    void fromTheMachineToTheOneWhoSigned()
+    void fromTheMachineToTheOneWhoApproved()
     {
         Fixture f;
         REQUIRE(f.init());
@@ -389,4 +389,4 @@ UPDRAFT_CASE(TstCollect, theCommand)
 UPDRAFT_CASE(TstCollect, allOfItOrNothing)
 UPDRAFT_CASE(TstCollect, picturesOfVms)
 UPDRAFT_CASE(TstCollect, theOwnersSettings)
-UPDRAFT_CASE(TstCollect, fromTheMachineToTheOneWhoSigned)
+UPDRAFT_CASE(TstCollect, fromTheMachineToTheOneWhoApproved)

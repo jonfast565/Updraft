@@ -8,9 +8,9 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/keys/KeyBackup.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <algorithm>
 #include <sstream>
@@ -21,7 +21,7 @@ using base::Fs;
 using base::Text;
 using keys::KeyRef;
 using keys::KeyRing;
-using keys::SigningKey;
+using keys::ApprovalKey;
 using keys::State;
 
 namespace {
@@ -43,7 +43,7 @@ struct Bench {
     std::string file = dir.filePath("kept/keys.json"), why;
     std::string a = Crypto::generateKeyPair().secretKey, b = Crypto::generateKeyPair().secretKey;
     std::unique_ptr<KeyRing> ring() const { return std::make_unique<KeyRing>(store, file); }   // as another run of a program sees it
-    static std::string pub(const std::string &key) { return SigningKey::publicKeyOf(key); }
+    static std::string pub(const std::string &key) { return ApprovalKey::publicKeyOf(key); }
     static std::string entry(const std::string &key) { return "signing key " + Crypto::toBase64(pub(key)); }
     std::string put(const std::string &name, const std::string &text) const
     {
@@ -56,13 +56,13 @@ struct Bench {
 
 class TstKeys {
 public:
-    void whichKeySigns()
+    void whichKeyApproves()
     {
         Bench t;
-        REQUIRE(!t.ring()->signer());
-        REQUIRE(!t.ring()->signingKey().ok());
+        REQUIRE(!t.ring()->approver());
+        REQUIRE(!t.ring()->approvalKey().ok());
         REQUIRE_MESSAGE(t.ring()->add(t.a, &t.why), t.why);
-        UPDRAFT_COMPARE(t.ring()->signingKey().key, t.a);
+        UPDRAFT_COMPARE(t.ring()->approvalKey().key, t.a);
     }
 
     void askingWhetherOneIsSavedReadsNoSecret()
@@ -71,9 +71,9 @@ public:
         REQUIRE(t.ring()->add(t.a, &t.why));
         const auto r = t.ring();
         t.store->reads = 0;
-        REQUIRE((r->signer() && r->all().size() == 1));
+        REQUIRE((r->approver() && r->all().size() == 1));
         UPDRAFT_COMPARE(t.store->reads, 0);
-        REQUIRE((r->signingKey().ok() && r->signingKey().ok()));
+        REQUIRE((r->approvalKey().ok() && r->approvalKey().ok()));
         UPDRAFT_COMPARE(t.store->reads, 1);   // then held
         const std::string text = *Fs::readFile(t.file, 65536);
         REQUIRE(!Text::contains(text, Crypto::toBase64(t.a)));
@@ -85,19 +85,19 @@ public:
         Bench t;
         REQUIRE((t.ring()->add(t.a, &t.why) && t.ring()->add(t.b, &t.why)));
         const auto r = t.ring();
-        UPDRAFT_COMPARE(r->signingKey().key, t.b);
+        UPDRAFT_COMPARE(r->approvalKey().key, t.b);
         UPDRAFT_COMPARE(int(r->all().size()), 2);
         const auto opening = r->openingKeys();
         REQUIRE((opening.size() == 2 && std::count(opening.begin(), opening.end(), t.a) == 1));   // still opens what was sealed to it
         REQUIRE(r->add(t.a, &t.why));   // and may come back
-        UPDRAFT_COMPARE(r->signingKey().key, t.a);
+        UPDRAFT_COMPARE(r->approvalKey().key, t.a);
         UPDRAFT_COMPARE(int(r->all().size()), 2);
         t.store->stuck = true;
         REQUIRE((!r->remove(Bench::pub(t.a), &t.why) && Text::contains(t.why, "could not be removed")));
         UPDRAFT_COMPARE(int(r->all().size()), 2);   // not said to be gone, and can be tried again
         t.store->stuck = false;
         REQUIRE(r->remove(Bench::pub(t.a), &t.why));
-        REQUIRE((!r->signer() && !t.store->get(Bench::entry(t.a))));   // a retired key does not step in
+        REQUIRE((!r->approver() && !t.store->get(Bench::entry(t.a))));   // a retired key does not step in
         REQUIRE(!r->remove(Bench::pub(t.a), &t.why));
     }
 
@@ -109,15 +109,15 @@ public:
         t.store->refuse = true;
         t.store->reads = 0;
         for (int i = 0; i < 3; ++i) {
-            const auto l = r->signingKey();
+            const auto l = r->approvalKey();
             REQUIRE((!l.ok() && l.refused && Text::contains(l.error, "refused by the test store")));
         }
         UPDRAFT_COMPARE(t.store->reads, 1);
-        REQUIRE(r->signer());   // refused is not gone
+        REQUIRE(r->approver());   // refused is not gone
         t.store->refuse = false;
-        REQUIRE(!r->signingKey().ok());
+        REQUIRE(!r->approvalKey().ok());
         r->askAgain();
-        REQUIRE(r->signingKey().ok());
+        REQUIRE(r->approvalKey().ok());
     }
 
     void whatIsDamagedIsSaidAndNotWrittenOver()
@@ -125,16 +125,16 @@ public:
         Bench t;
         REQUIRE(t.ring()->add(t.a, &t.why));
         t.store->set(Bench::entry(t.a), Crypto::toBase64(t.b));   // another key under its name
-        REQUIRE(Text::contains(t.ring()->signingKey().error, "damaged"));
+        REQUIRE(Text::contains(t.ring()->approvalKey().error, "damaged"));
         t.store->remove(Bench::entry(t.a));
-        REQUIRE(Text::contains(t.ring()->signingKey().error, "no longer in"));
+        REQUIRE(Text::contains(t.ring()->approvalKey().error, "no longer in"));
 
         const std::string good = *Fs::readFile(t.file, 65536);
         for (std::size_t cut = 0; cut + 2 < good.size(); cut += 7) {   // every way to lose the end of it
             REQUIRE(Fs::writeFileAtomic(t.file, good.substr(0, cut)));
             std::string problem;
             REQUIRE((t.ring()->all(&problem).empty() && !problem.empty()));
-            REQUIRE((!t.ring()->add(t.b, &t.why) && !t.ring()->signingKey().ok()));
+            REQUIRE((!t.ring()->add(t.b, &t.why) && !t.ring()->approvalKey().ok()));
             UPDRAFT_COMPARE(*Fs::readFile(t.file, 65536), good.substr(0, cut));
         }
         for (const char *bad : {R"({"keys":[{}]})", R"({"keys":[{"root_certificate":")" UPDRAFT_TEST_ROOT R"(","state":"active"}]})", R"({"keys":{}})", "[]"}) {
@@ -150,7 +150,7 @@ public:
         REQUIRE(t.ring()->add(t.a, &t.why));
         t.store->full = true;
         REQUIRE(!t.ring()->add(t.b, &t.why));
-        UPDRAFT_COMPARE(t.ring()->signingKey().key, t.a);
+        UPDRAFT_COMPARE(t.ring()->approvalKey().key, t.a);
         for (const std::string &bad : {std::string(), std::string("short"), std::string(64, 'x'), t.a.substr(0, 32) + t.b.substr(32)}) REQUIRE(!t.ring()->add(bad, &t.why));
     }
 
@@ -158,17 +158,17 @@ public:
     {
         Bench t;
         KeyRing::use(t.ring());
-        REQUIRE(Text::contains(SigningKey::find({}).error, "key import"));
+        REQUIRE(Text::contains(ApprovalKey::find({}).error, "key import"));
         REQUIRE(KeyRing::shared().add(t.a, &t.why));
-        UPDRAFT_COMPARE(SigningKey::find({}).key, t.a);
-        UPDRAFT_COMPARE(SigningKey::find(t.put("b.key", Crypto::toBase64(t.b) + "\n")).key, t.b);
-        REQUIRE(!SigningKey::find(t.dir.filePath("nothing")).ok());   // a file that can't be read is not replaced by the saved key
-        REQUIRE(!SigningKey::load({}).ok());                                          // nor is "none chosen"
-        UPDRAFT_COMPARE(SigningKey::load(KeyRef::saved()).key, t.a);
+        UPDRAFT_COMPARE(ApprovalKey::find({}).key, t.a);
+        UPDRAFT_COMPARE(ApprovalKey::find(t.put("b.key", Crypto::toBase64(t.b) + "\n")).key, t.b);
+        REQUIRE(!ApprovalKey::find(t.dir.filePath("nothing")).ok());   // a file that can't be read is not replaced by the saved key
+        REQUIRE(!ApprovalKey::load({}).ok());                                          // nor is "none chosen"
+        UPDRAFT_COMPARE(ApprovalKey::load(KeyRef::saved()).key, t.a);
         REQUIRE(KeyRef::file({}).none());
         t.store->refuse = true;
         KeyRing::use(t.ring());
-        REQUIRE(Text::contains(SigningKey::find({}).error, "--key FILE"));
+        REQUIRE(Text::contains(ApprovalKey::find({}).error, "--key FILE"));
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
 
@@ -195,7 +195,7 @@ public:
         }
         UPDRAFT_COMPARE(run({"remove", print.substr(0, 4), "--yes"}), 1);
         UPDRAFT_COMPARE(run({"remove", print.substr(0, 12)}), 2);
-        REQUIRE(ring->signer());
+        REQUIRE(ring->approver());
         UPDRAFT_COMPARE(run({"remove", print.substr(0, 12), "--yes"}), 0);
         REQUIRE(ring->all().empty());
         UPDRAFT_COMPARE(run({"github"}), 0);
@@ -245,9 +245,9 @@ public:
         REQUIRE((r->add(t.a, &t.why) && r->addNext(t.b, &t.why)));
         REQUIRE(!r->addNext(Crypto::generateKeyPair().secretKey, &t.why));   // two at most
         r = t.ring();
-        REQUIRE((r->signer()->publicKey == Bench::pub(t.a) && r->next()->publicKey == Bench::pub(t.b)));
+        REQUIRE((r->approver()->publicKey == Bench::pub(t.a) && r->next()->publicKey == Bench::pub(t.b)));
         REQUIRE(r->activateNext(&t.why));
-        REQUIRE((r->signer()->publicKey == Bench::pub(t.b) && !r->next()));
+        REQUIRE((r->approver()->publicKey == Bench::pub(t.b) && !r->next()));
         UPDRAFT_COMPARE(r->secretOf(Bench::pub(t.a)).key, t.a);
         UPDRAFT_COMPARE(r->openingKeys().size(), std::size_t(2));
     }
@@ -280,7 +280,7 @@ public:
         UPDRAFT_COMPARE(t.store->reads, 0);
         UPDRAFT_COMPARE(again->rootKey(pub).key, root);
         REQUIRE(!again->rootKey(Bench::pub(t.b)).ok());
-        REQUIRE((again->all().size() == 1 && again->signer()->publicKey == Bench::pub(t.a) && again->openingKeys() == std::vector<std::string>{t.a}));
+        REQUIRE((again->all().size() == 1 && again->approver()->publicKey == Bench::pub(t.a) && again->openingKeys() == std::vector<std::string>{t.a}));
 
         const std::string code = keys::RecoveryCode::make(), file = t.dir.filePath("backup");
         UPDRAFT_COMPARE(keys::KeyBackup::write(*again, keys::RecoveryCode::publicKey(code), file), std::string());
@@ -293,7 +293,7 @@ public:
         t.store->stuck = false;
         REQUIRE_MESSAGE(t.ring()->removeRootKey(&t.why), t.why);
         REQUIRE((!t.ring()->hasRootKey(pub) && !t.ring()->rootKey(pub).ok()));
-        UPDRAFT_COMPARE(t.ring()->signingKey().key, t.a);
+        UPDRAFT_COMPARE(t.ring()->approvalKey().key, t.a);
         t.store->full = true;
         REQUIRE(!t.ring()->saveRootKey(root, &t.why));
         REQUIRE(!t.ring()->hasRootKey(pub));
@@ -320,7 +320,7 @@ public:
         const std::string own = Crypto::generateKeyPair().secretKey;
         REQUIRE(other.add(own, &t.why));
         UPDRAFT_COMPARE(other.restore(*entries, &t.why).value_or(-1), 2);
-        UPDRAFT_COMPARE(other.signer()->publicKey, Bench::pub(own));   // what is in use here stays in use
+        UPDRAFT_COMPARE(other.approver()->publicKey, Bench::pub(own));   // what is in use here stays in use
         UPDRAFT_COMPARE(other.openingKeys().size(), std::size_t(3));
         UPDRAFT_COMPARE(other.restore(*entries, &t.why).value_or(-1), 0);
         t.store->refuse = true;
@@ -329,7 +329,7 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstKeys, whichKeySigns)
+UPDRAFT_CASE(TstKeys, whichKeyApproves)
 UPDRAFT_CASE(TstKeys, askingWhetherOneIsSavedReadsNoSecret)
 UPDRAFT_CASE(TstKeys, anotherKeyRetiresTheFirst)
 UPDRAFT_CASE(TstKeys, aRefusalIsNotAskedTwice)

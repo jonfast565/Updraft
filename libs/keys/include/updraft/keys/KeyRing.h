@@ -12,16 +12,16 @@
 
 namespace updraft::keys {
 
-enum class State { Active, Retired, Next };   // retired: signs nothing any more, but still opens what was sealed to it; next: signs nothing yet
+enum class State { Active, Retired, Next };   // retired: approves nothing any more, but still opens what was sealed to it; next: approves nothing yet
 
-// One of this person's keys. What it may sign is in the trust file, under their account. What is known without asking the system for its secret.
+// One of this person's keys. What it may approve is in the trust file, under their account. What is known without asking the system for its secret.
 struct UPDRAFT_KEYS_EXPORT SavedKey {
     std::string publicKey;   // 32 raw bytes
     State state = State::Active;
     std::string added;       // RFC 3339, UTC
 };
 
-// The signing keys kept on this computer. The secrets are in the system's secret store; which there are, and what for, is
+// The approval keys kept on this computer. The secrets are in the system's secret store; which there are, and what for, is
 // in a file, so asking "is one saved?" never brings up the system's own prompt. A secret is read when first needed and then
 // held in memory until the program ends. Safe to use from several threads, and from several programs one after the other.
 class UPDRAFT_KEYS_EXPORT KeyRing {
@@ -41,32 +41,32 @@ public:
     std::string where() const { return m_store->describe(); }
 
     std::vector<SavedKey> all(std::string *problem = nullptr) const;   // problem: the file is damaged
-    std::optional<SavedKey> signer() const;   // the active one
+    std::optional<SavedKey> approver() const;   // the active one
 
     struct Loaded {
         std::string key, error;   // 64 raw bytes, or why not in one sentence
         bool refused = false;     // the store would not hand it out
         bool ok() const { return !key.empty(); }
     };
-    Loaded signingKey();   // one that could not be had is not asked for again before askAgain()
+    Loaded approvalKey();   // one that could not be had is not asked for again before askAgain()
     std::string problem() const;   // why the last signingKey() gave none; "" when it did, or was not asked
-    std::vector<std::string> openingKeys(std::string *problem = nullptr);   // every saved key, the retired ones too: for reading, never for signing
+    std::vector<std::string> openingKeys(std::string *problem = nullptr);   // every saved key, the retired ones too: for reading, never for approving
     void askAgain();                                          // after a refusal, when the user tries once more
 
-    // Saves `key` as the one that signs. The one it takes the place of is retired.
+    // Saves `key` as the one that approves. The one it takes the place of is retired.
     bool add(const std::string &key, std::string *why);
     bool remove(const std::string &publicKey, std::string *why);
-    // The second slot, while a key waits for its certificate: saved, but signer() goes on giving the one before. One at a time.
+    // The second slot, while a key waits for its certificate: saved, but approver() goes on giving the one before. One at a time.
     bool addNext(const std::string &key, std::string *why);
     std::optional<SavedKey> next() const;
-    bool activateNext(std::string *why);                      // it signs from now on, and the one before is retired
+    bool activateNext(std::string *why);                      // it approves from now on, and the one before is retired
     Loaded secretOf(const std::string &publicKey);            // of any saved key, whatever its state
 
     struct Entry { SavedKey about; std::string key; };
     // Takes keys back from a backup. What is here already stays as it is, and a key in use stays in use: how many were new.
     std::optional<int> restore(const std::vector<Entry> &entries, std::string *why);
 
-    // The GitHub token used to publish, one for each API address; "" when none is saved. It signs nothing.
+    // The GitHub token used to publish, one for each API address; "" when none is saved. It approves nothing.
     bool hasGithubToken(const std::string &api) const;           // without asking the system for it
     std::string githubToken(const std::string &api);
     static bool isToken(const std::string &token);              // whether it can be one at all
@@ -75,7 +75,7 @@ public:
     std::vector<std::string> githubApis() const;
 
     // The fleet's root key, for whoever chose to keep it here rather than offline. By the root's public key; one at a time. It is never among
-    // the keys above: it signs trust files only.
+    // the keys above: it approves trust files only.
     bool hasRootKey(const std::string &publicKey) const;         // without asking the system for it
     Loaded rootKey(const std::string &publicKey);
     bool saveRootKey(const std::string &key, std::string *why);

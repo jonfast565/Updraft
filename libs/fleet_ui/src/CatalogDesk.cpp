@@ -184,6 +184,6 @@ void CatalogDesk::send()
     m_core->openPush(fleet::CommandAction::Install, chosen(), {}, nullptr, m_store->versionOf(chosen().toStdString()));
 }
 
-void CatalogDesk::resign() { m_store->resign(said(tr("Approved again."))); }
+void CatalogDesk::approveAgain() { m_store->approveAgain(said(tr("Approved again."))); }
 
 } // namespace updraft::fleet_ui

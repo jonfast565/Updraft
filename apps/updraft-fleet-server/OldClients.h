@@ -1,7 +1,7 @@
 #pragma once
 #include "DeskRelay.h"
 #include "MachineRegister.h"
-#include "ServerSigner.h"
+#include "ServerApprover.h"
 #include "UpdateFolder.h"
 #include "updraft/httpserver/HttpServer.h"
 
@@ -17,12 +17,12 @@
 //   POST /v1/old  sealed request  -> sealed answer, always 200; an error outside of it only says that nothing could be opened
 class OldClients {
 public:
-    using Answer = ServerSigner::Answer;
+    using Answer = ServerApprover::Answer;
     using Handler = std::function<Answer(const updraft::http::Request &)>;   // under the lock
-    static constexpr const char *kNeedsSigner = "old-clients-port needs approve-as and approval-keys: the machines seal what they send for this server's key";
+    static constexpr const char *kNeedsApprover = "old-clients-port needs approve-as and approval-keys: the machines seal what they send for this server's key";
 
-    OldClients(std::mutex &lock, ServerSigner &signer, MachineRegister &machines, const UpdateFolder &updates, DeskRelay &desk, Handler handle)
-        : m_lock(lock), m_signer(signer), m_machines(machines), m_updates(updates), m_desk(desk), m_handle(std::move(handle)) {}
+    OldClients(std::mutex &lock, ServerApprover &approver, MachineRegister &machines, const UpdateFolder &updates, DeskRelay &desk, Handler handle)
+        : m_lock(lock), m_approver(approver), m_machines(machines), m_updates(updates), m_desk(desk), m_handle(std::move(handle)) {}
     bool start(const std::string &bind, int port, const updraft::http::TrustedProxies &proxies, std::string *err);
     void stop() { m_http.reset(); }
     std::uint16_t port() const { return m_http ? m_http->port() : 0; }       // 0 = off
@@ -36,7 +36,7 @@ private:
     void share(const updraft::http::ResponderPtr &s, const updraft::http::Request &inner, const std::string &answerKey);
 
     std::mutex &m_lock;
-    ServerSigner &m_signer;
+    ServerApprover &m_approver;
     MachineRegister &m_machines;
     const UpdateFolder &m_updates;
     DeskRelay &m_desk;

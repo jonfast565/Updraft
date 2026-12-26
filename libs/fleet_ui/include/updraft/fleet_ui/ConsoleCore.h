@@ -9,12 +9,12 @@
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/ResultsDesk.h"
 #include "updraft/fleet_ui/ScriptDesk.h"
-#include "updraft/fleet_ui/SecondSignature.h"
+#include "updraft/fleet_ui/SecondApproval.h"
 #include "updraft/fleet_ui/SessionController.h"
 #include "updraft/fleet_ui/ServerAccount.h"
-#include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
 #include "updraft/fleet_ui/ScriptNames.h"
-#include "updraft/fleet_ui/SignedScripts.h"
+#include "updraft/fleet_ui/ApprovedScripts.h"
 
 #include <QPointer>
 #include <QSet>
@@ -25,7 +25,7 @@ class Publishing;
 class RolloutPlans;
 
 // The console without its window: who is signed in, whose signatures count, what waits for a second signature, and every request
-// that changes something. This is the one place the console signs and sends from, whichever window asks for it. A window
+// that changes something. This is the one place the console approves and sends from, whichever window asks for it. A window
 // shows its notices, and keeps nothing here from being checked again: the role, two signatures, the serial.
 class UPDRAFT_FLEET_UI_EXPORT ConsoleCore : public QObject {
     Q_OBJECT
@@ -44,7 +44,7 @@ public:
     ScriptDesk *scriptDesk() const { return m_desk; }
     ResultsDesk *resultsDesk() const { return m_resultsDesk; }
     PushAgain *pushAgain() const { return m_pushAgain; }
-    const SignedScripts &signedScripts() const { return m_signedScripts; }
+    const ApprovedScripts &approvedScripts() const { return m_approvedScripts; }
     ScriptNames &scriptNames() { return m_scriptNames; }
     // What only a window knows: which machines are chosen in it, and its staged rollouts.
     void setSelectedMachines(std::function<QStringList()> selected) { m_selected = std::move(selected); }
@@ -54,7 +54,7 @@ public:
     bool operatorOrSay();                              // whether the role allows changes; if not, says why
     QString connectWithToken(const QUrl &url, const QByteArray &token);   // the shared admin token; why not, or ""
 
-    // Sign `command` with `key` and send it through the server; a notice says how it went, and `done` hears it too.
+    // Approve `command` with `key` and send it through the server; a notice says how it went, and `done` hears it too.
     // A script is encrypted for its machines (PrivateScripts::To).
     void sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done = {}, const PrivateScripts::To &to = {});
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr,
@@ -63,10 +63,10 @@ public:
     using Ask = std::function<void(fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target)>;
     void setAskToSend(Ask ask) { m_askToSend = std::move(ask); }
     PushTarget targetOf(const QString &command) const;
-    // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
+    // Stop, pause or resume a job, or one op on a VM: a command for that one machine, approved once the key is given.
     static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QStringList &machines, qint64 lastSerial);
     static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QStringList &vms, const QString &machine, qint64 lastSerial, const QString &snapshot = {});
-    // The question before it is signed: what it does and, for a revert or a deleted snapshot, what is lost ("" otherwise).
+    // The question before it is approved: what it does and, for a revert or a deleted snapshot, what is lost ("" otherwise).
     static QString vmSummary(const fleet::VmEntry &e, const QString &machineName);
     void vmCopies(const QString &machine, const fleet::Vms &copies);   // all of one VM
     void vmOp(const QString &machine, fleet::VmEntry::Op op, const QStringList &vms, const QString &snapshot);
@@ -74,15 +74,15 @@ public:
     void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);
     void requestPicture(const QString &machine, const QString &vm);
     void changeAccount(const QString &machine, const fleet::AccountChange &change);
-    // `then` runs once there is a key, and not at all when nothing is to be signed.
-    void askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then);   // the same for anything else that is signed
+    // `then` runs once there is a key, and not at all when nothing is to be approved.
+    void askKey(const ApprovalQuestion &question, std::function<void(const keys::KeyRef &)> then);   // the same for anything else that is approved
     void askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, const QString &doubt, std::function<void(const keys::KeyRef &)> then);
-    bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trust->trust(), action); }   // two people sign this
+    bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trust->trust(), action); }   // two people approve this
     ServerAccount *serverAccount() const { return m_serverAccount; }
-    // Keeps them up to date: where policies go when this server signs, who may sign, and who can read a staged script.
+    // Keeps them up to date: where policies go when this server approves, who may approve, and who can read a staged script.
     void follow(Publishing *publishing);
     void follow(RolloutPlans *plans);
-    void setAskToSign(SignQuestion::Ask ask) { m_askToSign = std::move(ask); }   // a window's sheet; without it nothing is signed
+    void setAskToApprove(ApprovalQuestion::Ask ask) { m_askToApprove = std::move(ask); }   // a window's sheet; without it nothing is approved
     // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a VM
     // picture) for one machine: with a saved key it is sent without a question. Whatever is not listed is asked about.
     static bool harmless(const fleet::Command &c);
@@ -147,7 +147,7 @@ private:
     void askForKey();                                  // to open encrypted output
     void wake(const fleet::WakePlan &plan);
     void sendAtOnce(const fleet::Command &command, const QString &summary, PushController::Done done);
-    void sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done);
+    void sendApproved(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done);
     void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key, PushController::Done done = {});   // each after the one before, so that serials arrive in order; `done` once all are sent
     static bool hasResults(const fleet::Command &c);   // worth looking at: not a session, nor what only steers other work
     static QString refusal(int status, const QJsonObject &answer);
@@ -168,12 +168,12 @@ private:
     PushAgain *m_pushAgain = nullptr;
     std::function<QStringList()> m_selected;
     Stage m_stage;
-    SignedScripts m_signedScripts;                     // the run-script texts this console signed (it can vouch for those)
+    ApprovedScripts m_approvedScripts;                     // the run-script texts this console approved (it can vouch for those)
     ScriptNames m_scriptNames;
     Ask m_askToSend;
     OpenSession m_openSession;
-    SignQuestion::Ask m_askToSign;
-    keys::KeyRef m_lastKey;                            // which key the last signed control used, offered again
+    ApprovalQuestion::Ask m_askToApprove;
+    keys::KeyRef m_lastKey;                            // which key the last approved control used, offered again
     QSet<QString> m_onTheWay;                          // sent without a question and not answered yet: a second click is not a second command
     qint64 m_lastSent = 0;                             // serial of the last command sent, before the server lists it
     QJsonArray m_rules;

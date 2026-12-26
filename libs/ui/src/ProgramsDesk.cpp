@@ -1,7 +1,7 @@
 #include "updraft/ui/ProgramsDesk.h"
 
 #include "updraft/manage/ProcessTable.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QCollator>
@@ -23,7 +23,7 @@ using manage::ProcessTable;
 using ui_style::Tone;
 
 namespace {
-QString clean(const std::string &s) { return QString::fromStdString(SignerLabel::revealed(s)); }   // a program may be called anything
+QString clean(const std::string &s) { return QString::fromStdString(ApproverLabel::revealed(s)); }   // a program may be called anything
 }
 
 ProgramsDesk::Source ProgramsDesk::here() { return {&ProcessTable::own, &ProcessTable::endOwn, ProcessTable::forPerson()}; }

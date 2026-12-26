@@ -4,7 +4,7 @@
 #include "../support/GuiTestNetwork.h"
 #include "../../agent/AgentFixture.h"
 #include "ScriptWorld.h"
-#include "updraft/fleet_ui/SignedScripts.h"
+#include "updraft/fleet_ui/ApprovedScripts.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/quick_style/Engine.h"
 
@@ -698,9 +698,9 @@ public:
         UPDRAFT_COMPARE(editor(w), e);
         UPDRAFT_TRY(QuickLook::enabled(in, "stop"), 20000);
         REQUIRE(QuickLook::click(in, "stop"));
-        UPDRAFT_TRY(open(in, "signSheet"), 5000);
-        REQUIRE(!open(w.w(), "signSheet"));
-        REQUIRE(w.desk()->signing()->summary().startsWith("Stop the script (" + running + ")"));
+        UPDRAFT_TRY(open(in, "approveSheet"), 5000);
+        REQUIRE(!open(w.w(), "approveSheet"));
+        REQUIRE(w.desk()->approving()->summary().startsWith("Stop the script (" + running + ")"));
         REQUIRE(QuickLook::click(in, "yes"));
         UPDRAFT_TRY(e->live()->results().first()["final"].toBool(), 30000);
         UPDRAFT_COMPARE(e->live()->results().first()["code"].toString(), QString("cancelled"));

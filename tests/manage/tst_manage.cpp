@@ -154,7 +154,7 @@ public:
         using Use = fleet::SessionProof::Use;
         for (const Use use : {Use::Desktop, Use::Terminal}) {
             Rig r;
-            r.signedFor = use;
+            r.approvedFor = use;
             r.startHost();
             r.startViewer();
             REQUIRE_MESSAGE(r.waitFor([&] { return !r.viewerEnded.empty(); }), r.said());

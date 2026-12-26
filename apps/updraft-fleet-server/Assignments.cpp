@@ -90,12 +90,12 @@ std::map<std::string, Json> Assignments::all(updraft::db::Database &db, const st
         while (mine.size() > AssignedSoftware::kMax) mine.erase(std::prev(mine.end()));
         out[machine].set("assigned", AssignedSoftware::toJson(mine));
     }
-    std::map<std::string, Json> declined;
+    std::map<std::string, Json> denied;
     for (const auto &r : db.query("SELECT machine, package FROM software_declined WHERE 1 = 1" + mine + " ORDER BY machine, package", which).value_or(updraft::db::Rows{})) {
-        Json &list = declined.try_emplace(r.text(0), Json::Array{}).first->second;
+        Json &list = denied.try_emplace(r.text(0), Json::Array{}).first->second;
         if (list.size() < 200) list.push(r.text(1));
     }
-    for (auto &[machine, list] : declined) out[machine].set("declined", std::move(list));
+    for (auto &[machine, list] : denied) out[machine].set("declined", std::move(list));
     return out;
 }
 

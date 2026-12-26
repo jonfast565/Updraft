@@ -101,7 +101,7 @@ public:
         Mutator mutator(c);
         QRandomGenerator rng(20261219);
         const int perRecord = qEnvironmentVariableIntValue("UPDRAFT_UDS_DIFF_ROUNDS") > 0 ? qEnvironmentVariableIntValue("UPDRAFT_UDS_DIFF_ROUNDS") : 2;
-        int failures = 0, compiled = 0, rejected = 0;
+        int failures = 0, compiled = 0, refused = 0;
         for (const Json &r : c.records) {
             Replay p = Replay::prepare(r, trees, c);
             for (int i = 0; i < perRecord; ++i) {
@@ -112,7 +112,7 @@ public:
                 for (const auto &d : want.diagnostics) w << QString::fromStdString(d.toString());
                 for (const auto &d : got.diagnostics) h << QString::fromStdString(d.toString());
                 const std::string wp = want.program ? want.program->dump() : std::string(), hp = got.program ? got.program->dump() : std::string();
-                (got.ok() ? compiled : rejected)++;
+                (got.ok() ? compiled : refused)++;
                 if (w == h && wp == hp) continue;
                 if (++failures <= 5)
                     qWarning().noquote() << "DIFFERS" << q(r, "name") << "\n source:" << QString::fromStdString(src).left(2000) << "\n want:" << w.join(" | ")
@@ -120,8 +120,8 @@ public:
                                          << (wp == hp ? QString() : "\n program differs at:\n " + firstDifference(QString::fromStdString(wp), QString::fromStdString(hp)));
             }
         }
-        qInfo("differential: %d compiled, %d rejected", compiled, rejected);
-        REQUIRE_MESSAGE((compiled > 500 && rejected > 500), "the mutations should leave many scripts valid and break many");
+        qInfo("differential: %d compiled, %d rejected", compiled, refused);
+        REQUIRE_MESSAGE((compiled > 500 && refused > 500), "the mutations should leave many scripts valid and break many");
         UPDRAFT_COMPARE(failures, 0);
     }
 

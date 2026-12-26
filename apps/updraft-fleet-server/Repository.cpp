@@ -135,7 +135,7 @@ Repository::Json Repository::describe(const std::string &product, const std::str
     if (m->released) out.set("released", Time::toIso(*m->released));
     if (const auto &file = trust.file())
         for (const updraft::Account &a : file->accounts)
-            if (updraft::certs::TrustEditor::signedBy(a, {*json, *signature})) out.set("by", a.label.empty() ? a.id : a.label);
+            if (updraft::certs::TrustEditor::approvedBy(a, {*json, *signature})) out.set("by", a.label.empty() ? a.id : a.label);
     if (why = trust.vouched(updraft::DocumentKind::Release, updraft::Right::kRelease, *json, *signature, now); !why.empty()) out.set("problem", why);
     return out;
 }
@@ -227,7 +227,7 @@ Repository::Answer Repository::begin(const Json &body, TimePoint now)
 {
     Upload u;
     std::map<std::string, std::int64_t> sizes;
-    if (const std::string why = prepare(body, now, &u, &sizes); !why.empty()) { m_audit.signingRefused("release: " + why, now); return no(400, why); }
+    if (const std::string why = prepare(body, now, &u, &sizes); !why.empty()) { m_audit.approvalRefused("release: " + why, now); return no(400, why); }
     const std::string id = Crypto::sha256Hex(u.json + '\n' + u.signature + '\n' + u.tag).substr(0, 32);
     if (const auto there = Fs::readFile(releaseOf(u.product, u.tag) + "/manifest.json", kMaxManifest)) {
         if (*there == u.json) return {200, Json().set("done", true).set("product", u.product).set("version", u.version).set("tag", u.tag).set("ok", true)};

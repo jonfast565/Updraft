@@ -25,8 +25,8 @@ public:
     const std::vector<Draft> &waiting() const { return m_waiting; }
     const Draft *find(const QString &id) const;
     void refresh();
-    void decline(const QString &id);
-    void signing(const QString &id);                    // somebody signs this one now
+    void deny(const QString &id);
+    void approving(const QString &id);                    // somebody approves this one now
     void sent(const fleet::Command &c);                 // a command went out: when it is what that draft asked for, the draft is settled
 
 signals:
@@ -43,7 +43,7 @@ private:
     quint64 m_watch = 0;
     std::vector<Draft> m_waiting;
     std::map<QString, QByteArray> m_first;              // digests of the waiting ones as they were first shown here
-    QString m_signing;
+    QString m_approving;
     std::string m_asks;
 };
 

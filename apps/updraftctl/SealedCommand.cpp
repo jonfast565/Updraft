@@ -5,8 +5,8 @@
 #include "Question.h"
 #include "TrustOption.h"
 #include "updraft/keys/MachineDesk.h"
-#include "updraft/keys/SigningKey.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/keys/ApprovalKey.h"
+#include "updraft/model/ApproverLabel.h"
 #include "updraft/sealed_script/Recipients.h"
 
 #include <algorithm>
@@ -45,7 +45,7 @@ fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::st
     if (!why.empty() && !leaveOut && !to.ready.empty() && to.left() > 0) why += " Vouch for it (updraftctl fleet vouch), or send it without " + std::string(to.left() == 1 ? "that one" : "those") + ": --leave-out";
     if (!why.empty()) return {std::nullopt, why};
     for (const auto *left : {&to.open, &to.out, &to.broken, &to.renamed}) for (const std::string &name : *left) std::cerr << "left out: " << name << "\n";
-    return ScriptSealer::seal(c, to.keys(), c.cosign ? ScriptSealer::signers(trust, base::Time::now()) : std::vector<std::string>(), secretKey);
+    return ScriptSealer::seal(c, to.keys(), c.needsTwo ? ScriptSealer::approvers(trust, base::Time::now()) : std::vector<std::string>(), secretKey);
 }
 
 bool SealedCommand::agreed(const fleet::CommandTarget &target, bool leaveOut) const
@@ -54,7 +54,7 @@ bool SealedCommand::agreed(const fleet::CommandTarget &target, bool leaveOut) co
     const Recipients to = Recipients::of(m_machines, target, m_enrolled);
     if (!to.problem(leaveOut).empty()) return true;      // seal() refuses, and says why
     std::cerr << "The script goes to:\n";
-    for (const auto &m : to.ready) std::cerr << "  " << SignerLabel::revealed(m.id) << "  " << SignerLabel::revealed(m.name) << "\n";
+    for (const auto &m : to.ready) std::cerr << "  " << ApproverLabel::revealed(m.id) << "  " << ApproverLabel::revealed(m.name) << "\n";
     return Question::yes("Approve it for " + std::string(to.ready.size() == 1 ? "this machine" : "these " + std::to_string(to.ready.size()) + " machines") + "?");
 }
 
@@ -82,9 +82,9 @@ std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine &p, co
         }
         return **found;
     });
-    if (!keys::SigningKey::available(p.value("key"))) return reader;   // without one it says so when there is output
+    if (!keys::ApprovalKey::available(p.value("key"))) return reader;   // without one it says so when there is output
     std::string problem;
-    const auto opening = keys::SigningKey::opening(p.value("key"), &problem);
+    const auto opening = keys::ApprovalKey::opening(p.value("key"), &problem);
     if (opening.empty() && p.isSet("key")) { *why = problem; return nullptr; }
     if (!problem.empty()) std::cerr << "note: " << problem << "\n";   // a saved key that is not to be had: only a script's output needs it
     for (const std::string &key : opening) reader->addKey(key);

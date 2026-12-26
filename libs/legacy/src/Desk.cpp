@@ -64,12 +64,12 @@ std::string Desk::refusal(const fleet::Command &c) const
     if (!screen) return "view-unsupported";
     if (!m_state.member.joined()) return "not-enrolled";
     // Commands::take remembers a serial before anything runs, and takes only higher ones: no session's key is worked out twice.
-    const auto &used = c.cosign ? m_state.commands.usedCosigned : m_state.commands.used;
+    const auto &used = c.needsTwo ? m_state.commands.usedByTwo : m_state.commands.used;
     if (const auto it = used.find(c.account); it == used.end() || it->second < c.serial) return "serial";
     return screen->problem(controls(c));
 }
 
-std::string Desk::asked(const fleet::Command &c, const fleet::SignedBy &by)
+std::string Desk::asked(const fleet::Command &c, const fleet::ApprovedBy &by)
 {
     if (m_config.ask) {
         m_host.working("Waiting for an answer");
@@ -80,7 +80,7 @@ std::string Desk::asked(const fleet::Command &c, const fleet::SignedBy &by)
     return m_host.screen()->problem(controls(c));      // it may have been locked meanwhile
 }
 
-Desk::End Desk::run(const fleet::Command &c, const fleet::SignedBy &by, const std::string &ticket, const Relay &relay)
+Desk::End Desk::run(const fleet::Command &c, const fleet::ApprovedBy &by, const std::string &ticket, const Relay &relay)
 {
     if (const std::string why = refusal(c); !why.empty()) return {"refused", why, why};
     if (m_signing >= kTooSlow) return {"refused", "view-unsupported", "this computer is too slow: it needs " + std::to_string(m_signing) + " seconds for a signature"};

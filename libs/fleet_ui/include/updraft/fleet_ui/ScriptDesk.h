@@ -2,7 +2,7 @@
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/ScriptRun.h"
-#include "updraft/fleet_ui/SignedScripts.h"
+#include "updraft/fleet_ui/ApprovedScripts.h"
 #include "updraft/rollout/Plan.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -12,12 +12,12 @@
 
 namespace updraft::fleet_ui {
 
-// Runs what the script editor asks for: confirm once, build the command, hand it to the console's one way of signing and
+// Runs what the script editor asks for: confirm once, build the command, hand it to the console's one way of approving and
 // sending, and follow it. Which key is named here; it is read only there.
 class UPDRAFT_FLEET_UI_EXPORT ScriptDesk : public QObject {
     Q_OBJECT
 public:
-    // What the desk uses of the console. `send` signs and sends every command, so a rule about signatures added there
+    // What the desk uses of the console. `send` approves and sends every command, so a rule about signatures added there
     // (a second person's, say) holds for scripts too.
     struct Console {
         std::function<void(const fleet::Command &command, const keys::KeyRef &key, const PrivateScripts::To &to, PushController::Done done)> send;

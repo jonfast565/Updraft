@@ -4,7 +4,7 @@ namespace updraft::agent {
 
 namespace {
 // {"<account>": the highest serial accepted}, one signature and two
-constexpr const char *kSerials = "command.serials", *kCosignedSerials = "command.serials.cosigned";
+constexpr const char *kSerials = "command.serials", *kSerialsOfTwo = "command.serials.cosigned";
 }
 
 std::optional<fleet::Serials> CommandIntake::serials(const char *setting) const
@@ -16,16 +16,16 @@ std::optional<fleet::Serials> CommandIntake::serials(const char *setting) const
     return o ? fleet::SerialsJson::read(*o) : std::nullopt;
 }
 
-bool CommandIntake::readable() const { return serials(kSerials) && serials(kCosignedSerials); }
+bool CommandIntake::readable() const { return serials(kSerials) && serials(kSerialsOfTwo); }
 
 fleet::VerifiedCommand CommandIntake::take(const std::string &envelope, base::TimePoint now)
 {
-    auto single = serials(kSerials), cosigned = serials(kCosignedSerials);
+    auto single = serials(kSerials), byTwoPeople = serials(kSerialsOfTwo);
     fleet::VerifiedCommand v;
     v.error = "the last command serials in the state database are unreadable";
-    if (!single || !cosigned) return v;
-    return fleet::CommandDoor::admit(envelope, m_trust.trust(), {m_trust.machineHash(), m_config.hostGroups, now, *single, *cosigned, m_config.automationEnabled}, &*single, &*cosigned, [&](const fleet::Command &c, bool) {
-        return m_db.setSetting(c.cosign ? kCosignedSerials : kSerials, fleet::SerialsJson::of(c.cosign ? *cosigned : *single).dump());
+    if (!single || !byTwoPeople) return v;
+    return fleet::CommandDoor::admit(envelope, m_trust.trust(), {m_trust.machineHash(), m_config.hostGroups, now, *single, *byTwoPeople, m_config.automationEnabled}, &*single, &*byTwoPeople, [&](const fleet::Command &c, bool) {
+        return m_db.setSetting(c.needsTwo ? kSerialsOfTwo : kSerials, fleet::SerialsJson::of(c.needsTwo ? *byTwoPeople : *single).dump());
     });
 }
 
@@ -37,7 +37,7 @@ std::optional<base::Json> CommandIntake::refusal(const fleet::VerifiedCommand &v
 void CommandIntake::describe(base::Json *report) const
 {
     // unreadable: take() refuses whatever comes back until the setting is repaired
-    m_door.describe(report, serials(kSerials).value_or(fleet::Serials{}), serials(kCosignedSerials).value_or(fleet::Serials{}));
+    m_door.describe(report, serials(kSerials).value_or(fleet::Serials{}), serials(kSerialsOfTwo).value_or(fleet::Serials{}));
 }
 
 } // namespace updraft::agent

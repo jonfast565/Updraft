@@ -41,10 +41,10 @@ SmartGroups MachineSorting::groups(updraft::db::Database &db) { return SmartGrou
 
 bool MachineSorting::owns(const std::string &path) { return path == kCategoriesPath || path == kValuesPath || path == kGroupsPath; }
 
-MachineSorting::Answer MachineSorting::handle(const std::string &method, const std::string &path, const Json &body, const std::string &who, const std::set<std::string> &known, const MaySign &signs, TimePoint now) const
+MachineSorting::Answer MachineSorting::handle(const std::string &method, const std::string &path, const Json &body, const std::string &who, const std::set<std::string> &known, const MayApprove &approves, TimePoint now) const
 {
     if (path == kValuesPath) return setValues(body, who, known, now);
-    if (path == kGroupsPath) return method == "GET" ? showGroups() : changeGroups(body, who, signs, now);
+    if (path == kGroupsPath) return method == "GET" ? showGroups() : changeGroups(body, who, approves, now);
     return method == "GET" ? showCategories() : changeCategories(body, who, now);
 }
 
@@ -122,7 +122,7 @@ MachineSorting::Answer MachineSorting::showGroups() const
     return {200, Json().set("groups", groups(m_db).toJson()).set("revision", kept(m_db, kGroups).revision).set("ok", true)};
 }
 
-MachineSorting::Answer MachineSorting::changeGroups(const Json &body, const std::string &who, const MaySign &signs, TimePoint now) const
+MachineSorting::Answer MachineSorting::changeGroups(const Json &body, const std::string &who, const MayApprove &approves, TimePoint now) const
 {
     std::string why;
     const auto next = SmartGroups::parse(body["groups"], &why);
@@ -131,9 +131,9 @@ MachineSorting::Answer MachineSorting::changeGroups(const Json &body, const std:
     for (const std::string &id : Assignments::steering(m_db, before).smart) {
         const auto *was = before.find(id), *is = next->find(id);
         if (!is) return refuse(409, "\"" + (was ? was->name : id) + "\" is used by an assignment. End that first.");
-        if (!signs.may && (!was || was->where != is->where)) {
-            Json hint = signs.hint;
-            return {403, hint.set("message", signs.refusal(Assignments::steeringRefusal(is->name))).set("ok", false)};
+        if (!approves.may && (!was || was->where != is->where)) {
+            Json hint = approves.hint;
+            return {403, hint.set("message", approves.refusal(Assignments::steeringRefusal(is->name))).set("ok", false)};
         }
     }
     const Answer a = save(kGroups, next->toJson(), body["revision"], who, now);

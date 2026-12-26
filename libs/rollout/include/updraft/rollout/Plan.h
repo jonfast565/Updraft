@@ -57,7 +57,7 @@ struct UPDRAFT_ROLLOUT_EXPORT Override {
     std::vector<int> acceptedFailures;  // per ring signed before this one
 };
 
-struct UPDRAFT_ROLLOUT_EXPORT SignedRing {
+struct UPDRAFT_ROLLOUT_EXPORT ApprovedRing {
     base::TimePoint at{};               // the fleet server's clock, like every time in a plan
     std::int64_t mark = 0;              // version plans: the server's last report when this ring was signed
     std::int64_t policySerial = 0;      // version plans: the policy that carried it
@@ -92,14 +92,14 @@ public:
     std::optional<VersionChange> version;   // exactly one of these two
     std::optional<CommandChange> command;
     std::vector<Ring> rings;
-    std::vector<SignedRing> signedRings;    // the first signedRings.size() rings
+    std::vector<ApprovedRing> approvedRings;    // the first approvedRings.size() rings
     std::optional<Halt> halt;           // stays until an override signs the next ring
     std::optional<base::TimePoint> finished;
     std::vector<Event> events;
 
     static std::string newId();
     static std::string canonicalServer(std::string url);
-    bool started() const { return !signedRings.empty(); }
+    bool started() const { return !approvedRings.empty(); }
     std::string change() const;         // "acme-app 2.1.0 (stable)", "Run a sh script", "OS packages: install htop"
     std::string ringName(int i) const;  // "Ring 2 (25%)"
     std::vector<std::string> groupsThrough(int ring) const;   // every host group named by rings 0..ring

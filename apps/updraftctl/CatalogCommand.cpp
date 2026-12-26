@@ -10,7 +10,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/model/Policy.h"
 #include "updraft/packager/AppPicture.h"
 #include "updraft/pictures/IconFiles.h"
@@ -130,12 +130,12 @@ private:
         return {};
     }
 
-    std::string sign(Grant g, const CatalogEditor &e, CatalogChanges *c) const
+    std::string approve(Grant g, const CatalogEditor &e, CatalogChanges *c) const
     {
-        const auto key = keys::SigningKey::find(m_p.value("key"));
+        const auto key = keys::ApprovalKey::find(m_p.value("key"));
         if (!key.ok()) return key.error;
         const auto now = base::Time::now();
-        if (const std::string bad = m_trust->signingProblem(Right::kGrant, keys::SigningKey::publicKeyOf(key.key), now); !bad.empty()) return "machines would refuse a grant approved with this key: " + bad;
+        if (const std::string bad = m_trust->approvalProblem(Right::kGrant, keys::ApprovalKey::publicKeyOf(key.key), now); !bad.empty()) return "machines would refuse a grant approved with this key: " + bad;
         g.package = arg(0);
         g.number = e.nextNumber(g.package, now);
         g.issued = std::chrono::floor<std::chrono::seconds>(now);
@@ -149,7 +149,7 @@ private:
         Grant g;
         std::string why = need(1);
         if (why.empty()) why = grantOf(&g);
-        if (why.empty()) why = sign(std::move(g), e, c);
+        if (why.empty()) why = approve(std::move(g), e, c);
         const Json f = fields();
         if (why.empty() && f.size() > 0) c->add(Json().set("do", "describe").set("package", arg(0)).set("fields", f));
         return why;
@@ -159,7 +159,7 @@ private:
     {
         if (std::string why = need(1); !why.empty()) return why;
         if (!e.catalog().find(arg(0))) return "there is no package " + arg(0);
-        return sign(Grant(), e, c);
+        return approve(Grant(), e, c);
     }
 
     // ---- what is said about it ----
@@ -239,9 +239,9 @@ private:
 
     int save(const publish::PolicyPublisher &there, CatalogEditor &editor) const
     {
-        const auto key = keys::SigningKey::find(m_p.value("key"));
+        const auto key = keys::ApprovalKey::find(m_p.value("key"));
         if (!key.ok()) return fail(key.error);
-        std::string why = m_trust->signingProblem(Right::kSoftware, keys::SigningKey::publicKeyOf(key.key), base::Time::now());
+        std::string why = m_trust->approvalProblem(Right::kSoftware, keys::ApprovalKey::publicKeyOf(key.key), base::Time::now());
         if (!why.empty()) return fail("machines would refuse a catalogue approved with this key: " + why);
         const auto s = editor.finish(key.key, &why);
         if (!s) return fail(why);

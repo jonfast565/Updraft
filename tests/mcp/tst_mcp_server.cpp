@@ -1,6 +1,6 @@
 // /mcp of the fleet server: who gets in, what each access key may do, that every endpoint is a tool or left out on purpose, and what the tools do.
 #include "../support/Answered.h"
-#include "../fleet_server/SigningBench.h"
+#include "../fleet_server/ApprovalBench.h"
 #include "CommandDrafts.h"
 #include "McpAnswer.h"
 #include "McpDoor.h"
@@ -354,9 +354,9 @@ public:
     }
 
     // The server signs for a key only when an admin said so while making it.
-    void theServerSignsForAKeyThatMay()
+    void theServerApprovesForAKeyThatMay()
     {
-        test::SigningBench b;
+        test::ApprovalBench b;
         b.s->options().mcp = true;
         b.admit();
         b.s->options().mcp = true;
@@ -364,12 +364,12 @@ public:
         b.s->stop();
         b.s->start();
         const Client c{*b.s};
-        const auto r = b.change(test::SigningBench::promote("1.0.0"));
+        const auto r = b.change(test::ApprovalBench::promote("1.0.0"));
         REQUIRE_MESSAGE(r.status == 200, r.text);
         const std::string signs = c.key(session, "read private change approve", "signs"), not_ = c.key(session, "read private change", "not");
         const Json policy = c.good(signs, "get_policy");
         UPDRAFT_COMPARE(policy["base"].asString(), b.base());
-        const Json change = Json().set("base", policy["base"]).set("changes", test::SigningBench::promote("1.1.0"));
+        const Json change = Json().set("base", policy["base"]).set("changes", test::ApprovalBench::promote("1.1.0"));
         REQUIRE(!c.call(not_, "change_policy", change).failure.empty());
         UPDRAFT_COMPARE(b.base(), policy["base"].asString());
         const Json done = c.good(signs, "change_policy", change);
@@ -498,7 +498,7 @@ public:
         const auto later = now + std::chrono::days(CommandDrafts::kDays);
         UPDRAFT_COMPARE((*drafts.state(id, later))["state"].asString(), std::string("expired"));
         UPDRAFT_COMPARE(db->queryRow("SELECT payload FROM command_drafts")->text(0), std::string());
-        REQUIRE(!drafts.decline(id, later));
+        REQUIRE(!drafts.deny(id, later));
         REQUIRE(!drafts.state(id, later + std::chrono::days(CommandDrafts::kKeptDays)));
         for (int i = 0; i < CommandDrafts::kMaxWaiting; ++i) REQUIRE(drafts.add(one, "alex", now, &id).empty());
         REQUIRE(!drafts.add(one, "alex", now, &id).empty());
@@ -545,7 +545,7 @@ UPDRAFT_CASE(TstMcpServer, readsTheFleet)
 UPDRAFT_CASE(TstMcpServer, changesOneRuleAtATime)
 UPDRAFT_CASE(TstMcpServer, sortsAndTags)
 UPDRAFT_CASE(TstMcpServer, alertsStayWhereTheyGo)
-UPDRAFT_CASE(TstMcpServer, theServerSignsForAKeyThatMay)
+UPDRAFT_CASE(TstMcpServer, theServerApprovesForAKeyThatMay)
 UPDRAFT_CASE(TstMcpServer, draftsWaitForAPerson)
 UPDRAFT_CASE(TstMcpServer, draftsFromTheCommandLine)
 UPDRAFT_CASE(TstMcpServer, draftsAreForgotten)

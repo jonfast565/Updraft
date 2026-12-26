@@ -13,7 +13,7 @@
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/io/Termination.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/model/Trust.h"
 
 #include <cstdlib>
@@ -61,9 +61,9 @@ public:
         o->trustFile = c.value("trust");
         o->rootKey = updraft::Trust::rootKeyInText(Fs::readFile(c.value("root"), 16 * 1024).value_or(""));
         if (o->rootKey.empty()) { *err = "--root is not a root certificate"; return false; }
-        const auto key = updraft::keys::SigningKey::load(updraft::keys::KeyRef::file(c.value("approval-key")));   // a server's own key: never one saved for a person
+        const auto key = updraft::keys::ApprovalKey::load(updraft::keys::KeyRef::file(c.value("approval-key")));   // a server's own key: never one saved for a person
         if (!key.ok()) { *err = "--approval-key: not a base64 Ed25519 secret key (see updraftctl cert request)"; return false; }
-        o->signingKey = key.key;
+        o->approvalKey = key.key;
         return true;
     }
 };
@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     ActivationServer server(o);
     if (!server.start(&why)) { std::cerr << "updraft-activation-server: " << why << '\n'; return 1; }
     std::cout << "listening on " << server.scheme() << "://" << o.bindAddress << ':' << server.port() << std::endl;
-    if (o.signingKey.empty()) std::cerr << "warning: answers are not approved (--approval-key); installers with a root certificate built in will refuse them\n";
+    if (o.approvalKey.empty()) std::cerr << "warning: answers are not approved (--approval-key); installers with a root certificate built in will refuse them\n";
     if (o.adminToken.empty()) std::cerr << "note: the /admin API is off (--admin-token-file)\n";
     updraft::io::Termination::wait();
     return 0;

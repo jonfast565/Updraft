@@ -2,7 +2,7 @@
 
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/fleet_ui/ServerReason.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <QClipboard>
 #include <QFileDialog>
@@ -267,7 +267,7 @@ QString MyAccountDesk::whyNotSave() const
     return m_fingerprint.trimmed().toLower() == m_savedFingerprint ? tr("Nothing is different.") : QString();
 }
 
-// Worked out from the signing key itself; the key is read here and goes nowhere.
+// Worked out from the approval key itself; the key is read here and goes nowhere.
 void MyAccountDesk::fromFile()
 {
     const QString f = m_pick();
@@ -276,8 +276,8 @@ void MyAccountDesk::fromFile()
 
 void MyAccountDesk::take(const keys::KeyRef &from)
 {
-    const auto key = keys::SigningKey::load(from);
-    if (key.ok()) return setFingerprint(QString::fromStdString(KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key))));
+    const auto key = keys::ApprovalKey::load(from);
+    if (key.ok()) return setFingerprint(QString::fromStdString(KeyFingerprint::of(keys::ApprovalKey::publicKeyOf(key.key))));
     m_problem = QString::fromStdString(key.error);
     emit changed();
 }

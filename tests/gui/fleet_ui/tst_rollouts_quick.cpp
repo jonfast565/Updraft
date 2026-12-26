@@ -113,22 +113,22 @@ struct World {
         p.version = rollout::VersionChange{"acme-app", "2.1.0", "stable", path("channels.json")};
         p.rings = {*rollout::PlanCodec::ringFromText("group:canary,soak=" + std::to_string(soak) + "m,min-results=1"), *rollout::PlanCodec::ringFromText("everyone")};
         REQUIRE(plans->save(p));
-        UPDRAFT_TRY(staged()->list()->count() == 1 && !staged()->sign().isEmpty(), 10000);
+        UPDRAFT_TRY(staged()->list()->count() == 1 && !staged()->approve().isEmpty(), 10000);
         return staged()->chosen();
     }
     void useKey() const
     {
         UPDRAFT_TRY(QuickLook::item(w(), "keyFile"), 5000);
-        desk()->signing()->key()->use(QString::fromStdString(path("publisher.key")));
-        UPDRAFT_COMPARE(desk()->signing()->key()->problem(), QString());
+        desk()->approving()->key()->use(QString::fromStdString(path("publisher.key")));
+        UPDRAFT_COMPARE(desk()->approving()->key()->problem(), QString());
     }
-    void signFirst() const
+    void approveFirst() const
     {
         REQUIRE(QuickLook::click(w(), "sign"));
         useKey();
         REQUIRE(QuickLook::click(w(), "yes"));
-        UPDRAFT_TRY_COMPARE(int(plans->views().first().plan.signedRings.size()), 1, 10000);
-        UPDRAFT_TRY(!staged()->sign().isEmpty() && staged()->rings()->rows()[0].value("healthy").toString() != QString::fromUtf8("–"), 10000);
+        UPDRAFT_TRY_COMPARE(int(plans->views().first().plan.approvedRings.size()), 1, 10000);
+        UPDRAFT_TRY(!staged()->approve().isEmpty() && staged()->rings()->rows()[0].value("healthy").toString() != QString::fromUtf8("–"), 10000);
     }
     void type(const QString &field, const QString &text) const
     {
@@ -260,22 +260,22 @@ public:
         UPDRAFT_COMPARE(saved->command->command.script.interpreter, std::string("bash"));
     }
 
-    void ringsAreSignedOneByOne()
+    void ringsAreApprovedOneByOne()
     {
         World w;
         w.plan(0);
         UPDRAFT_COMPARE(QuickLook::text(w.w(), "sign"), QString::fromUtf8("Approve ring 1…"));
         REQUIRE(QuickLook::click(w.w(), "sign"));
-        UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 5000);
+        UPDRAFT_TRY(QuickLook::item(w.w(), "approveSummary"), 5000);
         REQUIRE(!QuickLook::enabled(w.w(), "yes"));   // no key yet
         w.look("rollouts-2-sign");
         REQUIRE(QuickLook::click(w.w(), "no"));
-        UPDRAFT_TRY(!QuickLook::item(w.w(), "signSummary"), 5000);
-        UPDRAFT_COMPARE(int(w.plans->views().first().plan.signedRings.size()), 0);
-        w.signFirst();
+        UPDRAFT_TRY(!QuickLook::item(w.w(), "approveSummary"), 5000);
+        UPDRAFT_COMPARE(int(w.plans->views().first().plan.approvedRings.size()), 0);
+        w.approveFirst();
         for (int i = 0; i < 3; ++i) w.installed(i, true);
         w.client.refresh();
-        UPDRAFT_TRY(!w.staged()->overrides() && w.staged()->sign().contains('2'), 10000);
+        UPDRAFT_TRY(!w.staged()->overrides() && w.staged()->approve().contains('2'), 10000);
         REQUIRE(!w.staged()->mayEdit());
         w.look("rollouts-3-ready");
     }
@@ -308,7 +308,7 @@ public:
     {
         World w;
         w.plan();
-        w.signFirst();
+        w.approveFirst();
         w.installed(0, false);
         w.installed(1, true);
         w.client.refresh();
@@ -327,12 +327,12 @@ public:
 
         REQUIRE(QuickLook::click(w.w(), "sign"));
         w.useKey();
-        REQUIRE(!w.desk()->signing()->whyNot().isEmpty());   // a reason is missing
-        w.type("signReason", "Known flaky host");
-        UPDRAFT_COMPARE(w.desk()->signing()->whyNot(), QString());
+        REQUIRE(!w.desk()->approving()->whyNot().isEmpty());   // a reason is missing
+        w.type("approveReason", "Known flaky host");
+        UPDRAFT_COMPARE(w.desk()->approving()->whyNot(), QString());
         w.look("rollouts-5-override");
         REQUIRE(QuickLook::click(w.w(), "yes"));
-        UPDRAFT_TRY_COMPARE(int(w.plans->views().first().plan.signedRings.size()), 2, 10000);
+        UPDRAFT_TRY_COMPARE(int(w.plans->views().first().plan.approvedRings.size()), 2, 10000);
         w.staged()->remove();
         UPDRAFT_TRY(QuickLook::item(w.w(), "yes"), 5000);
         REQUIRE(QuickLook::click(w.w(), "no"));
@@ -345,19 +345,19 @@ public:
     }
 
     // One that signs for people: the question is the same, only without a key.
-    void theFleetServerSignsWithoutAKey()
+    void theFleetServerApprovesWithoutAKey()
     {
         World w;
         int yes = 0;
         const auto ask = [&](bool byServer) {
-            SignQuestion q{"Ring 1", "2.1.0 to 3 machines.", {}, "Approve this ring", false, false, byServer};
-            w.desk()->signing()->ask(q, [&](const SignQuestion::Signed &s) { REQUIRE(s.key.none()); ++yes; });
-            UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 5000);
+            ApprovalQuestion q{"Ring 1", "2.1.0 to 3 machines.", {}, "Approve this ring", false, false, byServer};
+            w.desk()->approving()->ask(q, [&](const ApprovalQuestion::Approved &s) { REQUIRE(s.key.none()); ++yes; });
+            UPDRAFT_TRY(QuickLook::item(w.w(), "approveSummary"), 5000);
         };
         ask(false);
         REQUIRE((!QuickLook::enabled(w.w(), "yes") && QuickLook::item(w.w(), "keyFile") && !QuickLook::item(w.w(), "byServer")));
         REQUIRE(QuickLook::click(w.w(), "no"));
-        UPDRAFT_TRY(!QuickLook::item(w.w(), "signSummary"), 5000);
+        UPDRAFT_TRY(!QuickLook::item(w.w(), "approveSummary"), 5000);
         UPDRAFT_COMPARE(yes, 0);
         ask(true);
         REQUIRE((!QuickLook::item(w.w(), "keyFile") && QuickLook::item(w.w(), "byServer")));
@@ -368,13 +368,13 @@ public:
         // Which it is: the server's word and what the trust file lets it do.
         ServerAccount *server = w.core.serverAccount();
         server->set("server-berlin");
-        REQUIRE(server->signs());                  // its certificate is on its way
+        REQUIRE(server->approves());                  // its certificate is on its way
         w.fleet.service("server-berlin", {"settings"});
         ++w.fleet.file.serial;
         w.learn();
-        REQUIRE(!server->signs());
+        REQUIRE(!server->approves());
         server->set({});
-        REQUIRE(!server->signs());
+        REQUIRE(!server->approves());
     }
 
     void aFinishedCommandSaysSo()
@@ -445,13 +445,13 @@ public:
         REQUIRE(QuickLook::click(w.w(), "no"));
         UPDRAFT_TRY(!QuickLook::item(w.w(), "steps"), 5000);
         REQUIRE(QuickLook::click(w.w(), "sendAgain"));
-        UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 10000);
+        UPDRAFT_TRY(QuickLook::item(w.w(), "approveSummary"), 10000);
         REQUIRE(QuickLook::click(w.w(), "yes"));
         UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 2, 10000);
     }
 
     // What an AI client proposed becomes a command only as one of the person's own.
-    void aDraftIsSignedOrDeclined()
+    void aDraftIsApprovedOrDenied()
     {
         World w;
         const auto post = [&](const std::string &command) {
@@ -472,7 +472,7 @@ public:
         REQUIRE(QuickLook::text(w.w(), "draftReason").contains("<U+202E>"));
         REQUIRE(!QuickLook::item(w.w(), "review"));
         w.look("rollouts-9-draft");
-        REQUIRE(QuickLook::click(w.w(), "declineDraft"));
+        REQUIRE(QuickLook::click(w.w(), "denyDraft"));
         UPDRAFT_COMPARE(state(script), QString("waiting"));                 // it asks first
         UPDRAFT_TRY(QuickLook::item(w.w(), "yes"), 5000);
         REQUIRE(QuickLook::click(w.w(), "yes"));
@@ -485,10 +485,10 @@ public:
         w.core.sendCommand(w.command(CommandAction::Install, "acme-app", "2.1.0"), keys::KeyRef::file(w.path("publisher.key")));
         UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);
         UPDRAFT_COMPARE(state(install), QString("waiting"));                 // sent by hand, not from the draft
-        REQUIRE(QuickLook::click(w.w(), "signDraft"));
-        UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 10000);         // one question, which says that, too
-        REQUIRE(QuickLook::text(w.w(), "signSummary").contains("Drafted by"));
-        REQUIRE(QuickLook::text(w.w(), "signWarning").contains("Nobody has vouched"));
+        REQUIRE(QuickLook::click(w.w(), "approveDraft"));
+        UPDRAFT_TRY(QuickLook::item(w.w(), "approveSummary"), 10000);         // one question, which says that, too
+        REQUIRE(QuickLook::text(w.w(), "approveSummary").contains("Drafted by"));
+        REQUIRE(QuickLook::text(w.w(), "approveWarning").contains("Nobody has vouched"));
         w.look("rollouts-10-sign-draft");
         w.useKey();
         REQUIRE(QuickLook::click(w.w(), "yes"));
@@ -497,7 +497,7 @@ public:
         UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 0, 10000);
     }
 
-    // One that automation signed says so, and is stopped from where it is seen. (That the server signs them: tst_automation_signer.)
+    // One that automation signed says so, and is stopped from where it is seen. (That the server signs them: tst_automation_approver.)
     void anAutomaticCommandSaysSo()
     {
         World w;
@@ -530,10 +530,10 @@ public:
         QObject::connect(&w.core, &ConsoleCore::notice, &w.core, [&](const QString &text) { said += text; });
         const auto first = [&](std::int64_t serial, const std::string &body) {
             fleet::Command c = test::Operators::script(serial, World::machine(0), body);
-            c.cosign = true;
+            c.needsTwo = true;
             c.account = w.alex.id();
             c = test::SealedScripts::of(c, {{World::machine(0), base::Crypto::generateKeyPair().publicKey}}, w.alex.pair.secretKey, {w.alex.pair.publicKey, w.sam.pair.publicKey});
-            const Json o = Json().set("envelope", *Json::parse(fleet::CommandSigner::signFirst(c, w.alex.pair.secretKey)));
+            const Json o = Json().set("envelope", *Json::parse(fleet::CommandSigner::approveFirst(c, w.alex.pair.secretKey)));
             UPDRAFT_COMPARE(test::Fetch::run("POST", w.base().toStdString() + "/admin/pending", "admin", o.dump()).status, 200);
         };
         first(100, "# clean up\nrm -rf /tmp/acme\necho done \xE2\x80\xAE\n");
@@ -584,13 +584,13 @@ public:
 UPDRAFT_CASE(TstRolloutsQuick, anEmptyPageOffersTheFirst)
 UPDRAFT_CASE(TstRolloutsQuick, ringsAreCheckedAsTheyAreEdited)
 UPDRAFT_CASE(TstRolloutsQuick, aScriptIsStagedFromItsFile)
-UPDRAFT_CASE(TstRolloutsQuick, ringsAreSignedOneByOne)
+UPDRAFT_CASE(TstRolloutsQuick, ringsAreApprovedOneByOne)
 UPDRAFT_CASE(TstRolloutsQuick, aReleaseLeadsToItsRollout)
 UPDRAFT_CASE(TstRolloutsQuick, aHaltedOneIsOverriddenWithAReason)
-UPDRAFT_CASE(TstRolloutsQuick, theFleetServerSignsWithoutAKey)
+UPDRAFT_CASE(TstRolloutsQuick, theFleetServerApprovesWithoutAKey)
 UPDRAFT_CASE(TstRolloutsQuick, aFinishedCommandSaysSo)
 UPDRAFT_CASE(TstRolloutsQuick, aCommandSaysHowFarItIs)
 UPDRAFT_CASE(TstRolloutsQuick, theCommandsSent)
-UPDRAFT_CASE(TstRolloutsQuick, aDraftIsSignedOrDeclined)
+UPDRAFT_CASE(TstRolloutsQuick, aDraftIsApprovedOrDenied)
 UPDRAFT_CASE(TstRolloutsQuick, anAutomaticCommandSaysSo)
 UPDRAFT_CASE(TstRolloutsQuick, theSecondPersonDecides)

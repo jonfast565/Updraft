@@ -33,9 +33,9 @@ void Publishing::setSettings(QSettings *settings)
     emit changed();
 }
 
-void Publishing::setServer(const QString &address, bool signs)
+void Publishing::setServer(const QString &address, bool approves)
 {
-    const Kind kind = m_chosen ? m_to.kind : signs ? Kind::Server : Kind::None;
+    const Kind kind = m_chosen ? m_to.kind : approves ? Kind::Server : Kind::None;
     if (m_server == address && m_to.kind == kind) return;
     m_server = address;
     while (m_server.endsWith(u'/')) m_server.chop(1);
@@ -93,7 +93,7 @@ void Publishing::next()
     m_job->start([work = m_waiting.takeFirst(), to = m_to, token = token()] { return work(PolicyPublisher(to, token), token); });
 }
 
-// Taken over only if this fleet's root signed it, so nothing need be said about any other.
+// Taken over only if this fleet's root approved it, so nothing need be said about any other.
 void Publishing::lookAtTrust()
 {
     run([this](const PolicyPublisher &p, const std::string &) {

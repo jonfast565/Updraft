@@ -8,7 +8,7 @@
 namespace updraft::fleet_ui {
 
 // Whose signatures count for this console: the root certificate a person chose for this computer (keys::KnownFleet) and the newest trust
-// file it signed. The file may come from the fleet server, because only the root's signature counts; the root never does.
+// file it approved. The file may come from the fleet server, because only the root's signature counts; the root never does.
 class UPDRAFT_FLEET_UI_EXPORT FleetTrust : public QObject {
     Q_OBJECT
 public:
@@ -23,7 +23,7 @@ public:
 signals:
     void changed();                                    // another root or trust file
     void problemChanged();
-    void keySwitched();                                // this person's new key has its certificate and signs from now on
+    void keySwitched();                                // this person's new key has its certificate and approves from now on
 
 private:
     void switchToNewKey();

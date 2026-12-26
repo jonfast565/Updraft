@@ -25,7 +25,7 @@ public:
     std::string add(const Json &body, const std::string &by, TimePoint now, std::string *id) const;   // "" or why not
     Json list(TimePoint now) const;
     std::optional<Json> state(const std::string &id, TimePoint now) const;
-    bool decline(const std::string &id, TimePoint now) const { return decide(id, "declined", {}, now); }   // false: it doesn't wait
+    bool deny(const std::string &id, TimePoint now) const { return decide(id, "declined", {}, now); }   // false: it doesn't wait
     bool sent(const std::string &id, const std::string &command, TimePoint now) const { return decide(id, "sent", command, now); }
 
 private:

@@ -86,10 +86,10 @@ std::string Charset::toUtf8(std::string_view text, Name from)
 
 std::string Charset::plainSigns(std::string text)
 {
-    static constexpr struct { const char *sign, *plain; } kSigns[] = {
+    static constexpr struct { const char *sign, *plain; } kApproves[] = {
         {"\u2018", "'"}, {"\u2019", "'"}, {"\u201c", "\""}, {"\u201d", "\""}, {"\u2013", "-"}, {"\u2014", "-"},
         {"\u2022", "-"}, {"\u2026", "..."}, {"\u2122", "(TM)"}, {"\u20ac", "EUR"}};
-    for (const auto &s : kSigns) text = base::Text::replaceAll(text, s.sign, s.plain);
+    for (const auto &s : kApproves) text = base::Text::replaceAll(text, s.sign, s.plain);
     return text;
 }
 

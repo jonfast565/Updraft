@@ -52,7 +52,7 @@ public:
         UPDRAFT_COMPARE(changed.viewerEnded, std::string("key-changed"));
         // a signature made for screen sharing does not open a terminal
         Rig desk;
-        desk.signedFor = fleet::SessionProof::Use::Desktop;
+        desk.approvedFor = fleet::SessionProof::Use::Desktop;
         desk.startBoth();
         REQUIRE(desk.waitFor([&] { return !desk.viewerEnded.empty(); }));
         UPDRAFT_COMPARE(desk.viewerEnded, std::string("not-the-machine"));

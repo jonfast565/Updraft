@@ -105,7 +105,7 @@ public:
     }
 
     // Whoever withdrew it may have left since: it only forbids, so that needs nobody to vouch for it any more.
-    void aWithdrawalOutlivesItsSigner()
+    void aWithdrawalOutlivesItsApprover()
     {
         for (const bool old : {false, true}) {
             World w(old);
@@ -224,7 +224,7 @@ public:
 
 UPDRAFT_CASE(TstCatalogKeeper, takesNewerOnesOnly)
 UPDRAFT_CASE(TstCatalogKeeper, aWithdrawnGrantStaysAway)
-UPDRAFT_CASE(TstCatalogKeeper, aWithdrawalOutlivesItsSigner)
+UPDRAFT_CASE(TstCatalogKeeper, aWithdrawalOutlivesItsApprover)
 UPDRAFT_CASE(TstCatalogKeeper, whatIsNotRememberedDoesNotCount)
 UPDRAFT_CASE(TstCatalogKeeper, whatWasStored)
 UPDRAFT_CASE(TstCatalogKeeper, whenTheTrustFileChanges)

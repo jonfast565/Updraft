@@ -17,7 +17,7 @@ std::string Evidence::path(const Plan &p)
     const auto q = [](const std::string &s) { return base::Url::percentEncode(s); };
     if (!p.version) return "/admin/rollout?commands=" + q(base::Text::join(p.commandIds(), ","));
     return "/admin/rollout?product=" + q(p.version->product) + "&version=" + q(p.version->version) +
-           "&after=" + std::to_string(p.started() ? p.signedRings.front().mark : 0);
+           "&after=" + std::to_string(p.started() ? p.approvedRings.front().mark : 0);
 }
 
 // An install that ended. The ring is the one that was open when the machine first tried, and never changes.
@@ -26,8 +26,8 @@ Answer Evidence::versionAnswer(const Plan &p, const Json &r, const Inventory &in
     Answer a;
     a.machine = r["machine"].asString();
     const std::int64_t first = r["first"].asInt();
-    for (std::size_t i = 0; i < p.signedRings.size(); ++i)
-        if (first > p.signedRings[i].mark) a.ring = int(i);
+    for (std::size_t i = 0; i < p.approvedRings.size(); ++i)
+        if (first > p.approvedRings[i].mark) a.ring = int(i);
     const std::string &outcome = r["outcome"].asString(), &code = r["code"].asString();
     if (code == "cancelled") { a.detail = "cancelled"; return a; }
     if (outcome == "failed" || outcome == "rolledback") {
@@ -68,9 +68,9 @@ Answer Evidence::commandAnswer(const Plan &p, const Json &r, const Inventory &in
 // it can be sized for the newest ring alone: all rings together, less what belongs to the earlier ones.
 void Evidence::versionReach(const Plan &p, const Inventory &inv, Observation *o)
 {
-    const int last = int(p.signedRings.size()) - 1;
+    const int last = int(p.approvedRings.size()) - 1;
     std::set<std::string> answered;
-    std::vector<int> reach(p.signedRings.size(), 0);
+    std::vector<int> reach(p.approvedRings.size(), 0);
     for (const Answer &a : o->answers) {
         answered.insert(a.machine);
         ++reach[std::size_t(a.ring)];
@@ -115,11 +115,11 @@ std::optional<Observation> Evidence::read(const Plan &p, const Json &reply, cons
         a.at = *at;
         o.answers.push_back(std::move(a));
     }
-    o.reach.assign(p.signedRings.size(), -1);
+    o.reach.assign(p.approvedRings.size(), -1);
     if (p.version) { versionReach(p, inv, &o); return o; }
-    for (std::size_t i = 0; i < p.signedRings.size(); ++i) {
+    for (std::size_t i = 0; i < p.approvedRings.size(); ++i) {
         o.reach[i] = 0;
-        for (const Send &s : p.signedRings[i].sends) o.reach[i] += int(s.machines.size());
+        for (const Send &s : p.approvedRings[i].sends) o.reach[i] += int(s.machines.size());
     }
     return o;
 }

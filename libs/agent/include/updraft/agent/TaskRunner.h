@@ -17,7 +17,7 @@ public:
         std::function<base::TimePoint()> now;
         std::function<const Trust &()> trust;
         std::function<std::string(const fleet::Script &)> refusal;                       // "" = it may run now; "busy" = later
-        std::function<bool(const fleet::Command &run, const fleet::SignedBy &by)> start;   // `run`: the task's script under the run's own id
+        std::function<bool(const fleet::Command &run, const fleet::ApprovedBy &by)> start;   // `run`: the task's script under the run's own id
         std::function<void(const std::string &id, const std::string &outcome, const std::string &code)> result;   // final, of a task or a run
         std::function<void(const std::string &state)> save;
         std::function<void(const std::string &level, const std::string &message)> log;
@@ -27,7 +27,7 @@ public:
     TaskRunner(io::Scheduler &scheduler, std::string machine, Host host);
 
     void resume(const std::string &state);
-    std::string add(const fleet::Command &opened, const fleet::SignedBy &by);            // "" or why not: too-many, start
+    std::string add(const fleet::Command &opened, const fleet::ApprovedBy &by);            // "" or why not: too-many, start
     bool holds(const std::string &id) const { return m_book.find(id) != nullptr; }
     bool stop(const std::string &id);
     bool pause(const std::string &id, bool paused);                                      // false: it already is, or there is none

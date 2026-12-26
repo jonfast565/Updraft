@@ -40,7 +40,7 @@ PolicyPublisher TrustDesk::folder() const
 std::vector<Renewal> TrustDesk::waiting(std::vector<std::string> *texts) const
 {
     std::vector<std::string> all;
-    for (const std::string &own : {m_signer.waiting(), m_automation.waiting()}) if (!own.empty()) all.push_back(own);
+    for (const std::string &own : {m_approver.waiting(), m_automation.waiting()}) if (!own.empty()) all.push_back(own);
     const auto rows = m_db.query("SELECT request FROM cert_requests ORDER BY asked, fingerprint");
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) all.push_back(q.text(0));
     std::vector<Renewal> out;
@@ -70,7 +70,7 @@ TrustDesk::Answer TrustDesk::round() const
         if (const Account *a = file ? file->find(one.account()) : nullptr; a && std::find(concerned.begin(), concerned.end(), a) == concerned.end()) concerned.push_back(a);
     if (!concerned.empty())
         for (auto &m : updraft::publish::ReleaseFolder::manifests(m_updates, [&](const std::string &json, const std::string &signature) {
-                 return std::any_of(concerned.begin(), concerned.end(), [&](const Account *a) { return TrustEditor::signedBy(*a, {json, signature}); });
+                 return std::any_of(concerned.begin(), concerned.end(), [&](const Account *a) { return TrustEditor::approvedBy(*a, {json, signature}); });
              }, {RenewalRound::kMaxReleases, kMaxReleaseBytes}, &r.leftOut))
             r.releases.push_back({std::move(m.json), std::move(m.signature)});
     if (const auto catalog = concerned.empty() ? std::nullopt : updraft::base::Fs::readFile(m_updates + "/" + updraft::Catalog::kName, updraft::Catalog::kMaxBytes)) r.addGrants(*catalog);
@@ -118,7 +118,7 @@ TrustDesk::Answer TrustDesk::publish(const Json &body, TimePoint now)
     const Trust::Taken taken = checked.take(next.json, next.signature, &why, next.roots);
     if (taken != Trust::Taken::Changed) {
         why = why.empty() ? "it is not newer than the one known here" : why;
-        m_audit.signingRefused("trust file: " + why, now);
+        m_audit.approvalRefused("trust file: " + why, now);
         return no(400, "That trust file was not taken: " + why + ".");
     }
     if (why = folder().publishTrust(next, *there); !why.empty()) return no(500, why);
@@ -126,7 +126,7 @@ TrustDesk::Answer TrustDesk::publish(const Json &body, TimePoint now)
     const auto rows = m_db.query("SELECT fingerprint FROM cert_requests");
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{})
         if (checked.file()->holder(q.text(0))) m_db.execute("DELETE FROM cert_requests WHERE fingerprint = ?", {q.text(0)});
-    m_signer.tick(now);
+    m_approver.tick(now);
     m_automation.tick(now);
     return {200, Json().set("serial", checked.serial()).set("ok", true)};
 }

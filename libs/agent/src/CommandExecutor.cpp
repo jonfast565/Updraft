@@ -37,7 +37,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
 CommandExecutor::Result CommandExecutor::run(const fleet::VerifiedCommand &v)
 {
     if (!v.command) return {"refused", "unverified"};
-    m_target.beginSigned(v.signedBy);
+    m_target.beginSigned(v.approvedBy);
     return run(*v.command);
 }
 

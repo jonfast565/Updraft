@@ -8,7 +8,7 @@ Item {
     id: all
     required property AccountsDesk desk
     readonly property AccountForm form: desk.form
-    readonly property SignersDesk signers: desk.signers
+    readonly property ApproversDesk approvers: desk.approvers
     function link(): void { linking.open(); }
     Connections {
         target: all.form
@@ -16,7 +16,7 @@ Item {
         function onFinished(): void { sheet.close(); }
     }
     Connections { target: all.desk; function onEmptied(): void { for (const open of [sheet, linking, renaming, rights, root]) open.close(); } }
-    Connections { target: all.signers; function onNewNameAsked(): void { renaming.open(); } }
+    Connections { target: all.approvers; function onNewNameAsked(): void { renaming.open(); } }
     USheet {
         id: sheet
         property bool shown: false
@@ -71,14 +71,14 @@ Item {
     USheet {
         id: renaming
         objectName: "serverNameSheet"
-        title: all.signers.newNameTitle
+        title: all.approvers.newNameTitle
         words: qsTr("For a key that was stolen. The server makes a new one, which waits to be granted in place of the old account.")
         verb: qsTr("Replace")
-        ready: all.signers.newNameProblem === ""
+        ready: all.approvers.newNameProblem === ""
         first: fresh
-        onAccepted: all.signers.replaceServer()
-        FormField { width: parent.width; label: qsTr("Name of the new account"); problem: all.signers.newNameProblem; UField { id: fresh; objectName: "serverName"; width: parent.width; text: all.signers.newName; wrong: all.signers.newNameProblem !== ""; Accessible.name: qsTr("Name of the new account"); onTextEdited: all.signers.newName = text; onAccepted: if (renaming.ready) renaming.accept() } }
+        onAccepted: all.approvers.replaceServer()
+        FormField { width: parent.width; label: qsTr("Name of the new account"); problem: all.approvers.newNameProblem; UField { id: fresh; objectName: "serverName"; width: parent.width; text: all.approvers.newName; wrong: all.approvers.newNameProblem !== ""; Accessible.name: qsTr("Name of the new account"); onTextEdited: all.approvers.newName = text; onAccepted: if (renaming.ready) renaming.accept() } }
     }
-    RightsSheet { id: rights; form: all.signers.rights }
-    RootKeySheet { id: root; form: all.signers.root }
+    RightsSheet { id: rights; form: all.approvers.rights }
+    RootKeySheet { id: root; form: all.approvers.root }
 }

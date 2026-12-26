@@ -14,7 +14,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
+bool refuse(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 
 std::string str(const Json &v, const std::string &def = {}) { return v.isString() ? v.asString() : def; }
 
@@ -36,7 +36,7 @@ private:
         m_c->helper = str(m_o["dhcp"]) == "helper";
         if (m_c->helper) return nothingOfTheHelpers();
         const std::string mode = str(m_o["dhcp"], "dnsmasq");
-        if (mode != "dnsmasq" && mode != "proxy" && mode != "none") return reject(m_why, "netboot.dhcp must be dnsmasq, proxy, none or helper");
+        if (mode != "dnsmasq" && mode != "proxy" && mode != "none") return refuse(m_why, "netboot.dhcp must be dnsmasq, proxy, none or helper");
         return boot_net::BootNetwork::read(m_o, "netboot.", m_c, m_why);
     }
 
@@ -46,7 +46,7 @@ private:
         std::vector<std::string> keys = boot_net::BootNetwork::keys();
         keys.insert(keys.end(), {"dnsmasq", "work_dir"});
         for (const std::string &key : keys)
-            if (key != "dhcp" && m_o.contains(key)) return reject(m_why, "netboot." + key + " is the boot helper's to know (sudo updraft-boot-helper install): leave it out");
+            if (key != "dhcp" && m_o.contains(key)) return refuse(m_why, "netboot." + key + " is the boot helper's to know (sudo updraft-boot-helper install): leave it out");
         return true;
     }
 
@@ -54,7 +54,7 @@ private:
     {
         m_c->dnsmasq = str(m_o["dnsmasq"]);
         m_c->reportClients = m_o["report_clients"].isBool() && m_o["report_clients"].asBool();
-        return m_c->dnsmasq.empty() || base::Fs::isAbsolute(m_c->dnsmasq) || reject(m_why, "netboot.dnsmasq must be an absolute path");
+        return m_c->dnsmasq.empty() || base::Fs::isAbsolute(m_c->dnsmasq) || refuse(m_why, "netboot.dnsmasq must be an absolute path");
     }
 
     bool agent()
@@ -62,7 +62,7 @@ private:
         const Json &a = m_o["agent_config"];
         if (a.isNull()) return true;
         if (!a.isObject() || !certs::Certificate::parseRootText(a["root_certificate"].asString(), nullptr))
-            return reject(m_why, "netboot.agent_config must be an agent config object with its root_certificate");
+            return refuse(m_why, "netboot.agent_config must be an agent config object with its root_certificate");
         m_c->agentConfig = a;
         return true;
     }
@@ -73,16 +73,16 @@ private:
         if (w.isNull()) return true;
         WindowsSource &s = m_c->windows;
         if (!w.isObject() || !file(w["wimboot_arm64"], &s.wimbootArm64) || !file(w["wimboot_amd64"], &s.wimbootAmd64))
-            return reject(m_why, "netboot.windows.wimboot_arm64 and .wimboot_amd64 must be {name, sha256} of files in the downloads folder");
-        if (s.wimbootArm64.empty() && s.wimbootAmd64.empty()) return reject(m_why, "netboot.windows must pin wimboot_arm64 and/or wimboot_amd64");
+            return refuse(m_why, "netboot.windows.wimboot_arm64 and .wimboot_amd64 must be {name, sha256} of files in the downloads folder");
+        if (s.wimbootArm64.empty() && s.wimbootAmd64.empty()) return refuse(m_why, "netboot.windows must pin wimboot_arm64 and/or wimboot_amd64");
         s.share = str(w["share"]);
         s.shareUser = str(w["share_user"]);
         s.sharePassword = str(w["share_password"]);
         s.sharePort = w["share_port"].isNumber() ? int(w["share_port"].integer().value_or(-1)) : 0;
-        if (!WindowsSource::validShare(s.share)) return reject(m_why, "netboot.windows.share must be \\\\host\\name");
-        if (s.sharePort < 0 || s.sharePort > 65535) return reject(m_why, "netboot.windows.share_port must be a port number");
+        if (!WindowsSource::validShare(s.share)) return refuse(m_why, "netboot.windows.share must be \\\\host\\name");
+        if (s.sharePort < 0 || s.sharePort > 65535) return refuse(m_why, "netboot.windows.share_port must be a port number");
         if (s.shareUser.empty() || s.sharePassword.empty() || !WindowsSource::cmdSafe(s.shareUser) || !WindowsSource::cmdSafe(s.sharePassword))
-            return reject(m_why, "netboot.windows.share_user and .share_password must be set, without spaces, quotes or any of % ^ & | < > !");
+            return refuse(m_why, "netboot.windows.share_user and .share_password must be set, without spaces, quotes or any of % ^ & | < > !");
         return true;
     }
 
@@ -128,12 +128,12 @@ bool NetbootConfig::read(const Json &o, const std::string &stateDir, NetbootConf
     NetbootConfig c;
     c.workDir = str(o["work_dir"], stateDir + "-netboot");
     c.enabled = o["enabled"].isBool() && o["enabled"].asBool();
-    if (!o.isObject()) return reject(why, "netboot must be an object");
+    if (!o.isObject()) return refuse(why, "netboot must be an object");
     if (!c.enabled) {   // nothing else matters while it is off, but nothing else is taken either
         *out = c;
         return true;
     }
-    if (!base::Fs::isAbsolute(c.workDir) || c.workDir == stateDir) return reject(why, "netboot.work_dir must be an absolute path outside state_dir");
+    if (!base::Fs::isAbsolute(c.workDir) || c.workDir == stateDir) return refuse(why, "netboot.work_dir must be an absolute path outside state_dir");
     if (!NetbootReader(o, &c, why).read()) return false;
     *out = c;
     return true;

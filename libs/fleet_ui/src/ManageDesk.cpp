@@ -183,7 +183,7 @@ void ManageDesk::showPeoples()
     const base::Json &value = m_settings.machine()["settings"][path.toStdString()]["value"];
     QStringList names;
     for (const base::Json &n : value.array()) names << QString::fromStdString(n.asString());
-    QString why = m_core->sorting()->whyNotSign();
+    QString why = m_core->sorting()->whyNotApprove();
     if (why.isEmpty() && !m_settings.machine().isObject()) why = tr("The machine's settings are not known yet.");
     if (why.isEmpty() && note == u"Locked there") why = tr("The machine's owner has locked this setting.");
     m_services.setPeoples(names, why);
@@ -193,7 +193,7 @@ void ManageDesk::letPeople(bool on)
 {
     const auto s = m_services.one();
     if (!s || !m_services.peoplesAct()[QStringLiteral("why")].toString().isEmpty()) return;
-    const QString name = QString::fromStdString(fleet::SignerLabel::revealed(s->name));
+    const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(s->name));
     const auto go = [this, on, id = QString::fromStdString(s->name)] {
         m_settings.freshOf(m_machine, QStringLiteral("self_service.services"), [this, on, id = id.toStdString(), machine = m_machine](const base::Json &now) {
             base::Json value = base::Json::Array{};
@@ -218,7 +218,7 @@ void ManageDesk::actOnService(const QString &op)
 {
     const auto s = m_services.one();
     if (!s) return;
-    const QString name = QString::fromStdString(fleet::SignerLabel::revealed(s->name));
+    const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(s->name));
     struct Kind { ServiceOp op; QString doing, done, title, words, verb; };
     const QHash<QString, Kind> kinds{
         {"start", {ServiceOp::Start, tr("Starting %1…"), tr("%1 runs."), {}, {}, {}}},
@@ -238,7 +238,7 @@ void ManageDesk::actOnProcess(bool force)
 {
     const auto p = m_processes.one();
     if (!p) return;
-    const QString name = tr("%1 (%2)").arg(QString::fromStdString(fleet::SignerLabel::revealed(p->name))).arg(p->pid);
+    const QString name = tr("%1 (%2)").arg(QString::fromStdString(fleet::ApproverLabel::revealed(p->name))).arg(p->pid);
     sure()->ask({(force ? tr("Kill %1 on %2?") : tr("End %1 on %2?")).arg(name, m_name), force ? tr("It can't save anything first.") : tr("It is asked to end. On Windows it is ended at once."), force ? tr("Kill") : tr("End")},
                 [this, force, name, pid = p->pid, started = p->started] { doIt(tr("Ending %1…").arg(name), tr("%1 has ended.").arg(name), [&] { return m_session->endProcess(pid, started, force); }); });
 }

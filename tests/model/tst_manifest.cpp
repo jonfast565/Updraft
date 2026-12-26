@@ -174,7 +174,7 @@ public:
         REQUIRE(!n->undoAllowed);
     }
 
-    void rejects_data()
+    void refuses_data()
     {
         ::updraft::test::Rows::column("json");
         ::updraft::test::Rows::newRow("not json") << static_cast<std::string>(std::string("{nope"));
@@ -188,7 +188,7 @@ public:
         ::updraft::test::Rows::newRow("bad released") << static_cast<std::string>(std::string(R"({"product":"a","version":"1.0.0","released":"December","artifacts":[]})"));
         ::updraft::test::Rows::newRow("bad range") << static_cast<std::string>(manifestJson(artifact("linux-x64"), R"(,"upgrade_from":">=x")"));
     }
-    void rejects()
+    void refuses()
     {
         UPDRAFT_FETCH(std::string, json);
         std::string err;
@@ -203,4 +203,4 @@ UPDRAFT_CASE(TstManifest, vendorInstallerDescriptionsAreStrict)
 UPDRAFT_CASE(TstManifest, aDiskImageNamesNoProgram)
 UPDRAFT_CASE(TstManifest, installerSpecRoundTrips)
 UPDRAFT_CASE(TstManifest, downgradesAreOptIn)
-UPDRAFT_DATA_CASE(TstManifest, rejects)
+UPDRAFT_DATA_CASE(TstManifest, refuses)

@@ -1,8 +1,8 @@
 #pragma once
 #include "AuditLog.h"
-#include "AutomationSigner.h"
+#include "AutomationApprover.h"
 #include "FleetTrust.h"
-#include "ServerSigner.h"
+#include "ServerApprover.h"
 #include "updraft/certs/RenewalRound.h"
 #include "updraft/db/Database.h"
 
@@ -22,11 +22,11 @@ class TrustDesk {
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
-    using Answer = ServerSigner::Answer;
+    using Answer = ServerApprover::Answer;
     static constexpr std::int64_t kPerPerson = 10, kInAll = 400;
 
-    TrustDesk(updraft::db::Database &db, FleetTrust &trust, ServerSigner &signer, AutomationSigner &automation, AuditLog &audit, std::string updates)
-        : m_db(db), m_trust(trust), m_signer(signer), m_automation(automation), m_audit(audit), m_updates(std::move(updates)) {}
+    TrustDesk(updraft::db::Database &db, FleetTrust &trust, ServerApprover &approver, AutomationApprover &automation, AuditLog &audit, std::string updates)
+        : m_db(db), m_trust(trust), m_approver(approver), m_automation(automation), m_audit(audit), m_updates(std::move(updates)) {}
     bool createTables() const;
 
     Answer round() const;
@@ -40,8 +40,8 @@ private:
 
     updraft::db::Database &m_db;
     FleetTrust &m_trust;
-    ServerSigner &m_signer;
-    AutomationSigner &m_automation;
+    ServerApprover &m_approver;
+    AutomationApprover &m_automation;
     AuditLog &m_audit;
     std::string m_updates;
 };

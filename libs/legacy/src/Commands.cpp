@@ -40,7 +40,7 @@ void Commands::describe(Json *report) const
 {
     report->set("commands", m_config.report.commands);
     if (!m_config.report.commands) return;
-    m_door.describe(report, m_state.commands.used, m_state.commands.usedCosigned);
+    m_door.describe(report, m_state.commands.used, m_state.commands.usedByTwo);
 }
 
 void Commands::take(const Json &envelopes)
@@ -56,14 +56,14 @@ void Commands::take(const Json &envelopes)
             if (runs) mine.open.push_back(c.id);
             return saved = m_save(&why);
         };
-        auto v = fleet::CommandDoor::admit(bytes, m_trust, {m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedCosigned, m_config.automation}, &mine.used, &mine.usedCosigned, save);
+        auto v = fleet::CommandDoor::admit(bytes, m_trust, {m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedByTwo, m_config.automation}, &mine.used, &mine.usedByTwo, save);
         if (!v.command) {
             mine.open = open;
             if (!saved) return;                            // it comes again, and before the ones after it
             if (const auto r = m_door.refusal(v, m_machine, bytes, m_host.now())) m_state.report(r->dump());
             continue;
         }
-        m_waiting.push_back({std::move(*v.command), std::move(v.signedBy)});
+        m_waiting.push_back({std::move(*v.command), std::move(v.approvedBy)});
     }
 }
 
@@ -102,7 +102,7 @@ void Commands::finish(const Waiting &w, const Outcome &o, Json result)
 {
     const std::string action = fleet::CommandCodec::actionName(w.command.action);
     Json keys = Json::Array{};
-    for (const fleet::Signer &s : w.by.signers) keys.push(s.fingerprint);
+    for (const fleet::Approver &s : w.by.approvers) keys.push(s.fingerprint);
     result.set("type", "command_result").set("machine", m_machine).set("command", w.command.id).set("outcome", o.outcome).set("code", o.code).set("signers", std::move(keys)).set("final", o.code != "queued");   // its end comes when somebody saw it
     m_state.report(result.dump());
     m_state.commands.last = Engine::when(m_host.now()) + ", " + action + " by " + w.by.describe() + ": " + o.outcome + (o.code.empty() ? "" : " (" + o.code + ")");

@@ -37,10 +37,10 @@ public:
     Json state(const std::string &problem) const;           // problem: what else is wrong, "" = nothing
     Answer replace(const std::string &newId, TimePoint now);
 
-    std::optional<updraft::keys::SavedKey> active() const { return on() ? m_ring->signer() : std::nullopt; }
+    std::optional<updraft::keys::SavedKey> active() const { return on() ? m_ring->approver() : std::nullopt; }
     std::vector<updraft::keys::SavedKey> all() const { return m_ring->all(); }
     const updraft::Account *account() const;                // of the active key, null = the trust file lists it nowhere
-    updraft::keys::KeyRing::Loaded secret() const { return m_ring->signingKey(); }
+    updraft::keys::KeyRing::Loaded secret() const { return m_ring->approvalKey(); }
     std::vector<std::string> openingKeys() const { return m_ring->openingKeys(); }
 
 private:

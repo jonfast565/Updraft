@@ -18,11 +18,11 @@ Item {
             UButton { objectName: "addPlace"; text: qsTr("For…"); Accessible.name: qsTr("Settings for a category, a group or a machine"); onClicked: side.desk.offer() }
         }
     }
-    UButton { id: sign; objectName: "signSettings"; x: Theme.pad; y: header.height + Theme.control + 8; width: parent.width - 2 * x; visible: list.visible && side.desk.waiting > 0; text: side.desk.signText; onClicked: side.desk.askToSign() }
+    UButton { id: approve; objectName: "approveSettings"; x: Theme.pad; y: header.height + Theme.control + 8; width: parent.width - 2 * x; visible: list.visible && side.desk.waiting > 0; text: side.desk.approveText; onClicked: side.desk.askToApprove() }
     UList {
         id: list
         objectName: "places"
-        anchors { left: parent.left; right: parent.right; top: sign.visible ? sign.bottom : header.bottom; topMargin: sign.visible ? 6 : Theme.control; bottom: parent.bottom }
+        anchors { left: parent.left; right: parent.right; top: approve.visible ? approve.bottom : header.bottom; topMargin: approve.visible ? 6 : Theme.control; bottom: parent.bottom }
         visible: side.desk.state === MachineSettingsDesk.Shown
         name: qsTr("For whom")
         model: side.desk.places

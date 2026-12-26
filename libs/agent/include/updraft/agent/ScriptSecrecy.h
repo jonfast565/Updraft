@@ -2,7 +2,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineIdentity.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/model/SealedOutput.h"
 
 #include <cstdint>
@@ -21,7 +21,7 @@ public:
     std::string open(fleet::Command *c, std::string *why) const;
 
     // The output of the one script that runs, for those who signed it.
-    void begin(const fleet::Command &c, const fleet::SignedBy &by);
+    void begin(const fleet::Command &c, const fleet::ApprovedBy &by);
     void end() { m_command.clear(); }
     bool seals(const std::string &command) const { return !command.empty() && command == m_command; }
     std::string seal(std::int64_t seq, const std::string &stream, const std::string &data);   // base64; "" on error

@@ -1,6 +1,6 @@
 // The fleet server's repository: releases and icons sent to it, stopped and gone on with, and what it never takes.
 #include "TestUtil.h"
-#include "SigningBench.h"
+#include "ApprovalBench.h"
 #include "Fetch.h"
 #include "updraft/base/Process.h"
 #include "updraft/model/Catalog.h"
@@ -29,7 +29,7 @@ using test::AccountsServer;
 using test::Fetch;
 
 class TstRepository {
-    struct Bench : test::SigningBench {
+    struct Bench : test::ApprovalBench {
         explicit Bench(std::int64_t limit = 0)
         {
             repository.on = true;
@@ -48,7 +48,7 @@ class TstRepository {
             REQUIRE(Fs::writeFileAtomic(path, bytes));
             return path;
         }
-        static BuiltManifest signedBy(const std::string &key, const std::vector<std::pair<std::string, std::string>> &files, const std::string &version = "1.0.0", const std::string &product = "app")
+        static BuiltManifest approvedBy(const std::string &key, const std::vector<std::pair<std::string, std::string>> &files, const std::string &version = "1.0.0", const std::string &product = "app")
         {
             ManifestInput in;
             in.product = product;
@@ -84,7 +84,7 @@ public:
     {
         Bench b;
         const std::string path = b.file("app.msi", 300'000);
-        const BuiltManifest m = Bench::signedBy(b.alex, {{"windows-x64", path}});
+        const BuiltManifest m = Bench::approvedBy(b.alex, {{"windows-x64", path}});
         std::vector<std::int64_t> steps;
         ServerPublisher::Host host;
         host.progress = [&](std::int64_t sent, std::int64_t all) { CHECK_EQ(all, 300'000); steps.push_back(sent); };
@@ -114,7 +114,7 @@ public:
     {
         Bench b;
         const std::string win = b.file("app.msi", 300'000), arm = b.file("app-arm.msi", 1000);
-        const BuiltManifest one = Bench::signedBy(b.alex, {{"windows-x64", win}}), both = Bench::signedBy(b.alex, {{"windows-x64", win}, {"windows-arm64", arm}});
+        const BuiltManifest one = Bench::approvedBy(b.alex, {{"windows-x64", win}}), both = Bench::approvedBy(b.alex, {{"windows-x64", win}, {"windows-arm64", arm}});
         CHECK_EQ(b.begin(both).body["files"].size(), 2);
         REQUIRE(b.publisher().release(one, {win}, b.alex));
         const auto again = b.begin(both);
@@ -131,7 +131,7 @@ public:
     {
         Bench b;
         const std::string path = b.file("app.msi", 300'000);
-        BuiltManifest m = Bench::signedBy(b.alex, {{"windows-x64", path}});
+        BuiltManifest m = Bench::approvedBy(b.alex, {{"windows-x64", path}});
         int parts = 0;
         ServerPublisher::Host host;
         host.progress = [&](std::int64_t, std::int64_t) { ++parts; };
@@ -165,7 +165,7 @@ public:
         Bench b;
         const std::string path = b.file("app.msi", 100'000);
         const std::string bytes = *Fs::readFile(path, 1 << 20);
-        const BuiltManifest m = Bench::signedBy(b.alex, {{"windows-x64", path}});
+        const BuiltManifest m = Bench::approvedBy(b.alex, {{"windows-x64", path}});
         const std::string id = b.begin(m).body["id"].asString();
         REQUIRE(id.size() == 32);
         CHECK_EQ(b.put(id, 1, 0, "x").status, 400);
@@ -186,7 +186,7 @@ public:
         b.publishFleet();
         BuiltManifest changed = m;
         changed.json = Text::replaceAll(m.json, "1.0.0", "1.0.1");
-        for (const BuiltManifest &bad : {Bench::signedBy(pam, {{"windows-x64", path}}), Bench::signedBy(Crypto::generateKeyPair().secretKey, {{"windows-x64", path}}), changed}) {
+        for (const BuiltManifest &bad : {Bench::approvedBy(pam, {{"windows-x64", path}}), Bench::approvedBy(Crypto::generateKeyPair().secretKey, {{"windows-x64", path}}), changed}) {
             const auto a = b.begin(bad);
             CHECK_EQ(a.status, 400);
             CHECK_MESSAGE(Text::contains(a.body["message"].asString(), "Machines would refuse this release"), a.text);
@@ -194,14 +194,14 @@ public:
         CHECK(b.recorded("signing-refused", "release:"));
         CHECK_EQ(b.post("/admin/uploads", Bench::asked(m, "../x")).status, 400);
         CHECK_EQ(b.post("/admin/uploads", Bench::asked(m, ".x")).status, 400);
-        for (const char *name : {"signing.key", "a.pem"}) CHECK_EQ(b.begin(Bench::signedBy(b.alex, {{"windows-x64", b.file(name, 100)}})).status, 400);
-        CHECK_EQ(b.begin(Bench::signedBy(b.alex, {{"windows-x64", path}, {"windows-arm64", b.file("twin.msi", 100'000)}})).status, 400);
+        for (const char *name : {"signing.key", "a.pem"}) CHECK_EQ(b.begin(Bench::approvedBy(b.alex, {{"windows-x64", b.file(name, 100)}})).status, 400);
+        CHECK_EQ(b.begin(Bench::approvedBy(b.alex, {{"windows-x64", path}, {"windows-arm64", b.file("twin.msi", 100'000)}})).status, 400);
     }
 
     void whoMayDoWhat()
     {
         Bench b;
-        const BuiltManifest m = Bench::signedBy(b.alex, {{"windows-x64", b.file("app.msi", 1000)}});
+        const BuiltManifest m = Bench::approvedBy(b.alex, {{"windows-x64", b.file("app.msi", 1000)}});
         b.s->add("olga", Role::Operator);
         b.s->add("vera", Role::Viewer);
         const std::string op = b.s->token("olga"), viewer = b.s->token("vera");
@@ -226,9 +226,9 @@ public:
     {
         Bench b;
         const std::string win = b.file("app.msi", 90'000), arm = b.file("app-arm.msi", 80'000, 'y');
-        REQUIRE(b.publisher().release(Bench::signedBy(b.alex, {{"windows-x64", win}}), {win}, b.alex));
+        REQUIRE(b.publisher().release(Bench::approvedBy(b.alex, {{"windows-x64", win}}), {win}, b.alex));
         // another system joins it, and is signed again with the first
-        const auto more = b.publisher().release(Bench::signedBy(b.alex, {{"windows-arm64", arm}}), {arm}, b.alex);
+        const auto more = b.publisher().release(Bench::approvedBy(b.alex, {{"windows-arm64", arm}}), {arm}, b.alex);
         REQUIRE_MESSAGE(more, more.error().message);
         const std::string json = b.published("releases/app/v1.0.0/manifest.json");
         const auto both = Manifest::fromJson(json);
@@ -239,14 +239,14 @@ public:
         CHECK_EQ(b.releases()[0]["platforms"].size(), 2);
         // a changed one does not, whoever signs it
         const std::string other = (Fs::makeDirs(b.dir.path() + "/other"), b.file("other/app.msi", 70'000, 'z'));
-        const BuiltManifest changed = Bench::signedBy(b.alex, {{"windows-x64", other}});
+        const BuiltManifest changed = Bench::approvedBy(b.alex, {{"windows-x64", other}});
         const auto refused = b.publisher().release(changed, {other}, b.alex);
         REQUIRE(!refused);
         CHECK(Text::contains(refused.error().message, "Give it a new version"));
         CHECK_EQ(b.begin(changed).status, 409);
         const std::string robin = b.fleet.person("robin", {"release"});
         b.publishFleet();
-        const auto theirs = b.publisher().release(Bench::signedBy(robin, {{"macos-arm64", other}}), {other}, robin);
+        const auto theirs = b.publisher().release(Bench::approvedBy(robin, {{"macos-arm64", other}}), {other}, robin);
         REQUIRE(!theirs);
         CHECK(Text::contains(theirs.error().message, "approved with another key"));
         CHECK_EQ(b.published("releases/app/v1.0.0/manifest.json"), json);
@@ -261,7 +261,7 @@ public:
         if (now[0]["used"].asBool()) CHECK_EQ(b.s->call("DELETE", "/admin/releases/app/v1.0.0", b.admin).status, 409);   // what machines would go back to
         CHECK_EQ(b.s->call("DELETE", "/admin/releases/app/v9", b.admin).status, 404);
         CHECK_EQ(b.s->call("DELETE", "/admin/releases/app/..", b.admin).status, 404);
-        REQUIRE(b.publisher().release(Bench::signedBy(b.alex, {{"windows-x64", win}}, "3.0.0", "tool"), {win}, b.alex));
+        REQUIRE(b.publisher().release(Bench::approvedBy(b.alex, {{"windows-x64", win}}, "3.0.0", "tool"), {win}, b.alex));
         CHECK_EQ(b.s->call("DELETE", "/admin/releases/tool/v3.0.0", b.admin).status, 200);
         CHECK(!std::filesystem::exists(Fs::path(b.updates + "/releases/tool")));
         CHECK(b.recorded("release-removed", "tool v3.0.0"));
@@ -271,7 +271,7 @@ public:
     {
         Bench b(185'000);
         const std::string first = b.file("a.msi", 90'000), second = b.file("b.msi", 100'000, 'y');
-        const BuiltManifest one = Bench::signedBy(b.alex, {{"windows-x64", first}}), two = Bench::signedBy(b.alex, {{"windows-x64", second}}, "2.0.0");
+        const BuiltManifest one = Bench::approvedBy(b.alex, {{"windows-x64", first}}), two = Bench::approvedBy(b.alex, {{"windows-x64", second}}, "2.0.0");
         const std::string id = b.begin(one).body["id"].asString();
         REQUIRE(!id.empty());
         const auto full = b.begin(two);   // what still comes counts, too
@@ -386,11 +386,11 @@ public:
     {
         Bench b;
         const std::string path = b.file("app.msi", 1000);
-        const BuiltManifest there = Bench::signedBy(b.alex, {{"windows-x64", path}}, "9.0.0"), mine = Bench::signedBy(b.alex, {{"windows-arm64", path}});
+        const BuiltManifest there = Bench::approvedBy(b.alex, {{"windows-x64", path}}, "9.0.0"), mine = Bench::approvedBy(b.alex, {{"windows-arm64", path}});
         const auto joined = publish::ReleaseJoin::add(there.json, there.signature, mine, b.alex);
         REQUIRE(!joined);
         CHECK_EQ(joined.error().message, "app 9.0.0 is there under this name, not app 1.0.0");
-        CHECK(publish::ReleaseJoin::add(mine.json, mine.signature, Bench::signedBy(b.alex, {{"windows-x64", path}}), b.alex));
+        CHECK(publish::ReleaseJoin::add(mine.json, mine.signature, Bench::approvedBy(b.alex, {{"windows-x64", path}}), b.alex));
     }
 };
 

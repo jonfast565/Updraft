@@ -67,9 +67,9 @@ struct Ring {
     void reopen() { KeyRing::use(std::make_unique<KeyRing>(store, dir.filePath("keys.json").toStdString())); }
     void save() { REQUIRE_MESSAGE(KeyRing::shared().add(key, &why), why); }
     // From now on two people sign these.
-    void cosign(const std::vector<std::string> &actions)
+    void needsTwo(const std::vector<std::string> &actions)
     {
-        fleet.file.cosign = actions;
+        fleet.file.twoPersonActions = actions;
         ++fleet.file.serial;
         REQUIRE(keys::KnownFleet::shared().take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Changed);
     }
@@ -113,7 +113,7 @@ struct World {
         machine(kId, "Lab host", R"({"vm.lab01":"suspended","vm.lab02":"started"})");
         QObject::connect(&core, &ConsoleCore::notice, &core, [this](const QString &text) { said << text; });
         QObject::connect(&core, &ConsoleCore::notificationRaised, &core, [this](const notify::Notification &n) { told << n; });
-        core.setAskToSign([this](const SignQuestion &q, SignQuestion::Answer yes) {
+        core.setAskToApprove([this](const ApprovalQuestion &q, ApprovalQuestion::Answer yes) {
             asked << q.summary;
             warned = q.warning;
             if (!answer.none()) yes({answer, {}});
@@ -240,7 +240,7 @@ public:
         for (const auto &x : {two, group, all, script}) REQUIRE(!ConsoleCore::harmless(x));
 
         // two signatures needed: a person has to see that
-        ring.cosign({"vm"});
+        ring.needsTwo({"vm"});
         d.core.fleetTrust()->refresh();
         d.vm(VmOp::Start, "lab01");
         UPDRAFT_COMPARE(int(d.asked.size()), 7);
@@ -250,12 +250,12 @@ public:
     }
 
     // No window that could ask: then nothing is signed, whatever it was.
-    void nothingIsSignedWhenNobodyCanBeAsked()
+    void nothingIsApprovedWhenNobodyCanBeAsked()
     {
         Ring ring;
         ring.save();
         World d;
-        d.core.setAskToSign({});
+        d.core.setAskToApprove({});
         d.vm(VmOp::Stop, "lab02");
         d.core.controlJobs(JobOp::Stop, {QJsonObject{{"command", "cmd-1"}, {"machine", kId}}, QJsonObject{{"command", "cmd-2"}, {"machine", kId}}});
         d.core.openPush(CommandAction::CheckNow, {}, {kId});
@@ -355,7 +355,7 @@ public:
         k.use(file);
         k.setRemember(true);
         UPDRAFT_COMPARE(k.accepted(), QString());
-        UPDRAFT_COMPARE(KeyRing::shared().signingKey().key, ring.key);
+        UPDRAFT_COMPARE(KeyRing::shared().approvalKey().key, ring.key);
         REQUIRE(QFile::exists(file));
 
         k.begin();
@@ -365,7 +365,7 @@ public:
         k.use(ring.file("other.key", Crypto::generateKeyPair().secretKey));
         UPDRAFT_COMPARE(k.key().path(), ring.dir.filePath("other.key").toStdString());
         UPDRAFT_COMPARE(k.accepted(), QString());
-        UPDRAFT_COMPARE(KeyRing::shared().signingKey().key, ring.key);
+        UPDRAFT_COMPARE(KeyRing::shared().approvalKey().key, ring.key);
     }
 
     void aSecondClickIsNotASecondCommand()
@@ -682,7 +682,7 @@ public:
     void controlsWaitTooWhenTheyNeedTwo()
     {
         Ring ring;
-        ring.cosign({"job"});
+        ring.needsTwo({"job"});
         World d(&ring.fleet);
         d.core.fleetTrust()->refresh();
         d.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
@@ -692,7 +692,7 @@ public:
         REQUIRE(d.asked.last().contains("Needs two approvals"));
         UPDRAFT_TRY(d.heard("Approved first"), 10000);
         UPDRAFT_TRY_COMPARE(int(d.core.pending()->waiting().size()), 1, 10000);
-        UPDRAFT_COMPARE(SignerText::describe(d.core.pending()->waiting()[0].command()), QString("Job control: stop cmd-1"));
+        UPDRAFT_COMPARE(ApproverText::describe(d.core.pending()->waiting()[0].command()), QString("Job control: stop cmd-1"));
         UPDRAFT_COMPARE(offered, 0);
         UPDRAFT_COMPARE(d.sent(), 0);
         // decided by nobody while no window can show it
@@ -704,15 +704,15 @@ public:
     }
 
     // Whose key it is only the trust file says, and without a root there is none; a stranger's first signature the server keeps out.
-    void whoSignsHasToBeKnown()
+    void whoApprovesHasToBeKnown()
     {
         Ring ring;
-        ring.cosign({"run-script"});
+        ring.needsTwo({"run-script"});
         test::ThisComputer::forget();
         World d(&ring.fleet);
         d.core.fleetTrust()->refresh();
         fleet::Command c = test::Operators::script(d.next(), kId.toStdString());
-        c.cosign = true;
+        c.needsTwo = true;
         d.core.sendCommand(c, KeyRef::file(ring.file("signing.key", ring.key).toStdString()));
         REQUIRE_MESSAGE(d.heard("Choose the root certificate"), qPrintable(d.said.join('|')));
 
@@ -725,13 +725,13 @@ public:
         UPDRAFT_TRY_MESSAGE(why.contains("belongs to no account"), qPrintable(why), 5000);
         c.account = stranger.id();
         const auto letter = test::SealedScripts::of(c, {{kId.toStdString(), Crypto::generateKeyPair().publicKey}}, stranger.pair.secretKey, {ring.alex.pair.publicKey});
-        const Json first = Json().set("envelope", *Json::parse(fleet::CommandSigner::signFirst(letter, stranger.pair.secretKey)));
+        const Json first = Json().set("envelope", *Json::parse(fleet::CommandSigner::approveFirst(letter, stranger.pair.secretKey)));
         REQUIRE(d.call("POST", "/admin/pending", first.dump()).status != 200);
         UPDRAFT_COMPARE(d.sent(), 0);
     }
 
     // The second person sees all of it, and signs only with a key of their own.
-    void theReviewShowsAllOfItAndSignsOnlyWithAnotherKey()
+    void theReviewShowsAllOfItAndApprovesOnlyWithAnotherKey()
     {
         Ring ring;
         World d;
@@ -773,18 +773,18 @@ public:
     }
 
     // Names come from the trust file, by the fingerprints the machine reported; without it, the fingerprint.
-    void resultsSayWhoSigned()
+    void resultsSayWhoApproved()
     {
         const test::Operator alex("Alex from IT", {"run-script"}), sam("Sam", {"run-script"}), stranger("", {"run-script"});
         const Trust trust = test::Operators::trust({&alex, &sam});
-        const auto by = [&](const QJsonArray &signers) { return SignerText::of({{"signers", signers}}, trust); };
+        const auto by = [&](const QJsonArray &approvers) { return ApproverText::of({{"signers", approvers}}, trust); };
         const auto print = [](const test::Operator &o) { return QString::fromStdString(o.fingerprint()); };
         UPDRAFT_COMPARE(by({print(alex), print(sam)}), QString("Alex from IT and Sam"));
         UPDRAFT_COMPARE(by({print(stranger), "<b>Boss</b>"}), "unknown key " + print(stranger).left(16));   // not a fingerprint: dropped
         UPDRAFT_COMPARE(by({}), QString());
-        UPDRAFT_COMPARE(SignerText::refusal("cosign-missing"), QString("second approval missing"));
-        UPDRAFT_COMPARE(SignerText::refusal("unknown-key"), QString("approved by a key the machine does not trust"));
-        UPDRAFT_COMPARE(SignerText::refusal("disk-full"), QString("disk-full"));
+        UPDRAFT_COMPARE(ApproverText::refusal("cosign-missing"), QString("second approval missing"));
+        UPDRAFT_COMPARE(ApproverText::refusal("unknown-key"), QString("approved by a key the machine does not trust"));
+        UPDRAFT_COMPARE(ApproverText::refusal("disk-full"), QString("disk-full"));
     }
 
     // ---- who can read a script ----
@@ -832,7 +832,7 @@ public:
         REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, a1.secretKey, nullptr));
         UPDRAFT_COMPARE(SealedLetter::readers(sealed.command->sealedScript), std::size_t(2));
         scripts.setTrust(test::Operators::trust({&ring.alex, &ring.sam}, {"run-script"}));
-        command.cosign = true;
+        command.needsTwo = true;
         sealed = scripts.seal(command, mine, {true, ids});
         REQUIRE_MESSAGE(sealed.command, sealed.error);
         REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, ring.sam.pair.secretKey, nullptr));
@@ -1034,9 +1034,9 @@ UPDRAFT_CASE(TstConsoleCore, oneMachineIsWokenAtOnceAndTwoAreAskedAbout)
 UPDRAFT_CASE(TstConsoleCore, aCommandGoesOutAgain)
 UPDRAFT_CASE(TstConsoleCore, aServerThatLies)
 UPDRAFT_CASE(TstConsoleCore, aScriptGoesOutAgainThroughItsOwnQuestion)
-UPDRAFT_CASE(TstConsoleCore, whoSignsHasToBeKnown)
-UPDRAFT_CASE(TstConsoleCore, theReviewShowsAllOfItAndSignsOnlyWithAnotherKey)
-UPDRAFT_CASE(TstConsoleCore, resultsSayWhoSigned)
+UPDRAFT_CASE(TstConsoleCore, whoApprovesHasToBeKnown)
+UPDRAFT_CASE(TstConsoleCore, theReviewShowsAllOfItAndApprovesOnlyWithAnotherKey)
+UPDRAFT_CASE(TstConsoleCore, resultsSayWhoApproved)
 UPDRAFT_CASE(TstConsoleCore, aScriptIsSealedOnlyToWhomSomebodyVouchedFor)
 UPDRAFT_CASE(TstConsoleCore, whoARunReaches)
 UPDRAFT_CASE(TstConsoleCore, theSameAgainAsksOnlyOnce)
@@ -1046,5 +1046,5 @@ UPDRAFT_CASE(TstConsoleCore, theServersRecordIsRead)
 UPDRAFT_CASE(TstConsoleCore, aTableIsSavedForItsOwnerOnly)
 UPDRAFT_CASE(TstConsoleCore, theSharedTokenForgetsNoMachine)
 UPDRAFT_CASE(TstConsoleCore, filesAreRememberedWhileTheyAreThere)
-UPDRAFT_CASE(TstConsoleCore, nothingIsSignedWhenNobodyCanBeAsked)
+UPDRAFT_CASE(TstConsoleCore, nothingIsApprovedWhenNobodyCanBeAsked)
 UPDRAFT_CASE(TstConsoleCore, controlsWaitTooWhenTheyNeedTwo)

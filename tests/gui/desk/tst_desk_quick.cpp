@@ -398,8 +398,8 @@ public:
         r.desk()->macro()->load(macro(R"({"name":"Fill in the form","steps":[{"press":"shift"},{"wait":1500},{"release":"shift"},{"text":"hunter2"}]})"));
         REQUIRE(r.c->click("sendMacro"));
         test::Wait::wait(250);
-        REQUIRE_MESSAGE(r.c->text("signSummary").startsWith("Plays “Fill in the form” on Studio Mac"), qPrintable(r.c->text("signSummary")));
-        REQUIRE(!QuickLook::item(r.c->console->window(), "signSummary"));   // here, and not in the console's own window
+        REQUIRE_MESSAGE(r.c->text("approveSummary").startsWith("Plays “Fill in the form” on Studio Mac"), qPrintable(r.c->text("approveSummary")));
+        REQUIRE(!QuickLook::item(r.c->console->window(), "approveSummary"));   // here, and not in the console's own window
         QuickLook::snapBoth(r.c->w(), "session-22-macro-send");
         REQUIRE(r.c->click("yes"));
         UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);

@@ -32,7 +32,7 @@ public:
         std::string system;                            // why the package manager can't install it
         std::string removal;                           // why this machine can't take it off
         bool requests = false, asked = false;          // requests are sent; one was, lately
-        bool declined = false;                         // ...and somebody said no
+        bool denied = false;                         // ...and somebody said no
     };
     explicit SoftwareOffer(Facts facts) : m(std::move(facts)) {}
 

@@ -4,9 +4,9 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SecretPrompt.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/keys/KeyBackup.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <iostream>
 #include <set>
@@ -16,7 +16,7 @@ using updraft::base::Json;
 using updraft::fleet::KeyFingerprint;
 using updraft::keys::KeyRing;
 using updraft::keys::SavedKey;
-using updraft::keys::SigningKey;
+using updraft::keys::ApprovalKey;
 
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
@@ -53,11 +53,11 @@ int KeyCommand::run(const std::vector<std::string> &args, const World &w)
 int KeyCommand::import(const std::string &file, const World &w)
 {
     if (!w.ring.lasting()) { w.err << "error: this computer has no secret store, so the key would be gone when this command ends\n"; return kFail; }
-    const auto key = SigningKey::load(updraft::keys::KeyRef::file(file));
+    const auto key = ApprovalKey::load(updraft::keys::KeyRef::file(file));
     if (!key.ok()) { w.err << "error: " << key.error << "\n"; return kFail; }
     std::string why;
     if (!w.ring.add(key.key, &why)) { w.err << "error: " << why << "\n"; return kFail; }
-    w.out << "saved in " << w.ring.where() << ": " << KeyFingerprint::of(SigningKey::publicKeyOf(key.key)) << "\n"
+    w.out << "saved in " << w.ring.where() << ": " << KeyFingerprint::of(ApprovalKey::publicKeyOf(key.key)) << "\n"
           << "the file is unchanged. Move it somewhere safe and offline, or delete it: a new key needs only a new certificate.\n";
     return kOk;
 }

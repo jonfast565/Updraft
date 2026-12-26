@@ -35,7 +35,7 @@ private:
     int showMachine(const std::string &id);
     int setSettings(const std::vector<std::string> &pairs);
     int order(const std::vector<std::string> &groups);
-    int signSettings();
+    int approveSettings();
 
     std::optional<Json> call(const std::string &method, const std::string &path, const Json &body, std::string *why) const;
     std::optional<std::map<std::string, std::string>> names(std::string *why) const;    // what the server says each machine is called

@@ -4,12 +4,12 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Signers.h"
-#include "updraft/fleet/SigningMode.h"
+#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/ApprovalMode.h"
 #include "updraft/fleet/TrustReach.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <algorithm>
 #include <iostream>
@@ -27,7 +27,7 @@ using certs::Renewal;
 using certs::TrustEditor;
 using keys::KeyRing;
 using keys::KnownFleet;
-using keys::SigningKey;
+using keys::ApprovalKey;
 
 namespace {
 
@@ -143,7 +143,7 @@ std::optional<std::string> CertCommand::ownKey(std::string *why) const
     KeyRing &ring = KeyRing::shared();
     if (!ring.lasting()) { *why = "this computer has no secret store for the key: say where to write it with --key-out FILE"; return std::nullopt; }
     // Asked again before there was a certificate: the same key, so that a request on its way stays good.
-    const auto active = ring.signer(), next = ring.next();
+    const auto active = ring.approver(), next = ring.next();
     const auto waits = next ? next : active && !KnownFleet::shared().holder(active->publicKey) ? active : std::nullopt;
     if (waits) {
         auto l = ring.secretOf(waits->publicKey);
@@ -162,7 +162,7 @@ int CertCommand::request() const
     const auto key = ownKey(&why);
     if (!key) return fail(why);
     // Signed with the key this account has now, if there is one: that lets it be granted with many others.
-    const auto present = m_p.isSet("key-out") ? std::nullopt : KeyRing::shared().signer();
+    const auto present = m_p.isSet("key-out") ? std::nullopt : KeyRing::shared().approver();
     const auto mine = present ? KnownFleet::shared().holder(present->publicKey) : std::nullopt;
     const std::string proof = mine && mine->id == id ? KeyRing::shared().secretOf(present->publicKey).key : std::string();
     const std::string text = Renewal::make(id, *key, proof);
@@ -170,7 +170,7 @@ int CertCommand::request() const
     const bool leaves = m_place.onServer();
     if (leaves && !(why = m_place.leave(text)).empty()) return fail(why);
     if ((!leaves || m_p.isSet("out")) && !Fs::writeFileAtomic(out, text, Fs::Access::KeepOrShared, &why)) return fail(why);
-    const std::string fingerprint = KeyFingerprint::of(SigningKey::publicKeyOf(*key));
+    const std::string fingerprint = KeyFingerprint::of(ApprovalKey::publicKeyOf(*key));
     m_w.out << (leaves ? "left a request with " + m_p.value("server") : "wrote " + out) << " for key " << KeyFingerprint::shortForm(fingerprint) << ". It holds no secret" << (leaves ? "\n" : ": give it to whoever has the root\n")
             << (proof.empty() ? "whoever has the root compares the key with you first: " + fingerprint + "\n" : "")
             << "the private key is in " << (m_p.isSet("key-out") ? m_p.value("key-out") : KeyRing::shared().where()) << "\n";
@@ -218,7 +218,7 @@ std::optional<Issuer> CertCommand::issuer(const std::string &certificate, const 
     const auto pem = Fs::readFile(certificate, Certificate::kMaxPem, why);
     auto root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
     if (!root) return std::nullopt;
-    auto key = SigningKey::load(keys::KeyRef::file(keyFile));
+    auto key = ApprovalKey::load(keys::KeyRef::file(keyFile));
     if (!key.ok()) { *why = key.error; return std::nullopt; }
     return Issuer::with(std::move(*root), std::move(key.key), why);
 }
@@ -342,17 +342,17 @@ int CertCommand::changeRoot() const
 int CertCommand::mode() const
 {
     std::string why;
-    const auto to = fleet::SigningMode::parse(word(1));
+    const auto to = fleet::ApprovalMode::parse(word(1));
     if (!to) return bad("mode takes central, two-people or people");
     auto e = editor(&why);
     if (!e) return fail(why);
-    const auto change = fleet::SigningMode::change(*to, e->file());
+    const auto change = fleet::ApprovalMode::change(*to, e->file());
     for (const auto &[id, may] : change.may) {
         if (why = e->allow(id, may); !why.empty()) return fail(why);
         m_w.out << id << " may now: " << (may.empty() ? "nothing" : Text::join(may, ", ")) << "\n";
     }
-    if (why = e->twoPeople(change.cosign); !why.empty()) return fail(why);
-    return save(*e, "mode " + word(1) + (change.cosign.empty() ? "" : ". Two people have to approve: " + Text::join(change.cosign, ", ")));
+    if (why = e->twoPeople(change.needsTwo); !why.empty()) return fail(why);
+    return save(*e, "mode " + word(1) + (change.needsTwo.empty() ? "" : ". Two people have to approve: " + Text::join(change.needsTwo, ", ")));
 }
 
 int CertCommand::publish() const
@@ -464,7 +464,7 @@ void CertCommand::print(const TrustFile &f, std::ostream &out)
         for (const AccountCertificate &c : a.certificates)
             out << "    key " << KeyFingerprint::shortForm(c.fingerprint()) << ", " << day(c.from) << " to " << day(c.until) << (c.until <= Time::now() ? "  ENDED" : "") << "\n";
     }
-    if (!f.cosign.empty()) out << "  two people approve: " << Text::join(f.cosign, ", ") << "\n";
+    if (!f.twoPersonActions.empty()) out << "  two people approve: " << Text::join(f.twoPersonActions, ", ") << "\n";
     if (!f.revoked.empty()) out << "  revoked: " << Text::join(f.revoked, ", ") << "\n";
 }
 
@@ -512,7 +512,7 @@ int CertCommand::trust(const std::vector<std::string> &args, const World &w)
     if (!t) return fail(why);
     w.out << "root " << KeyFingerprint::of(t->root()) << "\n";
     print(*t->file(), w.out);
-    const auto mine = KeyRing::shared().signer();
+    const auto mine = KeyRing::shared().approver();
     const auto me = mine ? KnownFleet::shared().holder(mine->publicKey) : std::nullopt;
     if (mine) w.out << (me ? "you are " + me->name() : "the key saved here belongs to no account (updraftctl cert request ID)") << "\n";
     return kOk;

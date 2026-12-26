@@ -17,7 +17,7 @@ public:
     struct Server { std::string url, tokenFile; };
     // Which machines there are and whose keys somebody vouched for. nullptr and *why when that can't be found out.
     static std::shared_ptr<SealedCommand> prepare(const updraft::base::CommandLine &p, const Server &server, std::string *why);
-    // Its script sealed to the machines it names, `secretKey`, and with c.cosign whoever may sign it as the second person. Machines that can't
+    // Its script sealed to the machines it names, `secretKey`, and with c.needsTwo whoever may sign it as the second person. Machines that can't
     // be sent one are an error, or left out and said on stderr.
     updraft::fleet::BuiltCommand seal(updraft::fleet::BuiltCommand built, const std::string &secretKey, const updraft::Trust &trust, bool leaveOut) const;
 

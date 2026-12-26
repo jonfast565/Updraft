@@ -29,8 +29,8 @@ Item {
             Row {
                 visible: pane.desk.drafted
                 spacing: 8
-                UButton { objectName: "signDraft"; kind: "main"; text: qsTr("Approve and send…"); enabled: pane.desk.whyNotSign === ""; why: pane.desk.whyNotSign; onClicked: pane.desk.signDraft() }
-                UButton { objectName: "declineDraft"; text: qsTr("Deny…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.declineDraft() }
+                UButton { objectName: "approveDraft"; kind: "main"; text: qsTr("Approve and send…"); enabled: pane.desk.whyNotApprove === ""; why: pane.desk.whyNotApprove; onClicked: pane.desk.approveDraft() }
+                UButton { objectName: "denyDraft"; text: qsTr("Deny…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.denyDraft() }
             }
             Repeater {
                 model: pane.desk.draftTexts

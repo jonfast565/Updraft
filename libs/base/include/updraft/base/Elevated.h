@@ -12,7 +12,7 @@ class UPDRAFT_BASE_EXPORT Elevated {
 public:
     struct Result {
         bool ran = false;                 // false: `why` says whether they said no, or there is no way to ask
-        bool declined = false;
+        bool denied = false;
         int exitCode = -1;
         std::string output, why;          // output: not on Windows, where the program has no way to say anything back
     };
