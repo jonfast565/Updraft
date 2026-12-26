@@ -416,7 +416,11 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
 {
     using Op = fleet::JobControl::Op;
     if (jobs.isEmpty()) return;
-    const QString later = op == Op::Pause ? QStringLiteral(" It goes on by itself after 24 hours, or when you resume it.") : QString();
+    const auto timed = std::count_if(jobs.begin(), jobs.end(), &JobControls::scheduled);
+    const QString later = op != Op::Pause ? QString()
+        : timed == 0           ? QStringLiteral(" It goes on by itself after 24 hours, or when you resume it.")
+        : timed == jobs.size() ? QStringLiteral(" It stays paused until you resume it.")
+                               : QStringLiteral(" Schedules stay paused until you resume them. The rest goes on by itself after 24 hours.");
     std::map<QString, QStringList> machines;   // one command controls one command's work, on any of its machines
     QStringList lines;
     for (const QJsonObject &j : jobs) {
@@ -428,6 +432,10 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
         const auto &[command, on] = *machines.begin();
         return requestControl(jobCommand(op, command, on, lastSerial()),
                               QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), m_scriptNames.describeJob(jobs.first()), command, MachinesModel::displayName(machineById(on.first())), later));
+    }
+    if (machines.size() == 1 && timed == jobs.size()) {   // one schedule: how many machines says more than their names
+        const auto &[command, on] = *machines.begin();
+        return requestControl(jobCommand(op, command, on, lastSerial()), QStringLiteral("%1 the schedule “%2” on %3 machines.%4").arg(JobControls::opText(op), m_scriptNames.describeJob(jobs.first())).arg(on.size()).arg(later), {}, {}, true);
     }
     if (!operatorOrSay()) return;
     std::vector<fleet::Command> commands;

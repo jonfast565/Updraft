@@ -166,6 +166,7 @@ public:
     // A signed script with times of its own: scripts-off, interpreter or too-many ("" = it is planned).
     std::string scheduleScript(const fleet::Command &command);
     TaskRunner *tasks() { return m_tasks.get(); }
+    base::Json schedules() const;               // [{id, name, next?}]: what runs by itself here, without `next` while it is paused
     std::string takeMessage(const fleet::Command &command);
     std::string changeAccount(const fleet::Command &command);
     MessageKeeper *messages() { return m_messages.get(); }   // null while the owner's messages setting is off

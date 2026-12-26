@@ -49,7 +49,7 @@ std::optional<io::Proxy> AgentService::proxyFor(const AgentConfig &config)
 
 std::string AgentService::authorize(const std::string &method, const ipc::Peer &peer)
 {
-    static const std::set<std::string, std::less<>> open{"status", "computer", "listProducts", "history", "jobs", "work", "checkNow"};
+    static const std::set<std::string, std::less<>> open{"status", "computer", "listProducts", "history", "jobs", "work", "schedules", "checkNow"};
     if (open.contains(method)) return {};
     if (peer.known && (peer.admin || peer.sameUser)) return {};
     return peer.known ? "'" + method + "' needs administrator rights" : "'" + method + "' refused: the caller could not be identified";
@@ -164,6 +164,7 @@ const std::map<std::string, AgentService::Method> &AgentService::methods()
         {"pauseWork", [](AgentService &s, const Json &p) { return controlWork(s, p, fleet::JobControl::Op::Pause); }},
         {"resumeWork", [](AgentService &s, const Json &p) { return controlWork(s, p, fleet::JobControl::Op::Resume); }},
         {"work", [](AgentService &s, const Json &) { return Reply::ok(single("work", s.m_engine.work())); }},
+        {"schedules", [](AgentService &s, const Json &) { return Reply::ok(single("schedules", s.m_engine.schedules())); }},
         {"setChannel", &AgentService::setChannel},
         {"postponeRestart", [](AgentService &s, const Json &p) {
             return s.m_engine.restarts() ? RestartEndpoint::handle(*s.m_engine.restarts(), s.m_engine.now(), "postponeRestart", p) : Reply::fail("restart-off");

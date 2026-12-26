@@ -76,6 +76,15 @@ public:
         s.exclusively([&] { REQUIRE(s.m_register->vouch(machine, base::Json().set("vouch", text), base::Time::now()).status == 200); });
     }
     // The server names another key as this machine's, as one that somebody broke into could.
+    // The server forgets that a command has a schedule, and remembers it again: then only its runs can't be asked for.
+    static void hideSchedule(FleetServer &s, const std::string &command, bool hidden)
+    {
+        const std::string sql = hidden ? "UPDATE commands SET sent_schedule = schedule, schedule = NULL WHERE id = ?" : "UPDATE commands SET schedule = sent_schedule WHERE id = ?";
+        s.exclusively([&] {
+            if (hidden) REQUIRE(s.m_db->execute("ALTER TABLE commands ADD COLUMN sent_schedule TEXT", {}));
+            REQUIRE(s.m_db->execute(sql, {command}));
+        });
+    }
     static void swapKey(FleetServer &s, const std::string &machine, const std::string &key)
     {
         s.exclusively([&] { REQUIRE(s.m_db->execute("UPDATE enrolled_machines SET key = ? WHERE machine = ?", {base::Crypto::toBase64(key), machine})); });

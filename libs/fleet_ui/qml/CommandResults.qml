@@ -8,18 +8,19 @@ Item {
     required property CommandOutput results
     readonly property bool shown: results.state === CommandOutput.Shown
     Rectangle { width: parent.width; height: 1; color: Theme.line }
+    UText { id: heading; objectName: "resultHeading"; visible: view.shown && text !== ""; x: Theme.pad; y: 7; width: list.width - 2 * x; text: view.results.heading; color: Theme.muted; font.pixelSize: Theme.small; font.weight: Font.DemiBold }
     UList {
         id: list
         objectName: "resultMachines"
         visible: view.shown
-        anchors { top: parent.top; topMargin: 1; bottom: parent.bottom }
-        width: Math.max(150, Math.min(220, parent.width * 0.32))
+        anchors { top: heading.visible ? heading.bottom : parent.top; topMargin: heading.visible ? 4 : 1; bottom: parent.bottom }
+        width: heading.text !== "" ? Math.max(200, Math.min(280, parent.width * 0.4)) : Math.max(150, Math.min(220, parent.width * 0.32))
         bottomMargin: 0
-        name: qsTr("Machines")
+        name: heading.visible ? heading.text : qsTr("Machines")
         model: view.results.machines
         chosen: view.results.chosen
         onPicked: key => view.results.chosen = key
-        delegate: UListRow { required text; required line; required tone; objectName: "result-" + key; selected: key === (ListView.view as UList)?.chosen }
+        delegate: UListRow { required text; required line; required tone; required property string when; end: when; objectName: "result-" + key; selected: key === (ListView.view as UList)?.chosen }
     }
     Rectangle { visible: view.shown; x: list.width; width: 1; height: parent.height; color: Theme.line }
     UText { id: about; objectName: "resultAbout"; visible: view.shown && text !== ""; anchors { left: list.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; top: parent.top; topMargin: 6 } text: view.results.about; color: Theme.muted; font.pixelSize: Theme.small }

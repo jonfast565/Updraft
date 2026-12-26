@@ -33,6 +33,18 @@ Column {
             }
         }
         FormField {
+            visible: fields.form.kind === TimesForm.Words
+            width: parent.width
+            label: qsTr("Days and times")
+            problem: fields.form.ruleProblem
+            Item {
+                width: parent.width
+                height: rule.height
+                SuggestField { id: rule; objectName: "taskRule"; width: parent.width - rules.width - 8; name: qsTr("Days and times"); text: fields.form.rule; options: fields.form.examples; wrong: fields.form.ruleProblem !== ""; onEdited: text => fields.form.rule = text }
+                UInfo { id: rules; objectName: "taskRuleInfo"; anchors.right: parent.right; about: qsTr("days in words"); words: fields.form.ruleAbout }
+            }
+        }
+        FormField {
             visible: fields.form.kind === TimesForm.Daily
             width: parent.width
             label: qsTr("Only on")
@@ -49,7 +61,15 @@ Column {
         Row {
             spacing: 16
             FormField {
-                visible: fields.form.kind !== TimesForm.Every
+                visible: fields.form.kind === TimesForm.Words
+                width: 150
+                label: qsTr("Counts from")
+                problem: fields.form.fromProblem
+                hint: qsTr("For “every other”")
+                UField { objectName: "taskFrom"; width: 130; text: fields.form.from; wrong: fields.form.fromProblem !== ""; Accessible.name: qsTr("The date it counts from"); onTextEdited: fields.form.from = text }
+            }
+            FormField {
+                visible: fields.form.kind === TimesForm.Daily || fields.form.kind === TimesForm.Once
                 width: 150
                 label: qsTr("Time on the machine")
                 problem: fields.form.timeProblem
@@ -67,6 +87,19 @@ Column {
                 label: qsTr("If it was off, run within")
                 USelect { objectName: "taskWait"; width: 160; model: fields.form.waits; currentIndex: fields.form.wait; Accessible.name: qsTr("If the machine was off, run within"); onActivated: index => fields.form.wait = index }
             }
+        }
+        Row {
+            visible: fields.form.kind === TimesForm.Words && fields.form.next.length > 0
+            width: parent.width
+            spacing: 24
+            Column {
+                id: soon
+                spacing: 3
+                UText { text: qsTr("Next runs"); font.weight: Font.Medium }
+                Repeater { model: fields.form.next; UText { required property string modelData; objectName: "nextRun"; text: modelData } }
+                UText { text: qsTr("By each machine's clock"); color: Theme.muted; font.pixelSize: Theme.small }
+            }
+            UCalendar { objectName: "taskCalendar"; months: fields.form.months; weekdays: fields.form.weekdays; earlier: fields.form.earlier; later: fields.form.later; name: qsTr("Days it runs on"); onTurned: by => fields.form.turn(by) }
         }
     }
 }

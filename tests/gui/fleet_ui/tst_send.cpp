@@ -215,6 +215,61 @@ public:
         REQUIRE((f.schedule() && f.schedule()->everyMinutes == 15));
     }
 
+    void daysInWordsAreShownAsTheyAreTyped()
+    {
+        TimesForm f;
+        f.begin("clean.sh");
+        f.setOn(true);
+        f.setKind(TimesForm::Words);
+        UPDRAFT_COMPARE(f.problem(), QString());
+        UPDRAFT_COMPARE(f.next().size(), qsizetype(6));
+        UPDRAFT_COMPARE(f.months().size(), qsizetype(2));
+        for (const QString &example : f.examples()) { f.setRule(example); REQUIRE_MESSAGE((f.problem().isEmpty() && !f.next().isEmpty()), qPrintable(example + ": " + f.problem())); }
+        for (const char *bad : {"", "every weekday", "every Blursday at 03:00", "every day at 9", "every day at 09:00 and 09:05"}) {
+            f.setRule(bad);
+            REQUIRE_MESSAGE(!f.ruleProblem().isEmpty(), bad);
+            REQUIRE((f.dateProblem().isEmpty() && f.timeProblem().isEmpty() && f.next().isEmpty() && !f.schedule()));
+        }
+        f.setRule("every other Friday at 22:00");
+        for (const char *bad : {"", "soon", "2026-02-30", "2020-01-01"}) { f.setFrom(bad); REQUIRE_MESSAGE(!f.fromProblem().isEmpty(), bad); REQUIRE(!f.schedule()); }
+
+        // a start in the past is kept when it is sent again: the same Fridays
+        const QDate today = QDate::currentDate(), friday = today.addDays(-21 - (today.dayOfWeek() + 2) % 7);
+        UPDRAFT_COMPARE(friday.dayOfWeek(), 5);
+        f.setFrom(friday.toString(Qt::ISODate));
+        const auto s = f.schedule();
+        REQUIRE(s);
+        TimesForm same;
+        same.begin("other", s);
+        UPDRAFT_COMPARE(same.kind(), int(TimesForm::Words));
+        UPDRAFT_COMPARE(same.from(), friday.toString(Qt::ISODate));
+        UPDRAFT_COMPARE(same.next(), f.next());
+        REQUIRE(same.schedule());
+        UPDRAFT_COMPARE(same.schedule()->rule.text(), s->rule.text());
+
+        // the calendar marks those days and no others, and ends where they do
+        int marked = 0, turns = 0;
+        const auto count = [&](const QVariant &month) {
+            const QVariantMap m = month.toMap();
+            const QDate first = QLocale().toDate("1 " + m["name"].toString(), "d MMMM yyyy");
+            UPDRAFT_COMPARE(m["offset"].toInt(), (first.dayOfWeek() - int(QLocale().firstDayOfWeek()) + 7) % 7);
+            for (const QVariant &d : m["days"].toList()) {
+                if (!d.toMap()["on"].toBool()) continue;
+                ++marked;
+                UPDRAFT_COMPARE(friday.daysTo(first.addDays(d.toMap()["day"].toInt() - 1)) % 14, qint64(0));
+                REQUIRE(d.toMap()["about"].toString().endsWith(": 22:00"));
+            }
+        };
+        count(f.months()[0]);
+        count(f.months()[1]);
+        while (f.later() && ++turns < 24) { f.turn(1); count(f.months()[1]); }
+        REQUIRE((marked >= 6 && marked <= 7));   // 90 days of every other Friday
+        f.turn(1);
+        f.setRule("every day at noon");
+        f.setDate(today.addDays(3).toString(Qt::ISODate));
+        REQUIRE(!f.earlier());                   // there is nothing to turn back from
+    }
+
     void itIsSignedAndArrives()
     {
         World w;
@@ -421,6 +476,7 @@ UPDRAFT_CASE(TstSend, accountsAreChosenNotTyped)
 UPDRAFT_CASE(TstSend, eachStepSaysWhatItNeeds)
 UPDRAFT_CASE(TstSend, aMessageIsCheckedAndArrives)
 UPDRAFT_CASE(TstSend, timesAreCheckedAsTheyAreTyped)
+UPDRAFT_CASE(TstSend, daysInWordsAreShownAsTheyAreTyped)
 UPDRAFT_CASE(TstSend, itIsSignedAndArrives)
 UPDRAFT_CASE(TstSend, whatIsLostHasToBeAgreedTo)
 UPDRAFT_CASE(TstSend, aProductIsRemovedOnlyWhenThatIsAgreedTo)

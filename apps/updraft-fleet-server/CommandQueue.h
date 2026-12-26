@@ -20,6 +20,8 @@
 //   POST /admin/commands   a CommandSigner envelope   -> {"ok":true,"id":...}
 //   GET  /admin/commands                              -> {"commands":[{id, serial, action, product, version, expires,
 //                                                         applied, refused, failed, running, open}]}   open: took it, more to come
+//                                                     one with times of its own also has schedule, runs_until, active and holding: how
+//                                                     many machines still hold it (ScheduleList)
 //   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":{account:N}, "after_cosigned":{account:N}, "refused"?:[sha256, ...]}
 //                                                     -> {"commands":[envelope, ...]}  (serial > after of its account, not expired, addressed to it)
 //                                                     commands two people signed (PendingCommands.h) count their serials apart;

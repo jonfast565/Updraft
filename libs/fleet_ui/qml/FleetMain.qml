@@ -91,6 +91,7 @@ T.ApplicationWindow {
             MachineSettingsPane { id: machineSettings; anchors.fill: parent; visible: win.onMachineSettings; desk: win.desk.machineSettings }
             StagedPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Staged; desk: win.desk.rollouts.staged }
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
+            SchedulePane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Schedules; desk: win.desk.rollouts.schedules }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
             ScriptsPane { anchors.fill: parent; visible: win.onScripts && space.listShown; desk: win.desk.scripts }
             ActivityPane { id: activity; anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }

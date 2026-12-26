@@ -20,6 +20,7 @@ Item {
             width: parent.width
             spacing: 8
             UButton { objectName: "results"; kind: "main"; text: qsTr("Results"); onClicked: pane.desk.showResults() }
+            UButton { objectName: "showSchedule"; visible: pane.desk.hasSchedule; text: qsTr("Schedule"); Accessible.name: qsTr("Show its schedule"); onClicked: pane.desk.showSchedule() }
             UButton { objectName: "sendAgain"; visible: pane.desk.mayRepeat; text: qsTr("Send again…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.sendAgain() }
             UButton { objectName: "retryFailed"; visible: pane.desk.mayRetry; text: qsTr("Retry failed…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.retryFailed() }
             UButton { objectName: "rollBackCommand"; visible: pane.desk.mayRollBack; text: qsTr("Roll back…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.askToRollBack() }

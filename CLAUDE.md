@@ -14,6 +14,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
   `docs/rule-language.md` all read it; change it there, then regenerate the table with `updraftctl fleet rules reference` (a test checks).
+- `libs/fleet/DayRule`: the language for schedules in words (BasicBudget's, with times of day). One function per grammar rule, the grammar is in `docs/schedule-rules.md` and a test parses its examples.
+  It comes over the network and old clients compile it: no regex, no locale, bounded work. `fleet::RuleTimes` works its days out once, and `TaskSchedule::read` never depends on the time zone.
 - `libs/desk_helper` + `apps/updraft-desk`: the agent's helper for a screen nobody sits at (`desktop.unattended`, protected): root or SYSTEM, one session, no Qt. On a Mac the app does it (`updraft --unattended`), before Qt starts.
 - `libs/boot_helper` + `apps/updraft-boot-helper`: root's part of a boot server whose agent runs as a user; `libs/boot_net` is what both share. The agent names machines and nothing else: never let it send a path, a file or a network.
   The program may load only the system's libraries (`tests/system_links.cmake`), so what it uses of `base` must not need Homebrew's (why `TextCase.cpp` is apart). Which dnsmasq root runs is `DnsmasqProgram`'s to say.

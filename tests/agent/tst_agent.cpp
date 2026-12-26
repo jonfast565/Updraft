@@ -703,7 +703,7 @@ public:
     {
         using ipc::Peer;
         const Peer stranger{true, 4242, false, false}, owner{true, 501, true, false}, root{true, 0, false, true}, unknown{};
-        for (const char *m : {"status", "listProducts", "history", "work", "checkNow"}) REQUIRE(AgentService::authorize(m, stranger).empty());
+        for (const char *m : {"status", "listProducts", "history", "work", "schedules", "checkNow"}) REQUIRE(AgentService::authorize(m, stranger).empty());
         for (const char *m : {"install", "rollback", "setChannel", "pause", "resume", "cancel", "stopWork", "pauseWork", "resumeWork", "whatever"}) {
             REQUIRE(!AgentService::authorize(m, stranger).empty());
             REQUIRE(!AgentService::authorize(m, unknown).empty());

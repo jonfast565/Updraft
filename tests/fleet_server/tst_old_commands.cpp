@@ -1,6 +1,7 @@
 // Signed commands on old systems: the console's side, the real fleet server, and the real client code, which sees what the agent sees.
 #include "OldMembers.h"
 
+#include "updraft/base/LocalTime.h"
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/fleet/CommandReview.h"
 #include "updraft/model/SealedPost.h"
@@ -437,6 +438,8 @@ public:
         const std::size_t atOnce = b.pc.m.runs.size();                       // the slot of the moment it was issued
         REQUIRE(atOnce <= 1);
         const auto start = b.pc.m.time;
+        b.pc.run({"status"});
+        REQUIRE_MESSAGE(b.pc.fact("Scheduled script").rfind("Clean up, 20", 0) == 0, b.pc.fact("Scheduled script"));   // and when next
         b.pc.m.time = start + std::chrono::minutes(16);
         REQUIRE(b.pc.run() == Cli::Ok);
         REQUIRE(b.pc.run() == Cli::Ok);                                      // the same slot: not again
@@ -448,6 +451,7 @@ public:
         stop.job = {fleet::JobControl::Op::Pause, c.id};
         UPDRAFT_COMPARE(b.after(stop), std::string("applied"));
         UPDRAFT_COMPARE(b.result(c.id), std::string("applied task-paused"));
+        UPDRAFT_COMPARE(b.pc.fact("Scheduled script"), std::string("Clean up, paused"));
         b.pc.m.time = start + std::chrono::minutes(32);
         b.pc.run();
         UPDRAFT_COMPARE(b.pc.m.runs.size(), atOnce + 1);
@@ -459,6 +463,30 @@ public:
         stop = b.command(CommandAction::Job);
         stop.job = {fleet::JobControl::Op::Stop, c.id};
         UPDRAFT_COMPARE(b.after(stop), std::string("refused no-job"));
+    }
+
+    void runsAScriptOnAScheduleInWords()
+    {
+        Bench b;
+        b.prints("cleaned");
+        Command c = b.command(CommandAction::RunScript);
+        c.script.interpreter = "cmd";
+        c.script.body = "echo clean";
+        fleet::TaskSchedule t;
+        t.name = "Clean up";
+        t.kind = fleet::TaskSchedule::Kind::Rule;
+        t.until = c.issued + std::chrono::hours(48);
+        const auto due = c.issued + std::chrono::minutes(30);
+        t.rule = fleet::RuleTimes::make("every day at " + base::LocalTime::text(due).substr(11), fleet::RuleTimes::dayOf(c.issued), c.issued, t.until);
+        UPDRAFT_COMPARE(t.problem(c.issued), std::string());
+        c.schedule = t;
+        c = test::SealedScripts::of(c, {{b.machine, b.OldBench::machine().key}}, b.kim);
+        UPDRAFT_COMPARE(b.after(c), std::string("applied scheduled"));
+        REQUIRE(b.pc.m.runs.empty());
+        b.pc.m.time = due + std::chrono::minutes(1);
+        REQUIRE(b.pc.run() == Cli::Ok);
+        REQUIRE(b.pc.run() == Cli::Ok);
+        UPDRAFT_COMPARE(b.pc.m.runs.size(), std::size_t(1));
     }
 
     void showsAMessageOnceSomebodyIsThere()
@@ -505,6 +533,7 @@ public:
 };
 
 UPDRAFT_CASE(TstOldCommands, runsAScriptOnASchedule)
+UPDRAFT_CASE(TstOldCommands, runsAScriptOnAScheduleInWords)
 UPDRAFT_CASE(TstOldCommands, showsAMessageOnceSomebodyIsThere)
 UPDRAFT_CASE(TstOldCommands, refusesMessagesItCannotOrMayNotShow)
 UPDRAFT_CASE(TstOldCommands, runsAScriptNobodyOnTheWayCanRead)

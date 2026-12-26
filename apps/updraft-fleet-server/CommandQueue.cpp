@@ -1,4 +1,5 @@
 #include "CommandQueue.h"
+#include "ScheduleList.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
@@ -485,6 +486,9 @@ Json CommandQueue::list(TimePoint now) const
     Json out{Json::Array{}};
     const auto rows = m_db.query("SELECT id, serial, received, expires, action, product, version, targets, COALESCE(cosigned, 0), account, schedule, runs_until FROM commands ORDER BY serial DESC LIMIT 100");
     auto counts = countsOf(rows ? *rows : updraft::db::Rows{});
+    std::vector<std::string> scheduled;
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) if (!q.isNull(10)) scheduled.push_back(q.text(0));
+    auto held = ScheduleList(m_db).states(scheduled);
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         const auto expires = Time::parseIso(q.text(3));
         Json o = std::move(counts[q.text(0)]);
@@ -492,7 +496,11 @@ Json CommandQueue::list(TimePoint now) const
         o.set("id", q.text(0)).set("account", q.text(9)).set("serial", q.integer(1)).set("received", q.text(2)).set("expires", q.text(3))
             .set("expired", expires && *expires <= now).set("action", q.text(4)).set("product", q.text(5)).set("version", q.text(6))
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
-        if (!q.isNull(10)) o.set("schedule", Json::parse(q.text(10)).value_or(Json())).set("runs_until", q.text(11));
+        if (!q.isNull(10)) {
+            const auto &state = held[q.text(0)];
+            o.set("active", ScheduleList::standing(state, o["targets"], q.text(3), q.text(11), now).active).set("holding", state.holding())
+                .set("schedule", Json::parse(q.text(10)).value_or(Json())).set("runs_until", q.text(11));
+        }
         if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column
         if (q.text(4) == "netboot") o.set("hosts", q.text(5)).set("product", "");  // a netboot, the host names it installs
         if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect" || q.text(4) == "wake" || q.text(4) == "message" || (q.text(4) == "run-script" && !q.isNull(10))) o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01", "stop cmd-…"

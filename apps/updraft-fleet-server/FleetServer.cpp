@@ -518,6 +518,7 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r, const Cal
     if (r.path == "/admin/automation" || r.path.starts_with("/admin/automation/")) return handleAutomation(s, r, caller);
     if (r.path == "/admin/drafts" || r.path.starts_with("/admin/drafts/")) return handleDrafts(s, r, caller);
     if (r.path == "/admin/jobs") return handleJobs(s, r);
+    if (r.path == "/admin/schedules") return handleSchedules(s, r);
     if (r.path == "/admin/rollout") return handleRollout(s, r);
     if (r.path == "/admin/desk") return handleDesk(s, r);
     if (r.path.rfind("/admin/commands/", 0) == 0) return handleCommandDetail(s, r);
@@ -604,6 +605,13 @@ bool FleetServer::handleJobs(const ResponderPtr &s, const Request &r)
     Json out = m_commands->jobs(machine);
     m_removed->annotateJobs(&out);
     s->sendJson(200, out.set("ok", true));
+    return true;
+}
+
+bool FleetServer::handleSchedules(const ResponderPtr &s, const Request &r)
+{
+    if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
+    s->sendJson(200, ScheduleList(*m_db).list(Time::now(), r.query.value("ended") == "1").set("ok", true));
     return true;
 }
 

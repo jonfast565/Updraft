@@ -5,6 +5,7 @@
 #include "updraft/ipc/Server.h"
 #include "updraft/quick_style/Look.h"
 #include "updraft/ui/AgentWindow.h"
+#include "updraft/ui/Moments.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui/WorkWords.h"
 
@@ -221,6 +222,35 @@ public:
         QuickLook::snapBoth(win.window(), "23-health-fine");
         win.showPlace(ui::AgentDesk::History);
         UPDRAFT_TRY(!health->shown(), 5000);                                       // nobody looks: nothing is asked
+    }
+
+    // Which scripts run by themselves and when next: nothing else of them, and nothing to change.
+    void scriptsThatAreScheduled()
+    {
+        Agent service;
+        QSettings settings(m_dir.filePath("t.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({service.name()});
+        ui::TrayController tray(&agent, &settings);
+        ui::AgentWindow win(&agent, tray.notifier());
+        win.show();
+        agent.start();
+        UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
+        const QString place = "place" + QString::number(int(ui::AgentDesk::Scripts));
+        REQUIRE(!QuickLook::item(win.window(), place));                    // no place for what there is none of
+        const QDateTime soon = QDateTime::currentDateTime().addDays(1);
+        service.answers["schedules"] = R"({"schedules":[{"id":"cmd-1","name":"Clean <b>up</b>","next":")" + soon.toUTC().toString(Qt::ISODate).toStdString() + R"("},{"id":"cmd-2","name":"Monthly report"}]})";
+        service.server().broadcast("schedulesChanged", base::Json(base::Json::Object{}));
+        UPDRAFT_TRY(QuickLook::item(win.window(), place), 5000);
+        REQUIRE(QuickLook::click(win.window(), place));
+        const auto &rows = win.desk()->scripts()->rows()->rows();
+        UPDRAFT_COMPARE(rows[0]["name"].toString(), QString("Clean <b>up</b>"));
+        UPDRAFT_COMPARE(rows[0]["next"].toString(), "Next: " + ui::Moments::ahead(soon));
+        UPDRAFT_COMPARE(rows[1]["next"].toString(), QString("Paused"));
+        UPDRAFT_COMPARE(QuickLook::unnamed(win.window()), QString());
+        QuickLook::snapBoth(win.window(), "scheduled-scripts");
+        service.answers["schedules"] = R"({"schedules":[]})";
+        service.server().broadcast("schedulesChanged", base::Json(base::Json::Object{}));
+        UPDRAFT_TRY(QuickLook::item(win.window(), "noSchedules"), 5000);
     }
 
     void onesOwnPrograms()
@@ -554,6 +584,7 @@ UPDRAFT_CASE(TstAgentLooks, anyColourCanBeRead)
 UPDRAFT_CASE(TstAgentLooks, coloursAreChosenAndKept)
 UPDRAFT_CASE(TstAgentLooks, film)
 UPDRAFT_CASE(TstAgentLooks, thisComputersHealth)
+UPDRAFT_CASE(TstAgentLooks, scriptsThatAreScheduled)
 UPDRAFT_CASE(TstAgentLooks, onesOwnPrograms)
 UPDRAFT_CASE(TstAgentLooks, askingForHelp)
 UPDRAFT_CASE(TstAgentLooks, administratorForATime)

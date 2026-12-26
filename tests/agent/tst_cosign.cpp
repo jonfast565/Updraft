@@ -631,6 +631,11 @@ public:
         REQUIRE_MESSAGE(sent.status == 200, sent.body.dump());
         REQUIRE(m.until([&] { return m.result("cmd-10")["code"].asString() == "scheduled"; }));
         UPDRAFT_COMPARE(m.ran(), std::string());
+        const Json coming = m.engine->schedules();              // for the window: which, and when next
+        UPDRAFT_COMPARE(coming.size(), std::size_t(1));
+        UPDRAFT_COMPARE(coming[0].size(), std::size_t(3));
+        UPDRAFT_COMPARE(coming[0]["name"].asString(), std::string("Clean up"));
+        UPDRAFT_COMPARE(coming[0]["next"].asString(), base::Time::toIso(c.issued + std::chrono::minutes(60)));
         now += std::chrono::minutes(60);
         m.engine->tasks()->look();
         REQUIRE(m.until([&] { return m.ran() == "tick\n"; }));
@@ -786,9 +791,18 @@ public:
         refuses({"--action", "message", "--title", std::string(81, 'x'), "--text", "long"}, "80");
         const std::vector<std::string> run{"--action", "run-script", "--interpreter", Shell::kName, "--script", script};
         const auto timed = [&](std::vector<std::string> extra) { extra.insert(extra.begin(), run.begin(), run.end()); return extra; };
-        refuses(timed({"--at", "03:00", "--every", "60"}), "either --at or --every");
+        refuses(timed({"--at", "03:00", "--every", "60"}), "one of --at, --every and --when");
         refuses(timed({"--every", "60"}), "--until DATE is needed");
-        refuses(timed({"--every", "60", "--until", "2027-01-31", "--on", "mon"}), "go with --at");
+        refuses(timed({"--every", "60", "--until", "2027-01-31", "--on", "mon"}), "goes with --at");
+        const std::string soon = fleet::RuleTimes::writeDay(fleet::RuleTimes::dayOf(base::Time::now()) + std::chrono::days(60));
+        refuses(timed({"--when", "every weekday at 09:00"}), "--until DATE is needed");
+        refuses(timed({"--when", "every weekday", "--name", "Reports", "--until", soon}), "at what time");
+        refuses(timed({"--when", "every weekday at 09:00", "--on", "mon", "--until", soon}), "--on goes with --at");
+        refuses(timed({"--every", "60", "--from", soon, "--until", soon}), "--from goes with --when");
+        const std::vector<std::string> words = timed({"--when", "every weekday at 09:00 and 5pm", "--until", soon, "--name", "Reports"});
+        refuses(words, "next runs, by each machine's own clock:\n");
+        refuses(words, " 17:00\n");
+        refuses(words, "needs two signatures");   // and only that
         const auto none = ctl({"fleet", "runs", "--command", "cmd-nope", "--server", m.url(), "--token-file", ::updraft::test::tokenFile("admin")}, m, &m.f.fleet);
         REQUIRE_MESSAGE(none.first != 0, none.second);
     }

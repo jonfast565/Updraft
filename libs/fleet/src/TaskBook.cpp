@@ -145,6 +145,17 @@ std::optional<TimePoint> TaskBook::next(TimePoint now) const
     return first;
 }
 
+std::vector<TaskBook::Coming> TaskBook::coming(TimePoint now) const
+{
+    std::vector<Coming> out;
+    for (const ScheduledTask &t : m_tasks) {
+        const auto at = t.paused ? std::nullopt : t.schedule.next(now, t.issued);
+        if (at || t.paused) out.push_back({t.id, t.schedule.name, at});
+    }
+    std::stable_sort(out.begin(), out.end(), [](const Coming &a, const Coming &b) { return a.next.value_or(TimePoint::max()) < b.next.value_or(TimePoint::max()); });
+    return out;
+}
+
 TaskBook::Standing TaskBook::standing(const ScheduledTask &task, const Trust &trust, std::string_view machine, TimePoint now, SignedBy *by)
 {
     by->signers.clear();

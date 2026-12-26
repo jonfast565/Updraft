@@ -505,7 +505,7 @@ relay cannot change it. An agent runs one only with `"scripts": {"enabled": true
 environment and a private folder. **The whole output streams to the server** in chunks of up to 16 KiB at least every 2 s, up
 to `max_output_kib` (beyond that it is counted, not sent, and the result says `truncated`). The result is `applied` when the
 exit code is 0 and every check passes, otherwise `failed` with `exit`, `check`, `timeout`, `cancelled`, `crash` or `start`.
-With `--at 03:00 --on mon,fri --until 2027-03-01` or `--every 60 --until …` (console: **On a schedule**) the command leaves the script on the machine, which runs it at those times in its own
+With `--at 03:00 --on mon,fri --until 2027-03-01`, `--every 60 --until …` or `--when "the last business day at 18:00" --until …` ([days in words](docs/schedule-rules.md); console: **On a schedule**) the command leaves the script on the machine, which runs it at those times in its own
 local time, for at most 366 days. A machine that was off runs it when it is back, within `--catch-up` minutes. Every run has a result and output of its own (`updraftctl fleet runs --command ID`,
 `GET /admin/commands/<id>/runs`), and the signer's right is checked again before each. **Stop**, **Pause** and **Resume** work on it as on a running job.
 Output can contain anything the script prints, so only enable scripts on machines whose output you may collect.
@@ -674,6 +674,8 @@ updraftctl fleet rollout recall ID --key KEY                         # signs the
 updraftctl fleet push --server URL --token-file FILE --key KEY --action install --product P --version V --group lab [--dry-run]
 updraftctl fleet push ... --action run-script --script provision.sh [--interpreter NAME] [--arg A] [--timeout-min 30] \
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
+updraftctl fleet push ... --action run-script --script report.sh --when "every weekday at 09:00 and 17:00" [--from DATE] --until DATE   # prints the next runs first
+updraftctl fleet schedules --server URL --token-file FILE [--ended] [--json]   # every script that runs by itself, and how it went
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso (--sha256 HEX --size BYTES | --from-file os.iso) [--name F]
 updraftctl fleet push ... --action netboot --profiles profiles.json   # the boot server's profiles; {"profiles": []} clears them
 updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch arm64] [--hypervisor vmware|qemu]

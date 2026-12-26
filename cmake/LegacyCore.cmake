@@ -95,7 +95,7 @@ foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedSoftware Catalog Catal
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
-foreach(_f IN ITEMS AccountChange Collect Command CommandDoor CommandEnvelope CommandSigner DeskEnding DesktopGrant Keys Macro Netboot Packages ScriptLanguages SealedScript Signers TaskBook TaskSchedule UserMessage Vms Wake)
+foreach(_f IN ITEMS AccountChange Collect Command CommandDoor CommandEnvelope CommandSigner DayRule DayRuleParser DeskEnding DesktopGrant Keys Macro Netboot Packages RuleTimes ScriptLanguages SealedScript Signers TaskBook TaskSchedule UserMessage Vms Wake)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")

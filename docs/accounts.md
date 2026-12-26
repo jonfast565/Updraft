@@ -46,7 +46,7 @@ updraftfleetd user sso-only off --config server.json          # the company's pr
 
 | Role | May |
 |---|---|
-| viewer | see machines, their facts, compliance, rules, versions, and which commands ran with which result |
+| viewer | see machines, their facts, compliance, rules, versions, which commands ran with which result, and what runs on a schedule |
 | operator | also read script text, script output and install logs, relay signed commands, edit compliance rules, read the audit log (which names accounts, sign-ins and role changes) |
 | admin | also manage accounts, sessions and the sign-in settings, and see requests for certificates, have the server sign, and hand it a new trust file |
 

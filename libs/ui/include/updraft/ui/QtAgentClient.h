@@ -32,6 +32,7 @@ public:
     QJsonArray jobs() const;
     QJsonArray history() const;
     QJsonArray work() const;           // [{command, job?, kind, state, phase?, can}]: what may be stopped, paused, resumed
+    QJsonArray schedules() const;      // [{id, name, next?}]: scripts that run by themselves
     client::TrayState trayState() const { return m_client.trayState(); }
 
     // TrayText, in QString.
@@ -50,6 +51,7 @@ public:
     // op = stop | pause | resume, for an install job (by number) or a signed command's work (by its id)
     void controlWork(const QString &op, int job, const QString &command = {}) { m_client.controlWork(op.toStdString(), job, command.toStdString()); }
     void loadWork() { m_client.loadWork(); }
+    void loadSchedules() { m_client.loadSchedules(); }
     void setPaused(bool p) { m_client.setPaused(p); }
     void setChannel(const QString &product, const QString &channel) { m_client.setChannel(product.toStdString(), channel.toStdString()); }
     void launchInstaller(const QString &product, const QString &version)
@@ -79,6 +81,7 @@ signals:
     void historyChanged();
     void jobsChanged();
     void workChanged();
+    void schedulesChanged();
     void workAnswered(const QString &op, const QString &error, bool pending);   // error: the agent's refusal, if any
     void requestFailed(const QString &method, const QString &error);
 
