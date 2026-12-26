@@ -165,7 +165,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | `run-script` | `.bat` and `.cmd` on Windows, AppleScript on Macs, `sh`, `bash` and `zsh` on Mac OS X. `scripts.enabled` and `scripts.interpreters` have to allow it |
 | `collect` | the files that `collect.entries` names |
 | `desktop` | the screen, seen and controlled from the console, on Windows and Mac OS 9: [below](#seeing-and-controlling-the-screen) |
-| `run-script` with a schedule | runs at the first check after its time, while `--catch-up` lasts: a client that checks once an hour can be an hour late. `job` stops, pauses and resumes it. [Days in words](schedule-rules.md) work here too |
+| `run-script` with a schedule | runs at the first check after its time, while `--catch-up` lasts: a client that checks once an hour can be an hour late. `job` stops, pauses and resumes it. [Days in words](schedule-rules.md) work here too. The window lists each with its next run |
 | `message` | shown over everything at the next check, for a minute. When nobody closes it, it comes again at the next check until the command expires. `messages.enabled` switches it off |
 | everything else | refused with `old-system`: macros, terminals, services and logs, and changes to accounts are not written for them (nor do they report accounts), and there is nothing here to run VMs, network boot or OS packages with |
 

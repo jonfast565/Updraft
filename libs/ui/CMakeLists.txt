@@ -16,6 +16,7 @@ updraft_add_library(ui
           include/updraft/ui/UpdatesModel.h src/UpdatesModel.cpp include/updraft/ui/ProductPage.h src/ProductPage.cpp
           include/updraft/ui/HistoryModel.h src/HistoryModel.cpp include/updraft/ui/AgentDesk.h src/AgentDesk.cpp
           include/updraft/ui/PortalLink.h src/PortalLink.cpp include/updraft/ui/SoftwareDesk.h src/SoftwareDesk.cpp include/updraft/ui/HealthDesk.h src/HealthDesk.cpp include/updraft/ui/HelpDesk.h src/HelpDesk.cpp include/updraft/ui/RightsDesk.h src/RightsDesk.cpp include/updraft/ui/ProgramsDesk.h src/ProgramsDesk.cpp
+          include/updraft/ui/ScriptsAhead.h src/ScriptsAhead.cpp
           include/updraft/ui/AgentWindow.h src/AgentWindow.cpp include/updraft/ui/AppLife.h src/AppLife.cpp
           include/updraft/ui/RestartNotice.h src/RestartNotice.cpp include/updraft/ui/RestartController.h src/RestartController.cpp
           include/updraft/ui/MessageNotice.h src/MessageNotice.cpp include/updraft/ui/MessageController.h src/MessageController.cpp

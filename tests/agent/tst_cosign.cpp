@@ -631,6 +631,11 @@ public:
         REQUIRE_MESSAGE(sent.status == 200, sent.body.dump());
         REQUIRE(m.until([&] { return m.result("cmd-10")["code"].asString() == "scheduled"; }));
         UPDRAFT_COMPARE(m.ran(), std::string());
+        const Json coming = m.engine->schedules();              // for the window: which, and when next
+        UPDRAFT_COMPARE(coming.size(), std::size_t(1));
+        UPDRAFT_COMPARE(coming[0].size(), std::size_t(3));
+        UPDRAFT_COMPARE(coming[0]["name"].asString(), std::string("Clean up"));
+        UPDRAFT_COMPARE(coming[0]["next"].asString(), base::Time::toIso(c.issued + std::chrono::minutes(60)));
         now += std::chrono::minutes(60);
         m.engine->tasks()->look();
         REQUIRE(m.until([&] { return m.ran() == "tick\n"; }));

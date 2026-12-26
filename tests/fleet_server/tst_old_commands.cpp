@@ -438,6 +438,8 @@ public:
         const std::size_t atOnce = b.pc.m.runs.size();                       // the slot of the moment it was issued
         REQUIRE(atOnce <= 1);
         const auto start = b.pc.m.time;
+        b.pc.run({"status"});
+        REQUIRE_MESSAGE(b.pc.fact("Scheduled script").rfind("Clean up, 20", 0) == 0, b.pc.fact("Scheduled script"));   // and when next
         b.pc.m.time = start + std::chrono::minutes(16);
         REQUIRE(b.pc.run() == Cli::Ok);
         REQUIRE(b.pc.run() == Cli::Ok);                                      // the same slot: not again
@@ -449,6 +451,7 @@ public:
         stop.job = {fleet::JobControl::Op::Pause, c.id};
         UPDRAFT_COMPARE(b.after(stop), std::string("applied"));
         UPDRAFT_COMPARE(b.result(c.id), std::string("applied task-paused"));
+        UPDRAFT_COMPARE(b.pc.fact("Scheduled script"), std::string("Clean up, paused"));
         b.pc.m.time = start + std::chrono::minutes(32);
         b.pc.run();
         UPDRAFT_COMPARE(b.pc.m.runs.size(), atOnce + 1);

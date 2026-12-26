@@ -33,6 +33,7 @@ client::AgentClient::Listener QtAgentClient::listener()
     l.historyChanged = [this] { emit historyChanged(); };
     l.jobsChanged = [this] { emit jobsChanged(); };
     l.workChanged = [this] { emit workChanged(); };
+    l.schedulesChanged = [this] { emit schedulesChanged(); };
     l.workAnswered = [this](const std::string &op, const std::string &e, bool pending) {
         emit workAnswered(QString::fromStdString(op), QString::fromStdString(e), pending);
     };
@@ -54,6 +55,7 @@ QJsonObject QtAgentClient::progressNow() const { return object(m_client.progress
 QJsonArray QtAgentClient::jobs() const { return array(m_client.jobs()); }
 QJsonArray QtAgentClient::history() const { return array(m_client.history()); }
 QJsonArray QtAgentClient::work() const { return array(m_client.work()); }
+QJsonArray QtAgentClient::schedules() const { return array(m_client.schedules()); }
 
 QString QtAgentClient::trayTooltip(client::TrayState s, const QJsonObject &status, const QJsonObject &progress)
 {

@@ -37,7 +37,7 @@ class UPDRAFT_CLIENT_EXPORT AgentClient {
 public:
     struct Listener {
         std::function<void(bool connected)> connectionChanged;
-        std::function<void()> statusChanged, productsChanged, computerChanged, progressChanged, historyChanged, jobsChanged, workChanged;
+        std::function<void()> statusChanged, productsChanged, computerChanged, progressChanged, historyChanged, jobsChanged, workChanged, schedulesChanged;
         // The agent's answer to stop/pause/resume: `error` is its refusal (empty when taken); `pending` when it
         // happens at the work's next safe point rather than at once.
         std::function<void(const std::string &op, const std::string &error, bool pending)> workAnswered;
@@ -69,6 +69,7 @@ public:
     const base::Json &history() const { return m_history; }
     // Work under way, waiting or paused: [{command, job?, kind, state, phase?, can: [stop|pause|resume]}].
     const base::Json &work() const { return m_work; }
+    const base::Json &schedules() const { return m_schedules; }   // scripts that run by themselves: [{id, name, next?}]
     TrayState trayState() const { return TrayText::stateFor(m_connected, m_status, m_products); }
 
     void refresh();
@@ -90,6 +91,7 @@ public:
     int historyLimit() const { return m_historyLimit; }
     int jobsLimit() const { return m_jobsLimit; }
     void loadWork();
+    void loadSchedules();
 
 private:
     using Clock = std::chrono::steady_clock;
@@ -114,7 +116,7 @@ private:
     base::Json m_status = base::Json::Object(), m_progress = base::Json::Object();
     base::Json m_computer = base::Json::Object();
     base::Json m_products = base::Json::Array(), m_history = base::Json::Array(), m_jobs = base::Json::Array();
-    base::Json m_work = base::Json::Array();
+    base::Json m_work = base::Json::Array(), m_schedules = base::Json::Array();
     int m_historyLimit = 200, m_jobsLimit = 50;
     std::optional<Clock::time_point> m_progressAt;
     Listener m_listener;

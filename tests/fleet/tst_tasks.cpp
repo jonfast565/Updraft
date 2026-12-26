@@ -270,6 +270,25 @@ public:
         UPDRAFT_COMPARE(again.add(task("cmd-more", hourly, issued), by({"alex"})), "too-many");
     }
 
+    // For whoever sits there: names and times, the soonest first.
+    void itSaysWhatIsComing()
+    {
+        const TimePoint issued = utc("2026-12-20T12:00:00Z"), now = utc("2026-12-20T13:10:00Z");
+        TaskBook book;
+        REQUIRE(book.coming(now).empty());
+        const auto every = [&](const char *id, const std::string &name, int minutes, const char *until) {
+            UPDRAFT_COMPARE(book.add(task(id, read(R"({"name":")" + name + R"(","kind":"every","minutes":)" + std::to_string(minutes) + R"(,"until":")" + until + "\"}", issued), issued), by({"alex"})), "");
+        };
+        every("cmd-1", "Paused", 60, "2026-12-21T12:00:00Z");
+        every("cmd-2", "Later", 180, "2026-12-21T12:00:00Z");
+        every("cmd-3", "Soon", 60, "2026-12-21T12:00:00Z");
+        every("cmd-4", "Over", 60, "2026-12-20T13:05:00Z");
+        REQUIRE(book.setPaused("cmd-1", true));
+        std::string said;
+        for (const auto &c : book.coming(now)) said += c.name + " " + (c.next ? iso(*c.next) : "-") + "; ";
+        UPDRAFT_COMPARE(said, "Soon 2026-12-20T14:00:00Z; Later 2026-12-20T15:00:00Z; Paused -; ");
+    }
+
     void aDamagedBookRunsNothing()
     {
         const TimePoint issued = utc("2026-12-20T12:00:00Z");
@@ -323,5 +342,6 @@ UPDRAFT_CASE(TstTasks, aScheduleInWordsKeepsItsSlots)
 UPDRAFT_CASE(TstTasks, aMachineThatTravelsKeepsItsSchedules)
 UPDRAFT_CASE(TstTasks, aRunHasAnIdOfItsOwn)
 UPDRAFT_CASE(TstTasks, theBookRunsEachSlotOnce)
+UPDRAFT_CASE(TstTasks, itSaysWhatIsComing)
 UPDRAFT_CASE(TstTasks, aDamagedBookRunsNothing)
 UPDRAFT_CASE(TstTasks, itRunsOnlyWhileItsSignersMay)

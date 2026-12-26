@@ -2386,10 +2386,24 @@ void AgentEngine::startTaskRunner()
         queueCommandResult(id, outcome, code);
         m_scheduler->post([this] { flushReports(); });
     };
-    host.save = [this](const std::string &state) { m_db.setSetting("scripts.tasks", state); };
+    host.save = [this](const std::string &state) {
+        m_db.setSetting("scripts.tasks", state);
+        emitEvent("schedulesChanged", base::Json(base::Json::Object{}));
+    };
     host.log = [this](const std::string &level, const std::string &message) { record(level, {}, message); };
     m_tasks = std::make_unique<TaskRunner>(*m_scheduler, machineHash(), std::move(host));
     m_tasks->resume(m_db.setting("scripts.tasks"));
+}
+
+base::Json AgentEngine::schedules() const
+{
+    base::Json list = base::Json::Array{};
+    for (const auto &c : m_tasks ? m_tasks->book().coming(m_now()) : std::vector<fleet::TaskBook::Coming>()) {
+        base::Json one = base::Json().set("id", c.id).set("name", c.name);
+        if (c.next) one.set("next", base::Time::toIso(*c.next));
+        list.push(std::move(one));
+    }
+    return list;
 }
 
 std::string AgentEngine::takeMessage(const fleet::Command &command)

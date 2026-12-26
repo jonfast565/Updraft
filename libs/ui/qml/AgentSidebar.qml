@@ -20,11 +20,12 @@ Item {
         spacing: 0
         Repeater {
             model: [{ place: AgentDesk.Updates, name: qsTr("Updates"), glyph: UIcon.Update }, { place: AgentDesk.Software, name: qsTr("Get software"), glyph: UIcon.Overview },
-                    { place: AgentDesk.History, name: qsTr("History"), glyph: UIcon.Clock }, { place: AgentDesk.Computer, name: qsTr("This computer"), glyph: UIcon.Computer }, { place: AgentDesk.Programs, name: qsTr("Programs"), glyph: UIcon.Activity }]
+                    { place: AgentDesk.History, name: qsTr("History"), glyph: UIcon.Clock }, { place: AgentDesk.Computer, name: qsTr("This computer"), glyph: UIcon.Computer }, { place: AgentDesk.Programs, name: qsTr("Programs"), glyph: UIcon.Activity },
+                    { place: AgentDesk.Scripts, name: qsTr("Schedules"), glyph: UIcon.Rollout }]
             NavItem {
                 required property var modelData
                 objectName: "place" + modelData.place
-                visible: side.desk.place === modelData.place || (modelData.place === AgentDesk.Software ? side.desk.software.offered : modelData.place !== AgentDesk.Programs || side.desk.programs.offered)
+                visible: side.desk.place === modelData.place || (modelData.place === AgentDesk.Software ? side.desk.software.offered : modelData.place === AgentDesk.Scripts ? side.desk.scripts.rows.count > 0 : modelData.place !== AgentDesk.Programs || side.desk.programs.offered)
                 width: places.width
                 text: modelData.name
                 glyph: modelData.glyph

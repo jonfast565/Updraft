@@ -151,6 +151,30 @@ public:
         UPDRAFT_TRY_COMPARE(feed->blank(), QString("Each run has its own output."), 10000);
         UPDRAFT_COMPARE(feed->sealNote(), QString());                            // it prints nothing, so nothing of it is missing
         b.look("schedules-6-command");
+        UPDRAFT_COMPARE(commands->output()->heading(), QString());
+
+        // once it runs: the latest five, on whatever machines, each with what it printed
+        const auto slot = std::chrono::floor<std::chrono::seconds>(base::Time::now());
+        std::string newest;
+        for (int i = 6; i >= 0; --i) {
+            newest = fleet::TaskRun::id(id, slot - std::chrono::hours(i));
+            b.scripts[{newest, ScriptWorld::kMac}] = {newest, ScriptWorld::kMac, test::TestMachines::secretOf(b.server, ScriptWorld::kMac), {b.pair.publicKey}, 0};
+            b.output(newest, ScriptWorld::kMac, 1, "out", "run " + std::to_string(i) + "\n");
+            b.finish(newest, ScriptWorld::kMac, i == 1 ? 1 : 0);
+        }
+        b.finish(newest, ScriptWorld::kPc, 0);
+        CommandOutput *out = commands->output();
+        UPDRAFT_TRY_COMPARE(out->machines()->count(), 6, 15000);
+        UPDRAFT_COMPARE(out->heading(), QString("Latest runs"));
+        out->choose(QString::fromStdString(newest + "@" + ScriptWorld::kMac));
+        UPDRAFT_TRY_COMPARE(out->feed()->text(), QString("run 0\n"), 10000);
+        REQUIRE(out->about().startsWith("Exit code 0"));
+        b.look("schedules-6-runs");
+        const auto &rows = out->machines()->rows();
+        const auto failed = std::find_if(rows.begin(), rows.end(), [](const QVariantMap &r) { return r["line"].toString() == "Failed (exit)"; });
+        REQUIRE(failed != rows.end());
+        out->choose((*failed)["key"].toString());
+        UPDRAFT_TRY_COMPARE(out->feed()->text(), QString("run 1\n"), 10000);
         REQUIRE(QuickLook::click(b.w(), "showSchedule"));
         UPDRAFT_COMPARE(b.desk()->rollouts()->view(), int(RolloutsDesk::Schedules));
         UPDRAFT_COMPARE(b.d->chosen(), QString::fromStdString(id));

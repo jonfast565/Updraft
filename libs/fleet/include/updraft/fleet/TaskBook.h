@@ -45,6 +45,10 @@ public:
     std::vector<ScheduledTask> takeOver(base::TimePoint now);          // those that ended, taken out
     std::optional<base::TimePoint> next(base::TimePoint now) const;    // when to look again
 
+    // What runs next, soonest first and the paused ones last, for whoever sits at the machine: names and times, nothing of the scripts.
+    struct Coming { std::string id, name; std::optional<base::TimePoint> next; };   // no `next`: it is paused
+    std::vector<Coming> coming(base::TimePoint now) const;
+
     // Whether the people who signed it may still have it run here, and who reads what it prints.
     enum class Standing { Good, Wait, Ended };                         // Wait: a certificate or the trust file is missing, which may change
     static Standing standing(const ScheduledTask &task, const Trust &trust, std::string_view machine, base::TimePoint now, SignedBy *by);

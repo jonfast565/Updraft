@@ -155,6 +155,7 @@ void AgentClient::connectedNow()
     loadHistory();
     loadJobs();
     loadWork();
+    loadSchedules();
 }
 
 // The connection went (posted from AsyncClient's onClosed, so the channel is no longer in use).
@@ -166,6 +167,7 @@ void AgentClient::lost()
     m_status = Json::Object();
     m_progress = Json::Object();
     m_work = Json::Array();
+    m_schedules = Json::Array();
     m_products = Json::Array();   // what it said is no longer known to be so
     m_jobs = Json::Array();
     m_history = Json::Array();
@@ -173,7 +175,7 @@ void AgentClient::lost()
     const std::weak_ptr<bool> alive = m_alive;
     if (m_listener.connectionChanged) m_listener.connectionChanged(false);
     for (const auto changed : {&Listener::statusChanged, &Listener::progressChanged, &Listener::workChanged,
-                               &Listener::productsChanged, &Listener::jobsChanged, &Listener::historyChanged})
+                               &Listener::productsChanged, &Listener::jobsChanged, &Listener::historyChanged, &Listener::schedulesChanged})
         if (!alive.expired()) fire(m_listener.*changed);
 }
 
@@ -225,6 +227,11 @@ void AgentClient::loadWork()
     fetch("work", Json::Object(), "work", &AgentClient::m_work, &Listener::workChanged);
 }
 
+void AgentClient::loadSchedules()
+{
+    fetch("schedules", Json::Object(), "schedules", &AgentClient::m_schedules, &Listener::schedulesChanged);
+}
+
 Json AgentClient::progressNow() const
 {
     Json p = m_progress;
@@ -268,6 +275,8 @@ void AgentClient::onEvent(const std::string &name, const Json &p)
         if (m_listener.sessionNotice) m_listener.sessionNotice(p["kind"].asString(), p["text"].asString());
     } else if (name == "workChanged") {   // paused, held or going again
         loadWork();
+    } else if (name == "schedulesChanged") {
+        loadSchedules();
     } else if (name == "policyUpdated" || name == "checkStarted") {
         refresh();
     }

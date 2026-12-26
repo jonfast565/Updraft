@@ -330,6 +330,13 @@ output of each run, **Machines** what each machine said last. **Pause**, **Resum
 yet can still take the schedule while the command is valid, and can be stopped only then; the page says how many there are. **Show ended** adds those that run nowhere any more, for as long as the server keeps them.
 The server's list is also `GET /admin/schedules` and `updraftctl fleet schedules`.
 
+On **Rollouts > Commands** a script with a schedule shows its latest five runs, each with its result and output. Before the first run it shows what each machine answered.
+
+![The latest runs](screenshots/schedules-6-runs-light.png)
+
+On the machine, the Updraft window has **Schedules** while there are any: their names and when each runs next, or that it is paused. The script and its output are not shown there, and nothing can be changed.
+Whoever may see the updates there may see this: with an agent for the whole computer that is an administrator.
+
 A schedule can't be changed in place: stop it, and use **Send again…** for a new one.
 
 ![Schedules](screenshots/schedules-1-runs-light.png)

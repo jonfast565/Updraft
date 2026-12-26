@@ -76,7 +76,7 @@ void CommandsDesk::refresh()
     m_list.put(rows);
     if (m_list.rowOf(m_chosen) < 0) m_chosen = rows.isEmpty() ? QString() : rows.first().value(QStringLiteral("key")).toString();
     putFacts(command());
-    m_output.watch(m_shown && hasOutput() ? m_chosen : QString());
+    m_output.watch(m_shown && hasOutput() ? m_chosen : QString(), hasSchedule());
     emit changed();
 }
 

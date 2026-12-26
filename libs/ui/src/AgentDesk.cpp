@@ -14,7 +14,7 @@ using client::TrayState;
 using ui_style::Tone;
 
 AgentDesk::AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *parent)
-    : QObject(parent), m_agent(agent), m_notifier(notifier), m_updates(agent), m_page(agent, &m_updates), m_history(agent), m_software(agent->candidates()), m_health(&m_software.link()), m_programs(&m_software.link()), m_help(&m_software.link()), m_rights(&m_software.link(), notifier)
+    : QObject(parent), m_agent(agent), m_notifier(notifier), m_updates(agent), m_page(agent, &m_updates), m_history(agent), m_software(agent->candidates()), m_health(&m_software.link()), m_programs(&m_software.link()), m_help(&m_software.link()), m_rights(&m_software.link(), notifier), m_scripts(agent)
 {
     connect(&m_software, &SoftwareDesk::changed, this, &AgentDesk::changed);
     connect(&m_software, &SoftwareDesk::said, this, [this](const QString &text, bool bad) { say({QStringLiteral("software"), text, bad ? Tone::Danger : Tone::Success}); });
@@ -33,7 +33,7 @@ AgentDesk::AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *
 
 void AgentDesk::setPlace(int place)
 {
-    if (place == m_place || place < Updates || place > Programs) return;
+    if (place == m_place || place < Updates || place > Scripts) return;
     m_place = place;
     emit placeChanged();
 }
