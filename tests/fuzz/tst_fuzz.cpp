@@ -30,6 +30,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/rollout/Judge.h"
 #include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/DayRule.h"
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/PackageVersion.h"
@@ -653,6 +654,33 @@ public:
         }
     }
 
+    // Any words in any order: a rule reads or says why not, at once, and its days are in the range asked for.
+    void dayRulesReadOrSayWhyNot()
+    {
+        static const char *const words[] = {"the", "7th", "31st", "first", "last", "second", "to", "Friday", "mondays", "weekday", "business", "day", "days", "every", "other", "3", "366", "0", "99999999999", "week", "weeks", "fortnight",
+                                            "month", "months", "year", "quarterly", "daily", "a", "later", "after", "and", ",", ";", "&", "plus", "but", "not", "except", "in", "on", "of", "December", "may", "or", "before", "if", "it", "falls",
+                                            "weekend", "weekends", "skipping", "nearest", "at", "09:00", "9am", "5", "pm", "noon", "midnight", "end", "twenty", "-", ".", "'", "\xE2\x80\x99", "\n", "24:00"};
+        ::updraft::test::Random rng(0xDA15);
+        const auto start = std::chrono::sys_days(std::chrono::year(2026) / 12 / 20);
+        const auto check = [&](const std::string &text) {
+            const fleet::DayRule r = fleet::DayRule::parse(text);
+            REQUIRE_MESSAGE(r.valid() == r.error().empty(), text);
+            for (const auto &p : r.parts()) {
+                REQUIRE(!p.times.empty());
+                for (const auto d : r.days(p, start, start, start + std::chrono::days(400))) REQUIRE((d >= start && d <= start + std::chrono::days(400)));
+            }
+        };
+        const auto began = std::chrono::steady_clock::now();
+        for (int i = 0; i < kTextIters; ++i) {
+            std::string text;
+            for (int n = 1 + int(rng.bounded(14u)); n > 0; --n) text += std::string(words[rng.bounded(std::uint32_t(std::size(words)))]) + " ";
+            check(text);
+            check("every " + text + "at 09:00");
+            check(mutate(rng, "the 7th and 21st, but the last Friday and a fortnight later in December, or the Friday before if it falls on a weekend, at 09:00 and 5pm"));
+        }
+        REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(60));
+    }
+
     void messagesAndSchedulesParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0x7A5C);
@@ -683,6 +711,13 @@ public:
             fleet::TaskBook other;
             if (!other.restore(mutate(rng, kept))) REQUIRE(other.all().empty());
         }
+        c.schedule->kind = fleet::TaskSchedule::Kind::Rule;
+        c.schedule->rule = fleet::RuleTimes::make("every other weekday at 09:00 and 5pm", fleet::RuleTimes::dayOf(c.issued), c.issued, s.until);
+        const std::string inWords = fleet::CommandCodec::encode(c);
+        REQUIRE(fleet::CommandCodec::decode(inWords));
+        for (int i = 0; i < kTextIters; ++i)
+            if (const auto d = fleet::CommandCodec::decode(mutate(rng, inWords)); d && d->schedule)
+                for (const auto at : d->schedule->upcoming(d->issued, d->issued, 3)) REQUIRE((at > d->issued && at < d->schedule->until));
         c.action = fleet::CommandAction::Message;
         c.schedule.reset();
         c.message = {"Printer moved", "2nd floor\nAsk", true};
@@ -1310,6 +1345,7 @@ UPDRAFT_CASE(TstFuzz, searchConditionsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, tagListsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, exceptionsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, wakeCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, dayRulesReadOrSayWhyNot)
 UPDRAFT_CASE(TstFuzz, messagesAndSchedulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)

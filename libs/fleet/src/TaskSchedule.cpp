@@ -19,7 +19,7 @@ namespace {
 
 constexpr std::array<const char *, 7> kDays{"mon", "tue", "wed", "thu", "fri", "sat", "sun"};
 constexpr std::pair<TaskSchedule::Kind, const char *> kKinds[] = {
-    {TaskSchedule::Kind::Daily, "daily"}, {TaskSchedule::Kind::Every, "every"}, {TaskSchedule::Kind::Once, "once"}};
+    {TaskSchedule::Kind::Daily, "daily"}, {TaskSchedule::Kind::Every, "every"}, {TaskSchedule::Kind::Once, "once"}, {TaskSchedule::Kind::Rule, "rule"}};
 
 bool reject(std::string *why, std::string text)
 {
@@ -70,7 +70,8 @@ public:
         using K = TaskSchedule::Kind;
         for (const auto &[key, v] : o.object()) {
             const bool ok = key == "name" || key == "kind" || (key == "until" && kind != K::Once) || (key == "minutes" && kind == K::Every) ||
-                            (key == "days" && kind == K::Daily) || ((key == "at" || key == "window_minutes") && kind != K::Every);
+                            (key == "days" && kind == K::Daily) || (key == "window_minutes" && kind != K::Every) ||
+                            (key == "at" && (kind == K::Daily || kind == K::Once)) || ((key == "rule" || key == "from") && kind == K::Rule);
             if (!ok) return reject(why, "schedule: " + key + " does not belong there");
         }
         return true;
@@ -115,14 +116,15 @@ std::string TaskSchedule::problem(TimePoint issued) const
         return last <= issued ? "That date has passed" : last > latest + std::chrono::days(2) ? "It can be planned at most 366 days ahead" : std::string();
     }
     if (until <= issued) return "Its last day has passed";
-    return until > latest ? "It can run for at most 366 days" : std::string();
+    if (until > latest) return "It can run for at most 366 days";
+    return kind == Kind::Rule ? rule.problem() : std::string();
 }
 
 bool TaskSchedule::read(const Json &o, TimePoint issued, TaskSchedule *out, std::string *why)
 {
     if (!o.isObject()) return reject(why, "schedule must be an object");
     const auto kind = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const auto &k) { return o["kind"].asString() == k.second; });
-    if (kind == std::end(kKinds)) return reject(why, "schedule.kind must be daily, every or once");
+    if (kind == std::end(kKinds)) return reject(why, "schedule.kind must be daily, every, once or rule");
     TaskSchedule s;
     s.kind = kind->first;
     if (!Reader::known(o, s.kind, why)) return false;
@@ -145,6 +147,12 @@ bool TaskSchedule::read(const Json &o, TimePoint issued, TaskSchedule *out, std:
         if (!date) return reject(why, "schedule.at must be a local date and time like 2026-12-31T03:00");
         s.date = *date;
     }
+    if (s.kind == Kind::Rule) {
+        const auto from = RuleTimes::readDay(o["from"].asString());
+        if (!from) return reject(why, "schedule.from must be a date like 2026-12-26");
+        s.rule = RuleTimes::make(o["rule"].asString(), *from, issued, s.until);
+        if (s.rule.text() != o["rule"].asString()) return reject(why, "schedule.rule must be text without spaces around it");
+    }
     if (std::string bad = s.problem(issued); !bad.empty()) return reject(why, "schedule: " + bad);
     *out = std::move(s);
     return true;
@@ -157,6 +165,7 @@ Json TaskSchedule::toJson(const TaskSchedule &s)
     if (s.kind != Kind::Once) o.set("until", base::Time::toIso(s.until));
     if (s.kind == Kind::Every) return o.set("minutes", s.everyMinutes);
     o.set("window_minutes", s.windowMinutes);
+    if (s.kind == Kind::Rule) return o.set("rule", s.rule.text()).set("from", RuleTimes::writeDay(s.rule.start()));
     if (s.kind == Kind::Once) return o.set("at", Written::day(s.date) + "T" + Written::clock(s.date.minuteOfDay()));
     o.set("at", Written::clock(s.atMinute));
     Json days = Json::Array{};
@@ -177,8 +186,39 @@ std::optional<TimePoint> TaskSchedule::startOn(const LocalDateTime &day) const
     return LocalTime::toUtc(at);
 }
 
+// The candidates are turned into moments before one is picked: where the clock changes, the order on the wall is not the order in time.
+std::optional<TimePoint> TaskSchedule::ruleSlot(TimePoint now, TimePoint issued) const
+{
+    std::optional<TimePoint> found;
+    for (int d = -2; d <= 1; ++d)
+        for (const TimePoint start : rule.startsOn(RuleTimes::dayOf(now) + std::chrono::days(d)))
+            if (counts(start, issued) && start <= now && now < start + minutes(windowMinutes) && (!found || start > *found)) found = start;
+    return found;
+}
+
+std::optional<TimePoint> TaskSchedule::ruleNext(TimePoint now, TimePoint issued) const
+{
+    std::optional<TimePoint> found;
+    const RuleTimes::Day today = RuleTimes::dayOf(std::max(now, issued));
+    for (const RuleTimes::Day day : rule.days()) {
+        if (day + std::chrono::days(1) < today) continue;
+        const bool later = found.has_value();                // one more day than needed: the clock may change at midnight
+        for (const TimePoint start : rule.startsOn(day)) if (start > now && counts(start, issued) && (!found || start < *found)) found = start;
+        if (later) break;
+    }
+    return found;
+}
+
+std::vector<TimePoint> TaskSchedule::upcoming(TimePoint now, TimePoint issued, std::size_t most) const
+{
+    std::vector<TimePoint> out;
+    for (auto at = next(now, issued); at && out.size() < most; at = next(*at, issued)) out.push_back(*at);
+    return out;
+}
+
 std::optional<TimePoint> TaskSchedule::slot(TimePoint now, TimePoint issued) const
 {
+    if (kind == Kind::Rule) return ruleSlot(now, issued);
     std::optional<TimePoint> found;
     const auto inside = [&](TimePoint start) { return counts(start, issued) && start <= now && now < start + minutes(windowMinutes); };
     if (kind == Kind::Once) {
@@ -197,6 +237,7 @@ std::optional<TimePoint> TaskSchedule::slot(TimePoint now, TimePoint issued) con
 
 std::optional<TimePoint> TaskSchedule::next(TimePoint now, TimePoint issued) const
 {
+    if (kind == Kind::Rule) return ruleNext(now, issued);
     const TimePoint from = std::max(now, issued);
     if (kind == Kind::Once) {
         const TimePoint start = LocalTime::toUtc(date);
@@ -227,6 +268,7 @@ std::string TaskSchedule::describe() const
         const std::string unit = day ? "day" : hour ? "hour" : "minute";
         return n == 1 ? "Every " + unit : "Every " + std::to_string(n) + " " + unit + "s";
     }
+    if (kind == Kind::Rule) return rule.describe();
     static constexpr std::array<const char *, 7> kShown{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
     std::string on;
     for (const int d : days) on += (on.empty() ? "" : ", ") + std::string(kShown[std::size_t(d - 1)]);

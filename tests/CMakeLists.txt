@@ -220,6 +220,7 @@ updraft_add_test(tst_certs SOURCES certs/tst_certs.cpp support/TestFleet.h LIBS 
 target_compile_definitions(tst_certs PRIVATE OPENSSL_EXE="${UPDRAFT_OPENSSL_TOOL}")
 updraft_add_test(tst_install_schedule_dst OWN_MAIN SOURCES model/tst_install_schedule_dst.cpp LIBS Updraft::model)
 updraft_add_test(tst_fleetlib SOURCES fleet/tst_fleetlib.cpp LIBS Updraft::fleet Updraft::certs)
+updraft_add_test(tst_day_rule SOURCES fleet/tst_day_rule.cpp LIBS Updraft::fleet)
 updraft_add_test(tst_tasks SOURCES fleet/tst_tasks.cpp support/TestFleet.h LIBS Updraft::fleet Updraft::certs)
 updraft_add_test(tst_signers SOURCES fleet/tst_signers.cpp support/TestFleet.h support/Operators.h LIBS Updraft::fleet Updraft::certs)
 updraft_add_test(tst_command_door SOURCES fleet/tst_command_door.cpp support/TestFleet.h support/Operators.h LIBS Updraft::fleet Updraft::certs)

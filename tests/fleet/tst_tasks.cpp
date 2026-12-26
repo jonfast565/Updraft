@@ -161,6 +161,79 @@ public:
         UPDRAFT_COMPARE(s.describe(), "Every hour");
     }
 
+    static std::string rule(const std::string &text, const char *from = "2026-12-20", const char *until = "2027-12-20T00:00:00Z")
+    {
+        return R"({"name":"a","kind":"rule","rule":")" + text + R"(","from":")" + from + R"(","window_minutes":60,"until":")" + until + "\"}";
+    }
+
+    void aScheduleInWordsTravels()
+    {
+        const TimePoint issued = utc("2026-12-20T12:00:00Z");
+        const TaskSchedule s = read(rule("every other Friday at 09:00 and 17:00"), issued);
+        REQUIRE(read(TaskSchedule::toJson(s).dump(), issued) == s);
+        REQUIRE(!(read(rule("every other Friday at 09:00 and 17:00", "2026-12-27"), issued) == s));
+        UPDRAFT_COMPARE(s.describe(), "Every other Friday at 09:00 and 17:00, counted from 2026-12-20");
+        UPDRAFT_COMPARE(read(rule("every Friday at 09:00"), issued).describe(), "Every Friday at 09:00");
+        std::string why;
+        const Command c = task("cmd-1", s, issued);
+        const auto back = CommandCodec::decode(CommandCodec::encode(c), &why);
+        REQUIRE_MESSAGE(back, why);
+        REQUIRE((back->schedule && *back->schedule == s));
+        for (const std::string &bad : {rule("every Friday"), rule(" every Friday at 09:00"), rule("every Friday at 09:00", "2025-12-01"), rule("every Friday at 09:00", "2026-02-30"), rule("every Friday at 09:00", "26-12-20"),
+                                       rule("every Friday at 09:00", "2026-12-20", "2028-12-20T00:00:00Z"), rule("the 1st of March at 09:00", "2026-12-20", "2027-01-20T00:00:00Z"), rule("every day at 09:00 and 09:14"),
+                                       rule("every day at 00:00 and 23:50"), rule("every day at 1am,2am,3am,4am,5am,6am,7am,8am,9am,10am,11am,noon,1pm"), rule("every day at 09:00; the 7th at 09:05"),
+                                       std::string(R"({"name":"a","kind":"rule","rule":"every day at 09:00","from":"2026-12-20","at":"03:00","until":"2027-03-01T00:00:00Z"})"),
+                                       std::string(R"({"name":"a","kind":"rule","rule":"every day at 09:00","until":"2027-03-01T00:00:00Z"})"),
+                                       std::string(R"({"name":"a","kind":"daily","at":"03:00","rule":"every day at 09:00","until":"2027-03-01T00:00:00Z"})"),
+                                       std::string(R"({"name":"a","kind":"every","minutes":60,"from":"2026-12-20","until":"2027-03-01T00:00:00Z"})")})
+            CHECK_MESSAGE(!refusal(bad, issued).empty(), bad);
+        TaskSchedule none;
+        none.name = "a";
+        none.kind = TaskSchedule::Kind::Rule;
+        none.until = issued + hours(48);
+        REQUIRE(!none.problem(issued).empty());              // the words were never read
+    }
+
+    void aScheduleInWordsKeepsItsSlots()
+    {
+        const TimePoint issued = utc("2026-12-20T12:00:00Z");
+        const TaskSchedule s = read(rule("every weekday at 09:00 and 17:00"), issued);
+        std::string all;
+        for (const TimePoint t : s.upcoming(issued, issued, 3)) all += iso(t) + " ";
+        UPDRAFT_COMPARE(all, "2026-12-21T08:00:00Z 2026-12-21T16:00:00Z 2026-12-22T08:00:00Z ");
+        UPDRAFT_COMPARE(iso(s.slot(utc("2026-12-21T08:59:59Z"), issued)), "2026-12-21T08:00:00Z");
+        UPDRAFT_COMPARE(iso(s.slot(utc("2026-12-21T09:00:00Z"), issued)), "-");
+        UPDRAFT_COMPARE(iso(s.next(utc("2026-12-25T16:00:00Z"), issued)), "2026-12-28T08:00:00Z");
+        UPDRAFT_COMPARE(iso(s.next(utc("2027-12-19T23:00:00Z"), issued)), "-");
+        // one that would have begun before it was signed is not made up for
+        UPDRAFT_COMPARE(iso(read(rule("every day at 12:59"), issued).slot(utc("2026-12-20T12:05:00Z"), issued)), "-");
+        // the night without 02:00 to 03:00: 02:45 comes after 03:00, and 02:00 is 03:00
+        const TaskSchedule night = read(rule("every day at 02:00, 02:45, 03:00 and 03:30"), issued);
+        std::string gap;
+        for (const TimePoint t : night.upcoming(utc("2027-03-27T12:00:00Z"), issued, 4)) gap += iso(t) + " ";
+        UPDRAFT_COMPARE(gap, "2027-03-28T01:00:00Z 2027-03-28T01:30:00Z 2027-03-28T01:45:00Z 2027-03-29T00:00:00Z ");
+        // the night that has them twice: each once
+        std::string twice;
+        for (const TimePoint t : night.upcoming(utc("2027-10-30T12:00:00Z"), issued, 5)) twice += iso(t) + " ";
+        UPDRAFT_COMPARE(twice, "2027-10-31T00:00:00Z 2027-10-31T00:45:00Z 2027-10-31T02:00:00Z 2027-10-31T02:30:00Z 2027-11-01T01:00:00Z ");
+    }
+
+    void aMachineThatTravelsKeepsItsSchedules()
+    {
+        const TimePoint issued = utc("2026-12-20T23:30:00Z");
+        const std::string edge = rule("December 21 at 00:30", "2026-12-21", "2026-12-21T05:00:00Z");
+        std::string kept;
+        for (const char *zone : {"Pacific/Kiritimati", "Europe/Berlin", "America/Los_Angeles", "Pacific/Pago_Pago"}) {
+            test::Env::set("TZ", zone);
+            TaskBook book;
+            if (!kept.empty()) CHECK_MESSAGE(book.restore(kept), zone);
+            UPDRAFT_COMPARE(book.add(task("cmd-1", read(edge, issued), issued), by({"alex"})), "");
+            if (!kept.empty()) UPDRAFT_COMPARE(book.dump(), kept);
+            kept = book.dump();
+        }
+        test::Env::set("TZ", "Europe/Berlin");
+    }
+
     void aRunHasAnIdOfItsOwn()
     {
         const std::string id = TaskRun::id("cmd-0123456789abcdef", utc("2026-12-31T03:00:00Z"));
@@ -245,6 +318,9 @@ UPDRAFT_CASE(TstTasks, messagesAreCheckedAndTravel)
 UPDRAFT_CASE(TstTasks, schedulesAreCheckedAndTravel)
 UPDRAFT_CASE(TstTasks, aSlotIsOnTheMachinesOwnClock)
 UPDRAFT_CASE(TstTasks, everyAndOnceKeepTheirSlots)
+UPDRAFT_CASE(TstTasks, aScheduleInWordsTravels)
+UPDRAFT_CASE(TstTasks, aScheduleInWordsKeepsItsSlots)
+UPDRAFT_CASE(TstTasks, aMachineThatTravelsKeepsItsSchedules)
 UPDRAFT_CASE(TstTasks, aRunHasAnIdOfItsOwn)
 UPDRAFT_CASE(TstTasks, theBookRunsEachSlotOnce)
 UPDRAFT_CASE(TstTasks, aDamagedBookRunsNothing)

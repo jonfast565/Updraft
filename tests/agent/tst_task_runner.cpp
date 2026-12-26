@@ -2,6 +2,7 @@
 #include "updraft/agent/MessageEndpoint.h"
 #include "updraft/agent/MessageKeeper.h"
 #include "updraft/agent/TaskRunner.h"
+#include "updraft/base/LocalTime.h"
 
 #include "Test.h"
 #include "TestFleet.h"
@@ -51,7 +52,7 @@ struct Runner {
         tasks = std::make_unique<TaskRunner>(test::TestLoop::loop(), "ab12", std::move(h));
         if (!saved.empty()) tasks->resume(saved);
     }
-    std::string add(const std::string &id = "cmd-1", hours lasts = hours(3))
+    std::string add(const std::string &id = "cmd-1", hours lasts = hours(3), const std::string &rule = {})
     {
         fleet::Command c;
         c.id = id;
@@ -63,6 +64,11 @@ struct Runner {
         c.schedule->name = "Clean up";
         c.schedule->kind = fleet::TaskSchedule::Kind::Every;
         c.schedule->until = issued + lasts;
+        if (!rule.empty()) {
+            c.schedule->kind = fleet::TaskSchedule::Kind::Rule;
+            c.schedule->rule = fleet::RuleTimes::make(rule, fleet::RuleTimes::dayOf(issued), issued, c.schedule->until);
+            UPDRAFT_COMPARE(c.schedule->problem(issued), std::string());
+        }
         fleet::SignedBy by;
         by.signers.push_back({"alex", {}, {}});
         return tasks->add(c, by);
@@ -114,6 +120,26 @@ public:
         UPDRAFT_COMPARE(r.results["cmd-1"], std::string("applied/task-ended"));
         REQUIRE(r.saved.empty());
         REQUIRE(!r.tasks->holds("cmd-1"));
+    }
+    void aScheduleInWordsRunsAtEachOfItsTimes()
+    {
+        Runner r;
+        const auto wall = [&r](int after) { return base::LocalTime::text(r.issued + hours(after)).substr(11); };   // whatever the zone of the test
+        UPDRAFT_COMPARE(r.add("cmd-1", hours(24 * 3), "every day at " + wall(1) + " and " + wall(5)), std::string());
+        r.at(minutes(59));
+        REQUIRE(r.ran.empty());
+        r.at(minutes(61));
+        r.at(minutes(62));
+        UPDRAFT_COMPARE(r.ran.size(), std::size_t(1));
+        r.again();
+        r.at(minutes(70));
+        UPDRAFT_COMPARE(r.ran.size(), std::size_t(1));
+        r.at(minutes(5 * 60 + 40));                     // it was off, and still runs it
+        UPDRAFT_COMPARE(r.ran.size(), std::size_t(2));
+        r.at(minutes(24 * 60 + 61));
+        UPDRAFT_COMPARE(r.ran.size(), std::size_t(3));
+        r.at(minutes(24 * 60 * 5));
+        UPDRAFT_COMPARE(r.results["cmd-1"], std::string("applied/task-ended"));
     }
     void aTaskThatNeverRanIsAFailure()
     {
@@ -215,6 +241,7 @@ public:
 };
 
 UPDRAFT_CASE(TstTaskRunner, everySlotRunsOnceAlsoAcrossARestart)
+UPDRAFT_CASE(TstTaskRunner, aScheduleInWordsRunsAtEachOfItsTimes)
 UPDRAFT_CASE(TstTaskRunner, aTaskThatNeverRanIsAFailure)
 UPDRAFT_CASE(TstTaskRunner, itWaitsForItsTurnAndSaysWhyItMayNot)
 UPDRAFT_CASE(TstTaskRunner, aSignerWhoMayNoMoreEndsIt)
