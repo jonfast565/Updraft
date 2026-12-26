@@ -16,7 +16,8 @@ namespace updraft::accounts {
 struct UPDRAFT_ACCOUNTS_EXPORT ClientGrant {
     static constexpr std::size_t kMaxEach = 20;                   // of one account; the one unused the longest makes room
     static constexpr std::int64_t kAccessLife = 15 * 60;          // seconds
-    static constexpr std::int64_t kIdle = 30 * 24 * 3600, kLongest = 90 * 24 * 3600;
+    static constexpr std::int64_t kIdle = 30 * 24 * 3600;
+    static constexpr std::int64_t kLongest = 90 * 24 * 3600;
 
     std::string id, account;
     std::string client;                  // who asked: its client id, the https address of its metadata document
@@ -38,7 +39,8 @@ struct UPDRAFT_ACCOUNTS_EXPORT ClientGrant {
 // a known family with another turn is a token that was used before, so somebody else has a copy, and the caller ends the grant.
 class UPDRAFT_ACCOUNTS_EXPORT ClientGrantStore {
 public:
-    static constexpr const char *kAccess = "updraft_access_", *kRefresh = "updraft_refresh_";   // for scanners of leaked secrets
+    static constexpr const char *kAccess = "updraft_access_";          // for scanners of leaked secrets
+    static constexpr const char *kRefresh = "updraft_refresh_";
     explicit ClientGrantStore(db::Database &db) : m_db(db) {}
     bool createTables() const;
 
