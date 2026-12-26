@@ -421,6 +421,7 @@ updraft_add_test(tst_boot_net SOURCES boot_net/tst_boot_net.cpp LIBS Updraft::bo
 updraft_add_test(tst_fuzz_boot_net SOURCES fuzz/tst_fuzz_boot_net.cpp LIBS Updraft::boot_net $<TARGET_NAME_IF_EXISTS:Updraft::boot_helper>)
 if(TARGET updraft-boot-helper)
   updraft_add_test(tst_boot_helper SOURCES boot_helper/tst_boot_helper.cpp LIBS Updraft::boot_helper updraft_testsupport)
+  updraft_add_test(tst_boot_helper_agent SOURCES boot_helper/tst_boot_helper_agent.cpp LIBS Updraft::boot_helper Updraft::agent updraft_testsupport)
   target_include_directories(tst_boot_helper PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/boot_net)
   add_test(NAME boot_helper_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-boot-helper> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
   if(APPLE)

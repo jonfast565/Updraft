@@ -78,6 +78,7 @@ struct AgentIo {
     io::Scheduler &scheduler;          // the engine's thread
     std::function<bool()> metered;     // whether the connection is metered now; empty: never
     RelayConnector relay = {};         // how to join the fleet server's relay for a terminal, or for services and logs; empty: none of them
+    io::Reactor *reactor = nullptr;    // the same thread's, for the boot helper's socket; none: this agent has no boot helper
     manage::Machine::Make machine = {};   // tests: whose services and processes; empty: this one's
 };
 
@@ -532,6 +533,7 @@ private:
     AgentConfig m_config;
     io::HttpClient &m_sharedHttp;                          // the host's; the outbox gets a scoped view of its own
     std::unique_ptr<io::ScopedScheduler> m_scheduler;      // the host's scheduler: nothing posted runs after the engine is gone
+    io::Reactor *m_reactor;
     std::unique_ptr<io::ScopedHttpClient> m_http;          // the host's client: calls still in flight are aborted with the engine
     GitHubClient m_client;
     std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host

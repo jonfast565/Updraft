@@ -72,6 +72,8 @@ public:
     void resume(const std::string &runningId);
     const std::vector<OwnedVm> &owned() const { return m_owned; }
     // The names of all VMs on the host, by hypervisor, as the last look() found them; empty unless the owner lets any be copied.
+    // The boot server's address and loaders, once a boot helper has named its network.
+    void setBoot(std::string url, std::map<std::string, std::string> ipxeFor) { m_opt.bootUrl = std::move(url); m_opt.ipxeFor = std::move(ipxeFor); }
     void look();
     const std::map<std::string, std::vector<std::string>> &others() const { return m_others; }
     static std::vector<OwnedVm> registryFrom(const std::string &json);
@@ -112,6 +114,8 @@ private:
     Host m_host;
     std::vector<OwnedVm> m_owned;        // engine thread only
     std::vector<OwnedVm> m_workerView;   // the worker's copy while a command runs
+    struct Boot { std::string url; std::map<std::string, std::string> ipxeFor; };
+    Boot m_workerBoot;   // likewise: setBoot() may change the options while it runs
     bool m_running = false;
     std::string m_runningId;
     std::thread m_worker, m_looker;

@@ -224,6 +224,7 @@ bool VmRunner::start(const std::string &id, const fleet::Vms &vms)
     m_runningId = id;
     if (m_host.running) m_host.running(id);
     m_workerView = m_owned;
+    m_workerBoot = {m_opt.bootUrl, m_opt.ipxeFor};
     const auto alive = m_alive;
     m_worker = std::thread([this, alive, id, vms] {
         ScriptRunner::Options o;
@@ -359,7 +360,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     const auto archEnum = arch == "arm64" ? fleet::BootProfile::Arch::Arm64 : fleet::BootProfile::Arch::Amd64;
     if (e.boot == "ipxe-disk") {
         c.bootDisk = base::Fs::utf8(base::Fs::path(c.dir) / (e.name + "-boot.img"));
-        if (const std::string why = BootDisk::write(c.bootDisk, archEnum, m_opt.ipxeFor.at(arch), m_opt.bootUrl); !why.empty())
+        if (const std::string why = BootDisk::write(c.bootDisk, archEnum, m_workerBoot.ipxeFor.at(arch), m_workerBoot.url); !why.empty())
             return {"failed", "boot", why};
     }
     if (copy && seeded) {

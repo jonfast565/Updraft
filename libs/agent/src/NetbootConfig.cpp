@@ -31,7 +31,24 @@ public:
     }
 
 private:
-    bool network() { return boot_net::BootNetwork::read(m_o, "netboot.", m_c, m_why); }
+    bool network()
+    {
+        m_c->helper = str(m_o["dhcp"]) == "helper";
+        if (m_c->helper) return nothingOfTheHelpers();
+        const std::string mode = str(m_o["dhcp"], "dnsmasq");
+        if (mode != "dnsmasq" && mode != "proxy" && mode != "none") return reject(m_why, "netboot.dhcp must be dnsmasq, proxy, none or helper");
+        return boot_net::BootNetwork::read(m_o, "netboot.", m_c, m_why);
+    }
+
+    // The helper's own file says what the network is: a second word here could only disagree with it.
+    bool nothingOfTheHelpers()
+    {
+        std::vector<std::string> keys = boot_net::BootNetwork::keys();
+        keys.insert(keys.end(), {"dnsmasq", "work_dir"});
+        for (const std::string &key : keys)
+            if (key != "dhcp" && m_o.contains(key)) return reject(m_why, "netboot." + key + " is the boot helper's to know (sudo updraft-boot-helper install): leave it out");
+        return true;
+    }
 
     bool services()
     {

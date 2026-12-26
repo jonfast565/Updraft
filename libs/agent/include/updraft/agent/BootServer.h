@@ -1,12 +1,14 @@
 #pragma once
 #include "updraft/agent/BootFiles.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/HelperLink.h"
 #include "updraft/agent/NetbootConfig.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/boot_net/DnsmasqRunner.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
+#include "updraft/ipc/Client.h"
 
 #include <atomic>
 #include <chrono>
@@ -37,6 +39,7 @@ public:
         std::function<void(const std::string &commandId, const std::string &outcome, const std::string &code, const std::string &detail)> result;
         std::function<void(const std::string &planJson)> save;   // "" = no plan
         std::function<void(const std::string &level, const std::string &message)> log;
+        std::function<void(const boot_net::BootNetwork &)> network = {};   // the boot helper named it
     };
     struct Options {
         base::AppPaths::Scope scope = base::AppPaths::Scope::System;
@@ -44,6 +47,8 @@ public:
         std::size_t maxOutput = 1024 * 1024;
         std::chrono::milliseconds retry = std::chrono::minutes(1);
         std::chrono::milliseconds dnsmasqPause = std::chrono::seconds(2);
+        io::Reactor *reactor = nullptr;                              // for the boot helper's socket
+        std::string helperSocket = ipc::Client::bootHelperName();
         bool runDnsmasq = true;   // false in tests: the routes and the plan without a DHCP server
     };
 
@@ -52,7 +57,8 @@ public:
     BootServer(const BootServer &) = delete;
     BootServer &operator=(const BootServer &) = delete;
 
-    // Starts serving; "" or why not: unsupported (Windows), needs-system, interface, dnsmasq, file (an iPXE pin), port, io.
+    // Starts serving; "" or why not: unsupported (Windows), needs-system, interface, dnsmasq, file (an iPXE pin), port, io,
+    // boot-helper (it is missing, refuses, or is of another version; also until it has answered).
     // All but the first two are tried again every minute (the lab bridge may come up after the agent).
     std::string start();
     static bool retryable(const std::string &problem) { return problem != "unsupported" && problem != "needs-system"; }
@@ -93,6 +99,8 @@ private:
     std::vector<boot_net::BootHost> hosts() const;
     std::unique_ptr<boot_net::DnsmasqRunner> makeRunner();
     void retry();
+    std::string startWithHelper();
+    boot_net::Problem takeNetwork(const boot_net::BootNetwork &network);
     bool fail(const std::string &code, const std::string &detail);
     bool passed(const boot_net::Problem &p) { return !p || fail(p.code, p.detail); }
 
@@ -103,6 +111,7 @@ private:
     std::string m_problem, m_detail;
     std::unique_ptr<http::HttpServer> m_http;
     std::unique_ptr<boot_net::DnsmasqRunner> m_dnsmasq;
+    std::unique_ptr<HelperLink> m_link;   // instead of m_dnsmasq, when the boot helper runs it
     std::optional<NetbootPlan> m_plan;
     std::unique_ptr<ScriptRunner::Options> m_chunkOptions;   // the chunker keeps a reference to it
     std::unique_ptr<OutputChunker> m_chunks;

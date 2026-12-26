@@ -206,6 +206,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     : m_config(std::move(config)),
       m_sharedHttp(io.http),
       m_scheduler(std::make_unique<io::ScopedScheduler>(io.scheduler)),
+      m_reactor(io.reactor),
       m_http(std::make_unique<io::ScopedHttpClient>(io.http)),
       m_client(m_config.github, *m_http),
       m_downloads(*m_http, *m_scheduler, &m_db),
@@ -2197,7 +2198,7 @@ void AgentEngine::startVmRunner()
     o.userScope = m_config.scope == Scope::User;
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     const NetbootConfig &n = m_config.netboot;
-    if (n.enabled) o.bootUrl = "http://" + (n.serveAs.empty() ? n.address : n.serveAs) + ":" + std::to_string(n.httpPort) + "/boot.ipxe";
+    if (n.enabled && !n.address.empty()) o.bootUrl = n.baseUrl() + "/boot.ipxe";   // none yet: a boot helper has still to name the network
     o.ipxeFor = bootDiskLoaders();
     VmRunner::Host host;
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
@@ -2550,6 +2551,11 @@ void AgentEngine::startBootServer()
     };
     host.save = [this](const std::string &plan) { m_db.setSetting("netboot.plan", plan); };
     host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    host.network = [this](const boot_net::BootNetwork &n) {
+        static_cast<boot_net::BootNetwork &>(m_config.netboot) = n;
+        if (m_vms) m_vms->setBoot(n.baseUrl() + "/boot.ipxe", bootDiskLoaders());
+    };
+    o.reactor = m_reactor;
     m_bootServer = std::make_unique<BootServer>(*m_scheduler, m_config.netboot, o, std::move(host));
     m_bootServer->start();   // a problem is logged; most are tried again every minute, and a saved plan waits for that
     if (!hasPlan) return;

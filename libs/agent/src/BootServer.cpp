@@ -58,6 +58,7 @@ BootServer::BootServer(io::Scheduler &scheduler, NetbootConfig config, Options o
 BootServer::~BootServer()
 {
     *m_alive = false;
+    m_link.reset();
     m_http.reset();
     m_dnsmasq.reset();
     if (m_verifier.joinable()) m_verifier.join();
@@ -67,14 +68,16 @@ std::uint16_t BootServer::port() const { return m_http ? m_http->port() : 0; }
 
 bool BootServer::fail(const std::string &code, const std::string &detail)
 {
+    const bool news = m_problem != code || m_detail != detail;   // the same again at each try would fill the log
     m_problem = code;
     m_detail = detail;
-    if (m_host.log) m_host.log("error", "boot server: " + detail);
+    if (news && m_host.log) m_host.log("error", "boot server: " + detail);
     return false;
 }
 
 std::string BootServer::start()
 {
+    if (m_config.helper) return startWithHelper();
     if (setUp()) return {};
     if (retryable(m_problem)) m_retry.start(m_opt.retry);
     return m_problem;
@@ -87,6 +90,44 @@ void BootServer::retry()
     m_problem.clear();
     m_detail.clear();
     if (m_host.log) m_host.log("info", "boot server: started after an earlier problem");
+}
+
+// The boot helper names the network, so nothing is served until it has answered. Later it may go and come back: HTTP and the plan stay.
+std::string BootServer::startWithHelper()
+{
+#ifdef _WIN32
+    fail("unsupported", "the boot server role does not run on Windows");
+    return m_problem;
+#endif
+    if (!m_opt.reactor) return fail("boot-helper", "this agent can't talk to the boot helper"), m_problem;
+    m_problem = "boot-helper";
+    m_detail = "the boot helper has not answered yet";
+    HelperLink::Events events;
+    events.network = [this](const boot_net::BootNetwork &n) { return takeNetwork(n); };
+    events.lease = [this](const boot_net::DhcpLease &l) { onLease(l); };
+    events.problem = [this](const boot_net::Problem &p) { passed(p); };
+    events.running = [this] {
+        m_problem.clear();
+        m_detail.clear();
+        if (m_host.log) m_host.log("info", "boot server: the boot helper runs dnsmasq on " + m_config.interfaceName + ", files on " + m_config.baseUrl());
+    };
+    m_link = std::make_unique<HelperLink>(*m_opt.reactor, m_opt.helperSocket, m_opt.retry, std::move(events));
+    m_link->start();
+    return m_problem;
+}
+
+boot_net::Problem BootServer::takeNetwork(const boot_net::BootNetwork &network)
+{
+    boot_net::BootNetwork &mine = m_config;
+    if (m_http && mine == network) return {};
+    m_http.reset();
+    mine = network;
+    if (m_host.network) m_host.network(network);
+    if (!checkHost() || !startHttp()) {
+        m_http.reset();
+        return {m_problem, m_detail};
+    }
+    return {};
 }
 
 // The checks, the files dnsmasq reads, the HTTP server, then dnsmasq; on a problem nothing is left running that this started. HTTP that
@@ -392,6 +433,7 @@ void BootServer::save()
 
 void BootServer::writeHosts()
 {
+    if (m_link) m_link->setHosts(hosts());
     if (m_config.runsDnsmasq() && m_dnsmasq) m_dnsmasq->setHosts(hosts());
 }
 
