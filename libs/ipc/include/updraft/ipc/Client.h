@@ -40,6 +40,7 @@ public:
     static std::string restartName(const std::string &name) { return name + "-restart"; }   // where a restart is put off
     static std::string portalName(const std::string &name) { return name + "-portal"; }     // where software is chosen
     static std::string messagesName(const std::string &name) { return name + "-messages"; } // where messages for the person here are
+    static std::string settingsName(const std::string &name) { return name + "-settings"; } // where the window reads its settings
     static std::string bootHelperName() { return "/var/run/updraft-boot-helper.sock"; }     // of the boot helper, which only root serves
     static std::string socketPath(const std::string &name);   // POSIX: where `name` lives
 

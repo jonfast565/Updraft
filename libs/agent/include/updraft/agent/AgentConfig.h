@@ -290,6 +290,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
 
     std::string file;                                   // where it was read from, set by the host; "" = not from a file
     std::string own;                                    // agent.json itself, before the fleet's settings (CentralSettings); "" = not from a file
+    std::string undone;                                 // the last change of that file was taken back: why. Set by the host
 
     static std::optional<AgentConfig> fromJson(std::string_view json, std::string *error = nullptr);
 };

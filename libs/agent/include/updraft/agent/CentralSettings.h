@@ -25,6 +25,8 @@ public:
     // new settings are on trial. `hardware`: of the VM this is, see MachineCopy.
     static std::optional<AgentConfig> load(const std::string &configFile, std::string *err, const Log &log, bool starting = true,
                                            const std::string &hardware = MachineCopy::hardware());
+    // The same for a running agent whose own file somebody here changed: no start that says anything about the fleet's settings on trial.
+    static std::optional<AgentConfig> again(const std::string &configFile, std::string *err, const Log &log) { return read(configFile, err, log, true, false, MachineCopy::hardware()); }
 
     CentralSettings(const AgentConfig &config, Log log);
     bool on() const { return !m_own.isNull(); }            // a config that is not from a file has nothing to lay settings over
@@ -39,6 +41,7 @@ public:
     bool giveUp();                                          // the server was not reached for long; true = start again with the ones before
 
 private:
+    static std::optional<AgentConfig> read(const std::string &configFile, std::string *err, const Log &log, bool starting, bool counts, const std::string &hardware);
     static std::string fileOf(const AgentConfig &c) { return c.stateDir + kFile; }
     bool save() const;
 

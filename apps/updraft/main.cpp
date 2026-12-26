@@ -1,10 +1,8 @@
 // updraft — tray / menu-bar app and main window. Talks to a running updraftd; with --embedded-agent it hosts the
 // agent engine in-process (single-user machines, development).
+#include "EmbeddedAgent.h"
 #include "updraft/quick_style/Theme.h"
-#include "updraft/agent/AgentService.h"
 #include "updraft/base/AppPaths.h"
-#include "updraft/io/Metered.h"
-#include "updraft/io/QtNetwork.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/quick_style/Graphics.h"
 #include "updraft/ui/AgentWindow.h"
@@ -20,7 +18,6 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
-#include <QFile>
 #include <QMessageBox>
 
 #ifdef __APPLE__
@@ -69,32 +66,18 @@ int main(int argc, char **argv)
     ui::SingleInstance instance;
     if (!p.isSet("socket") && !p.isSet("embedded-agent") && !instance.claim()) return 0;   // the running one shows itself
 
-    io::QtReactor reactor;   // the embedded agent's loop and network (before it, so they go last)
-    io::QtNetwork network;
-    std::unique_ptr<agent::AgentService> embedded;
+    io::QtReactor reactor;   // the embedded agent's loop (before it, so it goes last)
+    std::unique_ptr<EmbeddedAgent> embedded;
     QStringList candidates = p.isSet("socket") ? QStringList{p.value("socket")}
                                                : QStringList{QString::fromStdString(base::AppPaths::ipcSocketName(base::AppPaths::Scope::System)),
                                                            QString::fromStdString(base::AppPaths::ipcSocketName(base::AppPaths::Scope::User))};
     if (p.isSet("embedded-agent")) {
-        QFile f(p.value("config"));
-        QString why;
-        std::optional<agent::AgentConfig> cfg;
-        if (f.open(QIODevice::ReadOnly)) {
-            std::string perr;
-            cfg = agent::AgentConfig::fromJson(f.readAll().toStdString(), &perr);
-            why = QString::fromStdString(perr);
-        } else {
-            why = QStringLiteral("cannot read --config");
-        }
-        if (!cfg) { QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(why)); return 1; }
-        cfg->scope = base::AppPaths::Scope::User;   // an in-process agent never runs machine-wide
-        if (const auto px = agent::AgentService::proxyFor(*cfg)) network.setProxy(*px);
-        embedded = std::make_unique<agent::AgentService>(*cfg, agent::ServiceIo{reactor, network.http(), &io::Metered::now});
-        if (std::string startErr; !embedded->start(&startErr)) {
-            QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(QString::fromStdString(startErr)));
+        embedded = std::make_unique<EmbeddedAgent>(reactor, p.value("config").toStdString());
+        if (std::string why; !embedded->start(&why)) {
+            QMessageBox::critical(nullptr, "Updraft", QStringLiteral("Embedded agent: %1").arg(QString::fromStdString(why)));
             return 1;
         }
-        candidates = {QString::fromStdString(cfg->ipcName)};
+        candidates = {QString::fromStdString(embedded->name())};
     }
 
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
@@ -123,7 +106,7 @@ int main(int argc, char **argv)
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
     QObject::connect(&tray, &ui::TrayController::notificationSettingsRequested, &window, &ui::AgentWindow::showNotifications);
     QObject::connect(&window, &ui::AgentWindow::quitRequested, &app, &QApplication::quit);
-    ui::AppLife life({[&tray] { return tray.reachable(); }, [&desk, &embedded] { return desk.running() || (embedded && embedded->engine().busy()); }});
+    ui::AppLife life({[&tray] { return tray.reachable(); }, [&desk, &embedded] { return desk.running() || (embedded && embedded->busy()); }});
     QObject::connect(&window, &ui::AgentWindow::closed, &life, &ui::AppLife::check);
     QObject::connect(&life, &ui::AppLife::quit, &app, &QApplication::quit);
     ui::QuitSignals quitSignals;   // a kill lets go of the keyboard and mouse first

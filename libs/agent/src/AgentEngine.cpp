@@ -1,5 +1,6 @@
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/ManagedSystem.h"
+#include "updraft/settings/OwnSettings.h"
 #include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/SessionApp.h"
@@ -2755,7 +2756,21 @@ void AgentEngine::reloadWhenIdle()
     if (busy() || inUse || !workInTheWay().empty()) return m_settingsTimer.start(std::min(m_settingsEvery, std::chrono::milliseconds(15000)));
     m_reloadWanted = false;
     record("info", {}, "the agent starts again with new settings");
-    emitEvent("reloadPending", base::Json::Object{});
+    emitEvent("reloadPending", base::Json().set("own", m_ownFileChanged));
+}
+
+// The history says which settings, never what they are: one may be a password.
+void AgentEngine::ownFileChanged()
+{
+    std::string why;
+    const auto text = base::Fs::readFile(m_config.file, CentralSettings::kMaxOwn, &why);
+    const auto now = text ? base::Json::parse(*text, &why) : std::nullopt;
+    if (!now) return log("error", {}, "the changed settings cannot be read: " + why);
+    const auto what = settings::OwnSettings::differences(base::Json::parse(m_config.own).value_or(base::Json()), *now);
+    if (what.empty()) return;
+    record("info", {}, "settings changed on this computer: " + base::Text::join(what, ", "));
+    m_ownFileChanged = true;
+    if (!std::exchange(m_reloadWanted, true)) m_scheduler->post([this] { reloadWhenIdle(); });
 }
 
 void AgentEngine::serverAnswered(const base::Json &answer)

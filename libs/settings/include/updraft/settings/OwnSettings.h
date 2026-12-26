@@ -23,7 +23,8 @@ struct UPDRAFT_SETTINGS_EXPORT SettingsEdit {
         GiveBack      // it may again
     };
     struct Change { Do what; std::string path; base::Json value; };
-    static constexpr std::size_t kMaxBytes = 256 * 1024, kMost = 500;
+    static constexpr std::size_t kMaxBytes = 256 * 1024;
+    static constexpr std::size_t kMost = 500;
 
     std::string base;                      // OwnSettings::version of the file they were made on
     std::vector<Change> changes;
@@ -43,6 +44,8 @@ public:
     static std::string version(const base::Json &own);
     // The new text of the file, or why not. `fleet`: what the fleet made for this machine.
     static std::optional<std::string> apply(std::string_view text, const SettingsKeeper &fleet, const SettingsEdit &edit, const Parses &parses, std::string *why);
+    // The names of the settings that are different in the two files; with a word for the locks. Never a value.
+    static std::vector<std::string> differences(const base::Json &before, const base::Json &after);
     // The locks without that one: a lock on a group, or on everything, becomes locks on its other settings.
     static std::vector<std::string> without(const std::vector<std::string> &locks, const std::string &path);
 

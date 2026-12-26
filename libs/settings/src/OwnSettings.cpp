@@ -72,6 +72,18 @@ std::string OwnSettings::version(const Json &own)
     return base::Crypto::sha256Hex(seen.dump());
 }
 
+std::vector<std::string> OwnSettings::differences(const Json &before, const Json &after)
+{
+    std::vector<std::string> all;
+    for (const auto *e : LocalSettings::all()) {
+        if (SettingsSchema::at(before, e->path) == SettingsSchema::at(after, e->path)) continue;
+        const auto name = SettingWords::of(e->path);
+        all.push_back(name.section + ": " + name.name);
+    }
+    if (before["locks"] != after["locks"]) all.emplace_back("what is kept from the fleet");
+    return all;
+}
+
 std::vector<std::string> OwnSettings::without(const std::vector<std::string> &locks, const std::string &path)
 {
     std::vector<std::string> out;

@@ -2,6 +2,7 @@
 //   updraftd --config FILE [--foreground | --daemonize [--pidfile F]]
 //   updraftd install-service|uninstall-service --config FILE [--user|--system]
 //   updraftd enrol --config FILE --code CODE [--server URL --root ROOT.pem]
+//   updraftd settings-apply --config FILE --changes FILE --sha256 HASH   (the window runs it)
 //   updraftd proxmox-setup --bridge NAME ...
 //   updraftd protect-dnsmasq [--from FILE] [--yes]
 #include "ProtectDnsmasqCommand.h"
@@ -10,7 +11,9 @@
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Enrolment.h"
+#include "updraft/agent/OwnFile.h"
 #include "updraft/agent/ServiceUnit.h"
+#include "updraft/agent/SettingChoices.h"
 #include "updraft/agent/StatePrep.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
@@ -29,6 +32,7 @@
 #include <csignal>
 #include <functional>
 #include <iostream>
+#include <utility>
 #if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(_WIN32)
 #include "ServiceWin.h"
 #define UPDRAFTD_SCM 1
@@ -62,7 +66,11 @@ private:
     static int fingerprint(const std::string &configPath);
     static updraft::agent::RelayConnector relayFor(const updraft::agent::AgentConfig &c);
     static int runService(const std::string &configPath, bool underScm);
-    static bool serve(io::EventLoop &loop, const std::string &configPath, bool first, int *code);
+    // One life of the agent after another, in the same process.
+    struct Lives { bool first = true, ownFile = false; std::string good, undone; };   // ownFile: started again for a change made here; good: the file it last ran with
+    static int serveOn(io::EventLoop &loop, const std::string &configPath);
+    static bool serve(io::EventLoop &loop, const std::string &configPath, Lives *lives, int *code, std::string *why);
+    static bool putBack(const std::string &configPath, Lives *lives, const std::string &why);
     static int runLoop(io::EventLoop &loop, const std::function<int()> &serve, bool underScm);
     static int installService(const std::string &configPath, Scope scope, bool remove);
     static std::string serviceText(const ServiceSpec &s);
@@ -78,7 +86,7 @@ private:
 base::CommandLine Daemon::commandLine()
 {
     base::CommandLine c("updraftd", "Updraft update agent");
-    c.positionals(0, 1, "[install-service | uninstall-service | enrol | fingerprint | prepare-state | proxmox-setup | protect-dnsmasq]");
+    c.positionals(0, 1, "[install-service | uninstall-service | enrol | fingerprint | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
     c.add({"config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System)})
         .add({"foreground", "", "Run in the foreground (default; for launchd/systemd/dev)"})
         .add({"daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)"})
@@ -90,6 +98,8 @@ base::CommandLine Daemon::commandLine()
         .add({"code", "code", "enrol: what an admin made with updraftctl fleet enrol-code or in the console"})
         .add({"server", "url", "enrol: the fleet server, when the config has none yet"})
         .add({"root", "file", "enrol: the fleet's root certificate (PEM), when the config has none yet"})
+        .add({"changes", "file", "settings-apply: the changes, as the window wrote them"})
+        .add({"sha256", "hash", "settings-apply: of that file"})
         .add({"sample", "file", "prepare-state: config to start from when there is none"});
     return c;
 }
@@ -126,6 +136,8 @@ int Daemon::command(const base::CommandLine &c, const std::string &name)
     if (name == "prepare-state") return prepareState(c);
     if (name == "enrol") return enrol(c, scope);
     if (name == "fingerprint") return fingerprint(configFile(c));
+    if (name == "settings-apply") return OwnFile::run(configFile(c), c.value("changes"), c.value("sha256"));
+    if (name == "setting-choices") { std::cout << SettingChoices::here().dump() << "\n"; return 0; }
     std::cerr << "error: unknown command '" << name << "'\n";
     return 3;
 }
@@ -189,12 +201,33 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     io::EventLoop loop;
     watchSignals(loop);
     keepLogSmall(loop);
-    return runLoop(loop, [&loop, &configPath] {
-        int code = kReload;
-        for (bool first = true; code == kReload; first = false)
-            if (!serve(loop, configPath, first, &code)) return 1;
-        return code;
-    }, underScm);
+    return runLoop(loop, [&loop, &configPath] { return serveOn(loop, configPath); }, underScm);
+}
+
+int Daemon::serveOn(io::EventLoop &loop, const std::string &configPath)
+{
+    Lives lives;
+    for (int code = kReload; code == kReload;) {
+        std::string why;
+        if (serve(loop, configPath, &lives, &code, &why)) {
+            if (code != kReload) return code;
+            continue;
+        }
+        std::cerr << "error: " << why << "\n";
+        if (!putBack(configPath, &lives, why)) return 1;
+        code = kReload;
+    }
+    return 1;
+}
+
+// The agent doesn't start with what somebody here changed: a machine without one would get no updates, and nobody could change it again from
+// the fleet. So the file from before comes back, and the window says why.
+bool Daemon::putBack(const std::string &configPath, Lives *lives, const std::string &why)
+{
+    if (!lives->ownFile || lives->good.empty() || base::Fs::readFile(configPath, kMaxConfigBytes) == lives->good) return false;
+    if (const std::string wrong = OwnFile::write(configPath, lives->good); !wrong.empty()) { std::cerr << "error: " << wrong << "\n"; return false; }
+    lives->undone = why;
+    return true;
 }
 
 void Daemon::keepLogSmall(io::EventLoop &loop)
@@ -204,20 +237,25 @@ void Daemon::keepLogSmall(io::EventLoop &loop)
 }
 
 // One life of the agent: until the process is told to end, or the fleet changed its settings (kReload).
-bool Daemon::serve(io::EventLoop &loop, const std::string &configPath, bool first, int *code)
+bool Daemon::serve(io::EventLoop &loop, const std::string &configPath, Lives *lives, int *code, std::string *why)
 {
-    std::string why;
-    const auto cfg = CentralSettings::load(configPath, &why, [](const std::string &, const std::string &m) { std::cerr << "updraftd: " << m << "\n"; });
-    if (!cfg) { std::cerr << "error: " << why << "\n"; return false; }
+    const CentralSettings::Log log = [](const std::string &, const std::string &m) { std::cerr << "updraftd: " << m << "\n"; };
+    auto cfg = lives->ownFile ? CentralSettings::again(configPath, why, log) : CentralSettings::load(configPath, why, log);
+    if (!cfg) return false;
+    cfg->undone = std::exchange(lives->undone, {});
     io::CurlHttpClient http(loop);
     if (const auto px = AgentService::proxyFor(*cfg)) http.setProxy(*px);
     else if (!cfg->noProxy) http.setProxyResolver(&io::SystemProxy::forUrl);
     AgentService svc(*cfg, {loop, http, &io::Metered::now, Daemon::relayFor(*cfg)});
-    if (!svc.start(&why)) { std::cerr << "error: " << why << "\n"; return false; }
-    std::cerr << "updraftd: " << (first ? "listening on " : "started again with new settings on ") << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;
+    if (!svc.start(why)) return false;
+    if (!cfg->undone.empty()) svc.engine().note("error", "the changed settings were taken back, the agent did not start with them: " + cfg->undone);
+    std::cerr << "updraftd: " << (lives->first ? "listening on " : "started again with new settings on ") << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;
     *code = 0;
-    svc.engine().addEventListener([&loop, code](const std::string &name, const base::Json &) {
+    lives->first = lives->ownFile = false;
+    lives->good = cfg->own;
+    svc.engine().addEventListener([&loop, code, lives](const std::string &name, const base::Json &params) {
         const bool reload = name == "reloadPending";
+        if (reload) lives->ownFile = params["own"].asBool();
         if (!reload && name != "restartPending") return;
         loop.after(std::chrono::seconds(1), [&loop, code, reload] {
             if (*code != kRestartCode) *code = reload ? kReload : kRestartCode;

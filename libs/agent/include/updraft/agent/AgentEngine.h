@@ -97,6 +97,8 @@ public:
     // Opens the state db, repairs jobs interrupted by a crash (journal replay), arms the poll timer.
     bool start(std::string *err);
 
+    void ownFileChanged();                                                 // somebody here changed the settings: read them again when idle
+    bool waitsWithSettings() const { return m_reloadWanted; }
     void checkNow();                                                       // fetch policy now, enqueue what it requires
     bool install(const std::string &product, const std::string &version, std::string *err);   // explicit target (install/update/downgrade)
     bool rollback(const std::string &product, const std::string &version, std::string *err);  // empty version = the previous one
@@ -547,6 +549,7 @@ private:
     std::chrono::milliseconds m_settingsEvery{5 * 60 * 1000};
     int m_settingsRounds = 0;
     bool m_reloadWanted = false;
+    bool m_ownFileChanged = false;           // by somebody here: the reload is no start that counts for the fleet's settings
     std::map<std::string, std::string> m_tickets;  // session -> its pass for the relay
     std::chrono::steady_clock::time_point m_joinNotBefore{};   // after a code that did not work
     std::string m_serverRefusal;                   // why the server turned the last request down, said once

@@ -20,7 +20,8 @@ public:
     enum class State { Good, Open, Wrong };                              // Open: something is not filled in yet
     struct Field { std::string key, label; SettingPart::Kind kind; std::string text, problem, hint; std::vector<std::string> choices; int choice = 0; bool set = false, file = false; };
     struct Row { int id; std::string text, line; State state; };
-    static constexpr const char *kName = "=name", *kValue = "=value";    // the fields for an entry's own name, and for an entry that is one value
+    static constexpr const char *kName = "=name";                        // the field for an entry's own name
+    static constexpr const char *kValue = "=value";                      // and for an entry that is one value
 
     SettingEditor() = default;
     SettingEditor(const Entry &entry, const Json &now, SettingShape::For whom = SettingShape::For::Agents);   // now: LocalSettings::shown

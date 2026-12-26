@@ -14,7 +14,7 @@ updraft_add_library(base STATIC_TWIN
           src/Progress.cpp include/updraft/base/Progress.h
           src/CommandLine.cpp include/updraft/base/CommandLine.h
           src/LegacyDigest.cpp include/updraft/base/LegacyDigest.h
-          src/Process.cpp include/updraft/base/Process.h
+          src/Process.cpp include/updraft/base/Process.h src/Elevated.cpp include/updraft/base/Elevated.h
           src/OsVersion.cpp include/updraft/base/OsVersion.h src/SystemStats.cpp include/updraft/base/SystemStats.h
           src/ServiceLog.cpp include/updraft/base/ServiceLog.h
           src/ServiceHost.cpp include/updraft/base/ServiceHost.h

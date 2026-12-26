@@ -69,6 +69,7 @@ bool AgentService::start(std::string *err)
     if (m_engine.restarts()) openRestart();
     if (m_engine.config().portal.enabled || m_engine.config().selfService.any()) openPortal();
     if (m_engine.messages()) openMessages();
+    if (!m_engine.config().file.empty()) openSettings();
     return true;
 }
 
@@ -87,6 +88,14 @@ void AgentService::openMessages()
     std::string why;
     if (messages->listen(m_engine.config().ipcName, &why)) m_messages = std::move(messages);
     else m_engine.note("error", "the tray app cannot show messages: " + why);
+}
+
+void AgentService::openSettings()
+{
+    auto settings = std::make_unique<SettingsEndpoint>(m_reactor, m_engine.config(), [this] { return m_engine.waitsWithSettings(); });
+    std::string why;
+    if (settings->listen(m_engine.config().ipcName, &why)) m_settings = std::move(settings);
+    else m_engine.note("error", "the window cannot show the settings: " + why);
 }
 
 void AgentService::openPortal()
@@ -165,6 +174,11 @@ const std::map<std::string, AgentService::Method> &AgentService::methods()
         {"resumeWork", [](AgentService &s, const Json &p) { return controlWork(s, p, fleet::JobControl::Op::Resume); }},
         {"work", [](AgentService &s, const Json &) { return Reply::ok(single("work", s.m_engine.work())); }},
         {"schedules", [](AgentService &s, const Json &) { return Reply::ok(single("schedules", s.m_engine.schedules())); }},
+        {"settingsChanged", [](AgentService &s, const Json &) {
+            s.m_engine.ownFileChanged();
+            if (s.m_settings) s.m_settings->announce();
+            return Reply::ok(single("waiting", s.m_engine.waitsWithSettings()));
+        }},
         {"setChannel", &AgentService::setChannel},
         {"postponeRestart", [](AgentService &s, const Json &p) {
             return s.m_engine.restarts() ? RestartEndpoint::handle(*s.m_engine.restarts(), s.m_engine.now(), "postponeRestart", p) : Reply::fail("restart-off");

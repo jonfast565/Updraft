@@ -13,7 +13,7 @@ using base::Json;
 namespace {
 constexpr std::size_t kMaxFile = 1 << 20;
 constexpr const char *kNotReached = "the agent did not reach the fleet server with them";
-SettingsKeeper read(const std::string &file) { return SettingsKeeper::parse(Fs::readFile(file, kMaxFile).value_or("")); }
+SettingsKeeper kept(const std::string &file) { return SettingsKeeper::parse(Fs::readFile(file, kMaxFile).value_or("")); }
 // The GitHub token in it is for this agent alone. It goes on with a file it can't close: an agent that doesn't start updates nothing.
 void keepToken(const AgentConfig &c, const CentralSettings::Log &log)
 {
@@ -27,6 +27,11 @@ bool write(const std::string &file, const SettingsKeeper &k) { return Fs::writeF
 
 std::optional<AgentConfig> CentralSettings::load(const std::string &configFile, std::string *err, const Log &log, bool starting, const std::string &hardware)
 {
+    return read(configFile, err, log, starting, starting, hardware);
+}
+
+std::optional<AgentConfig> CentralSettings::read(const std::string &configFile, std::string *err, const Log &log, bool starting, bool counts, const std::string &hardware)
+{
     std::string why;
     const auto text = Fs::readFile(configFile, kMaxOwn, &why);
     if (!text) { *err = "cannot read " + configFile + ": " + why; return std::nullopt; }
@@ -39,8 +44,8 @@ std::optional<AgentConfig> CentralSettings::load(const std::string &configFile, 
     const std::string file = fileOf(*own);
     if (!Fs::existsAny(file)) return own;
 
-    auto keeper = read(file);
-    if (starting && keeper.started()) log("error", "the fleet's new settings were undone: " + std::string(kNotReached));
+    auto keeper = kept(file);
+    if (counts && keeper.started()) log("error", "the fleet's new settings were undone: " + std::string(kNotReached));
     const Json mine = *Json::parse(*text);
     auto both = AgentConfig::fromJson(keeper.over(mine).dump(), &why);
     if (!both && keeper.undo(why)) {      // agent.json was changed since, or this is another version of the agent
@@ -61,7 +66,7 @@ CentralSettings::CentralSettings(const AgentConfig &c, Log log) : m_file(fileOf(
     m_own = Json::parse(c.own).value_or(Json());
     std::string checked;
     m_locks = SettingsKeeper::locksOf(m_own, &checked);
-    m_keeper = read(m_file);
+    m_keeper = kept(m_file);
 }
 
 bool CentralSettings::save() const

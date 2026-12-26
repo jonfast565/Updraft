@@ -14,7 +14,8 @@ updraft_add_library(agent
           src/NearbyConfig.cpp include/updraft/agent/NearbyConfig.h src/NearbyServer.cpp include/updraft/agent/NearbyServer.h
           src/NearbyPass.cpp include/updraft/agent/NearbyPass.h src/NearbyFetch.cpp include/updraft/agent/NearbyFetch.h
           src/WakeSender.cpp src/NetworkCards.cpp include/updraft/agent/WakeSender.h
-          src/DiskImage.cpp include/updraft/agent/DiskImage.h src/MachineCopy.cpp include/updraft/agent/MachineCopy.h src/MachineIdentity.cpp include/updraft/agent/MachineIdentity.h src/Joining.cpp include/updraft/agent/Joining.h src/CentralSettings.cpp include/updraft/agent/CentralSettings.h src/Enrolment.cpp include/updraft/agent/Enrolment.h
+          src/DiskImage.cpp include/updraft/agent/DiskImage.h src/MachineCopy.cpp include/updraft/agent/MachineCopy.h src/MachineIdentity.cpp include/updraft/agent/MachineIdentity.h src/Joining.cpp include/updraft/agent/Joining.h src/CentralSettings.cpp include/updraft/agent/CentralSettings.h src/SettingValues.cpp include/updraft/agent/SettingValues.h src/SettingChoices.cpp include/updraft/agent/SettingChoices.h
+          src/OwnFile.cpp include/updraft/agent/OwnFile.h src/SettingsEndpoint.cpp include/updraft/agent/SettingsEndpoint.h src/Enrolment.cpp include/updraft/agent/Enrolment.h
           src/Catalogue.cpp include/updraft/agent/Catalogue.h src/Chosen.cpp include/updraft/agent/Chosen.h src/Removal.cpp include/updraft/agent/Removal.h
           src/SoftwareIcons.cpp include/updraft/agent/SoftwareIcons.h src/Software.cpp src/PortalEndpoint.cpp include/updraft/agent/PortalEndpoint.h src/SelfService.cpp src/HelpKeeper.cpp include/updraft/agent/HelpKeeper.h include/updraft/agent/SelfService.h
           src/TaskRunner.cpp include/updraft/agent/TaskRunner.h src/MessageKeeper.cpp include/updraft/agent/MessageKeeper.h src/MessageEndpoint.cpp include/updraft/agent/MessageEndpoint.h
@@ -27,7 +28,7 @@ updraft_add_library(agent
           src/ManageBroker.cpp include/updraft/agent/ManageBroker.h src/ManagedSystem.cpp include/updraft/agent/ManagedSystem.h
           src/SystemdMachine.cpp include/updraft/agent/SystemdMachine.h src/LaunchdMachine.cpp include/updraft/agent/LaunchdMachine.h src/WindowsMachine.cpp
   PUBLIC_LIBS Updraft::fleet Updraft::sealed Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
-              Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::boot_net Updraft::io Updraft::httpserver Updraft::live Updraft::terminal Updraft::manage Updraft::mac_apps
+              Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::boot_net Updraft::io Updraft::httpserver Updraft::live Updraft::terminal Updraft::manage Updraft::mac_apps Updraft::settings
   PRIVATE_LIBS Updraft::certs Updraft::io_curl Updraft::pugixml Updraft::bundle Updraft::sealed_script)
 target_compile_definitions(updraft_agent PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
 if(WIN32)
