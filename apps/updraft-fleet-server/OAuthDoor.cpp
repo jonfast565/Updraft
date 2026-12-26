@@ -68,7 +68,12 @@ OAuthDoor::OAuthDoor(AccountsApi &accounts, const std::string &address, Around a
     };
 }
 
-void OAuthDoor::stop() { m_queue.reset(); }
+// Taken away under the lock, as somebody may be signing in; ended outside it, because its workers need the lock for their last step.
+void OAuthDoor::stop()
+{
+    std::unique_ptr<WorkQueue> last;
+    m_around.exclusive([&] { last = std::move(m_queue); });
+}
 
 std::string OAuthDoor::challenge(bool badToken) const
 {

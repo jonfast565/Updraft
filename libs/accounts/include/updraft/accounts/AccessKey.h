@@ -44,6 +44,7 @@ struct UPDRAFT_ACCOUNTS_EXPORT AccessKey {
 
     bool may(KeyScope s) const { return scopes.contains(s); }
     static std::string newSecret();
+    static bool isSecret(std::string_view text);                  // whether it looks like one, before it goes into a command somebody pastes
     static std::string scopesText(const std::set<KeyScope> &scopes);                       // "read private"
     static std::optional<std::set<KeyScope>> scopesFrom(std::string_view text);            // nullopt: one is unknown, or "read" is missing
 };

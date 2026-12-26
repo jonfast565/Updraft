@@ -2,6 +2,7 @@
 
 #include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/base/Url.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/ServerReason.h"
 
@@ -90,7 +91,7 @@ void AccessKeysDesk::load()
         if (status == 200) {
             m_on = body.value(u"on").toBool();
             m_offered = body.value(u"mcp").toBool();
-            m_signInAt = body.value(u"sign_in_at").toString();
+            m_signInAt = QString::fromStdString(base::Url::forCommand(body.value(u"sign_in_at").toString().toStdString()));   // the server's word
             put(body.value(u"keys").toArray());
         } else {
             m_state = m_rows.count() > 0 ? Shown : Failed;
@@ -247,7 +248,12 @@ void AccessKeysDesk::create(const QString &password)
             m_refused = ServerReason::text(status, answer.value(u"message").toString());
             return emit changed();
         }
-        m_secret = answer.value(u"key").toString();
+        const QString key = answer.value(u"key").toString();
+        if (!accounts::AccessKey::isSecret(key.toStdString())) {
+            m_refused = tr("The server's answer is not an access key.");
+            return emit changed();
+        }
+        m_secret = key;
         go(Made);
     });
 }

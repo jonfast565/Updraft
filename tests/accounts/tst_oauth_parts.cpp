@@ -72,6 +72,13 @@ public:
             REQUIRE_MESSAGE(!OAuthAddress::isResource(bad, kIssuer), bad);
     }
 
+    void whatLooksLikeAKey()
+    {
+        const std::string key = AccessKey::newSecret();
+        REQUIRE(AccessKey::isSecret(key));
+        for (const std::string &bad : {std::string(), key + "0", key.substr(1), key.substr(0, key.size() - 1) + "\"", key.substr(0, key.size() - 1) + "$"}) REQUIRE_MESSAGE(!AccessKey::isSecret(bad), bad);
+    }
+
     void whatAClientAsksFor()
     {
         const auto good = AuthorizeRequest::parse(query(), kIssuer);
@@ -276,6 +283,7 @@ public:
 
 UPDRAFT_CASE(TstOauthParts, formsAreReadStrictly)
 UPDRAFT_CASE(TstOauthParts, addressesOfThisServer)
+UPDRAFT_CASE(TstOauthParts, whatLooksLikeAKey)
 UPDRAFT_CASE(TstOauthParts, whatAClientAsksFor)
 UPDRAFT_CASE(TstOauthParts, clientIds)
 UPDRAFT_CASE(TstOauthParts, whatAClientSaysAboutItself)

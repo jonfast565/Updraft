@@ -24,6 +24,9 @@ public:
     static std::string removeDotSegments(std::string_view path);
     // Same scheme, host and effective port (80 for http, 443 for https, else the explicit one).
     static bool sameOrigin(const Url &a, const Url &b);
+    // A web address that somebody else named, for a command that a person pastes into a shell: as it is, or "" when any character of it could
+    // mean something there, also between quotes.
+    static std::string forCommand(std::string_view text);
 
     std::string toString() const;
     int effectivePort() const;                                  // the explicit port, else 80 / 443, else -1

@@ -1426,6 +1426,11 @@ public:
         world.look("access-keys-6-connected");
         world.click("copySignIn");
         UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), QString("claude mcp add --transport http updraft \"http://127.0.0.1:9/mcp\""));
+        // a server that writes a command of its own into the one people paste
+        world.desk()->core()->client()->setReader([](const std::string &path, base::Json a) { return path == "/admin/access-keys" ? a.set("sign_in_at", "https://h/mcp\"; echo x; \"") : a; });
+        keys->load();
+        UPDRAFT_TRY(keys->signInAt().isEmpty(), 5000);
+        world.desk()->core()->client()->setReader({});
         world.click("endKey-" + row.value("key").toString());
         REQUIRE(world.sure().contains("signs in for it again"));
         world.say("yes");

@@ -163,6 +163,14 @@ int Url::effectivePort() const
     return m_scheme == "http" ? 80 : -1;
 }
 
+std::string Url::forCommand(std::string_view text)
+{
+    const auto u = parse(text);
+    if (!u || (u->scheme() != "https" && u->scheme() != "http") || u->host().empty() || !u->userInfo().empty()) return {};
+    const bool plain = text.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.:/-_[]") == std::string_view::npos;
+    return plain ? std::string(text) : std::string();
+}
+
 bool Url::sameOrigin(const Url &a, const Url &b)
 {
     return a.m_scheme == b.m_scheme && a.m_host == b.m_host && a.effectivePort() == b.effectivePort();

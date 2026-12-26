@@ -6,6 +6,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/SecretPrompt.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
 
 #include <algorithm>
 #include <cctype>
@@ -90,6 +91,7 @@ int AccessKeysCommand::run(const std::vector<std::string> &args)
     if ((*all)["keys"].size() == 0) std::cout << "there are no access keys\n";
     if (!(*all)["mcp"].asBool()) std::cerr << "note: this server was started without --mcp, so no key works\n";
     else if (!(*all)["on"].asBool()) std::cerr << "note: an admin has switched access keys off, so none works\n";
-    else if (const std::string &at = (*all)["sign_in_at"].asString(); !at.empty()) std::cerr << "note: without a key, a program can sign you in at " << at << ", such as: claude mcp add --transport http updraft \"" << at << "\"\n";
+    else if (const std::string at = updraft::base::Url::forCommand((*all)["sign_in_at"].asString()); !at.empty())   // the server's word
+         std::cerr << "note: without a key, a program can sign you in at " << at << ", such as: claude mcp add --transport http updraft \"" << at << "\"\n";
     return kOk;
 }
