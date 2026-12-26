@@ -4,6 +4,7 @@ updraft_add_library(io STATIC_TWIN
   SOURCES src/Http.cpp include/updraft/io/Http.h src/EventLoop.cpp include/updraft/io/EventLoop.h
           src/Termination.cpp include/updraft/io/Termination.h
           include/updraft/io/Scheduler.h include/updraft/io/Reactor.h src/Timer.cpp include/updraft/io/Timer.h include/updraft/io/Task.h src/Await.cpp include/updraft/io/Await.h
+          src/PublicAddress.cpp include/updraft/io/PublicAddress.h
           src/Scoped.cpp include/updraft/io/Scoped.h
           src/ProxyRules.cpp include/updraft/io/ProxyRules.h src/SystemProxy.cpp include/updraft/io/SystemProxy.h
           src/Metered.cpp include/updraft/io/Metered.h

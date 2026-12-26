@@ -48,32 +48,6 @@ std::string SsoSignIn::checkStart(const Json &body) const
     return ports.empty() || std::find(ports.begin(), ports.end(), u->port()) != ports.end() ? std::string() : "that redirect port is not one the owner allows";
 }
 
-void SsoSignIn::dropOldest(const std::function<bool(const Pending &)> &of)
-{
-    auto oldest = m_pending.end();
-    for (auto it = m_pending.begin(); it != m_pending.end(); ++it)
-        if (of(it->second) && (oldest == m_pending.end() || it->second.order < oldest->second.order)) oldest = it;
-    if (oldest != m_pending.end()) m_pending.erase(oldest);
-}
-
-// Anyone may start a sign-in, so these are never refused for want of room: an address, a site, and when all is full whoever
-// holds the most, lose their own oldest instead.
-void SsoSignIn::keep(const std::string &state, const Pending &p)
-{
-    std::erase_if(m_pending, [now = m_now()](const auto &e) { return e.second.until <= now; });
-    std::map<std::string, std::size_t> bySite;
-    std::size_t network = 0;
-    for (const auto &[key, e] : m_pending) {
-        ++bySite[e.site];
-        network += e.network == p.network;
-    }
-    const auto most = std::max_element(bySite.begin(), bySite.end(), [](const auto &a, const auto &b) { return a.second < b.second; });
-    if (network >= kPerNetwork) dropOldest([&](const Pending &e) { return e.network == p.network; });
-    else if (bySite[p.site] >= kPerSite) dropOldest([&](const Pending &e) { return e.site == p.site; });
-    else if (m_pending.size() >= kMaxPending) dropOldest([site = most->first](const Pending &e) { return e.site == site; });
-    m_pending[AccountStore::hashOf(state)] = p;
-}
-
 void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done)
 {
     if (const std::string why = checkStart(attempt.body); !why.empty()) return done({Outcome::BadRequest, why, {}, {}});
@@ -81,13 +55,13 @@ void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done)
     if (!m_limits.take(attempt.network, kStarts) || !m_limits.take("site " + site, kSiteStarts)) return done({Outcome::TooMany, "Too many tries. Wait a moment and try again.", {}, {}});
     const std::string state = base::Base64Url::encode(base::Crypto::randomBytes(32));
     const Pending p{base::Base64Url::encode(base::Crypto::randomBytes(32)), attempt.body["challenge"].asString(), attempt.body["redirect_uri"].asString(), attempt.network, site,
-                    m_now() + kPendingLife, ++m_started, 0};
+                    m_now() + kPendingLife, 0};
     const bool taken = m_queue.post({attempt.network, site}, [this, state, p, done] {
         std::string why;
         const auto url = m_provider.authorizeUrl({state, p.nonce, p.challenge, p.redirect}, &why);
         m_exclusive([&] {
             if (!url) return done({Outcome::Unavailable, config().name + " sign-in is not available: " + why + ".", {}, {}});
-            keep(state, p);
+            m_pending.keep(AccountStore::hashOf(state), p, m_now());
             done({Outcome::Ok, {}, *url, state});
         });
     });
@@ -97,19 +71,20 @@ void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done)
 void SsoSignIn::verify(Attempt attempt, Done done)
 {
     const std::string &code = attempt.body["code"].asString(), &verifier = attempt.body["verifier"].asString();
-    const auto it = m_pending.find(AccountStore::hashOf(attempt.body["state"].asString()));
-    if (it == m_pending.end() || it->second.until <= m_now()) return done(refused("This sign-in has run out. Start again.", "unknown or expired state"));
+    const std::string key = AccountStore::hashOf(attempt.body["state"].asString());
+    Pending *const waiting = m_pending.find(key, m_now());
+    if (!waiting) return done(refused("This sign-in has run out. Start again.", "unknown or expired state"));
     const bool shape = verifier.size() >= 43 && verifier.size() <= 128 && !code.empty() && code.size() <= 4096;
-    if (!shape || !base::Secret::equal(base::Base64Url::encode(base::Crypto::sha256(verifier)), it->second.challenge)) {
-        if (++it->second.wrong >= 3) m_pending.erase(it);
+    if (!shape || !base::Secret::equal(base::Base64Url::encode(base::Crypto::sha256(verifier)), waiting->challenge)) {
+        if (++waiting->wrong >= 3) m_pending.erase(key);
         return done(refused("This sign-in was started by another program. Start again.", "wrong PKCE verifier"));
     }
     if (!verifier.ends_with("." + base::Origin::digest(config().publicUrl))) {
-        m_pending.erase(it);
+        m_pending.erase(key);
         return done(refused("This sign-in was made for another fleet server. Use this one's own address, " + config().publicUrl + ".", "PKCE verifier made for another server"));
     }
-    const Pending p = it->second;
-    m_pending.erase(it);   // once, whatever comes of it
+    const Pending p = *waiting;
+    m_pending.erase(key);   // once, whatever comes of it
     const bool taken = m_queue.post({attempt.network, p.site}, [this, p, code, verifier, done] {
         const auto tokens = m_provider.redeem(code, verifier, p.redirect, p.nonce);
         bool in = false;

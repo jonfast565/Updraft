@@ -22,8 +22,10 @@ public:
     static Query parse(std::string_view raw);
     std::string value(std::string_view name) const;   // the first item with that name, "" when absent
     bool has(std::string_view name) const;
+    const std::string &raw() const { return m_raw; }  // as it was sent, for what is read more strictly (base::FormFields)
 
 private:
+    std::string m_raw;
     std::vector<std::pair<std::string, std::string>> m_items;
 };
 

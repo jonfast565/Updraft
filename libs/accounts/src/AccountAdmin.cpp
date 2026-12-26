@@ -1,6 +1,7 @@
 #include "updraft/accounts/AccountAdmin.h"
 
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/accounts/ClientGrant.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TextCodec.h"
@@ -65,7 +66,7 @@ std::string AccountAdmin::edit(const std::string &id, const By &by, const std::s
 std::string AccountAdmin::endAll(const std::string &id) const
 {
     m_store.endSessions(id);
-    return AccessKeyStore(m_store.db()).removeAll(id) ? std::string() : std::string("the database did not take the change");
+    return AccessKeyStore(m_store.db()).removeAll(id) && ClientGrantStore(m_store.db()).removeAll(id) ? std::string() : std::string("the database did not take the change");
 }
 
 std::string AccountAdmin::create(const NewAccount &n, const By &by, std::string *id)

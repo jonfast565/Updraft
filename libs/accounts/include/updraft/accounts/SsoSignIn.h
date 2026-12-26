@@ -3,11 +3,11 @@
 #include "updraft/accounts/OidcProvider.h"
 #include "updraft/accounts/RateLimiter.h"
 #include "updraft/accounts/SignInMethod.h"
+#include "updraft/accounts/Waiting.h"
 #include "updraft/accounts/WorkQueue.h"
 
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <string>
 
 namespace updraft::accounts {
@@ -51,17 +51,11 @@ private:
     struct Pending {
         std::string nonce, challenge, redirect, network, site;
         std::int64_t until = 0;
-        std::uint64_t order = 0;   // of starting; several may start in one second
         int wrong = 0;
     };
-    static constexpr std::size_t kMaxPending = 500;
-    static constexpr std::size_t kPerNetwork = 5;
-    static constexpr std::size_t kPerSite = 20;
     static constexpr std::int64_t kPendingLife = 600;
 
     std::string checkStart(const base::Json &body) const;
-    void keep(const std::string &state, const Pending &p);   // making room, at the cost of whoever holds most
-    void dropOldest(const std::function<bool(const Pending &)> &of);
     Result admit(const OidcProvider::Tokens &t);
     Result provision(const std::string &subject, const base::Json &claims, Role role);
     std::string freeName(const base::Json &claims) const;
@@ -72,8 +66,7 @@ private:
     std::function<std::int64_t()> m_now;
     RateLimiter m_limits;
     OidcProvider m_provider;
-    std::uint64_t m_started = 0;
-    std::map<std::string, Pending> m_pending;   // by the hash of the state
+    Waiting<Pending> m_pending{{.perNetwork = 5, .perSite = 20, .most = 500}};   // by the hash of the state
     WorkQueue m_queue{{.threads = 2, .queued = 32, .perKey = 4, .perSite = 8, .reserved = 8}};              // last: its workers use the rest
 };
 
