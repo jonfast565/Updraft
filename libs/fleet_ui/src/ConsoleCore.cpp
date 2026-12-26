@@ -26,7 +26,7 @@ using ui_style::Tone;
 
 ConsoleCore::ConsoleCore(QtFleetClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_session(new SessionController(client, this)), m_trust(new FleetTrust(client, this)), m_serverAccount(new ServerAccount(client, m_trust, this)), m_joinDesk(new JoinDesk(client, this)),
-      m_pending(new PendingWatcher(client, this)), m_private(new PrivateScripts(client, this)), m_sorting(new FleetSorting(client, m_session, this))
+      m_pending(new PendingWatcher(client, this)), m_drafts(new DraftWatcher(client, this)), m_private(new PrivateScripts(client, this)), m_sorting(new FleetSorting(client, m_session, this))
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -37,6 +37,7 @@ ConsoleCore::ConsoleCore(QtFleetClient *client, QObject *parent)
     connect(m_client, &C::commandsChanged, this, [this] { m_gotCommands = true; checkEvents(); });
     connect(m_client, &C::complianceChanged, this, [this] { m_gotCompliance = true; loadRules(); checkEvents(); });
     connect(m_pending, &PendingWatcher::notice, this, &ConsoleCore::notice);
+    connect(m_drafts, &DraftWatcher::notice, this, &ConsoleCore::notice);
     connect(m_joinDesk, &JoinDesk::changed, m_private, [this] { m_private->setMachines(m_joinDesk->machines()); });
     connect(m_private, &PrivateScripts::listWanted, m_joinDesk, &JoinDesk::load);
     connect(m_client, &C::connectionChanged, this, [this](bool ok) { if (ok && m_session->gate()->may("operator")) m_joinDesk->load(); });
@@ -509,6 +510,7 @@ void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &k
     PushController::send(m_client, *out.command, key, [this, script, id = QString::fromStdString(command.id), command, key, leaveOut, done = std::move(done)](bool ok, const QString &message) {
         if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your command"), [this, command, key, done, leaveOut] { sendCommand(command, key, done, leaveOut); });
         if (ok && script) m_signedScripts.remember(id, command.script);
+        if (ok) m_drafts->sent(command);
         showNotice(message, ok ? Tone::Success : Tone::Danger);
         if (done) done(ok, message);
         if (ok && !command.cosign && hasResults(command)) emit answersExpected(id);

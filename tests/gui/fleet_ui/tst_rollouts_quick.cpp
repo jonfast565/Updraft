@@ -449,6 +449,54 @@ public:
         UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 2, 10000);
     }
 
+    // What an AI client proposed becomes a command only as one of the person's own.
+    void aDraftIsSignedOrDeclined()
+    {
+        World w;
+        const auto post = [&](const std::string &command) {
+            const auto a = test::Fetch::run("POST", w.base().toStdString() + "/admin/drafts", "admin", Json().set("reason", "The old one\xE2\x80\xAE crashes").set("command", *Json::parse(command)).dump());
+            REQUIRE_MESSAGE(a.status == 200, a.body);
+            return QString::fromStdString((*Json::parse(a.body))["id"].asString());
+        };
+        const auto state = [&](const QString &id) { return QString::fromStdString((*Json::parse(test::Fetch::run("GET", w.base().toStdString() + "/admin/drafts/" + id.toStdString(), "admin", "").body))["state"].asString()); };
+        const QString install = post(R"({"action":"install","product":"acme-app","version":"2.1.0","machines":[")" + World::machine(0) + R"("]})");
+        const QString script = post(R"({"action":"run-script","script":{"interpreter":"sh","body":"echo <b>one</b>\necho two\n"},"all":true})");
+        w.desk()->rollouts()->setView(RolloutsDesk::Waiting);
+        w.client.refresh();
+        UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 2, 10000);
+
+        w.commands()->chooseWaiting(script);
+        REQUIRE((w.commands()->drafted() && w.commands()->draftTexts().size() == 1));
+        UPDRAFT_TRY_COMPARE(QuickLook::text(w.w(), "draftText"), QString("echo <b>one</b>\necho two\n"), 5000);
+        REQUIRE(QuickLook::text(w.w(), "draftReason").contains("<U+202E>"));
+        REQUIRE(!QuickLook::item(w.w(), "review"));
+        w.look("rollouts-9-draft");
+        REQUIRE(QuickLook::click(w.w(), "declineDraft"));
+        UPDRAFT_COMPARE(state(script), QString("waiting"));                 // it asks first
+        UPDRAFT_TRY(QuickLook::item(w.w(), "yes"), 5000);
+        REQUIRE(QuickLook::click(w.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 1, 10000);
+        UPDRAFT_COMPARE(state(script), QString("declined"));
+
+        w.commands()->chooseWaiting(install);
+        UPDRAFT_COMPARE(w.commands()->waitingTitle(), QString("Install acme-app 2.1.0"));
+        REQUIRE(!w.commands()->draftCaution().isEmpty());                    // the server alone says which machine that is
+        w.core.sendCommand(w.command(CommandAction::Install, "acme-app", "2.1.0"), keys::KeyRef::file(w.path("publisher.key")));
+        UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);
+        UPDRAFT_COMPARE(state(install), QString("waiting"));                 // sent by hand, not from the draft
+        REQUIRE(QuickLook::click(w.w(), "signDraft"));
+        UPDRAFT_TRY(QuickLook::item(w.w(), "yes"), 5000);
+        REQUIRE(QuickLook::click(w.w(), "yes"));
+        UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 10000);
+        REQUIRE(QuickLook::text(w.w(), "signSummary").contains("Drafted by"));
+        w.look("rollouts-10-sign-draft");
+        w.useKey();
+        REQUIRE(QuickLook::click(w.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 2, 10000);
+        UPDRAFT_TRY_COMPARE(state(install), QString("sent"), 10000);
+        UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 0, 10000);
+    }
+
     void theSecondPersonDecides()
     {
         World w(false);
@@ -518,4 +566,5 @@ UPDRAFT_CASE(TstRolloutsQuick, theFleetServerSignsWithoutAKey)
 UPDRAFT_CASE(TstRolloutsQuick, aFinishedCommandSaysSo)
 UPDRAFT_CASE(TstRolloutsQuick, aCommandSaysHowFarItIs)
 UPDRAFT_CASE(TstRolloutsQuick, theCommandsSent)
+UPDRAFT_CASE(TstRolloutsQuick, aDraftIsSignedOrDeclined)
 UPDRAFT_CASE(TstRolloutsQuick, theSecondPersonDecides)

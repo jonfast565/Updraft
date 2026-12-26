@@ -14,6 +14,7 @@
 #include "BundleCommand.h"
 #include "CertCommand.h"
 #include "Cosign.h"
+#include "DraftsCommand.h"
 #include "TrustOption.h"
 #include "HttpSync.h"
 #include "ResultsCommand.h"
@@ -1036,6 +1037,7 @@ const char *const kUsageText =
     "       updraftctl fleet pending --server URL --token-file FILE [--json]\n"
     "       updraftctl fleet cosign ID --server URL --token-file FILE --key FILE [--yes]   (shows all of it, then signs the same bytes)\n"
     "       updraftctl fleet decline ID --server URL --token-file FILE [--yes]\n"
+    "       updraftctl fleet drafts [show|sign|decline ID]                     (commands an AI client proposed; see updraftctl fleet drafts --help)\n"
     "       updraftctl fleet push ... --action macro --macro FILE                     (play mouse and keyboard steps; the person there is asked)\n"
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
     "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
@@ -1238,6 +1240,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
     if (!args.empty() && args[0] == "doctor") return DoctorCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "help") return HelpCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "access-keys") return AccessKeysCommand::run({args.begin() + 1, args.end()});
+    if (!args.empty() && args[0] == "drafts") return DraftsCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "alerts") return AlertsCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "changes") return ChangesCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "wake") return WakeCommand::run({args.begin() + 1, args.end()});

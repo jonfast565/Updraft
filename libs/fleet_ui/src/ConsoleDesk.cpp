@@ -35,6 +35,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     m_settings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_accounts.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    m_rollouts.commands()->setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_accessKeys.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     session()->setAskUnsent([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     connect(&m_newFleet, &NewFleetDesk::machineWanted, this, &ConsoleDesk::addMachine);

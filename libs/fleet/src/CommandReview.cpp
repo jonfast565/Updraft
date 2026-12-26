@@ -105,25 +105,35 @@ std::string CommandReview::targetsText(const Command &c)
     return Text::join(parts, "; ");
 }
 
-std::vector<CommandReview::Fact> CommandReview::facts() const
+std::vector<CommandReview::Fact> CommandReview::content(const Command &c, const Json &payload)
 {
-    const Command &c = m_command;
     std::vector<Fact> out{{"Action", CommandCodec::actionName(c.action)}, {"Targets", targetsText(c)}, {"Valid until", base::Time::toIso(c.expires)}};
-    Leaves::walk(m_json, {}, [&](const std::string &path, const Json &v) {
+    Leaves::walk(payload, {}, [&](const std::string &path, const Json &v) {
         if (isHeader(path)) return;
         if (path == kSealed) return out.push_back({"script", "encrypted: your key opens it"}), void();
         const std::string text = v.isString() ? v.asString() : v.dump();
         out.push_back({SignerLabel::revealed(path), Leaves::isLong(path, v) ? std::to_string(text.size()) + " bytes, shown in full below" : SignerLabel::revealed(text)});
     });
+    return out;
+}
+
+std::vector<CommandReview::Fact> CommandReview::factsOf(const Command &c) { return content(c, Json::parse(CommandCodec::encode(c)).value_or(Json())); }
+std::vector<CommandReview::Fact> CommandReview::textsOf(const Command &c) { return longTexts(Json::parse(CommandCodec::encode(c)).value_or(Json())); }
+std::vector<CommandReview::Fact> CommandReview::texts() const { return longTexts(m_json); }
+
+std::vector<CommandReview::Fact> CommandReview::facts() const
+{
+    const Command &c = m_command;
+    std::vector<Fact> out = content(c, m_json);
     for (Fact f : {Fact{"First signature", firstText()}, Fact{"Issued", base::Time::toIso(c.issued)}, Fact{"Serial", std::to_string(c.serial)}, Fact{"Command", c.id}})
         out.push_back(std::move(f));
     return out;
 }
 
-std::vector<CommandReview::Fact> CommandReview::texts() const
+std::vector<CommandReview::Fact> CommandReview::longTexts(const Json &payload)
 {
     std::vector<Fact> out;
-    Leaves::walk(m_json, {}, [&](const std::string &path, const Json &v) {
+    Leaves::walk(payload, {}, [&](const std::string &path, const Json &v) {
         if (!isHeader(path) && path != kSealed && Leaves::isLong(path, v)) out.push_back({SignerLabel::revealed(path), SignerLabel::revealed(v.asString())});
     });
     return out;

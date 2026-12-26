@@ -1,0 +1,88 @@
+#include "updraft/fleet_ui/DraftWatcher.h"
+
+#include "updraft/fleet/CommandDraft.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet_ui/ServerReason.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QUrl>
+
+namespace updraft::fleet_ui {
+
+using ui_style::Tone;
+
+DraftWatcher::DraftWatcher(QtFleetClient *client, QObject *parent) : QObject(parent), m_client(client)
+{
+    connect(client, &QtFleetClient::commandsChanged, this, &DraftWatcher::refresh);
+    m_watch = client->watch({QStringLiteral("drafts")}, [this] { refresh(); });
+}
+
+DraftWatcher::~DraftWatcher() { m_client->unwatch(m_watch); }
+
+DraftWatcher::Draft DraftWatcher::read(const QJsonObject &o)
+{
+    const auto shown = [&o](const char *name) { return QString::fromStdString(fleet::SignerLabel::revealed(o.value(QLatin1String(name)).toString().toStdString())); };
+    Draft d{o.value(u"id").toString(), shown("by"), shown("reason"), {}, {}};
+    std::string why;
+    d.command = fleet::CommandDraft::open(o.value(u"payload").toString().toStdString(), &why);
+    if (d.command) return d;
+    d.problem = tr("It can't be signed: %1.").arg(QString::fromStdString(why));
+    return d;
+}
+
+void DraftWatcher::refresh()
+{
+    m_client->poll(QStringLiteral("/admin/drafts"), [this](int status, const QJsonObject &body) {
+        if (status != 200) return;                       // the role may not see them
+        m_waiting.clear();
+        for (const QJsonValue &v : body.value(u"drafts").toArray()) m_waiting.push_back(read(v.toObject()));
+        emit changed();
+    });
+}
+
+const DraftWatcher::Draft *DraftWatcher::find(const QString &id) const
+{
+    for (const Draft &d : m_waiting) if (d.id == id) return &d;
+    return nullptr;
+}
+
+std::string DraftWatcher::asks(fleet::Command c)
+{
+    c.cosign = c.allMachines = false;
+    c.id = c.account = {};
+    c.serial = 0;
+    c.issued = c.expires = {};
+    c.machines.clear();
+    c.hostGroups.clear();
+    c.sealedScript.clear();
+    c.schedule.reset();                                  // may be chosen anew when it is signed
+    return fleet::CommandCodec::encode(c);
+}
+
+void DraftWatcher::signing(const QString &id)
+{
+    const Draft *d = find(id);
+    m_signing = d && d->command ? id : QString();
+    m_asks = m_signing.isEmpty() ? std::string() : asks(*d->command);
+}
+
+void DraftWatcher::sent(const fleet::Command &c)
+{
+    if (m_signing.isEmpty() || asks(c) != m_asks) return;
+    settle(std::exchange(m_signing, {}), QStringLiteral("sent"), {{"command", QString::fromStdString(c.id)}}, {});
+}
+
+void DraftWatcher::decline(const QString &id) { settle(id, QStringLiteral("decline"), {}, tr("Declined. No machine runs it.")); }
+
+void DraftWatcher::settle(const QString &id, const QString &verb, const QJsonObject &body, const QString &done)
+{
+    const QString path = QStringLiteral("/admin/drafts/%1/%2").arg(QString::fromLatin1(QUrl::toPercentEncoding(id)), verb);
+    m_client->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact), [this, done](int status, const QJsonObject &answer) {
+        refresh();
+        if (status == 200 && !done.isEmpty()) emit notice(done, Tone::Success);
+        if (status != 200) emit notice(tr("The draft still waits. %1").arg(ServerReason::text(status, answer.value(u"message").toString())), Tone::Danger);
+    });
+}
+
+} // namespace updraft::fleet_ui

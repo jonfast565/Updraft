@@ -833,6 +833,8 @@ Accepted, or open:
 | Info | Credential Manager and Secret Service code, and the tables on PostgreSQL, are written but were not run. | |
 
 ## AI clients and access keys (design review, not an audit of the code)
+- **Drafts are no commands.** What an AI proposes has no signature and no serial, under an account name no key belongs to. The console and `updraftctl` read a draft with the parser the machines use and refuse one that
+  holds anything they don't show; whoever signs makes a new command. A server that lies can put up drafts of its own, as it always could show anything: what is shown is what is signed.
 - **Off by default** (`--mcp`), and over https or on the server's own computer only. A request with an `Origin` is refused, so no web page reaches it through somebody's browser.
 - **A key is a password that lasts.** Whoever steals one can do what was ticked until it ends. It has an end date, is stored as a hash, starts with `updraft_key_` for scanners of leaked secrets, needs the password to
   be made, and can't make another key, account or session. The role is read at each request: a demoted or disabled person's keys follow at once.

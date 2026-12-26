@@ -2,6 +2,7 @@
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_ui/SignQuestion.h"
 
 namespace updraft::fleet_ui {
 
@@ -36,6 +37,11 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject {
     Q_PROPERTY(QString waitingTitle READ waitingTitle NOTIFY changed FINAL)
     Q_PROPERTY(QString waitingLine READ waitingLine NOTIFY changed FINAL)
     Q_PROPERTY(int waitingTone READ waitingTone NOTIFY changed FINAL)
+    Q_PROPERTY(bool drafted READ drafted NOTIFY changed FINAL)                    // the chosen one is a draft: nobody has signed it
+    Q_PROPERTY(QString draftReason READ draftReason NOTIFY changed FINAL)
+    Q_PROPERTY(QString draftCaution READ draftCaution NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantList draftTexts READ draftTexts NOTIFY changed FINAL)      // [{name, text}], in full
+    Q_PROPERTY(QString whyNotSign READ whyNotSign NOTIFY changed FINAL)
     Q_PROPERTY(QString waitingNote READ waitingNote NOTIFY changed FINAL)
 public:
     enum ListState { Shown, Loading, Empty, NoMatch, Failed };
@@ -76,6 +82,12 @@ public:
     QString waitingLine() const;
     int waitingTone() const;
     QString waitingNote() const;
+    bool drafted() const { return draft() != nullptr; }
+    QString draftReason() const;
+    QString draftCaution() const;
+    QVariantList draftTexts() const;
+    QString whyNotSign() const;
+    void setAsk(SureQuestion::Ask ask) { m_ask = std::move(ask); }
 
     Q_INVOKABLE void retry() { m_core->client()->refresh(); }
     Q_INVOKABLE void showResults();
@@ -83,6 +95,8 @@ public:
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void askToRollBack();
     Q_INVOKABLE void review();
+    Q_INVOKABLE void signDraft();
+    Q_INVOKABLE void declineDraft();
 
 signals:
     void changed();
@@ -91,6 +105,8 @@ private:
     QJsonObject command() const;
     State state(const QJsonObject &c) const;
     const fleet::CommandReview *pendingOne() const;
+    const DraftWatcher::Draft *draft() const { return m_core->drafts()->find(m_chosenWaiting); }
+    void putDraftFacts(const DraftWatcher::Draft &d);
     void refresh();
     void putFacts(const QJsonObject &command);
     void refreshWaiting();
@@ -99,6 +115,7 @@ private:
     CommandOutput m_output;
     QString m_chosen, m_chosenWaiting, m_search;
     bool m_shown = false;
+    SureQuestion::Ask m_ask;
 };
 
 } // namespace updraft::fleet_ui

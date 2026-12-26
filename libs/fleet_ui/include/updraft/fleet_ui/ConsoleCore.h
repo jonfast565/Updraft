@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/FleetSorting.h"
 #include "updraft/fleet_ui/FleetTrust.h"
+#include "updraft/fleet_ui/DraftWatcher.h"
 #include "updraft/fleet_ui/JoinDesk.h"
 #include "updraft/fleet_ui/PushAgain.h"
 #include "updraft/fleet_ui/PushController.h"
@@ -37,6 +38,7 @@ public:
     FleetTrust *fleetTrust() const { return m_trust; }
     JoinDesk *joinDesk() const { return m_joinDesk; }     // which machines joined, and whose keys somebody vouched for
     PendingWatcher *pending() const { return m_pending; }
+    DraftWatcher *drafts() const { return m_drafts; }
     FleetSorting *sorting() const { return m_sorting; }   // the categories of machines, and smart groups
     PrivateScripts *privateScripts() const { return m_private; }
     ScriptDesk *scriptDesk() const { return m_desk; }
@@ -158,6 +160,7 @@ private:
     ServerAccount *m_serverAccount;
     JoinDesk *m_joinDesk;
     PendingWatcher *m_pending;
+    DraftWatcher *m_drafts;
     PrivateScripts *m_private;
     FleetSorting *m_sorting;
     ScriptDesk *m_desk = nullptr;

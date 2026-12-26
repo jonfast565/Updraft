@@ -29,7 +29,7 @@ It acts in the name of the person who made it, and never does more than that per
 |---|---|---|
 | `read` (always on) | what a viewer sees: machines, compliance, rules, alerts, versions, which commands ran and how they ended | viewer |
 | `private` | also script texts, script output, install logs, the server's record, hardware addresses | operator |
-| `change` | changes that need no signature: rules, exceptions, tags, alerts, help requests. **Also forgetting a machine for good**, shutting one out, and declining a command that waits for a second signature | operator, for some admin |
+| `change` | changes that need no signature: rules, exceptions, tags, alerts, help requests, and [drafts of commands](#drafts-of-commands). **Also forgetting a machine for good**, shutting one out, and declining a command that waits for a second signature | operator, for some admin |
 | `sign` | what the [server signs itself](central-control.md#the-servers-signer): versions, rollouts, recalls, settings, assigned software. **This reaches every machine without another question** | admin |
 
 - A key ends after at most 366 days, when somebody ends it, and with all other keys of its account when that account's password, role or company
@@ -44,7 +44,26 @@ One table, `apps/updraft-fleet-server/McpTools.cpp`: each tool is one request of
 same as for the console. A client is shown only the tools its key may use. Long lists come in pages, and an answer that was cut says so.
 
 Not offered, each with its reason in `McpTools::leftOut()`: signing in, accounts, keys and settings of the server (a leaked key must not turn itself into a lasting way
-in), whatever needs a person's key or the root, live sessions, and large files. **A tool never sends a command to a machine**: a person signs those.
+in), whatever needs a person's key or the root, live sessions, and large files. **A tool never sends a command to a machine**: it makes a draft, and a person signs.
+
+## Drafts of commands
+
+A key with `change` can propose a command (`draft_script`, `draft_install`, `draft_packages`, `draft_message`, ...) and has to give a reason. The draft waits on the server, and nothing
+else happens. In the console it stands under **Rollouts, Waiting** with the reason, who drafted it, its targets and the whole script; **Sign and send…** and **Decline…** decide it. Or:
+
+```
+updraftctl fleet drafts                       # what waits
+updraftctl fleet drafts show ID
+updraftctl fleet drafts sign ID               # shows all of it, asks, and signs with your key
+updraftctl fleet drafts decline ID
+```
+
+- **What is sent is a new command of the person who signs**, made on their computer from what they were shown, with their rights. The server can't change a draft unseen, only show another one: read it, as you would
+  read a script from a stranger. The reason is the AI's word.
+- A draft names machines by id. The console asks when nobody vouched for a machine's name.
+- Not as a draft: terminals and shared screens, macros, local accounts, boot files, and deleting a VM or taking one back to a snapshot.
+- At most 100 wait, for 7 days. **The server can read a draft's script**, unlike one that was sent; it is deleted when the draft is decided or expires.
+- The AI sees whether its draft was sent, and with `get_command_results` how the command went. It can't read what a script printed: that is encrypted to the person who signed.
 
 ## What to know before using it
 

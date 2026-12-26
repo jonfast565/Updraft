@@ -29,6 +29,7 @@ public:
 
     void again(const QString &command);
     void retryFailed(const QString &command);
+    void draft(const fleet::Command &wanted, const QString &by);   // one that somebody without a key proposed (CommandDraft)
 
     static bool repeatable(const QJsonObject &command);          // a row of GET /admin/commands
     static QString describe(const fleet::Command &c);            // "Install acme-app 2.1.0"
@@ -36,7 +37,7 @@ public:
 
 private:
     void fetch(const QString &command, std::function<PushTarget(const fleet::Command &)> target);
-    void offer(fleet::Command sent, const PushTarget &target);
+    void offer(fleet::Command sent, const PushTarget &target, const QString &from = {});   // from: whose draft it is
     void refused(int status, const QJsonObject &body);
 
     QtFleetClient *m_client;

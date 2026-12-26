@@ -112,6 +112,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/ScriptSource.h src/ScriptSource.cpp
           include/updraft/fleet_ui/ScriptsDesk.h src/ScriptsDesk.cpp
           include/updraft/fleet_ui/SecondSignature.h src/SecondSignature.cpp
+          include/updraft/fleet_ui/DraftWatcher.h src/DraftWatcher.cpp
           include/updraft/fleet_ui/SecurityFacts.h src/SecurityFacts.cpp
           include/updraft/fleet_ui/SelectorModel.h src/SelectorModel.cpp
           include/updraft/fleet_ui/SendDesk.h src/SendDesk.cpp

@@ -41,6 +41,9 @@ public:
     std::vector<Fact> facts() const;
     std::vector<Fact> texts() const;
     static std::string targetsText(const Command &c);
+    // The same for a command nobody has signed (CommandDraft).
+    static std::vector<Fact> factsOf(const Command &c);
+    static std::vector<Fact> textsOf(const Command &c);
 
     // Why nobody should sign it ("" = it may be approved): expired, the first signature is not that of an account, that
     // account may not sign this action, or the bytes hold something the facts above do not show.
@@ -53,6 +56,8 @@ public:
 
 private:
     CommandReview() = default;
+    static std::vector<Fact> content(const Command &c, const base::Json &payload);
+    static std::vector<Fact> longTexts(const base::Json &payload);
     static bool mayOverlap(const Command &a, const Command &b);
 
     std::string m_payload;

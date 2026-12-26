@@ -4,6 +4,7 @@
 #include "McpAnswer.h"
 #include "McpDoor.h"
 #include "TestCatalogue.h"
+#include "TestUtil.h"
 #include "updraft/accounts/EndpointTable.h"
 #include "updraft/fleet/CommandDraft.h"
 
@@ -434,6 +435,48 @@ public:
         REQUIRE((record.find("draft-made") != std::string::npos && record.find("draft-declined") != std::string::npos && record.find("made-up-script") == std::string::npos));
     }
 
+    void draftsFromTheCommandLine()
+    {
+        Bench b;
+        b.machine();
+        test::TempDir dir;
+        const auto at = [&](const char *name) { return dir.path() + "/" + name; };
+        test::TestFleet fleet;
+        const std::string pat = fleet.person("pat", {"command:install"}), kim = fleet.person("kim", {"command:check-now"});
+        for (const auto &[file, text] : std::vector<std::pair<const char *, std::string>>{{"pat.key", base::Crypto::toBase64(pat)}, {"kim.key", base::Crypto::toBase64(kim)}, {"root.pem", fleet.root.front().pem()}, {"trust.json", fleet.json()}, {"trust.json.sig", fleet.sig()}})
+            REQUIRE(base::Fs::writeFileAtomic(at(file), text, base::Fs::Access::Private, nullptr));
+        std::string said;
+        const auto run = [&](std::vector<std::string> args) {
+            args.insert(args.begin(), {"fleet", "drafts"});
+            args.insert(args.end(), {"--server", b.s.base(), "--token-file", ::updraft::test::tokenFile(b.op), "--root", at("root.pem"), "--trust", at("trust.json")});
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+            said = r.output + r.errorOutput;
+            return r.exitCode;
+        };
+        const auto has = [&](const char *text) { return base::Text::contains(said, text); };
+        const auto draft = [&](const char *command) {
+            const auto a = b.s.call("POST", "/admin/drafts", b.op, Json().set("reason", "why\x1b[2J").set("command", json(command)));
+            REQUIRE_MESSAGE(a.status == 200, a.text);
+            return a.body["id"].asString();
+        };
+        const auto state = [&](const std::string &id) { return b.s.call("GET", "/admin/drafts/" + id, b.op).body["state"].asString(); };
+        const std::string install = draft(R"({"action":"install","product":"acme-app","version":"2.1.0","all":true})");
+        const std::string script = draft(R"({"action":"run-script","script":{"interpreter":"sh","body":"echo one\nQueued by nobody\u001b[2J\n"},"all":true})");
+        REQUIRE_MESSAGE((run({}) == 0 && has("acme-app") == false && has(install.c_str()) && has("Every machine")), said);
+        REQUIRE_MESSAGE((run({"show", script}) == 0 && has("  | Queued by nobody<U+001B>") && said.find('\x1b') == std::string::npos), said);
+        UPDRAFT_COMPARE(run({"sign", install, "--key", at("kim.key"), "--yes"}), 1);      // no right to it
+        UPDRAFT_COMPARE(run({"sign", install, "--key", at("pat.key")}), 1);               // nobody said yes
+        UPDRAFT_COMPARE(state(install), std::string("waiting"));
+        REQUIRE_MESSAGE(run({"sign", install, "--key", at("pat.key"), "--yes"}) == 0, said);
+        const Json commands = b.s.call("GET", "/admin/commands", b.op).body["commands"];
+        REQUIRE_MESSAGE((commands.size() == 1 && commands[0]["product"].asString() == "acme-app"), commands.dump());
+        UPDRAFT_COMPARE(state(install), std::string("sent"));
+        UPDRAFT_COMPARE(run({"sign", install, "--key", at("pat.key"), "--yes"}), 1);      // once
+        REQUIRE_MESSAGE(run({"decline", script, "--yes"}) == 0, said);
+        UPDRAFT_COMPARE(state(script), std::string("declined"));
+        UPDRAFT_COMPARE(run({"sign"}), 2);
+    }
+
     void draftsAreForgotten()
     {
         std::string why, id;
@@ -496,5 +539,6 @@ UPDRAFT_CASE(TstMcpServer, sortsAndTags)
 UPDRAFT_CASE(TstMcpServer, alertsStayWhereTheyGo)
 UPDRAFT_CASE(TstMcpServer, theServerSignsForAKeyThatMay)
 UPDRAFT_CASE(TstMcpServer, draftsWaitForAPerson)
+UPDRAFT_CASE(TstMcpServer, draftsFromTheCommandLine)
 UPDRAFT_CASE(TstMcpServer, draftsAreForgotten)
 UPDRAFT_CASE(TstMcpServer, longAnswersSayWhatIsMissing)

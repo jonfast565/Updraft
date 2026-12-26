@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
 
-// Staged rollouts, commands, or what waits for a second signature.
+// Staged rollouts, commands, or what waits for a signature.
 Item {
     id: side
     required property RolloutsDesk desk
@@ -59,7 +59,7 @@ Item {
         onPicked: key => side.desk.commands.chosen = key
         delegate: UListRow { required text; required line; required tone; required property string when; objectName: "row-" + key; end: when; selected: key === (ListView.view as UList)?.chosen }
     }
-    Rows { objectName: "waiting"; visible: side.desk.view === RolloutsDesk.Waiting; name: qsTr("Waiting for a second signature"); model: side.desk.commands.waiting; chosen: side.desk.commands.chosenWaiting; onPicked: key => side.desk.commands.chosenWaiting = key }
+    Rows { objectName: "waiting"; visible: side.desk.view === RolloutsDesk.Waiting; name: qsTr("Waiting for a signature"); model: side.desk.commands.waiting; chosen: side.desk.commands.chosenWaiting; onPicked: key => side.desk.commands.chosenWaiting = key }
     UText {
         id: foot
         objectName: "listNote"
