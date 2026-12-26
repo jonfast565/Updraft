@@ -156,6 +156,7 @@ public:
         f.enter("sam", Account::Kind::Person, {"command:run-script"}, "", l.second);
         f.enter("jo", Account::Kind::Person, {"command:check-now"}, "", l.stranger);
         f.service("berlin", {"policy"});
+        f.automation("bot", {"command:run-script"}, {l.a.id});             // its key is on the server: it reads no script of a person
         const auto people = ScriptSealer::signers(f.trust(), base::Time::now());
         UPDRAFT_COMPARE(people, (std::vector<std::string>{l.me.publicKey, l.second.publicKey}));
         UPDRAFT_COMPARE(ScriptSealer::signers(f.trust(), base::Time::now() + std::chrono::hours(24 * 200)).size(), std::size_t(0));   // ended

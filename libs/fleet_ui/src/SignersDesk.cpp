@@ -3,6 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet_ui/FleetTrust.h"
+#include "updraft/fleet_ui/PushAgain.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/KnownFleet.h"
 
@@ -83,12 +84,12 @@ void SignersDesk::show()
             add(QStringLiteral("ask:") + q(one.fingerprint()), tr("Waiting"), q(one.account()), states[i] == Renewal::State::Ready && !sure ? tr("Renewal, not checked") : SignerChange::waitsAs(states[i]),
                 sure || states[i] == Renewal::State::NewAccount ? Tone::Neutral : Tone::Warning);
         }
-        for (const auto kind : {Account::Kind::Person, Account::Kind::Service})
+        for (const auto kind : {Account::Kind::Person, Account::Kind::Service, Account::Kind::Automation})
             for (const Account &a : m_work.file() ? m_work.file()->accounts : std::vector<Account>()) {
                 if (a.kind != kind) continue;
                 const QString state = SignerChange::stateOf(a, Time::now());
-                const bool ends = a.until() - Time::now() <= AccountCertificate::kRenewBefore;
-                add(QStringLiteral("id:") + q(a.id), kind == Account::Kind::Person ? tr("People") : tr("Services"), q(a.name()), !state.isEmpty() ? state : a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a), ends ? Tone::Warning : Tone::Neutral);
+                const bool ends = a.until() - Time::now() <= Account::renewBefore(a.kind);
+                add(QStringLiteral("id:") + q(a.id), kind == Account::Kind::Person ? tr("People") : kind == Account::Kind::Service ? tr("Services") : tr("Automation"), q(a.name()), !state.isEmpty() ? state : a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a), ends ? Tone::Warning : Tone::Neutral);
             }
     }
     m_list.put(rows);
@@ -146,7 +147,7 @@ void SignersDesk::putSigner()
     const Account &a = *m_account;
     QList<QPair<QString, QString>> facts;
     if (a.name() != a.id) facts << qMakePair(tr("Account"), q(a.id));
-    facts << qMakePair(tr("May"), a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a)) << qMakePair(tr("Machines"), a.allMachines ? tr("All") : QString::number(a.machines.size()));
+    facts << qMakePair(tr("May"), a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a)) << qMakePair(tr("Machines"), a.allMachines ? tr("All") : PushAgain::whom({false, {}, a.machines}, m_core->client()->machines()));
     for (const AccountCertificate &c : a.certificates)
         facts << qMakePair(a.certificates.size() < 2 ? tr("Certificate") : &c == &a.certificates.front() ? tr("Old certificate") : tr("New certificate"),
                            tr("Until %1").arg(SignerChange::day(c.until)) + u'\n' + SignerChange::fingerprint(c.fingerprint()));
@@ -166,7 +167,7 @@ QString SignersDesk::about() const
 {
     if (m_request) return requestState() == Renewal::State::Ready && !m_doubt.isEmpty() ? tr("Renewal, not checked") : SignerChange::waitsAs(requestState());
     if (!m_account) return {};
-    const QString state = SignerChange::stateOf(*m_account, Time::now()), kind = m_account->kind == Account::Kind::Person ? tr("Person") : tr("Service");
+    const QString state = SignerChange::stateOf(*m_account, Time::now()), kind = SignerChange::kindName(m_account->kind);
     return state.isEmpty() ? kind : tr("%1 · %2").arg(kind, state);
 }
 
@@ -181,6 +182,7 @@ QString SignersDesk::advice() const
     if (!m_request) return {};
     switch (requestState()) {
     case Renewal::State::Ready: return m_doubt.isEmpty() ? tr("Signed with the key the account has now.") : tr("The server says so. Compare the fingerprint with whoever asked.");
+    case Renewal::State::Alone: return tr("Signed with the key it has now. Renew it only if it is still needed.");
     case Renewal::State::Granted: return tr("Its certificate is listed.");
     case Renewal::State::Rival: return tr("One may use a stolen key. Compare the fingerprint with whoever asked, by phone for example.");
     case Renewal::State::NewAccount:
@@ -264,12 +266,23 @@ void SignersDesk::grant()
 {
     if (!m_request || !whyNotGrant().isEmpty()) return;
     const TrustFile file = m_work.file().value_or(TrustFile());
-    if (!file.find(m_request->account())) return m_rights.begin(*m_request, file);
-    ask(SignerChange::renew(*m_request, m_doubt.isEmpty() && m_request->provenBy(file) != nullptr));
+    const Account *there = file.find(m_request->account());
+    offerMachines();
+    if (!there) return m_rights.begin(*m_request, file);
+    ask(SignerChange::renew(*m_request, there->kind, m_doubt.isEmpty() && m_request->provenBy(file) != nullptr));
 }
 
 void SignersDesk::turnDown() { if (m_request) m_work.withdraw(m_request->fingerprint()); }
-void SignersDesk::changeRights() { if (m_account && whyNot().isEmpty()) m_rights.begin(*m_account); }
+
+void SignersDesk::changeRights()
+{
+    if (!m_account || !whyNot().isEmpty()) return;
+    offerMachines();
+    m_rights.begin(*m_account);
+}
+
+void SignersDesk::offerMachines() { m_rights.offer(m_core->client()->machines(), [this](const QString &id) { return m_core->joinDesk()->doubt(id); }); }
+
 void SignersDesk::dropOld() { if (m_account && whyNotDrop().isEmpty()) ask(SignerChange::dropOld(*m_account)); }
 void SignersDesk::revoke() { if (m_account && whyNot().isEmpty()) ask(SignerChange::revoke(*m_account)); }
 void SignersDesk::changeMode() { if (whyNotMode().isEmpty()) ask(SignerChange::mode(SigningMode::Kind(*m_mode))); }

@@ -840,7 +840,11 @@ Accepted, or open:
   be made, and can't make another key, account or session. The role is read at each request: a demoted or disabled person's keys follow at once.
 - **`sign` makes the server sign for a program** (decided by the owner): off unless ticked, admins only. Stolen, it moves machines between released versions and changes unprotected settings, as a stolen admin session does. It runs no script and adds no software.
 - **One way in.** A tool is turned into a request of the console API and goes through the same table of rights, checks and record. An argument becomes one path segment, so it can't lead to another address. A test fails for an endpoint that is neither a tool nor left out with a reason.
-- **What is not solved:** text that others wrote (names, notes, help requests, output) can talk an AI into something. The limits are the ticks, not the AI's judgement. Commands still need a person's signature.
+- **What is not solved:** text that others wrote (names, notes, help requests, output) can talk an AI into something. The limits are the ticks, not the AI's judgement. Commands need a person's signature, except from an automation account.
+- **Automation accounts** (decided by the owner) give up that a stolen server runs nothing: whoever has the account's key can run scripts, as the agent, on the machines the root named for it, if their owners turned on `automation.enabled`, until it is
+  revoked or 30 days are over. Machines enforce the limits, not the server: seven actions, named machines, no schedule, no second signature. They are in the shared parser and verifier, so the clients for old systems have them too.
+  Without such an account nothing changes. A running script can still leave something behind on the machine, which revoking does not undo.
+- **An added signature counts for nothing.** An envelope may carry more signatures than needed. One of an automation account on a person's command is dropped, or it would be named as a signer and get the script's output.
 
 ## Pushing again, and signing in with a token (design review, not an audit of the code)
 - **A repeated command is a new one.** The server gives back the old envelope; the console checks its signature over the raw bytes against the keys this computer

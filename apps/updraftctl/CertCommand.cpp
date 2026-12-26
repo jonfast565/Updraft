@@ -36,12 +36,13 @@ const char *const kText =
     "usage: updraftctl cert root NAME [--out root.pem] [--key-out root.key]        the fleet's root; its key belongs offline, with a copy\n"
     "       updraftctl cert request ID [--server URL | --out ID.csr] [--key-out FILE]   make a key of your own and ask for its certificate\n"
     "       updraftctl cert status [--out round.json]                              who may sign, until when, and which requests wait\n"
-    "       updraftctl cert issue ID.csr --may RIGHT,... [--label TEXT] [--service] [--machine ID]...\n"
+    "       updraftctl cert issue ID.csr --may RIGHT,... [--label TEXT] [--service | --automation] [--machine ID]...\n"
+    "                                                                              --automation: signs without a person; named machines only, 30 days\n"
     "       updraftctl cert renew [ID.csr]                                         every request that proves itself, or this one\n"
     "       updraftctl cert replace ID NEW.csr                                     its key was stolen: another account in its place, at once\n"
     "       updraftctl cert drop ID FINGERPRINT                                    end a certificate that was replaced\n"
     "       updraftctl cert revoke ID                                              end an account at once, for good\n"
-    "       updraftctl cert allow ID --may RIGHT,...                               change what an account may do\n"
+    "       updraftctl cert allow ID --may RIGHT,... [--machine ID]...             change what an account may do, and where\n"
     "       updraftctl cert mode central|two-people|people                         how much needs a person, as a starting point\n"
     "       updraftctl cert two-people [ACTION,...]                                commands that need two people; none: no command does\n"
     "       updraftctl cert change-root --new-root FILE --new-root-key FILE        another root; machines follow by themselves\n"
@@ -64,12 +65,14 @@ CommandLine options()
         .add({"may", "rights", "issue, allow: what the account may do, with commas between", ""})
         .add({"label", "text", "issue: what to call it, for people", ""})
         .add({"service", "", "issue: a service, such as a build system, not a person", ""})
-        .add({"machine", "id", "issue: only this machine (repeatable; default: every machine)", "", {}, true})
-        .add({"days", "n", "root, issue, renew: how long it lasts (default: 3650 for the root, else 90)", ""})
+        .add({"automation", "", "issue: a key that signs commands without a person, for the machines given and at most 30 days", ""})
+        .add({"machine", "id", "issue, allow: only this machine (repeatable; issue without it: every machine)", "", {}, true})
+        .add({"days", "n", "root, issue, renew: how long it lasts (default: 3650 for the root, 30 for automation, else 90)", ""})
         .positionals(1, 3, "root|request|status|issue|renew|replace|drop|revoke|allow|mode|two-people|change-root|publish|show [...]");
     return p;
 }
 
+int daysOf(Account::Kind k) { return int(Account::lasts(k).count() / 24); }
 std::string day(base::TimePoint t) { return Time::toIso(t).substr(0, 10); }
 
 } // namespace
@@ -174,7 +177,7 @@ std::vector<std::string> CertCommand::rights(std::string *why) const
     for (const std::string &part : Text::split(m_p.value("may"), ',')) {
         const std::string r = Text::trimmed(part);
         if (r == "commands") {
-            for (const auto &e : fleet::Rights::table()) if (e.person) out.push_back(fleet::Rights::of(e.action));
+            for (const auto &e : fleet::Rights::table()) if (m_p.isSet("automation") ? e.automation : e.person) out.push_back(fleet::Rights::of(e.action));
             continue;
         }
         const bool command = r.starts_with("command:"), known = command ? fleet::CommandCodec::actionFromName(r.substr(8)).has_value() : Right::known(r);
@@ -250,11 +253,13 @@ int CertCommand::issue() const
     std::string why;
     const auto request = readRequest(&why);
     const auto may = request ? rights(&why) : std::vector<std::string>();
-    const auto v = validity(kDays, &why);
+    if (m_p.isSet("service") && m_p.isSet("automation")) return bad("--service or --automation, not both");
+    const auto kind = m_p.isSet("service") ? Account::Kind::Service : m_p.isSet("automation") ? Account::Kind::Automation : Account::Kind::Person;
+    const auto v = validity(daysOf(kind), &why);
     if (!request || may.empty() || !v) return bad(why);
     auto e = editor(&why);
     if (!e) return fail(why);
-    const TrustEditor::Entry who{m_p.isSet("service") ? Account::Kind::Service : Account::Kind::Person, m_p.value("label"), may, m_p.values("machine")};
+    const TrustEditor::Entry who{kind, m_p.value("label"), may, m_p.values("machine")};
     if (why = e->add(request->request(), who, *v); !why.empty()) return fail(why);
     return save(*e, "issued a certificate to " + request->account() + ", until " + day(v->until));
 }
@@ -263,10 +268,12 @@ int CertCommand::renewOne() const
 {
     std::string why;
     const auto request = readRequest(&why);
-    const auto v = validity(kDays, &why);
-    if (!request || !v) return bad(why);
+    if (!request) return bad(why);
     auto e = editor(&why);
     if (!e) return fail(why);
+    const Account *there = e->file().find(request->account());
+    const auto v = validity(there ? daysOf(there->kind) : kDays, &why);
+    if (!v) return bad(why);
     const int kept = e->keepReleasesOf(request->account(), m_from.releases);
     // Naming it is what a person does after comparing the fingerprint; with a proof it would not have been necessary.
     if (why = request->provenBy(e->file()) ? e->renew(*request, *v) : e->renew(request->request(), *v); !why.empty()) return fail(why);
@@ -292,10 +299,12 @@ int CertCommand::replace() const
 {
     std::string why;
     const auto request = readRequest(&why);
-    const auto v = validity(kDays, &why);
-    if (!request || !v) return bad(why);
+    if (!request) return bad(why);
     auto e = editor(&why);
     if (!e) return fail(why);
+    const Account *old = e->file().find(word(1));
+    const auto v = validity(old ? daysOf(old->kind) : kDays, &why);
+    if (!v) return bad(why);
     const int gone = e->forgetReleasesOf(word(1), m_from.releases);
     if (why = e->replace(word(1), request->request(), *v); !why.empty()) return fail(why);
     return save(*e, word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(v->until) + ". What " + word(1) + " signed is no longer valid: review what is still in use and sign it again"
@@ -363,7 +372,7 @@ int CertCommand::status() const
     if (!r->json.empty() && !file) return fail("the trust file there can't be read: " + why);
     if (file) print(*file, m_w.out);
     else m_w.out << "no trust file yet\n";
-    static const std::map<Renewal::State, std::string> kSay{{Renewal::State::Ready, "proven, `cert renew` takes it"}, {Renewal::State::Granted, "granted"}, {Renewal::State::NewAccount, "a new account: compare the key, then `cert issue`"},
+    static const std::map<Renewal::State, std::string> kSay{{Renewal::State::Ready, "proven, `cert renew` takes it"}, {Renewal::State::Granted, "granted"}, {Renewal::State::Alone, "proven, of automation: `cert renew` with its key, if it is still needed"}, {Renewal::State::NewAccount, "a new account: compare the key, then `cert issue`"},
                                                             {Renewal::State::NoProof, "NOT proven: compare the key, then `cert renew` with it"}, {Renewal::State::Rival, "ANOTHER KEY is asked for in the same name: find out whose it is"}};
     const auto states = Renewal::states(r->requests, file.value_or(TrustFile()));
     for (std::size_t i = 0; i < states.size(); ++i) m_w.out << "  waits: " << r->requests[i].account() << ", key " << r->requests[i].fingerprint() << "\n    " << kSay.at(states[i]) << "\n";
@@ -400,6 +409,7 @@ int CertCommand::allow() const
     auto e = editor(&why);
     if (!e) return fail(why);
     if (why = e->allow(word(1), may); !why.empty()) return fail(why);
+    if (m_p.isSet("machine")) if (why = e->reach(word(1), m_p.values("machine")); !why.empty()) return fail(why);
     return save(*e, word(1) + " may now: " + Text::join(may, ", "));
 }
 
@@ -453,7 +463,7 @@ int CertCommand::show() const
     }
     const auto c = Certificate::parsePem(*text, &why);
     if (!c) return fail("neither a certificate nor a request nor a trust file: " + why);
-    static const std::map<Certificate::Kind, std::string> kKinds{{Certificate::Kind::Root, "root"}, {Certificate::Kind::Service, "service"}, {Certificate::Kind::Person, "person"}, {Certificate::Kind::Machine, "machine"}};
+    static const std::map<Certificate::Kind, std::string> kKinds{{Certificate::Kind::Root, "root"}, {Certificate::Kind::Service, "service"}, {Certificate::Kind::Person, "person"}, {Certificate::Kind::Machine, "machine"}, {Certificate::Kind::Automation, "automation"}};
     m_w.out << kKinds.at(c->kind()) << " certificate of " << c->name() << ", " << day(c->from()) << " to " << day(c->until()) << "\nkey " << KeyFingerprint::of(c->key()) << "\n";
     if (c->kind() == Certificate::Kind::Root) m_w.out << "\"root_certificate\": \"" << c->text() << "\"\n";
     return kOk;

@@ -36,24 +36,43 @@ All are X.509 with Ed25519 keys, so `openssl x509 -text` reads them and `openssl
 - `kept`: hashes of release manifests and of grants that stay good although the certificate that signed them is gone. Never for commands, policies or settings.
 - A machine takes a file only with a **higher serial**. The same serial with other bytes is refused.
 
-Refused as a whole: a key listed twice, the root's own key as an account's, a third certificate, two labels that look the same, a service account with rights outside its kind.
+Refused as a whole: a key listed twice, the root's own key as an account's, a third certificate, two labels that look the same, a service account with rights outside its kind,
+and [automation](#automation) for all machines, with any other right than its seven, or with a certificate of more than 30 days.
 Not refused, only warned about where files are made: an action in `require_cosign` that fewer than two people may sign. Otherwise such a slip could hold up an urgent revocation.
 
 ## Rights
 
-| Right | Allows | Service account | Person |
-|---|---|---|---|
-| `policy` | signing `channels.json` | fleet server | yes |
-| `settings` | [everyday settings](#settings) of machines | fleet server | yes |
-| `software` | signing the [software catalogue](software-portal.md) | fleet server | yes |
-| `release` | signing release manifests | build system | yes |
-| `enrol`, `protected-settings` | vouching for machines, settings that could run code | no | yes |
-| `grant` | [letting software in](software-portal.md#grants) | no | yes |
-| `activation` | licence answers for setup programs (phase 4) | activation server | no |
-| `command:<action>` | signing that command | no | yes |
-| `unlimited-time` | with the right for the command: sessions of more than 480 minutes, and administrator rights for more than 7 days or for good. The machine checks it | no | yes |
+| Right | Allows | Service account | Person | [Automation](#automation) |
+|---|---|---|---|---|
+| `policy` | signing `channels.json` | fleet server | yes | no |
+| `settings` | [everyday settings](#settings) of machines | fleet server | yes | no |
+| `software` | signing the [software catalogue](software-portal.md) | fleet server | yes | no |
+| `release` | signing release manifests | build system | yes | no |
+| `enrol`, `protected-settings` | vouching for machines, settings that could run code | no | yes | no |
+| `grant` | [letting software in](software-portal.md#grants) | no | yes | no |
+| `activation` | licence answers for setup programs (phase 4) | activation server | no | no |
+| `command:<action>` | signing that command | no | yes | seven of them |
+| `unlimited-time` | with the right for the command: sessions of more than 480 minutes, and administrator rights for more than 7 days or for good. The machine checks it | no | yes | no |
 
 A service account holds a subset of {`software`, `policy`, `settings`}, or exactly {`release`}, or exactly {`activation`}. There is no right that means everything. One table in the code (`fleet::Rights`) lists every action with its right and who may hold it; a test fails for an action that is not in it.
+
+## Automation
+
+An account of the kind `automation` signs commands without a person, for AI clients and for looking into faults. Its key is meant to lie on a fleet server, so whoever takes over that server has it, too. That is why it is kept small,
+by the trust file **and** by each machine:
+
+- Named machines only, never `"all"`.
+- Only `check-now`, `install`, `rollback`, `restart`, `run-script`, `packages` and `job`. A trust file that gives it anything else is refused as a whole.
+- A certificate lasts 30 days at most. It is never renewed along with the others: a person picks it, or it ends.
+- It signs alone, once and at once: no script with a schedule, nothing unusually long, never as one of two people. An action in `require_cosign` stays closed to it. A signature it adds to somebody else's command counts for nothing.
+- Scripts of people that wait for a second signature are not encrypted for it.
+- **`automation.enabled`** in the machine's settings has to be on. It is off by default, protected (the fleet server can't set it) and can be locked. Otherwise the machine refuses with `automation-off`, for good: turning it on later runs nothing that was refused before.
+- In the mode `people` it loses its rights.
+
+Grant it in the console under **Accounts, Signing** with the kind *Automation*, or with `updraftctl cert issue bot.csr --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
+**The fleet server itself doesn't sign with such an account yet.**
+
+**Update all machines first**, agents and the clients for old systems. One from before this refuses a whole trust file that lists the kind `automation`, and with it every later revocation.
 
 ## Signatures
 
@@ -127,7 +146,7 @@ and laid over its `agent.json`.
 | | Signed by | Examples |
 |---|---|---|
 | Everyday | the fleet server, for a signed-in admin | schedule, install mode, groups, what is reported, whether scripts, terminals, services and logs or vendors' installers are allowed at all |
-| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`; `desktop.unattended`; `accounts.enabled`; what people may [do with more rights](self-service.md) (`self_service.services`, `self_service.admin`) |
+| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`; `desktop.unattended`; `accounts.enabled`; `automation.enabled`; what people may [do with more rights](self-service.md) (`self_service.services`, `self_service.admin`) |
 | Software | the fleet server, for the same admin (right `software`) | which software of the catalogue is [assigned](software-portal.md#assigning) there, and which requests were declined. Made from assignments, never set by hand |
 | Only in the machine's own file | nobody | `root_certificate`, `locks`, `report.url`, `machine_id`, `state_dir`, `scope`, proxy, tokens, `netboot`, programs for VMs |
 
@@ -151,7 +170,7 @@ and laid over its `agent.json`.
 |---|---|---|
 | `central` | a signed-in admin asks, the server signs | one person's key |
 | `two-people` | the same | two people's keys for `run-script`, `packages`, `vm`, `netboot`, `macro` and `local-account`. Nobody may open a terminal, a remote desktop, or services and logs to control them: one person in a live session could do alone what needs two |
-| `people` | a person's key; the server's account has no rights | one person's key |
+| `people` | a person's key; the server's account and [automation](#automation) have no rights | one person's key |
 
 Going back to `central` gives the server its rights again. It does not give people back the live sessions; grant those again to whoever should have them.
 

@@ -34,6 +34,7 @@ public:
     std::string drop(const std::string &id, const std::string &fingerprint);
     std::string revoke(const std::string &id);   // off the list at once, and the id is never used again
     std::string allow(const std::string &id, std::vector<std::string> may);
+    std::string reach(const std::string &id, std::vector<std::string> machines);   // which machines it is for; none = every machine
     std::string twoPeople(std::vector<std::string> actions);
     // A manifest that stays good after the certificate that signed it has ended; or a grant for software (Catalog.h).
     std::string keep(DocumentKind kind, const std::string &sha256);

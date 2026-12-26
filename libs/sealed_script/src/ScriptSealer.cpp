@@ -47,7 +47,7 @@ std::vector<std::string> ScriptSealer::signers(const Trust &trust, base::TimePoi
     std::vector<std::string> keys;
     if (!trust.file()) return keys;
     for (const Account &a : trust.file()->accounts)
-        if (fleet::Rights::may(a, fleet::CommandAction::RunScript))
+        if (a.kind != Account::Kind::Automation && fleet::Rights::may(a, fleet::CommandAction::RunScript))   // no second signature, so nothing to read
             for (const AccountCertificate &one : a.certificates) if (one.valid(now)) keys.push_back(one.key);
     return keys;
 }

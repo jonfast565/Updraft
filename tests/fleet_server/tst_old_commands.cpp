@@ -373,6 +373,27 @@ public:
         UPDRAFT_COMPARE(b.after(c), std::string("applied"));
     }
 
+    // Off until the machine's owner turns it on, and never for what stays behind.
+    void withoutAPerson()
+    {
+        for (const bool on : {false, true}) {
+            Bench b(on ? Json().set("automation", Json().set("enabled", true)) : Json(Json::Object{}));
+            const std::string bot = b.fleet.automation("bot", {"command:check-now"}, {b.machine});
+            b.publishFleet();
+            Command c = b.command(CommandAction::CheckNow);
+            c.account = "bot";
+            const auto sent = b.post("/admin/commands", *Json::parse(fleet::CommandSigner::sign(c, bot)));
+            REQUIRE_MESSAGE(sent.status == 200, sent.text);
+            b.pc.run();
+            UPDRAFT_COMPARE(b.result(c.id), std::string(on ? "applied" : "refused automation-off"));
+            if (on) continue;
+            REQUIRE(Fs::writeFileAtomic(b.pc.folder + "/config.jsn", Json::parse(b.pc.config())->set("automation", Json().set("enabled", true)).dump()));
+            b.pc.run();                                                     // turned on later: what was refused stays so
+            UPDRAFT_COMPARE(b.result(c.id), std::string("refused automation-off"));
+            REQUIRE_MESSAGE(!Text::contains(b.pc.fact("Last command"), "check-now"), b.pc.fact("Last command"));
+        }
+    }
+
     // Two people, where the trust file asks for them.
     void twoPeople()
     {
@@ -498,4 +519,5 @@ UPDRAFT_CASE(TstOldCommands, sendsFilesOnlyTheSignerCanOpen)
 UPDRAFT_CASE(TstOldCommands, neverSendsItsOwnFiles)
 UPDRAFT_CASE(TstOldCommands, neverRunsOneTwice)
 UPDRAFT_CASE(TstOldCommands, opensWhatWasSealedToTheKeyBefore)
+UPDRAFT_CASE(TstOldCommands, withoutAPerson)
 UPDRAFT_CASE(TstOldCommands, twoPeople)

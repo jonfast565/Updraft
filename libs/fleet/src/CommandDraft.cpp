@@ -13,6 +13,7 @@ std::string CommandDraft::problem(const Command &c)
 {
     if (!CommandBuilder::repeatable(c.action)) return "a draft can't be for '" + CommandCodec::actionName(c.action) + "': a person does that in the console";
     if (std::any_of(c.vms.vms.begin(), c.vms.vms.end(), [](const VmEntry &e) { return e.op == VmEntry::Op::Delete || Vms::needsConfirmation(e.op); })) return "that deletes data for good: a person does it in the console";
+    if (c.action == CommandAction::RunScript && c.overrideWindow) return "a script has no maintenance window to override";   // and the console would not pass it on
     return c.sealedScript.empty() ? std::string() : "the script of a draft has to be readable";
 }
 

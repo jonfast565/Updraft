@@ -70,6 +70,7 @@ struct UPDRAFT_LEGACY_EXPORT Config {
         int maxOutputKib = 1024;
     } scripts;
     bool messages = true;              // shows what a signed command has to say to the people here
+    bool automation = false;           // takes commands that no person signed (Account::Kind::Automation)
     struct Collect {                   // files a signed command may ask for, by name
         bool enabled = false;
         std::map<std::string, std::vector<std::string>> entries;   // name -> full paths, * and ? in the file name

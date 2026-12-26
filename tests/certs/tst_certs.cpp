@@ -5,6 +5,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/certs/RenewalRound.h"
 #include "updraft/certs/TrustEditor.h"
 
 using namespace updraft;
@@ -190,11 +191,43 @@ public:
         CHECK(e.finish(base::Time::now(), &why));
     }
 
+    // The number in a certificate says which kind it is of: one that is out there must go on meaning the same.
+    void aKindKeepsItsNumber()
+    {
+        std::vector<std::string> last;
+        for (const Kind k : {Kind::Service, Kind::Person, Kind::Machine, Kind::Automation}) last.push_back(Certificate::usageOf(k).substr(Certificate::usageOf(k).rfind('.') + 1));
+        CHECK_EQ(last, (std::vector<std::string>{"1", "2", "3", "4"}));
+    }
+
+    void automationIsRenewedByAPersonOnly()
+    {
+        TestFleet f;
+        f.person("alex", {"release"});
+        const std::string before = f.automation("bot", {"command:check-now"}, {"0011223344556677"}), next = fresh();
+        const certs::Renewal proven = renewal("bot", next, before);
+        CHECK(certs::Renewal::states({proven}, f.file) == std::vector<State>{State::Alone});
+        certs::RenewalRound round;
+        round.requests = {proven};
+        auto e = editor(f);
+        round.renewAll(&e, {f.start, f.start + 30 * TestFleet::kDay});
+        CHECK((e.file().find("bot")->certificates.size() == 1 && !e.file().holder(proven.fingerprint())));
+        CHECK_EQ(e.renew(proven, {f.start, f.start + 30 * TestFleet::kDay}), "");             // one that was chosen
+        CHECK(e.file().holder(proven.fingerprint()));
+        CHECK(!editor(f).renew(proven, {f.start, f.start + 90 * TestFleet::kDay}).empty());
+        CHECK_EQ(e.reach("bot", {"0011223344556677", "8899aabbccddeeff"}), "");
+        CHECK_EQ(e.file().find("bot")->machines.size(), 2u);
+        CHECK(!e.reach("bot", {}).empty());                                                  // that would be every machine
+        CHECK((!e.file().find("bot")->allMachines && !e.reach("nobody", {"0011223344556677"}).empty()));
+        CHECK_EQ(e.reach("alex", {"0011223344556677"}), "");
+        CHECK(!e.file().find("alex")->covers("8899aabbccddeeff"));
+    }
+
     void anotherRootTakesOver()
     {
         TestFleet f;
         f.person("alex", {"release"});
         f.service("server", {"policy"});
+        f.automation("bot", {"command:check-now"}, {"0011223344556677"});
         auto e = editor(f);
         std::string why;
         const auto pair = Crypto::generateKeyPair();
@@ -207,7 +240,7 @@ public:
         CHECK(machine.take(s->json, s->signature, &why) == Trust::Taken::Refused);                 // not without the chain
         CHECK(machine.take(s->json, s->signature, &why, chain.dump()) == Trust::Taken::Changed);
         CHECK(machine.root() == pair.publicKey);
-        for (const char *id : {"alex", "server"}) {
+        for (const char *id : {"alex", "server", "bot"}) {
             const auto &before = f.account(id).certificates[0], &after = machine.file()->find(id)->certificates[0];
             CHECK((before.key == after.key && before.from == after.from && before.until == after.until && before.x509 != after.x509));
         }
@@ -229,4 +262,6 @@ UPDRAFT_CASE(TstCerts, manglingFindsNoOther)
 UPDRAFT_CASE(TstCerts, aRenewalProvesWhoAsks)
 UPDRAFT_CASE(TstCerts, renewingClearsAwayWhatIsNotInUse)
 UPDRAFT_CASE(TstCerts, aStolenKeyEndsWithItsAccount)
+UPDRAFT_CASE(TstCerts, aKindKeepsItsNumber)
+UPDRAFT_CASE(TstCerts, automationIsRenewedByAPersonOnly)
 UPDRAFT_CASE(TstCerts, anotherRootTakesOver)

@@ -29,6 +29,8 @@ public:
     // Why an account of that kind can't hold these rights together; "" = it can. Rights unknown here are left alone: they grant nothing.
     static std::string serviceProblem(const std::vector<std::string> &rights);
     static std::string personProblem(const std::vector<std::string> &rights);
+    static std::string automationProblem(const std::vector<std::string> &rights);   // here an unknown one is refused, too
+    static bool automatic(std::string_view right);   // one that automation can hold: a command that fleet::Rights marks for it
 };
 
 // One certificate of an account. `key`, `from` and `until` repeat what `x509` says, for clients that can't read it.
@@ -44,9 +46,10 @@ struct UPDRAFT_MODEL_EXPORT AccountCertificate {
     static constexpr std::chrono::hours kUrgent{7 * 24};
 };
 
-// One signer of a fleet: a person, or a service such as a fleet server. Rights and scope belong to it, not to its certificates.
+// One signer of a fleet: a person, a service such as a fleet server, or automation: a key on the fleet server that signs commands without a person,
+// for machines the root named and not for long. Rights and scope belong to it, not to its certificates.
 struct UPDRAFT_MODEL_EXPORT Account {
-    enum class Kind { Service, Person };
+    enum class Kind { Service, Person, Automation };
     static constexpr std::size_t kMaxId = 64;
     static constexpr std::size_t kMaxCertificates = 2;
     static constexpr std::size_t kMaxRights = 64;
@@ -64,7 +67,12 @@ struct UPDRAFT_MODEL_EXPORT Account {
     std::string name() const { return label.empty() ? id : label; }
     base::TimePoint until() const;                  // the end of its last certificate
     static bool validId(std::string_view id);
-    static std::string kindName(Kind k) { return k == Kind::Service ? "service" : "person"; }
+    static std::string kindName(Kind k);
+    static std::optional<Kind> kindFrom(std::string_view name);
+    // How long a certificate is made for, and how long before its end that is worth telling.
+    static std::chrono::hours lasts(Kind k) { return k == Kind::Automation ? std::chrono::hours(30 * 24) : AccountCertificate::kLasts; }
+    static std::chrono::hours renewBefore(Kind k) { return k == Kind::Automation ? AccountCertificate::kUrgent : AccountCertificate::kRenewBefore; }
+    static constexpr std::chrono::hours kLongestAutomation{31 * 24};   // with a day for clocks that are behind
 };
 
 // trust.json: who may tell the machines of a fleet what to do. Only the root signs it (docs/central-control.md). Parsing checks the

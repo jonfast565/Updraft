@@ -381,6 +381,8 @@ Health comes from `diskutil` on macOS, from Windows' own judgement (`MSFT_Physic
 **Local accounts.** `"report": {"accounts": true}` (off by default: these are people's names) sends the accounts people can sign in with: name, whether it is locked, whether it is an administrator, last sign-in. Rules can ask for
 `accounts.admins` and `accounts.enabled`. `"accounts": {"enabled": true}` (off by default, protected) lets a signed `local-account` command lock and unlock one or give and take administrator rights; never root's, the agent's own
 or the last administrator's, and never with a password. See [docs/local-accounts.md](docs/local-accounts.md).
+**Automation.** `"automation": {"enabled": true}` (off by default, protected) lets commands run here that no person signed, from an account the root made for that and for this machine: [docs/central-control.md](docs/central-control.md#automation).
+What they may do still has its own switches, such as `scripts.enabled`.
 **Self-service.** What whoever sits at a machine can do: [docs/self-service.md](docs/self-service.md). `"self_service": {"help": true}` (off by default) lets them ask for help, and only when they do, the subject, their note, the problems they ticked and,
 for administrator rights, their account's name and reason go to the server. A machine that gives administrator rights for a time (`"accounts": {"enabled": true}`, off by default) sends each time with the account, how long, who allowed it and the reason: whoever answers for the fleet has to see it.
 
@@ -486,7 +488,7 @@ See [docs/fleet-console.md](docs/fleet-console.md#staged-rollouts).
 some machines. `require_cosign` in that file names the actions that need two people. Both signatures cover the same bytes (target, expiry, serial and
 the need for two included). The first person pushes with `--cosign`, a second one approves it (`updraftctl fleet pending`, `fleet cosign ID`,
 `fleet decline ID`, or the console's Rollouts page). Refusals are `no-trust-file`, `unknown-key`, `certificate-ended`, `clock-wrong`, `bad-signature`,
-`not-allowed`, `cosign-missing` and `serial-ahead`. Results carry the fingerprints of the keys that signed, never the names.
+`not-allowed`, `cosign-missing`, `serial-ahead` and `automation-off`. Results carry the fingerprints of the keys that signed, never the names.
 What to do when a key is lost or stolen: [docs/signing-keys.md](docs/signing-keys.md#when-a-key-is-lost-or-stolen).
 
 **Scripts (`run-script`).** A signed command can carry a script (sh, bash, zsh, PowerShell, cmd, Python, Perl, Ruby, Node.js or AppleScript:

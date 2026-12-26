@@ -151,7 +151,7 @@ TaskBook::Standing TaskBook::standing(const ScheduledTask &task, const Trust &tr
     if (!trust.file()) return Standing::Wait;
     for (const std::string &id : task.accounts) {
         const Account *a = trust.file()->find(id);
-        if (!a || !Rights::may(*a, CommandAction::RunScript) || !a->covers(machine)) return Standing::Ended;
+        if (!a || a->kind == Account::Kind::Automation || !Rights::may(*a, CommandAction::RunScript) || !a->covers(machine)) return Standing::Ended;
         const auto c = std::find_if(a->certificates.rbegin(), a->certificates.rend(), [now](const AccountCertificate &one) { return one.valid(now); });
         if (c != a->certificates.rend()) by->signers.push_back({a->id, a->label, c->fingerprint(), c->key});
     }

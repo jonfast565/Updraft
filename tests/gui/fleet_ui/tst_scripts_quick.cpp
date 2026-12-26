@@ -306,6 +306,33 @@ public:
     }
 
     // Scheduled in the review, then seen as a task and its runs, paused and stopped.
+    // A draft of an AI client: read in full, sealed and signed by a person, and then it doesn't wait any more.
+    void aDraftedScriptIsSignedOnce()
+    {
+        ScriptWorld w;
+        const Json draft = Json().set("command", *Json::parse(R"({"action":"run-script","script":{"interpreter":"sh","body":"echo drafted"},"machines":[")" + std::string(ScriptWorld::kMac) + R"("]})")).set("reason", "To see");
+        const auto call = [&](const char *method, const std::string &path, const std::string &body) { return test::Fetch::run(method, w.base().toStdString() + path, "admin", body); };
+        const auto posted = call("POST", "/admin/drafts", draft.dump());
+        REQUIRE_MESSAGE(posted.status == 200, posted.body);
+        const std::string id = (*Json::parse(posted.body))["id"].asString();
+        CommandsDesk *d = w.desk()->rollouts()->commands();
+        w.desk()->setPlace(ConsoleDesk::Rollouts);
+        w.desk()->rollouts()->setView(RolloutsDesk::Waiting);
+        w.client.refresh();
+        UPDRAFT_TRY_COMPARE(d->waiting()->count(), 1, 10000);
+        d->chooseWaiting(QString::fromStdString(id));
+        REQUIRE(QuickLook::click(w.w(), "signDraft"));
+        const auto shown = [&w] { const QObject *s = w.w()->findChild<QObject *>("runSheet"); return s && s->property("opened").toBool(); };
+        UPDRAFT_TRY(shown() && QuickLook::enabled(w.w(), "yes"), 10000);
+        REQUIRE(QuickLook::click(w.w(), "yes"));
+        UPDRAFT_TRY_COMPARE((*Json::parse(call("GET", "/admin/drafts/" + id, "").body))["state"].asString(), std::string("sent"), 10000);
+        UPDRAFT_TRY_COMPARE(d->waiting()->count(), 0, 10000);
+        const std::string sent = call("GET", "/admin/commands", "").body;
+        REQUIRE_MESSAGE((sent.find("echo drafted") == std::string::npos), sent);             // sealed on this computer
+        const auto odd = call("POST", "/admin/drafts", R"({"reason":"Now","command":{"action":"run-script","override_window":true,"script":{"interpreter":"sh","body":"x"},"all":true}})");
+        REQUIRE_MESSAGE((odd.status == 400 && odd.body.find("maintenance window") != std::string::npos), odd.body);
+    }
+
     void aScriptGetsTimesOfItsOwn()
     {
         ScriptWorld w;
@@ -431,5 +458,6 @@ UPDRAFT_CASE(TstScriptsQuick, jobsAreStoppedAndPausedTogether)
 UPDRAFT_CASE(TstScriptsQuick, aFailedFetchSaysHowOldTheListIs)
 UPDRAFT_CASE(TstScriptsQuick, aCommandsOutputIsOnTheRolloutsPage)
 UPDRAFT_CASE(TstScriptsQuick, aScriptIsSentAgainOnlyThroughItsReview)
+UPDRAFT_CASE(TstScriptsQuick, aDraftedScriptIsSignedOnce)
 UPDRAFT_CASE(TstScriptsQuick, aScriptGetsTimesOfItsOwn)
 UPDRAFT_CASE(TstScriptsQuick, collectedFilesAreSavedAndPicturesShown)

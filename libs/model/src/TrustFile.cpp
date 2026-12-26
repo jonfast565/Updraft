@@ -24,6 +24,9 @@ bool isWord(std::string_view s) { return !s.empty() && isLower(s[0]) && std::all
 
 // The rights one kind of service holds; nothing else goes together with them.
 const std::vector<std::vector<std::string_view>> kServices{{Right::kPolicy, Right::kSoftware, Right::kSettings}, {Right::kRelease}, {Right::kActivation}};
+// The commands automation may sign. fleet::Rights has the same list, and a test compares them: nothing here that shows or steers a screen, changes
+// accounts, or makes and boots computers.
+constexpr std::string_view kAutomatic[] = {"command:check-now", "command:install", "command:rollback", "command:restart", "command:run-script", "command:packages", "command:job"};
 constexpr std::string_view kPeopleOnly[] = {Right::kGrant, Right::kEnrol, Right::kProtectedSettings, Right::kUnlimitedTime};
 
 // Reads one JSON document; the first thing that is wrong stops it and is what the caller hears.
@@ -90,8 +93,9 @@ private:
         a->id = o["id"].asString();
         if (!Account::validId(a->id)) return no("an account's id is not valid");
         const std::string kind = o["kind"].asString();
-        if (kind != "service" && kind != "person") return no(a->id + ": kind must be service or person");
-        a->kind = kind == "service" ? Account::Kind::Service : Account::Kind::Person;
+        const auto known = Account::kindFrom(kind);
+        if (!known) return no(a->id + ": kind must be service, person or automation");
+        a->kind = *known;
         a->label = o["label"].asString();
         if (o.contains("label") && !SignerLabel::valid(a->label)) return no(a->id + ": label must be one line of 1 to 60 characters, with no control, invisible or text-direction characters");
         if (!o.contains("may") || !words(o, "may", Account::kMaxRights, Right::wellFormed, &a->may)) return no(a->id + ": may is not valid");
@@ -127,6 +131,18 @@ private:
     }
 };
 
+std::string rightsProblem(const Account &a)
+{
+    switch (a.kind) {
+    case Account::Kind::Service: return Right::serviceProblem(a.may);
+    case Account::Kind::Person: return Right::personProblem(a.may);
+    case Account::Kind::Automation: break;
+    }
+    if (a.allMachines) return "automation is for named machines, never for all";
+    const bool tooLong = std::any_of(a.certificates.begin(), a.certificates.end(), [](const AccountCertificate &c) { return c.until - c.from > Account::kLongestAutomation; });
+    return tooLong ? "a certificate of automation lasts at most 30 days" : Right::automationProblem(a.may);
+}
+
 // What can only be said about all accounts together.
 std::string together(const TrustFile &f)
 {
@@ -137,7 +153,7 @@ std::string together(const TrustFile &f)
         if (!labels.insert(SignerLabel::folded(a.name())).second) return a.id + ": its name looks the same as another account's";
         for (const AccountCertificate &c : a.certificates)
             if (!keys.insert(c.key).second) return a.id + ": a key is listed twice";
-        const std::string rights = a.kind == Account::Kind::Service ? Right::serviceProblem(a.may) : Right::personProblem(a.may);
+        const std::string rights = rightsProblem(a);
         if (!rights.empty()) return a.id + ": " + rights;
     }
     return {};
@@ -194,9 +210,33 @@ std::string Right::personProblem(const std::vector<std::string> &rights)
     return has(rights, kActivation) ? std::string("a person can't hold ") + kActivation : std::string();
 }
 
+bool Right::automatic(std::string_view right) { return has(kAutomatic, right); }
+
+std::string Right::automationProblem(const std::vector<std::string> &rights)
+{
+    const auto it = std::find_if_not(rights.begin(), rights.end(), [](const std::string &r) { return automatic(r); });
+    return it == rights.end() ? std::string() : "automation can't hold " + *it;
+}
+
 // ---- accounts ----------------------------------------------------------------------------------------------------------
 
 std::string AccountCertificate::fingerprint() const { return KeyFingerprint::of(key); }
+
+std::string Account::kindName(Kind k)
+{
+    switch (k) {
+    case Kind::Service: return "service";
+    case Kind::Person: return "person";
+    case Kind::Automation: break;
+    }
+    return "automation";
+}
+
+std::optional<Account::Kind> Account::kindFrom(std::string_view name)
+{
+    for (const Kind k : {Kind::Service, Kind::Person, Kind::Automation}) if (kindName(k) == name) return k;
+    return std::nullopt;
+}
 
 bool Account::validId(std::string_view id)
 {
@@ -249,6 +289,7 @@ std::vector<std::string> TrustFile::warnings(base::TimePoint now) const
     for (const std::string &action : cosign) {
         const auto able = std::count_if(accounts.begin(), accounts.end(), [&](const Account &a) { return a.kind == Account::Kind::Person && a.allows(Right::forCommand(action)); });
         if (able < 2) out.push_back(action + " needs two people, and " + std::to_string(able) + " may sign it");
+        for (const Account &a : accounts) if (a.kind == Account::Kind::Automation && a.allows(Right::forCommand(action))) out.push_back(action + " needs two people, so " + a.name() + " can't sign it");
     }
     for (const Account &a : accounts)
         if (std::none_of(a.certificates.begin(), a.certificates.end(), [now](const AccountCertificate &c) { return now < c.until; })) out.push_back(a.name() + "'s certificate has ended");

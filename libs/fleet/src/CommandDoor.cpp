@@ -11,11 +11,12 @@ using base::Json;
 VerifiedCommand CommandDoor::admit(std::string_view envelope, const Trust &trust, const CommandContext &ctx, Serials *single, Serials *cosigned, const Save &save)
 {
     VerifiedCommand v = CommandVerifier::verify(envelope, trust, ctx);
-    if (!v.command) return v;
-    Serials &used = v.command->cosign ? *cosigned : *single;
+    if (!v.command && !v.spent) return v;
+    const Command &c = v.command ? *v.command : *v.spent;
+    Serials &used = c.cosign ? *cosigned : *single;
     const Serials before = used;
-    used[v.command->account] = v.command->serial;
-    if (save(*v.command)) return v;
+    used[c.account] = c.serial;
+    if (save(c)) return v;
     used = before;
     v = {};
     v.error = "its serial could not be recorded, so it could run twice";

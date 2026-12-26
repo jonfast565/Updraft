@@ -13,14 +13,16 @@ struct UPDRAFT_FLEET_UI_EXPORT SignerChange {
     static SignerChange renewAll(const SigningDesk &desk);
     // `instead`: the account it takes the place of, "" = a new one. The request goes along by its fingerprint: only the key a person compared gets in.
     static SignerChange grant(const certs::Renewal &request, const std::string &instead, const certs::TrustEditor::Entry &who);
-    static SignerChange renew(const certs::Renewal &request, bool proven);      // the next certificate of an account that is there
-    static SignerChange rights(const Account &account, const std::vector<std::string> &may);
+    static SignerChange automation(SignerChange change, const QString &machines, const QString &doubt);   // says what it means that nobody signs
+    static SignerChange renew(const certs::Renewal &request, Account::Kind kind, bool proven);      // the next certificate of an account that is there
+    static SignerChange rights(const Account &account, const std::vector<std::string> &may, const std::vector<std::string> &machines);
     static SignerChange dropOld(const Account &account);                        // the older of its two certificates
     static SignerChange revoke(const Account &account);
     static SignerChange mode(fleet::SigningMode::Kind kind);
 
     // The words both windows use.
     static QString modeName(fleet::SigningMode::Kind kind);
+    static QString kindName(Account::Kind kind);
     static int modeOf(const TrustFile &file);                                   // -1: set one by one
     static QString waitsAs(certs::Renewal::State state);
     static QString stateOf(const Account &account, base::TimePoint now);        // "", "Ends in 12 days", "Ended", "Old and new both count"

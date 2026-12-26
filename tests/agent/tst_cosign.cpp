@@ -479,6 +479,37 @@ public:
     }
 
     // Every way a server can rearrange what it was given; none of it runs, and the genuine command then runs once.
+    // A command that no person signed runs where the machine's owner allows that. A refused one is not taken later.
+    void withoutAPersonOnlyWhereItsOwnerSaysSo()
+    {
+        Honest m;
+        m.Machine::cosign.clear();
+        REQUIRE(m.init());
+        const std::string bot = m.f.fleet.automation("bot", {"command:run-script"}, {m.me});
+        ++m.f.fleet.file.serial;
+        m.f.publishTrust();
+        m.tellServer();
+        const auto push = [&](std::int64_t serial, const std::string &word) {
+            Command c = Operators::script(serial, m.me, Shell::append(word, m.log), Shell::kName);
+            c.account = "bot";
+            c = test::SealedScripts::of(c, {{m.me, m.key.publicKey}}, bot, {});
+            const auto a = m.call("POST", "/admin/commands", fleet::CommandSigner::sign(c, bot));
+            REQUIRE_MESSAGE(a.status == 200, a.body.dump());
+            REQUIRE(m.until([&] { const Json r = m.result(c.id); return !r.isNull() && (r["outcome"].asString() == "refused" || r["outcome"].asString() == "applied" || r["outcome"].asString() == "failed"); }));
+            return m.result(c.id);
+        };
+        m.start();
+        const Json refused = push(10, "a");
+        UPDRAFT_COMPARE(refused["code"].asString(), std::string("automation-off"));
+        UPDRAFT_COMPARE(m.ran(), std::string());
+        m.cfg.automationEnabled = true;
+        m.start();
+        REQUIRE(runUntilIdle(*m.engine));      // its first install
+        const Json ran = push(11, "b");
+        REQUIRE_MESSAGE(ran["outcome"].asString() == "applied", ran.dump());
+        UPDRAFT_COMPARE(base::Text::trimmed(m.ran()), std::string("b"));
+    }
+
     void aLyingServerCannotMakeAnythingRun()
     {
         Liar m;
@@ -827,6 +858,7 @@ UPDRAFT_CASE(TstCosign, theServerKeepsJunkOutOfTheSecondPlace)
 UPDRAFT_CASE(TstCosign, decliningTakesItOffTheList)
 UPDRAFT_CASE(TstCosign, expiryDuringTheWaitEndsIt)
 UPDRAFT_CASE(TstCosign, refusalsReachTheHistoryOnce)
+UPDRAFT_CASE(TstCosign, withoutAPersonOnlyWhereItsOwnerSaysSo)
 UPDRAFT_CASE(TstCosign, aLyingServerCannotMakeAnythingRun)
 UPDRAFT_CASE(TstCosign, whatOnePersonSignedDoesNotComeBack)
 UPDRAFT_CASE(TstCosign, aCommandMadeForTwoNeedsBothEverywhere)

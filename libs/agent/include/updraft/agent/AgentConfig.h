@@ -243,6 +243,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     bool messagesEnabled = true;
     // Signed commands may lock and unlock local accounts here and say who administers. Off until the owner turns it on.
     bool accountsEnabled = false;
+    // Commands of an automation account (Account::Kind::Automation) run here. Off until the owner turns it on; what they may do has its own switches.
+    bool automationEnabled = false;
     // The agent's own updates, from the package `updraft` a person granted (OwnUpdate).
     struct OwnUpdates {
         bool enabled = true;

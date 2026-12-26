@@ -39,7 +39,7 @@ public:
     void withdraw(const std::string &fingerprint);
     void replaceServer(const std::string &newId);                          // a new key for the server, to be granted under a new name
     void publishAnswer(const QByteArray &answer);                          // made where the root is: updraftctl cert renew --round
-    static certs::Issuer::Validity validity();                             // of a certificate made now
+    static certs::Issuer::Validity validity(Account::Kind kind = Account::Kind::Person);   // of a certificate made now
     // "" or why this can't be the key of the root chosen on this computer.
     static std::string rootProblem(const std::string &rootSecret);
 

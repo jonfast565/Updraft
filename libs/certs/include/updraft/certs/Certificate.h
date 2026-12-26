@@ -12,7 +12,8 @@ namespace updraft::certs {
 // One X.509 certificate with an Ed25519 key, as Updraft makes them. What it is good for is in the trust file, not in here.
 class UPDRAFT_CERTS_EXPORT Certificate {
 public:
-    enum class Kind { Root, Service, Person, Machine };
+    enum class Kind { Root, Service, Person, Machine, Automation };   // the number is part of usageOf: a new one goes to the end
+    static Kind kindFor(Account::Kind account);
     static constexpr std::size_t kMaxDer = 4096;
     static constexpr std::size_t kMaxPem = 16 * 1024;
     // The extended key usage of a kind; "" for the root. The base is made from a random UUID (ITU-T X.667).

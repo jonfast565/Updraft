@@ -86,6 +86,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"restart.window", E, T::Object},
         {"messages.enabled", E, T::Flag},
         {"accounts.enabled", P, T::Flag},                     // it makes administrators, and locks people out
+        {"automation.enabled", P, T::Flag},                   // commands run there that no person signed
         {"self_update.enabled", E, T::Flag},
         {"wake.send", E, T::Flag},
         {"os_updates.enabled", E, T::Flag},

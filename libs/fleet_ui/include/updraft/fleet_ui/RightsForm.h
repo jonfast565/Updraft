@@ -1,6 +1,9 @@
 #pragma once
 #include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/fleet_ui/SignerChange.h"
+#include "updraft/fleet_ui/TargetModel.h"
+
+#include <functional>
 
 namespace updraft::fleet_ui {
 
@@ -18,7 +21,11 @@ class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
     Q_PROPERTY(QStringList places READ places NOTIFY changed FINAL)       // the first is a new account
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY changed FINAL)
     Q_PROPERTY(QString takes READ takes NOTIFY changed FINAL)             // "" or whose rights it gets
-    Q_PROPERTY(bool service READ service WRITE setService NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList kinds READ kinds CONSTANT FINAL)
+    Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
+    Q_PROPERTY(bool automation READ automation NOTIFY changed FINAL)      // it signs without a person, for the machines ticked
+    Q_PROPERTY(updraft::fleet_ui::TargetModel *machines READ machines CONSTANT FINAL)
+    Q_PROPERTY(QString doubt READ doubt NOTIFY changed FINAL)             // ticked machines whose names nobody vouched for
     Q_PROPERTY(QString label READ label WRITE setLabel NOTIFY changed FINAL)
     Q_PROPERTY(QString labelProblem READ labelProblem NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel *rights READ rights CONSTANT FINAL)   // text, ticked
@@ -27,6 +34,7 @@ class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
     Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
 public:
     explicit RightsForm(QObject *parent = nullptr);
+    void offer(const QJsonArray &machines, std::function<QString(const QString &id)> doubt);   // before begin()
     void begin(const certs::Renewal &request, const TrustFile &file);
     void begin(const Account &account);
 
@@ -40,8 +48,12 @@ public:
     int place() const { return m_place; }
     void setPlace(int at);
     QString takes() const;
-    bool service() const { return m_kind == Account::Kind::Service; }
-    void setService(bool on);
+    static QStringList kinds();
+    int kind() const;
+    void setKind(int at);
+    bool automation() const { return !replaced() && m_kind == Account::Kind::Automation; }
+    TargetModel *machines() { return &m_machines; }
+    QString doubt() const;
     QString label() const { return m_label; }
     void setLabel(const QString &label) { m_label = label; emit changed(); }
     QString labelProblem() const;
@@ -71,6 +83,8 @@ private:
     Account::Kind m_kind = Account::Kind::Person;
     std::vector<std::string> m_may;
     RowsModel m_rows;
+    TargetModel m_machines;
+    std::function<QString(const QString &)> m_doubt;
     QString m_label;
     int m_place = 0;
     bool m_compared = false;

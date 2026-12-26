@@ -64,6 +64,7 @@ updraftctl fleet drafts decline ID
 - Not as a draft: terminals and shared screens, macros, local accounts, boot files, and deleting a VM or taking one back to a snapshot.
 - At most 100 wait, for 7 days. **The server can read a draft's script**, unlike one that was sent; it is deleted when the draft is decided or expires.
 - The AI sees whether its draft was sent, and with `get_command_results` how the command went. It can't read what a script printed: that is encrypted to the person who signed.
+- A script can't ask for `override_window`: scripts have no maintenance window.
 
 ## What to know before using it
 

@@ -35,17 +35,18 @@ struct UPDRAFT_FLEET_EXPORT SignedBy {
 // The one table of what a command needs: each action, and who may hold its right. An action that is not in it can't be signed by anybody.
 class UPDRAFT_FLEET_EXPORT Rights {
 public:
-    struct Entry {
+    struct UPDRAFT_FLEET_EXPORT Entry {
         CommandAction action;
-        bool person, service;      // who may hold the right
+        bool person, service, automation;   // who may hold the right
         bool live;                 // somebody waits at both ends: it can't wait for a second signature
+        bool holds(Account::Kind kind) const;
     };
     static const std::vector<Entry> &table();
     static const Entry *find(CommandAction a);
     static std::string of(CommandAction a);                       // "command:run-script"
     static std::vector<std::string> possible(Account::Kind kind);  // every right such an account can hold, those of commands last
     static bool may(const Account &account, CommandAction a);     // it holds the right, and is one that may
-    static bool may(const Account &account, const Command &c);    // and for as long as this one asks for
+    static bool may(const Account &account, const Command &c);    // and for as long, and in the way, this one asks for
     static bool needsTwo(const Trust &trust, CommandAction a);
     // Why machines with this trust file would refuse `action` signed with that key, alone or (cosign) as the first of two; "" = they would
     // not. `longer`: Command::unusuallyLong. A console's own copy may be out of date: this is advice, the agent decides.

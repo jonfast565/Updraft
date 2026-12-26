@@ -165,7 +165,7 @@ struct Signing : TrustFolder, World {
         pick("server-berlin");
         click("grant");
         UPDRAFT_TRY(QuickLook::item(w(), "compared"), 5000);
-        signers()->rights()->setService(true);
+        signers()->rights()->setKind(1);
         click("compared");
         click("yes");
         signedNow();
@@ -238,7 +238,7 @@ public:
         REQUIRE(f.whyNot().contains("fingerprint"));
         f.setCompared(true);
         REQUIRE(f.whyNot().contains("Tick"));                              // a person starts with nothing
-        f.setService(true);
+        f.setKind(1);
         UPDRAFT_COMPARE(f.whyNot(), QString());                            // a service with what a fleet server holds
         f.toggle("release");
         REQUIRE(!f.rightsProblem().isEmpty());                             // which does not go with it
@@ -263,6 +263,44 @@ public:
         f.toggle("command:run-script");
         f.submit();                                                        // nothing at all is allowed for one that is there
         UPDRAFT_COMPARE(wanted.back().summary, QString("Olga may sign: nothing."));
+    }
+
+    // Commands without a person: for machines that are ticked, and what that means is said before the root signs.
+    void automationNeedsItsMachines()
+    {
+        TestFleet fleet;
+        fleet.automation("bot", {"command:check-now"}, {"m1"});
+        std::string why;
+        const auto request = Renewal::parse(Renewal::make("robot", Crypto::generateKeyPair().secretKey, {}), &why);
+        REQUIRE_MESSAGE(request, why);
+        RightsForm f;
+        std::vector<SignerChange> wanted;
+        QObject::connect(&f, &RightsForm::wanted, &f, [&](const SignerChange &c) { wanted.push_back(c); });
+        const auto one = [](const char *id, const char *label) { return QJsonObject{{"id", id}, {"label", label}}; };
+        f.offer({one("m1", "Lab"), one("m2", "Hall")}, [](const QString &id) { return id == "m2" ? QString("Nobody vouched for Hall.") : QString(); });
+        f.begin(*request, fleet.file);
+        f.setCompared(true);
+        f.setKind(2);
+        REQUIRE((f.automation() && f.whyNot().contains("Tick")));
+        UPDRAFT_COMPARE(f.rights()->count(), 7);
+        f.toggle("command:check-now");
+        REQUIRE(f.whyNot().contains("machines"));
+        f.machines()->toggle("m2");
+        UPDRAFT_COMPARE(f.whyNot(), QString());
+        REQUIRE(f.doubt().contains("Nobody vouched"));
+        f.submit();
+        REQUIRE(wanted.size() == 1);
+        REQUIRE_MESSAGE((wanted[0].summary.contains("without a person") && wanted[0].warning.contains("fleet server") && wanted[0].warning.contains("Nobody vouched")), qPrintable(wanted[0].summary + wanted[0].warning));
+
+        f.begin(fleet.account("bot"));                                     // its machines can be changed, too
+        UPDRAFT_COMPARE(f.machines()->ticked(), 1);
+        REQUIRE(f.whyNot().contains("different"));
+        f.machines()->toggle("m2");
+        UPDRAFT_COMPARE(f.whyNot(), QString());
+        f.machines()->clear();
+        REQUIRE(!f.whyNot().isEmpty());
+        f.begin(*request, fleet.file);
+        REQUIRE((f.kind() == 0 && f.machines()->ticked() == 0));           // nothing is left from before
     }
 
     // One root key at a time, checked before anything is signed, and kept only when a person says so.
@@ -680,12 +718,16 @@ public:
         b.look("accounts-14-request");
         b.click("grant");
         UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
-        b.signers()->rights()->setService(true);
+        b.signers()->rights()->setKind(1);
         REQUIRE(!QuickLook::enabled(b.w(), "yes"));
         QString shown = QuickLook::text(b.w(), "grantFingerprint");
         const Renewal request = b.signers()->work()->round()->requests.front();
         UPDRAFT_COMPARE(shown.remove(u' ').remove(u'\n'), QString::fromStdString(request.fingerprint()));
         b.look("accounts-15-grant");
+        b.signers()->rights()->setKind(2);
+        QuickLook::settle();
+        REQUIRE((QuickLook::item(b.w(), "machineTicks") && !QuickLook::item(b.w(), "targetKind")));   // never every machine
+        b.look("accounts-15b-automation");
         b.click("no");
         b.admitServer();
         UPDRAFT_COMPARE(b.known().find("server-berlin")->may, (std::vector<std::string>{"policy", "settings", "software"}));
@@ -1289,6 +1331,7 @@ public:
 
 UPDRAFT_CASE(TstAccountsQuick, aFormChecksAsTheServerDoes)
 UPDRAFT_CASE(TstAccountsQuick, rightsFollowTheKind)
+UPDRAFT_CASE(TstAccountsQuick, automationNeedsItsMachines)
 UPDRAFT_CASE(TstAccountsQuick, theRootsKeyIsAskedForEachTime)
 UPDRAFT_CASE(TstAccountsQuick, onlyAnAdminWhoIsAPersonGetsThere)
 UPDRAFT_CASE(TstAccountsQuick, anAccountIsMadeAndHandedOver)

@@ -20,6 +20,7 @@ updraftctl cert issue alex.csr --may policy,release,commands --label "Alex from 
 - A build system is a service: `cert issue build.csr --service --may release`. Give it its key in `UPDRAFT_SIGNING_KEY`.
 
 Rights are `policy`, `release`, and one for each command, such as `command:run-script`; `commands` stands for all of today's. An action added later is nobody's until somebody grants it. `--machine ID` limits an account to some machines.
+`--automation` instead makes an account that signs without a person: [what it can and can't do](central-control.md#automation).
 
 ## Looking after it
 
@@ -122,6 +123,7 @@ On the server: `GET|POST /admin/pending`, `POST /admin/pending/<id>/cosign`, `PO
 | `not-allowed` | that account may not sign this, or not for this machine |
 | `cosign-missing` | the action needs a second person |
 | `serial-ahead` | the command's serial is more than a day ahead of the clock |
+| `automation-off` | no person signed it, and this machine's owner has not turned on `automation.enabled` |
 
 A result says who signed, by fingerprint; the console puts the names from the trust file to them. `updraftctl fleet doctor MACHINE` says which trust file a machine has.
 

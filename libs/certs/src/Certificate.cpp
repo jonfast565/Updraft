@@ -42,7 +42,7 @@ std::optional<Certificate::Kind> kindOf(X509 *x)
 {
     const auto u = usage(x);
     if (!u) return std::nullopt;
-    for (const auto k : {Certificate::Kind::Root, Certificate::Kind::Service, Certificate::Kind::Person, Certificate::Kind::Machine})
+    for (const auto k : {Certificate::Kind::Root, Certificate::Kind::Service, Certificate::Kind::Person, Certificate::Kind::Machine, Certificate::Kind::Automation})
         if (*u == Certificate::usageOf(k)) return k;
     return std::nullopt;
 }
@@ -56,6 +56,16 @@ bool issuingFits(X509 *x, Certificate::Kind kind, bool ca)
 }
 
 } // namespace
+
+Certificate::Kind Certificate::kindFor(Account::Kind account)
+{
+    switch (account) {
+    case Account::Kind::Service: return Kind::Service;
+    case Account::Kind::Person: return Kind::Person;
+    case Account::Kind::Automation: break;
+    }
+    return Kind::Automation;
+}
 
 std::string Certificate::usageOf(Kind kind)
 {
@@ -134,7 +144,7 @@ std::string Certificate::mismatch(const Certificate &root, const Account &a, con
     if (!c) return why;
     if (!c->issuedBy(root)) return "it was not issued by the root itself";
     if (c->m_name != a.id) return "it is for '" + c->m_name + "'";
-    if (c->m_kind != (a.kind == Account::Kind::Service ? Kind::Service : Kind::Person)) return "it is of another kind";
+    if (c->m_kind != kindFor(a.kind)) return "it is of another kind";
     if (c->m_key != listed.key || c->m_from != listed.from || c->m_until != listed.until) return "the trust file says something else about it";
     return {};
 }

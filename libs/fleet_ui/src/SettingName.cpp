@@ -73,6 +73,7 @@ const std::map<std::string, Named> &names()
         {"self_update.enabled", {"Updraft", "Updates itself"}},
         {"messages.enabled", {"Messages", "Allowed"}},
         {"accounts.enabled", {"Accounts", "Lock and make administrators"}},
+        {"automation.enabled", {"Automation", "Commands no person signed"}},
         {"os_updates.enabled", {"System updates", "Allowed"}},
         {"os_updates.timeout_minutes", {"System updates", "Longest run (min)"}},
         {"os_updates.hold", {"System updates", "Can be held back"}},

@@ -37,6 +37,18 @@ public:
     std::string person(const std::string &id, std::vector<std::string> may, const std::string &label = {}) { return add(id, Account::Kind::Person, std::move(may), label); }
     std::string service(const std::string &id, std::vector<std::string> may, const std::string &label = {}) { return add(id, Account::Kind::Service, std::move(may), label); }
 
+    std::string automation(const std::string &id, std::vector<std::string> may, std::vector<std::string> machines)
+    {
+        Account a;
+        a.id = id;
+        a.kind = Account::Kind::Automation;
+        a.may = std::move(may);
+        a.allMachines = false;
+        a.machines = std::move(machines);
+        file.accounts.push_back(std::move(a));
+        return certify(id, Account::lasts(Account::Kind::Automation));
+    }
+
     // The same for a key that is there already.
     void enter(const std::string &id, Account::Kind kind, std::vector<std::string> may, const std::string &label, const KeyPair &pair)
     {
@@ -61,7 +73,7 @@ public:
         const auto request = certs::Request::parse(certs::Request::make(a.id, pair.secretKey), &why);
         REQUIRE_MESSAGE((issuer && request), why);
         const bool service = a.kind == Account::Kind::Service;
-        const auto c = issuer->issue(*request, {service ? certs::Certificate::Kind::Service : certs::Certificate::Kind::Person, v, service && !a.allows(Right::kRelease)}, &why);
+        const auto c = issuer->issue(*request, {certs::Certificate::kindFor(a.kind), v, service && !a.allows(Right::kRelease)}, &why);
         REQUIRE_MESSAGE(c, why);
         return *c;
     }

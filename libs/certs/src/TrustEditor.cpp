@@ -44,7 +44,7 @@ std::string TrustEditor::certify(Account *a, const Request &request, Issuer::Val
     // Only a fleet server vouches for machines: a build or activation service has no reason to.
     const bool server = service && !a->allows(Right::kRelease) && !a->allows(Right::kActivation);
     std::string why;
-    const auto c = m_root.issue(request, {service ? Certificate::Kind::Service : Certificate::Kind::Person, v, server}, &why);
+    const auto c = m_root.issue(request, {Certificate::kindFor(a->kind), v, server}, &why);
     if (!c) return why;
     a->certificates.push_back(c->forTrustFile());
     return {};
@@ -132,6 +132,18 @@ std::string TrustEditor::allow(const std::string &id, std::vector<std::string> m
     if (!find(id)) return "there is no account " + id;
     TrustFile next = m_file;
     for (Account &a : next.accounts) if (a.id == id) a.may = may;
+    return change(std::move(next));
+}
+
+std::string TrustEditor::reach(const std::string &id, std::vector<std::string> machines)
+{
+    if (!find(id)) return "there is no account " + id;
+    TrustFile next = m_file;
+    for (Account &a : next.accounts) {
+        if (a.id != id) continue;
+        a.allMachines = machines.empty();          // of automation that is refused
+        a.machines = machines;
+    }
     return change(std::move(next));
 }
 

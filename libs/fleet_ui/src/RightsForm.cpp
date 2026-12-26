@@ -9,11 +9,18 @@
 namespace updraft::fleet_ui {
 
 namespace {
+constexpr Account::Kind kKinds[] = {Account::Kind::Person, Account::Kind::Service, Account::Kind::Automation};
 QString q(const std::string &s) { return QString::fromStdString(s); }
 bool has(const std::vector<std::string> &list, const std::string &one) { return std::find(list.begin(), list.end(), one) != list.end(); }
 }
 
-RightsForm::RightsForm(QObject *parent) : QObject(parent), m_rows({"text", "ticked"}) {}
+RightsForm::RightsForm(QObject *parent) : QObject(parent), m_rows({"text", "ticked"}) { connect(&m_machines, &TargetModel::changed, this, &RightsForm::changed); }
+
+void RightsForm::offer(const QJsonArray &machines, std::function<QString(const QString &)> doubt)
+{
+    m_machines.setMachines(machines);
+    m_doubt = std::move(doubt);
+}
 
 void RightsForm::begin(const certs::Renewal &request, const TrustFile &file)
 {
@@ -40,6 +47,9 @@ void RightsForm::open()
     m_label.clear();
     m_place = 0;
     m_compared = false;
+    m_machines.setSearch({});
+    m_machines.choose({false, {}, m_account.machines});
+    m_machines.setKind(TargetModel::Chosen);
     show();
     emit asked();
 }
@@ -76,10 +86,27 @@ QString RightsForm::takes() const
     return a ? tr("It gets the rights of %1: %2.").arg(q(a->name()), a->may.empty() ? tr("nothing") : FleetTrust::mayText(*a)) : QString();
 }
 
-void RightsForm::setService(bool on)
+QStringList RightsForm::kinds()
 {
-    if (on == service()) return;
-    m_kind = on ? Account::Kind::Service : Account::Kind::Person;
+    QStringList out;
+    for (const auto k : kKinds) out << SignerChange::kindName(k);
+    return out;
+}
+
+int RightsForm::kind() const { return int(std::find(std::begin(kKinds), std::end(kKinds), m_kind) - std::begin(kKinds)); }
+
+QString RightsForm::doubt() const
+{
+    QStringList out;
+    if (automation() && m_doubt) for (const std::string &id : m_machines.target().machines) if (const QString why = m_doubt(q(id)); !why.isEmpty()) out << why;
+    const qsizetype more = out.size() - 2;
+    return more > 0 ? out.first(2).join(u' ') + u' ' + tr("And %1 more.").arg(more) : out.join(u' ');
+}
+
+void RightsForm::setKind(int at)
+{
+    if (at < 0 || at >= int(std::size(kKinds)) || at == kind()) return;
+    m_kind = kKinds[at];
     m_may = SignerChange::usual(m_kind);
     show();
 }
@@ -97,7 +124,7 @@ QString RightsForm::labelProblem() const
 QString RightsForm::rightsProblem() const
 {
     if (replaced()) return {};
-    const std::string why = service() ? Right::serviceProblem(may()) : Right::personProblem(may());
+    const std::string why = m_kind == Account::Kind::Service ? Right::serviceProblem(may()) : m_kind == Account::Kind::Person ? Right::personProblem(may()) : Right::automationProblem(may());
     return why.empty() ? QString() : ServerReason::text(400, q(why));
 }
 
@@ -105,7 +132,9 @@ QString RightsForm::whyNot() const
 {
     if (granting() && !m_compared) return tr("Compare the fingerprint first.");
     if (granting() && !replaced() && m_may.empty()) return tr("Tick what it may do.");
-    if (!granting() && may() == [a = m_account.may]() mutable { std::sort(a.begin(), a.end()); return a; }()) return tr("Nothing is different.");
+    if (automation() && m_machines.ticked() == 0) return tr("Tick its machines.");
+    const auto sorted = [](std::vector<std::string> a) { std::sort(a.begin(), a.end()); return a; };
+    if (!granting() && may() == sorted(m_account.may) && (!automation() || sorted(m_machines.target().machines) == sorted(m_account.machines))) return tr("Nothing is different.");
     return labelProblem().isEmpty() && rightsProblem().isEmpty() ? QString() : tr("Something above is not right.");
 }
 
@@ -130,7 +159,9 @@ void RightsForm::submit()
 {
     if (!whyNot().isEmpty()) return;
     const Account *old = replaced();
-    const SignerChange change = granting() ? SignerChange::grant(*m_request, old ? old->id : std::string(), {m_kind, m_label.trimmed().toStdString(), may(), {}}) : SignerChange::rights(m_account, may());
+    const std::vector<std::string> machines = automation() ? m_machines.target().machines : m_account.machines;
+    SignerChange change = granting() ? SignerChange::grant(*m_request, old ? old->id : std::string(), {m_kind, m_label.trimmed().toStdString(), may(), machines}) : SignerChange::rights(m_account, may(), machines);
+    if (automation()) change = SignerChange::automation(std::move(change), m_machines.text(), doubt());
     emit finished();
     emit wanted(change);
 }

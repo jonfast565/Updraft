@@ -16,7 +16,7 @@
 namespace updraft::fleet {
 
 // The door signed commands come in by, on the agent and on the clients for old systems: each envelope is checked, the serial of one that is let in is
-// kept before it runs, and a refusal is told once. Where the serials are kept is the caller's.
+// kept before it runs, and a refusal is told once. One that only the owner's switch keeps out uses its serial up, too: turning that on runs nothing old. Where the serials are kept is the caller's.
 class UPDRAFT_FLEET_EXPORT CommandDoor {
 public:
     static constexpr std::size_t kMaxRefusals = 32;

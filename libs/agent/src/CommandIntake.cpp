@@ -24,7 +24,7 @@ fleet::VerifiedCommand CommandIntake::take(const std::string &envelope, base::Ti
     fleet::VerifiedCommand v;
     v.error = "the last command serials in the state database are unreadable";
     if (!single || !cosigned) return v;
-    return fleet::CommandDoor::admit(envelope, m_trust.trust(), {m_trust.machineHash(), m_config.hostGroups, now, *single, *cosigned}, &*single, &*cosigned, [&](const fleet::Command &c) {
+    return fleet::CommandDoor::admit(envelope, m_trust.trust(), {m_trust.machineHash(), m_config.hostGroups, now, *single, *cosigned, m_config.automationEnabled}, &*single, &*cosigned, [&](const fleet::Command &c) {
         return m_db.setSetting(c.cosign ? kCosignedSerials : kSerials, fleet::SerialsJson::of(c.cosign ? *cosigned : *single).dump());
     });
 }

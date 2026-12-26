@@ -56,6 +56,9 @@ public:
             // what a stolen server must never be able to do
             for (const char *own : {"run-script", "terminal", "desktop", "macro", "collect", "fetch", "vm", "netboot"})
                 if (name == own) REQUIRE((e->person && !e->service));
+            for (const char *never : {"terminal", "desktop", "manage", "macro", "collect", "fetch", "vm", "netboot", "local-account", "pause", "uninstall"})
+                if (name == never) REQUIRE(!e->automation);
+            UPDRAFT_COMPARE(e->automation, Right::automatic(Rights::of(a)));                 // what a trust file may say, and what counts
         }
         REQUIRE(Rights::table().size() >= 17);
     }
@@ -68,6 +71,7 @@ public:
         f.person("alex", {"command:desktop", "command:run-script", "command:terminal", "release"});
         f.service("berlin", {"policy", "settings", "software"});
         f.service("builds", {"release"});
+        f.automation("bot", {"command:check-now"}, {"0011223344556677"});
         const auto to = [&](SigningMode::Kind k) {
             const auto c = SigningMode::change(k, f.file);
             for (const auto &[id, may] : c.may) f.account(id).may = may;
@@ -226,6 +230,78 @@ public:
         Account server = *p.trust.file()->find(p.alex.id());
         server.kind = Account::Kind::Service;
         REQUIRE(!Rights::may(server, CommandAction::RunScript));
+    }
+
+    // Commands without a person: only their own, only alone, only here when the machine's owner said so.
+    void automationSignsAloneAndLittle()
+    {
+        People p;
+        test::TestFleet f = Operators::fleet({&p.alex, &p.sam});
+        const std::string bot = f.automation("bot", {"command:run-script", "command:install"}, {kMe});
+        const auto verify = [&](Command c, const char *account = "bot") { c.account = account; return CommandVerifier::verify(CommandSigner::sign(c, bot), f.trust(), p.ctx); };
+        const Command script = Operators::script(5, kMe);
+        UPDRAFT_COMPARE(verify(script).code, std::string("automation-off"));
+        REQUIRE((verify(script).spent && !verify(script).command));
+        REQUIRE(CommandVerifier::verify(Operators::sign(script, p.alex), f.trust(), p.ctx).command);   // people are not asked about it
+        p.ctx.automation = true;
+        const auto good = verify(script);
+        REQUIRE_MESSAGE(good.command, good.error);
+        UPDRAFT_COMPARE(good.signedBy.signers.size(), std::size_t(1));
+
+        Command c = script;
+        c.schedule = TaskSchedule{};
+        const auto &a = *f.file.find("bot");
+        REQUIRE((!Rights::may(a, c) && Rights::may(a, script)));                               // nothing that goes on running
+        c = script;
+        c.cosign = true;
+        REQUIRE(!Rights::may(a, c));
+        c = script;
+        c.expires = c.issued + std::chrono::hours(24 * 20);
+        if (c.unusuallyLong()) UPDRAFT_COMPARE(verify(c).code, std::string("not-allowed"));
+        c = script;
+        c.action = CommandAction::Restart;
+        c.script = {};
+        UPDRAFT_COMPARE(verify(c).code, std::string("not-allowed"));                           // no right of its own
+        REQUIRE(!verify(c).spent);
+        f.account("bot").machines = {"ffffffffffffffff"};
+        UPDRAFT_COMPARE(verify(script).code, std::string("not-allowed"));
+        REQUIRE(verify(script).error.find("for this machine") != std::string::npos);
+    }
+
+    // It is nobody's second signature, neither asked for nor added by whoever holds the server.
+    void automationIsNotAPerson()
+    {
+        People p;
+        p.ctx.automation = true;
+        Operator bot{"", {"run-script"}};
+        test::TestFleet f = Operators::fleet({&p.alex}, {"run-script"});
+        Account a;
+        a.id = bot.id();
+        a.kind = Account::Kind::Automation;
+        a.may = bot.rights();
+        a.allMachines = false;
+        a.machines = {kMe};
+        f.file.accounts.push_back(a);
+        f.certify(a.id, Account::lasts(a.kind), bot.pair);
+        UPDRAFT_COMPARE(f.file.problem(), std::string());
+        const Command c = Operators::script(5, kMe);
+        const std::string two = Operators::envelope(c, {&p.alex, &bot});
+        UPDRAFT_COMPARE(CommandVerifier::verify(two, f.trust(), p.ctx).code, std::string("cosign-missing"));
+        UPDRAFT_COMPARE(CommandVerifier::verify(Operators::envelope(c, {&bot, &p.alex}), f.trust(), p.ctx).command.has_value(), false);
+        Command alone = c;
+        alone.account = bot.id();
+        UPDRAFT_COMPARE(CommandVerifier::verify(CommandSigner::sign(alone, bot.pair.secretKey), f.trust(), p.ctx).code, std::string("cosign-missing"));
+
+        f.file.cosign.clear();
+        Command mine = c;
+        mine.account = p.alex.id();
+        const auto v = CommandVerifier::verify(Operators::envelopeOf(CommandCodec::encode(mine), {&p.alex, &bot}), f.trust(), p.ctx);
+        REQUIRE_MESSAGE(v.command, v.error);
+        UPDRAFT_COMPARE(v.signedBy.signers.size(), std::size_t(1));                            // whoever is named here can read the answer
+        UPDRAFT_COMPARE(v.signedBy.signers[0].fingerprint, p.alex.fingerprint());
+        REQUIRE(has(Rights::signingProblem(f.trust(), CommandAction::RunScript, bot.fingerprint(), true), "signs alone"));
+        REQUIRE(!Rights::signingProblem(f.trust(), CommandAction::RunScript, p.alex.fingerprint(), true).empty());   // there is no other person
+        UPDRAFT_COMPARE(Rights::possible(Account::Kind::Automation).size(), std::size_t(7));
     }
 
     void anEnvelopeHasOneForm()
@@ -423,6 +499,8 @@ UPDRAFT_CASE(TstSigners, aRightIsForOneAction)
 UPDRAFT_CASE(TstSigners, aModeIsAStartingPointForRights)
 UPDRAFT_CASE(TstSigners, oneAccountIsNeverTwoPeople)
 UPDRAFT_CASE(TstSigners, kindAndScopeCount)
+UPDRAFT_CASE(TstSigners, automationSignsAloneAndLittle)
+UPDRAFT_CASE(TstSigners, automationIsNotAPerson)
 UPDRAFT_CASE(TstSigners, labelsMustBeWhatTheyLookLike)
 UPDRAFT_CASE(TstSigners, signersAreDescribedInWords)
 UPDRAFT_CASE(TstSigners, whoSignedIsPartOfTheResult)

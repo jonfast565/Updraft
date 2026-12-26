@@ -6,9 +6,12 @@ import Updraft.Style
 Column {
     id: picker
     required property TargetModel model
+    property bool named: false      // machines only
+    property int tall: 210
     spacing: 6
     UChoice {
         objectName: "targetKind"
+        visible: !picker.named
         name: qsTr("For")
         options: [qsTr("Chosen machines"), qsTr("Host groups"), qsTr("Every machine")]
         current: picker.model.kind - 1
@@ -21,7 +24,7 @@ Column {
         UField { objectName: "machineSearch"; width: parent.width; placeholderText: qsTr("Name, group, tag or platform"); text: picker.model.search; Accessible.name: qsTr("Search machines"); onTextEdited: picker.model.search = text }
         Rectangle {
             width: parent.width
-            height: 210
+            height: picker.tall
             color: Theme.page
             border.width: list.activeFocus ? 2 : 1
             border.color: list.activeFocus ? Theme.accent : Theme.line

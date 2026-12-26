@@ -85,6 +85,7 @@ public:
         const Operator alex("Alex from IT", {"run-script", "install"}), sam("Sam", {"run-script"}), kim("", {"check-now"});
         test::TestFleet f = Operators::fleet({&alex, &sam, &kim}, {"run-script"});
         f.service("server", {"policy", "software"});
+        f.automation("bot", {"command:run-script", "command:install"}, {kMe});
         f.file.keptReleases = {std::string(64, 'a')};
         f.file.revoked = {"gone"};
         const std::string seed = f.json();
@@ -103,6 +104,8 @@ public:
                 if (a.kind == Account::Kind::Service)
                     for (const fleet::CommandAction x : {fleet::CommandAction::RunScript, fleet::CommandAction::Terminal, fleet::CommandAction::Desktop}) REQUIRE(!fleet::Rights::may(a, x));
             }
+            for (const Account &a : t->accounts)
+                if (a.kind == Account::Kind::Automation) REQUIRE((!a.allMachines && !a.machines.empty() && Right::automationProblem(a.may).empty()));
             UPDRAFT_COMPARE(TrustFile::parse(t->dump(), nullptr)->dump(), t->dump());
         }
         REQUIRE((accepted > 0 && accepted < kTextIters));

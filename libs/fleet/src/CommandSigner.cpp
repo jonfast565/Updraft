@@ -59,12 +59,13 @@ VerifiedCommand authorize(const Command &c, const CommandEnvelope &env, const Tr
     const Account *unable = nullptr;
     VerifiedCommand v;
     for (const Account *a : signers) {
+        if (a->kind == Account::Kind::Automation && a->id != c.account) continue;   // added to somebody else's command: it would be among those who can read the answer
         if (Rights::may(*a, c) && a->covers(machineId)) v.signedBy.signers.push_back(signerOf(*a, env));
         else if (!unable || a->id == c.account) unable = a;
     }
     const std::size_t able = v.signedBy.signers.size(), need = c.cosign ? 2 : 1;
     if (unable && (unable->id == c.account || able < need))
-        return refuse(unable->name() + " may not sign " + action + (!unable->covers(machineId) ? " for this machine" : Rights::may(*unable, c.action) ? " for so long" : ""), "not-allowed");
+        return refuse(unable->name() + " may not sign " + action + (!unable->covers(machineId) ? " for this machine" : !Rights::may(*unable, c.action) ? "" : unable->kind == Account::Kind::Automation ? " without a person" : " for so long"), "not-allowed");
     if (able < need || (!c.cosign && Rights::needsTwo(trust, c.action))) return refuse(action + " needs a second signature from another person", "cosign-missing");
     v.command = c;
     return v;
@@ -151,6 +152,10 @@ VerifiedCommand CommandVerifier::verify(std::string_view envelope, const Trust &
     if (!cmd->targets(ctx.machineId, ctx.hostGroups)) return someoneElses();
     VerifiedCommand v = cmd->serial > highestAllowedSerial(ctx.now) ? refuse("command serial is too far ahead of the clock", "serial-ahead")
                                                                    : authorize(*cmd, *env, trust, who.signers, ctx.machineId);
+    if (v.command && !ctx.automation && trust.file()->find(cmd->account)->kind == Account::Kind::Automation) {
+        v = refuse("commands that no person signed are off here", "automation-off");
+        v.spent = cmd;
+    }
     if (v.command) return v;
     v.refusedId = cmd->id;
     v.refusedKeys = namedKeys(*env, trust);

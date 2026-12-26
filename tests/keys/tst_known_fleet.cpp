@@ -137,6 +137,15 @@ public:
         CHECK_EQ(cert({"issue", at("alex.csr"), "--may", "policy,everything"}), 2);
         REQUIRE_MESSAGE(cert({"issue", at("alex.csr"), "--may", "policy,commands", "--label", "Alex"}) == 0, said);
         REQUIRE_MESSAGE(cert({"issue", at("sam.csr"), "--may", "command:run-script"}) == 0, said);
+        REQUIRE(request("bot", "bot") == 0);
+        CHECK_NE(cert({"issue", at("bot.csr"), "--automation", "--may", "command:check-now"}), 0);              // which machines?
+        CHECK_NE(cert({"issue", at("bot.csr"), "--automation", "--may", "command:terminal", "--machine", "0011223344556677"}), 0);
+        CHECK_NE(cert({"issue", at("bot.csr"), "--automation", "--may", "commands", "--machine", "0011223344556677", "--days", "90"}), 0);
+        REQUIRE_MESSAGE(cert({"issue", at("bot.csr"), "--automation", "--may", "commands", "--machine", "0011223344556677"}) == 0, said);
+        CHECK_EQ(cert({"allow", "bot", "--may", "command:check-now", "--machine", "0011223344556677", "--machine", "8899aabbccddeeff"}), 0);
+        CHECK_EQ(ctl({"cert", "show", at("trust.json")}), 0);
+        CHECK_MESSAGE(Text::contains(said, "bot, automation, 2 machine(s)\n    may: command:check-now"), said);
+        CHECK_EQ(cert({"revoke", "bot"}), 0);
         CHECK_EQ(cert({"two-people", "terminal"}), 2);
         CHECK_EQ(cert({"two-people", "run-script"}), 0);
 
@@ -158,7 +167,7 @@ public:
         CHECK_EQ(cert({"revoke", "alex"}), 0);
         CHECK_EQ(verify("channels.json"), 1);
         CHECK_EQ(ctl({"cert", "show", at("trust.json")}), 0);
-        CHECK(Text::contains(said, "revoked: alex"));
+        CHECK_MESSAGE(Text::contains(said, "revoked: bot, alex"), said);
     }
 
 private:

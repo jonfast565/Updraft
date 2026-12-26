@@ -117,6 +117,7 @@ private:
     certs::Renewal::State requestState() const;
     ConsoleCore *m_core;
     SigningDesk m_work;
+    void offerMachines();
     RightsForm m_rights;
     RootKeyForm m_root;
     RowsModel m_list, m_facts;

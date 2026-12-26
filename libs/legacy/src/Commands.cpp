@@ -56,7 +56,7 @@ void Commands::take(const Json &envelopes)
             mine.open.push_back(c.id);
             return saved = m_save(&why);
         };
-        auto v = fleet::CommandDoor::admit(bytes, m_trust, {m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedCosigned}, &mine.used, &mine.usedCosigned, save);
+        auto v = fleet::CommandDoor::admit(bytes, m_trust, {m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedCosigned, m_config.automation}, &mine.used, &mine.usedCosigned, save);
         if (!v.command) {
             mine.open = open;
             if (!saved) return;                            // it comes again, and before the ones after it

@@ -135,6 +135,43 @@ public:
         CHECK_EQ(why, "trust.json is not valid: the root can't be an account");
     }
 
+    // Automation signs without a person: the file as a whole is refused when it could do more than it may.
+    void automationIsKeptSmall()
+    {
+        const auto after = [](const std::function<void(TestFleet &, Account &)> &change) {
+            TestFleet f;
+            f.person("alex", {"command:run-script"});
+            f.automation("bot", {"command:run-script", "command:check-now"}, {"0011223344556677"});
+            change(f, f.account("bot"));
+            std::string why;
+            const auto parsed = TrustFile::parse(f.json(), &why);
+            if (parsed) CHECK((parsed->find("bot")->kind == Account::Kind::Automation && parsed->dump() == f.json()));
+            return why;
+        };
+        CHECK_EQ(after([](TestFleet &, Account &) {}), "");
+        CHECK_EQ(after([](TestFleet &, Account &a) { a.may.clear(); }), "");                  // one that is there and signs nothing
+        CHECK(after([](TestFleet &, Account &a) { a.allMachines = true; a.machines.clear(); }).find("never for all") != std::string::npos);
+        CHECK(!after([](TestFleet &, Account &a) { a.machines.clear(); }).empty());
+        for (const char *more : {"policy", "release", "settings", "software", "grant", "enrol", "protected-settings", "unlimited-time", "command:terminal", "command:desktop", "command:manage", "command:macro",
+                                 "command:local-account", "command:netboot", "command:vm", "command:fetch", "command:collect", "command:made-up-later", "a-right-of-tomorrow"})
+            CHECK_EQ(after([&](TestFleet &, Account &a) { a.may.push_back(more); }), std::string("bot: automation can't hold ") + more);
+        CHECK_EQ(after([](TestFleet &f, Account &a) { a.certificates.clear(); f.certify("bot", 32 * TestFleet::kDay); }), "bot: a certificate of automation lasts at most 30 days");
+        std::string why, other = [] { TestFleet f; f.automation("bot", {}, {"0011223344556677"}); return f.json(); }();
+        other.replace(other.find("\"automation\""), 12, "\"robot\"");
+        CHECK(!TrustFile::parse(other, &why));
+        CHECK_EQ(why, "bot: kind must be service, person or automation");
+    }
+
+    void automationIsNoSecondPerson()
+    {
+        TestFleet f;
+        f.person("alex", {"command:run-script"});
+        f.automation("bot", {"command:run-script"}, {"0011223344556677"});
+        f.file.cosign = {"run-script"};
+        CHECK_EQ(f.file.problem(), "");                      // a warning: it must not stand in the way of a revocation
+        CHECK_EQ(f.file.warnings(base::Time::now()), (std::vector<std::string>{"run-script needs two people, and 1 may sign it", "run-script needs two people, so bot can't sign it"}));
+    }
+
     // What must not stand in the way of an urgent revocation.
     void whatIsOnlyWarnedAbout()
     {
@@ -165,6 +202,7 @@ public:
         CHECK_EQ(refused([](TestFleet &f) { f.account("alex").certificates[0].key = Crypto::generateKeyPair().publicKey; }), "the trust file says something else about it");
         CHECK_EQ(refused([](TestFleet &f) { f.account("alex").id = "alexa"; }), "it is for 'alex'");
         CHECK_EQ(refused([](TestFleet &f) { f.account("alex").kind = Account::Kind::Service; }), "it is of another kind");
+        CHECK_EQ(refused([](TestFleet &f) { f.automation("bot", {}, {"0011223344556677"}); f.account("bot").kind = Account::Kind::Person; }), "it is of another kind");
         CHECK_EQ(refused([](TestFleet &f) { TestFleet g; g.person("alex", {}); f.account("alex").certificates = g.account("alex").certificates; }), "it was not issued by the root itself");
         CHECK_EQ(refused([](TestFleet &f) { f.account("alex").certificates[0].x509 = "nonsense"; }), "it is not a certificate");
     }
@@ -224,6 +262,8 @@ UPDRAFT_CASE(TstTrust, datesDecide)
 UPDRAFT_CASE(TstTrust, onlyNewerFilesCount)
 UPDRAFT_CASE(TstTrust, aDamagedRecordTrustsNobody)
 UPDRAFT_CASE(TstTrust, whatIsRefusedAsAWhole)
+UPDRAFT_CASE(TstTrust, automationIsKeptSmall)
+UPDRAFT_CASE(TstTrust, automationIsNoSecondPerson)
 UPDRAFT_CASE(TstTrust, whatIsOnlyWarnedAbout)
 UPDRAFT_CASE(TstTrust, certificatesMustMatch)
 UPDRAFT_CASE(TstTrust, twoCertificatesAreOneSigner)

@@ -29,7 +29,8 @@ public:
     const AccountCertificate *provenBy(const TrustFile &file) const;
 
     // What may be done with a request, seen beside the others that wait.
-    enum class State { Ready, Granted, NewAccount, NoProof, Rival };   // Rival: another key is asked for in the same name, which may be a thief
+    // Rival: another key is asked for in the same name, which may be a thief. Alone: proven, but of automation, which nobody renews along with the others.
+    enum class State { Ready, Granted, NewAccount, NoProof, Rival, Alone };
     static std::vector<State> states(const std::vector<Renewal> &waiting, const TrustFile &file);   // one for each
 
 private:

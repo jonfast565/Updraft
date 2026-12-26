@@ -61,7 +61,7 @@ std::vector<Renewal::State> Renewal::states(const std::vector<Renewal> &waiting,
         if (holder) return holder == a ? State::Granted : State::Rival;
         const bool rival = std::any_of(waiting.begin(), waiting.end(), [&](const Renewal &o) { return o.account() == r.account() && o.fingerprint() != r.fingerprint() && !file.holder(o.fingerprint()); });
         if (rival) return State::Rival;
-        return !a ? State::NewAccount : r.provenBy(file) ? State::Ready : State::NoProof;
+        return !a ? State::NewAccount : !r.provenBy(file) ? State::NoProof : a->kind == Account::Kind::Automation ? State::Alone : State::Ready;
     };
     std::vector<State> out;
     for (const Renewal &r : waiting) out.push_back(state(r));

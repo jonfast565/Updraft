@@ -103,7 +103,7 @@ std::optional<Certificate> Issuer::certify(const std::string &name, const std::s
 
 std::optional<Certificate> Issuer::reissue(const Certificate &before, std::string *why) const
 {
-    if (m_certificate.kind() == Kind::Root && (before.kind() == Kind::Service || before.kind() == Kind::Person))
+    if (m_certificate.kind() == Kind::Root && before.kind() != Kind::Root && before.kind() != Kind::Machine)
         return certify(before.name(), before.key(), {before.kind(), {before.from(), before.until()}, before.canIssue()}, why);
     if (why) *why = "only a root takes over the accounts of another";
     return std::nullopt;

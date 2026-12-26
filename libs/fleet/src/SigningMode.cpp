@@ -39,6 +39,7 @@ SigningMode::Change SigningMode::change(Kind to, const TrustFile &file)
     for (const Account &a : file.accounts) {
         std::vector<std::string> may = a.may;
         if (fleetServer(a)) may = to == Kind::People ? std::vector<std::string>() : std::vector<std::string>{Right::kPolicy, Right::kSettings, Right::kSoftware};
+        else if (a.kind == Account::Kind::Automation && to == Kind::People) may.clear();
         else if (to == Kind::TwoPeople)
             for (const Rights::Entry &e : Rights::table()) if (e.live) std::erase(may, Rights::of(e.action));
         if (may != a.may) out.may.emplace_back(a.id, std::move(may));

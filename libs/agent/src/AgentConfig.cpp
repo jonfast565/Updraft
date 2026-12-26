@@ -191,6 +191,7 @@ private:
         m_c.ownUpdate.enabled = Value::flag(m_o["self_update"]["enabled"], true);
         m_c.messagesEnabled = Value::flag(m_o["messages"]["enabled"], true);
         m_c.accountsEnabled = Value::flag(m_o["accounts"]["enabled"], false);
+        m_c.automationEnabled = Value::flag(m_o["automation"]["enabled"], false);
         return true;
     }
 
