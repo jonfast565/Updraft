@@ -163,7 +163,7 @@ public:
     {
         const Ground g;
         std::string text, err;
-        REQUIRE(Files::readRootOwned(g.p("new"), 1000, &text, &err));   // a person's own setup reads its own
+        if (::geteuid() != 0) REQUIRE(Files::readRootOwned(g.p("new"), 1000, &text, &err));   // a person's own setup reads its own
         const Guard on;
         REQUIRE(!Files::readRootOwned(g.p("new"), 1000, &text, &err));
         REQUIRE(!Files::copyRootOwned(g.p("new"), g.p("copy"), &err));

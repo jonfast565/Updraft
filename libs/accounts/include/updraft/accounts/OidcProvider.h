@@ -50,7 +50,9 @@ private:
     std::optional<OidcDiscovery> knownDiscovery() const;
     std::optional<KeySet> knownKeys(std::int64_t maxAge) const;
     std::optional<OidcDiscovery> discovery(std::string *why);
-    std::optional<KeySet> keys(bool again, std::string *why);
+    std::optional<KeySet> keys(std::string *why);
+    std::optional<KeySet> newKeys(bool *asked, std::string *why);
+    std::optional<KeySet> fetchKeys(const std::string &url, std::string *why);
     Tokens exchange(std::string form, const std::optional<std::string> &nonce);
     Tokens check(const std::string &idToken, const std::optional<std::string> &nonce);
     io::HttpRequest post(const OidcDiscovery &d, const std::string &url, std::string form) const;
@@ -62,11 +64,12 @@ private:
     SsoConfig m_config;
     Fetch m_fetch;
     Now m_now;
-    std::mutex m_fetching;        // one fetch of the addresses or keys at a time; taken before m_lock
+    std::mutex m_fetching;        // one fetch of the addresses or keys at a time; taken before m_lock; guards m_newKeysAt
     mutable std::mutex m_lock;    // the fields below; never held during a fetch
     std::optional<OidcDiscovery> m_discovery;
     std::optional<KeySet> m_keys;
     std::int64_t m_discoveredAt = 0, m_keysAt = 0;
+    std::optional<std::int64_t> m_newKeysAt;   // when a token last made it look for new ones
 };
 
 } // namespace updraft::accounts

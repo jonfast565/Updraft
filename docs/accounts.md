@@ -122,8 +122,8 @@ OpenID Connect, authorization code flow with PKCE (S256), as [RFC 8252](https://
 describes for native apps. The console opens the system browser, never a page inside its own window, and waits on
 `http://127.0.0.1:<port>/callback/<tag>` for the answer. SAML and SCIM are not supported.
 
-**It has been tested only against a stand-in provider in the test suite. No real provider has been tried yet.** The settings
-below come from the providers' documentation, linked in each section, as read on 2026-12-21.
+**It was tried with one real provider, Keycloak 26.8.4** (2026-12-25, both on one computer); everything else only against a stand-in
+in the test suite. The settings for the other providers come from their documentation, linked in each section, as read on 2026-12-21.
 
 Set it up in the server's config file, which must be readable by the server's account only when it holds a `client_secret`:
 
@@ -182,7 +182,7 @@ database cannot use it. A provider that gives no refresh token, or no ID token w
 `session_minutes`, which the browser usually does without asking anything.
 
 **Signing out** ends the session here, revokes the refresh token where the provider offers that, and opens the provider's
-own sign-out page when it has one.
+own sign-out page when it has one. The token of someone who isn't let in, or no longer, is revoked as well.
 
 **Both ways at once.** Local accounts keep working beside company sign-in. With "Company sign-in only" on the Accounts page, passwords
 work only for admins, as a way in when the provider is down; the server insists that there is always
@@ -196,6 +196,9 @@ one. The second-factor requirement per role is about passwords. For company sign
 - `issuer`: `https://<host>/realms/<realm>`.
 - Groups: add a *Group Membership* mapper with the claim name `groups`, in the ID token. Turn *Full group path* off, or write the names
   as `/it-admins`.
+- By default Keycloak doesn't say how someone signed in: no `amr`, and `acr` is `1`. For `require_second_factor`, have it give a level of
+  its own to a sign-in with a second factor (*Authentication*, step-up) and name that in `second_factor_values`. Not tried.
+- Signing out opens Keycloak's page, which asks once more.
 
 ### Okta
 

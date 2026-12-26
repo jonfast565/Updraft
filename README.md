@@ -802,7 +802,7 @@ https URL. Each needs a grant that a person signed, naming its hosts and licence
 
 ## Security
 
-See [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md): 27 findings fixed, a review of the code with 12 more, and 3 open, each with a
+See [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md): 27 findings fixed, a review and trials with 16 more, and 3 open, each with a
 recommended fix. Rules that affect operators:
 - The agent's state directory must belong to the agent's user (or root) and must not be writable by anyone else. The
   agent makes it 0700 (a protected ACL on Windows, untested) and refuses to start otherwise. `updraftd` likewise refuses

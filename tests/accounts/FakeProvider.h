@@ -97,6 +97,7 @@ public:
     Json person;
     bool disabled = false;                               // the person is, at the provider: grants are refused
     bool idTokenOnRefresh = true, rotate = false, giveRefresh = true;
+    bool keepRefresh = false;                            // a second sign-in leaves the first one's refresh token good
     std::string clientId = "updraft", clientSecret;
     std::function<void(Json &claims)> bendClaims;
     std::function<std::string(const Json &claims)> mint;  // instead of token()
@@ -189,7 +190,7 @@ private:
         Json out;
         out.set("access_token", "unused").set("token_type", "Bearer");
         if (!refresh || idTokenOnRefresh) out.set("id_token", mint ? mint(claims) : token(claims));
-        if (!refresh || rotate) m_refresh = "refresh-" + std::to_string(++m_count);
+        if ((!refresh && !(keepRefresh && !m_refresh.empty())) || rotate) m_refresh = "refresh-" + std::to_string(++m_count);
         if (giveRefresh && (!refresh || rotate)) out.set("refresh_token", m_refresh);
         json(s, 200, out);
     }

@@ -81,15 +81,34 @@ std::optional<OidcDiscovery> OidcProvider::discovery(std::string *why)
     return d;
 }
 
-// `again`: a token named a key that is not in the set.
-std::optional<KeySet> OidcProvider::keys(bool again, std::string *why)
+std::optional<KeySet> OidcProvider::keys(std::string *why)
 {
     const auto d = discovery(why);
     if (!d) return std::nullopt;
     std::lock_guard one(m_fetching);
-    if (auto k = knownKeys(again ? kKeyRetry : kFresh)) return k;
+    if (auto k = knownKeys(kFresh)) return k;
+    return fetchKeys(d->keys, why);
+}
+
+// A token named a key that is not in the set. How old the set is says nothing: a provider signs with a new key from one moment to the next.
+// `asked` is false when it was asked for that only just now, and what is known may be too old to judge by.
+std::optional<KeySet> OidcProvider::newKeys(bool *asked, std::string *why)
+{
+    const auto d = discovery(why);
+    if (!d) return std::nullopt;
+    std::lock_guard one(m_fetching);
+    const std::int64_t now = m_now();
+    *asked = !m_newKeysAt || now - *m_newKeysAt >= kKeyRetry;
+    if (auto k = knownKeys(kFresh); k && !*asked) return k;
+    m_newKeysAt = now;
+    return fetchKeys(d->keys, why);
+}
+
+// With m_fetching held.
+std::optional<KeySet> OidcProvider::fetchKeys(const std::string &url, std::string *why)
+{
     io::HttpRequest r;
-    r.url = d->keys;
+    r.url = url;
     r.setHeader("Accept", "application/json");
     const auto reply = m_fetch(std::move(r));
     std::string bad;
@@ -141,7 +160,7 @@ OidcProvider::Tokens OidcProvider::redeem(const std::string &code, const std::st
 OidcProvider::Tokens OidcProvider::renew(const std::string &refreshToken, const std::string &subject)
 {
     Tokens t = exchange("grant_type=refresh_token&" + field("refresh_token", refreshToken), std::nullopt);
-    if (t.kind == Tokens::Kind::Ok && t.claims["sub"].asString() != subject) return {Tokens::Kind::Refused, {}, {}, "the renewed ID token is about someone else"};
+    if (t.kind == Tokens::Kind::Ok && t.claims["sub"].asString() != subject) return {Tokens::Kind::Refused, {}, std::move(t.refresh), "the renewed ID token is about someone else"};
     return t;
 }
 
@@ -162,7 +181,7 @@ OidcProvider::Tokens OidcProvider::exchange(std::string form, const std::optiona
     }
     const std::string &refresh = (*j)["refresh_token"].asString();
     Tokens t = check((*j)["id_token"].asString(), nonce);
-    if (t.kind == Tokens::Kind::Ok && refresh.size() <= 16 * 1024) t.refresh = refresh;
+    if (refresh.size() <= 16 * 1024) t.refresh = refresh;   // of a refused one too: it is given back
     return t;
 }
 
@@ -171,13 +190,15 @@ OidcProvider::Tokens OidcProvider::check(const std::string &idToken, const std::
     if (idToken.empty()) return {Tokens::Kind::Refused, {}, {}, "the provider sent no ID token"};
     std::string why;
     const IdToken::Expect expect{m_config.issuer, m_config.clientId, nonce, m_now()};
-    auto set = keys(false, &why);
+    auto set = keys(&why);
     if (!set) return {Tokens::Kind::Unavailable, {}, {}, why};
     auto r = IdToken::verify(idToken, *set, expect);
     if (r.unknownKey) {
-        set = keys(true, &why);
+        bool asked = false;
+        set = newKeys(&asked, &why);
         if (!set) return {Tokens::Kind::Unavailable, {}, {}, why};
         r = IdToken::verify(idToken, *set, expect);
+        if (r.unknownKey && !asked) return {Tokens::Kind::Unavailable, {}, {}, "the provider changed its keys just now, try again in a minute"};   // no reason to end a session
     }
     if (!r.claims) return {Tokens::Kind::Refused, {}, {}, r.why};
     return {Tokens::Kind::Ok, std::move(*r.claims), {}, {}};

@@ -501,8 +501,10 @@ void AccountsApi::renew(const ResponderPtr &s, const Request &r, const Caller &c
             m_store.endSession(c.account.id, id);
             m_admin.record("session-ended", {"company sign-in", r.client.address}, c.account.name, result.detail);
         }
-        if (result.outcome != Outcome::Ok) return failed(s, result);
         const std::string keep = updraft::base::Crypto::toBase64(Secret::seal(result.refresh.empty() ? old : result.refresh, key, c.account.id));
+        // The provider may have replaced the token before something else failed: kept for the next try, and the session's time stays as it was.
+        if (result.outcome == Outcome::Unavailable && !result.refresh.empty()) m_store.renewed(id, c.session.renewBy, keep);
+        if (result.outcome != Outcome::Ok) return failed(s, result);
         if (!m_store.renewed(id, m_opt.now() + span, keep)) return refuse(s, 401, "sign in first (or the session has ended)");
         done(s, describe(personFor(bearer(r))));
     });

@@ -229,12 +229,26 @@ public:
         Company c;
         UPDRAFT_COMPARE(c.signIn().status, 200);
         c.idp.key = c.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k2");
-        c.s.clock += 61;
-        UPDRAFT_COMPARE(c.signIn().status, 200);
+        c.idp.keepRefresh = true;
+        const auto in = c.signIn();                     // at that very moment
+        UPDRAFT_COMPARE(in.status, 200);
         const int fetched = c.idp.keyFetches;
         c.idp.key = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k3");   // never published
-        for (int i = 0; i < 4; ++i) UPDRAFT_COMPARE(c.signIn().status, 401);
-        REQUIRE(c.idp.keyFetches <= fetched + 1);   // unknown keys do not make the server hammer the provider
+        for (int i = 0; i < 4; ++i) UPDRAFT_COMPARE(c.signIn().status, 503);
+        UPDRAFT_COMPARE(int(c.idp.keyFetches), fetched);   // unknown keys do not make the server hammer the provider
+        c.s.clock += 61;
+        UPDRAFT_COMPARE(c.signIn().status, 401);
+        UPDRAFT_COMPARE(int(c.idp.keyFetches), fetched + 1);
+
+        // Two changes one after the other: whoever is signed in waits a minute and stays.
+        c.s.clock += 14 * 60;
+        const std::string token = in.body["token"].asString();
+        c.idp.key = c.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k4");
+        UPDRAFT_COMPARE(c.signIn().status, 200);
+        c.idp.key = c.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k5");
+        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", token).status, 503);
+        c.s.clock += 61;
+        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", token).status, 200);
     }
 
     void whoGetsInIsDecidedByVerifiedClaims()
@@ -462,6 +476,18 @@ public:
             rotating.s.clock += 15 * 60;
             UPDRAFT_COMPARE(rotating.s.call("POST", "/admin/session/renew", token).status, 200);
         }
+        // The provider took the old one, and then its keys can't be read: the new one is kept, and nothing is confirmed.
+        rotating.idp.key = rotating.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k2");
+        rotating.idp.raw["/keys"] = "junk";
+        rotating.s.clock += 15 * 60;
+        for (int i = 0; i < 2; ++i) {
+            UPDRAFT_COMPARE(rotating.s.call("POST", "/admin/session/renew", token).status, 503);
+            UPDRAFT_COMPARE(rotating.s.call("GET", "/admin/machines", token).status, 401);
+        }
+        rotating.idp.raw.clear();
+        rotating.s.clock += 61;
+        UPDRAFT_COMPARE(rotating.s.call("POST", "/admin/session/renew", token).status, 200);
+        UPDRAFT_COMPARE(rotating.s.call("GET", "/admin/machines", token).status, 200);
         Company none;       // without one the session is short and ends
         none.idp.giveRefresh = false;
         const auto in = none.signIn();
@@ -519,6 +545,28 @@ public:
         UPDRAFT_COMPARE(out.body["sign_out_url"].asString(), c.idp.issuer() + "/logout?client_id=updraft");
         UPDRAFT_TRY(c.idp.revoked == 1, 5000);
         UPDRAFT_COMPARE(c.s.call("GET", "/admin/session", token).status, 401);
+    }
+
+    // The provider would keep a sign-in open that nobody here can use.
+    void whoIsNotLetInLeavesNothingOpenAtTheProvider()
+    {
+        Company c;
+        c.idp.person.set("groups", Json::Array{});
+        c.refusedFor("in no allowed group");
+        UPDRAFT_TRY(c.idp.revoked == 1, 5000);
+        Company bad;
+        bad.idp.bendClaims = [](Json &j) { j.set("iss", "https://evil.example"); };
+        bad.refusedFor("another issuer");
+        UPDRAFT_TRY(bad.idp.revoked == 1, 5000);
+        Company later;   // and who loses the groups later
+        const std::string token = later.signIn().body["token"].asString();
+        later.s.clock += 15 * 60;
+        UPDRAFT_COMPARE(later.s.call("POST", "/admin/session/renew", token).status, 200);
+        UPDRAFT_COMPARE(int(later.idp.revoked), 0);
+        later.idp.person.set("groups", Json::Array{});
+        later.s.clock += 15 * 60;
+        UPDRAFT_COMPARE(later.s.call("POST", "/admin/session/renew", token).status, 401);
+        UPDRAFT_TRY(later.idp.revoked == 1, 5000);
     }
 
     // The refresh token lies in the database sealed under the session's token, which is not in there.
@@ -749,6 +797,7 @@ UPDRAFT_CASE(TstSso, aRenewalIsCheckedLikeASignIn)
 UPDRAFT_CASE(TstSso, disablingHereWorksAtOnceAndAdminsLink)
 UPDRAFT_CASE(TstSso, companySignInOnlyKeepsAWayIn)
 UPDRAFT_CASE(TstSso, signingOutEndsBothEnds)
+UPDRAFT_CASE(TstSso, whoIsNotLetInLeavesNothingOpenAtTheProvider)
 UPDRAFT_CASE(TstSso, theDatabaseHoldsNoUsableRefreshToken)
 UPDRAFT_CASE(TstSso, aCopyOfTheDatabaseDoesNotOpenTheRefreshToken)
 UPDRAFT_CASE(TstSso, pendingSignInsAreTakenFromWhoeverHoldsMost)
