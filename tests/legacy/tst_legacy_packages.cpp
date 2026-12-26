@@ -258,6 +258,36 @@ public:
         REQUIRE(c.fix().skipped);
     }
 
+    // As on the agent: what was withdrawn gets no updates, but a person may still undo the last one. The policy may not go back with it.
+    void goesBackWithoutAGrant()
+    {
+        const auto updated = [](Computer &c) {
+            c.settings.erase("products");
+            first(c);
+            REQUIRE(c.run({"check"}));
+            REQUIRE_MESSAGE(c.run({"get", "fix"}), c.why);
+            second(c);
+            REQUIRE(c.run({"check"}));
+            REQUIRE_MESSAGE(c.run({"install", "fix"}), c.why);
+            UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));
+            c.u.withdraw("fix");
+        };
+        Computer c;
+        updated(c);
+        REQUIRE(c.run({"check"}));
+        REQUIRE(!c.run({"reinstall", "fix"}));
+        REQUIRE_MESSAGE(contains(c.why, "Not allowed for this computer"), c.why);
+        REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("one"));
+        Computer moved;
+        updated(moved);
+        moved.u.policy(++moved.serial, UpdateFolder::channel("1.0.0").set("recalled", Json(Json::Array{"2.0.0"})));
+        moved.run({"check"});
+        REQUIRE(!moved.run({"install", "fix"}));
+        UPDRAFT_COMPARE(moved.fix().installed, std::string("2.0.0"));
+    }
+
     void aFailureChangesNothing()
     {
         for (const bool moves : {true, false}) {
@@ -657,6 +687,7 @@ SectionEnd
 UPDRAFT_CASE(TstLegacyPackages, installsAndUpgrades)
 UPDRAFT_CASE(TstLegacyPackages, goesOnWithoutShortcuts)
 UPDRAFT_CASE(TstLegacyPackages, goesBack)
+UPDRAFT_CASE(TstLegacyPackages, goesBackWithoutAGrant)
 UPDRAFT_CASE(TstLegacyPackages, aFailureChangesNothing)
 UPDRAFT_CASE(TstLegacyPackages, aFailedHealthCheckPutsEverythingBack)
 UPDRAFT_CASE(TstLegacyPackages, cutOffAnywhere)

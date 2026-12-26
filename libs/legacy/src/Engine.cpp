@@ -467,25 +467,25 @@ Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) con
 Engine::Offer Engine::backTo(const Product &product, const Version &version) const
 {
     Offer older = exactly(product, version);
-    const Offer current = exactly(product, *m_state.products.at(product.name).installed, true);
+    const Offer current = exactly(product, *m_state.products.at(product.name).installed, For::Leaving);
     const std::string why = older.kind == Offer::Kind::Ready ? uninstallRefusal(product, current, older) : older.reason;
     if (!why.empty()) return {Offer::Kind::Refused, version, "The publisher goes back to " + version.toString() + ". " + why, {}, {}, older.settings};
     older.back = true;
     return older;
 }
 
-// For going back and installing again: a person's choice, but never of a version the publisher recalled. `leaving`: it is only
+// For going back and installing again: a person's choice, but never of a version the publisher recalled. For::Leaving: it is only
 // asked how that version goes away, and a recalled one should.
-Engine::Offer Engine::exactly(const Product &product, const Version &version, bool leaving) const
+Engine::Offer Engine::exactly(const Product &product, const Version &version, For what) const
 {
     const auto refused = [&](std::string why) { return Offer{Offer::Kind::Refused, version, std::move(why), {}}; };
     const ProductPolicy *policy = m_policy ? m_policy->product(product.name) : nullptr;
     if (!policy) return refused("The publisher's list does not have " + product.name);
-    if (!leaving && policy->isRecalled(version)) return refused(version.toString() + " was recalled by its publisher");
+    if (what != For::Leaving && policy->isRecalled(version)) return refused(version.toString() + " was recalled by its publisher");
     const auto manifest = this->manifest(product, version);
     if (!manifest) return refused(manifest.error().message);
     bool settings = false;
-    if (const std::string why = refusal(*manifest, product, &settings, leaving); !why.empty()) {
+    if (const std::string why = refusal(*manifest, product, &settings, what); !why.empty()) {
         Offer no = refused(why);
         no.settings = settings;
         return no;
@@ -496,8 +496,7 @@ Engine::Offer Engine::exactly(const Product &product, const Version &version, bo
     return offer;
 }
 
-// `leaving`: whatever became of its grant, it may go.
-std::string Engine::refusal(const Manifest &m, const Product &product, bool *settings, bool leaving) const
+std::string Engine::refusal(const Manifest &m, const Product &product, bool *settings, For what) const
 {
     if (m.minAgent && *m.minAgent > kVersion) return "Needs Updraft " + m.minAgent->toString();
     const Artifact *a = m.artifactFor(m_host.platform());
@@ -507,7 +506,7 @@ std::string Engine::refusal(const Manifest &m, const Product &product, bool *set
     if (!a->external()) {
         if (!m_host.computer()) return "Updraft packages cannot be installed on this system";
         if (!a->url.empty() || !Paths::validName(a->asset)) return "The file's name cannot be used here";
-        return leaving ? std::string() : grantRefusal(*a, product, settings);
+        return what == For::Leaving ? std::string() : grantRefusal(*a, product, settings, what);
     }
     Address vendor;
     if (const std::string why = a->url.empty() ? std::string() : vendorAddress(*a, &vendor); !why.empty()) return why;
@@ -516,7 +515,7 @@ std::string Engine::refusal(const Manifest &m, const Product &product, bool *set
     if (a->installer->signer && !m_host.checksSigner(*a->installer->signer, Paths::extension(name))) return "The vendor's signature cannot be checked here";
     const std::string system = m_host.refusal(*a->installer, Paths::extension(name));
     if (!system.empty()) return system;
-    return leaving ? std::string() : grantRefusal(*a, product, settings);
+    return what == For::Leaving ? std::string() : grantRefusal(*a, product, settings, what);
 }
 
 std::string Engine::fileName(const Artifact &a) { return a.url.empty() ? a.asset : a.url.substr(a.url.rfind('/') + 1); }
@@ -735,7 +734,7 @@ bool Engine::rollBack(const std::string &name, std::string *why, bool byItself)
     const Product &product = *m_config.product(name);
     const ProductState before = m_state.products[name];
     if (!before.installed || !before.previous || !(*before.previous < *before.installed)) { *why = "There is no earlier version to go back to"; return false; }
-    const Offer older = exactly(product, *before.previous);
+    const Offer older = exactly(product, *before.previous, For::Back);
     if (older.kind != Offer::Kind::Ready) { *why = older.reason; return false; }
     if (*why = byItself || older.olderToo ? std::string() : undoRefusal(product, before); !why->empty()) return false;
     return goBack(product, older, true, why);
@@ -743,7 +742,7 @@ bool Engine::rollBack(const std::string &name, std::string *why, bool byItself)
 
 std::string Engine::undoRefusal(const Product &product, const ProductState &p) const
 {
-    const Offer leaving = exactly(product, *p.installed, true);
+    const Offer leaving = exactly(product, *p.installed, For::Leaving);
     if (leaving.kind != Offer::Kind::Ready) return leaving.reason;       // nobody can say then whether it lets people go back
     return UndoRule::refusal({*p.installed, *p.previous, p.previous, leaving.undoable, p.installedAt, m_config.undoWindowHours}, m_host.now());
 }
@@ -751,7 +750,7 @@ std::string Engine::undoRefusal(const Product &product, const ProductState &p) c
 bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std::string *why)
 {
     const Version leaving = *m_state.products[product.name].installed;
-    const Offer current = exactly(product, leaving, true);
+    const Offer current = exactly(product, leaving, For::Leaving);
     std::string file;
     *why = uninstallRefusal(product, current, older);
     if (why->empty()) *why = fetch(product, older, &file);

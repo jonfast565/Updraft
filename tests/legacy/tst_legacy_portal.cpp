@@ -429,6 +429,24 @@ public:
         REQUIRE_MESSAGE(contains(c.engine->status().at(0).message, "it may be half removed"), c.engine->status().at(0).message);
     }
 
+    // Going back runs the vendor's code again, so unlike with an Updraft package somebody still has to allow it.
+    void aVendorsInstallerNeedsItsGrantToGoBack()
+    {
+        Computer c;
+        c.checked();
+        REQUIRE_MESSAGE(c.engine->get("fix", &c.why), c.why);
+        c.newer("1.1.0", 2);
+        c.checked();
+        c.engine->installAutomatic();
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.1.0"));
+        c.u.withdraw("fix");
+        c.checked();
+        const std::size_t runs = c.m.runs.size(), removed = c.m.installedRuns.size();
+        REQUIRE(!c.engine->rollBack("fix", &c.why));
+        REQUIRE_MESSAGE(contains(c.why, "Not allowed for this computer"), c.why);
+        REQUIRE((c.m.runs.size() == runs && c.m.installedRuns.size() == removed));
+    }
+
     void aWithdrawnOneStaysAsItIs()
     {
         Computer c;
@@ -539,6 +557,7 @@ UPDRAFT_CASE(TstLegacyPortal, aLicenceHasToBeAccepted)
 UPDRAFT_CASE(TstLegacyPortal, removesAVendorsProgram)
 UPDRAFT_CASE(TstLegacyPortal, someAreRemovedByHand)
 UPDRAFT_CASE(TstLegacyPortal, anInterruptedRemovalIsNotCalledDone)
+UPDRAFT_CASE(TstLegacyPortal, aVendorsInstallerNeedsItsGrantToGoBack)
 UPDRAFT_CASE(TstLegacyPortal, aWithdrawnOneStaysAsItIs)
 UPDRAFT_CASE(TstLegacyPortal, anOfferOutlivesItsGrant)
 UPDRAFT_CASE(TstLegacyPortal, whichCatalogueCounts)

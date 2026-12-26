@@ -163,7 +163,10 @@ private:
     void putAssigned(const std::string &id);
     std::string assignedWhy(const std::string &id) const;    // why it isn't installed now, "" = it is
     bool held() const;                            // nothing installs by itself now
-    std::string grantRefusal(const Artifact &artifact, const Product &product, bool *settings) const;
+    // What a version is looked at for. Back: a person or a failed health check wants the one before, and an Updraft package needs no grant for that,
+    // as on the agent; a vendor's installer does. Leaving: whatever became of its grant, it may go.
+    enum class For { Install, Back, Leaving };
+    std::string grantRefusal(const Artifact &artifact, const Product &product, bool *settings, For what = For::Install) const;
     SoftwareOffer::Facts offerFacts(const std::string &id, std::string *version) const;
     std::string targetOf(const std::string &id, const Grant &grant, std::string *version) const;   // "" or why there is none to install now
     SoftwareStatus softwareOf(const std::string &id) const;
@@ -184,9 +187,9 @@ private:
     std::string acceptPolicy(const Policy &policy, const std::string &sha256, const std::string &signer);   // "" = accepted and remembered
     Offer offerFor(const Policy &policy, const Product &product) const;
     Offer backTo(const Product &product, const base::Version &version) const;    // the publisher wants an older one
-    Offer exactly(const Product &product, const base::Version &version, bool leaving = false) const;   // this very version, whatever the policy offers
+    Offer exactly(const Product &product, const base::Version &version, For what = For::Install) const;   // this very version, whatever the policy offers
     void noteOffers();                           // since when each is on offer
-    std::string refusal(const Manifest &manifest, const Product &product, bool *settings, bool leaving = false) const;
+    std::string refusal(const Manifest &manifest, const Product &product, bool *settings, For what = For::Install) const;
     static std::string fileName(const Artifact &artifact);
     std::string vendorAddress(const Artifact &artifact, Address *from) const;
 

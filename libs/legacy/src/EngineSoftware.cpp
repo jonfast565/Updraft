@@ -136,9 +136,9 @@ void Engine::putAssigned(const std::string &id)
 // ---------- what a grant allows ----------
 
 // "" = this release may be installed. The settings' own products need a grant only for a vendor's installer.
-std::string Engine::grantRefusal(const Artifact &a, const Product &product, bool *settings) const
+std::string Engine::grantRefusal(const Artifact &a, const Product &product, bool *settings, For what) const
 {
-    InstallPermit::Facts f{a, m_config.external.enabled, product.chosen, {}, {}, {}, {}};
+    InstallPermit::Facts f{a, m_config.external.enabled, product.chosen && what != For::Back, {}, {}, {}, {}};
     if (m_catalogue) f.grant = m_catalogue->grant(product.name, &f.missing);
     if (const auto it = m_accepted.find(product.name); it != m_accepted.end()) f.accepted.insert(it->second);
     Address from;
