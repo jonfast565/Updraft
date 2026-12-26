@@ -95,7 +95,15 @@ public:
         UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", c.signIn().body["token"].asString()).status, 409);   // it may ask; this server has no signer
         c.idp.bendClaims = [](Json &j) { j.set("amr", *Json::parse(R"(["pwd"])")); };
         const auto a = c.s.call("POST", "/admin/policy", c.signIn().body["token"].asString());
-        REQUIRE_MESSAGE((a.status == 403 && a.text.find("nothing is signed") != std::string::npos), a.text);
+        // nor does a sign-in that said so go on when the provider takes it back
+        c.idp.bendClaims = {};
+        const std::string was = c.signIn().body["token"].asString();
+        c.idp.bendClaims = [](Json &j) { j.set("amr", *Json::parse(R"(["pwd"])")); };
+        UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", was).status, 409);
+        c.s.clock += 15 * 60;
+        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", was).status, 200);
+        UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", was).status, 403);
+        REQUIRE_MESSAGE((a.status == 403 && a.text.find("did not confirm a second factor") != std::string::npos), a.text);
     }
 
     void signsSomeoneInByIssuerAndSubject()

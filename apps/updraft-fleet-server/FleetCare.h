@@ -41,6 +41,7 @@ private:
     void about(const ResponderPtr &s, const Request &r, const By &who) const;
     void tags(const ResponderPtr &s, const Request &r, const By &who) const;
     void forget(const ResponderPtr &s, const Request &r, const By &who) const;
+    bool steered(const std::string &machine) const;      // its tags decide which settings or software it gets
     void softwareRequests(const ResponderPtr &s, const Request &r, const By &who) const;
     void wake(const ResponderPtr &s, const Request &r, const By &who) const;
     void history(const ResponderPtr &s, const Request &r, const By &who) const;

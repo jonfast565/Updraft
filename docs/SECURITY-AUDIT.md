@@ -152,7 +152,7 @@ code on every machine. How it works is in [central-control.md](central-control.m
 - **Serials** are counted for each account, and apart for commands two people sign, each strictly upwards. So nobody can use up another person's numbers, and one that waits is
   not overtaken by the same person's next command. A serial more than 24 hours ahead of the clock is refused. The price: a relay can deliver a command for two people after a later single one, which waiting for a person does anyway.
 - **What the server can do.** Drop, delay and hide, the trust file included: show a declined command again until it expires; send machines anything it was given. Not: complete, alter or forge a command, or add an account.
-  Holding back a newer trust file keeps a revoked account alive on machines that get it from nowhere else, until its certificate ends. The server's `/admin/machines` shows the file each machine has (`trust`), and `fleet doctor` compares.
+  Holding back a newer trust file keeps a revoked account alive on machines that get it from nowhere else, until its certificate ends. The console counts the machines that are behind, an alert comes after a day, and taking a key away names its last day. The figures are the server's word; that day is not.
 - **The console and `updraftctl` take the root from a person,** never from the server, and check the server's trust file against it.
 - **What the second person signs is what they see.** The review is made from the payload in memory, and those bytes are signed. Bytes that do not encode back to themselves are
   refused, so a field that this version does not know cannot be hidden from the reviewer. Invisible and direction-changing characters are written out. This can't be overridden.

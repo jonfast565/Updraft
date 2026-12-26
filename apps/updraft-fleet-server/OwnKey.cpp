@@ -112,7 +112,7 @@ void OwnKey::tick(TimePoint now)
     if (!me) return;
     const std::string fingerprint = KeyFingerprint::of(key->publicKey);
     const auto c = std::find_if(me->certificates.begin(), me->certificates.end(), [&](const AccountCertificate &x) { return KeyFingerprint::of(x.key) == fingerprint; });
-    if (!m_ring->next() && c != me->certificates.end() && now >= c->until - Account::renewBefore(me->kind)) prepare(me->id, &m_problem);
+    if (!m_ring->next() && c != me->certificates.end() && now >= c->until - me->renewBefore()) prepare(me->id, &m_problem);
 }
 
 std::string OwnKey::waiting() const

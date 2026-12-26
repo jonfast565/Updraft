@@ -95,14 +95,16 @@ struct World : FleetPeople {
 // Alex, who may sign, and a fleet server that waits for its first certificate.
 struct TrustFolder {
     QTemporaryDir files;
-    TestFleet fleet;
+    static constexpr std::chrono::hours kAge{70 * 24};                    // of the certificate Alex has
+    TestFleet fleet{base::Time::now() - kAge};
     Crypto::KeyPair alex = Crypto::generateKeyPair(), alexNext = Crypto::generateKeyPair();
     const std::vector<std::string> rights{Right::kPolicy, Right::kRelease, "command:run-script", "command:terminal"};
     explicit TrustFolder(int alexHasDays)
     {
-        fleet.lasts = std::chrono::hours(24) * alexHasDays;
+        fleet.lasts = kAge + std::chrono::hours(24) * alexHasDays;
         fleet.enter("alex", Account::Kind::Person, rights, "Alex from IT", alex);
         fleet.lasts = std::chrono::hours(24) * 90;
+        fleet.start += kAge;
         fleet.person("olga", {"command:run-script"});
         REQUIRE(Fs::makeDirs(updates()));
         for (const auto &[name, text] : {std::pair<std::string, std::string>{"trust.json", fleet.json()}, {"trust.json.sig", fleet.sig()}}) REQUIRE(Fs::writeFileAtomic(updates() + "/" + name, text));
@@ -804,7 +806,7 @@ public:
         b.look("accounts-11-signing");
         b.click("renewAll");
         UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
-        UPDRAFT_COMPARE(b.signers()->root()->summary(), QString("90 more days for: alex."));
+        UPDRAFT_COMPARE(b.signers()->root()->summary(), QString("New certificates for: alex."));
         b.look("accounts-12-root-key");
         b.signedNow();
         UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 10000);
@@ -822,6 +824,68 @@ public:
         b.signedNow();
         UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 1, 10000);
         UPDRAFT_COMPARE(b.known().find("alex")->certificates.front().key, b.alexNext.publicKey);
+    }
+
+    // Which machines have the trust file, and until when the others trust a key that was revoked.
+    void whoIsBehindIsShown()
+    {
+        Signing b;
+        const std::string root = KeyFingerprint::of(b.fleet.rootPair.publicKey);
+        const auto says = [&](const std::string &id, const std::string &label, std::int64_t serial, const char *problem) {
+            Json trust = Json().set("type", "trust").set("machine", id).set("root", root).set("serial", serial);
+            if (*problem) trust.set("problem", problem);
+            const Json seen = Json().set("type", "telemetry").set("machine", id).set("platform", "macos-arm64").set("agent", "1.2.0").set("label", label).set("facts", Json().set("disk.free_gb", 5.0));
+            const auto a = b.s.call("POST", "/v1/report", "", Json().set("reports", Json::Array{seen, trust}));
+            REQUIRE_MESSAGE((a.status == 200 && a.body["accepted"].asInt() == 2), a.text);
+        };
+        const std::string behind(32, '1'), refuses(32, '2'), has(32, '3');
+        const std::int64_t serial = b.fleet.file.serial;
+        says(behind, "Lobby", serial - 1, "");
+        says(refuses, "Workshop", serial - 1, "refused");
+        says(has, "Office", serial, "");
+        b.openSigning();
+        UPDRAFT_TRY(World::line(b.signers()->list(), "Trust file") == "2 of 3 machines are behind", 10000);
+        b.signers()->setChosen("trust");
+        UPDRAFT_COMPARE(QuickLook::text(b.w(), "signerName"), QString("Trust file"));
+        REQUIRE(QuickLook::text(b.w(), "signerAdvice").contains("still trust keys"));
+        REQUIRE(b.signers()->late()->rows().at(0).value("line").toString().startsWith("refuses a newer one"));
+        REQUIRE((QuickLook::item(b.w(), "late-" + QString::fromStdString(behind)) && !QuickLook::item(b.w(), "late-" + QString::fromStdString(has))));
+        b.look("accounts-28-trust-behind");
+        b.click("late-" + QString::fromStdString(behind));
+        UPDRAFT_TRY(b.desk()->place() == ConsoleDesk::Machines, 5000);
+        b.desk()->setPlace(ConsoleDesk::Accounts);
+        b.pick("Alex from IT");
+        b.click("revoke");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "rootWarning"), 5000);
+        REQUIRE_MESSAGE(b.signers()->root()->warning().contains("the key ends on " + SignerChange::day(b.known().find("alex")->until())), qPrintable(b.signers()->root()->warning()));
+    }
+
+    // A person who runs code may get 30 days, and keeps them at the next renewal.
+    void aShortCertificateStaysShort()
+    {
+        Signing b(20);
+        const auto length = [&] { const TrustFile f = b.known(); const auto &c = f.find("alex")->certificates.back(); return c.until - c.from; };
+        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
+        b.openSigning();
+        UPDRAFT_TRY(b.waitsAs("alex") == "Renewal, proven", 10000);
+        b.signers()->setChosen("ask:" + QString::fromStdString(KeyFingerprint::of(b.alexNext.publicKey)));
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "rootLasts"), 5000);
+        REQUIRE((b.signers()->root()->lasting() && !b.signers()->root()->shorter()));
+        b.signers()->root()->setShorter(true);
+        b.look("accounts-29-lasts");
+        b.signedNow();
+        UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 10000);
+        REQUIRE(length() == Account::kShort);
+        const auto third = Crypto::generateKeyPair();
+        b.ask(Renewal::make("alex", third.secretKey, b.alexNext.secretKey));
+        b.signers()->load();
+        UPDRAFT_TRY(b.waitsAs("alex") == "Renewal, proven", 10000);
+        b.click("renewAll");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
+        b.signedNow();
+        UPDRAFT_TRY(b.known().find("alex")->certificates.back().key == third.publicKey, 10000);
+        REQUIRE(length() == Account::kShort);
     }
 
     void aNewAccountIsGrantedOnlyAfterComparing()
@@ -1586,6 +1650,8 @@ UPDRAFT_CASE(TstAccountsQuick, whatIsNotThereSaysSo)
 UPDRAFT_CASE(TstAccountsQuick, withoutAMouse)
 UPDRAFT_CASE(TstAccountsQuick, atTheSmallestSize)
 UPDRAFT_CASE(TstAccountsQuick, provenRenewalsAreGrantedAtOnce)
+UPDRAFT_CASE(TstAccountsQuick, whoIsBehindIsShown)
+UPDRAFT_CASE(TstAccountsQuick, aShortCertificateStaysShort)
 UPDRAFT_CASE(TstAccountsQuick, aNewAccountIsGrantedOnlyAfterComparing)
 UPDRAFT_CASE(TstAccountsQuick, automationIsGrantedStoppedAndTurnedOnAgain)
 UPDRAFT_CASE(TstAccountsQuick, aStolenKeyIsReplaced)

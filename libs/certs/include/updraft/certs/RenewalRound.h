@@ -35,6 +35,7 @@ public:
     std::optional<TrustEditor> edit(Issuer root, const Trust &known, std::string *why) const;
     struct Done { std::vector<std::string> renewed, refused; int kept = 0; };   // ids; "id: why not"
     // All that prove themselves. The releases these accounts signed stay good.
+    // At most until `v` ends. One that runs code and had a short certificate gets a short one again.
     Done renewAll(TrustEditor *editor, Issuer::Validity v) const;
     // What goes back: {"base", "file", "signature", "roots"?}. `roots`: roots.json after a change of root, else as it was.
     base::Json answer(const TrustEditor::Signed &next, const std::string &roots) const;

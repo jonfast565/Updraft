@@ -164,7 +164,7 @@ std::vector<McpTools::Entry> McpTools::made()
     t.push_back(entry(K::Again, "set_alert_limits", "Change when there is an alert", "Changes what causes an alert and the quiet hours. What is left out stays. Who is told, and through which mail server or webhook, only a person changes.", "PUT", "/admin/alerts/settings",
                       {body("contact", S::object("A machine without a word", {{"on", S::flag("").needed()}, {"minutes", S::whole("After so long", 1, 100'000).needed()}, {"tag", S::text("Only machines with this tag, \"\" = all", 200).needed()}})),
                        body("rules", S::list("All rules that cause an alert, and after how many minutes", S::object("", {{"rule", S::text("The rule's id", 40).needed()}, {"minutes", S::whole("", 0, 100'000).needed()}}), 200)),
-                       body("help", S::flag("Somebody asks for help")), body("rights", S::flag("Somebody became an administrator for a time")),
+                       body("help", S::flag("Somebody asks for help")), body("rights", S::flag("Somebody became an administrator for a time")), body("trust", S::flag("A machine doesn't take the newest trust file")),
                        body("quiet", S::object("Hours without a message", {{"on", S::flag("").needed()}, {"from", S::text("22:00", 5).needed()}, {"to", S::text("07:00", 5).needed()}}))}, "", E::setAlertLimits));
     // ---- sorting
     t.push_back(entry(K::Reads, "list_categories", "Categories", "What machines are sorted by (role, site, ...), with the values and how many machines have each.", "GET", "/admin/machine-categories"));

@@ -499,6 +499,8 @@ public:
         Browser w{b, {}, {}};
         w.open(query(b));
         REQUIRE(has(w.signIn("ada").body, "turned off access for programs"));
+        UPDRAFT_COMPARE(b.s.call("PUT", "/admin/settings", root, Json().set("access_keys", true)).status, 403);   // on again takes a second factor
+        b.s.enrol(root);
         UPDRAFT_COMPARE(b.s.call("PUT", "/admin/settings", root, Json().set("access_keys", true)).status, 200);
         UPDRAFT_COMPARE(b.mcp(u.access), 200);
         // turning the second factor on, for whoever knew only the password; access keys go too

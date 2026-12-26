@@ -101,7 +101,7 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
                                       {"IP address", Text::join(d.addresses, ", ")}, {"MAC address", Text::join(d.macs, ", ")}})
         if (!value.empty()) out.push_back({name, value});
     out.push_back({"Policy serial", m_state.policies.lastSerial() < 0 ? "none yet" : std::to_string(m_state.policies.lastSerial())});
-    out.push_back({"Trust file", m_trust.file() ? std::to_string(m_trust.serial()) : "none yet"});
+    out.push_back({"Trust file", (m_trust.file() ? std::to_string(m_trust.serial()) : "none yet") + (m_trustRefused.empty() ? "" : ". The newest was refused: " + m_trustRefused)});
     if (hasFleet()) {
         const State::Member &me = m_state.member;
         const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
@@ -283,6 +283,7 @@ base::Json Engine::about() const
     if (m_config.report.state) {
         Json trust = Json().set("type", "trust").set("machine", machine).set("root", KeyFingerprint::of(m_trust.root())).set("serial", m_trust.serial());
         if (m_state.policies.lastSerial() >= 0) trust.set("policy", m_state.policies.lastSerial());
+        if (!m_trustRefused.empty()) trust.set("problem", "refused");
         all.push(std::move(trust));
     }
     for (const Product &p : m_config.products) {
@@ -424,6 +425,7 @@ std::string Engine::followTrust()
     std::string why;
     const std::string roots = m_trust.rootSigned(file->bytes, file->signature) ? std::string() : Release::roots(m_host, m_config);
     const auto taken = next.take(file->bytes, file->signature, &why, roots);
+    m_trustRefused = taken == Trust::Taken::Refused ? why : std::string();
     if (taken == Trust::Taken::Refused) return why;
     if (taken == Trust::Taken::Same) return {};
     State state = m_state;

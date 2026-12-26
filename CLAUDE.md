@@ -34,7 +34,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - `libs/settings`: what people see and change of a machine's settings, for the agent's window, the console and the old clients. What only the machine's own file has is in `LocalSettings`, never in `SettingsSchema`. A new setting needs an entry in one of the two, a name in `SettingWords`
   and its value in force (`SettingValues`; old clients: `legacy::OwnFile`); tests check. `OwnSettings::apply` is the only thing that changes a machine's file for a window: the window never writes it and never runs elevated, and no secret goes into a view, an argument, a log or the history.
 - `fleet::Rights` is the one table of actions, their rights and who may hold them: a new command needs a line there. Tests make a fleet with `tests/support/TestFleet.h`; keys and certificates are never checked in.
-- Alerts of the fleet server (`docs/alerts.md`): `AlertDesk` decides, `AlertSender` tells (`libs/mail`, `Webhook`), `fleet::AlertSettings` checks each field for server and console. A limit is a compliance rule, never a second language.
+- Alerts of the fleet server (`docs/alerts.md`): `AlertDesk` decides, `TrustWatch` finds machines without the newest trust file, `AlertSender` tells (`libs/mail`, `Webhook`), `fleet::AlertSettings` checks each field for server and console. A limit is a compliance rule, never a second language.
 - Self-service (`docs/self-service.md`): `agent::SelfService` answers whoever sits at the machine over `PortalEndpoint`. Who that is comes from `ipc::Peer`, never from the window, and what the agent does there with its own rights has a `Protected` setting.
   Administrator rights for a time go through `agent::AdminTerms` and nothing else: it writes the end down before it gives them.
 - `libs/mcp` + `McpTools` in the fleet server (`docs/mcp.md`): the console API as tools for AI clients. **A new endpoint gets a line in `McpTools`, or one in `leftOut()` with the reason** (a test checks). Rights are decided by
@@ -67,6 +67,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   (`USelect`, `PickList`, or `SuggestField` where unknown ones must stay possible). Typing is for what only a person knows, and for machines that report nothing; the form then says so.
 - **The signing key is transparent.** A stored key signs without a key field, a question about the key or a second step, the same in the console, the packager, the IDE and `updraftctl`. A key is asked for only when none is stored or the stored one can't be used,
   and the one that is chosen then is stored unless the person says no (`KeyEntry` with `KeyModel`, `SigningKey::find`). What is signed is still shown: a question about that is not a question about the key.
+- **People approve or deny; they don't "sign"** (decided by the owner). In everything people read (windows, messages, `updraftctl`, guides) it is approve / deny, "who may approve", "approval key", never sign, signer, reject or decline.
+  "Sign in" stays for logging in. "Signature" and "sign" are for code, formats and texts about the cryptography itself.
 - **Every field is checked as it is edited**, by the validator the parser uses, and shows its problem at the field, not on submit.
 - Windows are Qt Quick, on the controls of `libs/quick_style`. No widgets (`tests/widget_lint.cmake`): only the tray menu and the system's file and colour dialogs.
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.

@@ -87,7 +87,8 @@ The proxy has to add the address it got the request from (nginx: `proxy_set_head
 
 ### A fresh code for what the server signs
 Whatever makes the server sign, and whatever lets somebody else do that, needs a second factor that was shown **in the last 15 minutes**: versions, rollouts, recalls, settings, assigned software, the trust file,
-the tags and groups these go by, access keys that may sign or run commands, and making, promoting, enabling, linking or resetting an admin. Taking rights away needs none.
+the tags and groups these go by, access keys that may sign or run commands, and making, promoting, enabling, linking or resetting an admin.
+So do new recovery codes, demoting an admin, forgetting a machine whose tags decide what it gets, letting a machine join again under its old id, and loosening the settings of this page. Disabling an admin and ending sessions, keys and rights need none, so that they never wait.
 
 - The console and `updraftctl` ask for the code where it is needed and go on by themselves. Signing in with a code counts as well. Each session is confirmed for itself, and a restarted server asks again.
 - An admin **without** a second factor can do everything else. The server says that one is missing, and **My account** sets it up. Whoever has the password can do that, too, so set it up early.
@@ -95,6 +96,10 @@ the tags and groups these go by, access keys that may sign or run commands, and 
   answer without asking the person. Otherwise the server signs nothing for these accounts, unless they also have a password and a second factor here.
 - An [access key](mcp.md) with *let the server sign* goes on without a code, until it ends: an admin showed one when making it.
 - `updraftctl` in a script has nobody to ask. Sign in shortly before, or let a program use an access key over MCP.
+- After 5 wrong codes in a row the session ends.
+- When a renewal of a company sign-in no longer says that there was a second factor, the sign-in stops counting, and a connected program that may sign is cut off.
+- Codes that let new machines join need no fresh code, although the server then issues a certificate to that machine: a new machine gets nothing that others don't.
+- With company accounts only, and a provider that never says how people signed in, make one admin with a password on the server: `updraftfleetd user add NAME --role admin`.
 - **Limit:** it helps against a stolen password or session, not against a stolen server.
 
 ## The shared admin token

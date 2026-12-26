@@ -11,13 +11,18 @@ struct UPDRAFT_FLEET_UI_EXPORT SignerChange {
     QString title, summary, warning, verb, done;
     SigningDesk::Edit edit;          // none: SigningDesk::renewAll()
     bool lossy = false;              // something that counts now counts no longer
+    // For a new certificate of a person who runs code: how long it lasts is chosen where the root's key is asked for. It makes the edit then.
+    std::function<SigningDesk::Edit(bool shorter)> lasting;
+    bool shorter = false;            // what is suggested
 
     static SignerChange renewAll(const SigningDesk &desk);
     // `instead`: the account it takes the place of, "" = a new one. The request goes along by its fingerprint: only the key a person compared gets in.
-    static SignerChange grant(const certs::Renewal &request, const std::string &instead, const certs::TrustEditor::Entry &who);
+    static SignerChange grant(const certs::Renewal &request, const std::string &instead, const certs::TrustEditor::Entry &who, const Account *old = nullptr);   // `old`: that account
     static SignerChange automation(SignerChange change, const QString &machines, const QString &doubt);   // says what it means that nobody signs
-    static SignerChange renew(const certs::Renewal &request, Account::Kind kind, bool proven);      // the next certificate of an account that is there
+    static SignerChange renew(const certs::Renewal &request, const Account &account, bool proven);      // the next certificate of an account that is there
     static SignerChange rights(const Account &account, const std::vector<std::string> &may, const std::optional<std::vector<std::string>> &machines = {});   // none = they stay as they are when it is signed
+    // Who does not hear of a revocation goes on trusting the key until its certificate ends: "" when it has.
+    static QString atTheLatest(const Account &account, base::TimePoint now);
     static SignerChange dropOld(const Account &account);                        // the older of its two certificates
     static SignerChange revoke(const Account &account);
     static SignerChange mode(fleet::SigningMode::Kind kind);

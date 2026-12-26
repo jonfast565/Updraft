@@ -101,6 +101,7 @@ public:
     struct Unsure { std::string message; updraft::base::Json extra = updraft::base::Json::Object(); };   // extra: "confirm": true = a code is enough, "set_up": true = there is no factor
     std::optional<Unsure> unsure(const Caller &c) const;
     static constexpr std::int64_t kFresh = 15 * 60;
+    static constexpr int kWrongCodes = 5;               // in a row, and the session ends: a stolen one is not for guessing
 
     updraft::accounts::AccountStore &store() { return m_store; }
 
@@ -154,6 +155,7 @@ private:
     // Answers when somebody who is not sure enough would let another person sign.
     bool sure(const ResponderPtr &s, const Caller &c) const;
     void confirmedNow(const std::string &session);
+    bool loosens(const std::map<std::string, bool> &settings) const;   // one of them lets more in than now
     void beginSecondFactor(const ResponderPtr &s, const Request &r, const Caller &c);
     void confirmSecondFactor(const ResponderPtr &s, const Request &r, const Caller &c);
     void removeSecondFactor(const ResponderPtr &s, const Request &r, const Caller &c);
@@ -208,6 +210,7 @@ private:
     updraft::accounts::RateLimiter m_logLimits;
     std::uint64_t m_unrecorded = 0;                  // refused tries since the last count
     std::int64_t m_countAt = 0;
+    std::map<std::string, int> m_wrong;              // session -> wrong codes in a row
     std::map<std::string, std::int64_t> m_confirmed; // session -> when a code was shown; a restart asks again
     std::set<std::string> m_renewing;                // sessions being renewed
     ClientGrants m_clients;

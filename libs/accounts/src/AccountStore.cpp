@@ -221,9 +221,9 @@ std::vector<Session> AccountStore::sessions(const std::string &account) const
 
 void AccountStore::touch(const std::string &id, std::int64_t now) const { m_db.execute("UPDATE auth_sessions SET last_used = ? WHERE id = ?", {now, id}); }
 
-bool AccountStore::renewed(const std::string &id, std::int64_t renewBy, const std::string &refresh) const
+bool AccountStore::renewed(const std::string &id, std::int64_t renewBy, const std::string &refresh, const std::string &amr) const
 {
-    return m_db.execute("UPDATE auth_sessions SET renew_by = ?, refresh = ? WHERE id = ?", {renewBy, refresh, id}) && m_db.changes() == 1;
+    return m_db.execute("UPDATE auth_sessions SET renew_by = ?, refresh = ?, amr = ? WHERE id = ?", {renewBy, refresh, amr, id}) && m_db.changes() == 1;
 }
 
 bool AccountStore::endSession(const std::string &account, const std::string &id) const

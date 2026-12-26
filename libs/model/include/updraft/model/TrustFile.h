@@ -73,6 +73,14 @@ struct UPDRAFT_MODEL_EXPORT Account {
     // How long a certificate is made for, and how long before its end that is worth telling.
     static std::chrono::hours lasts(Kind k) { return k == Kind::Automation ? std::chrono::hours(30 * 24) : AccountCertificate::kLasts; }
     static std::chrono::hours renewBefore(Kind k) { return k == Kind::Automation ? AccountCertificate::kUrgent : AccountCertificate::kRenewBefore; }
+    // A revoked key counts, on a machine that hears nothing, until its certificate ends. So whoever may run code can have one for a shorter time,
+    // and its renewals stay that short.
+    static constexpr std::chrono::hours kShort{30 * 24};
+    static constexpr std::chrono::hours kRenewShortBefore{10 * 24};
+    bool runsCode() const;                          // it may sign commands
+    bool isShort() const;                           // it runs code, and its last certificate was made for no longer than that
+    std::chrono::hours nextLasts() const { return isShort() ? kShort : lasts(kind); }
+    std::chrono::hours renewBefore() const { return isShort() && kind != Kind::Automation ? kRenewShortBefore : renewBefore(kind); }
     static constexpr std::chrono::hours kLongestAutomation{31 * 24};   // with a day for clocks that are behind
 };
 

@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/SignerChange.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
 #include "updraft/fleet/Signers.h"
 #include "updraft/qt_convert/QtTime.h"
 
@@ -33,10 +34,10 @@ SignerChange SignerChange::renewAll(const SigningDesk &desk)
     QStringList who;
     const auto states = desk.states();
     for (int i = 0; i < states.size(); ++i) if (states[i] == Renewal::State::Ready) who << q(desk.round()->requests[std::size_t(i)].account());
-    return {QStringLiteral("Renew certificates"), QStringLiteral("90 more days for: %1.").arg(who.join(QStringLiteral(", "))), {}, QStringLiteral("Renew"), {}, {}};
+    return {QStringLiteral("Renew certificates"), QStringLiteral("New certificates for: %1.").arg(who.join(QStringLiteral(", "))), {}, QStringLiteral("Renew"), {}, {}};
 }
 
-SignerChange SignerChange::grant(const Renewal &request, const std::string &instead, const TrustEditor::Entry &who)
+SignerChange SignerChange::grant(const Renewal &request, const std::string &instead, const TrustEditor::Entry &who, const Account *replaced)
 {
     const QString id = q(request.account()), old = q(instead);
     SignerChange c;
@@ -44,31 +45,50 @@ SignerChange SignerChange::grant(const Renewal &request, const std::string &inst
     else c = {QStringLiteral("Replace %1").arg(old), QStringLiteral("%1 gets the rights of %2.").arg(id, old),
               QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again.").arg(old), QStringLiteral("Replace"),
               QStringLiteral("%1 is revoked, and %2 is in its place.").arg(old, id), {}, true};
-    c.edit = [fingerprint = request.fingerprint(), instead, who](TrustEditor &e, const RenewalRound &round) -> std::string {
-        const Renewal *one = find(round, fingerprint);
-        if (!one) return kGone;
-        if (instead.empty()) return e.add(one->request(), who, SigningDesk::validity(who.kind));
-        const Account *before = e.file().find(instead);
-        const auto lasts = SigningDesk::validity(before ? before->kind : who.kind);
-        e.forgetReleasesOf(instead, round.releases);
-        return e.replace(instead, one->request(), lasts);
+    if (replaced) c.warning += u' ' + atTheLatest(*replaced, base::Time::now());
+    Account next;
+    next.may = replaced ? replaced->may : who.may;
+    next.kind = replaced ? replaced->kind : who.kind;
+    const auto edit = [fingerprint = request.fingerprint(), instead, who, kind = next.kind](bool shorter) -> SigningDesk::Edit {
+        return [=](TrustEditor &e, const RenewalRound &round) -> std::string {
+            const Renewal *one = find(round, fingerprint);
+            if (!one) return kGone;
+            const auto lasts = SigningDesk::validity(kind, shorter);
+            if (instead.empty()) return e.add(one->request(), who, lasts);
+            e.forgetReleasesOf(instead, round.releases);
+            return e.replace(instead, one->request(), lasts);
+        };
     };
+    c.shorter = replaced && replaced->isShort();
+    c.edit = edit(c.shorter);
+    if (next.kind == Account::Kind::Person && next.runsCode()) c.lasting = edit;
     return c;
 }
 
 // Without a proof, or with a rival, it takes a person who compared.
-SignerChange SignerChange::renew(const Renewal &request, Account::Kind kind, bool proven)
+SignerChange SignerChange::renew(const Renewal &request, const Account &account, bool proven)
 {
     const QString id = q(request.account());
-    return {QStringLiteral("Renew %1").arg(id), QStringLiteral("%1 more days for %2, key %3").arg(Account::lasts(kind).count() / 24).arg(id, q(request.fingerprint())),
-            proven ? QString() : QStringLiteral("This request does not prove that it comes from %1. Compare the fingerprint with them, by phone for example.").arg(id), QStringLiteral("Renew"),
-            QStringLiteral("%1 has a new certificate.").arg(id),
-            [fingerprint = request.fingerprint(), kind](TrustEditor &e, const RenewalRound &round) -> std::string {
-                const Renewal *one = find(round, fingerprint);
-                if (!one) return kGone;
-                e.keepReleasesOf(one->account(), round.releases);
-                return one->provenBy(e.file()) ? e.renew(*one, SigningDesk::validity(kind)) : e.renew(one->request(), SigningDesk::validity(kind));
-            }};
+    const auto edit = [fingerprint = request.fingerprint(), kind = account.kind](bool shorter) -> SigningDesk::Edit {
+        return [=](TrustEditor &e, const RenewalRound &round) -> std::string {
+            const Renewal *one = find(round, fingerprint);
+            if (!one) return kGone;
+            e.keepReleasesOf(one->account(), round.releases);
+            const auto lasts = SigningDesk::validity(kind, shorter);
+            return one->provenBy(e.file()) ? e.renew(*one, lasts) : e.renew(one->request(), lasts);
+        };
+    };
+    SignerChange c{QStringLiteral("Renew %1").arg(id), QStringLiteral("A new certificate for %1, key %2").arg(id, q(request.fingerprint())),
+                   proven ? QString() : QStringLiteral("This request does not prove that it comes from %1. Compare the fingerprint with them, by phone for example.").arg(id), QStringLiteral("Renew"),
+                   QStringLiteral("%1 has a new certificate.").arg(id), edit(account.isShort()), false, {}, account.isShort()};
+    if (account.kind == Account::Kind::Person && account.runsCode()) c.lasting = edit;
+    else c.summary = QStringLiteral("%1 more days for %2, key %3").arg(Account::lasts(account.kind).count() / 24).arg(id, q(request.fingerprint()));
+    return c;
+}
+
+QString SignerChange::atTheLatest(const Account &a, base::TimePoint now)
+{
+    return a.until() <= now ? QString() : QStringLiteral("Machines that are off hear of it when they are back. For those that never do, the key ends on %1.").arg(day(a.until()));
 }
 
 // The root's key is asked for with this in sight.
@@ -101,7 +121,7 @@ SignerChange SignerChange::revoke(const Account &a)
 {
     const QString name = q(a.name());
     return {QStringLiteral("Revoke %1").arg(name), QStringLiteral("%1 may sign nothing any more, and the name is never used again.").arg(name),
-            QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again.").arg(name), QStringLiteral("Revoke"), QStringLiteral("%1 is revoked.").arg(name),
+            QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again. %2").arg(name, atTheLatest(a, base::Time::now())).trimmed(), QStringLiteral("Revoke"), QStringLiteral("%1 is revoked.").arg(name),
             [id = a.id](TrustEditor &e, const RenewalRound &round) { e.forgetReleasesOf(id, round.releases); return e.revoke(id); }, true};
 }
 
@@ -164,7 +184,7 @@ QString SignerChange::stateOf(const Account &a, base::TimePoint now)
 {
     const auto left = a.until() - now;
     if (left <= left.zero()) return QStringLiteral("Ended");
-    if (left <= Account::renewBefore(a.kind)) return QStringLiteral("Ends in %1 days").arg(std::chrono::ceil<std::chrono::days>(left).count());
+    if (left <= a.renewBefore()) return QStringLiteral("Ends in %1 days").arg(std::chrono::ceil<std::chrono::days>(left).count());
     return a.certificates.size() > 1 ? QStringLiteral("Old and new both count") : QString();
 }
 

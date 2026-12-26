@@ -312,9 +312,13 @@ public:
         const std::vector<std::tuple<std::string, std::string, Json>> takes = {
             {"POST", "/admin/policy", Json()}, {"POST", "/admin/accounts", account("eve", "admin")}, {"PUT", "/admin/accounts/" + olga, Json().set("role", "admin")},
             {"POST", "/admin/accounts/" + ada + "/password", Json().set("password", "another made up one")}, {"POST", "/admin/accounts/" + ada + "/reset-two-factor", Json()},
-            {"POST", "/admin/accounts/" + ada + "/link", Json().set("from", olga)}, {"PUT", "/admin/accounts/" + ada, Json().set("enabled", true)},
+            {"POST", "/admin/accounts/" + ada + "/link", Json().set("from", olga)}, {"POST", "/admin/accounts/" + olga + "/link", Json().set("from", ada)},
+            {"PUT", "/admin/accounts/" + ada, Json().set("role", "operator")},                // or a password set then stays when the role comes back
+            {"PUT", "/admin/settings", Json().set("access_keys", true)}, {"PUT", "/admin/settings", Json().set("shared_token", true)},
+            {"PUT", "/admin/accounts/" + ada, Json().set("enabled", true)},
             {"POST", "/admin/access-keys", Json().set("password", AccountsServer::kPassword).set("name", "k").set("scopes", *Json::parse(R"(["read","sign"])")).set("days", 1)},
             {"POST", "/admin/access-keys", Json().set("password", AccountsServer::kPassword).set("name", "k").set("scopes", *Json::parse(R"(["read","run"])")).set("days", 1)}};
+        UPDRAFT_COMPARE(s.call("PUT", "/admin/settings", root, Json().set("access_keys", false).set("shared_token", false)).status, 200);   // closing something takes none
         const auto refused = [&](const char *hint) {
             for (const auto &[method, path, body] : takes) {
                 const auto a = s.call(method, path, root, body);
@@ -329,6 +333,7 @@ public:
         UPDRAFT_COMPARE(s.call("POST", "/admin/policy", root).status, 409);
         s.clock += 1;
         refused("confirm");
+        REQUIRE(s.call("POST", "/admin/session/two-factor/recovery-codes", root, Json().set("password", AccountsServer::kPassword)).body["confirm"].asBool());   // or the password alone would make a code
         UPDRAFT_COMPARE(s.call("POST", "/admin/accounts", root, account("vic", "viewer")).status, 200);   // signs nothing, so it takes none
         UPDRAFT_COMPARE(s.call("PUT", "/admin/accounts/" + ada, root, Json().set("enabled", false)).status, 200);   // taking somebody's rights away never waits
         UPDRAFT_COMPARE(s.call("POST", "/admin/session/confirm", root, Json().set("code", "000000")).status, 400);
@@ -343,10 +348,12 @@ public:
         s.clock += AccountsApi::kFresh;
         REQUIRE(s.confirm(other).status == 200);
         refused("confirm");                                                                    // each session for itself
-        // guessing is slowed as at the sign-in
-        int judged = 0;
-        for (int i = 0; i < 30; ++i) judged += s.call("POST", "/admin/session/confirm", root, Json().set("code", "000000")).status == 400;
-        REQUIRE_MESSAGE(judged <= 10, judged);
+        // a stolen session is not for guessing: it ends, and the owner's other one can still confirm
+        REQUIRE(s.confirm(root).status == 200);
+        for (int i = 1; i < AccountsApi::kWrongCodes; ++i) UPDRAFT_COMPARE(s.call("POST", "/admin/session/confirm", root, Json().set("code", "000000")).status, 400);
+        UPDRAFT_COMPARE(s.call("POST", "/admin/session/confirm", root, Json().set("code", "000000")).status, 401);
+        UPDRAFT_COMPARE(s.call("GET", "/admin/session", root).status, 401);
+        UPDRAFT_COMPARE(s.confirm(other).status, 200);
     }
 
     // Every row of the table against every kind of caller, and nothing that is not in the table.
@@ -430,6 +437,7 @@ public:
         UPDRAFT_COMPARE(s.call("GET", "/admin/machines", "shared").status, 401);
         UPDRAFT_COMPARE(s.call("GET", "/admin/machines", root).status, 200);
         const std::string id = s.server().accounts().store().byName("root")->id;
+        s.enrol(root);
         UPDRAFT_COMPARE(s.call("PUT", "/admin/accounts/" + id, root, Json().set("role", "viewer")).status, 409);
         UPDRAFT_COMPARE(s.call("PUT", "/admin/accounts/" + id, root, Json().set("enabled", false)).status, 409);
         UPDRAFT_COMPARE(s.call("PUT", "/admin/settings", root, Json().set("sso_only", true)).status, 409);   // no provider is set up

@@ -246,6 +246,7 @@ It signs nothing until the trust file lists its certificate. Until then it print
 ## Renewing certificates
 
 Every renewal makes a new private key. Certificates last 90 days unless `--days` says otherwise, and a request is prepared from 30 days before the end.
+For a person who may run code the console offers **30 days** as well: a stolen key then ends sooner on machines that hear nothing. Renewals stay that short, and are prepared 10 days before the end.
 
 A renewal travels as `{"format": 1, "request": "<PKCS #10, PEM>", "signatures": [...]}`: the request, **signed with the key the account has now** (kind `request`). That is what lets a list of them be granted with
 one click: the relay in between can't put a key of its own into somebody's name. A request without that proof (a new account, a lost key) is granted one at a time, after comparing the key's fingerprint.
@@ -285,7 +286,12 @@ no longer offline, and whatever runs in your account can issue anything. It is n
 - The account is **revoked**, and a new one with **another id** takes its rights, scope and label: `updraftctl cert replace alex new.csr`. A new id, because whoever had the key may have used up the old one's serials.
 - It counts at once, and nothing that only the old key signed is kept.
 - For the server: **Replace this server's key…** (`POST /admin/signer {"replace": "<new id>"}`) makes the new key there; it is then granted in the old account's place.
-- A machine that can't reach a newer trust file goes on believing the old key until its certificate ends.
+- A machine that can't reach a newer trust file goes on believing the old key until its certificate ends. The console and `updraftctl` name that day when a key is taken away.
+
+### Which machines know it
+- **Accounts, Signing, Trust file** in the console counts the machines that are behind and names them; `updraftctl cert status --server URL` does, too. It needs `report.state` on the machines, otherwise they count as "don't say".
+- An [alert](alerts.md) comes when a machine refuses a trust file, and when one still reports an old one more than a day after the new one was published. A machine that is off raises none of these.
+- **Limit:** these figures come through the server, and a stolen one can hide them. It can't move the day the certificate ends.
 
 ## Changing the root
 

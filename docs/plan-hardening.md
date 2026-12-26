@@ -1,6 +1,6 @@
 # Plan: strengthening the trust model
 
-Status: decided by the owner on 2026-12-26, steps 1, 2 and 4 are built, the others are not.
+Status: decided by the owner on 2026-12-26, steps 1 to 4 are built, the others are not.
 
 ## Why
 The model holds where machines check for themselves. It is weaker in six places:
@@ -39,13 +39,15 @@ How it works now: [central-control.md](central-control.md#going-back-to-an-older
 How it works now: [accounts.md](accounts.md#a-fresh-code-for-what-the-server-signs).
 - `Access::Signing` needs an account with a second factor, confirmed in the last 15 minutes (`AccountsApi::allowed`, `maySign`). The console asks for the code in place and goes on with what was asked.
 - Company sign-in: the provider has to confirm it (`require_second_factor`). Otherwise the server says that signing is off for these accounts.
+- Its review found that a password alone could make recovery codes, and so a second factor. That and the ways around it by demoting, linking and the settings are closed.
 - Access keys with `sign` stay as they are: an admin ticked that. Making one, and granting `sign` over OAuth, needs the fresh code.
 - **No app of our own is needed:** the server uses the standard six-digit codes, so any authenticator app works, on a phone or in a password manager.
   Should one be wanted anyway (computers without a phone, no outside app allowed), it is a dead simple one, `apps/updraft-codes`: a list of names with their code and a countdown, *Add…* and *Remove*. Names and settings lie in a local SQLite file, through `libs/db`;
   the secrets lie in the system's key store (`libs/secret_store`), because a copied file would otherwise be the second factor. No network, no account, no sync. It says at setup that on the same computer as the console it protects against a stolen password, not against a stolen computer.
 - **Limit:** it helps against a stolen password or session, not against a stolen server. Step 1 is for that.
 
-### 3. Revocation that can be seen
+### 3. Revocation that can be seen (built)
+How it works now: [central-control.md](central-control.md#which-machines-know-it).
 No end date for the trust file: certificates already end, and a second date would let a lost root stop a whole fleet.
 - Machines already report the serial of their trust file (`MachineStore::storeTrust`). The console shows on **Accounts, Signing** how many are behind, and which.
 - Revoking says what is left: "14 of 210 machines don't know yet. For them the key ends on 3 March at the latest."

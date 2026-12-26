@@ -298,6 +298,10 @@ std::vector<std::string> TrustFile::warnings(base::TimePoint now) const
     return out;
 }
 
+bool Account::runsCode() const { return std::any_of(may.begin(), may.end(), [](const std::string &r) { return r.starts_with("command:"); }); }
+
+bool Account::isShort() const { return runsCode() && !certificates.empty() && certificates.back().until - certificates.back().from <= kShort + std::chrono::hours(24); }
+
 base::TimePoint Account::until() const
 {
     base::TimePoint last{};

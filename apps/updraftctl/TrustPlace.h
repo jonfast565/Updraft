@@ -19,6 +19,7 @@ public:
     // `roots`: what roots.json has to say now. "" or why not; *said: what a person does next.
     std::string write(const updraft::certs::RenewalRound &from, const updraft::certs::TrustEditor::Signed &next, const std::string &roots, std::string *said) const;
     std::string send(const updraft::base::Json &answer) const;                 // --server; "" or why not
+    std::optional<updraft::base::Json> machines(std::string *why) const;       // --server: the fleet's, as it lists them
     std::string leave(const std::string &request) const;                       // the same for a request of one's own
 
 private:

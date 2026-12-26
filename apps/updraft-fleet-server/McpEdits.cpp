@@ -119,7 +119,7 @@ McpEdits::Outcome McpEdits::setAlertLimits(const Json &a, const Work &w)
     const auto done = w.ask(McpTools::plain("PUT", path, next));
     if (done.status != 200) return done.outcome();
     Json limits = Json::Object{};                            // the server answers with the receivers too, which this key may not be allowed to read
-    for (const char *part : {"contact", "rules", "help", "rights", "quiet"}) limits.set(part, done.body["settings"][part]);
+    for (const char *part : {"contact", "rules", "help", "rights", "trust", "quiet"}) limits.set(part, done.body["settings"][part]);
     return {Json().set("settings", std::move(limits)), {}};
 }
 

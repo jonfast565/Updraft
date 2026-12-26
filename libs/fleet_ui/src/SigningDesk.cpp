@@ -74,10 +74,10 @@ int SigningDesk::ready() const
 
 // ---- changing the trust file -------------------------------------------------------------------------------------------------
 
-Issuer::Validity SigningDesk::validity(Account::Kind kind)
+Issuer::Validity SigningDesk::validity(Account::Kind kind, bool shorter)
 {
     const auto from = std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::minutes(5);   // a machine's clock may be a little behind
-    return {from, from + Account::lasts(kind)};
+    return {from, from + (shorter ? Account::kShort : Account::lasts(kind))};
 }
 
 std::string SigningDesk::rootProblem(const std::string &rootSecret)

@@ -6,6 +6,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Signers.h"
 #include "updraft/fleet/SigningMode.h"
+#include "updraft/fleet/TrustReach.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/SigningKey.h"
@@ -72,8 +73,15 @@ CommandLine options()
     return p;
 }
 
-int daysOf(Account::Kind k) { return int(Account::lasts(k).count() / 24); }
 std::string day(base::TimePoint t) { return Time::toIso(t).substr(0, 10); }
+int daysOf(Account::Kind k) { return int(Account::lasts(k).count() / 24); }
+int daysOf(const Account &a) { return int(a.nextLasts().count() / 24); }
+
+// What a person has to know who takes a key away: not every machine hears of it.
+std::string atTheLatest(const Account *a)
+{
+    return !a || a->until() <= Time::now() ? std::string() : ". Machines that are off hear of it when they are back. For those that never do, the key ends on " + day(a->until());
+}
 
 } // namespace
 
@@ -272,7 +280,7 @@ int CertCommand::renewOne() const
     auto e = editor(&why);
     if (!e) return fail(why);
     const Account *there = e->file().find(request->account());
-    const auto v = validity(there ? daysOf(there->kind) : kDays, &why);
+    const auto v = validity(there ? daysOf(*there) : kDays, &why);
     if (!v) return bad(why);
     const int kept = e->keepReleasesOf(request->account(), m_from.releases);
     // Naming it is what a person does after comparing the fingerprint; with a proof it would not have been necessary.
@@ -303,12 +311,13 @@ int CertCommand::replace() const
     auto e = editor(&why);
     if (!e) return fail(why);
     const Account *old = e->file().find(word(1));
-    const auto v = validity(old ? daysOf(old->kind) : kDays, &why);
+    const auto v = validity(old ? daysOf(*old) : kDays, &why);
     if (!v) return bad(why);
     const int gone = e->forgetReleasesOf(word(1), m_from.releases);
+    const std::string end = atTheLatest(old);
     if (why = e->replace(word(1), request->request(), *v); !why.empty()) return fail(why);
     return save(*e, word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(v->until) + ". What " + word(1) + " signed is no longer valid: review what is still in use and sign it again"
-                        + (gone ? " (" + std::to_string(gone) + " release(s) had outlived a certificate; those too)" : ""));
+                        + (gone ? " (" + std::to_string(gone) + " release(s) had outlived a certificate; those too)" : "") + end);
 }
 
 int CertCommand::changeRoot() const
@@ -372,11 +381,23 @@ int CertCommand::status() const
     if (!r->json.empty() && !file) return fail("the trust file there can't be read: " + why);
     if (file) print(*file, m_w.out);
     else m_w.out << "no trust file yet\n";
+    if (file && m_place.onServer()) printReach(file->serial);
     static const std::map<Renewal::State, std::string> kSay{{Renewal::State::Ready, "proven, `cert renew` takes it"}, {Renewal::State::Granted, "granted"}, {Renewal::State::Alone, "proven, of automation: `cert renew` with its key, if it is still needed"}, {Renewal::State::NewAccount, "a new account: compare the key, then `cert issue`"},
                                                             {Renewal::State::NoProof, "NOT proven: compare the key, then `cert renew` with it"}, {Renewal::State::Rival, "ANOTHER KEY is asked for in the same name: find out whose it is"}};
     const auto states = Renewal::states(r->requests, file.value_or(TrustFile()));
     for (std::size_t i = 0; i < states.size(); ++i) m_w.out << "  waits: " << r->requests[i].account() << ", key " << r->requests[i].fingerprint() << "\n    " << kSay.at(states[i]) << "\n";
     return kOk;
+}
+
+// Who still has an older one goes on trusting what was revoked since.
+void CertCommand::printReach(std::int64_t serial) const
+{
+    std::string why;
+    const auto machines = m_place.machines(&why);
+    if (!machines) { m_w.err << "warning: which machines have it is not known: " << why << "\n"; return; }
+    const auto reach = fleet::TrustReach::of(*machines, serial);
+    m_w.out << "  " << reach.text() << "\n";
+    for (const auto &l : reach.late) m_w.out << "    " << l.name << " (" << l.machine << "): " << l.text() << (l.lastSeen.empty() ? "" : ", seen " + l.lastSeen) << "\n";
 }
 
 int CertCommand::drop() const
@@ -397,8 +418,9 @@ int CertCommand::revoke() const
     std::string why;
     auto e = editor(&why);
     if (!e) return fail(why);
+    const std::string end = atTheLatest(e->file().find(word(1)));
     if (why = e->revoke(word(1)); !why.empty()) return fail(why);
-    return save(*e, "revoked " + word(1) + ". Policies and releases it signed are now invalid: sign those still in use again");
+    return save(*e, "revoked " + word(1) + ". Policies and releases it signed are now invalid: sign those still in use again" + end);
 }
 
 int CertCommand::allow() const

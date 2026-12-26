@@ -160,7 +160,7 @@ std::optional<AccountsApi::Unsure> AccountsApi::unsure(const Caller &c) const
         if (at != m_confirmed.end() && m_opt.now() - at->second < kFresh) return std::nullopt;
         return Unsure{"This needs a code from your authenticator app.", Json().set("confirm", true)};
     }
-    if (company && c.account.password.empty()) return Unsure{"Your company sign-in did not confirm a second factor, so nothing is signed for this account."};
+    if (company && c.account.password.empty()) return Unsure{"Your company sign-in did not confirm a second factor. Use an admin account with a password and a second factor, or make one on the server: updraftfleetd user add."};
     return Unsure{"This needs a second factor. Set one up under My account.", Json().set("set_up", true)};
 }
 
@@ -590,9 +590,9 @@ void AccountsApi::renew(const ResponderPtr &s, const Request &r, const Caller &c
         }
         const std::string keep = updraft::base::Crypto::toBase64(Secret::seal(result.refresh.empty() ? old : result.refresh, key, c.account.id));
         // The provider may have replaced the token before something else failed: kept for the next try, and the session's time stays as it was.
-        if (result.outcome == Outcome::Unavailable && !result.refresh.empty()) m_store.renewed(id, c.session.renewBy, keep);
+        if (result.outcome == Outcome::Unavailable && !result.refresh.empty()) m_store.renewed(id, c.session.renewBy, keep, c.session.amr);
         if (result.outcome != Outcome::Ok) return failed(s, result);
-        if (!m_store.renewed(id, m_opt.now() + span, keep)) return refuse(s, 401, "sign in first (or the session has ended)");
+        if (!m_store.renewed(id, m_opt.now() + span, keep, result.amr)) return refuse(s, 401, "sign in first (or the session has ended)");
         done(s, describe(personFor(bearer(r))));
     });
 }
@@ -620,10 +620,15 @@ void AccountsApi::confirm(const ResponderPtr &s, const Request &r, const Caller 
 {
     if (!c.account.secondFactor()) return refuse(s, 409, "There is no second factor to confirm. Set one up under My account.", Json().set("set_up", true));
     std::string detail;
-    if (const std::string why = useCode(c.account, bodyOf(r)["code"].asString(), {}, r, true, &detail); !why.empty()) {
+    if (const std::string why = useCode(c.account, bodyOf(r)["code"].asString(), "session " + c.session.id, r, true, &detail); !why.empty()) {
         refusedTry(c.account.name, c.account.name, "code asked again: " + detail, r);
-        return refuse(s, detail == "too many codes" ? 429 : 400, why);
+        if (++m_wrong[c.session.id] < kWrongCodes) return refuse(s, 400, why);
+        m_wrong.erase(c.session.id);
+        m_store.endSession(c.account.id, c.session.id);
+        m_admin.record("session-ended", by(r, c), c.account.name, "too many wrong codes");
+        return refuse(s, 401, "Too many wrong codes. Sign in again.");
     }
+    m_wrong.erase(c.session.id);
     confirmedNow(c.session.id);
     m_admin.record("confirmed", by(r, c), c.account.name, detail);
     done(s);
@@ -770,6 +775,7 @@ void AccountsApi::removeSecondFactor(const ResponderPtr &s, const Request &r, co
 
 void AccountsApi::freshRecoveryCodes(const ResponderPtr &s, const Request &r, const Caller &c)
 {
+    if (c.account.secondFactor() && !sure(s, c)) return;               // or the password alone would make a second factor
     withPassword(s, r, c, "password", [this, s, r, c](const Json &, const Account &a) {
         const auto codes = AccountAdmin::freshRecoveryCodes();
         if (const std::string why = m_admin.newRecoveryCodes(a.id, codes, by(r, c)); !why.empty()) return refuse(s, 409, why);
@@ -857,7 +863,9 @@ void AccountsApi::changeAccount(const ResponderPtr &s, const Request &r, const C
     if (!target) return refuse(s, 404, "There is no such account.");
     if (body.size() != 1) return refuse(s, 400, "send one change at a time");
     const auto role = Roles::parse(body["role"].asString());
-    if ((role == Role::Admin || (body["enabled"].asBool() && target->role == Role::Admin)) && !sure(s, c)) return;
+    // Demoting counts, too: the password of who is no admin now can be set without a code, and it stays when the role comes back. Disabling is free.
+    const bool wasAdmin = target->role == Role::Admin;
+    if ((role == Role::Admin || (role && wasAdmin) || (body["enabled"].asBool() && wasAdmin)) && !sure(s, c)) return;
     if (role) return settle(s, m_admin.setRole(id, *role, by(r, c)));
     if (body["enabled"].isBool()) return settle(s, m_admin.setEnabled(id, body["enabled"].asBool(), by(r, c)));
     if (body["display_name"].isString()) return settle(s, m_admin.setDisplayName(id, body["display_name"].asString(), by(r, c)));
@@ -891,8 +899,9 @@ void AccountsApi::resetSecondFactor(const ResponderPtr &s, const Request &r, con
 
 void AccountsApi::linkAccount(const ResponderPtr &s, const Request &r, const Caller &c)
 {
-    if (const auto a = m_store.byId(idIn(r, 3)); a && a->role == Role::Admin && !sure(s, c)) return;
-    settle(s, m_admin.link(idIn(r, 3), bodyOf(r)["from"].asString(), by(r, c)));
+    const std::string from = bodyOf(r)["from"].asString();
+    for (const std::string &id : {idIn(r, 3), from}) if (const auto a = m_store.byId(id); a && a->role == Role::Admin && !sure(s, c)) return;
+    settle(s, m_admin.link(idIn(r, 3), from, by(r, c)));
 }
 
 void AccountsApi::accountSessions(const ResponderPtr &s, const Request &r, const Caller &c) { done(s, sessionsJson(idIn(r, 3), c.session.id)); }
@@ -916,6 +925,14 @@ void AccountsApi::settings(const ResponderPtr &s, const Request &, const Caller 
     done(s, std::move(o));
 }
 
+bool AccountsApi::loosens(const std::map<std::string, bool> &settings) const
+{
+    const auto to = [&](const std::string &name, bool open, bool now) { const auto at = settings.find(name); return at != settings.end() && at->second == open && now != open; };
+    if (to("access_keys", true, m_admin.accessKeysOn()) || to("shared_token", true, m_admin.sharedTokenOn()) || to("sso_only", false, m_admin.ssoOnly())) return true;
+    for (const Role role : {Role::Viewer, Role::Operator, Role::Admin}) if (to(std::string("require_2fa_") + Roles::name(role), false, m_admin.secondFactorRequired(role))) return true;
+    return false;
+}
+
 void AccountsApi::changeSettings(const ResponderPtr &s, const Request &r, const Caller &c)
 {
     const Json body = bodyOf(r);
@@ -926,6 +943,7 @@ void AccountsApi::changeSettings(const ResponderPtr &s, const Request &r, const 
     }
     if (values.empty()) return refuse(s, 400, "expected settings to change");
     if (values.contains("sso_only") && values["sso_only"] && !m_sso) return refuse(s, 409, "company sign-in is not set up in the server's config file");
+    if (loosens(values) && !sure(s, c)) return;
     if (const std::string why = m_admin.setSettings(values, by(r, c)); !why.empty()) return refuse(s, 409, why);
     settings(s, r, c);
 }

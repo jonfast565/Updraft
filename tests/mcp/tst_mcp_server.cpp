@@ -205,6 +205,7 @@ public:
         REQUIRE(b.c.tools(key).contains("change_policy"));
         b.s.add("boss", Role::Admin);
         const std::string boss = b.s.token("boss");
+        b.s.enrol(boss);
         UPDRAFT_COMPARE(b.s.call("PUT", "/admin/accounts/" + id, boss, Json().set("role", "viewer")).status, 200);
         const auto left = b.c.tools(key);
         REQUIRE((!left.contains("change_policy") && !left.contains("set_rule") && !left.contains("get_audit_log")));
@@ -346,7 +347,7 @@ public:
         const std::string blind = b.c.key(b.admin, "read change", "blind");
         REQUIRE(!b.c.call(blind, "get_alert_settings").failure.empty());
         const Json said = b.c.good(blind, "set_alert_limits", json(R"({"help":true})"));
-        REQUIRE_MESSAGE((said["settings"]["help"].asBool() && said["settings"]["contact"]["minutes"].asInt() == 90 && said.size() == 1 && said["settings"].size() == 5 && said.dump().find("hooks.example.com") == std::string::npos), said.dump());
+        REQUIRE_MESSAGE((said["settings"]["help"].asBool() && said["settings"]["contact"]["minutes"].asInt() == 90 && said.size() == 1 && said["settings"].size() == 6 && said.dump().find("hooks.example.com") == std::string::npos), said.dump());
         for (const char *part : {"webhook", "mail"}) REQUIRE(b.c.call(key, "set_alert_limits", Json().set(part, Json::Object{})).failure.find("unknown argument") != std::string::npos);
         REQUIRE(!b.c.call(key, "set_alert_limits").failure.empty());
     }

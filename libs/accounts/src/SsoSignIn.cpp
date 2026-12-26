@@ -172,7 +172,7 @@ void SsoSignIn::renew(const Session &s, const Account &a, std::string refreshTok
             }
             ended = !why.empty();
             if (ended) return done({.outcome = Outcome::Refused, .message = "Your company sign-in has ended: " + why + ". Sign in again.", .account = a.id, .subject = a.name, .detail = why});
-            done({.outcome = Outcome::Ok, .account = a.id, .subject = a.name, .refresh = t.refresh});
+            done({.outcome = Outcome::Ok, .account = a.id, .subject = a.name, .amr = SsoConfig::saysHow(t.claims) ? SsoConfig::amrOf(t.claims) : s.amr, .refresh = t.refresh});
         });
         if (ended) m_provider.revoke(t.refresh.empty() ? refreshToken : t.refresh);
         base::Secret::wipe(refreshToken);

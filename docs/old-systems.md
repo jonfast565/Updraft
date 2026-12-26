@@ -44,7 +44,7 @@ These numbers come from how the programs are built, not from such computers.
 | How sure | signature over the raw bytes before parsing; serial never goes back; expiry, pins, recalls and staged rollouts; size and SHA-256 on a private copy; the vendor's `signer`; a `health_check` afterwards |
 | Shown | a bar for the package, and a second one for all of them when there are several |
 
-- They go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may sign what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's signature. They follow a change of the root (`roots.json`) like the agent.
+- They go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may sign what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's signature. They follow a change of the root (`roots.json`) like the agent, and report and show when they refused a trust file.
 - They [join the fleet](#joining-a-fleet) when they can reach the server over HTTP: they report what is installed, take settings from the console, and follow [signed commands](#commands).
 - They remember what happened. An unknown end is never "installed", and an install the computer did not survive shows as interrupted.
 - They never make a key by chance: these systems have no random source fit for one. Theirs is worked out from the code they join with. The build fails if other key-making code gets in.
