@@ -7,7 +7,8 @@
 
 namespace updraft::fleet_ui {
 
-// Keys that let a program use this fleet server in somebody's name (accounts::AccessKey): the list, making one, and ending one. Everybody sees their
+// What lets a program use this fleet server in somebody's name: access keys (accounts::AccessKey) and programs that somebody connected by signing in
+// (accounts::ClientGrant). The list, making a key, and ending either. Everybody sees their
 // own, an admin all of them. The password comes in with the call that uses it, and a new key is forgotten with the sheet: the server doesn't know it either.
 class UPDRAFT_FLEET_UI_EXPORT AccessKeysDesk : public QObject {
     Q_OBJECT
@@ -17,8 +18,9 @@ class UPDRAFT_FLEET_UI_EXPORT AccessKeysDesk : public QObject {
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)                          // why keys would not work now
-    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)       // text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)       // text, line, tone, connected
     Q_PROPERTY(QString whyNotMake READ whyNotMake NOTIFY changed FINAL)
+    Q_PROPERTY(QString signInAt READ signInAt NOTIFY changed FINAL)                  // where programs can sign somebody in, or empty
     // a new one
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed FINAL)
     Q_PROPERTY(QString nameProblem READ nameProblem NOTIFY changed FINAL)
@@ -46,6 +48,7 @@ public:
     QString note() const;
     RowsModel *rows() { return &m_rows; }
     QString whyNotMake() const;
+    QString signInAt() const { return m_on && m_offered ? m_signInAt : QString(); }
     QString name() const { return m_name; }
     void setName(const QString &name);
     QString nameProblem() const;
@@ -70,6 +73,7 @@ public:
     Q_INVOKABLE void create(const QString &password);
     Q_INVOKABLE void copyKey() const;
     Q_INVOKABLE void copyCommand() const;                                            // for Claude Code
+    Q_INVOKABLE void copySignIn() const;                                             // the same without a key: it signs in on the server's page
     Q_INVOKABLE void end(const QString &id);
 
 signals:
@@ -88,7 +92,7 @@ private:
     SureQuestion::Ask m_ask;
     RowsModel m_rows, m_scopes;
     std::set<QString> m_ticked;
-    QString m_problem, m_name, m_refused, m_secret;
+    QString m_problem, m_name, m_refused, m_secret, m_signInAt;
     Step m_step = List;
     State m_state = Loading;
     int m_period = 1, m_turn = 0;

@@ -56,7 +56,7 @@ dt{color:var(--dim)}
 dd{margin:0;overflow-wrap:anywhere}
 fieldset{margin:0 0 12px;padding:8px 12px 4px;border:1px solid var(--line)}
 .tick{display:grid;grid-template-columns:20px 1fr;gap:0 6px;margin:6px 0}
-.tick input{margin:4px 0 0}
+.tick input{margin:4px 0 0;align-self:start}
 .tick b{font-weight:600}
 small{display:block;color:var(--dim);font-size:13px}
 .warn{color:var(--warn)}
@@ -116,8 +116,8 @@ std::string OAuthPages::consent(const Consent &p)
         if (std::find(p.offered.begin(), p.offered.end(), w.scope) == p.offered.end()) continue;
         const std::string name = KeyScopes::name(w.scope);
         const bool always = w.scope == KeyScope::Read;
-        b += "<label class=\"tick\"><input type=\"checkbox\"" + (always ? std::string(" checked disabled") : " name=\"may_" + name + "\" value=\"on\"") + " aria-describedby=\"about-" + name + "\"><span><b>" + w.label + "</b>" +
-             (!always && p.asked.contains(w.scope) ? " (asked for)" : "") + "<small id=\"about-" + name + "\"" + (w.warns ? " class=\"warn\"" : "") + ">" + (w.warns ? "Careful: " : "") + w.hint + "</small></span></label>";
+        b += "<label class=\"tick\"><input type=\"checkbox\"" + (always ? std::string(" checked disabled") : " name=\"may_" + name + "\" value=\"on\"") + "><span><b>" + w.label + "</b>" +
+             (!always && p.asked.contains(w.scope) ? " (asked for)" : "") + "<small" + (w.warns ? " class=\"warn\"" : "") + ">" + (w.warns ? "Careful: " : "") + w.hint + "</small></span></label>";
     }
     b += "</fieldset><p><small>You can end this in the console under Access keys.</small></p>"
          "<button class=\"main\" type=\"submit\" name=\"decision\" value=\"allow\">Allow</button><button type=\"submit\" name=\"decision\" value=\"deny\">Don't allow</button></form>";

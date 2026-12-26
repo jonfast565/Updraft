@@ -106,11 +106,11 @@ QString MyAccountDesk::words() const
 {
     switch (m_step) {
     case About: break;
-    case Password: return m_owed ? tr("An admin set your password. Choose your own before you go on.") : tr("Every other session and every access key of your account ends.");
+    case Password: return m_owed ? tr("An admin set your password. Choose your own before you go on.") : tr("Your other sessions, access keys and connected programs end.");
     case Factor: return m_owed ? tr("Your role needs a second factor. Enter your password to begin.") : tr("Enter your password to begin.");
     case FactorKey: return tr("Enter this key in your authenticator app. Anyone who has it can make your codes.");
     case Codes: return tr("Each works once. They are shown only now.");
-    case TurnOff: return tr("After this your password alone signs you in. Your other sessions and your access keys end.");
+    case TurnOff: return tr("After this your password alone signs you in. Your other sessions, access keys and connected programs end.");
     case NewCodes: return tr("The old recovery codes stop working.");
     }
     return {};
@@ -188,7 +188,7 @@ QString MyAccountDesk::whyNotChange(const QString &current, const QString &fresh
 void MyAccountDesk::changePassword(const QString &current, const QString &fresh)
 {
     if (!whyNotChange(current, fresh, fresh).isEmpty()) return;
-    send("POST", "password", {{"current", current}, {"new", fresh}}, [this](const QJsonObject &answer) { replaced(answer, tr("Password changed. Your other sessions and your access keys have ended.")); }, true);
+    send("POST", "password", {{"current", current}, {"new", fresh}}, [this](const QJsonObject &answer) { replaced(answer, tr("Password changed. Your other sessions, access keys and connected programs have ended.")); }, true);
 }
 
 void MyAccountDesk::startFactor(const QString &password)

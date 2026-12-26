@@ -332,7 +332,6 @@ void OAuthDoor::describe(Flow &f, const ResponderPtr &s, const Request &r)
     q.url = f.ask.client;
     q.publicOnly = true;
     q.setHeader("Accept", "application/json");
-    q.setHeader("User-Agent", "updraft-fleet");
     const std::string id = f.id;
     const bool taken = m_queue && m_queue->post({r.client.network, f.site}, [this, id, s, q] {
         const auto reply = m_around.fetch(q);

@@ -478,6 +478,17 @@ public:
         UPDRAFT_COMPARE(run(""), 0);
         REQUIRE_MESSAGE((out.find("laptop  vera  read  until ") != std::string::npos && out.find("never used") != std::string::npos && out.find("updraft_key_") == std::string::npos), out.c_str());
         UPDRAFT_COMPARE(run("--end " + keys.body["keys"][0]["id"].asString()), 0);
+        // a program that was connected by signing in is in the same list
+        std::string id;
+        s.server().exclusively([&] {
+            accounts::ClientGrant g{.account = s.server().accounts().store().byName("vera")->id, .client = "https://client.example/c.json", .name = "Helper (client.example)", .backTo = "localhost", .method = "password", .scopes = {accounts::KeyScope::Read}};
+            g.created = g.lastUsed = s.clock;
+            g.expires = g.created + accounts::ClientGrant::kLongest;
+            id = s.server().accounts().clients().store().add(g);
+        });
+        UPDRAFT_COMPARE(run(""), 0);
+        REQUIRE_MESSAGE((out.find("Helper (client.example)  vera  read  until ") != std::string::npos && out.find("signed in, back to localhost") != std::string::npos), out.c_str());
+        UPDRAFT_COMPARE(run("--end " + id), 0);
         UPDRAFT_COMPARE(s.call("GET", "/admin/access-keys", session).body["keys"].size(), std::size_t(0));
     }
 
