@@ -498,6 +498,7 @@ public:
         UPDRAFT_TRY_COMPARE(b.text("stand-firewall"), QString("In place on 1, could not be set on 1"), 5000);
         UPDRAFT_COMPARE(b.text("stand-" + q(kHall)), QString("Could not be set: it would cut off sshd (22/tcp)"));
         b.type("settingSearch", "operating system");
+        QTest::mouseMove(b.w(), {5, 5});                       // off the rows, whose tip would be in the pictures
         b.look("settings-system");
         b.click("standsAt-" + q(kHall));
         UPDRAFT_COMPARE(b.settings()->place(), "machine:" + q(kHall));

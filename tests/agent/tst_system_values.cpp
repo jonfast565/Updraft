@@ -148,7 +148,8 @@ public:
         LinuxFirewall p(ufw(f, "ufw allow 22/tcp\n").host(), {});
         UPDRAFT_COMPARE(is(p, item(Kind::Firewall)), std::string("differs"));
         const Json before = p.look(item(Kind::Firewall)).now;
-        REQUIRE((p.apply(item(Kind::Firewall), before).ok && f.was("ufw --force enable") && f.on.contains("ufw.service")));
+        f.on = {"ufw.service"};                                              // just installed: it starts with the system, and hasn't yet
+        REQUIRE((p.apply(item(Kind::Firewall), before).ok && f.was("ufw --force enable") && f.was("systemctl enable --now --no-ask-password ufw.service")));
         f.file("/etc/ufw/ufw.conf", "ENABLED=yes\n");
         UPDRAFT_COMPARE(is(p, item(Kind::Firewall)), std::string("in-place"));
         REQUIRE((p.restore(item(Kind::Firewall), before).ok && f.was("ufw disable")));

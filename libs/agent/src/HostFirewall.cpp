@@ -231,7 +231,7 @@ std::string LinuxFirewall::setTo(const std::string &with, bool on) const
     if (with != "ufw") return "no-tool";
     if (!on) return m_host.tell(kUfw, {"disable"});
     if (const std::string why = m_host.tell(kUfw, {"--force", "enable"}); !why.empty()) return why;
-    return m_host.unitOn("ufw.service") ? "" : m_host.setUnit("ufw.service", true);
+    return m_host.setUnit("ufw.service", true);        // also when it starts with the system: right after ufw was installed it does, and hasn't yet
 }
 
 SystemPart::Done LinuxFirewall::apply(const SystemItem &, const Json &now)
