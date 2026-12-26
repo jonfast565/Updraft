@@ -11,7 +11,7 @@
 }
 - (id)initWithWidth:(float)width finder:(id)finder;
 - (void)setCount:(int)count;
-- (void)setImage:(NSImage *)image name:(NSString *)name state:(NSString *)state at:(int)index;
+- (void)setImage:(NSImage *)image name:(NSString *)name state:(NSString *)state shown:(BOOL)shown at:(int)index;
 - (void)choose:(int)index;      // -1: none
 - (int)chosen;
 @end

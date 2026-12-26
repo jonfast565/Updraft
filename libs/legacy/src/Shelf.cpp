@@ -53,6 +53,14 @@ void Shelf::showAll()
     seek({});
 }
 
+std::vector<std::string> Shelf::wrapped(const std::string &name, const std::function<bool(const std::string &)> &fits)
+{
+    if (fits(name)) return {name};
+    for (std::size_t at = name.rfind(' '); at != std::string::npos && at > 0; at = name.rfind(' ', at - 1))
+        if (fits(name.substr(0, at))) return {name.substr(0, at), name.substr(at + 1)};
+    return {name};
+}
+
 std::string Shelf::narrowed() const
 {
     std::vector<std::string> chosen;

@@ -2,6 +2,7 @@
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/View.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,8 @@ public:
     void choose(int row);
     const Package *chosen() const;
     int starting(const std::string &text) const;   // the first row whose name starts so, -1 = none
+    // A name in two lines at most, broken at a space where the first is full. What is too long even so is for the caller to cut.
+    static std::vector<std::string> wrapped(const std::string &name, const std::function<bool(const std::string &)> &fits);
     std::string nothing() const;                   // what to say when there is no row
 
 private:

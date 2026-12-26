@@ -196,6 +196,13 @@ Shape shapeFor(Glyph g)
         poly(p, {{12, 5.5}, {12, 18.5}});
         poly(p, {{5.5, 12}, {18.5, 12}});
         break;
+    case Glyph::Lock:
+        p.moveTo(8, 11);
+        p.lineTo(8, 7.5);
+        p.cubicTo(8, 2.2, 16, 2.2, 16, 7.5);
+        p.lineTo(16, 11);
+        poly(p, {{5.5, 11}, {18.5, 11}, {18.5, 20}, {5.5, 20}}, true);
+        break;
     case Glyph::Person:
         circle(p, 12, 8, 4);
         poly(p, {{4.5, 20}, {4.5, 16}, {19.5, 16}, {19.5, 20}});

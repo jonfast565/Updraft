@@ -26,6 +26,13 @@ constexpr Drawn kDrawn[] = {
     {"utilities", 0x50, 0x5a, 0x6e, {"............", ".....##.....", "..#.####.#..", "..########..", "...##..##...", ".###....###.", ".###....###.", "...##..##...", "..########..", "..#.####.#..", ".....##.....", "............"}},   // a gear
 };
 
+constexpr int kMark = 13;
+struct Corner { SoftwareOffer::Mark mark; std::uint8_t red, green, blue; std::array<std::string_view, kMark> rows; };
+constexpr Corner kCorners[] = {   // in colours that every screen has
+    {SoftwareOffer::Mark::Tick, 0x00, 0x80, 0x00, {"#############", "#############", "##########oo#", "#########ooo#", "########ooo##", "#oo####ooo###", "#ooo##ooo####", "##oooooo#####", "###oooo######", "####oo#######", "#############", "#############", "#############"}},
+    {SoftwareOffer::Mark::Lock, 0x00, 0x00, 0x80, {"#############", "####ooooo####", "###oo###oo###", "###oo###oo###", "###oo###oo###", "##ooooooooo##", "##ooooooooo##", "##oooo#oooo##", "##oooo#oooo##", "##ooooooooo##", "##ooooooooo##", "#############", "#############"}},
+};
+
 // The glyph in a frame, `side` pixels wide.
 void draw(const Drawn &d, int side, std::string *out)
 {
@@ -79,6 +86,21 @@ std::string SoftwareIcons::picture(const std::string &bytes, const std::string &
     return SoftwareIcon::is(bytes, hash, true) ? bytes : drawn(category);
 }
 
+// At the lower right, with a white line around it that keeps it apart from the picture.
+std::string SoftwareIcons::marked(std::string picture, SoftwareOffer::Mark mark)
+{
+    const auto it = std::find_if(std::begin(kCorners), std::end(kCorners), [mark](const Corner &c) { return c.mark == mark; });
+    if (it == std::end(kCorners) || picture.size() != SoftwareIcon::kPlainBytes) return picture;
+    constexpr int side = SoftwareIcon::kLarge, from = side - kMark;
+    const char ink[] = {char(it->red), char(it->green), char(it->blue), char(0xff)};
+    for (int y = from - 1; y < side; ++y)
+        for (int x = from - 1; x < side; ++x) {
+            const bool dark = y >= from && x >= from && it->rows[std::size_t(y - from)][std::size_t(x - from)] == '#';
+            picture.replace(std::size_t(4 * (y * side + x)), 4, dark ? std::string_view(ink, 4) : std::string_view("\xff\xff\xff\xff", 4));
+        }
+    return picture;
+}
+
 void SoftwareIcons::nearest(int (&rgb)[3], Colours colours)
 {
     if (colours == Colours::All) return;
@@ -115,7 +137,7 @@ std::string SoftwareIcons::on(const std::string &picture, int side, SoftwareIcon
             for (int c = 0; c < 3; ++c) got[c] = wanted[c] = std::clamp((from[c] * p.opacity + below[c] * (255 - p.opacity)) / 255 + at(0, x)[c] / 16, 0, 255);
             nearest(got, colours);
             for (int c = 0; c < 3; ++c) {
-                const int error = wanted[c] - got[c];
+                const int all = wanted[c] - got[c], error = colours == Colours::Sixteen ? all * 3 / 4 : all;   // with so few colours, less of it is calmer
                 at(0, x + 1)[c] += 7 * error;
                 at(1, x - 1)[c] += 3 * error;
                 at(1, x)[c] += 5 * error;

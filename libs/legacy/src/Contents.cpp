@@ -91,7 +91,7 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
         for (const View::Software *s : products()) out.push_back({s->name, shown(s->installed), shown(s->target), s->channel, s->state.text});
     for (int i = 0; tab == Tab::Software && i < m_shelf.count(); ++i) {
         const View::Package &p = m_shelf.at(i);
-        out.push_back({p.name, shown(p.version), p.category, p.publisher, p.state.text});
+        out.push_back({p.name, shown(p.version), p.category, p.publisher, p.mark() == SoftwareOffer::Mark::Nothing ? "" : p.state.text});
     }
     if (tab == Tab::History)
         for (const View::Event &e : m_view.history)

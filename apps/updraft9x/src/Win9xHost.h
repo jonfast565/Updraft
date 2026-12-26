@@ -37,6 +37,7 @@ public:
     bool makeFolder(const std::string &path) override;
     std::unique_ptr<legacy::Stream> openPrivate(const std::string &path) override;   // for administrators, from Windows 2000 on
     std::string systemVersion() const override;
+    std::string systemName() const override { const DWORD v = GetVersion(); return windowsName(int(v & 0xff), int(v >> 8 & 0xff), !(v & 0x80000000), systemVersion()); }
     std::vector<Listed> list(const std::string &folder) override;
     std::unique_ptr<legacy::Stream> openLog(const std::string &path) override;
     std::string realPath(const std::string &folder) const override;

@@ -59,7 +59,7 @@ void ShelfPane::fill()
     const Shelf &shelf = m_contents.shelf();
     if (asIcons()) {
         std::vector<IconPane::Item> items;
-        for (int i = 0; i < shelf.count(); ++i) items.push_back({shelf.at(i).name, shelf.at(i).state.text});
+        for (int i = 0; i < shelf.count(); ++i) items.push_back({shelf.at(i).name, shelf.at(i).said()});
         m_icons.fill(std::move(items), shelf.row());
     } else m_list.fill(Contents::columns(kTab), m_contents.rows(kTab), shelf.row(), true);
     Controls::text(m_what, what(m_contents, kTab));

@@ -39,7 +39,7 @@ class UPDRAFT_SOFTWARE_UI_EXPORT SoftwareShelf : public quick_style::KeyedList {
     Q_PROPERTY(bool icons READ icons WRITE setIcons NOTIFY viewChanged FINAL)
     Q_PROPERTY(QString current READ current WRITE select NOTIFY currentChanged FINAL)
 public:
-    enum Role { KeyRole = Qt::UserRole + 1, NameRole, LineRole, ToneRole, VersionRole, CategoryRole, PublisherRole, PictureRole, HueRole, GlyphRole, ProgressRole };
+    enum Role { KeyRole = Qt::UserRole + 1, NameRole, LineRole, ToneRole, VersionRole, CategoryRole, PublisherRole, PictureRole, HueRole, GlyphRole, ProgressRole, QuietRole, BadgeRole };
     enum State { Loading, Failed, Empty, NoMatch, Shown };
     Q_ENUM(State)
     enum Column { Name, Version, Category, Publisher, Status };
@@ -53,6 +53,7 @@ public:
         SoftwareOffer::Standing standing = SoftwareOffer::Standing::Available;   // for the filter
         QString line;                                              // how it stands
         ui_style::Tone tone = ui_style::Tone::Neutral;
+        SoftwareOffer::Mark mark = SoftwareOffer::Mark::Words;     // whether that is said in words
         int rank = 0;                                              // where that comes when sorted by it
         double progress = -1;
         bool operator==(const Item &) const = default;

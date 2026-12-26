@@ -48,6 +48,8 @@ private:
     void addColumns();
     void addRows();
     bool changeRows(const std::vector<legacy::Contents::Row> &rows);   // the same number: only what is new, so that nothing flickers
+    bool put(int id, const RECT &at) const;
+    int needed(const std::string &text, long width) const;
     void arrange();           // the list, and below it what is said
     void look();              // at the programs that run now
     void endProgram();

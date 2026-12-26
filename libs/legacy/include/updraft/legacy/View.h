@@ -2,6 +2,7 @@
 #include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Engine.h"
 #include "updraft/legacy/Export.h"
+#include "updraft/model/SoftwareOffer.h"
 
 #include <string>
 #include <string_view>
@@ -35,6 +36,8 @@ struct UPDRAFT_LEGACY_EXPORT View {
         std::string text;                 // about it, when it is selected: publisher, version, and why something can't be done
         std::string first;                // what the main button does: "Install", "Update" or "Ask...", "" = nothing
         bool can = false, canRemove = false, isInstalled = false;
+        SoftwareOffer::Mark mark() const { return SoftwareOffer::mark(SoftwareOffer::Standing(rank)); }
+        std::string said() const { return mark() == SoftwareOffer::Mark::Words ? state.text : std::string(); }   // under its icon
     };
 
     std::string subtitle;     // "macos9-ppc, last checked 20:45"

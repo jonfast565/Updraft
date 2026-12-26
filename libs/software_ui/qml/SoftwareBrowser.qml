@@ -133,6 +133,8 @@ Item {
             required line
             required tone
             required progress
+            required quiet
+            required badge
             objectName: view.rowNames + key
             text: name
             selected: key === view.shelf.current

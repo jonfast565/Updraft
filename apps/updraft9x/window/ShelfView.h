@@ -30,8 +30,7 @@ private:
     void sort(int column);
     void showAll();
     void enter();
-    std::string label(const std::string &name, const std::string &state) const;
-    std::string fitted(const std::string &text) const;
+    std::string label(const legacy::View::Package &p) const;
     int picture(const legacy::View::Package &p);
     void addPicture(const std::string &bytes);
     void marks() const;                        // in the menu
@@ -43,7 +42,7 @@ private:
     std::string m_settings;                    // where the view is remembered
     HWND m_window = nullptr;
     HIMAGELIST m_large = nullptr, m_small = nullptr;
-    std::map<std::string, int> m_pictures;     // by hash and category: the number in both lists
+    std::map<std::string, int> m_pictures;     // by hash, category and mark: the number in both lists
     int m_wide = 0;                            // of the text below an icon, in pixels
     bool m_filling = false;                    // the controls change because the program fills them
 };

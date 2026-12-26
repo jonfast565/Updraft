@@ -165,10 +165,10 @@ NSString *const kViewKey = @"SoftwareView";
 // Both sizes of a package's picture, as they are: Mac OS X lays them on any colour.
 - (NSImage *)pictureOf:(const Shelf::Package &)p small:(BOOL)small
 {
-    NSString *key = [NSString stringWithFormat:@"%s/%s/%d", p.icon.c_str(), p.top.c_str(), int(small)];
+    NSString *key = [NSString stringWithFormat:@"%s/%s/%d", p.icon.c_str(), p.top.c_str(), small ? -1 : int(p.mark())];
     if (NSImage *known = [m_pictures objectForKey:key]) return known;
     const std::string kept = p.icon.empty() ? std::string() : [m_controller file:std::string(SoftwareIcons::kFolder) + "/" + SoftwareIcons::file(p.icon)];
-    const std::string bytes = SoftwareIcons::picture(kept, p.icon, p.top);
+    const std::string bytes = SoftwareIcons::marked(SoftwareIcons::picture(kept, p.icon, p.top), p.mark());
     const int side = small ? updraft::SoftwareIcon::kSmall : updraft::SoftwareIcon::kLarge;
     NSBitmapImageRep *dots = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:side pixelsHigh:side bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
                                                                  colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:4 * side bitsPerPixel:32] autorelease];
@@ -209,7 +209,7 @@ NSString *const kViewKey = @"SoftwareView";
     const Shelf &shelf = [self shelf];
     [m_grid setCount:shelf.count()];
     for (int i = 0; i < shelf.count(); ++i)
-        [m_grid setImage:[self pictureOf:shelf.at(i) small:NO] name:[MainView string:shelf.at(i).name] state:[MainView string:shelf.at(i).state.text] at:i];
+        [m_grid setImage:[self pictureOf:shelf.at(i) small:NO] name:[MainView string:shelf.at(i).name] state:[MainView string:shelf.at(i).state.text] shown:!shelf.at(i).said().empty() at:i];
     [m_grid choose:shelf.row()];
 }
 

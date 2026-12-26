@@ -45,6 +45,7 @@ private:
 
     HWND item(int id) const { return GetDlgItem(m_window, id); }
     LRESULT send(int id, UINT message, WPARAM w = 0, LPARAM l = 0) const { return SendMessageA(item(id), message, w, l); }
+    bool put(int id, RECT at) const;
     void show(int id, bool visible) const { ShowWindow(item(id), visible ? SW_SHOWNA : SW_HIDE); }
 
     HWND m_window = nullptr;
@@ -53,6 +54,7 @@ private:
     ClientProcess m_client;
     Book m_book{legacy::Charset::Name::Windows1252};
     std::vector<Book::Line> m_lines;      // that the list shows
+    int m_columns = 0;                   // that it shows
     std::vector<std::string> m_views, m_choices;
     bool m_filling = false;               // the controls change because the program fills them
 };

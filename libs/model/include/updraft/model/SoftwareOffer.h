@@ -45,6 +45,10 @@ public:
     // How it stands in a word or two, in the order in which a list sorts by it.
     enum class Standing { UpdateReady, Waiting, Installed, Withdrawn, Asked, Available, NeedsApproval, Unavailable };
     static Standing standing(std::string_view state, std::string_view install, std::string_view request);
+    // How that shows beside many others. What can simply be had says nothing, the two commonest others are a mark on the picture, and only the
+    // rest takes words. A reader of the screen is always told the words.
+    enum class Mark { Words, Nothing, Tick, Lock };
+    static Mark mark(Standing standing);
     // What somebody can look for by how it stands; it goes together with every other filter.
     enum class Wanted { Any, Available, Installed, Updates, Approval, Unavailable };
     static bool wanted(Wanted what, Standing standing, bool installed);

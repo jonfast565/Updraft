@@ -1,5 +1,6 @@
 #include "ShelfView.h"
 
+#include "ListLook.h"
 #include "Look.h"
 #include "SystemDll.h"
 #include "resource.h"
@@ -15,7 +16,7 @@ using legacy::SoftwareIcons;
 
 namespace {
 constexpr int kControls[] = {IDC_FILTER, IDC_FILTER_STATE, IDC_FILTER_PUBLISHER, IDC_ICONS, IDC_AS_LIST, IDC_SHELF, IDC_ABOUT, IDC_PACKAGE, IDC_FIRST, IDM_REMOVE};
-constexpr int kSpacing = 112, kMostWaiting = 32, kOpenFilter = 180;
+constexpr int kLeastSpacing = 100, kHighSpacing = 66, kMostWaiting = 32, kOpenFilter = 180;
 }
 
 HWND ShelfView::list() const { return item(IDC_SHELF); }
@@ -26,7 +27,10 @@ void ShelfView::setUp(HWND window)
     Look::sink(item(IDC_SHELF));
     for (int i = 0; i < Shelf::kFilters; ++i) send(IDC_FILTER + i, CB_SETDROPPEDWIDTH, kOpenFilter);   // wider than the field: names are long
     // Not every Windows can set how far apart icons are; the message then answers 0.
-    m_wide = send(IDC_SHELF, LVM_SETICONSPACING, 0, MAKELONG(kSpacing, 74)) != 0 ? kSpacing : GetSystemMetrics(SM_CXICONSPACING);
+    RECT inside;
+    GetClientRect(list(), &inside);
+    const int room = int(inside.right) - GetSystemMetrics(SM_CXVSCROLL), spacing = room / (room / kLeastSpacing > 0 ? room / kLeastSpacing : 1);
+    m_wide = send(IDC_SHELF, LVM_SETICONSPACING, 0, MAKELONG(spacing, kHighSpacing)) != 0 ? spacing : GetSystemMetrics(SM_CXICONSPACING);
     if (const auto make = SystemDll::find<decltype(::ImageList_Create)>("comctl32.dll", "ImageList_Create")) {
         m_large = make(SoftwareIcon::kLarge, SoftwareIcon::kLarge, ILC_COLORDDB, kMostWaiting, kMostWaiting);   // the list control ends them with itself
         m_small = make(SoftwareIcon::kSmall, SoftwareIcon::kSmall, ILC_COLORDDB, kMostWaiting, kMostWaiting);
@@ -85,14 +89,10 @@ void ShelfView::setIcons(bool icons)
 void ShelfView::addColumns()
 {
     while (send(IDC_SHELF, LVM_DELETECOLUMN)) {}
-    RECT inside;
-    GetClientRect(list(), &inside);
-    const int width = inside.right - GetSystemMetrics(SM_CXVSCROLL);
     int n = 0;
     for (const Contents::Column &c : Contents::columns(Contents::Tab::Software)) {
         LVCOLUMNA column = {};
-        column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-        column.cx = width * c.percent / 100;
+        column.mask = LVCF_TEXT | LVCF_SUBITEM;
         column.pszText = const_cast<char *>(c.title);
         column.iSubItem = n;
         send(IDC_SHELF, LVM_INSERTCOLUMNA, WPARAM(n++), reinterpret_cast<LPARAM>(&column));
@@ -103,15 +103,19 @@ void ShelfView::fill()
 {
     const Shelf &shelf = m_contents.shelf();
     m_filling = true;
+    std::vector<int> percents;
+    if (!shelf.icons()) for (const Contents::Column &c : Contents::columns(Contents::Tab::Software)) percents.push_back(c.percent);
+    ListLook::columns(list(), percents);
     send(IDC_SHELF, WM_SETREDRAW, FALSE);
     send(IDC_SHELF, LVM_DELETEALLITEMS);
     int n = 0;
     for (const Contents::Row &row : m_contents.rows(Contents::Tab::Software)) {
         LVITEMA cell = {};
         cell.iItem = n;
-        cell.iImage = picture(shelf.at(n++));
+        const legacy::View::Package &package = shelf.at(n++);
+        cell.iImage = picture(package);
         for (const std::string &text : row) {
-            const std::string shown = shelf.icons() ? label(row.front(), row.back()) : text;
+            const std::string shown = shelf.icons() ? label(package) : text;
             cell.mask = cell.iSubItem == 0 ? LVIF_TEXT | LVIF_IMAGE : LVIF_TEXT;
             cell.pszText = const_cast<char *>(shown.c_str());
             send(IDC_SHELF, cell.iSubItem == 0 ? LVM_INSERTITEMA : LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&cell));
@@ -127,36 +131,35 @@ void ShelfView::fill()
     if (row < n) send(IDC_SHELF, LVM_SETITEMSTATE, WPARAM(row), reinterpret_cast<LPARAM>(&mark));
     if (row < n) send(IDC_SHELF, LVM_ENSUREVISIBLE, WPARAM(row), FALSE);
     send(IDC_SHELF, WM_SETREDRAW, TRUE);
+    ListLook::stretch(list(), int(percents.size()));
     InvalidateRect(list(), nullptr, TRUE);
     m_filling = false;
     marks();
     showChosen();
 }
 
-// Two lines under the icon: the name, cut where it does not fit, and how it stands.
-std::string ShelfView::label(const std::string &name, const std::string &state) const { return fitted(name) + "\n" + fitted(state); }
-
-std::string ShelfView::fitted(const std::string &text) const
+// Two lines under the icon: the name and how it stands, or a long name where a mark says that.
+std::string ShelfView::label(const legacy::View::Package &p) const
 {
     const HDC on = GetDC(list());
     const HGDIOBJ before = SelectObject(on, reinterpret_cast<HGDIOBJ>(send(IDC_SHELF, WM_GETFONT)));
     const auto fits = [&](const std::string &s) { SIZE size = {}; GetTextExtentPointA(on, s.data(), int(s.size()), &size); return size.cx <= m_wide - 10; };
-    std::string out = text;
-    for (std::size_t n = text.size(); n > 1 && !fits(out);) out = base::Text::trimmed(text.substr(0, --n)) + "...";
+    std::vector<std::string> lines = p.said().empty() ? Shelf::wrapped(p.name, fits) : std::vector{p.name, p.said()};
+    for (std::string &line : lines) line = ListLook::fitted(line, fits);
     SelectObject(on, before);
     ReleaseDC(list(), on);
-    return out;
+    return base::Text::join(lines, "\n");
 }
 
 int ShelfView::picture(const legacy::View::Package &p)
 {
-    const std::string own = "+" + p.icon, plain = "-" + p.icon + p.top;
+    const std::string mark = "/" + std::to_string(int(p.mark())), own = "+" + p.icon + mark, plain = "-" + p.icon + p.top + mark;
     for (const std::string &key : {own, plain}) if (const auto it = m_pictures.find(key); it != m_pictures.end()) return it->second;
     const std::string kept = p.icon.empty() ? std::string() : m_files.file((std::string(SoftwareIcons::kFolder) + "\\" + SoftwareIcons::file(p.icon)).c_str());
     const std::string bytes = SoftwareIcons::picture(kept, p.icon, p.top);
     const auto count = SystemDll::find<decltype(::ImageList_GetImageCount)>("comctl32.dll", "ImageList_GetImageCount");
     const int number = m_large && count ? count(m_large) : 0;
-    addPicture(bytes);
+    addPicture(SoftwareIcons::marked(bytes, p.mark()));
     return m_pictures[bytes == kept ? own : plain] = number;
 }
 
@@ -250,6 +253,7 @@ bool ShelfView::command(int id, int what)
 bool ShelfView::notified(const NMHDR &what)
 {
     if (what.idFrom != IDC_SHELF || m_filling) return false;
+    ListLook::notified(what);
     const auto &row = reinterpret_cast<const NMLISTVIEW &>(what);
     if (what.code == LVN_COLUMNCLICK) sort(row.iSubItem);
     if (what.code != LVN_ITEMCHANGED || !((row.uNewState ^ row.uOldState) & LVIS_SELECTED)) return false;

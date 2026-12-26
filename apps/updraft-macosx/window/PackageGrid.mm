@@ -1,5 +1,7 @@
 #include "PackageGrid.h"
 
+#include "updraft/legacy/Shelf.h"
+
 #include <algorithm>
 
 namespace { constexpr float kWide = 102, kHigh = 70, kPicture = 32, kLine = 14; }
@@ -25,6 +27,14 @@ namespace { constexpr float kWide = 102, kHigh = 70, kPicture = 32, kLine = 14; 
     [text drawInRect:NSInsetRect(frame, 2, 0) withAttributes:look];
 }
 
+// What of a long name goes to the second line, nil when all of it is on the first.
+- (NSString *)restOf:(NSString *)name in:(double)width
+{
+    NSDictionary *look = [NSDictionary dictionaryWithObject:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]] forKey:NSFontAttributeName];
+    const auto lines = updraft::legacy::Shelf::wrapped([name UTF8String], [&](const std::string &s) { return [[NSString stringWithUTF8String:s.c_str()] sizeWithAttributes:look].width <= width; });
+    return lines.size() > 1 ? [NSString stringWithUTF8String:lines[1].c_str()] : nil;
+}
+
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
     if (![self isEnabled]) return;   // a place without a package
@@ -32,8 +42,12 @@ namespace { constexpr float kWide = 102, kHigh = 70, kPicture = 32, kLine = 14; 
     NSImage *image = [self image];
     [image setFlipped:[view isFlipped]];
     [image drawInRect:NSMakeRect(NSMidX(frame) - kPicture / 2, frame.origin.y + 4, kPicture, kPicture) fromRect:NSZeroRect operation:NSCompositeSourceOver fraction:1];
-    [self line:[self title] in:NSMakeRect(frame.origin.x + 1, frame.origin.y + 39, frame.size.width - 2, kLine) marked:chosen ink:[NSColor controlTextColor]];
-    [self line:[self representedObject] in:NSMakeRect(frame.origin.x + 1, frame.origin.y + 39 + kLine, frame.size.width - 2, kLine) marked:NO ink:[NSColor darkGrayColor]];
+    const NSRect first = NSMakeRect(frame.origin.x + 1, frame.origin.y + 39, frame.size.width - 2, kLine), second = NSOffsetRect(first, 0, kLine);
+    NSString *said = [self representedObject], *name = [self title], *rest = said ? nil : [self restOf:name in:first.size.width - 4];
+    if (rest) name = [name substringToIndex:[name length] - [rest length] - 1];
+    [self line:name in:first marked:chosen ink:[NSColor controlTextColor]];
+    if (rest) [self line:rest in:second marked:chosen ink:[NSColor controlTextColor]];
+    if (said) [self line:said in:second marked:NO ink:[NSColor darkGrayColor]];
     if (!chosen || [[view window] firstResponder] != view) return;
     [NSGraphicsContext saveGraphicsState];
     NSSetFocusRingStyle(NSFocusRingOnly);
@@ -86,13 +100,13 @@ namespace { constexpr float kWide = 102, kHigh = 70, kPicture = 32, kLine = 14; 
     [self setNeedsDisplay:YES];
 }
 
-- (void)setImage:(NSImage *)image name:(NSString *)name state:(NSString *)state at:(int)index
+- (void)setImage:(NSImage *)image name:(NSString *)name state:(NSString *)state shown:(BOOL)shown at:(int)index
 {
     NSCell *cell = [self cellOf:index];
     [cell setEnabled:YES];
     [cell setImage:image];
     [cell setTitle:name];
-    [cell setRepresentedObject:state];
+    [cell setRepresentedObject:shown ? state : nil];
     [cell accessibilitySetOverrideValue:[NSString stringWithFormat:@"%@, %@", name, state] forAttribute:NSAccessibilityDescriptionAttribute];
 }
 

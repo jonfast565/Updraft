@@ -6,6 +6,7 @@
 #include "updraft/ipc/Client.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/pictures/IconFiles.h"
+#include "updraft/quick_style/Items.h"
 #include "updraft/quick_style/ReleaseNotes.h"
 #include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/TrayController.h"
@@ -174,6 +175,14 @@ public:
         UPDRAFT_COMPARE(d.names(), all);
         for (const Json &p : portal.packages) REQUIRE_MESSAGE(d.shown("package:" + QString::fromStdString(p["id"].asString())), p["id"].asString());
         UPDRAFT_TRY(!d.shelf->data(d.shelf->index(0), SoftwareShelf::PictureRole).value<QImage>().isNull(), 5000);
+        // how each stands: a mark, nothing, or words
+        const auto marked = [&](int row, bool quiet, int badge) {
+            const QModelIndex at = d.shelf->index(row);
+            return d.shelf->data(at, SoftwareShelf::QuietRole).toBool() == quiet && d.shelf->data(at, SoftwareShelf::BadgeRole).toInt() == badge;
+        };
+        using Mark = quick_style::IconItem;
+        REQUIRE((marked(0, true, Mark::None) && marked(1, true, Mark::Lock) && marked(2, true, Mark::Tick)));   // Blender, Figma, Firefox
+        REQUIRE((marked(4, false, Mark::None) && marked(6, false, Mark::None)));                                // not available yet, an update
         UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
         QuickLook::snapBoth(d.w, "30-software-icons");
         REQUIRE(d.click("asList"));

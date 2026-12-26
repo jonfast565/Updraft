@@ -157,6 +157,7 @@ View::Package View::package(const SoftwareStatus &s)
     p.text = s.publisher + (s.publisher.empty() || p.version.empty() ? "" : ", ") + (p.version.empty() ? "" : (s.publisher.empty() ? "Version " : "version ") + p.version);
     if (s.state == "update") p.text += (p.text.empty() ? "" : ", ") + s.installed + " is installed";
     p.text = sentence(p.text);
+    if (standing == S::Installed) p.text = "Installed. " + p.text;   // its icon has only a mark
     if (const std::string why = whyNot(s); !why.empty()) p.text += (p.text.empty() ? "" : " ") + why;
     const bool nothing = s.install == "installed" || s.install == "managed" || s.state == "withdrawn";
     p.first = nothing ? "" : s.install == "approval" ? "Ask..." : s.state == "update" ? "Update" : "Install";

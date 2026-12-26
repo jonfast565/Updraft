@@ -7,7 +7,7 @@
 
 namespace updraft::macos9 {
 
-// Icons in rows, as in a window of the Finder: under each its name, and below that how it stands.
+// Icons in rows, as in a window of the Finder: under each its name, and below that how it stands. With nothing to say there, a long name has both lines.
 class IconPane {
 public:
     struct Item { std::string name, state; };
@@ -34,6 +34,7 @@ private:
     Rect inside() const;
     void drawItems() const;
     void drawItem(int index) const;
+    void drawName(const std::string &name, int left, int baseline, bool chosen) const;
 
     ScrollBar m_bar;
     Picture m_picture;

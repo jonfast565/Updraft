@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "AskDialog.h"
+#include "ListLook.h"
 #include "Look.h"
 #include "NtSystem.h"
 #include "SettingsDialog.h"
@@ -10,6 +11,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Cli.h"
 
+#include <algorithm>
+
 namespace updraft::win9x {
 
 using legacy::Contents;
@@ -17,6 +20,7 @@ using legacy::View;
 
 namespace {
 
+constexpr int kMostSaid = 80;   // pixels: the list keeps its room
 constexpr const char *kClass = UPDRAFT_WINDOW_CLASS;
 static_assert(IDM_EXIT == UPDRAFT_WINDOW_EXIT);
 constexpr UINT kTimer = 1, kTimerStep = 150, kHourly = 2, kHour = 60 * 60 * 1000, kLook = 3, kLookAgain = 3000, kLookSoon = 500, kTrayMessage = WM_APP + 1;
@@ -102,6 +106,7 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
     switch (message) {
     case WM_INITDIALOG: setUp(); return false;   // the focus is on the list already
     case WM_COMMAND: command(LOWORD(w), HIWORD(w)); return true;
+    case WM_DRAWITEM: return ListLook::paint(*reinterpret_cast<const DRAWITEMSTRUCT *>(l));
     case WM_NOTIFY: return notified(*reinterpret_cast<const NMHDR *>(l));
     case WM_TIMER:
         if (w == kTimer) return watch(), true;
@@ -232,6 +237,7 @@ bool MainWindow::notified(const NMHDR &what)
 {
     if (what.idFrom == IDC_TABS && what.code == TCN_SELCHANGE) openTab(int(send(IDC_TABS, TCM_GETCURSEL)));
     if (m_shelf.notified(what)) showState();
+    if (what.idFrom == IDC_LIST) ListLook::notified(what);
     if (what.idFrom != IDC_LIST || m_filling || (m_tab != Tab::Updates && m_tab != Tab::Programs)) return false;
     const auto &row = reinterpret_cast<const NMLISTVIEW &>(what);
     if (what.code == LVN_ITEMCHANGED && (row.uNewState & LVIS_SELECTED)) {
@@ -276,7 +282,6 @@ void MainWindow::openTab(int tab)
     SetDlgItemTextA(m_window, IDC_SEEK, m_contents.sought(m_tab).c_str());
     m_filling = false;
     addRows();
-    for (const int id : {IDC_DETAIL, IDC_TONE, IDC_TEXT}) show(id, m_tab == Tab::Updates || hasButton());
     show(IDM_INSTALL, m_tab == Tab::Updates);
     for (const int id : {IDC_SEEK_LABEL, IDC_SEEK}) show(id, seeks);
     show(IDC_LIST, m_tab != Tab::Software);
@@ -289,20 +294,54 @@ void MainWindow::openTab(int tab)
     setEnter();
 }
 
-// What is said about a product takes the room for notes only when it has some. The rest is the list's, whose rows stay where they are.
+// What is said has a box below the list, as high as it needs, with the notes of a product that has some and a picture where that means
+// something. With nothing to say there is no box, only the button if there is one. The rest is the list's.
 void MainWindow::arrange()
 {
-    const RECT notes = place(IDC_NOTES), rows = place(IDC_LIST);
+    const Contents::Detail said = m_contents.detail(m_tab == Tab::Software ? Tab::Updates : m_tab);
+    const bool plain = said.tone == View::Tone::Neutral, updates = m_tab == Tab::Updates;
+    const bool box = updates || m_tab == Tab::Programs || (m_tab == Tab::Computer && (!plain || !said.text.empty())), picture = box && (updates || !plain);
+    show(IDC_DETAIL, box);
+    show(IDC_TEXT, box);
+    show(IDC_TONE, picture);
     if (m_tab == Tab::Software) return;
-    const int down = hasButton() || (m_tab == Tab::Updates && !m_contents.hasNotes()) ? notes.bottom - notes.top : 0;
-    if (place(IDC_TEXT).top != m_home[IDC_TEXT].top + down)
-        for (const auto &[id, r] : m_home) MoveWindow(item(id), r.left, r.top + down, r.right - r.left, r.bottom - r.top - (id == IDC_DETAIL ? down : 0), TRUE);
-    const RECT detail = place(IDC_DETAIL);
-    const int gap = 6, top = place(Contents::canSeek(m_tab) ? IDC_SHELF : IDC_SEEK).top, bottom = m_tab == Tab::Updates || hasButton() ? detail.top - gap : detail.bottom;
-    if (rows.top == top && rows.bottom == bottom) return;
-    MoveWindow(item(IDC_LIST), rows.left, top, rows.right - rows.left, bottom - top, TRUE);
+    const RECT all = m_home[IDC_DETAIL], act = m_home[IDC_ACT];
+    RECT words = m_home[IDC_TEXT];
+    if (!picture) words.left = m_home[IDC_TONE].left;
+    const int gap = 6, high = int(std::max(act.bottom - act.top, picture ? m_home[IDC_TONE].bottom - m_home[IDC_TONE].top : 0L)), inside = std::max(high, std::min(needed(said.text, words.right - words.left), kMostSaid));
+    const int below = updates && m_contents.hasNotes() ? int(all.bottom - place(IDC_NOTES).top) + gap : 2 * gap, top = int(all.bottom) - below - inside - int(words.top - all.top), down = top - int(all.top);
+    put(IDC_DETAIL, {all.left, top, all.right, all.bottom});
+    put(IDC_TEXT, {words.left, words.top + down, words.right, words.top + down + inside});
+    for (const int id : {IDC_TONE, IDM_INSTALL}) put(id, {m_home[id].left, m_home[id].top + down, m_home[id].right, m_home[id].bottom + down});
+    const int aside = box ? 0 : int(all.right - act.right), lower = box ? down : int(all.bottom - act.bottom);
+    put(IDC_ACT, {act.left + aside, act.top + lower, act.right + aside, act.bottom + lower});
+    const bool button = m_tab == Tab::Computer && !m_contents.mainButton(m_tab).title.empty();
+    const RECT rows = place(IDC_LIST);
+    if (!put(IDC_LIST, {rows.left, place(Contents::canSeek(m_tab) ? IDC_SHELF : IDC_SEEK).top, rows.right, box ? top - gap : button ? place(IDC_ACT).top - gap : all.bottom})) return;
     const LRESULT chosen = send(IDC_LIST, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED);
     if (chosen >= 0) send(IDC_LIST, LVM_ENSUREVISIBLE, WPARAM(chosen), FALSE);
+    ListLook::stretch(item(IDC_LIST), int(Contents::columns(m_tab).size()));
+}
+
+// How high it is with lines of that width.
+int MainWindow::needed(const std::string &text, long width) const
+{
+    RECT r = {0, 0, width, 0};
+    const HWND field = item(IDC_TEXT);
+    const HDC on = GetDC(field);
+    const HGDIOBJ before = SelectObject(on, reinterpret_cast<HGDIOBJ>(send(IDC_TEXT, WM_GETFONT)));
+    DrawTextA(on, text.c_str(), -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+    SelectObject(on, before);
+    ReleaseDC(field, on);
+    return int(r.bottom);
+}
+
+// Moves it there; false: that is where it was.
+bool MainWindow::put(int id, const RECT &at) const
+{
+    const RECT now = place(id);
+    if (EqualRect(&now, &at)) return false;
+    return MoveWindow(item(id), at.left, at.top, at.right - at.left, at.bottom - at.top, TRUE);
 }
 
 void MainWindow::look()
@@ -355,14 +394,10 @@ void MainWindow::addColumns()
     m_rows.clear();
     send(IDC_LIST, LVM_DELETEALLITEMS);
     while (send(IDC_LIST, LVM_DELETECOLUMN)) {}
-    RECT inside;
-    GetClientRect(item(IDC_LIST), &inside);
-    const int width = inside.right - GetSystemMetrics(SM_CXVSCROLL);
     int n = 0;
     for (const Contents::Column &c : Contents::columns(m_tab)) {
         LVCOLUMNA column = {};
-        column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-        column.cx = width * c.percent / 100;
+        column.mask = LVCF_TEXT | LVCF_SUBITEM;
         column.pszText = const_cast<char *>(c.title);
         column.iSubItem = n;
         send(IDC_LIST, LVM_INSERTCOLUMNA, WPARAM(n++), reinterpret_cast<LPARAM>(&column));
@@ -375,6 +410,9 @@ void MainWindow::addRows()
     std::vector<Contents::Row> rows = m_contents.rows(m_tab);
     m_filling = true;
     if (m_tab == Tab::Programs && changeRows(rows)) { m_rows = std::move(rows); m_filling = false; return; }
+    std::vector<int> percents;
+    for (const Contents::Column &c : Contents::columns(m_tab)) percents.push_back(c.percent);
+    ListLook::columns(item(IDC_LIST), percents);
     send(IDC_LIST, WM_SETREDRAW, FALSE);
     send(IDC_LIST, LVM_DELETEALLITEMS);
     int n = 0;
@@ -394,6 +432,7 @@ void MainWindow::addRows()
     if (row < n && row >= 0) send(IDC_LIST, LVM_SETITEMSTATE, WPARAM(row), reinterpret_cast<LPARAM>(&chosen));
     if (row < n && row >= 0) send(IDC_LIST, LVM_ENSUREVISIBLE, WPARAM(row), FALSE);
     send(IDC_LIST, WM_SETREDRAW, TRUE);
+    ListLook::stretch(item(IDC_LIST), int(percents.size()));
     InvalidateRect(item(IDC_LIST), nullptr, TRUE);
     m_rows = std::move(rows);
     m_filling = false;

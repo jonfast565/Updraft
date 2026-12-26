@@ -2,6 +2,7 @@
 
 #include "Ink.h"
 #include "MacSystem.h"
+#include "updraft/legacy/Shelf.h"
 
 #include <algorithm>
 
@@ -39,14 +40,21 @@ void IconPane::drawItem(int index) const
     const int row = index / columns() - m_bar.value(), left = m_frame.left + 1 + index % columns() * kWide, top = m_frame.top + 2 + row * kHigh;
     const Item &item = m_items[std::size_t(index)];
     m_picture(index, {short(top + 1), short(left + (kWide - kIcon) / 2)});
-    const int first = top + kIcon + kLine, wide = Ink::text(item.name, left + 4, first, kWide - 8, true);
-    Ink::text(item.state, left + 4, first + kLine, kWide - 8, true);
-    if (index != m_chosen) return;
-    const Rect label = {short(first - kLine + 2), short(left + (kWide - wide) / 2 - 3), short(first + 3), short(left + (kWide + wide) / 2 + 3)};
+    const std::vector<std::string> lines = item.state.empty() ? legacy::Shelf::wrapped(item.name, [](const std::string &s) { return Ink::width(s) <= kWide - 8; }) : std::vector{item.name};
+    const int first = top + kIcon + kLine;
+    if (!item.state.empty()) Ink::text(item.state, left + 4, first + kLine, kWide - 8, true);
+    for (std::size_t i = 0; i < lines.size(); ++i) drawName(lines[i], left, first + int(i) * kLine, index == m_chosen);
+}
+
+void IconPane::drawName(const std::string &name, int left, int baseline, bool chosen) const
+{
+    const int wide = Ink::text(name, left + 4, baseline, kWide - 8, true);
+    if (!chosen) return;
+    const Rect label = {short(baseline - kLine + 2), short(left + (kWide - wide) / 2 - 3), short(baseline + 3), short(left + (kWide + wide) / 2 + 3)};
     if (!MacSystem::color()) return InvertRect(&label);
     Ink::use(Ink::paper(true));
     PaintRect(&label);
-    Ink::text(item.name, left + 4, first, kWide - 8, true);
+    Ink::text(name, left + 4, baseline, kWide - 8, true);
 }
 
 void IconPane::drawItems() const

@@ -98,6 +98,7 @@ SoftwareShelf::Item SoftwareDesk::item(const Json &p) const
     i.line = s.text;
     i.tone = s.tone;
     i.rank = s.rank;
+    if (s.rank == 2 + int(i.standing)) i.mark = SoftwareOffer::mark(i.standing);   // nothing runs and nothing failed
     i.progress = progress ? progress->done : -1;
     return i;
 }

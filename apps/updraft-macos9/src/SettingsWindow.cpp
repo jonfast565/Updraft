@@ -26,7 +26,7 @@ using Control = legacy::SettingsBook::Control;
 namespace {
 
 constexpr Rect kWindowAt = {0, 0, 340, 540};
-constexpr Rect kViewsAt = {12, 14, 32, 254}, kWhereAt = {14, 14, 30, 526}, kListAt = {40, 14, 220, 526}, kLabelAt = {230, 14, 246, 186}, kFieldAt = {227, 190, 247, 374}, kCheckAt = {227, 14, 247, 374}, kSaidAt = {254, 14, 300, 374};
+constexpr Rect kViewsAt = {12, 14, 32, 254}, kWhereAt = {14, 14, 30, 526}, kListAt = {40, 14, 220, 526}, kLabelAt = {230, 14, 246, 214}, kFieldAt = {227, 218, 247, 374}, kCheckAt = kFieldAt, kSaidAt = {254, 14, 300, 374};
 constexpr Rect kDetailAt = {224, 0, 340, 540};
 constexpr short kButtonsLeft = 386, kButtonsTop = 227, kButtonStep = 25, kButtonHeight = 20;
 constexpr Rect kFootAt[] = {{310, 14, 330, 124}, {310, 274, 330, 348}, {310, 362, 330, 436}, {310, 450, 330, 524}};   // join, discard, close, save
@@ -51,7 +51,7 @@ WindowPtr newWindow(ControlHandle *root)
 
 SettingsWindow::SettingsWindow(legacy::Cli &cli, legacy::Host &host, const std::string &folder)
     : m_cli(cli), m_host(host), m_folder(folder), m_window(newWindow(&m_root)), m_where(Controls::add(m_window, {kStaticText}, kWhereAt, "", nullptr)),
-      m_label(Controls::add(m_window, {kStaticText}, kLabelAt, "", nullptr)), m_check(Controls::add(m_window, {kCheckBox}, kCheckAt, "", nullptr)),
+      m_label(Controls::add(m_window, {kStaticText}, kLabelAt, "", nullptr)), m_check(Controls::add(m_window, {kCheckBox}, kCheckAt, "On", nullptr)),
       m_said(Controls::add(m_window, {kStaticText, 0, 1, true}, kSaidAt, "", nullptr)), m_list(m_window, nullptr), m_line(m_window, kFieldAt)
 {
     for (short i = 0; i < Book::kMostButtons; ++i) {
@@ -307,8 +307,7 @@ void SettingsWindow::show()
     SetControlVisibility(m_where, !first, false);
     m_field = m_book.field();
     const bool check = m_field.control == Control::Check, line = m_field.control == Control::Text;
-    Controls::text(m_label, check ? "" : m_field.label);
-    Controls::title(m_check, m_field.label);
+    Controls::text(m_label, m_field.label);
     SetControlValue(m_check, m_field.on);
     SetControlVisibility(m_check, check, false);
     Controls::enable(m_check, m_field.can);

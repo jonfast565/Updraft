@@ -117,6 +117,7 @@ constexpr double kWidth = 560, kHeight = 430, kEdge = 20;
     m_label = [self label:NSMakeRect(kEdge - 3, 164, 330, 17) small:NO in:view];
     m_check = [self button:NSMakeRect(kEdge - 2, 138, 340, 20) does:@selector(check:) in:view];
     [m_check setButtonType:NSSwitchButton];
+    [m_check setTitle:@"On"];
     m_choice = [self menu:NSMakeRect(kEdge - 3, 134, 260, 26) does:@selector(pick:) called:@"Value" in:view];
     m_typed = [self field:[[NSTextField alloc] initWithFrame:NSMakeRect(kEdge, 137, 340, 22)] in:view];
     m_secret = (NSSecureTextField *)[self field:[[NSSecureTextField alloc] initWithFrame:NSMakeRect(kEdge, 137, 340, 22)] in:view];
@@ -355,8 +356,8 @@ constexpr double kWidth = 560, kHeight = 430, kEdge = 20;
         [control setHidden:!there];
         [control setEnabled:f.can];
     }
-    [m_label setStringValue:f.control == Control::Check ? @"" : [MainView string:f.label]];
-    [m_check setTitle:[MainView string:f.label]];
+    [m_label setStringValue:[MainView string:f.label]];
+    [[m_check cell] accessibilitySetOverrideValue:[MainView string:f.label] forAttribute:NSAccessibilityDescriptionAttribute];
     [m_check setState:f.on ? NSOnState : NSOffState];
     if (f.control == Control::Choice) [self fill:m_choice with:f.choices at:f.choice];
     for (NSTextField *field : {m_typed, (NSTextField *)m_secret}) {

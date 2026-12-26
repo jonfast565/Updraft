@@ -1,12 +1,14 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A tile of a UGrid: a picture, a name under it, and a word about it.
+// A tile of a UGrid: a picture, a name under it, and a word about it, or a mark on the picture that stands for the word.
 T.AbstractButton {
     id: tile
     required property string key
     property string line
     property int tone: 1
+    property bool quiet: false    // the word is only read out, and the name has its room
+    property int badge: UIcon.None
     property bool selected: false
     property real progress: -1    // from 0, while something runs
     property int side: 40
@@ -24,18 +26,30 @@ T.AbstractButton {
     Accessible.selected: selected
     contentItem: Item {
         UMark { id: mark; y: 9; anchors.horizontalCenter: parent.horizontalCenter; width: tile.side; height: tile.side; picture: tile.picture; name: tile.text; hue: tile.hue; glyph: tile.glyph }
+        Rectangle {
+            objectName: "badge"
+            visible: tile.badge !== UIcon.None
+            anchors { right: mark.right; bottom: mark.bottom; rightMargin: -5; bottomMargin: -3 }
+            width: 17
+            height: 17
+            color: Theme.page
+            border.width: 1
+            border.color: Theme.tones[tile.tone]
+            UIcon { anchors.centerIn: parent; width: 13; height: 13; name: tile.badge; color: Theme.tones[tile.tone] }
+        }
         UText {
             id: title
             anchors { top: mark.bottom; topMargin: 5; left: parent.left; right: parent.right; leftMargin: 4; rightMargin: 4 }
             text: tile.text
             horizontalAlignment: Text.AlignHCenter
             font.weight: Font.DemiBold
-            maximumLineCount: 1
+            maximumLineCount: tile.quiet ? 2 : 1
             elide: Text.ElideRight
-            wrapMode: Text.NoWrap
+            wrapMode: tile.quiet ? Text.Wrap : Text.NoWrap
         }
         UText {
             anchors { top: title.bottom; left: title.left; right: title.right }
+            visible: !tile.quiet
             text: tile.line
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: Theme.small
@@ -53,5 +67,5 @@ T.AbstractButton {
         }
         Rectangle { visible: tile.progress >= 0; x: 2; y: parent.height - 4; width: (parent.width - 4) * Math.min(1, tile.progress); height: 2; color: Theme.accent }
     }
-    UTip { shown: tile.hovered && title.truncated; text: tile.text }
+    UTip { shown: tile.hovered && (title.truncated || tile.badge !== UIcon.None); text: tile.Accessible.name }
 }

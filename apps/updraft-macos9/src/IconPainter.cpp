@@ -37,7 +37,7 @@ const std::string &IconPainter::bytes(const legacy::View::Package &p)
 
 void IconPainter::draw(const legacy::View::Package &package, int side, Point at, RGBColor paper)
 {
-    const std::string &picture = bytes(package);
+    const std::string picture = side == SoftwareIcon::kLarge ? SoftwareIcons::marked(bytes(package), package.mark()) : bytes(package);
     colors() ? colored(picture, side, at, paper) : dotted(picture, side, at);
 }
 

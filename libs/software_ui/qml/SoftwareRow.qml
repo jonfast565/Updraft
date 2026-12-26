@@ -17,6 +17,8 @@ T.AbstractButton {
     required property int hue
     required property int glyph
     required property real progress
+    required property bool quiet
+    required property int badge
     property var columns: []
     property bool selected: false
     readonly property var cells: [name, version, category, publisher, line]   // by SoftwareShelf.Column
@@ -44,7 +46,7 @@ T.AbstractButton {
                     height: row.height
                     rightPadding: 8
                     verticalAlignment: Text.AlignVCenter
-                    text: row.cells[modelData.column]
+                    text: modelData.column === SoftwareShelf.Status && row.quiet && row.badge === UIcon.None ? "" : row.cells[modelData.column]
                     font.weight: modelData.column === SoftwareShelf.Name ? Font.DemiBold : Font.Normal
                     color: modelData.column === SoftwareShelf.Name ? Theme.ink : modelData.column === SoftwareShelf.Status ? Theme.tones[row.tone] : Theme.muted
                     elide: Text.ElideRight

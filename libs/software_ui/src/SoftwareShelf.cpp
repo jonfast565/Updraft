@@ -335,7 +335,7 @@ int SoftwareShelf::match(const QString &text, int from) const
 QHash<int, QByteArray> SoftwareShelf::roleNames() const
 {
     return {{KeyRole, "key"}, {NameRole, "name"}, {LineRole, "line"}, {ToneRole, "tone"}, {VersionRole, "version"}, {CategoryRole, "category"},
-            {PublisherRole, "publisher"}, {PictureRole, "picture"}, {HueRole, "hue"}, {GlyphRole, "glyph"}, {ProgressRole, "progress"}};
+            {PublisherRole, "publisher"}, {PictureRole, "picture"}, {HueRole, "hue"}, {GlyphRole, "glyph"}, {ProgressRole, "progress"}, {QuietRole, "quiet"}, {BadgeRole, "badge"}};
 }
 
 QVariant SoftwareShelf::data(const QModelIndex &index, int role) const
@@ -354,6 +354,8 @@ QVariant SoftwareShelf::data(const QModelIndex &index, int role) const
     case HueRole: return hueOf(topOf(i.category));
     case GlyphRole: return glyphOf(topOf(i.category));
     case ProgressRole: return i.progress;
+    case QuietRole: return i.mark != SoftwareOffer::Mark::Words;
+    case BadgeRole: return int(i.mark == SoftwareOffer::Mark::Tick ? quick_style::IconItem::Tick : i.mark == SoftwareOffer::Mark::Lock ? quick_style::IconItem::Lock : quick_style::IconItem::None);
     default: return {};
     }
 }

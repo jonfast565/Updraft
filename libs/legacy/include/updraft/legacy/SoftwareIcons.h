@@ -3,6 +3,7 @@
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/model/SoftwareIcon.h"
+#include "updraft/model/SoftwareOffer.h"
 
 #include <set>
 #include <string>
@@ -24,6 +25,8 @@ public:
     // What to draw for a package, always SoftwareIcon::kPlainBytes long: `bytes` when they are the picture the catalogue names, else a plain
     // one for its category, which is one of the ids that a new catalogue starts with.
     static std::string picture(const std::string &bytes, const std::string &hash, const std::string &category);
+    // The same picture with a mark in the corner of its large side: the small one stands beside words.
+    static std::string marked(std::string picture, SoftwareOffer::Mark mark);
     // The picture as a screen can show it: `side` rows of red, green and blue, laid on `paper`, with dots of other colours where it has few.
     enum class Colours { All, Sixteen, BlackAndWhite };   // the sixteen that every Windows has
     static std::string on(const std::string &picture, int side, SoftwareIcon::Pixel paper, Colours colours);

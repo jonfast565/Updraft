@@ -75,6 +75,12 @@ std::string Mac9Host::systemVersion() const   // 0x0922 is 9.2.2
     return (v >> 12 & 0xf ? digit(12) : std::string()) + digit(8) + "." + digit(4) + "." + digit(0);
 }
 
+std::string Mac9Host::systemName() const   // it is called Mac OS since 7.6
+{
+    const std::string v = systemVersion();
+    return v.empty() ? v : (v < "7.6" && v[1] == '.' ? "System " : "Mac OS ") + v;
+}
+
 long Mac9Host::secondsFromGmt()
 {
     MapLocation where = {};

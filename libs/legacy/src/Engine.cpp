@@ -261,7 +261,7 @@ ComputerDetails Engine::details() const
 {
     ComputerDetails d = m_host.details();
     d.name = m_host.machineName();
-    d.system = m_host.systemVersion();
+    d.system = m_host.systemName();
     for (std::string *text : {&d.name, &d.maker, &d.model, &d.serial, &d.system, &d.processor, &d.user}) *text = reportedName(*text, m_host.charset());
     return d;
 }

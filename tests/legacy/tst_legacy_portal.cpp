@@ -250,6 +250,34 @@ public:
         REQUIRE((SoftwareIcons::picture(good.substr(1), hash, "") == box && SoftwareIcons::picture("", hash, "our-own") == box));
     }
 
+    // What can be had says nothing, two states are a mark on the large picture, and the rest keeps its words.
+    void marks()
+    {
+        using Mark = SoftwareOffer::Mark;
+        using Standing = SoftwareOffer::Standing;
+        using Icons = legacy::SoftwareIcons;
+        legacy::View::Package p;
+        p.state.text = "Words";
+        const auto said = [&](Standing s) { p.rank = int(s); return p.said(); };
+        for (const Standing s : {Standing::Available, Standing::Installed, Standing::NeedsApproval}) UPDRAFT_COMPARE(said(s), std::string());
+        for (const Standing s : {Standing::UpdateReady, Standing::Waiting, Standing::Withdrawn, Standing::Asked, Standing::Unavailable, Standing(99), Standing(-1)}) UPDRAFT_COMPARE(said(s), std::string("Words"));
+        const std::string plain = Icons::picture("", "", "security"), tick = Icons::marked(plain, Mark::Tick), lock = Icons::marked(plain, Mark::Lock);
+        REQUIRE((Icons::marked(plain, Mark::Nothing) == plain && Icons::marked(plain, Mark::Words) == plain && Icons::marked("short", Mark::Tick) == "short"));
+        REQUIRE((tick != plain && lock != plain && tick != lock && tick.size() == plain.size()));
+        const std::size_t large = 4 * SoftwareIcon::kLarge * SoftwareIcon::kLarge;
+        REQUIRE((tick.substr(large) == plain.substr(large) && tick.substr(0, large / 2) == plain.substr(0, large / 2)));
+        for (const auto colours : {Icons::Colours::Sixteen, Icons::Colours::BlackAndWhite})   // told apart on every screen
+            REQUIRE(Icons::on(tick, SoftwareIcon::kLarge, {255, 255, 255, 255}, colours) != Icons::on(lock, SoftwareIcon::kLarge, {255, 255, 255, 255}, colours));
+        const auto fits = [](const std::string &s) { return s.size() <= 10; };
+        using Lines = std::vector<std::string>;
+        REQUIRE((legacy::Shelf::wrapped("Font Pack", fits) == Lines{"Font Pack"}));
+        REQUIRE((legacy::Shelf::wrapped("Letter Writer Professional", fits) == Lines{"Letter", "Writer Professional"}));
+        REQUIRE((legacy::Shelf::wrapped("Extraordinarily long", fits) == Lines{"Extraordinarily long"}));
+        UPDRAFT_COMPARE(legacy::Host::windowsName(4, 0, false, "4.0"), std::string("Windows 95 (4.0)"));
+        UPDRAFT_COMPARE(legacy::Host::windowsName(4, 0, true, "4.0.1381"), std::string("Windows NT 4.0.1381"));
+        UPDRAFT_COMPARE(legacy::Host::windowsName(6, 2, true, "6.2.9200"), std::string("Windows 6.2.9200"));
+    }
+
     // What the windows show: the same software as icons and as a list, found, filtered, sorted and chosen in the same way.
     void theShelf()
     {
@@ -287,7 +315,7 @@ public:
         REQUIRE((shelf.choices(By::Publisher) == std::vector<std::string>{"Any Publisher", "ACME", "Others"}));
         UPDRAFT_COMPARE(shelf.narrowed(), std::string("All Software"));
         UPDRAFT_COMPARE(shelf.at(1).top, std::string("development"));
-        REQUIRE((w.rows(Contents::Tab::Software)[1] == Contents::Row{"The fix", "1.0.0", "Databases", "ACME", "Available"}));
+        REQUIRE((w.rows(Contents::Tab::Software)[1] == Contents::Row{"The fix", "1.0.0", "Databases", "ACME", ""}));
         shelf.sort(legacy::Shelf::State);
         REQUIRE_MESSAGE(names().ends_with("ant;"), names());               // one without a version last
         shelf.sort(legacy::Shelf::State);
@@ -565,4 +593,5 @@ UPDRAFT_CASE(TstLegacyPortal, asksForIt)
 UPDRAFT_CASE(TstLegacyPortal, fromTheCommandLine)
 UPDRAFT_CASE(TstLegacyPortal, pictures)
 UPDRAFT_CASE(TstLegacyPortal, theShelf)
+UPDRAFT_CASE(TstLegacyPortal, marks)
 UPDRAFT_CASE(TstLegacyPortal, wordsOfACommandLine)

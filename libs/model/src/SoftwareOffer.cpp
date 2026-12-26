@@ -72,6 +72,16 @@ SoftwareOffer::Standing SoftwareOffer::standing(std::string_view state, std::str
     return state == "available" ? Standing::Available : Standing::Unavailable;
 }
 
+SoftwareOffer::Mark SoftwareOffer::mark(Standing standing)
+{
+    switch (standing) {
+    case Standing::Available: return Mark::Nothing;
+    case Standing::Installed: return Mark::Tick;
+    case Standing::NeedsApproval: return Mark::Lock;
+    default: return Mark::Words;
+    }
+}
+
 bool SoftwareOffer::wanted(Wanted what, Standing standing, bool installed)
 {
     switch (what) {

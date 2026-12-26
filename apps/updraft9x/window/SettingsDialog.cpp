@@ -1,6 +1,7 @@
 #include "SettingsDialog.h"
 
 #include "AskDialog.h"
+#include "ListLook.h"
 #include "Look.h"
 #include "NtSystem.h"
 #include "SystemDll.h"
@@ -23,7 +24,8 @@ using Control = legacy::SettingsBook::Control;
 namespace {
 constexpr UINT kTimer = 1, kTimerStep = 150;
 constexpr int kMostTyped = 1000;
-constexpr int kWidths[2][3] = {{46, 34, 20}, {42, 58, 0}};   // of the columns in percent: of the first list, and of those that open in it
+constexpr long kEdge = 8, kFieldTop = 136, kSaidTop = 153, kSaidHigh = 17, kListTop = 24, kListHigh = 106, kWhole = 364, kActLeft = 290, kActWide = 82, kActHigh = 14;   // as in window.rc
+const std::vector<int> kWidths[2] = {{46, 34, 20}, {42, 58, 0}};   // of the columns in percent: of the first list, and of those that open in it
 }
 
 SettingsDialog::SettingsDialog(HINSTANCE program, const std::string &folder) : m_program(program), m_folder(folder), m_client(folder)
@@ -50,6 +52,7 @@ INT_PTR CALLBACK SettingsDialog::received(HWND window, UINT message, WPARAM w, L
     auto *self = reinterpret_cast<SettingsDialog *>(GetWindowLongA(window, DWL_USER));
     if (Look::colors(message)) return INT_PTR(Look::paper(HDC(w)));
     if (!self) return FALSE;
+    if (message == WM_DRAWITEM) return ListLook::paint(*reinterpret_cast<const DRAWITEMSTRUCT *>(l));
     if (message == WM_NOTIFY) return self->notified(*reinterpret_cast<const NMHDR *>(l));
     if (message == WM_TIMER) return self->watch(), TRUE;
     if (message != WM_COMMAND) return FALSE;
@@ -96,6 +99,7 @@ void SettingsDialog::command(int id, int what)
 
 bool SettingsDialog::notified(const NMHDR &what)
 {
+    if (what.idFrom == IDC_SETTINGS) ListLook::notified(what);
     if (what.idFrom != IDC_SETTINGS || m_filling) return false;
     if (what.code == UINT(NM_DBLCLK)) openOrTick();
     if (what.code == UINT(LVN_KEYDOWN) && reinterpret_cast<const NMLVKEYDOWN &>(what).wVKey == VK_SPACE) openOrTick();
@@ -234,10 +238,10 @@ void SettingsDialog::showLines()
     const bool before = m_filling;
     m_filling = true;
     std::vector<Book::Line> all = m_book.lines();
-    RECT inside;
-    GetClientRect(item(IDC_SETTINGS), &inside);
-    const int width = inside.right - (all.size() > 8 && !m_lines.empty() ? 0 : GetSystemMetrics(SM_CXVSCROLL));
-    for (int i = 0; i < 3; ++i) send(IDC_SETTINGS, LVM_SETCOLUMNWIDTH, WPARAM(i), MAKELPARAM(width * kWidths[!m_book.first()][i] / 100, 0));
+    const int columns = m_book.first() ? 3 : 2;
+    const bool others = columns != m_columns || all.size() != m_lines.size();
+    if (others) ListLook::columns(item(IDC_SETTINGS), kWidths[!m_book.first()]);
+    m_columns = columns;
     while (send(IDC_SETTINGS, LVM_GETITEMCOUNT) > LRESULT(all.size())) send(IDC_SETTINGS, LVM_DELETEITEM, all.size());
     for (std::size_t i = 0; i < all.size(); ++i) {
         const bool there = i < std::size_t(send(IDC_SETTINGS, LVM_GETITEMCOUNT));
@@ -253,6 +257,7 @@ void SettingsDialog::showLines()
         }
     }
     m_lines = std::move(all);
+    if (others) ListLook::stretch(item(IDC_SETTINGS), columns);
     LVITEMA chosen = {};
     chosen.state = chosen.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
     const int row = m_book.chosen();
@@ -273,8 +278,8 @@ void SettingsDialog::showField()
         show(id, there);
         EnableWindow(item(id), f.can);
     }
-    text(IDC_LABEL, f.control == Control::Check ? "" : f.label);
-    text(IDC_CHECK, f.control == Control::Check ? base::Text::replaceAll(f.label, "&", "&&") : "");
+    text(IDC_LABEL, f.label);
+    show(IDC_LABEL, !f.label.empty());   // an empty one would still paint over what is in its place
     send(IDC_CHECK, BM_SETCHECK, f.on ? BST_CHECKED : BST_UNCHECKED);
     if (f.choices != m_choices) {
         m_choices = f.choices;
@@ -294,9 +299,28 @@ void SettingsDialog::button(int id, const Book::Button *b) const
     show(id, b != nullptr);
 }
 
+// left, top, width and height, in the units of the dialog's template; false: that is where it was
+bool SettingsDialog::put(int id, RECT at) const
+{
+    MapDialogRect(m_window, &at);
+    RECT now;
+    GetWindowRect(item(id), &now);
+    MapWindowPoints(nullptr, m_window, reinterpret_cast<POINT *>(&now), 2);
+    if (now.left == at.left && now.top == at.top && now.right - now.left == at.right && now.bottom - now.top == at.bottom) return false;
+    MoveWindow(item(id), at.left, at.top, at.right, at.bottom, FALSE);
+    RedrawWindow(m_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);   // all of it: they pass over each other
+    return true;
+}
+
 void SettingsDialog::showButtons()
 {
     const auto all = m_book.buttons(), foot = m_book.foot();
+    // beside the field and below that; without a field in a row in its place
+    const bool field = m_book.field().control != Control::Nothing;
+    const long more = !m_book.first() && int(all.size()) == Book::kMostButtons && m_book.about().empty() ? kSaidHigh : 0;   // a list of entries: nothing is said below it
+    if (put(IDC_SETTINGS, {kEdge, kListTop, kWhole, kListHigh + more})) ListLook::stretch(item(IDC_SETTINGS), m_columns);   // a scroll bar may have come
+    for (int i = 0; i < int(all.size()); ++i) put(IDC_DO + i, field ? RECT{kActLeft, i == 0 ? kFieldTop : kSaidTop, kActWide, kActHigh} : RECT{kEdge + i * (kActWide + 4), kFieldTop + more, kActWide, kActHigh});
+    put(IDC_SAID, {kEdge, field || !all.empty() ? kSaidTop + 1 : kFieldTop, field ? kActLeft - 2 * kEdge : kWhole, kSaidHigh});
     for (int i = 0; i < Book::kMostButtons; ++i) button(IDC_DO + i, i < int(all.size()) ? &all[std::size_t(i)] : nullptr);
     const auto of = [&foot](Do what) { for (const auto &b : foot) if (b.what == what) return &b; return static_cast<const Book::Button *>(nullptr); };
     const Book::Button close{Do::Cancel, "Close", !m_client.running()};
@@ -306,7 +330,12 @@ void SettingsDialog::showButtons()
     button(IDCANCEL, m_book.first() ? &close : of(Do::Cancel));
 }
 
-void SettingsDialog::showSaid() { text(IDC_SAID, m_client.running() ? "Saving..." : m_book.about()); }
+void SettingsDialog::showSaid()
+{
+    const std::string said = m_client.running() ? "Saving..." : m_book.about();
+    text(IDC_SAID, said);
+    show(IDC_SAID, !said.empty());
+}
 
 std::string SettingsDialog::typed(int id) const
 {

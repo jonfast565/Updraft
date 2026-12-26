@@ -40,6 +40,7 @@ public:
     bool rename(const std::string &from, const std::string &to) override;
     std::unique_ptr<legacy::Stream> openPrivate(const std::string &path) override;
     std::string systemVersion() const override;
+    std::string systemName() const override { const std::string v = systemVersion(); return v.empty() ? v : "Mac OS X " + v; }
     std::vector<Listed> list(const std::string &folder) override;
     std::unique_ptr<legacy::Stream> openLog(const std::string &path) override;
     std::string realPath(const std::string &folder) const override;

@@ -69,6 +69,14 @@ public:
     virtual std::string platform() const = 0;                 // as in a manifest: "windows9x-x86"
     virtual std::string machineName() const = 0;              // hashed, unless report.identify is on
     virtual std::string systemVersion() const { return {}; }  // "Windows 4.0.950": told only with report.telemetry
+    virtual std::string systemName() const { return systemVersion(); }   // for people: "Windows 95 (4.0)"
+    static std::string windowsName(int major, int minor, bool nt, const std::string &number)
+    {
+        static const struct { bool nt; int major, minor; const char *name; } kNames[] = {{false, 4, 0, "95"}, {false, 4, 10, "98"}, {false, 4, 90, "Me"},
+            {true, 5, 0, "2000"}, {true, 5, 1, "XP"}, {true, 5, 2, "Server 2003"}, {true, 6, 0, "Vista"}, {true, 6, 1, "7"}};   // later ones don't say it to a program this old
+        for (const auto &n : kNames) if (n.nt == nt && n.major == major && n.minor == minor) return std::string("Windows ") + n.name + " (" + number + ")";
+        return (nt && major < 5 ? "Windows NT " : "Windows ") + number;
+    }
     // Only told with report.details. The name and the system's version are added by the engine.
     virtual ComputerDetails details() const { return {}; }
     // Only told with report.disks: each fixed volume with its space. No system this client runs on says how healthy a disk is.
