@@ -10,8 +10,7 @@
 class OAuthPages {
 public:
     static std::string text(const std::string &s);                 // as HTML, also inside quotation marks
-    // The Content-Security-Policy; `next`: another address a form may lead to, "" = none.
-    static std::string policy(const std::string &next);
+    static const std::string &policy();                           // the Content-Security-Policy
 
     struct SignIn { std::string flow, client, company, problem; bool passwords = true; };
     static std::string signIn(const SignIn &p);
@@ -24,12 +23,14 @@ public:
     };
     static std::string consent(const Consent &p);
     static std::string wait(const std::string &flow);
+    // The program gets its answer. Not a redirect: browsers hold what a form leads to against `form-action`, every further redirect of the program too.
+    static std::string back(const std::string &to, const std::string &name);
     // Nothing goes on from here. `back`: where the program hears of it, "" = nowhere.
     static std::string over(const std::string &heading, const std::string &why, const std::string &back, const std::string &name);
 
 private:
     static const std::string &style();
-    static std::string page(const std::string &title, const std::string &body);
+    static std::string page(const std::string &title, const std::string &body, const std::string &next = {});
     static std::string problem(const std::string &why);
     static std::string hidden(const std::string &flow);
 };

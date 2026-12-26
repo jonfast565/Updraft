@@ -66,19 +66,15 @@ hr{margin:16px 0;border:0;border-top:1px solid var(--line)})";
     return css;
 }
 
-// A form's answer may send the browser on, which some browsers count as a part of the form. An address in brackets can't be named here, so for one
-// of those any http address has to do.
-std::string OAuthPages::policy(const std::string &next)
+const std::string &OAuthPages::policy()
 {
-    static const std::string hash = Crypto::toBase64(Crypto::sha256(style()));
-    const auto u = Url::parse(next);
-    const std::string more = !u ? std::string() : u->host().starts_with('[') ? " " + u->scheme() + ":" : " " + u->scheme() + "://" + u->host() + (u->port() < 0 ? std::string() : ":" + std::to_string(u->port()));
-    return "default-src 'none'; style-src 'sha256-" + hash + "'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" + more;
+    static const std::string all = "default-src 'none'; style-src 'sha256-" + Crypto::toBase64(Crypto::sha256(style())) + "'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+    return all;
 }
 
-std::string OAuthPages::page(const std::string &title, const std::string &body)
+std::string OAuthPages::page(const std::string &title, const std::string &body, const std::string &next)
 {
-    return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + text(title) + " - Updraft Fleet</title><style>" + style() +
+    return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" + (next.empty() ? std::string() : "<meta http-equiv=\"refresh\" content=\"0;url=" + text(next) + "\">") + "<title>" + text(title) + " - Updraft Fleet</title><style>" + style() +
            "</style></head><body><main><h1>" + text(title) + "</h1>" + body + "</main></body></html>\n";
 }
 
@@ -125,6 +121,11 @@ std::string OAuthPages::consent(const Consent &p)
 }
 
 std::string OAuthPages::wait(const std::string &flow) { return page("One moment", "<p>The last step is not done yet.</p><p><a class=\"button main\" href=\"/oauth/step?flow=" + text(flow) + "\">Continue</a></p>"); }
+
+std::string OAuthPages::back(const std::string &to, const std::string &name)
+{
+    return page("Back to " + name, "<p>Your browser goes there by itself.</p><p><a class=\"button main\" href=\"" + text(to) + "\">Continue</a></p>", to);
+}
 
 std::string OAuthPages::over(const std::string &heading, const std::string &why, const std::string &back, const std::string &name)
 {

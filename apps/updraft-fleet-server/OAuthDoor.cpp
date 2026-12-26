@@ -111,9 +111,9 @@ void OAuthDoor::json(const ResponderPtr &s, int status, const Json &body, Header
     s->sendJson(status, body, std::move(more));
 }
 
-void OAuthDoor::page(const ResponderPtr &s, int status, const std::string &html, const std::string &next, const Headers &more)
+void OAuthDoor::page(const ResponderPtr &s, int status, const std::string &html, const Headers &more)
 {
-    Headers h = {{"Content-Type", "text/html; charset=utf-8"}, {"Content-Security-Policy", OAuthPages::policy(next)}, {"X-Frame-Options", "DENY"}, {"X-Content-Type-Options", "nosniff"},
+    Headers h = {{"Content-Type", "text/html; charset=utf-8"}, {"Content-Security-Policy", OAuthPages::policy()}, {"X-Frame-Options", "DENY"}, {"X-Content-Type-Options", "nosniff"},
                  {"Referrer-Policy", "no-referrer"}, {"Cross-Origin-Opener-Policy", "same-origin"}, {"Cache-Control", "no-store"}};
     h.insert(h.end(), more.begin(), more.end());
     s->send(status, html, h);
@@ -191,18 +191,18 @@ std::string OAuthDoor::clientHost(const Flow &f) { const auto u = Url::parse(f.a
 
 void OAuthDoor::show(const ResponderPtr &s, const Flow &f, const Headers &more)
 {
-    if (f.busy) return page(s, 200, OAuthPages::wait(f.id), {}, more);
+    if (f.busy) return page(s, 200, OAuthPages::wait(f.id), more);
     if (f.stage == Stage::SignIn) {
         const SsoConfig *c = m_accounts.company();
-        return page(s, 200, OAuthPages::signIn({f.id, clientHost(f), c ? c->name : std::string(), f.problem, !m_accounts.companyOnly()}), {}, more);
+        return page(s, 200, OAuthPages::signIn({f.id, clientHost(f), c ? c->name : std::string(), f.problem, !m_accounts.companyOnly()}), more);
     }
-    if (f.stage == Stage::Code) return page(s, 200, OAuthPages::code(f.id, f.problem), {}, more);
-    if (f.stage == Stage::Over) return page(s, 200, OAuthPages::over(f.heading, f.problem, f.back, f.client ? f.client->name : std::string()), {}, more);
+    if (f.stage == Stage::Code) return page(s, 200, OAuthPages::code(f.id, f.problem), more);
+    if (f.stage == Stage::Over) return page(s, 200, OAuthPages::over(f.heading, f.problem, f.back, f.client ? f.client->name : std::string()), more);
     const Caller who = m_accounts.personFor(f.token);
     if (who.kind != Caller::Kind::Person) return lost(s);          // the session ended meanwhile
     OAuthPages::Consent p{f.id, f.client->name, f.client->host, Url::parse(f.ask.redirect)->host(), who.account.name, Roles::name(who.role()), ClientMetadata::isLocal(f.ask.redirect), {}, f.ask.scopes};
     for (const KeyScope k : ClientGrant::offered()) if (Roles::covers(who.role(), KeyScopes::least(k))) p.offered.push_back(k);
-    page(s, 200, OAuthPages::consent(p), f.ask.redirect, more);
+    page(s, 200, OAuthPages::consent(p), more);
 }
 
 OAuthDoor::Flow *OAuthDoor::flowOf(const Fields &f, const Request &r)
@@ -382,10 +382,10 @@ void OAuthDoor::consent(const ResponderPtr &s, const Request &r)
     } else if (in->value("decision") != "deny") {
         return onward(s, f->id);
     }
-    const std::string to = backTo(*f, answer), key = AccountStore::hashOf(f->id);
+    const std::string html = OAuthPages::back(backTo(*f, answer), f->client->name), key = AccountStore::hashOf(f->id);
     finish(*f, {}, {});
     m_flows.erase(key);
-    s->send(303, "", {{"Location", to}, {"Referrer-Policy", "no-referrer"}, {"Cache-Control", "no-store"}});
+    page(s, 200, html);
 }
 
 // ---- through the company ----

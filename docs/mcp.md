@@ -115,7 +115,7 @@ Name machines where a mistake costs little. **Whoever breaks into the server, or
 - **An AI may believe what it reads.** Machine names, notes, help requests and script output are written by others, and one of them could tell the AI to do something. The server tells the client
   that this is data, but can't make sure of it. A key with `private` and `sign` together lets such a text reach your fleet; prefer two keys, or none with `sign`. With `run` it is worse: what a script prints may lead to the next script.
 - What a tool answers goes to the AI's provider.
-- Everything a key does is in the server's record as `alice via key Claude on my laptop`; a connected program stands there with its name and host.
+- Everything a key does is in the server's record as `alice via key Claude on my laptop`; a connected program as `alice via client Claude Code (claude.ai)`.
 
 ## Protocol
 

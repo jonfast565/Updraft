@@ -37,7 +37,12 @@ class TstMcpOauth {
         int status = 0;
         std::string body;
         io::HttpResponse head;
-        std::string to() const { return head.header("Location"); }
+        // where the browser goes by itself: by a redirect, or from the last page
+        std::string to() const
+        {
+            const std::string by = between(body, "http-equiv=\"refresh\" content=\"0;url=", "\"");
+            return by.empty() ? head.header("Location") : base::Text::replaceAll(by, "&amp;", "&");
+        }
     };
     static Page send(io::HttpRequest r)
     {
@@ -111,12 +116,12 @@ class TstMcpOauth {
             for (const auto &[n, v] : headers) r.setHeader(n, v);
             return send(std::move(r));
         }
-        int mcp(const std::string &token, std::string *challenge = nullptr, std::string *body = nullptr) const
+        int mcp(const std::string &token, std::string *challenge = nullptr, std::string *body = nullptr, const std::string &ask = R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})") const
         {
             io::HttpRequest r;
             r.method = "POST";
             r.url = issuer + "/mcp";
-            r.body = R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})";
+            r.body = ask;
             r.setHeader("Content-Type", "application/json");
             if (!token.empty()) r.setHeader("Authorization", "Bearer " + token);
             const Page p = send(std::move(r));
@@ -210,7 +215,7 @@ class TstMcpOauth {
         Fields f = ticks;
         f.emplace_back("decision", "allow");
         const Page p = w.post("/oauth/consent", f);
-        REQUIRE_MESSAGE((p.status == 303 && p.to().starts_with(std::string(kBack) + "?code=")), (p.to() + p.body));
+        REQUIRE_MESSAGE((p.status == 200 && p.to().starts_with(std::string(kBack) + "?code=")), (p.to() + p.body));
         return param(p.to(), "code");
     }
     // Somebody with a password, all the way.
@@ -291,9 +296,9 @@ public:
         REQUIRE((has(consent.body, "Any program on this computer") && has(consent.body, "may_private") && has(consent.body, "(asked for)") && has(consent.body, "may_change")));
         REQUIRE((!has(consent.body, "may_sign") && !has(consent.body, "may_run") && !has(consent.body, "may_read")));   // not hers to give; never; always on
         UPDRAFT_COMPARE(int(base::Text::split(consent.body, '\n').size()) > 0 && has(consent.body, "checked disabled"), true);
-        REQUIRE_MESSAGE(has(consent.head.header("Content-Security-Policy"), "form-action 'self' http://127.0.0.1:5000"), consent.head.header("Content-Security-Policy"));
+        REQUIRE_MESSAGE(has(consent.head.header("Content-Security-Policy"), "form-action 'self'"), consent.head.header("Content-Security-Policy"));
         const Page done = w.post("/oauth/consent", {{"decision", "allow"}, {"may_private", "on"}});
-        UPDRAFT_COMPARE(done.status, 303);
+        REQUIRE((done.status == 200 && done.head.header("Location").empty() && has(done.head.header("Cache-Control"), "no-store") && has(done.head.header("Referrer-Policy"), "no-referrer")));
         UPDRAFT_COMPARE(param(done.to(), "state"), std::string("a state & more"));
         UPDRAFT_COMPARE(param(done.to(), "iss"), b.issuer);
         UPDRAFT_COMPARE(sessions(b), std::size_t(0));                               // the sign-in behind it is over
@@ -304,6 +309,15 @@ public:
         std::string tools;
         UPDRAFT_COMPARE(b.mcp(t.access, nullptr, &tools), 200);
         REQUIRE_MESSAGE((has(tools, "list_machines") && !has(tools, "\"name\":\"run_script\"") && !has(tools, "\"name\":\"draft_script\"")), tools);
+        // what it does is recorded with the person and the program
+        const Tokens writes = connect(b, "olga", {{"may_change", "on"}});
+        std::string made;
+        b.mcp(writes.access, nullptr, &made, R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"draft_script","arguments":{"interpreter":"sh","body":"echo x","reason":"A test","machines":[")" + std::string(AccountsServer::kMachine) + R"("],"timeout_sec":60}}})");
+        REQUIRE_MESSAGE(has(made, "waiting"), made);
+        b.s.add("root", Role::Admin);
+        const std::string root = b.s.token("root");
+        REQUIRE(has(b.s.call("GET", "/admin/audit", root).text, "olga via client Helper (client.example)"));
+        REQUIRE(has(b.s.call("GET", "/admin/drafts", root).text, "olga via client Helper (client.example)"));
         // nowhere else
         for (const char *path : {"/admin/fleet", "/admin/session", "/admin/access-keys"}) UPDRAFT_COMPARE(b.s.call("GET", path, t.access).status, 401);
         UPDRAFT_COMPARE(b.mcp(t.refresh), 401);
@@ -720,6 +734,75 @@ public:
         REQUIRE(has(p.signIn("pat@example.com").body, "signs in through the company"));
     }
 
+    // Two renewals at the same moment, while the provider thinks: never two lines of tokens. What ends meanwhile stays ended.
+    void renewingAtTheSameMoment()
+    {
+        Bench b(true);
+        b.idp.rotate = true;
+        b.start();
+        Browser w{b, {}, {}};
+        w.follow(throughCompany(b, w));
+        Tokens t = tokens(b.post("/oauth/token", redeeming(b, allow(w))));
+        b.s.clock += 900;
+        b.idp.delayMs = 600;
+        Tokens one, two;
+        std::thread first([&] { one = tokens(b.post("/oauth/token", refreshing(t.refresh))); }), second([&] { two = tokens(b.post("/oauth/token", refreshing(t.refresh))); });
+        first.join();
+        second.join();
+        REQUIRE_MESSAGE(((one.status == 200) + (two.status == 200) == 1), (one.error + " " + two.error));
+        t = one.status == 200 ? one : two;
+        UPDRAFT_COMPARE(b.mcp(t.access), 200);
+        // the account is disabled while the provider is asked
+        b.s.clock += 900;
+        std::thread late([&] { one = tokens(b.post("/oauth/token", refreshing(t.refresh))); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        b.s.server().exclusively([&] {
+            auto &store = b.s.server().accounts().store();
+            auto a = store.all().front();
+            a.enabled = false;
+            REQUIRE(store.save(a));
+        });
+        late.join();
+        REQUIRE((one.status == 400 && one.error == "invalid_grant" && one.access.empty() && one.refresh.empty()));
+    }
+
+    // As it runs in earnest: the address is https, and a proxy in front of the server speaks it.
+    void behindHttps()
+    {
+        AccountsServer s;
+        s.options().mcp = true;
+        s.options().mcpSignIn = "https://fleet.example.com";
+        s.options().clientFetch = [](io::HttpRequest) { return accounts::BoundedFetch::Reply{200, Bench::description().dump(), {}}; };
+        s.start();
+        const std::string base = s.base(), https = "https://fleet.example.com";
+        const auto go = [&](const std::string &method, const std::string &path, const std::string &body, const std::string &cookie) {
+            io::HttpRequest r;
+            r.method = method;
+            r.url = base + path;
+            r.body = body;
+            if (!body.empty()) r.setHeader("Content-Type", "application/x-www-form-urlencoded");
+            if (!cookie.empty()) r.setHeader("Cookie", cookie);
+            r.setHeader("Origin", method == "POST" ? https : "");
+            return send(std::move(r));
+        };
+        s.add("ada", Role::Admin);
+        const Page first = go("GET", "/oauth/authorize?" + form({{"response_type", "code"}, {"client_id", kClient}, {"redirect_uri", kBack}, {"resource", https + "/mcp"}, {"code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}, {"code_challenge_method", "S256"}}), {}, {});
+        const std::string set = first.head.header("Set-Cookie"), cookie = set.substr(0, set.find(';')), flow = between(first.body, "name=\"flow\" value=\"", "\"");
+        const auto strict = [](const std::string &c) { return has(c, "; Secure") && has(c, "; Path=/;") && has(c, "HttpOnly") && !has(c, "Domain"); };
+        REQUIRE_MESSAGE((set.starts_with("__Host-updraft-sign-in=") && strict(set)), set);
+        const Page in = go("POST", "/oauth/sign-in", form({{"flow", flow}, {"user", "ada"}, {"password", AccountsServer::kPassword}}), cookie);
+        const std::string device = in.head.header("Set-Cookie");
+        REQUIRE_MESSAGE((in.status == 303 && device.starts_with("__Host-updraft-device=") && strict(device)), (device + in.body));
+        std::string html;
+        for (int i = 0; i < 200 && !has(html, "Connect Helper?"); ++i) { html = go("GET", in.to(), {}, cookie).body; std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        const Page done = go("POST", "/oauth/consent", form({{"flow", flow}, {"decision", "allow"}}), cookie);
+        UPDRAFT_COMPARE(param(done.to(), "iss"), https);
+        UPDRAFT_COMPARE(s.call("GET", "/.well-known/oauth-authorization-server", {}).body["token_endpoint"].asString(), https + "/oauth/token");
+        UPDRAFT_COMPARE(s.call("GET", "/.well-known/oauth-protected-resource/mcp", {}).body["resource"].asString(), https + "/mcp");
+        const Page got = go("POST", "/oauth/token", form({{"grant_type", "authorization_code"}, {"code", param(done.to(), "code")}, {"redirect_uri", kBack}, {"client_id", kClient}, {"code_verifier", verifier()}, {"resource", https + "/mcp"}}), {});
+        UPDRAFT_COMPARE(got.status, 403);                                           // programs send no Origin
+    }
+
     // Tokens are in the database as hashes, and the server goes on with them after a restart.
     void aRestart()
     {
@@ -775,5 +858,7 @@ UPDRAFT_CASE(TstMcpOauth, hostileClients)
 UPDRAFT_CASE(TstMcpOauth, throughTheCompany)
 UPDRAFT_CASE(TstMcpOauth, anotherRoleAtTheCompany)
 UPDRAFT_CASE(TstMcpOauth, theCompanysAnswerIsForOneBrowser)
+UPDRAFT_CASE(TstMcpOauth, renewingAtTheSameMoment)
+UPDRAFT_CASE(TstMcpOauth, behindHttps)
 UPDRAFT_CASE(TstMcpOauth, aRestart)
 UPDRAFT_CASE(TstMcpOauth, stoppingMeanwhile)

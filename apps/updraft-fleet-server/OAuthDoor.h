@@ -100,7 +100,7 @@ private:
     void lost(const ResponderPtr &s) const;
     Headers keepDevice(Flow &f) const;
     void drop(const std::vector<Flow> &gone);
-    static void page(const ResponderPtr &s, int status, const std::string &html, const std::string &next = {}, const updraft::http::Headers &more = {});
+    static void page(const ResponderPtr &s, int status, const std::string &html, const updraft::http::Headers &more = {});
     static void json(const ResponderPtr &s, int status, const Json &body, updraft::http::Headers more = {});
     std::string cookie(const Request &r, const char *name) const;
     std::string setCookie(const char *name, const std::string &value, std::int64_t life) const;
