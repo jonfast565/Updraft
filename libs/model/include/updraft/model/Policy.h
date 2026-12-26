@@ -47,6 +47,9 @@ struct UPDRAFT_MODEL_EXPORT ResolveContext {
     std::string machineId;
     std::vector<std::string> hostGroups;
     std::optional<base::Version> installed;
+    // Those in the machine's own file, where the fleet may have set others: only by these does a person's policy take a machine back.
+    std::optional<std::vector<std::string>> ownGroups = std::nullopt;
+    static std::vector<std::string> groupsIn(std::string_view ownFile);   // the text of agent.json, or an old client's
 };
 
 struct UPDRAFT_MODEL_EXPORT Resolution {

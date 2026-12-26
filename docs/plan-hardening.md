@@ -1,6 +1,6 @@
 # Plan: strengthening the trust model
 
-Status: decided by the owner on 2026-12-26, step 1 is built, the others are not.
+Status: decided by the owner on 2026-12-26, steps 1 and 4 are built, the others are not.
 
 ## Why
 The model holds where machines check for themselves. It is weaker in six places:
@@ -53,7 +53,7 @@ No end date for the trust file: certificates already end, and a second date woul
 - Shorter certificates are the real lever. The renewal form offers 30 days for accounts that may run code, with 90 as it is today.
 - **Limit:** the figures come through the server, and a stolen one can hide them. The last day doesn't depend on it.
 
-### 4. Automation stays small
+### 4. Automation stays small (built)
 - `Account::kMaxAutomated = 50`, refused by `TrustFile::parse`, so every machine enforces it.
 - `RightsForm` warns, by name, about machines that host virtual machines or run the fleet server.
 - Two automation accounts can't be used to get around it: the limit counts the machines of all of them together.

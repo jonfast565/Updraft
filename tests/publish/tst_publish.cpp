@@ -476,11 +476,14 @@ public:
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
 
         // recall -> automatic downgrade
-        step = promote({"recall", "acme-app", "2.0.0"});
+        step = promote({"recall", "acme-app", "v2.0.0"});
         REQUIRE_MESSAGE(step.code == 0, (step.err).c_str());
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
+
+        // the person's word went in, so that it holds when a fleet server signs the policy again
+        UPDRAFT_COMPARE(parsePolicy(f.gh.fileData("acme", "policy", "channels.json")).stepBacks.size(), std::size_t(1));
 
         // serial increased with every edit and the stored pair verifies with the CLI's own verify command
         UPDRAFT_COMPARE(parsePolicy(f.gh.fileData("acme", "policy", "channels.json")).serial, std::int64_t(4));   // promote, promote, rollout, recall

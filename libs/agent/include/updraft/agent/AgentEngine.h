@@ -257,6 +257,7 @@ private:
         std::string prestage;       // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
         std::string logId;          // report.install_logs: the fleet command that asked for it ("" = a log id of its own)
         bool held = false;          // paused by a signed command while it waits: pump() passes over it
+        std::string undoes;         // goes back from this version, whose health check failed
     };
     // Work control (WorkControl.cpp): what a command id names here, and a handler for each op on each kind.
     enum class WorkKind { None, Script, Fetch, FetchQueued, Install, InstallQueued, Packages, PackagesQueued, Vm, Restart, Collect, Task };
@@ -338,6 +339,8 @@ private:
     AssignedRecord assignedRecord() const;
     std::string installSystem(const Chosen::Entry &e, const PackageTarget &target);
     void removeSystem(const std::string &product, const std::string &command);
+    void rememberVersion(const std::string &product, const std::string &version);
+    void rememberVersions(const PackageJob::Result &r);
     bool systemInstalled(const std::string &product, const std::string &version);
     void systemChanged(const fleet::Packages &p, const PackageJob::Result &r);
     void dropUnfinishedChoices();
@@ -371,8 +374,11 @@ private:
     ResolveContext resolveContext(const ProductConfig &pc) const;
     // What the policy has for it, unless that takes this machine back without a person's word (StepBack.h).
     Resolution resolved(const Policy &policy, const ResolveContext &ctx) const;
-    GoingBack goingBack(const Policy &policy) const { return {m_trust->trust(), policy, m_policySerials.lastAccount(), machineHash(), m_now()}; }
+    GoingBack goingBack(const Policy &policy) const { return {m_trust->trust(), policy, m_policySerials.newestBy(), machineHash(), m_now()}; }
     bool hasJobFor(const std::string &product) const;
+    // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked again before it starts.
+    bool stillWanted(const Spec &spec) const;
+    void dropUnwanted();
     static std::string jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
     bool scheduleTarget(const ProductConfig &pc, const Resolution &res, const PolicyTarget &ti, const std::string &deferral, bool blocked, std::set<std::string> &wanted);
     bool releaseHeld(const std::string &product, const std::string &v, const PolicyTarget &ti, Spec &spec);

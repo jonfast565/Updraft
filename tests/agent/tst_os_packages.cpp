@@ -800,8 +800,8 @@ public:
         h.setting = [&](const std::string &k) { return settings[k]; };
         h.setSetting = [&](const std::string &k, const std::string &v) { settings[k] = v; };
         bool may = false;
-        h.mayGoBack = [&](const std::string &product, const std::string &had, const std::string &to, const GoingBack::Older &older) {
-            REQUIRE((product == "vm-tools" && older(to, had).value_or(false)));
+        h.mayGoBack = [&](const ProductConfig &asked, const std::string &had, const std::string &to, const GoingBack::Older &older) {
+            REQUIRE((asked.name == "vm-tools" && older(to, had).value_or(false)));
             return may;
         };
         ProductConfig pc;
@@ -842,6 +842,51 @@ public:
         PackageProducts later(*rig.runner, {pc}, rig.apt.dirs(), h);
         later.apply(policy("9.1-1"), ctx, {"", now, 240});
         REQUIRE(!rig.runner->holdsLabel("vm-tools"));
+    }
+
+    // What waits behind somebody's command is asked again when its turn comes, and what was here is remembered whatever the policy says.
+    void aWaitingPackageIsAskedAgain()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
+#endif
+        Rig rig(gate({"open-vm-tools"}));
+        rig.apt.set("state.open-vm-tools", "1.0-1\n");
+        std::map<std::string, std::string> settings;
+        std::vector<std::string> logs;
+        PackageProducts::Host h;
+        h.log = [&](const std::string &, const std::string &, const std::string &m) { logs.push_back(m); };
+        h.setting = [&](const std::string &k) { return settings[k]; };
+        h.setSetting = [&](const std::string &k, const std::string &v) { settings[k] = v; };
+        ProductConfig pc;
+        pc.name = "vm-tools";
+        pc.package = "open-vm-tools";
+        PackageProducts products(*rig.runner, {pc}, rig.apt.dirs(), h);
+        const auto ctx = [](const ProductConfig &p) { ResolveContext c; c.product = p.name; c.channel = p.channel; return c; };
+        const auto policy = [](const std::string &packages) { return *Policy::fromJson(R"({"serial":1,"packages":{)" + packages + "}}"); };
+        products.apply(policy(""), ctx, {"outside the maintenance window", base::Time::now(), 240});
+        UPDRAFT_COMPARE(settings[PackageProducts::hadKey("vm-tools")], std::string("1.0-1"));
+        REQUIRE(rig.runner->start("cmd-1", {fleet::Packages::Op::Install, {{"open-vm-tools", "2.0-1"}}}));
+        products.apply(policy(R"("vm-tools":{"channels":{"stable":"1.5-1"}})"), ctx, {"", base::Time::now(), 240});
+        REQUIRE(rig.runner->waits("vm-tools"));
+        UPDRAFT_TRY(rig.runner->idle(), 20000);
+        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()), std::optional<std::string>("2.0-1"));
+        REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "goes-back"));
+        UPDRAFT_COMPARE(settings[PackageProducts::hadKey("vm-tools")], std::string("2.0-1"));
+    }
+
+    // Whether a person has to allow it depends on the epoch, and an rpm before 4.16 doesn't look at that.
+    void epochsAreCompared()
+    {
+        const auto lacks = [](const char *a, const char *b) { return PackageManager::lacksEpoch(Kind::Dnf, a, b); };
+        const auto epochs = [](const char *a, const char *b) { return PackageManager::compareEpochs(Kind::Dnf, a, b); };
+        REQUIRE((lacks("23.0.6-1", "3:24.0.7-1") && !lacks("3:23.0.6-1", "3:24.0.7-1") && !lacks("3:1.0-1", "2.0-1") && !lacks("1.0-1", "0:2.0-1")));
+        REQUIRE((!PackageManager::lacksEpoch(Kind::Apt, "1.0-1", "1:1.0-1") && !PackageManager::compareEpochs(Kind::Apt, "1:1", "2:1")));
+        REQUIRE((epochs("10:1.0-1", "9:2.0-1") > 0 && epochs("3:1.0-1", "3:2.0-1") == 0 && epochs("1.0-1", "2.0-1") == 0 && epochs("1:1.0-1", "2.0-1") > 0 && !epochs("x:1", "1:1")));
+        UPDRAFT_COMPARE(PackageManager::afterEpoch(Kind::Dnf, "3:24.0.7-1"), std::string("24.0.7-1"));
+        UPDRAFT_COMPARE(PackageManager::afterEpoch(Kind::Apt, "3:24.0.7-1"), std::string("3:24.0.7-1"));
+        UPDRAFT_COMPARE(PackageJob::older(Kind::Dnf, "23.0.6-1", "3:24.0.7-1", {"/nowhere"}), std::optional<bool>());
+        UPDRAFT_COMPARE(PackageJob::older(Kind::Dnf, "2:9.0-1", "3:1.0-1", {"/nowhere"}), std::optional<bool>(true));
     }
 
     // A failed health check goes back to the version before and is not tried again; a version the repositories no
@@ -952,5 +997,7 @@ UPDRAFT_CASE(TstOsPackages, commandsRunOneAtATime)
 UPDRAFT_CASE(TstOsPackages, aSavedQueueResumes)
 UPDRAFT_CASE(TstOsPackages, wingetIsFoundInTheAppInstallerFolder)
 UPDRAFT_CASE(TstOsPackages, packageProductsFollowThePolicy)
+UPDRAFT_CASE(TstOsPackages, aWaitingPackageIsAskedAgain)
+UPDRAFT_CASE(TstOsPackages, epochsAreCompared)
 UPDRAFT_CASE(TstOsPackages, aFailedHealthCheckRollsBack)
 UPDRAFT_CASE(TstOsPackages, numbersAreCompared)

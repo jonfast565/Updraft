@@ -28,7 +28,7 @@ public:
         // What the package manager says is there now. False: it is not wanted here any more (somebody took it off by hand).
         std::function<bool(const std::string &product, const std::string &version)> installed;
         // Whether the policy may take it back from `had` to `to` (GoingBack::allowed). Without it, nothing goes back.
-        std::function<bool(const std::string &product, const std::string &had, const std::string &to, const GoingBack::Older &older)> mayGoBack;
+        std::function<bool(const ProductConfig &pc, const std::string &had, const std::string &to, const GoingBack::Older &older)> mayGoBack;
     };
     struct Gates {
         std::string deferral;          // "" = automatic installs may run now (pause, maintenance window, metered)
@@ -53,7 +53,8 @@ private:
         std::string held;              // why the policy may not do this here, "" = it may
     };
     std::string heldBack(const ProductConfig &pc, const Move &m) const;
-    std::optional<Move> moveFor(const ProductConfig &pc, const PackageTarget &target) const;   // nothing when it is not known what is there
+    std::optional<std::string> installedNow(const ProductConfig &pc) const;   // and remembers it; nothing when it is not known what is there
+    Move moveFor(const ProductConfig &pc, const std::string &installed, const std::string &target) const;
     std::string submit(const ProductConfig &pc, const Move &move, base::TimePoint now, PackageRunner::Done done);
     void onInstalled(const ProductConfig &pc, const std::string &from, const std::string &target, const PackageJob::Result &r);
     void rollBack(const ProductConfig &pc, const std::string &from, const std::string &why);

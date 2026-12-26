@@ -83,10 +83,12 @@ PackageJob::Result PackageJob::run(const fleet::Packages &asked, const Options &
 {
     Result r{"applied", "", "", {}, 0};
     OutputChunker out(o.output);
+    std::map<std::string, std::string> before;
     const auto finish = [&] {
         if (r.outcome != "applied") out.add("err", "-- " + r.code + (r.detail.empty() ? "" : ": " + r.detail) + "\n");
         out.finish();
         r.seq = out.seq();
+        r.before = before;
         return r;
     };
     using Op = fleet::Packages::Op;
@@ -102,6 +104,7 @@ PackageJob::Result PackageJob::run(const fleet::Packages &asked, const Options &
     const bool upgrade = asked.op == Op::Upgrade || asked.op == Op::SystemUpdate;
     const fleet::Packages packages = upgrade ? onlyInstalled(asked, o, &out, &r) : asked;
     if (upgrade && !asked.packages.empty() && packages.packages.empty()) return finish();   // none of them is here: nothing to update
+    if (asked.op == Op::Remove) for (const auto &ref : asked.packages) before[ref.name] = installed(o.kind, ref.name, o.dirs).value_or("");
     std::vector<PackageManager::Argv> steps;
     if (o.refreshFirst || asked.op == Op::Refresh || upgrade) steps.push_back(PackageManager::refresh(o.kind));
     if (asked.op == Op::Install) steps.push_back(PackageManager::install(o.kind, packages.packages, o.downgrade));
@@ -285,7 +288,9 @@ std::optional<std::string> PackageJob::installed(PackageManager::Kind kind, cons
 std::optional<bool> PackageJob::older(PackageManager::Kind kind, const std::string &a, const std::string &b, const std::vector<std::string> &dirs)
 {
     if (PackageManager::sameVersion(a, b)) return false;
-    const auto argv = PackageManager::compare(kind, a, b);
+    if (PackageManager::lacksEpoch(kind, a, b)) return std::nullopt;
+    if (const auto epochs = PackageManager::compareEpochs(kind, a, b); epochs && *epochs != 0) return *epochs < 0;
+    const auto argv = PackageManager::compare(kind, PackageManager::afterEpoch(kind, a), PackageManager::afterEpoch(kind, b));
     if (argv.empty()) {
         const auto c = PackageManager::compareNumbers(a, b);
         return c ? std::optional(*c < 0) : std::nullopt;

@@ -156,6 +156,25 @@ public:
                                  "command:local-account", "command:netboot", "command:vm", "command:fetch", "command:collect", "command:made-up-later", "a-right-of-tomorrow"})
             CHECK_EQ(after([&](TestFleet &, Account &a) { a.may.push_back(more); }), std::string("bot: automation can't hold ") + more);
         CHECK_EQ(after([](TestFleet &f, Account &a) { a.certificates.clear(); f.certify("bot", 32 * TestFleet::kDay); }), "bot: a certificate of automation lasts at most 30 days");
+        // Fifty machines, however many accounts they are spread over
+        const auto many = [](int from, int to) {
+            std::vector<std::string> out;
+            for (int i = from; i < to; ++i) out.push_back("00112233445566" + std::string(1, "0123456789abcdef"[i / 16]) + std::string(1, "0123456789abcdef"[i % 16]));
+            return out;
+        };
+        const auto spread = [](const std::vector<std::string> &one, const std::vector<std::string> &two) {
+            TestFleet f;
+            f.automation("bot", {"command:check-now"}, one);
+            if (!two.empty()) f.automation("bot-2", {"command:check-now"}, two);
+            std::string why;
+            TrustFile::parse(f.json(), &why);
+            return why;
+        };
+        CHECK_EQ(spread(many(0, 50), {}), "");
+        CHECK(spread(many(0, 51), {}).find("at most 50 machines") != std::string::npos);
+        CHECK_EQ(spread(many(0, 30), many(30, 50)), "");
+        CHECK_EQ(spread(many(0, 50), many(10, 40)), "");                                      // the same ones
+        CHECK(spread(many(0, 30), many(30, 51)).find("over all its accounts") != std::string::npos);
         std::string why, other = [] { TestFleet f; f.automation("bot", {}, {"0011223344556677"}); return f.json(); }();
         other.replace(other.find("\"automation\""), 12, "\"robot\"");
         CHECK(!TrustFile::parse(other, &why));

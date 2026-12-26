@@ -314,9 +314,9 @@ public:
         if (why = handler->second(*this, &changes); why.empty()) why = changes.apply(&*editor, &warnings);
         if (!why.empty()) return fail(why);
         for (const std::string &w : warnings) std::cerr << "warning: " << w << "\n";
-        if (!m_byServer) return save(*editor);
         const std::vector<std::string> back = m_action == "recall" ? publish::WayBack::targets(*cur, changes, arg(0), arg(1)) : std::vector<std::string>();
-        const std::string stay = back.empty() ? std::string() : letBack(back, &changes);
+        if (!m_byServer) return keepBack(back, &*editor), save(*editor);
+        const std::string stay = back.empty() ? std::string() : letBack(back, publish::WayBack::said(*cur, changes, arg(0), arg(1)), &changes);
         const int code = ask(*cur, changes);
         if (code == kOk && !back.empty()) std::cout << (stay.empty() ? "machines on it go back to " + base::Text::join(back, " or ") + " at their next check\n" : stays(back, stay));
         return code;
@@ -458,14 +458,26 @@ private:
         return kHandlers;
     }
 
+    // A policy signed here takes machines back by itself. The person's word goes in so that it holds when a fleet server signs the policy again.
+    void keepBack(const std::vector<std::string> &to, publish::PolicyEditor *editor) const
+    {
+        if (to.empty()) return;
+        PolicyChanges words;
+        const auto key = keys::SigningKey::find(m_p.value("key"));
+        std::string why = key.ok() ? publish::WayBack::allow(arg(0), arg(1), to, key.key, *m_trust, base::Time::now(), &words) : key.error;
+        if (why.empty()) why = words.apply(editor);
+        if (!why.empty()) std::cerr << "warning: machines go back only while this policy is the one they have: " << why << "\n";
+    }
+
     // The key signs without being asked for; the versions come from the server, so a person looks at those. "" or why machines stay.
-    std::string letBack(const std::vector<std::string> &to, PolicyChanges *changes)
+    std::string letBack(const std::vector<std::string> &to, const std::string &said, PolicyChanges *changes)
     {
         const auto key = keys::SigningKey::find(m_p.value("key"));
         std::string why = key.error;
         if (!key.ok() || !(m_trust = TrustOption::find(m_p, published(), &why))) return why;
         if (!m_p.isSet("yes") && to != std::vector<std::string>{m_p.value("to")}) {
-            std::cout << "Machines that have " << arg(1) << " go back to " << base::Text::join(to, " or ") << ". Sign that? [y/N] " << std::flush;
+            std::cout << "Machines that have " << arg(1) << " or older may go back to " << said << " until "
+                      << base::Time::toIso(base::Time::now() + std::chrono::hours(24 * StepBack::kMaxDays)).substr(0, 10) << ". Sign that? [y/N] " << std::flush;
             std::string answer;
             if (!std::getline(std::cin, answer) || (answer != "y" && answer != "yes")) return "not signed";
         }

@@ -1,5 +1,6 @@
 #include "updraft/agent/PackageProducts.h"
 
+#include <memory>
 #include <utility>
 
 namespace updraft::agent {
@@ -19,22 +20,23 @@ void PackageProducts::apply(const Policy &policy, const std::function<ResolveCon
 void PackageProducts::consider(const ProductConfig &pc, const PackageTarget &target, const Gates &gates)
 {
     const auto kind = m_runner.kind();
-    if (target.version.empty() || !kind || m_runner.holdsLabel(pc.name)) return;
+    if (!kind || m_runner.holdsLabel(pc.name)) return;
+    const auto installed = installedNow(pc);          // before the gates: whoever signs the policy decides about those
+    if (target.version.empty()) return;
     if (!gates.deferral.empty() || (!pc.installSchedule.empty() && !pc.installSchedule.allows(gates.now))) return;
     if (m_host.setting(badKey(pc.name)) == target.version) return;
     const auto last = m_attempts.find(pc.name);
     if (last != m_attempts.end() && last->second.target == target.version && gates.now - last->second.at < std::chrono::minutes(gates.retryMinutes)) return;
-    const auto move = moveFor(pc, target);
-    if (!move) return m_host.log("warn", pc.name, "cannot tell which version of " + pc.package + " is installed");
-    if (!move->from.empty() && m_host.setting(hadKey(pc.name)) != move->from) m_host.setSetting(hadKey(pc.name), move->from);
-    if (!move->wanted || (!move->latest && PackageManager::sameVersion(move->from, move->to))) return;
-    if (!move->held.empty()) {
-        if (std::exchange(m_said[pc.name], move->held) != move->held) m_host.log("warn", pc.name, pc.package + " stays as it is: " + move->held);
+    if (!installed) return m_host.log("warn", pc.name, "cannot tell which version of " + pc.package + " is installed");
+    const Move move = moveFor(pc, *installed, target.version);
+    if (!move.wanted || (!move.latest && PackageManager::sameVersion(move.from, move.to))) return;
+    if (!move.held.empty()) {
+        if (std::exchange(m_said[pc.name], move.held) != move.held) m_host.log("warn", pc.name, pc.package + " stays as it is: " + move.held);
         return;
     }
     m_said.erase(pc.name);
-    if (const std::string why = submit(pc, *move, gates.now, {}); !why.empty()) return m_host.log("warn", pc.name, pc.package + " cannot be installed: " + why);
-    m_host.log("info", pc.name, std::string(move->downgrade ? "going back" : "updating") + " " + pc.package + " " + (move->from.empty() ? "(none)" : move->from) + " -> " +
+    if (const std::string why = submit(pc, move, gates.now, {}); !why.empty()) return m_host.log("warn", pc.name, pc.package + " cannot be installed: " + why);
+    m_host.log("info", pc.name, std::string(move.downgrade ? "going back" : "updating") + " " + pc.package + " " + (move.from.empty() ? "(none)" : move.from) + " -> " +
                                     target.version + " (" + target.reason + ")");
 }
 
@@ -43,9 +45,10 @@ std::string PackageProducts::installNow(const ProductConfig &pc, const PackageTa
     if (!m_runner.kind()) return "no-manager";
     if (target.version.empty()) return "no-version";
     if (m_runner.holdsLabel(pc.name)) return "busy";
-    const auto move = moveFor(pc, target);
-    if (move && !move->held.empty()) return "goes-back";
-    return move ? submit(pc, *move, now, std::move(done)) : "unknown";
+    const auto installed = installedNow(pc);
+    if (!installed) return "unknown";
+    const Move move = moveFor(pc, *installed, target.version);
+    return move.held.empty() ? submit(pc, move, now, std::move(done)) : "goes-back";
 }
 
 // "" when it is newer, or a person allowed going back. Two versions that can't be compared count as going back: not known is no.
@@ -54,17 +57,23 @@ std::string PackageProducts::heldBack(const ProductConfig &pc, const Move &m) co
     const std::string had = m.from.empty() ? m_host.setting(hadKey(pc.name)) : m.from;
     if (had.empty() || m.latest || PackageManager::sameVersion(had, m.to)) return {};
     const auto older = [this](const std::string &a, const std::string &b) { return PackageJob::older(*m_runner.kind(), a, b, m_dirs); };
-    if (!older(m.to, had).value_or(true)) return {};
-    return m_host.mayGoBack && m_host.mayGoBack(pc.name, had, m.to, older) ? std::string() : GoingBack::reason(had, m.to);
+    if (!older(m.to, had).value_or(true) || (m_host.mayGoBack && m_host.mayGoBack(pc, had, m.to, older))) return {};
+    const bool epoch = PackageManager::lacksEpoch(*m_runner.kind(), m.to, had);
+    return epoch ? "the policy names " + m.to + " without its epoch, and " + had + " has one: write it as in " + had : GoingBack::reason(had, m.to);
 }
 
-std::optional<PackageProducts::Move> PackageProducts::moveFor(const ProductConfig &pc, const PackageTarget &target) const
+std::optional<std::string> PackageProducts::installedNow(const ProductConfig &pc) const
+{
+    const auto v = PackageJob::installed(*m_runner.kind(), pc.package, m_dirs);
+    if (v && !v->empty() && m_host.setting(hadKey(pc.name)) != *v) m_host.setSetting(hadKey(pc.name), *v);
+    return v;
+}
+
+PackageProducts::Move PackageProducts::moveFor(const ProductConfig &pc, const std::string &installed, const std::string &target) const
 {
     const PackageManager::Kind kind = *m_runner.kind();
-    const auto installed = PackageJob::installed(kind, pc.package, m_dirs);
-    if (!installed) return std::nullopt;
-    Move m{*installed, target.version, target.version == "latest"};
-    m.wanted = !m_host.installed || m_host.installed(pc.name, *installed);
+    Move m{installed, target, target == "latest"};
+    m.wanted = !m_host.installed || m_host.installed(pc.name, installed);
     m.downgrade = !m.latest && !m.from.empty() && PackageJob::older(kind, m.to, m.from, m_dirs).value_or(false);
     m.held = heldBack(pc, m);
     return m;
@@ -78,8 +87,17 @@ std::string PackageProducts::submit(const ProductConfig &pc, const Move &move, b
     x.healthCheck = pc.healthCheck;
     x.healthCheckTimeoutMs = pc.healthCheckTimeoutMs;
     const fleet::Packages p{fleet::Packages::Op::Install, {{pc.package, move.latest ? std::string() : move.to}}};
-    const auto finished = [this, pc, move, done = std::move(done)](const PackageJob::Result &r) {
-        onInstalled(pc, move.from, move.to, r);
+    const auto from = std::make_shared<std::string>(move.from);
+    x.again = [this, pc, from, to = move.to](PackageRunner::Extras &mine) -> std::string {
+        const auto installed = installedNow(pc);
+        if (!installed) return "unknown";
+        const Move now = moveFor(pc, *installed, to);
+        *from = now.from;
+        mine.downgrade = now.downgrade;
+        return now.held.empty() ? "" : "goes-back";
+    };
+    const auto finished = [this, pc, from, to = move.to, done = std::move(done)](const PackageJob::Result &r) {
+        onInstalled(pc, *from, to, r);
         if (done) done(r);
     };
     if (!m_runner.submit(pc.name, p, x, finished)) return m_runner.refusal(p);

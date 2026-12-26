@@ -146,7 +146,7 @@ std::string rightsProblem(const Account &a)
 // What can only be said about all accounts together.
 std::string together(const TrustFile &f)
 {
-    std::set<std::string> ids, labels, keys;
+    std::set<std::string> ids, labels, keys, automated;
     for (const Account &a : f.accounts) {
         if (!ids.insert(a.id).second) return a.id + " is listed twice";
         if (has(f.revoked, a.id)) return a.id + " was revoked: its id can't be used again";
@@ -155,7 +155,9 @@ std::string together(const TrustFile &f)
             if (!keys.insert(c.key).second) return a.id + ": a key is listed twice";
         const std::string rights = rightsProblem(a);
         if (!rights.empty()) return a.id + ": " + rights;
+        if (a.kind == Account::Kind::Automation) automated.insert(a.machines.begin(), a.machines.end());
     }
+    if (automated.size() > Account::kMaxAutomated) return "automation may reach at most " + std::to_string(Account::kMaxAutomated) + " machines, over all its accounts together";
     return {};
 }
 

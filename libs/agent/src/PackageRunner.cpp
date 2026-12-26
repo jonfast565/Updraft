@@ -85,6 +85,7 @@ bool PackageRunner::submit(const std::string &label, const fleet::Packages &pack
 {
     if (!refusal(packages, extras.ownYes).empty()) return false;
     m_waiting.push_back({label, packages, std::move(extras), std::move(done)});
+    m_waiting.back().waited = bool(m_running);
     runNext();
     return true;
 }
@@ -131,6 +132,13 @@ void PackageRunner::runNext()
     if (m_worker.joinable()) m_worker.join();   // the last one has already posted its result
     m_running = std::move(*next);
     m_waiting.erase(next);
+    if (const std::string why = m_running->waited && m_running->extras.again ? m_running->extras.again(m_running->extras) : std::string(); !why.empty()) {
+        const Done done = m_running->done;
+        m_running.reset();
+        save();
+        if (done) done({"failed", why, "", {}, 0});
+        return runNext();
+    }
     save();
     PackageJob::Options o;
     const bool system = fleet::Packages::takesKbs(m_running->packages.op);

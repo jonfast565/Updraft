@@ -101,7 +101,7 @@ updraftctl fleet drafts decline ID
 For looking into a fault, or for an AI that works by itself. All of this is off until somebody does it:
 
 1. The server gets a key for it: `--automate-as bot-berlin --automate-keys FOLDER` ([how, and its limits](central-control.md#on-the-fleet-server)).
-2. Whoever has the root grants it, for named machines and actions.
+2. Whoever has the root grants it, for named machines (at most 50 in all) and actions.
 3. Each machine's owner turns on `automation.enabled`.
 4. A person [vouches](central-control.md#machines) for each machine and its name. After a new name it takes that again; until then the AI is told to draft the command.
 5. An admin makes an access key with the tick `run`.

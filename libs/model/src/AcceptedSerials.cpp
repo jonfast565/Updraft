@@ -39,6 +39,15 @@ bool AcceptedSerials::counts(const std::string &account, const Trust &trust, std
 
 bool AcceptedSerials::lastCounts(const Trust &trust, std::string_view machineId) const { return counts(m_last, trust, machineId); }
 
+std::string AcceptedSerials::newestBy() const
+{
+    if (m_by.empty()) return {};
+    const Entry &last = m_by.at(m_last);
+    for (const auto &[account, e] : m_by)
+        if (e.serial > last.serial || (e.serial == last.serial && e.sha256 != last.sha256)) return {};
+    return m_last;
+}
+
 AcceptedSerials::Verdict AcceptedSerials::judge(std::int64_t serial, std::string_view sha256, const Trust &trust, std::string_view machineId) const
 {
     const Entry *highest = nullptr;

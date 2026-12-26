@@ -36,6 +36,7 @@ public:
         std::string detail;
         std::map<std::string, std::string> versions;   // name -> version installed after ("" = not installed)
         std::int64_t seq = 0;                          // the last output number sent
+        std::map<std::string, std::string> before;     // of a removal: name -> version it had
     };
     static Result run(const fleet::Packages &packages, const Options &o);
     // The installed version of one package: "" when not installed, nullopt when the tool cannot say.

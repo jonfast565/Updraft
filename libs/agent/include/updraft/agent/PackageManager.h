@@ -51,6 +51,11 @@ public:
     // `name`: the package asked about; pkgman lists every one whose name has it in it.
     static std::optional<std::string> versionFrom(Kind k, const std::string &output, int exitCode, const std::string &name = {});
     // How to ask the tool whether a < b; empty when it has no way (then only equal versions compare).
+    // rpm before 4.16 compares no epochs, so they are compared here. One written without an epoch, against an installed one that has one: a
+    // package manager takes whichever it finds, so which is newer can't be told. Where the second has none, it counts as 0, as in rpm.
+    static bool lacksEpoch(Kind k, const std::string &a, const std::string &b);
+    static std::optional<int> compareEpochs(Kind k, const std::string &a, const std::string &b);   // nothing: not rpm's, or no numbers
+    static std::string afterEpoch(Kind k, const std::string &version);
     static Argv compare(Kind k, const std::string &a, const std::string &b);
     // From a comparison's outcome: <0 when a is older than b, >=0 when it is not (apt cannot tell equal from newer:
     // use sameVersion for that); nullopt when it failed.

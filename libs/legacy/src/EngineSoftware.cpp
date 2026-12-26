@@ -198,7 +198,7 @@ std::string Engine::targetOf(const std::string &id, const Grant &grant, std::str
     Product p;
     p.name = id;
     if (const Product *mine = m_config.product(id)) p = *mine;
-    ResolveContext ctx{p.name, p.channel, m_host.platform(), machineId(), m_config.hostGroups, {}};
+    ResolveContext ctx{p.name, p.channel, m_host.platform(), machineId(), m_config.hostGroups, {}, ownGroups()};
     if (const auto it = m_state.products.find(id); it != m_state.products.end()) ctx.installed = it->second.installed;
     const Resolution r = resolved(*m_policy, ctx);
     if (r.needsPerson) return "goes-back";

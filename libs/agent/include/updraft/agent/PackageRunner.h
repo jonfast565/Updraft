@@ -60,6 +60,8 @@ public:
         bool ownYes = false;             // the owner's settings allow these packages themselves: no grant is asked for
         std::vector<std::string> healthCheck;
         int healthCheckTimeoutMs = 60000;
+        // Asked when its turn comes, if it had to wait: others may have changed the same package. "" or why it doesn't run after all.
+        std::function<std::string(Extras &)> again;
     };
     using Done = std::function<void(const PackageJob::Result &)>;
     bool submit(const std::string &label, const fleet::Packages &packages, Extras extras, Done done);
@@ -93,6 +95,7 @@ private:
         Done done;   // set for the agent's own work
         bool held = false;   // paused by a signed command; not saved, so a restart lets it go
         bool upkeep = false;
+        bool waited = false;
     };
     std::string systemUpdateRefusal(const fleet::Packages &p) const;
     void beginHolds(const Entry &e, PackageJob::Options *o);

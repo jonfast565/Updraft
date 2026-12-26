@@ -503,12 +503,13 @@ void RolloutPlans::askRecallOf(const RolloutView &v)
     const auto policy = PolicyFile::read(c.policyFile, &why);
     if (!policy) { emit notice(QStringLiteral("Nothing was recalled: %1").arg(q(why)), Tone::Danger); return; }
     const std::vector<std::string> back = wayBack(*policy, v.plan);
-    const QString older = q(base::Text::join(back, " or "));
+    const QString older = q(publish::WayBack::said(policy->json, RingSigner::recallOf(*policy, v.plan), c.product, c.version));
     const bool done = !policy->json.empty() && RingSigner::recallOf(*policy, v.plan).empty();   // what is left is to let machines go back
     if (done && back.empty()) { emit notice(QStringLiteral("%1 %2 is recalled already.").arg(q(c.product), q(c.version)), Tone::Neutral); return; }
-    const QString summary = done ? QStringLiteral("%1 %2 is recalled already. Machines on it go back to %3.").arg(q(c.product), q(c.version), older) : QStringLiteral("Recalls %1 %2 in %3. %4 machines on it go back to %5, and this rollout can't go on.")
+    const QString summary = done ? QStringLiteral("%1 %2 is recalled already. Machines on it or an older version may go back to %3, for %4 days.").arg(q(c.product), q(c.version), older).arg(StepBack::kMaxDays) : QStringLiteral("Recalls %1 %2 in %3. %4 machines on it%6 go back to %5, and this rollout can't go on.")
                                 .arg(q(c.product), q(c.version), q(c.policyFile), publishes(v.plan) ? QStringLiteral("It is published at once:") : QStringLiteral("Once you publish the file,"),
-                                     back.empty() ? QStringLiteral("the version before") : older);
+                                     back.empty() ? QStringLiteral("the version before") : older,
+                                     back.empty() ? QString() : QStringLiteral(" or an older version may, for %1 days,").arg(StepBack::kMaxDays));
     SignQuestion ask{done ? QStringLiteral("Let machines go back") : QStringLiteral("Recall version"), summary, {}, done ? QStringLiteral("Sign") : QStringLiteral("Sign the recall")};
     if (byServer(v.plan) && !done) ask.withoutKey = QStringLiteral("Without your key, machines that have %1 keep it.").arg(q(c.version));
     if (byServer(v.plan) && back.empty()) ask.byServer = true;   // nobody goes back, so there is nothing for a person to allow

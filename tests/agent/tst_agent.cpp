@@ -317,6 +317,24 @@ public:
         return updraft::test::Wait::waitFor([&] { return installWork(e)["phase"].asString() == "install"; }, 20000);
     }
 
+    // While 2.0.0 installs, the server's next policy says 1.5.0. That is newer than what the computer had, but not than what it has by then.
+    void aQueuedVersionIsAskedAgain()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        const std::string server = f.fleet.service("server", {Right::kPolicy});
+        TestEngine e(f.config());
+        std::string err;
+        REQUIRE_MESSAGE(e.start(&err), err);
+        REQUIRE(slowUpgrade(f, e));
+        f.sectionExtra.clear();
+        f.publish("1.5.0", f.makePackage("1.5.0", {{"app.txt", "between"}}, &err));
+        f.setPolicy(2, "1.5.0", {}, {}, server);
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(e.db().currentPolicySerial().value_or(0), std::int64_t(2));
+        UPDRAFT_COMPARE(f.installed(e.db()), std::string("2.0.0"));
+    }
+
     // Stopped while it installs, the update stops before its next step and everything it changed is rolled back.
     void aStoppedInstallRollsBack()
     {
@@ -1675,6 +1693,7 @@ public:
 
 UPDRAFT_CASE(TstAgent, upgradeThenRecallDowngradesFromCache)
 UPDRAFT_CASE(TstAgent, onlyWhatMattersIsWrittenDown)
+UPDRAFT_CASE(TstAgent, aQueuedVersionIsAskedAgain)
 UPDRAFT_CASE(TstAgent, aStoppedInstallRollsBack)
 UPDRAFT_CASE(TstAgent, aPausedInstallHoldsBetweenSteps)
 UPDRAFT_CASE(TstAgent, aPauseEndsByItselfAtItsTimeLimit)

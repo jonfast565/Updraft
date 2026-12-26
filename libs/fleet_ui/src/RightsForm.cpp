@@ -2,6 +2,7 @@
 
 #include "updraft/fleet_ui/FleetTrust.h"
 #include "updraft/fleet_ui/ServerReason.h"
+#include "updraft/fleet_ui/VmFacts.h"
 #include "updraft/model/SignerLabel.h"
 
 #include <algorithm>
@@ -16,8 +17,9 @@ bool has(const std::vector<std::string> &list, const std::string &one) { return 
 
 RightsForm::RightsForm(QObject *parent) : QObject(parent), m_rows({"text", "ticked"}) { connect(&m_machines, &TargetModel::changed, this, &RightsForm::changed); }
 
-void RightsForm::offer(const QJsonArray &machines, std::function<QString(const QString &)> doubt)
+void RightsForm::offer(const QJsonArray &machines, std::function<QString(const QString &)> doubt, const QString &server)
 {
+    m_server = server;
     m_known = machines;
     m_doubt = std::move(doubt);
 }
@@ -29,11 +31,47 @@ void RightsForm::begin(const certs::Renewal &request, const TrustFile &file)
     m_account = {};
     m_kind = Account::Kind::Person;
     m_may = SignerChange::usual(m_kind);
+    countOthers(file, {});
     open();
 }
 
-void RightsForm::begin(const Account &account)
+void RightsForm::countOthers(const TrustFile &file, const std::string &mine)
 {
+    m_automated.clear();
+    for (const Account &a : file.accounts) if (a.kind == Account::Kind::Automation && a.id != mine) m_automated.insert(a.machines.begin(), a.machines.end());
+}
+
+QString RightsForm::tooMany() const
+{
+    std::set<std::string> all = m_automated;
+    if (const Account *old = replaced(); old && old->kind == Account::Kind::Automation) return {};   // it takes over that one's machines
+    if (automation()) for (const std::string &id : m_machines.target().machines) all.insert(id);
+    return !automation() || all.size() <= Account::kMaxAutomated ? QString() : tr("Automation may reach at most %1 machines, over all its accounts. This would be %2.").arg(Account::kMaxAutomated).arg(all.size());
+}
+
+// Machines from which it would reach more than themselves.
+QString RightsForm::reachesFurther() const
+{
+    QStringList hosts, servers;
+    if (!automation()) return {};
+    const auto chosen = m_machines.target().machines;
+    for (const QJsonValue &m : m_known) {
+        if (!has(chosen, m[u"id"].toString().toStdString())) continue;
+        const QString host = m[u"hostname"].toString(), label = m[u"label"].toString(), name = !label.isEmpty() ? label : !host.isEmpty() ? host : m[u"id"].toString().left(8);
+        if (!VmFacts::vmsOf(m[u"facts"].toObject()).isEmpty()) hosts << name;
+        const QJsonArray at = m[u"computer"][u"addresses"].toArray();
+        const bool same = !host.isEmpty() && (m_server.compare(host, Qt::CaseInsensitive) == 0 || m_server.startsWith(host + u'.', Qt::CaseInsensitive));
+        if (!m_server.isEmpty() && (same || at.contains(m_server))) servers << name;
+    }
+    QStringList out;
+    if (!hosts.isEmpty()) out << tr("Virtual machines run on %1, so it reaches those, too.").arg(hosts.join(QStringLiteral(", ")));
+    if (!servers.isEmpty()) out << tr("The fleet server runs on %1.").arg(servers.join(QStringLiteral(", ")));
+    return out.join(u' ');
+}
+
+void RightsForm::begin(const Account &account, const TrustFile &file)
+{
+    countOthers(file, account.id);
     m_request.reset();
     m_file = {};
     m_account = account;
@@ -110,7 +148,10 @@ QString RightsForm::doubt() const
 {
     QStringList out;
     if (automation() && m_doubt) for (const std::string &id : m_machines.target().machines) if (const QString why = m_doubt(q(id)); !why.isEmpty()) out << why;
-    return out.size() > 1 ? out.first() + u' ' + tr("And %1 more.").arg(out.size() - 1) : out.join(QString());
+    const QString vouches = out.size() > 1 ? out.first() + u' ' + tr("And %1 more.").arg(out.size() - 1) : out.join(QString());
+    QStringList all{reachesFurther(), vouches};
+    all.removeAll(QString());
+    return all.join(u' ');
 }
 
 void RightsForm::setKind(int at)
@@ -143,6 +184,7 @@ QString RightsForm::whyNot() const
     if (granting() && !m_compared) return tr("Compare the fingerprint first.");
     if (granting() && !replaced() && m_may.empty()) return tr("Tick what it may do.");
     if (automation() && m_machines.ticked() == 0) return tr("Tick its machines.");
+    if (const QString many = tooMany(); !many.isEmpty()) return many;
     if (!granting() && may() == sorted(m_account.may) && !otherMachines()) return tr("Nothing is different.");
     return labelProblem().isEmpty() && rightsProblem().isEmpty() ? QString() : tr("Something above is not right.");
 }

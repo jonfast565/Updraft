@@ -280,6 +280,26 @@ std::optional<std::string> PackageManager::versionFrom(Kind k, const std::string
     return space == std::string::npos ? std::string() : out.substr(space + 1);
 }
 
+bool PackageManager::lacksEpoch(Kind k, const std::string &a, const std::string &b)
+{
+    return rpmFamily(k) && !Text::contains(a, ":") && Text::contains(b, ":") && !b.starts_with("0:");
+}
+
+std::optional<int> PackageManager::compareEpochs(Kind k, const std::string &a, const std::string &b)
+{
+    if (!rpmFamily(k)) return std::nullopt;
+    std::int64_t x = 0, y = 0;
+    const auto read = [](const std::string &v, std::int64_t *n) { const auto colon = v.find(':'); return colon == std::string::npos || Text::toInt64(v.substr(0, colon), n); };
+    if (!read(a, &x) || !read(b, &y)) return std::nullopt;
+    return x == y ? 0 : x < y ? -1 : 1;
+}
+
+std::string PackageManager::afterEpoch(Kind k, const std::string &version)
+{
+    const auto colon = rpmFamily(k) ? version.find(':') : std::string::npos;
+    return colon == std::string::npos ? version : version.substr(colon + 1);
+}
+
 Argv PackageManager::compare(Kind k, const std::string &a, const std::string &b)
 {
     if (k == Kind::Apt) return {"dpkg", "--compare-versions", a, "lt", b};

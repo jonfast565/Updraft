@@ -314,6 +314,39 @@ public:
         UPDRAFT_COMPARE(f.machines()->machines()->count(), 2);
     }
 
+    // What is said before the root signs: where it would reach more than the machine itself, and that there are too many.
+    void automationSaysHowFarItReaches()
+    {
+        TestFleet fleet;
+        std::vector<std::string> ids;
+        QJsonArray known;
+        for (int i = 0; i < 60; ++i) {
+            ids.push_back("00112233445566" + QString::number(i + 100).rightJustified(4, '0').toStdString());
+            QJsonObject m{{"id", QString::fromStdString(ids.back())}, {"label", QString("PC %1").arg(i)}};
+            if (i == 1) m.insert("facts", QJsonObject{{"vm.build", "started"}});
+            if (i == 2) m.insert("computer", QJsonObject{{"addresses", QJsonArray{"10.0.0.7"}}});
+            if (i == 3) m.insert("hostname", "Fleet");
+            known.append(m);
+        }
+        fleet.automation("one", {"command:check-now"}, {ids.begin() + 10, ids.begin() + 50});
+        fleet.automation("two", {"command:check-now"}, {ids[0]});
+        RightsForm f;
+        const auto nothing = [](const QString &) { return QString(); };
+        f.offer(known, nothing, "10.0.0.7");
+        f.begin(fleet.account("two"), fleet.file);
+        UPDRAFT_COMPARE(f.doubt(), QString());
+        for (int i : {1, 2}) f.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
+        REQUIRE_MESSAGE((f.doubt().contains("Virtual machines run on PC 1") && f.doubt().contains("The fleet server runs on PC 2")), qPrintable(f.doubt()));
+        f.offer(known, nothing, "fleet.example.com");
+        f.begin(fleet.account("two"), fleet.file);
+        f.machines()->toggle(QString::fromStdString(ids[3]));
+        REQUIRE(f.doubt().contains("runs on PC 3"));
+        for (int i = 4; i < 10; ++i) f.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
+        UPDRAFT_COMPARE(f.whyNot(), QString());                             // 8 and 40
+        for (int i = 50; i < 53; ++i) f.machines()->toggle(QString::fromStdString(ids[std::size_t(i)]));
+        REQUIRE_MESSAGE((f.whyNot().contains("at most 50") && f.whyNot().contains("51")), qPrintable(f.whyNot()));
+    }
+
     // The trust file may have changed since the form was opened: other rights bring no old machines back.
     void otherRightsLeaveTheMachinesAlone()
     {
@@ -1102,7 +1135,7 @@ public:
         const auto after = Policy::fromJson(policy().json);
         REQUIRE(after->stepBacks.size() == 1);
         const Trust trust = b.known().accounts.empty() ? Trust() : keys::KnownFleet::shared().trust();
-        UPDRAFT_COMPARE(GoingBack(trust, *after, "server-berlin", std::string(32, 'a'), base::Time::now()).allowed("app", "1.1.0", "1.0.0", {}), true);
+        UPDRAFT_COMPARE(GoingBack(trust, *after, "server-berlin", std::string(32, 'a'), base::Time::now()).allowed(ResolveContext{"app"}, "1.1.0", "1.0.0", {}), true);
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         plans.setAsk({});                                                   // it asked with the window's sheets
     }
@@ -1500,6 +1533,7 @@ public:
 UPDRAFT_CASE(TstAccountsQuick, aFormChecksAsTheServerDoes)
 UPDRAFT_CASE(TstAccountsQuick, rightsFollowTheKind)
 UPDRAFT_CASE(TstAccountsQuick, automationNeedsItsMachines)
+UPDRAFT_CASE(TstAccountsQuick, automationSaysHowFarItReaches)
 UPDRAFT_CASE(TstAccountsQuick, otherRightsLeaveTheMachinesAlone)
 UPDRAFT_CASE(TstAccountsQuick, automationIsRenewedOneByOne)
 UPDRAFT_CASE(TstAccountsQuick, theRootsKeyIsAskedForEachTime)

@@ -452,12 +452,14 @@ Resolution Engine::resolved(const Policy &policy, const ResolveContext &ctx) con
 {
     const auto gone = m_state.had.find(ctx.product);
     const auto had = ctx.installed || gone == m_state.had.end() ? ctx.installed : std::optional<Version>(gone->second);
-    return GoingBack(m_trust, policy, m_state.policies.lastAccount(), scopeId(), m_host.now()).check(policy.resolve(ctx), ctx.product, had);
+    return GoingBack(m_trust, policy, m_state.policies.newestBy(), scopeId(), m_host.now()).check(policy.resolve(ctx), ctx, had);
 }
+
+std::vector<std::string> Engine::ownGroups() const { return m_config.own.empty() ? m_config.hostGroups : ResolveContext::groupsIn(m_config.own); }
 
 Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) const
 {
-    ResolveContext ctx{product.name, product.channel, m_host.platform(), machineId(), m_config.hostGroups, {}};
+    ResolveContext ctx{product.name, product.channel, m_host.platform(), machineId(), m_config.hostGroups, {}, ownGroups()};
     if (const auto it = m_state.products.find(product.name); it != m_state.products.end()) ctx.installed = it->second.installed;
     const Resolution r = resolved(policy, ctx);
     using Action = Resolution::Action;

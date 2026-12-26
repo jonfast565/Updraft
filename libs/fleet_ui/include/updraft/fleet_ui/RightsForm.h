@@ -4,6 +4,7 @@
 #include "updraft/fleet_ui/TargetModel.h"
 
 #include <functional>
+#include <set>
 
 namespace updraft::fleet_ui {
 
@@ -25,7 +26,7 @@ class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
     Q_PROPERTY(bool automation READ automation NOTIFY changed FINAL)      // it signs without a person, for the machines ticked
     Q_PROPERTY(updraft::fleet_ui::TargetModel *machines READ machines CONSTANT FINAL)
-    Q_PROPERTY(QString doubt READ doubt NOTIFY changed FINAL)             // ticked machines whose names nobody vouched for
+    Q_PROPERTY(QString doubt READ doubt NOTIFY changed FINAL)             // ticked machines whose names nobody vouched for, and those that lead to others
     Q_PROPERTY(QString label READ label WRITE setLabel NOTIFY changed FINAL)
     Q_PROPERTY(QString labelProblem READ labelProblem NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel *rights READ rights CONSTANT FINAL)   // text, ticked
@@ -34,9 +35,9 @@ class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
     Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
 public:
     explicit RightsForm(QObject *parent = nullptr);
-    void offer(const QJsonArray &machines, std::function<QString(const QString &id)> doubt);   // before begin()
+    void offer(const QJsonArray &machines, std::function<QString(const QString &id)> doubt, const QString &server = {});   // before begin(); `server`: the host this console talks to
     void begin(const certs::Renewal &request, const TrustFile &file);
-    void begin(const Account &account);
+    void begin(const Account &account, const TrustFile &file = {});
 
     QString title() const;
     bool granting() const { return m_request.has_value(); }
@@ -79,7 +80,12 @@ private:
     const Account *replaced() const { return m_place > 0 && std::size_t(m_place) <= m_file.accounts.size() ? &m_file.accounts[std::size_t(m_place) - 1] : nullptr; }
     std::optional<certs::Renewal> m_request;
     Account m_account;
+    void countOthers(const TrustFile &file, const std::string &mine);
+    QString tooMany() const;
+    QString reachesFurther() const;
     TrustFile m_file;
+    std::set<std::string> m_automated;   // machines of the other automation accounts
+    QString m_server;
     Account::Kind m_kind = Account::Kind::Person;
     std::vector<std::string> m_may;
     RowsModel m_rows;

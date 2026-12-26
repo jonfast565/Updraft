@@ -191,6 +191,7 @@ private:
     std::string acceptPolicy(const Policy &policy, const std::string &sha256, const std::string &signer);   // "" = accepted and remembered
     Offer offerFor(const Policy &policy, const Product &product) const;
     Resolution resolved(const Policy &policy, const ResolveContext &ctx) const;
+    std::vector<std::string> ownGroups() const;   // host groups of this computer's own file
     Offer backTo(const Product &product, const base::Version &version) const;    // the publisher wants an older one
     Offer exactly(const Product &product, const base::Version &version, For what = For::Install) const;   // this very version, whatever the policy offers
     void noteOffers();                           // since when each is on offer

@@ -3,6 +3,7 @@
 #include "TestFleet.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/AcceptedSerials.h"
 #include "updraft/model/StepBack.h"
 
 using namespace updraft;
@@ -36,7 +37,7 @@ class TstStepBack {
             r.action = Action::Downgrade;
             r.target = Version::parse("1.0.0");
             const Trust t = trust();
-            return GoingBack(t, p, signer, machine, at == base::TimePoint{} ? now : at).check(r, "app", Version::parse(had));
+            return GoingBack(t, p, signer, machine, at == base::TimePoint{} ? now : at).check(r, ResolveContext{"app"}, Version::parse(had));
         }
     };
 
@@ -69,6 +70,7 @@ public:
         REQUIRE(f.ask({f.word(f.pat, "2.0.0", "0.9.0")}).needsPerson);        // to that one exactly
         REQUIRE(f.ask({f.word(f.pat)}, "2.1.0").needsPerson);                 // newer than it says
         REQUIRE(f.ask({f.word(f.pat)}, "1.5.0").action == Action::Downgrade);
+        REQUIRE(f.ask({f.word(f.pat)}, "2.0.0+5").action == Action::Downgrade);   // the same version, built again
         REQUIRE(f.ask({f.word(f.pat, "2.1.0"), f.word(f.server), f.word(f.pat, "1.1.0")}).action == Action::Downgrade);
         const auto short_ = f.word(f.pat, "2.0.0", "1.0.0", "app", 1);
         REQUIRE(f.ask({short_}, "2.0.0", "server", f.now + std::chrono::hours(23)).action == Action::Downgrade);
@@ -89,10 +91,61 @@ public:
         Resolution r;
         r.action = Action::Install;
         r.target = Version::parse("1.0.0");
-        REQUIRE(g.check(r, "app", std::nullopt).action == Action::Install);   // it never had one
-        REQUIRE(g.check(r, "app", Version::parse("2.0.0")).needsPerson);      // removed and installed again
+        REQUIRE(g.check(r, ResolveContext{"app"}, std::nullopt).action == Action::Install);   // it never had one
+        REQUIRE(g.check(r, ResolveContext{"app"}, Version::parse("2.0.0")).needsPerson);      // removed and installed again
         const auto unknown = [](const std::string &, const std::string &) { return std::optional<bool>(); };
-        REQUIRE(!g.allowed("app", "2.0.0", "1.0.0", unknown));
+        REQUIRE(!g.allowed(ResolveContext{"app"}, "2.0.0", "1.0.0", unknown));
+    }
+
+    // A person pinned the group "old", and the fleet server says that this machine is in it.
+    void aGroupFromTheServerIsNoWord()
+    {
+        Fleet f;
+        std::string why;
+        const auto p = Policy::fromJson(R"({"serial":1,"products":{"app":{"channels":{"stable":{"version":"2.0.0"}},"pins":{"host-group:old":"1.0.0","host-group:new":"2.0.0"}}},)"
+                                        R"("packages":{"tool":{"channels":{"stable":"2.0-1"},"pins":{"host-group:old":"1.0-1"}}}})", &why);
+        REQUIRE_MESSAGE(p, why);
+        const Trust t = f.trust();
+        const GoingBack g(t, *p, "pat", f.machine, f.now);
+        const auto ask = [&](std::vector<std::string> groups, std::optional<std::vector<std::string>> own) {
+            ResolveContext ctx{"app"};
+            ctx.hostGroups = std::move(groups);
+            ctx.ownGroups = std::move(own);
+            ctx.installed = Version::parse("2.0.0");
+            return g.check(p->resolve(ctx), ctx, ctx.installed);
+        };
+        REQUIRE(ask({"old"}, std::nullopt).action == Action::Downgrade);
+        REQUIRE(ask({"old"}, std::vector<std::string>{"old"}).action == Action::Downgrade);
+        REQUIRE(ask({"old"}, std::vector<std::string>{}).needsPerson);
+        REQUIRE(ask({"old"}, std::vector<std::string>{"new"}).needsPerson);
+        REQUIRE(ask({"old", "more"}, std::vector<std::string>{"old"}).action == Action::Downgrade);   // it would go there anyway
+        ResolveContext tool{"tool"};
+        tool.hostGroups = {"old"};
+        tool.ownGroups = std::vector<std::string>{};
+        REQUIRE(!g.allowed(tool, "2.0-1", "1.0-1", {}));
+        tool.ownGroups = tool.hostGroups;
+        REQUIRE(g.allowed(tool, "2.0-1", "1.0-1", {}));
+        REQUIRE((ResolveContext::groupsIn(R"({"host_groups":["a","b"]})") == std::vector<std::string>{"a", "b"} && ResolveContext::groupsIn("{").empty()));
+    }
+
+    // Once the server's account is gone, its serials bar nothing any more, but what a person signed before them is old all the same.
+    void anOldPolicyIsNobodysWord()
+    {
+        AcceptedSerials s{std::string(Right::kPolicy)};
+        UPDRAFT_COMPARE(s.newestBy(), std::string());
+        s.accept("pat", 5, std::string(64, 'a'));
+        UPDRAFT_COMPARE(s.newestBy(), std::string("pat"));
+        REQUIRE((s.isLast(std::string(64, 'a')) && !s.isLast(std::string(64, 'b'))));
+        s.accept("server", 10, std::string(64, 'b'));
+        UPDRAFT_COMPARE(s.newestBy(), std::string("server"));
+        s.accept("pat", 5, std::string(64, 'a'));                            // brought out again
+        UPDRAFT_COMPARE(s.newestBy(), std::string());
+        s.accept("pat", 10, std::string(64, 'c'));                           // another one with that number
+        UPDRAFT_COMPARE(s.newestBy(), std::string());
+        s.accept("pat", 10, std::string(64, 'b'));                           // the same one, signed by a person, too
+        UPDRAFT_COMPARE(s.newestBy(), std::string("pat"));
+        s.accept("pat", 11, std::string(64, 'd'));
+        UPDRAFT_COMPARE(s.newestBy(), std::string("pat"));
     }
 
     void damagedOnesAreRefused()
@@ -136,4 +189,6 @@ public:
 UPDRAFT_CASE(TstStepBack, onlyAPersonsWordCounts)
 UPDRAFT_CASE(TstStepBack, itCountsForWhatItNames)
 UPDRAFT_CASE(TstStepBack, whatIsNotGoingBackIsLeftAlone)
+UPDRAFT_CASE(TstStepBack, aGroupFromTheServerIsNoWord)
+UPDRAFT_CASE(TstStepBack, anOldPolicyIsNobodysWord)
 UPDRAFT_CASE(TstStepBack, damagedOnesAreRefused)

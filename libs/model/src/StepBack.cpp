@@ -70,22 +70,32 @@ GoingBack::GoingBack(const Trust &trust, const Policy &policy, std::string_view 
     m_byPerson = a && a->kind == Account::Kind::Person;
 }
 
-bool GoingBack::allowed(const std::string &product, const std::string &had, const std::string &to, const Older &older) const
+// The fleet server may put a machine into a host group: a person's pin for that group is no word about this machine.
+bool GoingBack::meantForIt(const ResolveContext &ctx, const std::string &to) const
 {
-    if (m_byPerson) return true;
+    if (!ctx.ownGroups || *ctx.ownGroups == ctx.hostGroups) return true;
+    ResolveContext own = ctx;
+    own.hostGroups = *ctx.ownGroups;
+    const Resolution r = m_policy.resolve(own);
+    return m_policy.packageTarget(own).version == to || (r.target && r.action != Resolution::Action::Blocked && r.target->toString() == to);
+}
+
+bool GoingBack::allowed(const ResolveContext &ctx, const std::string &had, const std::string &to, const Older &older) const
+{
+    if (m_byPerson && meantForIt(ctx, to)) return true;
     return std::any_of(m_policy.stepBacks.begin(), m_policy.stepBacks.end(), [&](const CarriedStepBack &c) {
         const auto s = StepBack::parse(c.document, nullptr);
-        if (!s || s->product != product || s->to != to || m_now >= s->until) return false;
-        if (s->from != had && !older(had, s->from).value_or(false)) return false;   // not known is no
+        if (!s || s->product != ctx.product || s->to != to || m_now >= s->until) return false;
+        if (s->from != had && older(s->from, had).value_or(true)) return false;     // newer than it says; not known is no
         return m_trust.verify(DocumentKind::StepBack, Right::kPolicy, c.document, c.signatures, m_machine, m_now).empty();
     });
 }
 
-Resolution GoingBack::check(Resolution r, const std::string &product, const std::optional<Version> &had) const
+Resolution GoingBack::check(Resolution r, const ResolveContext &ctx, const std::optional<Version> &had) const
 {
     using Action = Resolution::Action;
     if (!had || !r.target || r.action == Action::None || r.action == Action::Blocked || !(*r.target < *had)) return r;
-    if (allowed(product, had->toString(), r.target->toString(), older)) return r;
+    if (allowed(ctx, had->toString(), r.target->toString(), older)) return r;
     r.action = Action::Blocked;
     r.needsPerson = true;
     r.reason = reason(had->toString(), r.target->toString());

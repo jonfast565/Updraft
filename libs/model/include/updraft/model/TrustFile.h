@@ -54,6 +54,7 @@ struct UPDRAFT_MODEL_EXPORT Account {
     static constexpr std::size_t kMaxCertificates = 2;
     static constexpr std::size_t kMaxRights = 64;
     static constexpr std::size_t kMaxMachines = 5000;
+    static constexpr std::size_t kMaxAutomated = 50;   // different machines, over all automation accounts together
 
     std::string id, label;
     Kind kind = Kind::Person;

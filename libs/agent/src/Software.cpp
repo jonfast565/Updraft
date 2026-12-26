@@ -204,9 +204,27 @@ void AgentEngine::forgetFailedChoice(const std::string &product)
     if (m_chosen->find(product) && installedOf(product).empty() && pending(product).empty() && !hasJobFor(product)) m_chosen->forget(product);
 }
 
+// The last version of a system package that was here: an older one after its removal is going back, too.
+void AgentEngine::rememberVersion(const std::string &product, const std::string &version)
+{
+    const std::string key = PackageProducts::hadKey(product);
+    if (!version.empty() && version != "unknown" && m_db.setting(key) != version) m_db.setSetting(key, version);
+}
+
+void AgentEngine::rememberVersions(const PackageJob::Result &r)
+{
+    const auto names = m_catalogue->systemNames(systemManager(), m_now());
+    for (const auto *versions : {&r.before, &r.versions})
+        for (const auto &[package, version] : *versions) {
+            if (const auto it = names.find(package); it != names.end()) rememberVersion(it->second, version);
+            for (const ProductConfig &pc : systemProducts()) if (pc.package == package) rememberVersion(pc.name, version);
+        }
+}
+
 // What a package manager says is installed. Something a person here chose and took off again by hand stays off.
 bool AgentEngine::systemInstalled(const std::string &product, const std::string &version)
 {
+    rememberVersion(product, version);
     std::string &known = m_systemVersions[product];
     const Chosen::Entry *e = m_chosen->find(product);
     const std::string before = known.empty() && e ? e->systemVersion : known;
@@ -226,6 +244,7 @@ bool AgentEngine::systemInstalled(const std::string &product, const std::string 
 // A signed packages command changed something the catalogue has: from now on it is one of this machine's packages, or no longer.
 void AgentEngine::systemChanged(const fleet::Packages &p, const PackageJob::Result &r)
 {
+    rememberVersions(r);
     if (r.outcome != "applied" || (p.op != fleet::Packages::Op::Install && p.op != fleet::Packages::Op::Remove)) return;
     const auto names = m_catalogue->systemNames(systemManager(), m_now());
     for (const auto &ref : p.packages) {
@@ -551,6 +570,7 @@ void AgentEngine::removeSystem(const std::string &product, const std::string &co
     const fleet::Packages p{fleet::Packages::Op::Remove, {{m_chosen->find(product)->product.package, {}}}};
     m_packages->submit(product, p, x, [this, product, command](const PackageJob::Result &r) {
         const bool ok = r.outcome == "applied";
+        rememberVersions(r);
         if (ok) { m_chosen->forget(product); m_systemVersions.erase(product); }
         else softwareFailed(product, "remove");
         record(ok ? "info" : "warn", product, ok ? "removed" : "not removed: " + r.code + (r.detail.empty() ? "" : " (" + r.detail + ")"));

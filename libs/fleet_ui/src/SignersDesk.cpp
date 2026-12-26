@@ -297,10 +297,10 @@ void SignersDesk::changeRights()
 {
     if (!m_account || !whyNot().isEmpty()) return;
     offerMachines();
-    m_rights.begin(*m_account);
+    m_rights.begin(*m_account, m_work.file().value_or(TrustFile()));
 }
 
-void SignersDesk::offerMachines() { m_rights.offer(m_core->client()->machines(), [this](const QString &id) { return m_core->joinDesk()->doubt(id); }); }
+void SignersDesk::offerMachines() { m_rights.offer(m_core->client()->machines(), [this](const QString &id) { return m_core->joinDesk()->doubt(id); }, m_core->client()->server().host()); }
 
 void SignersDesk::dropOld() { if (m_account && whyNotDrop().isEmpty()) ask(SignerChange::dropOld(*m_account)); }
 void SignersDesk::revoke() { if (m_account && whyNot().isEmpty()) ask(SignerChange::revoke(*m_account)); }

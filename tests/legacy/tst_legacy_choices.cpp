@@ -255,6 +255,26 @@ public:
         UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
     }
 
+    // More than fifty machines for automation: the trust file is refused here as everywhere, and what it knew still counts.
+    void automationStaysSmall()
+    {
+        Computer c;
+        REQUIRE(c.run({"check"}));
+        const auto known = [&c] {
+            for (const auto &[name, value] : c.view.facts) if (name == "Trust file") return value;
+            return std::string();
+        };
+        const std::string before = known();
+        std::vector<std::string> many;
+        for (int i = 0; i < 51; ++i) many.push_back("001122334455" + std::to_string(1000 + i));
+        c.u.trust([&](test::TestFleet &f) { f.automation("bot", {"command:check-now"}, many); });
+        REQUIRE_MESSAGE(c.run({"check"}), c.why);
+        UPDRAFT_COMPARE(known(), before);
+        c.u.trust([&](test::TestFleet &f) { f.account("bot").machines.pop_back(); });
+        REQUIRE_MESSAGE(c.run({"check"}), c.why);
+        REQUIRE((!before.empty() && known() != before));
+    }
+
     // A version that changes data one way says so, and then a person cannot go back; the publisher still can.
     void aVersionThatCannotBeUndone()
     {
@@ -514,3 +534,4 @@ UPDRAFT_CASE(TstLegacyChoices, whatTheMenusOffer)
 UPDRAFT_CASE(TstLegacyChoices, lookingForAnUpdate)
 UPDRAFT_CASE(TstLegacyChoices, lookingThroughTheHistory)
 UPDRAFT_CASE(TstLegacyChoices, theServersWordTakesNoComputerBack)
+UPDRAFT_CASE(TstLegacyChoices, automationStaysSmall)

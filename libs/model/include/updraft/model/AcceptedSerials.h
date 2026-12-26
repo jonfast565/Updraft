@@ -33,6 +33,10 @@ public:
     // Whether the one accepted last still counts: its signer may still sign such a document.
     bool lastCounts(const Trust &trust, std::string_view machineId) const;
     const std::string &lastAccount() const { return m_last; }
+    // Whose word the last one is: its signer, unless somebody signed a newer one, whose signature may count for nothing now. Whoever hands out
+    // the files could otherwise bring out what a person signed long ago. "" = nobody's.
+    std::string newestBy() const;
+    bool isLast(std::string_view sha256) const { return !m_by.empty() && m_by.at(m_last).sha256 == sha256; }
     std::int64_t lastSerial() const { return m_by.empty() ? -1 : m_by.at(m_last).serial; }   // -1: nothing yet
 
 private:

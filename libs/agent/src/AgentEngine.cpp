@@ -639,7 +639,9 @@ void AgentEngine::failCheck(const std::string &level, const std::string &message
 // The last one accepted, as long as whoever signed it may still sign one.
 std::optional<Policy> AgentEngine::storedPolicy() const
 {
-    return m_policySerials.lastCounts(m_trust->trust(), machineHash()) ? Policy::fromJson(m_db.currentPolicyJson()) : std::nullopt;
+    if (!m_policySerials.lastCounts(m_trust->trust(), machineHash())) return std::nullopt;
+    const std::string text = m_db.currentPolicyJson();   // another one than was accepted last: stopped before it was stored
+    return m_policySerials.isLast(base::Crypto::sha256Hex(text)) ? Policy::fromJson(text) : std::nullopt;
 }
 
 void AgentEngine::useStoredPolicy()
@@ -865,6 +867,7 @@ ResolveContext AgentEngine::resolveContext(const ProductConfig &pc) const
     ctx.platform = m_config.platform;
     ctx.machineId = m_config.machineId;
     ctx.hostGroups.insert(ctx.hostGroups.end(), m_config.hostGroups.begin(), m_config.hostGroups.end());
+    if (!m_config.own.empty()) ctx.ownGroups = ResolveContext::groupsIn(m_config.own);
     if (rec && !rec->installedVersion.empty()) ctx.installed = base::Version::parse(rec->installedVersion);
     return ctx;
 }
@@ -872,7 +875,7 @@ ResolveContext AgentEngine::resolveContext(const ProductConfig &pc) const
 Resolution AgentEngine::resolved(const Policy &policy, const ResolveContext &ctx) const
 {
     const auto had = ctx.installed ? ctx.installed : Version::parse(m_db.setting(Removal::hadKey(ctx.product)));
-    return goingBack(policy).check(policy.resolve(ctx), ctx.product, had);
+    return goingBack(policy).check(policy.resolve(ctx), ctx, had);
 }
 
 bool AgentEngine::hasJobFor(const std::string &product) const
@@ -1079,8 +1082,29 @@ void AgentEngine::jobGone()
     if (waitingJobs() == 0) m_inARow = 0;
 }
 
+bool AgentEngine::stillWanted(const Spec &spec) const
+{
+    if (!spec.undoes.empty()) return installedOf(spec.product) == spec.undoes;
+    if (!spec.automatic || !spec.prestage.empty() || spec.kind == "uninstall") return true;   // what is fetched ahead isn't installed yet
+    const auto policy = storedPolicy();
+    const ProductConfig *pc = productConfig(spec.product);
+    if (!policy || !pc) return false;
+    const Resolution r = resolved(*policy, resolveContext(*pc));
+    return !jobKind(r).empty() && r.target->toString() == spec.version;
+}
+
+void AgentEngine::dropUnwanted()
+{
+    std::erase_if(m_queue, [this](const Spec &s) {
+        if (stillWanted(s)) return false;
+        record("info", s.product, s.version + " is no longer installed: it is not what this machine should have now");
+        return true;
+    });
+}
+
 void AgentEngine::pump()
 {
+    if (!m_job) dropUnwanted();
     const auto next = std::find_if(m_queue.begin(), m_queue.end(), [](const Spec &s) { return !s.held; });
     if (m_job || next == m_queue.end() || m_selfUpdate->holding()) return;
     m_job = std::make_unique<Job>();
@@ -1681,14 +1705,16 @@ void AgentEngine::phaseHealthCheck(Job &j)
 void AgentEngine::onHealthDone(Job &j, bool ok, const std::string &why)
 {
     if (ok) { finishJob(true, "succeeded", {}); return; }
-    const std::string from = j.from, product = j.spec.product;
+    const std::string from = j.from, to = j.spec.version, product = j.spec.product;
     finishJob(false, "failed", "health check failed (" + why + ")");
     // Automatic rollback to the previous version, from the package cache when possible.
     if (from.empty()) return;
     record("warn", product, "rolling back to " + from + " after a failed health check");
     std::string err;
     m_failedTarget.erase(product);
-    enqueue({product, from, "rollback", true}, &err);
+    Spec back{product, from, "rollback", true};
+    back.undoes = to;
+    enqueue(back, &err);
 }
 
 void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::string &stdError)
@@ -1735,6 +1761,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     // A successful install may free this machine to fetch what was announced for later (the next version, the target
     // it was outside the rollout for). Only an automatic install looks again: a manual one or a rollback is the user's
     // or the health check's decision, and failures never loop.
+    dropUnwanted();
     if (again && m_queue.empty()) reevaluate();
     maybeQueueState();
     pump();
@@ -2131,9 +2158,9 @@ void AgentEngine::startPackageRunner()
     ph.setting = [this](const std::string &key) { return m_db.setting(key); };
     ph.setSetting = [this](const std::string &key, const std::string &value) { m_db.setSetting(key, value); };
     ph.installed = [this](const std::string &product, const std::string &version) { return systemInstalled(product, version); };
-    ph.mayGoBack = [this](const std::string &product, const std::string &had, const std::string &to, const GoingBack::Older &older) {
+    ph.mayGoBack = [this](const ProductConfig &pc, const std::string &had, const std::string &to, const GoingBack::Older &older) {
         const auto policy = storedPolicy();
-        return policy && goingBack(*policy).allowed(product, had, to, older);
+        return policy && goingBack(*policy).allowed(resolveContext(pc), had, to, older);
     };
     m_packageProducts = std::make_unique<PackageProducts>(*m_packages, systemProducts(), m_packageDirs, std::move(ph));
 }

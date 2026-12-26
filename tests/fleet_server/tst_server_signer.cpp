@@ -146,8 +146,9 @@ public:
         UPDRAFT_COMPARE(recall("3.0.0", {"--key", own, "--yes"}), std::size_t(0));   // the recall is made all the same
         REQUIRE_MESSAGE(Text::contains(said, "policy step-back app 3.0.0 2.0.0"), said);
         REQUIRE(b.change(Bench::promote("2.0.0")).status == 200);
-        UPDRAFT_COMPARE(recall("2.0.0", {"--key", key, "--yes", "--to", "1.0.0"}), std::size_t(1));
+        UPDRAFT_COMPARE(recall("v2.0.0", {"--key", key, "--yes", "--to", "1.0.0"}), std::size_t(1));
         REQUIRE_MESSAGE(Text::contains(said, "go back to 1.0.0"), said);
+        UPDRAFT_COMPARE(StepBack::parse(Policy::fromJson(b.policy().json)->stepBacks.front().document, nullptr)->from, std::string("2.0.0"));   // as the policy writes it
         UPDRAFT_COMPARE(b.machineSays(), std::string());
     }
 

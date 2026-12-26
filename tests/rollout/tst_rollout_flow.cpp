@@ -316,7 +316,7 @@ public:
         UPDRAFT_COMPARE(r.target->toString(), std::string("2.0.0"));
         // The person's word for it is in there, for when a server signs the policy after them.
         const auto after = parsed(*back);
-        REQUIRE(GoingBack(pub.trust, after, "", "raw-1", base::Time::now()).allowed("acme-app", "2.1.0", "2.0.0", {}));
+        REQUIRE(GoingBack(pub.trust, after, "", "raw-1", base::Time::now()).allowed(ResolveContext{"acme-app"}, "2.1.0", "2.0.0", {}));
         REQUIRE(RingSigner::recallOf(*back, one.plan).empty());
         REQUIRE(!RingSigner::recall(*one.policy, one.plan, base::Crypto::generateKeyPair().secretKey, pub.trust, &why));
         REQUIRE(!RingSigner::recall(*one.policy, Make::script(), pub.keys.secretKey, pub.trust, &why));
