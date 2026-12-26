@@ -1,0 +1,10 @@
+# Lint, macOS: BIN loads only the system's own libraries. Root runs the boot helper, and Homebrew's libraries belong to a person.
+execute_process(COMMAND otool -L ${BIN} RESULT_VARIABLE rc OUTPUT_VARIABLE loaded ERROR_VARIABLE loaded)
+string(REGEX MATCHALL "\n\t[^\n]+" lines "${loaded}")
+if(NOT rc EQUAL 0 OR NOT lines)
+  message(FATAL_ERROR "otool listed nothing for ${BIN} (${rc}): ${loaded}")
+endif()
+list(FILTER lines EXCLUDE REGEX "^\n\t/(usr/lib|System/Library)/")
+if(lines)
+  message(FATAL_ERROR "${BIN} loads what other people can change: ${lines}")
+endif()

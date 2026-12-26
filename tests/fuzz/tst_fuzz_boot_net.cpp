@@ -1,8 +1,15 @@
-// Mutation fuzzing of what root reads for a boot server: a Mac program's header before it is copied, and the network's settings. Fixed seeds;
+// Mutation fuzzing of what root reads for a boot server: a Mac program's header before it is copied, the network's settings, and what an
+// agent asks of the boot helper. Fixed seeds;
 // nothing may crash, hang or half-accept.
 #include "updraft/base/Json.h"
 #include "updraft/boot_net/BootNetwork.h"
+#include "updraft/boot_net/HelperWire.h"
 #include "updraft/boot_net/MachO.h"
+#include "updraft/base/NetNames.h"
+#if __has_include("updraft/boot_helper/HelperConfig.h")
+#include "updraft/boot_helper/HelperConfig.h"
+#define HAVE_HELPER 1
+#endif
 
 #include "Test.h"
 #include "TextOps.h"
@@ -51,7 +58,41 @@ public:
             for (const std::string &text : {n.interfaceName, n.address, n.rangeFirst, n.router}) REQUIRE(text.find('\n') == std::string::npos);   // one line of dnsmasq's config each
         }
     }
+    void requestsAreReadWholeOrNot()
+    {
+        test::Random rng(0xB009);
+        const std::string seed = R"({"hosts":[{"mac":"52:54:00:aa:bb:cc","hostname":"web01"},{"mac":"52:54:00:aa:bb:cd","hostname":"web02"}]})";
+        std::vector<BootHost> hosts;
+        std::string why;
+        REQUIRE_MESSAGE(HelperWire::readHosts(*base::Json::parse(seed), &hosts, &why), why);
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto o = base::Json::parse(mutate(rng, seed));
+            if (!o) continue;
+            hosts.clear();
+            if (!HelperWire::readHosts(*o, &hosts, &why)) { REQUIRE(hosts.empty()); continue; }
+            for (const BootHost &h : hosts) REQUIRE((base::NetNames::mac(h.mac) && base::NetNames::host(h.hostname)));
+        }
+    }
+    void theHelpersConfigIsReadWholeOrNot()
+    {
+#ifdef HAVE_HELPER
+        test::Random rng(0xB00A);
+        const std::string seed = R"({"uid":501,"user":"jon","network":{"dhcp":"proxy","interface":"en0","address":"10.0.0.20","ipxe":{"efi":{"name":"ipxe.efi","sha256":")" + std::string(64, 'a') + R"("}}}})";
+        boot_helper::HelperConfig c;
+        std::string why;
+        REQUIRE_MESSAGE(boot_helper::HelperConfig::read(*base::Json::parse(seed), &c, &why), why);
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto o = base::Json::parse(mutate(rng, seed));
+            why.clear();
+            if (!o) continue;
+            if (!boot_helper::HelperConfig::read(*o, &c, &why)) { REQUIRE(!why.empty()); continue; }
+            REQUIRE((c.uid > 0 && c.network.dhcp != BootNetwork::Dhcp::None));
+        }
+#endif
+    }
 };
 
+UPDRAFT_CASE(TstFuzzBootNet, requestsAreReadWholeOrNot)
+UPDRAFT_CASE(TstFuzzBootNet, theHelpersConfigIsReadWholeOrNot)
 UPDRAFT_CASE(TstFuzzBootNet, programsAreReadWholeOrNot)
 UPDRAFT_CASE(TstFuzzBootNet, networksAreReadWholeOrNot)

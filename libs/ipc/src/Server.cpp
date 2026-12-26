@@ -28,6 +28,7 @@ Server::Server(io::Reactor &reactor, Handler handler)
 
 Server::~Server()
 {
+    m_gone = {};
     while (!m_conns.empty()) drop(m_conns.begin()->first);
     closeListener();
 }
@@ -245,6 +246,7 @@ void Server::drop(ConnId id)
     DisconnectNamedPipe(HANDLE(c->handle));
     CloseHandle(HANDLE(c->handle));
     m_conns.erase(id);
+    if (m_gone) m_gone();
 }
 #else
 // ---------- POSIX: a Unix socket, watched on the reactor ----------
@@ -396,6 +398,7 @@ void Server::drop(ConnId id)
     m_reactor.unwatch(c->watch);
     ::close(int(c->handle));
     m_conns.erase(id);
+    if (m_gone) m_gone();
 }
 #endif
 

@@ -48,6 +48,7 @@ public:
         m_perUser = perUser;
         m_total = total;
     }
+    void setGone(std::function<void()> f) { m_gone = std::move(f); }   // after a peer that was let in has left
     void setAuthorizer(Authorizer a) { m_authorize = std::move(a); }
     void setPeerLookup(PeerLookup f) { m_peerOf = std::move(f); }   // tests
     void broadcast(const std::string &event, const base::Json &params);
@@ -88,6 +89,7 @@ private:
     Authorizer m_authorize;
     PeerLookup m_peerOf = &Peer::of;
     Admission m_admit;
+    std::function<void()> m_gone;
     bool m_spareOwners = false;
     std::size_t m_perUser = 0, m_total = 0;   // 0 = no limit
     std::intptr_t m_listener = -1;

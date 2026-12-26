@@ -30,7 +30,7 @@ std::string ServerCheck::refusal(const std::string &name, const Peer &server)
 {
     if (!server.known) return "refused: the program answering on " + name + " could not be identified";
     if (server.admin) return {};   // the system can do anything here anyway
-    if (isSystemName(name)) return "refused: " + name + " is not served by the system";
+    if (isSystemName(name) || name == Client::bootHelperName()) return "refused: " + name + " is not served by the system";
     return server.sameUser ? std::string() : "refused: " + name + " is served by another user";
 }
 
