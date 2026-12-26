@@ -45,7 +45,7 @@ AccountsApi::AccountsApi(updraft::db::Database &db, Options o, SignInMethod::Exc
           if (!o.now) o.now = [] { return std::int64_t(std::chrono::duration_cast<std::chrono::seconds>(updraft::base::Time::now().time_since_epoch()).count()); };
           return std::move(o);
       }()),
-      m_store(db), m_admin(m_store, m_opt.events, m_opt.now), m_guard(m_opt.clock), m_logLimits(m_opt.clock),
+      m_store(db), m_keys(db), m_admin(m_store, m_opt.events, m_opt.now), m_guard(m_opt.clock), m_logLimits(m_opt.clock),
       m_password(std::make_unique<PasswordSignIn>(m_store, m_guard, exclusive, m_opt.now, m_opt.passwordCost))
 {
     if (m_opt.sso) m_sso = std::make_unique<SsoSignIn>(*m_opt.sso, m_opt.fetch, m_store, m_admin, exclusive, m_opt.now, m_opt.clock);
@@ -71,6 +71,9 @@ const std::map<std::string, AccountsApi::Handler> &AccountsApi::handlers()
         {"POST /admin/session/two-factor/remove", &A::removeSecondFactor},
         {"POST /admin/session/two-factor/recovery-codes", &A::freshRecoveryCodes},
         {"PUT /admin/session/operator-key", &A::setOwnKey},
+        {"GET /admin/access-keys", &A::accessKeys},
+        {"POST /admin/access-keys", &A::makeAccessKey},
+        {"DELETE /admin/access-keys/*", &A::endAccessKey},
         {"GET /admin/session/all", &A::ownSessions},
         {"DELETE /admin/session/all/*", &A::endOwnSession},
         {"GET /admin/accounts", &A::listAccounts},
@@ -138,7 +141,8 @@ Caller AccountsApi::personFor(const std::string &token) const
 
 bool AccountsApi::maySign(const Caller &c) const
 {
-    return c.kind == Caller::Kind::Person && c.owes.empty() && Roles::covers(c.role(), Role::Admin);
+    const bool may = c.kind == Caller::Kind::Person || (c.kind == Caller::Kind::Program && c.key.may(KeyScope::Sign));
+    return may && c.owes.empty() && Roles::covers(c.role(), Role::Admin);
 }
 
 std::string AccountsApi::owedBy(const Account &a) const
@@ -151,6 +155,23 @@ Caller AccountsApi::whoIs(const Request &r) const
 {
     if (HttpServer::bearerMatches(r, m_opt.adminToken)) return m_admin.sharedTokenOn() ? Caller{Caller::Kind::SharedToken, {}, {}, {}} : Caller{};
     return safeChannel(r) ? personFor(bearer(r)) : Caller{};
+}
+
+// Accounts that sign in through the company have none: a key would go on after the company let somebody go.
+Caller AccountsApi::program(const Request &r) const
+{
+    const auto key = safeChannel(r) && m_admin.accessKeysOn() ? m_keys.bySecret(bearer(r)) : std::nullopt;
+    const std::int64_t now = m_opt.now();
+    if (!key || now >= key->expires) return {};
+    const auto account = m_store.byId(key->account);
+    if (!account || !account->enabled || !account->issuer.empty() || account->password.empty() || !passwordAllowed(*account)) return {};
+    if (now - key->lastUsed >= kTouchEvery) m_keys.used(key->id, now);
+    Caller c;
+    c.kind = Caller::Kind::Program;
+    c.account = *account;
+    c.key = *key;
+    c.owes = owedBy(*account);
+    return c;
 }
 
 bool AccountsApi::stillAllowed(Role role, const std::string &account, const std::string &session) const
@@ -169,13 +190,12 @@ bool AccountsApi::stillAllowed(Role role, const std::string &account, const std:
     return false;
 }
 
-bool AccountsApi::admit(const ResponderPtr &s, const Request &r)
+bool AccountsApi::admit(const ResponderPtr &s, const Request &r, const Caller &c)
 {
     if (m_unrecorded > 0 && m_opt.now() >= m_countAt) recordUncounted();
-    for (const char *own : {"/admin/session", "/admin/accounts", "/admin/settings"})   // before anything reads it; commands and rules may be larger
+    for (const char *own : {"/admin/session", "/admin/accounts", "/admin/settings", "/admin/access-keys"})   // before anything reads it; commands and rules may be larger
         if (r.path.starts_with(own) && r.body.size() > kMaxBody) return refuse(s, 413, "request too large"), false;
     const auto match = EndpointTable::find(r.method, r.path);
-    const Caller c = whoIs(r);
     const bool open = match.endpoint && match.endpoint->access == Access::Open;
     if (c.kind == Caller::Kind::Nobody && !open && m_opt.refused) m_opt.refused(r, false, "not signed in, or a wrong token");
     if (c.kind == Caller::Kind::Nobody && !open) return refuse(s, 401, "sign in first (or the session has ended)"), false;
@@ -190,8 +210,30 @@ bool AccountsApi::admit(const ResponderPtr &s, const Request &r)
     return false;
 }
 
+// What a program may do with somebody's key: what the key is for, and never more than its owner may do now. It has no way to accounts, sign-in
+// settings or keys, so one that leaked can't become a lasting way in.
+std::string AccountsApi::programProblem(const Endpoint &e, const Caller &c)
+{
+    const auto needs = KeyScopes::of(e);
+    if (!needs || handlers().contains(std::string(e.method) + " " + std::string(e.pattern))) return "Only a person can do this, not an access key.";
+    if (!c.owes.empty()) return "The owner of this access key has to sign in and settle something first.";
+    if (!c.key.may(*needs)) return std::string("This access key was not made for that: it needs '") + KeyScopes::name(*needs) + "'.";
+    const Role role = e.access == Access::Viewer ? Role::Viewer : e.access == Access::Operator ? Role::Operator : Role::Admin;
+    return Roles::covers(c.role(), role) ? std::string() : std::string("This needs the ") + Roles::name(role) + " role; the owner of this access key is " + Roles::name(c.role()) + ".";
+}
+
+bool AccountsApi::programAllowed(const ResponderPtr &s, const Request &r, const Endpoint &e, const Caller &c) const
+{
+    const std::string why = programProblem(e, c);
+    if (why.empty()) return true;
+    if (m_opt.refused) m_opt.refused(r, true, why);
+    refuse(s, 403, why);
+    return false;
+}
+
 bool AccountsApi::allowed(const ResponderPtr &s, const Request &r, const Endpoint &e, const Caller &c) const
 {
+    if (c.kind == Caller::Kind::Program) return programAllowed(s, r, e, c);
     if (e.access == Access::Open) {
         // Browsers put an Origin on what a page sends; our programs never do. Without this, any page open on the server's
         // machine could guess passwords from loopback, or at least use up its tries.
@@ -485,6 +527,69 @@ void AccountsApi::withPassword(const ResponderPtr &s, const Request &r, const Ca
     });
 }
 
+// ---- access keys for programs ----
+
+void AccountsApi::accessKeys(const ResponderPtr &s, const Request &, const Caller &c)
+{
+    const bool admin = Roles::covers(c.role(), Role::Admin);
+    Json list = Json::Array{};
+    for (const AccessKey &k : m_keys.of(admin ? std::string() : c.account.id)) {
+        const auto owner = m_store.byId(k.account);
+        Json scopes = Json::Array{};
+        for (const KeyScope scope : k.scopes) scopes.push(KeyScopes::name(scope));
+        list.push(Json().set("id", k.id).set("name", k.name).set("user", owner ? owner->name : std::string()).set("mine", k.account == c.account.id).set("scopes", std::move(scopes))
+                      .set("created", iso(k.created)).set("last_used", iso(k.lastUsed)).set("expires", iso(k.expires)).set("ended", m_opt.now() >= k.expires));
+    }
+    done(s, Json().set("keys", std::move(list)).set("on", m_admin.accessKeysOn()).set("mcp", m_opt.mcp));
+}
+
+std::string AccountsApi::keyProblem(const Json &body, const Account &a, AccessKey *k) const
+{
+    k->name = Text::trimmedUnicode(body["name"].asString());
+    if (const std::string why = AccountRules::checkKeyName(k->name); !why.empty()) return why;
+    if (!a.issuer.empty()) return "Accounts that sign in through the company can't have access keys.";
+    const auto days = body["days"].integer();
+    if (!days || *days < 1 || *days * 24 * 3600 > AccessKey::kLongest) return "An access key lasts 1 to 366 days.";
+    for (const Json &one : body["scopes"].array()) {
+        const auto scope = KeyScopes::parse(one.asString());
+        if (!scope) return "scopes are read, private, change and sign";
+        if (!Roles::covers(a.role, KeyScopes::least(*scope))) return std::string("Your role can't hand on '") + KeyScopes::name(*scope) + "'.";
+        k->scopes.insert(*scope);
+    }
+    if (!k->may(KeyScope::Read)) return "An access key can at least read.";
+    const auto mine = m_keys.of(a.id);
+    if (mine.size() >= AccessKey::kMaxEach) return "You have too many access keys. End one first.";
+    if (std::any_of(mine.begin(), mine.end(), [&](const AccessKey &o) { return o.name == k->name; })) return "You have an access key with that name.";
+    k->account = a.id;
+    k->created = m_opt.now();
+    k->expires = k->created + *days * 24 * 3600;
+    return {};
+}
+
+void AccountsApi::makeAccessKey(const ResponderPtr &s, const Request &r, const Caller &c)
+{
+    AccessKey asked;
+    if (const std::string why = keyProblem(bodyOf(r), c.account, &asked); !why.empty()) return refuse(s, 400, why);   // before the password is used up
+    withPassword(s, r, c, "password", [this, s, r, c](const Json &body, const Account &a) {
+        AccessKey k;
+        if (const std::string why = keyProblem(body, a, &k); !why.empty()) return refuse(s, 400, why);
+        const std::string secret = AccessKey::newSecret(), id = m_keys.add(k, secret);
+        if (id.empty()) return refuse(s, 503, "The access key could not be stored. Try again.");
+        m_admin.record("access-key-made", by(r, c), a.name, k.name + ": " + AccessKey::scopesText(k.scopes) + ", until " + iso(k.expires));
+        done(s, Json().set("id", id).set("key", secret).set("expires", iso(k.expires)));
+    });
+}
+
+void AccountsApi::endAccessKey(const ResponderPtr &s, const Request &r, const Caller &c)
+{
+    const auto k = m_keys.byId(idIn(r, 3));
+    if (!k || (k->account != c.account.id && !Roles::covers(c.role(), Role::Admin))) return refuse(s, 404, "There is no such access key.");
+    if (!m_keys.remove(k->id)) return refuse(s, 503, "The access key could not be removed. Try again.");
+    const auto owner = m_store.byId(k->account);
+    m_admin.record("access-key-ended", by(r, c), owner ? owner->name : std::string(), k->name);
+    done(s);
+}
+
 void AccountsApi::changePassword(const ResponderPtr &s, const Request &r, const Caller &c)
 {
     const Json body = bodyOf(r);
@@ -669,7 +774,7 @@ void AccountsApi::endAccountSession(const ResponderPtr &s, const Request &r, con
 void AccountsApi::settings(const ResponderPtr &s, const Request &, const Caller &)
 {
     Json o;
-    o.set("shared_token", m_admin.sharedTokenOn() && !m_opt.adminToken.empty()).set("shared_token_configured", !m_opt.adminToken.empty()).set("sso_only", m_admin.ssoOnly());
+    o.set("shared_token", m_admin.sharedTokenOn() && !m_opt.adminToken.empty()).set("shared_token_configured", !m_opt.adminToken.empty()).set("sso_only", m_admin.ssoOnly()).set("access_keys", m_admin.accessKeysOn());
     for (const Role role : {Role::Viewer, Role::Operator, Role::Admin}) o.set(std::string("require_2fa_") + Roles::name(role), m_admin.secondFactorRequired(role));
     o.set("sso", Json());
     if (m_sso) o.set("sso", Json().set("name", m_sso->config().name).set("issuer", m_sso->config().issuer).set("session_minutes", m_sso->config().sessionMinutes)

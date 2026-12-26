@@ -16,6 +16,7 @@ public:
 
     // Lower case; "" when it is not 1 to 64 of a-z, 0-9 and . _ - @ +, starting with a letter or digit.
     static std::string userName(std::string_view typed);
+    static std::string checkKeyName(const std::string &name);   // of an access key: 1 to 40 characters, plain
     static std::string checkDisplayName(const std::string &name);
     // Length and a list of common ones; no rules about which characters.
     static std::string checkPassword(const std::string &password, const std::string &userName);

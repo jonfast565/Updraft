@@ -49,6 +49,13 @@ std::string AccountRules::checkDisplayName(const std::string &name)
     return {};
 }
 
+std::string AccountRules::checkKeyName(const std::string &name)
+{
+    if (name.empty()) return "Give the access key a name.";
+    if (Text::toUtf16(name).size() > 40) return "The name is longer than 40 characters.";
+    return checkDisplayName(name).empty() ? std::string() : std::string("The name has characters that do not show.");
+}
+
 std::string AccountRules::normalPassword(std::string_view typed) { return Text::nfc(typed); }
 
 std::string AccountRules::checkPassword(const std::string &password, const std::string &userName)

@@ -46,6 +46,7 @@ public:
             .add({"port", "port", "Port (0 = any free port).", "8444"})
             .add({"data", "file", "SQLite file for the reports (default: in memory).", ""})
             .add({"admin-token-file", "file", "File with the shared admin token, - = standard input (accounts are better: updraftfleetd user add).", ""})
+            .add({"mcp", "", "Let AI clients use the admin API at /mcp, with access keys that people make in the console (off by default).", ""})
             .add({"desk", "", "Also relay screen-sharing sessions and terminals, on the same port (off by default).", ""})
             .add({"desk-port", "port", "The same on a port of its own (0 = any free port).", ""})
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
@@ -90,6 +91,7 @@ public:
             o->http.proxies = *p;
         }
         if (o->http.tlsCert.empty() != o->http.tlsKey.empty()) { *err = "--tls and --tls-key go together"; return false; }
+        if (c.isSet("mcp")) o->mcp = true;
         if (c.isSet("desk")) o->desk.on = true;
         if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port)) { *err = "invalid --desk-port"; return false; }
         if (c.isSet("desk-url")) o->desk.url = c.value("desk-url");

@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountEvent.h"
 #include "updraft/accounts/AccountStore.h"
 
@@ -48,7 +49,8 @@ public:
     bool sharedTokenOn() const { return m_store.isOn("shared_token", true, false); }
     bool ssoOnly() const { return m_store.isOn("sso_only", false, true); }
     bool secondFactorRequired(Role r) const { return m_store.isOn(std::string("require_2fa_") + Roles::name(r), false, true); }
-    // Any of shared_token, sso_only, require_2fa_viewer|operator|admin; all or none are changed.
+    bool accessKeysOn() const { return m_store.isOn("access_keys", true, false); }   // of programs: the switch that stops them all
+    // Any of shared_token, access_keys, sso_only, require_2fa_viewer|operator|admin; all or none are changed.
     std::string setSettings(const std::map<std::string, bool> &values, const By &by);
 
     static std::vector<std::string> freshRecoveryCodes();   // ten of xxxx-xxxx-xxxx-xxxx (80 bits each)
@@ -59,6 +61,7 @@ public:
 private:
     std::string guarded(const std::function<std::string()> &change);
     std::string edit(const std::string &id, const By &by, const std::string &detail, const std::function<std::string(Account &)> &change, bool endSessions = false);
+    std::string endAll(const std::string &id) const;   // its sessions and access keys
     std::string broken(bool hadAdmin) const;
     bool keepRecoveryCodes(const std::string &id, const std::vector<std::string> &codes) const;
     int localAdmins() const;

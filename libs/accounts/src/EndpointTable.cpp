@@ -24,6 +24,10 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"PUT", "/admin/session/operator-key", Access::OwnAccountFull},
         {"GET", "/admin/session/all", Access::OwnAccountFull},
         {"DELETE", "/admin/session/all/*", Access::OwnAccountFull},
+        // keys for programs that act for this person: AccessKey.h
+        {"GET", "/admin/access-keys", Access::OwnAccountFull},   // an admin sees everybody's
+        {"POST", "/admin/access-keys", Access::OwnAccountFull},
+        {"DELETE", "/admin/access-keys/*", Access::OwnAccountFull},
         // the fleet, read: nothing here holds a script's text or output
         {"GET", "/admin/fleet", Access::Viewer},
         {"GET", "/admin/trust", Access::Viewer},

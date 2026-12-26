@@ -55,11 +55,17 @@ std::string AccountAdmin::edit(const std::string &id, const By &by, const std::s
         name = a->name;
         if (std::string refused = change(*a); !refused.empty()) return refused;
         if (!m_store.save(*a)) return "the database did not take the change";
-        if (endSessions) m_store.endSessions(id);
+        if (endSessions) return endAll(id);
         return {};
     });
     if (why.empty() && !detail.empty()) record("account-changed", by, name, detail);
     return why;
+}
+
+std::string AccountAdmin::endAll(const std::string &id) const
+{
+    m_store.endSessions(id);
+    return AccessKeyStore(m_store.db()).removeAll(id) ? std::string() : std::string("the database did not take the change");
 }
 
 std::string AccountAdmin::create(const NewAccount &n, const By &by, std::string *id)
@@ -169,8 +175,7 @@ std::string AccountAdmin::link(const std::string &id, const std::string &from, c
         other->subject.clear();
         other->enabled = false;
         if (!m_store.save(*other)) return "the database did not take the change";
-        m_store.endSessions(from);
-        return {};
+        return endAll(from);
     }, true);
     if (why.empty()) record("account-changed", by, fromName, "disabled; its company identity moved to another account");
     return why;
@@ -189,7 +194,7 @@ std::string AccountAdmin::unlink(const std::string &id, const By &by)
 
 std::string AccountAdmin::setSettings(const std::map<std::string, bool> &values, const By &by)
 {
-    static const std::vector<std::string> known = {"shared_token", "sso_only", "require_2fa_viewer", "require_2fa_operator", "require_2fa_admin"};
+    static const std::vector<std::string> known = {"shared_token", "access_keys", "sso_only", "require_2fa_viewer", "require_2fa_operator", "require_2fa_admin"};
     std::string detail;
     const std::string why = guarded([&]() -> std::string {
         for (const auto &[name, on] : values) {

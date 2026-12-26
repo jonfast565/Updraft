@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/accounts/EndpointTable.h"
 #include "updraft/accounts/PasswordSignIn.h"
@@ -15,15 +16,21 @@
 
 // Who is making a request.
 struct Caller {
-    enum class Kind { Nobody, SharedToken, Person, Lapsed };   // Lapsed: a company sign-in the provider must confirm again
+    enum class Kind { Nobody, SharedToken, Person, Lapsed, Program };   // Lapsed: a company sign-in the provider must confirm again. Program: with a person's access key, at /mcp only
     Kind kind = Kind::Nobody;
-    updraft::accounts::Account account;   // Person and Lapsed
+    updraft::accounts::Account account;   // Person, Lapsed and Program: whose key it is
     updraft::accounts::Session session;
+    updraft::accounts::AccessKey key;     // Program
     std::string owes;                     // "password" or "two-factor": what must be settled before anything else
 
     updraft::accounts::Role role() const { return kind == Kind::SharedToken ? updraft::accounts::Role::Admin : account.role; }
-    // How an action is attributed: the user name, or "shared admin token".
-    std::string label() const { return kind == Kind::SharedToken ? "shared admin token" : account.name; }
+    // Whether they may read what is for operators: script texts, output.
+    bool readsScripts() const
+    {
+        return updraft::accounts::Roles::covers(role(), updraft::accounts::Role::Operator) && (kind != Kind::Program || key.may(updraft::accounts::KeyScope::Private));
+    }
+    // How an action is attributed: the user name, "alex via key laptop", or "shared admin token".
+    std::string label() const { return kind == Kind::SharedToken ? "shared admin token" : kind == Kind::Program ? account.name + " via key " + key.name : account.name; }
 };
 
 // The fleet server's front door: every /admin/ request passes admit() before a handler sees it, checked against
@@ -37,6 +44,7 @@ struct Caller {
 //   GET|DELETE /admin/session               who is signed in; sign out                 -> {"sign_out_url"?}
 //   POST /admin/session/password            {"current", "new"}: ends every session     -> a new session
 //   POST /admin/session/two-factor[/confirm|/remove|/recovery-codes], PUT /admin/session/operator-key
+//   GET|POST /admin/access-keys, DELETE /admin/access-keys/<id>: {"password", "name", "scopes": ["read"], "days"} -> {"id", "key"}, shown this once
 //   GET  /admin/session/all, DELETE /admin/session/all/<id>
 //   GET|POST /admin/accounts, PUT /admin/accounts/<id> (one change), POST /admin/accounts/<id>/password|reset-two-factor|link,
 //   GET  /admin/accounts/<id>/sessions, DELETE /admin/accounts/<id>/sessions/<id>, GET|PUT /admin/settings
@@ -53,6 +61,7 @@ public:
     struct Options {
         std::string adminToken;     // the shared one; "" = none
         bool https = false;         // else sign-in and sessions work from this machine only
+        bool mcp = false;           // filled in by the server: whether /mcp is there, for whoever makes a key
         std::optional<updraft::accounts::SsoConfig> sso;
         updraft::accounts::AccountEventSink events;   // sign-ins, failures, changes
         std::function<void(const Request &, bool signedIn, const std::string &why)> refused;   // turned away: not signed in, or not that role
@@ -67,9 +76,15 @@ public:
     bool start(std::string *err);
 
     // True: the caller may, and the handler goes on. False: it was answered here.
-    bool admit(const ResponderPtr &s, const Request &r);
+    bool admit(const ResponderPtr &s, const Request &r) { return admit(s, r, whoIs(r)); }
+    bool admit(const ResponderPtr &s, const Request &r, const Caller &c);   // `c`: from whoIs() or program(), for this very request
     // The one place that says who is making a request; for attribution and for anything derived from a session.
     Caller whoIs(const Request &r) const;
+    // Whose access key a program shows. Nowhere but at /mcp: whoIs() knows no such key, and this knows no session and no shared token.
+    Caller program(const Request &r) const;
+    // Why a program with this key may not use that endpoint, "" = it may.
+    static std::string programProblem(const updraft::accounts::Endpoint &e, const Caller &c);
+    bool safeChannel(const Request &r) const { return (m_opt.https || r.peer.loopback) && !r.openBefore; }
     // Whether whoever made something earlier may still use it: a session that goes on, of an account with that role or more,
     // or (both "") the shared token.
     bool stillAllowed(updraft::accounts::Role role, const std::string &account, const std::string &session) const;
@@ -103,7 +118,6 @@ private:
 
     bool allowed(const ResponderPtr &s, const Request &r, const updraft::accounts::Endpoint &e, const Caller &c) const;
     bool stillAdmin(const Request &r) const;       // after a worker ran: the session may have ended meanwhile
-    bool safeChannel(const Request &r) const { return (m_opt.https || r.peer.loopback) && !r.openBefore; }
     bool passwordAllowed(const Account &a) const;   // under company sign-in only
     Caller personFor(const std::string &token) const;
 
@@ -121,6 +135,11 @@ private:
     void removeSecondFactor(const ResponderPtr &s, const Request &r, const Caller &c);
     void freshRecoveryCodes(const ResponderPtr &s, const Request &r, const Caller &c);
     void setOwnKey(const ResponderPtr &s, const Request &r, const Caller &c);
+    void accessKeys(const ResponderPtr &s, const Request &r, const Caller &c);
+    void makeAccessKey(const ResponderPtr &s, const Request &r, const Caller &c);
+    void endAccessKey(const ResponderPtr &s, const Request &r, const Caller &c);
+    std::string keyProblem(const Json &body, const Account &a, updraft::accounts::AccessKey *k) const;   // "" and *k, or why there is none
+    bool programAllowed(const ResponderPtr &s, const Request &r, const updraft::accounts::Endpoint &e, const Caller &c) const;
     void ownSessions(const ResponderPtr &s, const Request &r, const Caller &c);
     void endOwnSession(const ResponderPtr &s, const Request &r, const Caller &c);
     void listAccounts(const ResponderPtr &s, const Request &r, const Caller &c);
@@ -155,6 +174,7 @@ private:
 
     Options m_opt;
     updraft::accounts::AccountStore m_store;
+    updraft::accounts::AccessKeyStore m_keys;
     updraft::accounts::AccountAdmin m_admin;
     updraft::accounts::SignInGuard m_guard;
     std::map<std::string, Challenge> m_challenges;   // by the hash of the challenge

@@ -8,6 +8,7 @@
 #include "FleetCare.h"
 #include "HelpDesk.h"
 #include "MachineRegister.h"
+#include "McpDoor.h"
 #include "OldClients.h"
 #include "Assignments.h"
 #include "SettingsDesk.h"
@@ -64,6 +65,7 @@ namespace updraft::test { class TestMachines; }
 //   This server's own signatures: ServerSigner.h. Requests for certificates and the trust file: TrustDesk.h
 //   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk or --desk-port)
 //   GET  /updates/...   -> a file of the signed update folder (UpdateFolder.h, --updates); no token
+//   POST /mcp           the admin API as tools for AI clients (McpDoor.h, --mcp)
 //   GET  /health
 //
 // Who may use /admin/: AccountsApi.h (accounts and sessions; the admin token is the old shared one).
@@ -78,6 +80,7 @@ public:
         std::string dataFile;      // "" = in memory (ignored when dbUrl is set)
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
         std::string adminToken;    // "" = no admin API
+        bool mcp = false;          // programs with a person's access key may use the admin API at /mcp (McpDoor.h)
         std::string metricsToken;  // opens /metrics and nothing else; "" = no /metrics
         RetentionPolicy retention;                // nothing set = everything is kept
         std::string rootFile;                     // the fleet's root certificate (PEM), to check signatures here too; "" = only pass on
@@ -125,16 +128,17 @@ private:
     void handleLive(const ResponderPtr &s, const Request &r, const std::string &machine);
     void wake(std::string_view envelope);   // tells the agents a command was queued
     void handleFleet(const ResponderPtr &s, const Request &r);
-    bool handleAdmin(const ResponderPtr &s, const Request &r);
+    bool handleAdmin(const ResponderPtr &s, const Request &r, const Caller &caller);
     bool handleCommandDetail(const ResponderPtr &s, const Request &r);
     bool handleInstallLogs(const ResponderPtr &s, const Request &r);
     bool handleDesk(const ResponderPtr &s, const Request &r);
     bool handleJobs(const ResponderPtr &s, const Request &r);
     bool handleRollout(const ResponderPtr &s, const Request &r);
     bool handlePending(const ResponderPtr &s, const Request &r);
-    bool handleCommands(const ResponderPtr &s, const Request &r);
+    bool handleCommands(const ResponderPtr &s, const Request &r, const Caller &by);
     void handleAudit(const ResponderPtr &s, const Request &r);
     bool handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller);
+    void handleCaller(const ResponderPtr &s, const Request &r, const Caller &caller);
     void handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller);
     bool handleCare(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     bool handleAssignments(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
@@ -149,7 +153,7 @@ private:
     bool openStores(std::string *err);
     Json withLines(const Json &machines) const;
     bool handleSearch(const ResponderPtr &s, const Request &r) const;
-    Json adminView(const Request &r, bool *found) const;
+    Json adminView(const Request &r, const Caller &caller, bool *found) const;
     static int staleDays(const std::string &text);
 
     Options m_opt;
@@ -181,6 +185,7 @@ private:
     std::unique_ptr<Assignments> m_assignments;
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
+    std::unique_ptr<McpDoor> m_mcp;               // null: /mcp is not there
     std::unique_ptr<LiveChannel> m_live;
     std::unique_ptr<OldClients> m_old;
     std::unique_ptr<updraft::http::HttpServer> m_http;

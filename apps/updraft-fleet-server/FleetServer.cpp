@@ -4,6 +4,7 @@
 #include "FleetFields.h"
 #include "MachineSorting.h"
 #include "RolloutResults.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
@@ -29,6 +30,7 @@ FleetServer::~FleetServer()
     m_metrics.reset();
     m_live.reset();   // its thread asks the stores
     m_desk.stop();
+    m_mcp.reset();
     m_accounts.reset();   // its workers finish first; what they answer goes nowhere now
     m_housekeeper.reset();   // stops its thread, then writes what the record still owes
     m_alerts.reset();        // the same: it stops what is on its way
@@ -179,10 +181,16 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
         m_audit->requestRefused(AuditLog::Refusal::AdminToken, r.path, "wrong or missing metrics token", Time::now());
         return s->sendJson(401, message(false, "metrics token required"));
     }
+    if (r.path == McpDoor::kPath && m_mcp) return m_mcp->serve(s, r);
     if (r.path.rfind("/admin/", 0) != 0) return s->sendJson(404, message(false, "not found"));
-    const Caller caller = m_accounts->whoIs(r);
+    handleCaller(s, r, m_accounts->whoIs(r));
+}
+
+// One request of somebody who said who they are, from the console's door or a program's (McpDoor). Nothing under /admin/ is reached another way.
+void FleetServer::handleCaller(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
     m_audit->setActor(caller.kind == Caller::Kind::Nobody ? std::string() : caller.label());
-    const bool goesOn = m_accounts->admit(s, r);   // nothing under /admin/ is reached another way
+    const bool goesOn = m_accounts->admit(s, r, caller);
     if (goesOn) handleAdmitted(s, r, caller);
     m_audit->setActor({});
     const bool part = r.method == "PUT" && r.path.starts_with("/admin/uploads/");   // one of thousands
@@ -198,7 +206,7 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
     if (handleEnrolment(s, r, caller) || m_alerts->handle(s, r, caller.label()) || m_help->handle(s, r, caller.label()) || handleCare(s, r, caller) || handleAssignments(s, r, caller) || handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
-    if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
+    if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r, caller)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
 }
@@ -254,6 +262,7 @@ bool FleetServer::startAccounts(std::string *err)
     AccountsApi::Options a = m_opt.accounts;
     a.adminToken = m_opt.adminToken;
     a.https = !m_opt.http.tlsCert.empty();
+    a.mcp = m_opt.mcp;
     a.events = [this, also = m_opt.accounts.events](const updraft::accounts::AccountEvent &e) {
         m_audit->account(e);
         if (also) also(e);
@@ -264,6 +273,13 @@ bool FleetServer::startAccounts(std::string *err)
     m_accounts = std::make_unique<AccountsApi>(*m_db, std::move(a), [this](const std::function<void()> &f) {
         exclusively([this, &f] { f(); recheckDesktops(); if (m_live && !m_stopping) m_live->recheck(); });
     });
+    if (m_opt.mcp) m_mcp = std::make_unique<McpDoor>(*m_accounts, McpDoor::Around{
+        [this](const ResponderPtr &s, const Request &r, const Caller &c) { handleCaller(s, r, c); },
+        [this](const std::string &name) {
+            const auto file = m_updates.find("/updates/" + name);
+            return file ? updraft::base::Fs::readFile(*file, 16 << 20) : std::nullopt;
+        },
+        [this](const Request &r, const std::string &why) { m_audit->requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now()); }}, m_opt.accounts.clock);
     return m_accounts->start(err);
 }
 
@@ -465,10 +481,10 @@ void FleetServer::handleFleet(const ResponderPtr &s, const Request &r)
 }
 
 // The console API. Returns false for paths it does not own (the caller then answers 404).
-bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
+bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r, const Caller &caller)
 {
     static const std::string machinePrefix = "/admin/machines/";
-    if (r.path == "/admin/commands") return handleCommands(s, r);
+    if (r.path == "/admin/commands") return handleCommands(s, r, caller);
     if (r.path == "/admin/trust" && r.method == "GET") {   // for the consoles, which check it against the root they were given
         const Json trust = m_updates.trustAfter(r.query.value("seen"));
         s->sendJson(200, trust.isNull() ? Json(Json::Object{}) : Json().set("trust", trust));
@@ -503,7 +519,7 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
     }
     if (r.path == "/admin/machines" && r.query.has("where")) return handleSearch(s, r);
     bool found = true;
-    Json out = adminView(r, &found);
+    Json out = adminView(r, caller, &found);
     if (!found) { s->sendJson(404, message(false, "unknown machine")); return true; }
     s->sendJson(200, out.set("ok", true));
     return true;
@@ -531,14 +547,13 @@ Json FleetServer::withLines(const Json &machines) const
     return Json().set("machines", std::move(list));
 }
 
-Json FleetServer::adminView(const Request &r, bool *found) const
+Json FleetServer::adminView(const Request &r, const Caller &caller, bool *found) const
 {
     const auto now = Time::now();
     if (r.path == "/admin/machines") return withLines(m_machines->machines(now, r.query.value("facts") == "1"));
     if (r.path == "/admin/compliance") return m_machines->compliance(now);
     if (r.path == "/admin/rules") {   // a fix is script text, which is not for viewers
-        const bool scripts = updraft::accounts::Roles::covers(m_accounts->whoIs(r).role(), updraft::accounts::Role::Operator);
-        return scripts ? m_machines->rules() : updraft::fleet::RuleParser::withoutScripts(m_machines->rules());
+        return caller.readsScripts() ? m_machines->rules() : updraft::fleet::RuleParser::withoutScripts(m_machines->rules());
     }
     const std::string id = r.path.substr(std::string("/admin/machines/").size()), metric = r.query.value("history");
     Json out = metric.empty() ? m_machines->machine(id, now) : m_machines->history(id, metric);
@@ -654,7 +669,7 @@ bool FleetServer::handlePending(const ResponderPtr &s, const Request &r)
     return true;
 }
 
-bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)
+bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r, const Caller &by)
 {
     const auto now = Time::now();
     if (r.method == "GET") {
@@ -666,7 +681,6 @@ bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)
     if (r.method != "POST") { s->sendJson(405, message(false, "use GET or POST")); return true; }
     std::string id;
     std::string why;
-    const Caller by = m_accounts->whoIs(r);
     const DeskRelay::Holder holder{by.account.id, by.session.id};
     // The relay must have room before a machine can be told to come to it, and gives a place only to a queued command.
     // Requests are handled one at a time, so nothing comes between.

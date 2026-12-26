@@ -44,7 +44,7 @@ void AuditLog::add(const std::string &event, const std::string &outcome, const s
 
 Json AuditLog::byWhom(Json detail) const
 {
-    if (!m_actor.empty()) detail.set("by", AuditEntry::clean(m_actor, 64));
+    if (!m_actor.empty()) detail.set("by", AuditEntry::clean(m_actor, 128));
     return detail;
 }
 
@@ -53,7 +53,7 @@ void AuditLog::account(const updraft::accounts::AccountEvent &e)
     if (e.kind == "session-renewed") return;   // every few minutes, by the console itself
     Json detail{Json::Object{}};
     if (!e.subject.empty()) detail.set("account", AuditEntry::clean(e.subject, 64));
-    if (!e.actor.empty()) detail.set("by", AuditEntry::clean(e.actor, 64));
+    if (!e.actor.empty()) detail.set("by", AuditEntry::clean(e.actor, 128));
     if (!e.detail.empty()) detail.set("note", AuditEntry::clean(e.detail, 200));
     // anyone can fail to sign in: only the first few of a minute are listed
     if (e.kind == "sign-in-failed") refused(Refusal::SignIn, e.kind, std::move(detail), e.when);
@@ -139,7 +139,7 @@ void AuditLog::requestRefused(Refusal group, const std::string &path, const std:
 std::string AuditLog::routeOf(const std::string &path)
 {
     static const std::vector<std::string> routes = {"/v1/report", "/metrics", "/admin/fleet", "/admin/machines", "/admin/rules", "/admin/compliance",
-                                                    "/admin/jobs", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending", "/admin/trust", "/admin/enrolment", "/admin/machine-settings", "/admin/policy", "/admin/catalog", "/admin/releases", "/admin/uploads", "/admin/icons", "/admin/requests", "/admin/signer", "/admin/desk", "/admin/session", "/admin/accounts", "/admin/settings", "/admin/sign-in", "/admin/tags", "/admin/wake", "/admin/software-requests", "/admin/assignments", "/admin/machine-categories", "/admin/smart-groups", "/admin/exceptions", "/admin/alerts", "/admin/changes"};
+                                                    "/admin/jobs", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending", "/admin/trust", "/admin/enrolment", "/admin/machine-settings", "/admin/policy", "/admin/catalog", "/admin/releases", "/admin/uploads", "/admin/icons", "/admin/requests", "/admin/signer", "/admin/desk", "/admin/session", "/admin/access-keys", "/mcp", "/admin/accounts", "/admin/settings", "/admin/sign-in", "/admin/tags", "/admin/wake", "/admin/software-requests", "/admin/assignments", "/admin/machine-categories", "/admin/smart-groups", "/admin/exceptions", "/admin/alerts", "/admin/changes"};
     for (const std::string &r : routes)
         if (path == r || path.rfind(r + "/", 0) == 0) return r;
     return path.rfind("/admin/", 0) == 0 ? "/admin/..." : "other";
