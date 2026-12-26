@@ -4,6 +4,7 @@
 #include "AccountsApi.h"
 #include "AlertDesk.h"
 #include "CommandQueue.h"
+#include "ScheduleList.h"
 #include "DeskRelay.h"
 #include "FleetCare.h"
 #include "HelpDesk.h"
@@ -134,6 +135,7 @@ private:
     bool handleInstallLogs(const ResponderPtr &s, const Request &r);
     bool handleDesk(const ResponderPtr &s, const Request &r);
     bool handleJobs(const ResponderPtr &s, const Request &r);
+    bool handleSchedules(const ResponderPtr &s, const Request &r);
     bool handleRollout(const ResponderPtr &s, const Request &r);
     bool handlePending(const ResponderPtr &s, const Request &r);
     bool handleDrafts(const ResponderPtr &s, const Request &r, const Caller &by);

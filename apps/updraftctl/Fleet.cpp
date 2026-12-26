@@ -22,6 +22,7 @@
 #include "RulesCommand.h"
 #include "Login.h"
 #include "PackagesOption.h"
+#include "SchedulesCommand.h"
 #include "ScriptOption.h"
 #include "TimesOption.h"
 #include "SealedCommand.h"
@@ -267,6 +268,7 @@ public:
         if (std::string bad; TimesOption::wanted(m_p)) {
             times = *action == CommandAction::RunScript ? TimesOption::read(m_p, updraft::base::Time::now(), &bad) : std::nullopt;
             if (!times) { std::cerr << "error: " << (bad.empty() ? "only a script can run at times of its own" : bad) << "\n"; return kUsage; }
+            if (times->kind == TaskSchedule::Kind::Rule) std::cerr << "next runs, by each machine's own clock:\n" << TimesOption::nextRuns(*times, updraft::base::Time::now(), 6);
         }
         UserMessage message;
         if (std::string bad; *action == CommandAction::Message && !MessageOption::read(m_p, &message, &bad)) { std::cerr << "error: " << bad << "\n"; return kUsage; }
@@ -357,7 +359,7 @@ public:
         say << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
         if (*action == CommandAction::Job) say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
         if (first) return afterPush(*first, (*sent)["id"].asString(), *reader);
-        if (times) say << "runs " << times->describe() << ", in each machine's own time; see how: updraftctl fleet runs --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << "\n";
+        if (times) say << "runs " << times->describe() << ", in each machine's own time; see all: updraftctl fleet schedules; how it went: updraftctl fleet runs --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << "\n";
         if (!times && *action != CommandAction::Message && *action != CommandAction::LocalAccount && *action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
         if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << (updraft::keys::SigningKey::available({}) ? "" : " --key FILE") << " --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
@@ -1017,6 +1019,8 @@ const char *const kUsageText =
     "                             (--all | --group G ... | --machine ID ... | --tag TAG ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "                             (only the machines and whoever signs can read it; --leave-out: without machines nobody vouched for)\n"
+    "       updraftctl fleet push ... --action run-script ... (--at TIME [--on DAYS] | --every MIN | --when \"every other Friday at 09:00\" [--from DATE]) --until DATE   (by itself)\n"
+    "       updraftctl fleet schedules [--ended] [--json]                   (every script that runs by itself)\n"
     "       updraftctl fleet push ... --wait [--timeout T] [--format text|csv|json] [--group-output]   (then the combined results of every machine)\n"
     "       updraftctl fleet results --server URL --token-file FILE COMMAND... [--wait] ...   (the same for an earlier push; see results --help)\n"
     "       updraftctl fleet scripts languages                              (the script languages, how each is recognised and run)\n"
@@ -1243,6 +1247,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
     if (!args.empty() && args[0] == "drafts") return DraftsCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "alerts") return AlertsCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "changes") return ChangesCommand::run({args.begin() + 1, args.end()});
+    if (!args.empty() && args[0] == "schedules") return SchedulesCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "wake") return WakeCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "rules") return RulesCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));
