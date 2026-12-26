@@ -44,6 +44,10 @@ public:
     using MachineKeys = std::function<std::vector<std::string>(const std::string &machine)>;
     void setMachineKeys(MachineKeys keys) { m_machineKeys = std::move(keys); }
     std::vector<std::string> machineKeys(const QString &machine) const { return m_machineKeys ? m_machineKeys(machine.toStdString()) : std::vector<std::string>(); }
+    // Whether automation signed a script, by its signed envelope (sealed_script::PageReader::automatic); without anybody who can tell, none is.
+    using Automatic = std::function<bool(const std::string &command, const base::Json &envelope)>;
+    void setAutomatic(Automatic automatic) { m_automatic = std::move(automatic); }
+    bool automatic(const std::string &command, const base::Json &envelope) const { return m_automatic && m_automatic(command, envelope); }
     // GET, with the answer as the std libraries take it (results::Collector).
     void get(const std::string &path, fleet_client::FleetClient::Callback done);
     void request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done);
@@ -90,6 +94,7 @@ private:
     mutable quint64 m_converted = 0;
     quint64 m_round = 0;
     MachineKeys m_machineKeys;
+    Automatic m_automatic;
 
     io::QtNetwork m_net;   // before the client, which sends on it
     fleet_client::FleetClient m_client;

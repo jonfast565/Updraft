@@ -26,6 +26,7 @@ public:
     void watchRollout(Plan plan);
     const results::Report *report() const { return m_collector ? &m_collector->report() : nullptr; }
     static results::Collector::Get requests(QtFleetClient *client);
+    static results::Collector::Automatic whoSigned(QtFleetClient *client);
 
 private:
     void begin(results::Collector::Request r);

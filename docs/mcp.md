@@ -74,10 +74,11 @@ For looking into a fault, or for an AI that works by itself. All of this is off 
 1. The server gets a key for it: `--automate-as bot-berlin --automate-keys FOLDER` ([how, and its limits](central-control.md#on-the-fleet-server)).
 2. Whoever has the root grants it, for named machines and actions.
 3. Each machine's owner turns on `automation.enabled`.
-4. An admin makes an access key with the tick `run`.
+4. A person [vouches](central-control.md#machines) for each machine and its name. After a new name it takes that again; until then the AI is told to draft the command.
+5. An admin makes an access key with the tick `run`.
 
 The tools are `run_script`, `run_install`, `run_rollback`, `run_packages`, `run_action` and `control_automatic_command`; `get_automation` tells what is granted. An answer comes at once with the command's id. The AI then asks `get_command_results`,
-and reads what a script printed with `get_automatic_output`: the server can open that output, and the script. `stop_automation` ends all of it; there is no tool to turn it on again.
+and reads what a script printed with `get_automatic_output`: the server can open that output, and the script ([what that means](encrypted-scripts.md#what-automation-signed)). `stop_automation` ends all of it; there is no tool to turn it on again.
 
 Name machines where a mistake costs little. **Whoever breaks into the server, or talks the AI into it, runs code there.**
 

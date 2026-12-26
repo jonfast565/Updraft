@@ -3,6 +3,7 @@
 #include "OwnKey.h"
 #include "updraft/certs/MachineVouch.h"
 #include "updraft/fleet/CommandBuilder.h"
+#include "updraft/sealed_script/ScriptSealer.h"
 
 #include <functional>
 #include <optional>
@@ -30,6 +31,7 @@ public:
     static constexpr int kPerHour = 60, kMostMachines = 20, kUsualMinutes = 15, kMostMinutes = 240, kMaxReason = 1000;
     struct Around {
         std::function<std::optional<Json>(const std::string &machine)> enrolled;           // MachineRegister::entry
+        std::function<Json(const std::string &machine)> listed;                            // as GET /admin/machines has it, null = it never reported
         std::function<std::string(const std::string &envelope, TimePoint now)> send;       // the way every command goes; "" or why not
     };
 
@@ -62,7 +64,8 @@ private:
     Built make(const Json &wanted, int minutes, TimePoint now) const;
     Built makeJob(const Json &wanted, int minutes, TimePoint now) const;
     std::string refusal(const Command &c, TimePoint now) const;
-    Built sealed(Command c, const std::string &secret, TimePoint now) const;
+    using Readers = std::vector<updraft::sealed_script::ScriptSealer::Machine>;
+    std::string doubt(const std::vector<std::string> &machines, Readers *keys) const;   // whether these are the machines they seem to be
     std::optional<updraft::certs::EnrolledMachine> machine(const std::string &id) const;
     std::int64_t lastHour(TimePoint now) const;
     Answer refuse(int status, const std::string &why, TimePoint now) const;

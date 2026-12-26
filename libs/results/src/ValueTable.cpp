@@ -15,7 +15,7 @@ std::optional<ValueTable> ValueTable::of(const Report &r, const std::vector<std:
     for (const std::size_t i : which) {
         const Row &row = r.rows[i];
         if (!row.ran()) continue;
-        if (row.text != Row::Text::Complete || !row.err.empty() || texts.size(row.out) > std::int64_t(kMaxValue)) return std::nullopt;
+        if ((row.text != Row::Text::Complete && row.text != Row::Text::ServerOpened && (row.text != Row::Text::Unproven || row.part)) || !row.err.empty() || texts.size(row.out) > std::int64_t(kMaxValue)) return std::nullopt;
         std::string text = base::Text::trimmed(texts.text(row.out, kMaxValue));
         const auto doc = !text.empty() && text.front() == '{' ? Json::parse(text) : std::nullopt;
         if (doc && doc->isObject()) objects.push_back(*doc);

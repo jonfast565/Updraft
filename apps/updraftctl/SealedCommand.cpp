@@ -62,6 +62,14 @@ std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine &p, co
         const auto it = known->find(machine);
         return it != known->end() ? it->second : (*known)[machine] = machineKeys(p, server, machine);
     });
+    reader->setTrust([p, server, found = std::make_shared<std::optional<Trust>>()] {   // asked for when that decides how output is read
+        std::string missing;
+        if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server.url), &missing))) {
+            std::cerr << "note: it can't be told who signed this: " << missing << "\n";
+            *found = Trust();
+        }
+        return **found;
+    });
     if (!keys::SigningKey::available(p.value("key"))) return reader;   // without one it says so when there is output
     std::string problem;
     const auto opening = keys::SigningKey::opening(p.value("key"), &problem);

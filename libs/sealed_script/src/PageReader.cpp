@@ -3,6 +3,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/TaskSchedule.h"
 #include "updraft/model/SealedOutput.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 
@@ -23,7 +25,12 @@ const NoteText kNotes[] = {
     {Note::NoKey, "no-key", "Only whoever signed the script can read this."},
     {Note::Forged, "forged", "Part of what the server says did not come from the machine. That part is not shown."},
     {Note::Missing, "missing", "Part of it is missing."},
+    {Note::Server, "server", "Opened by the fleet server, which could have changed it."},
+    {Note::ServerPart, "server-part", "Opened by the fleet server, which could have changed it. Part of it is missing, or not from the machine."},
+    {Note::Unproven, "unproven", "Not encrypted, and it can't be checked what was sent: this may not be from the machine."},
 };
+
+constexpr const char *kPeople = "/admin/commands/", *kAutomation = "/admin/automation/runs/";
 
 std::string parameter(const std::string &query, const std::string &name)
 {
@@ -56,8 +63,10 @@ bool PageReader::addKey(const std::string &secretKey)
 
 Json PageReader::read(const std::string &path, Json answer)
 {
-    static const std::string prefix = "/admin/commands/";
-    if (!path.starts_with(prefix) || !answer.isObject()) return answer;
+    static const std::string prefix = kPeople, automation = kAutomation;
+    if (!answer.isObject()) return answer;
+    if (path.starts_with(automation)) return openedByServer(path.substr(automation.size(), path.find('/', automation.size()) - automation.size()), std::move(answer));
+    if (!path.starts_with(prefix)) return answer;
     const std::size_t slash = path.find('/', prefix.size()), mark = path.find('?');
     if (slash == std::string::npos) return answer;
     const std::string command = path.substr(prefix.size(), slash - prefix.size()), what = path.substr(slash + 1, mark == std::string::npos ? mark : mark - slash - 1);
@@ -74,7 +83,7 @@ std::optional<Json> PageReader::chunk(const std::string &command, const std::str
     const auto worse = [p](Note n) { p->worst = std::max(p->worst, n); };
     if (c["stream"].asString() != SealedOutput::kStream) {   // clear text among sealed is the server's own
         p->clear = true;
-        if (!p->sealed && !m_expected.count(command)) return c;
+        if (!p->sealed && !m_scripts.count(command) && !sent(command)) return c;
         worse(Note::Forged);
         return std::nullopt;
     }
@@ -111,7 +120,7 @@ bool PageReader::missing(const Progress &p, const Json &answer, bool gap, bool e
 Json PageReader::output(const std::string &command, const std::string &machine, std::int64_t after, Json answer)
 {
     Progress &p = m_progress[command + "/" + machine];
-    if (answer["action"].asString() == "run-script") m_expected[command] = true;   // machines take and send no other kind
+    if (answer["action"].asString() == "run-script") m_scripts.insert(command);   // machines take and send no other kind
     Json chunks = Json::Array{};
     bool gap = false;
     std::int64_t last = after;
@@ -122,10 +131,40 @@ Json PageReader::output(const std::string &command, const std::string &machine, 
         if (auto open = chunk(command, machine, c, &p)) chunks.push(std::move(*open));
     }
     const bool lied = p.ended && answer["final"].asBool() && answer.contains("outcome") && answer["outcome"].asString() != p.outcome;
-    if (missing(p, answer, gap, m_expected.count(command) > 0)) p.worst = std::max(p.worst, Note::Missing);
+    if (missing(p, answer, gap, m_scripts.count(command) > 0 || sent(command))) p.worst = std::max(p.worst, Note::Missing);
     if (lied) p.worst = Note::Forged;
     answer.set("chunks", std::move(chunks));
+    if (p.clear && p.worst == Note::None && !m_others.count(command)) return answer.set("sealed", noteName(Note::Unproven));
     return p.worst == Note::None ? answer : answer.set("sealed", noteName(p.worst));
+}
+
+std::string PageReader::envelopePath(const std::string &command) { return kPeople + base::Url::percentEncode(command) + "/envelope"; }
+std::string PageReader::outputPath(const std::string &command, bool automatic) { return (automatic ? kAutomation : kPeople) + base::Url::percentEncode(command) + "/output"; }
+
+bool PageReader::sent(const std::string &command) const { return m_sent.count(command) > 0 || m_sent.count(fleet::TaskRun::taskOf(command)) > 0; }
+
+bool PageReader::automatic(const std::string &command, const Json &envelope)
+{
+    using Kind = fleet::SentCommand::Kind;
+    if (sent(command) || !m_trust) return false;
+    if (m_automatic.count(command)) return true;
+    const Kind kind = fleet::SentCommand::kind(envelope["envelope"].dump(), command, m_trust());
+    if (kind == Kind::Script) m_scripts.insert(command);
+    if (kind == Kind::Other) m_others.insert(command);
+    if (kind == Kind::AutomaticScript) m_automatic.insert(command);
+    return kind == Kind::AutomaticScript;
+}
+
+// The server checked what the machine signed, or says so: nothing here can. How good it calls its own answer is not passed on.
+Json PageReader::openedByServer(const std::string &command, Json answer) const
+{
+    const std::string said = answer["sealed"].asString();
+    const bool ours = m_automatic.count(command) > 0 && !sent(command);
+    if (!ours || said == noteName(Note::NoKey)) return answer.set("chunks", Json(Json::Array{})).set("sealed", noteName(ours ? Note::NoKey : Note::Forged));
+    const bool nothingYet = said.empty() && (!answer["final"].asBool() || answer["outcome"].asString() == "refused");
+    if (answer["chunks"].size() == 0 && (nothingYet || answer.contains("removed"))) return answer.set("sealed", "");
+    const bool part = said == noteName(Note::Missing) || said == noteName(Note::Forged);
+    return answer.set("sealed", noteName(part ? Note::ServerPart : Note::Server));
 }
 
 Json PageReader::script(const std::string &command, Json answer) const

@@ -3,6 +3,7 @@
 // UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
 #include "../support/GuiTestNetwork.h"
 #include "../../agent/AgentFixture.h"
+#include "MarkedCommand.h"
 #include "ScriptWorld.h"
 
 using namespace updraft;
@@ -191,6 +192,81 @@ public:
         }
         keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
+
+    // The server says that a person's script was automatic, and what it printed: the console looks who signed it.
+    void aMarkIsNotBelieved()
+    {
+        saved({});
+        test::MarkedCommand server;
+        QtFleetClient client;
+        PrivateScripts scripts(&client);
+        scripts.setTrust(server.fleet.trust());
+        REQUIRE(client.setServer(QUrl(QString::fromStdString(server.serve())), "admin").isEmpty());
+        const auto say = [&](const std::string &envelope, bool ordinary = false) { const std::lock_guard lock(server.mutex()); server.envelope = envelope; server.ordinary = ordinary; };
+        const auto shown = [&](OutputFeed &feed) {
+            feed.show(server.kId, server.kMachine);
+            UPDRAFT_TRY(feed.over(), 10000);
+            return feed.text();
+        };
+        for (const bool ordinary : {false, true}) {
+            say(server.byPerson(), ordinary);
+            OutputFeed feed(&client);
+            UPDRAFT_COMPARE(shown(feed), QString());
+            REQUIRE(!feed.sealNote().contains("Opened"));
+        }
+        // Without a mark: it calls the script a job for packages, whose output is clear text.
+        { const std::lock_guard lock(server.mutex()); server.marked = false; server.action = "packages"; }
+        PrivateScripts another(&client);
+        another.setTrust(server.fleet.trust());
+        OutputFeed feed(&client);
+        UPDRAFT_COMPARE(shown(feed), QString());
+    }
+
+    // What automation signed is read as the server opened it, and says so; also when who signs is known only later.
+    void whatTheServerOpenedSaysSo()
+    {
+        saved({});
+        test::MarkedCommand server;
+        server.envelope = server.byAutomation();
+        QtFleetClient client;
+        PrivateScripts scripts(&client);
+        REQUIRE(client.setServer(QUrl(QString::fromStdString(server.serve())), "admin").isEmpty());
+        OutputFeed feed(&client);
+        ResultsDesk desk(&client);
+        ResultsWindows windows(&client, &desk);
+        feed.show(server.kId, server.kMachine);
+        desk.open({server.kId});
+        const auto settled = [&] { return feed.over() && windows.count() == 1 && windows.board()->report().rows.size() == 1 && !windows.board()->working(); };
+        UPDRAFT_TRY(settled(), 20000);
+        UPDRAFT_COMPARE(feed.text(), QString());
+        REQUIRE(!windows.board()->text().contains(server.kInvented));
+        scripts.setTrust(server.fleet.trust());
+        UPDRAFT_TRY(settled() && feed.text().contains(server.kInvented) && windows.board()->text().contains(server.kInvented), 20000);
+        REQUIRE(feed.sealNote().startsWith("Opened by the fleet server"));
+        UPDRAFT_COMPARE(feed.sealTone(), int(ui_style::Tone::Neutral));
+        REQUIRE(windows.board()->sealNote().contains("opened by the fleet server"));
+        ScriptWorld::look(windows.window(), "sealed-3-opened-by-server");
+
+        // Clear text of what may be a script, and nothing that shows it.
+        { const std::lock_guard lock(server.mutex()); server.marked = false; server.ordinary = true; server.action = "packages"; server.envelope.clear(); }
+        QtFleetClient another;
+        PrivateScripts others(&another);
+        others.setTrust(server.fleet.trust());
+        REQUIRE(another.setServer(client.server(), "admin").isEmpty());
+        OutputFeed unproven(&another);
+        unproven.show(server.kId, server.kMachine);
+        UPDRAFT_TRY(unproven.over(), 10000);
+        REQUIRE((unproven.text().contains(server.kInvented) && unproven.sealNote().contains("can't be checked")));
+        UPDRAFT_COMPARE(unproven.sealTone(), int(ui_style::Tone::Warning));
+        ResultsDesk doubt(&another);
+        ResultsWindows doubts(&another, &doubt);
+        doubt.open({server.kId});
+        UPDRAFT_TRY(doubts.count() == 1 && doubts.board()->text().contains(server.kInvented) && !doubts.board()->working(), 20000);
+        REQUIRE(doubts.board()->sealNote().contains("can't be checked"));
+        ScriptWorld::look(doubts.window(), "sealed-4-unproven");
+    }
 };
 
 UPDRAFT_CASE(TstSealedQuick, whoCanReadIt)
+UPDRAFT_CASE(TstSealedQuick, aMarkIsNotBelieved)
+UPDRAFT_CASE(TstSealedQuick, whatTheServerOpenedSaysSo)

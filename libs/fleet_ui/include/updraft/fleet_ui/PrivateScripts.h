@@ -26,7 +26,7 @@ public:
     explicit PrivateScripts(QtFleetClient *client, QObject *parent = nullptr);
     ~PrivateScripts() override;
     void setMachines(Machines machines);          // which joined, and whose keys somebody vouched for (JoinDesk)
-    void setTrust(const Trust &trust) { m_trust = trust; }
+    void setTrust(const Trust &trust);
     void refresh() { emit listWanted(); }         // before somebody decides by it
 
     Offer offer(const PushTarget &target, bool leaveOut) const;

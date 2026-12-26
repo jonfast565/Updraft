@@ -38,6 +38,9 @@ const TextName kTexts[] = {
     {Row::Text::Sealed, "sealed", "Encrypted. Only whoever signed the script can read it."},
     {Row::Text::Unchecked, "unchecked", "Encrypted; this computer can't tell yet whether the machine wrote it."},
     {Row::Text::Forged, "forged", "Encrypted, but part of what the server says did not come from the machine. That part is not shown."},
+    {Row::Text::ServerOpened, "opened-by-server", "Opened by the fleet server, which could have changed it."},
+    {Row::Text::ServerPart, "opened-by-server-part", "Opened by the fleet server, which could have changed it. Not all of it is here."},
+    {Row::Text::Unproven, "unproven", "Not encrypted, and it can't be checked what was sent: this may not be from the machine."},
 };
 
 // Retention says {"at", "reason", ...} about what it removed.
@@ -77,7 +80,8 @@ std::string Row::stateText() const
 std::string Row::textNote() const
 {
     if (text == Text::Incomplete && printed > stored) return "Not all of its output reached the server: " + std::to_string(stored) + " of " + plural(printed, "byte") + ".";
-    for (const TextName &x : kTexts) if (x.text == text) return x.note;
+    if (text == Text::ServerOpened && !hasText()) return "The fleet server says it printed nothing.";
+    for (const TextName &x : kTexts) if (x.text == text) return part ? std::string(x.note) + " Not all of it is here." : x.note;
     return {};
 }
 
