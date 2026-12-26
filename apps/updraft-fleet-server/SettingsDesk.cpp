@@ -137,14 +137,28 @@ SettingsDesk::Answer SettingsDesk::change(const Json &body, const std::string &w
         SettingsSchema::set(&settings, path, value);
         paths.push_back(path);
     }
+    updraft::db::Transaction tx(m_db);
     const std::int64_t place = at == all.end() ? std::int64_t(all.size()) + 1 : at->place;
     const bool ok = settings.size() == 0 ? m_db.execute("DELETE FROM settings_layers WHERE scope = ? AND name = ?", {scope, name})
                                          : m_db.execute("INSERT INTO settings_layers(scope, name, place, settings, who, changed) VALUES (?,?,?,?,?,?) "
                                                         "ON CONFLICT(scope, name) DO UPDATE SET settings = excluded.settings, who = excluded.who, changed = excluded.changed",
                                                         {scope, name, place, settings.dump(), who, Time::toIso(now)});
     if (!ok) return {500, note(m_db.lastError())};
+    const bool lists = std::any_of(paths.begin(), paths.end(), [](const std::string &p) { return SettingsSchema::find(p)->byName; });
+    if (const std::string bad = lists ? togetherProblem() : std::string(); !bad.empty()) return {409, note(bad)};      // the transaction takes it back
+    if (!tx.commit()) return {500, note(m_db.lastError())};
     m_audit.changed("machine-settings-changed", scope, Json().set("name", name).set("settings", words(paths)), now);
     return {200, Json().set("settings", settings).set("waiting", std::int64_t(waiting(now).body["files"].size())).set("ok", true)};
+}
+
+// Each layer is good by itself. Together they may not be: a machine would refuse the whole file.
+std::string SettingsDesk::togetherProblem() const
+{
+    const Plan all = plan();
+    for (const Known &k : machines())
+        for (const Part part : {Part::Everyday, Part::Protected})
+            if (const std::string bad = SettingsSchema::problem(all.wanted(k.machine, k.groups, part), part); !bad.empty()) return "Together with what else is set for machine " + k.machine.substr(0, 8) + ": " + bad;
+    return {};
 }
 
 // ---- one machine ----------------------------------------------------------------------------------------------------------------

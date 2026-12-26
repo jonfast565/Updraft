@@ -15,7 +15,7 @@ enum class SettingsFor { Agents, OldClients };
 // One field of a setting that has parts of its own. What a person reads and types is text; `write` puts it into the part of the JSON
 // it stands for, and says what is wrong with it.
 struct UPDRAFT_SETTINGS_EXPORT SettingPart {
-    enum Kind { Text, Number, Choice, Days, Lines, Secret };
+    enum Kind { Text, Number, Choice, Days, Lines, Secret, Block };   // Block: a text of several lines, kept as it is typed
     using Json = base::Json;
     using Check = std::function<std::string(const std::string &)>;
     std::string key, label;                                     // key: "serve.port", or "" when the entry is the value itself

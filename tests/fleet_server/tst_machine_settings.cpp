@@ -158,6 +158,22 @@ public:
         REQUIRE(b.recorded("machine-settings-changed", "scripts.enabled"));
     }
 
+    // Two layers that are good by themselves, and that a machine in both would refuse together.
+    void layersThatClashAreRefused()
+    {
+        Bench b;
+        b.report(kBerlin);
+        b.report(kKiosk, {"kiosks"});
+        b.ok("fleet", "", json(R"({"system.files":{"motd":{"system":"linux","path":"/etc/motd","text":"all"}}})"));
+        const auto clash = b.set("group", "kiosks", json(R"({"system.files":{"hello":{"system":"linux","path":"/etc/motd","text":"kiosk"}}})"));
+        UPDRAFT_COMPARE(clash.status, 409);
+        REQUIRE_MESSAGE(Text::contains(clash.text, kKiosk.substr(0, 8)), clash.text);
+        UPDRAFT_COMPARE(b.s->call("GET", "/admin/machine-settings", b.admin).body["layers"].size(), std::size_t(1));     // nothing of it was kept
+        b.ok("group", "kiosks", json(R"({"system.files":{"motd":{"system":"linux","path":"/etc/motd","text":"kiosk"}}})"));     // the same name takes its place
+        UPDRAFT_COMPARE(b.about(kKiosk)["settings"]["system.files"]["value"]["motd"]["text"].asString(), std::string("kiosk"));
+        UPDRAFT_COMPARE(b.about(kBerlin)["settings"]["system.files"]["value"]["motd"]["text"].asString(), std::string("all"));
+    }
+
     // A program's name never goes out on the server's word, whoever asked for it.
     void whatNeedsAPerson()
     {
@@ -392,6 +408,7 @@ public:
 
 UPDRAFT_CASE(TstMachineSettings, theLaterLayerWins)
 UPDRAFT_CASE(TstMachineSettings, whoMaySetWhat)
+UPDRAFT_CASE(TstMachineSettings, layersThatClashAreRefused)
 UPDRAFT_CASE(TstMachineSettings, whatNeedsAPerson)
 UPDRAFT_CASE(TstMachineSettings, aStolenMachineGetsNoFurther)
 UPDRAFT_CASE(TstMachineSettings, aServerThatSignsNothing)

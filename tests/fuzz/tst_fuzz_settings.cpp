@@ -1,5 +1,6 @@
 // Mutation fuzzing of what an administrator's process reads from a window: the changes of settings. Fixed seeds; nothing may crash, or be
 // written that the tables don't know.
+#include "updraft/model/SystemItems.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/settings/SettingEditor.h"
@@ -59,7 +60,51 @@ public:
             }
         }
     }
+
+    // What is read keeps to its limits, and what is refused has a reason.
+    void theSystemsItemsReadWholeOrNot()
+    {
+        test::Random rng(0x5E73);
+        const std::string seed = R"({"apply":"keep","firewall":"on","screen_lock":"10","updates":"leave","give_back":["updates"],"services":{"web":{"system":"linux","service":"nginx","state":"running"},"gone":{"leave":true}},
+            "files":{"motd":{"system":"windows","path":"C:\\a\\b.ini","text":"x\n","readers":"admins","restart":"a"}},"registry":{"t":{"key":"SOFTWARE\\Example","name":"D","type":"dword","value":"1"}},
+            "preferences":{"w":{"file":"com.example.w","key":"S","type":"yesno","value":"yes"}}})";
+        std::string why;
+        REQUIRE_MESSAGE(SystemItems::parse(*Json::parse(seed), &why), why);
+        int read = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto v = Json::parse(mutate(rng, seed));
+            if (!v) continue;
+            why.clear();
+            const auto s = SystemItems::parse(*v, &why);
+            if (!s) { REQUIRE(!why.empty()); continue; }
+            ++read;
+            for (const SystemItem &item : s->items) {
+                if (item.kind == SystemItem::Kind::File) REQUIRE(SystemItems::pathProblem(item.system, item.path).empty());
+                if (item.kind == SystemItem::Kind::Registry) REQUIRE(SystemItems::registryKeyProblem(item.path).empty());
+            }
+        }
+        REQUIRE(read > 0);
+    }
+
+    // A damaged record is read as far as it goes, and what was read is written the same again.
+    void aDamagedRecordIsNoTrouble()
+    {
+        test::Random rng(0x5E74);
+        SystemRecord r;
+        SystemItem item;
+        item.name = "firewall";
+        r.begin(item, false, 1000);
+        r.mayPutBack("firewall", 1001);
+        const std::string seed = r.dump();
+        REQUIRE(!seed.empty());
+        for (int i = 0; i < kTextIters; ++i) {
+            const std::string once = SystemRecord::parse(mutate(rng, seed)).dump();
+            REQUIRE(SystemRecord::parse(once).dump() == once);
+        }
+    }
 };
 
+UPDRAFT_CASE(TstFuzzSettings, theSystemsItemsReadWholeOrNot)
+UPDRAFT_CASE(TstFuzzSettings, aDamagedRecordIsNoTrouble)
 UPDRAFT_CASE(TstFuzzSettings, editsReadWholeOrNot)
 UPDRAFT_CASE(TstFuzzSettings, formsTakeAnyValue)

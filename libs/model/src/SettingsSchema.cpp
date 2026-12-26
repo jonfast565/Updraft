@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/model/AssignedSoftware.h"
+#include "updraft/model/SystemItems.h"
 
 #include <algorithm>
 #include <functional>
@@ -126,6 +127,16 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"vms.images", P, T::Object},
         {"vms.copy_any", P, T::Flag},
         {"vms.networks", P, T::Object},
+        // how the operating system is to be (SystemItems). What the server may sign can only make a machine stricter: there is no value to loosen anything
+        {"system.apply", P, T::Choice, 0, 0, {"off", "watch", "keep"}},
+        {"system.firewall", E, T::Choice, 0, 0, {"on", "leave"}},
+        {"system.screen_lock", E, T::Choice, 0, 0, {"1", "2", "3", "5", "10", "15", "20", "30", "60", "leave"}},
+        {"system.updates", E, T::Choice, 0, 0, {"automatic", "leave"}},
+        {"system.give_back", P, T::Texts, 0, 0, {"firewall", "screen_lock", "updates"}},
+        {"system.services", P, T::Object, 0, 0, {}, true},
+        {"system.files", P, T::Object, 0, 0, {}, true},
+        {"system.registry", P, T::Object, 0, 0, {}, true},
+        {"system.preferences", P, T::Object, 0, 0, {}, true},
         // the server works these out for each machine (AssignedSoftware)
         {"assigned", S, T::Object},
         {"declined", S, T::Texts},                            // packages somebody there asked for and doesn't get
@@ -153,6 +164,7 @@ std::string SettingsSchema::valueProblem(const Entry &e, const Json &v)
     const std::string name = e.path;
     const auto word = [](const Json &one, std::int64_t most) { return one.isString() && Text::utf16Length(one.asString()) <= std::size_t(most) && one.asString().find_first_of("\r\n") == std::string::npos; };
     if (std::string why; name == "assigned") return AssignedSoftware::parse(v, &why) ? "" : why;
+    if (SystemItems::lists(name)) return v.isObject() ? SystemItems::listProblem(name, v) : name + " must be an object";
     const auto listed = [&e](const Json &one) { return std::find(e.choices.begin(), e.choices.end(), one.asString()) != e.choices.end(); };
     switch (e.type) {
     case Type::Flag: return v.isBool() ? "" : name + " must be true or false";
@@ -163,7 +175,7 @@ std::string SettingsSchema::valueProblem(const Entry &e, const Json &v)
     case Type::Choice: return v.isString() && listed(v) ? "" : name + " must be " + Text::join(e.choices, " or ");
     case Type::Text: return word(v, e.most) ? "" : name + " must be one line of at most " + std::to_string(e.most) + " characters";
     case Type::Texts: {
-        const bool ok = v.isArray() && v.size() <= kMostTexts && std::all_of(v.array().begin(), v.array().end(), [&](const Json &one) { return word(one, kLongestText) && !one.asString().empty(); });
+        const bool ok = v.isArray() && v.size() <= kMostTexts && std::all_of(v.array().begin(), v.array().end(), [&](const Json &one) { return word(one, kLongestText) && !one.asString().empty() && (e.choices.empty() || listed(one)); });
         return ok ? "" : name + " must be a list of words";
     }
     case Type::Object: return (v.isObject() || v.isArray()) && v.dump().size() <= kLargestObject ? "" : name + " must be a list or an object";
@@ -228,7 +240,16 @@ void SettingsSchema::set(Json *settings, std::string_view path, Json value)
 Json SettingsSchema::overlay(const Json &beneath, const Json &over, const std::vector<std::string> &locks)
 {
     Json out = beneath.isObject() ? beneath : Json(Json::Object{});
-    for (const Entry *e : in(over)) if (!locked(e->path, locks)) set(&out, e->path, at(over, e->path));
+    for (const Entry *e : in(over)) {
+        if (locked(e->path, locks)) continue;
+        Json value = at(over, e->path);
+        if (e->byName) if (const Json &below = at(out, e->path); below.isObject()) {
+            Json both = below;
+            for (const auto &[name, one] : value.object()) both.set(name, one);
+            value = std::move(both);
+        }
+        set(&out, e->path, std::move(value));
+    }
     return out;
 }
 

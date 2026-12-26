@@ -54,6 +54,7 @@ void SettingForm::begin(const SettingsSchema::Entry &entry, const Json &now, con
     m_known.clear();
     m_file.clear();
     m_fileProblem.clear();
+    m_loadProblem.clear();
     m_text = q(editor.text());
     offerNames();
     m_names.choose(list(editor.names()));
@@ -177,6 +178,7 @@ void SettingForm::showParts()
 
 void SettingForm::setPart(const QString &key, const QString &text)
 {
+    m_loadProblem.clear();
     if (!m_editor.setPart(key.toStdString(), text.toStdString())) return;
     showParts();
     touched();
@@ -228,10 +230,24 @@ void SettingForm::browsePart(const QString &key)
     if (const QString chosen = m_pick(AFile); !chosen.isEmpty()) setPart(key, chosen);
 }
 
+// What is wrong with the text is said at the field, as if it had been typed.
+void SettingForm::loadPart(const QString &key)
+{
+    const QString chosen = m_pick(AFile);
+    if (chosen.isEmpty()) return;
+    std::string why;
+    const auto text = base::Fs::readFile(chosen.toStdString(), kMaxFile, &why);
+    m_loadProblem = text ? QString() : q(why);
+    if (!text) return touched();
+    if (!m_editor.setPart(key.toStdString(), *text)) return;
+    showParts();
+    touched();
+}
+
 QString SettingForm::whyNot() const
 {
     if (!m_editor.entry()) return {};
-    return m_busy ? tr("Saving") : q(m_editor.whyNot());
+    return m_busy ? tr("Saving") : !m_loadProblem.isEmpty() ? m_loadProblem : q(m_editor.whyNot());
 }
 
 void SettingForm::save()

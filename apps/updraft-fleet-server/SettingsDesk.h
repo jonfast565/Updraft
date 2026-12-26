@@ -63,6 +63,7 @@ private:
         Json wanted(const std::string &machine, const std::vector<std::string> &groups, Part part) const;
     };
 
+    std::string togetherProblem() const;                     // "" or which machine would get lists that are too long, or two entries about the same
     std::vector<Layer> layers() const;                       // in the order they apply
     Plan plan(const std::string &only = {}) const;           // only: the software of one machine
     static std::string placeProblem(const std::string &scope, const std::string &name, const updraft::fleet::MachineCategories &categories);

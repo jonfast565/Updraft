@@ -181,7 +181,7 @@ SettingsBook::Field SettingsBook::field() const
     }
     const auto one = fields()[std::size_t(m_row)];
     f.label = out(one.label);
-    if (one.kind == SettingPart::Days || one.kind == SettingPart::Lines) return f;
+    if (one.kind == SettingPart::Days || one.kind == SettingPart::Lines || one.kind == SettingPart::Block) return f;
     f.control = one.kind == SettingPart::Choice ? Control::Choice : Control::Text;
     for (const std::string &c : one.choices) f.choices.push_back(out(c));
     f.choice = one.choice;

@@ -192,6 +192,10 @@ private:
         m_c.messagesEnabled = Value::flag(m_o["messages"]["enabled"], true);
         m_c.accountsEnabled = Value::flag(m_o["accounts"]["enabled"], false);
         m_c.automationEnabled = Value::flag(m_o["automation"]["enabled"], false);
+        std::string why;
+        const auto system = SystemItems::parse(m_o["system"], &why);
+        if (!system) return fail("system: " + why);
+        m_c.systemItems = *system;
         return true;
     }
 

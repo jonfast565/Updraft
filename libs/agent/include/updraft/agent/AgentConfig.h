@@ -6,6 +6,7 @@
 #include "updraft/agent/Schedule.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/model/SystemItems.h"
 #include "updraft/model/UndoRule.h"
 #include "updraft/uds/SystemContext.h"
 
@@ -111,6 +112,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         static constexpr std::size_t kMostAdmins = 32;
         bool any() const { return health || programs || help || !services.empty() || !admin.empty(); }
     } selfService;
+    SystemItems systemItems;                    // how the operating system is to be (SystemKeeper)
     // Scripts sent in signed run-script commands. They run arbitrary code as this agent's user, so they are off until the
     // machine's owner turns them on and names the interpreters; their output goes to the fleet server, which may hold host data.
     struct Scripts {

@@ -9,6 +9,7 @@
 #include "updraft/fleet/Vms.h"
 #include "updraft/model/InstallSchedule.h"
 #include "updraft/model/SettingsSchema.h"
+#include "updraft/model/SystemItems.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/SettingCheck.h"
 
@@ -522,11 +523,105 @@ SettingShape admins()
     return s;
 }
 
+// ---- the operating system
+
+class SystemForms {
+public:
+    static SettingShape services()
+    {
+        return list("Service", "system.services", {system({"windows", "macos", "linux"}), Make::text("service", "Service", &SystemItems::serviceProblem, "As the machine calls it.", true), Make::choice("state", "Is", {"Running", "Off"}, {"running", "off"})},
+                    Json().set("system", "linux").set("state", "running"), [](const Json &o) { return o["service"].asString() + (o["state"].asString() == "off" ? ": off" : ": running"); });
+    }
+    static SettingShape files()
+    {
+        Part text = Make::text("text", "Text", &SystemItems::textProblem, "Not secret: the fleet server can read it. At most 16 KiB.");
+        text.kind = Part::Block;
+        return list("File", "system.files", {system(SystemItems::systems()), Make::text("path", "Path", &path, "The whole path there.", true), text,
+                                            Make::choice("readers", "Who may read it", {"As it is; a new one everybody", "Everybody", "Only administrators"}, {Json(), "everyone", "admins"}),
+                                            Make::text("restart", "Then restart", &SystemItems::serviceProblem, "A service that reads this file. Empty: none.")},
+                    Json().set("system", "linux").set("text", ""), [](const Json &o) { return o["path"].asString(); });
+    }
+    static SettingShape registry()
+    {
+        return list("Value", "system.registry", {Make::text("key", "Key in HKEY_LOCAL_MACHINE", &SystemItems::registryKeyProblem, "Such as SOFTWARE\\Example.", true), Make::text("name", "Name", &SystemItems::wordProblem, "Empty: the key's default value."),
+                                                Make::choice("type", "Type", {"Text", "Text with %variables%", "Number, 32 bits", "Number, 64 bits", "Several lines"}, {"sz", "expand", "dword", "qword", "multi"}), value()},
+                    Json().set("type", "sz").set("value", ""), [](const Json &o) { return o["key"].asString() + "\\" + o["name"].asString() + " = " + o["value"].asString(); });
+    }
+    static SettingShape preferences()
+    {
+        return list("Preference", "system.preferences", {Make::text("file", "File in /Library/Preferences", &SystemItems::preferenceFileProblem, "Such as com.example.app.", true), Make::text("key", "Key", &SystemItems::wordProblem, "", true),
+                                                         kinds(), typed(), answer()},
+                    Json().set("type", "text").set("value", ""), [](const Json &o) { return o["file"].asString() + " " + o["key"].asString() + " = " + o["value"].asString(); });
+    }
+
+private:
+    static bool left(const Json &o) { return o["leave"].asBool(); }
+    static std::string path(const std::string &t) { return SystemItems::pathProblem("linux", t).empty() || SystemItems::pathProblem("windows", t).empty() ? "" : "The whole path of a file there."; }
+    static bool yesNo(const Json &o) { return o["type"].asString() == "yesno"; }
+    static Part value()
+    {
+        Part p = Make::text("value", "Value");
+        p.kind = Part::Block;
+        return p;
+    }
+    static Part typed()
+    {
+        Part p = value();
+        p.has = [](const Json &o) { return !yesNo(o); };
+        return p;
+    }
+    static Part answer()
+    {
+        Part p = Make::choice("yes", "Value", {"Yes", "No"}, {});
+        p.which = [](const Json &o) { return o["value"].asString() == "yes" ? 0 : 1; };
+        p.pick = [](Json *o, int i) { o->set("value", i == 0 ? "yes" : "no"); };
+        p.has = &yesNo;
+        return p;
+    }
+    // A value of another type means nothing, so it goes.
+    static Part kinds()
+    {
+        static const std::vector<std::string> types{"text", "number", "yesno"};
+        Part p = Make::choice("type", "Type", {"Text", "Number", "Yes or no"}, {});
+        p.which = [](const Json &o) { return int(std::max<std::ptrdiff_t>(0, std::find(types.begin(), types.end(), o["type"].asString()) - types.begin()) % std::ptrdiff_t(types.size())); };
+        p.pick = [](Json *o, int i) { o->set("type", types[std::size_t(std::clamp(i, 0, 2))]).set("value", i == 2 ? "no" : ""); };
+        return p;
+    }
+    static Part system(const std::vector<std::string> &which)
+    {
+        static const std::map<std::string, std::string> names{{"windows", "Windows"}, {"macos", "macOS"}, {"linux", "Linux"}, {"haiku", "Haiku"}};
+        std::vector<std::string> words;
+        std::vector<Json> values;
+        for (const std::string &s : which) { words.push_back(names.at(s)); values.emplace_back(s); }
+        return Make::choice("system", "On", words, values);
+    }
+    // Entries of several layers come together by their names; one that says "leave" takes the entry of an earlier layer away.
+    static SettingShape list(const char *entry, const char *setting, std::vector<Part> parts, Json fresh, std::function<std::string(const Json &)> words)
+    {
+        for (Part &p : parts) p.has = [more = p.has](const Json &o) { return !left(o) && (!more || more(o)); };
+        Part what = Make::choice("leave", "Here", {"As below", "Leave alone, whatever is set for more machines"}, {});
+        what.which = [](const Json &o) { return left(o) ? 1 : 0; };
+        what.pick = [fresh](Json *o, int i) { if ((i == 1) != left(*o)) *o = i == 1 ? Json().set("leave", true) : fresh; };
+        parts.insert(parts.begin(), std::move(what));
+        SettingShape s;
+        s.layout = SettingShape::Named;
+        s.entry = entry;
+        s.most = int(SystemItems::kMost);
+        s.fresh = std::move(fresh);
+        s.nameProblem = [](const std::string &n) { return std::string(SystemItems::validName(n) ? "" : "At most 40 lower-case letters, digits, - and _."); };
+        s.parts = std::move(parts);
+        s.problem = [setting](const Json &all) { return SystemItems::listProblem(setting, all); };
+        s.words = [words = std::move(words)](const Json &o) { return left(o) ? std::string("Left alone") : words(o); };
+        return s;
+    }
+};
+
 const std::map<std::string, SettingShape> &shapes()
 {
     static const std::map<std::string, SettingShape> all{{"maintenance_window", window()}, {"restart.window", window()}, {"install_schedule", schedule()}, {"nearby", nearby()}, {"products", products()}, {"collect.entries", entries(&Rules::pattern)},
                                                          {"vms.templates", templates()}, {"vms.networks", networks()}, {"vms.images", images()}, {"vms.proxmox", proxmox()}, {"self_service.admin", admins()}, {"proxy", proxy(false)},
-                                                         {"netboot.dhcp_range", addressRange()}, {"netboot.ipxe.bios", bootFile()}, {"netboot.ipxe.efi", bootFile()}, {"netboot.ipxe.arm64", bootFile()}, {"netboot.windows", windowsShare()}};
+                                                         {"netboot.dhcp_range", addressRange()}, {"netboot.ipxe.bios", bootFile()}, {"netboot.ipxe.efi", bootFile()}, {"netboot.ipxe.arm64", bootFile()}, {"netboot.windows", windowsShare()},
+                                                         {"system.services", SystemForms::services()}, {"system.files", SystemForms::files()}, {"system.registry", SystemForms::registry()}, {"system.preferences", SystemForms::preferences()}};
     return all;
 }
 
@@ -540,7 +635,7 @@ std::string SettingPart::read(const Json &entry) const
     if (kind == Secret) return {};
     if (kind == Number) return v.integer() ? std::to_string(*v.integer()) : std::string();
     if (kind == Days) return base::Text::join(Words::days(v), " ");
-    if (kind == Text) return v.asString();
+    if (kind == Text || kind == Block) return v.asString();
     if (kind == Lines) {
         std::vector<std::string> all;
         for (const Json &one : v.array()) all.push_back(one.asString());
@@ -563,6 +658,7 @@ std::string SettingPart::problem(const std::string &typed) const
         std::int64_t n = 0;
         return base::Text::toInt64(whole, &n) && n >= least && n <= most ? std::string() : "A number from " + std::to_string(least) + " to " + std::to_string(most) + ".";
     }
+    if (check && kind == Block) return check(typed);
     if (!check || (kind != Text && kind != Lines && kind != Secret)) return {};
     for (const std::string &line : base::Text::split(typed, '\n'))
         if (const std::string one = base::Text::trimmed(line); !one.empty()) if (const std::string why = check(one); !why.empty()) return why;
@@ -576,6 +672,7 @@ void SettingPart::write(Json *entry, const std::string &typed) const
     if (kind == Choice || kind == Number) base::Text::toInt64(one, &n);
     if (pick) return pick(entry, int(n));
     if (kind == Secret && one.empty()) return;
+    if (kind == Block) return SettingsSchema::set(entry, key, problem(typed).empty() ? Json(typed) : Json(""));
     Json v;
     if (kind == Choice) v = values.at(std::size_t(std::clamp<std::int64_t>(n, 0, std::int64_t(values.size()) - 1)));
     else if (one.empty() || !problem(typed).empty()) v = Json();

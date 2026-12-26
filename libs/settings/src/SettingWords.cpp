@@ -97,6 +97,15 @@ const std::map<std::string, Named> &names()
         {"downloads.hosts", {"Files", "Download from"}},
         {"downloads.dir", {"Files", "Download to"}},
         {"collect.enabled", {"Files", "Collect from machines"}},
+        {"system.apply", {"Operating system", "Settings below"}},
+        {"system.firewall", {"Operating system", "Firewall"}},
+        {"system.screen_lock", {"Operating system", "Lock the screen after"}},
+        {"system.updates", {"Operating system", "Install its updates"}},
+        {"system.give_back", {"Operating system", "Back to what it was"}},
+        {"system.services", {"Operating system", "Services"}},
+        {"system.files", {"Operating system", "Files"}},
+        {"system.registry", {"Operating system", "Registry values"}},
+        {"system.preferences", {"Operating system", "Mac preferences"}},
         {"collect.max_kib", {"Files", "Collected at most (KiB)"}},
         {"collect.entries", {"Files", "What can be collected"}},
         {"vms.enabled", {"Virtual machines", "Allowed"}},
@@ -171,7 +180,7 @@ SettingWords::Words SettingWords::of(const std::string &path)
 
 const std::vector<std::string> &SettingWords::sections()
 {
-    static const std::vector<std::string> all = {"Fleet", "Machine", "Updates", "Where updates come from", "Network", "Updraft", "Software", "Self-service", "Messages", "Reports", "Restart", "System updates", "System packages",
+    static const std::vector<std::string> all = {"Fleet", "Machine", "Updates", "Where updates come from", "Network", "Updraft", "Software", "Self-service", "Messages", "Reports", "Restart", "Operating system", "System updates", "System packages",
                                                  "Vendor installers", "Scripts", "Terminal", "Services and logs", "Remote desktop", "Accounts", "Automation", "Files", "Wake", "Virtual machines", "Boot server", "Agent's own record",
                                                  "This agent"};
     return all;
@@ -184,6 +193,10 @@ std::string SettingWords::choice(const std::string &path, const std::string &val
         {"log.level", {{"error", "Errors"}, {"warning", "Warnings and errors"}, {"info", "Everything"}}},
         {"source.kind", {{"github", "GitHub"}, {"https", "An update server"}}},
         {"os_packages.manager", {{"auto", "The system's own"}}},
+        {"system.apply", {{"off", "Leave alone"}, {"watch", "Only say what differs"}, {"keep", "Keep as set"}}},
+        {"system.firewall", {{"on", "On"}, {"leave", "Leave alone"}}},
+        {"system.screen_lock", {{"1", "1 minute"}, {"2", "2 minutes"}, {"3", "3 minutes"}, {"5", "5 minutes"}, {"10", "10 minutes"}, {"15", "15 minutes"}, {"20", "20 minutes"}, {"30", "30 minutes"}, {"60", "60 minutes"}, {"leave", "Leave alone"}}},
+        {"system.updates", {{"automatic", "By itself"}, {"leave", "Leave alone"}}},
         {"scope", {{"system", "Everybody here"}, {"user", "One person"}}},
         {"netboot.dhcp", {{"dnsmasq", "This computer"}, {"proxy", "The network's router"}, {"none", "The hypervisor"}, {"helper", "The boot helper"}}}};
     const auto it = all.find(path);

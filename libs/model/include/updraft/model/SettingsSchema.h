@@ -26,6 +26,7 @@ public:
         Type type;
         std::int64_t least = 0, most = 0;                 // Number: its limits; Text: at most this many characters
         std::vector<std::string> choices = {};            // Choice, and Texts when only certain words may be in it
+        bool byName = false;                              // Object: layers are laid over each other entry by entry, not as a whole
     };
     static const std::vector<Entry> &entries();
     static const Entry *find(std::string_view path);

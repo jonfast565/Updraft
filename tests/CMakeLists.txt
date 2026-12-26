@@ -224,6 +224,7 @@ updraft_add_test(tst_catalog_changes SOURCES publish/tst_catalog_changes.cpp sup
 updraft_add_test(tst_catalog_keeper SOURCES model/tst_catalog_keeper.cpp support/TestFleet.h support/TestCatalogue.h LIBS Updraft::certs)
 updraft_add_test(tst_install_permit SOURCES model/tst_install_permit.cpp support/TestCatalogue.h LIBS Updraft::model)
 updraft_add_test(tst_accepted_document SOURCES model/tst_accepted_document.cpp support/TestFleet.h LIBS Updraft::certs)
+updraft_add_test(tst_system_items SOURCES model/tst_system_items.cpp LIBS Updraft::model)
 updraft_add_test(tst_settings SOURCES model/tst_settings.cpp support/TestFleet.h LIBS Updraft::certs)
 updraft_add_test(tst_step_back SOURCES model/tst_step_back.cpp support/TestFleet.h LIBS Updraft::certs)
 updraft_add_test(tst_trust SOURCES model/tst_trust.cpp support/TestFleet.h LIBS Updraft::certs)

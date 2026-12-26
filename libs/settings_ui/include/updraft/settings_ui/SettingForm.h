@@ -45,7 +45,7 @@ public:
     using Part = settings::SettingPart;
     enum Kind { Options, Text, Names, Parts, Secret, File };                     // as in SettingEditor
     Q_ENUM(Kind)
-    enum PartKind { PartText = Part::Text, PartNumber = Part::Number, PartChoice = Part::Choice, PartDays = Part::Days, PartLines = Part::Lines, PartSecret = Part::Secret };
+    enum PartKind { PartText = Part::Text, PartNumber = Part::Number, PartChoice = Part::Choice, PartDays = Part::Days, PartLines = Part::Lines, PartSecret = Part::Secret, PartBlock = Part::Block };
     Q_ENUM(PartKind)
     enum Look { Typed, AFile, AFolder };
     Q_ENUM(Look)
@@ -96,6 +96,7 @@ public:
     Q_INVOKABLE void remove();
     Q_INVOKABLE void browse();                                                   // for the one text, or the File
     Q_INVOKABLE void browsePart(const QString &key);
+    Q_INVOKABLE void loadPart(const QString &key);          // a text field takes what is in a file
     Q_INVOKABLE void save();
     Q_INVOKABLE void close();
 
@@ -114,7 +115,7 @@ private:
     RowsModel m_entries, m_parts;
     QMap<QString, QStringList> m_known;
     QStringList m_offers;
-    QString m_where, m_text, m_file, m_fileProblem, m_refused;
+    QString m_where, m_text, m_file, m_fileProblem, m_loadProblem, m_refused;
     bool m_busy = false;
     Pick m_pick;
     Save m_save;
