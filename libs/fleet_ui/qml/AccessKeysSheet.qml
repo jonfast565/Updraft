@@ -22,7 +22,7 @@ USheet {
     verb: qsTr("Make key")
     ready: whyNot === ""
     why: whyNot
-    closePolicy: made ? T.Popup.NoAutoClose : T.Popup.CloseOnEscape
+    closePolicy: made || desk.busy ? T.Popup.NoAutoClose : T.Popup.CloseOnEscape
     function begin(): void { if (visible) (listed ? add : making ? named : copy).forceActiveFocus(Qt.TabFocusReason); }
     onSubmitted: desk.create(password.text)
     onBack: desk.back()

@@ -114,7 +114,11 @@ McpEdits::Outcome McpEdits::setAlertLimits(const Json &a, const Work &w)
     if (now.status != 200) return now.outcome();
     Json next = now.body["settings"];
     for (const auto &[name, value] : a.object()) next.set(name, value);
-    return w.ask(McpTools::plain("PUT", path, next)).outcome();
+    const auto done = w.ask(McpTools::plain("PUT", path, next));
+    if (done.status != 200) return done.outcome();
+    Json limits = Json::Object{};                            // the server answers with the receivers too, which this key may not be allowed to read
+    for (const char *part : {"contact", "rules", "help", "rights", "quiet"}) limits.set(part, done.body["settings"][part]);
+    return {Json().set("settings", std::move(limits)), {}};
 }
 
 // ---- what the server signs ------------------------------------------------------------------------------------------------------
@@ -146,6 +150,14 @@ McpEdits::Outcome McpEdits::sign(const char *path, const Json &a, const Work &w)
     const auto done = w.ask(McpTools::plain("POST", path, a));
     if (done.status != 200) return done.outcome();
     return {Json().set("serial", done.body["serial"]).set("warnings", done.body["warnings"]).set("base", Crypto::sha256Hex(done.body["file"].asString())), {}};
+}
+
+// The answer has all the settings of that layer, which this key may not be allowed to read.
+McpEdits::Outcome McpEdits::changeSettings(const Json &a, const Work &w)
+{
+    const auto done = w.ask(McpTools::plain("PUT", "/admin/machine-settings", a));
+    if (done.status != 200) return done.outcome();
+    return {Json().set("changed", a["set"]).set("waiting", done.body["waiting"]), {}};
 }
 
 McpEdits::Outcome McpEdits::settingsReference(const Json &, const Work &)

@@ -29,7 +29,7 @@ It acts in the name of the person who made it, and never does more than that per
 |---|---|---|
 | `read` (always on) | what a viewer sees: machines, compliance, rules, alerts, versions, which commands ran and how they ended | viewer |
 | `private` | also script texts, script output, install logs, the server's record, hardware addresses | operator |
-| `change` | changes that need no signature: rules, exceptions, tags, categories, alerts, help requests | operator, for some admin |
+| `change` | changes that need no signature: rules, exceptions, tags, alerts, help requests. **Also forgetting a machine for good**, shutting one out, and declining a command that waits for a second signature | operator, for some admin |
 | `sign` | what the [server signs itself](central-control.md#the-servers-signer): versions, rollouts, recalls, settings, assigned software. **This reaches every machine without another question** | admin |
 
 - A key ends after at most 366 days, when somebody ends it, and with all other keys of its account when that account's password, role or company
@@ -51,7 +51,7 @@ in), whatever needs a person's key or the root, live sessions, and large files. 
 - **An AI may believe what it reads.** Machine names, notes, help requests and script output are written by others, and one of them could tell the AI to do something. The server tells the client
   that this is data, but can't make sure of it. A key with `private` and `sign` together lets such a text reach your fleet; prefer two keys, or none with `sign`.
 - What a tool answers goes to the AI's provider.
-- Everything a key does is in the server's record as `alice via key "Claude on my laptop"`.
+- Everything a key does is in the server's record as `alice via key Claude on my laptop`.
 
 ## Protocol
 

@@ -62,7 +62,7 @@ int AccessKeysCommand::run(const std::vector<std::string> &args)
     CommandLine p("updraftctl fleet access-keys", "Keys that let a program, such as an AI client, use the fleet server's /mcp in your name. Without --make or --end: yours, and for an admin everybody's");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"make", "name", "Make one with this name", ""})
-        .add({"scope", "name", "What it may do, repeatable: read (always), private (scripts, output, the server's record), change, sign (let the server sign; admins)", "", {}, true})
+        .add({"scope", "name", "What it may do, repeatable: read (always), private (scripts, output, the server's record), change (also forgets machines for good and shuts them out), sign (let the server sign; admins)", "", {}, true})
         .add({"days", "n", "How long it works, at most 366", "30"})
         .add({"end", "id", "End this one", ""})
         .add({"json", "", "Print the server's answer", ""});

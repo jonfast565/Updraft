@@ -337,6 +337,11 @@ public:
         const Json now = b.c.good(key, "get_alert_settings")["settings"];
         REQUIRE_MESSAGE((now["contact"]["minutes"].asInt() == 90 && now["webhook"]["url"].asString() == "https://hooks.example.com/x" && now["webhook"]["secret_set"].asBool()), now.dump());
         REQUIRE(now.dump().find("made-up-secret-of-the-hook") == std::string::npos);
+        // nor does a change tell what the key may not read
+        const std::string blind = b.c.key(b.admin, "read change", "blind");
+        REQUIRE(!b.c.call(blind, "get_alert_settings").failure.empty());
+        const Json said = b.c.good(blind, "set_alert_limits", json(R"({"help":true})"));
+        REQUIRE_MESSAGE((said["settings"]["help"].asBool() && said["settings"]["contact"]["minutes"].asInt() == 90 && said.size() == 1 && said["settings"].size() == 5 && said.dump().find("hooks.example.com") == std::string::npos), said.dump());
         for (const char *part : {"webhook", "mail"}) REQUIRE(b.c.call(key, "set_alert_limits", Json().set(part, Json::Object{})).failure.find("unknown argument") != std::string::npos);
         REQUIRE(!b.c.call(key, "set_alert_limits").failure.empty());
     }
@@ -367,6 +372,10 @@ public:
         REQUIRE(c.call(signs, "change_catalog", Json().set("base", "").set("changes", json(R"([{"do":"grant","text":"x","signatures":"y"}])"))).failure.find("person") != std::string::npos);
         c.good(signs, "change_machine_settings", json(R"({"scope":"fleet","name":"","set":{"check_interval_minutes":30}})"));
         REQUIRE(c.good(signs, "list_settings")["layers"].size() == 1);
+        const std::string blind = c.key(session, "read sign", "blind");
+        REQUIRE(!c.call(blind, "list_settings").failure.empty());
+        const Json told = c.good(blind, "change_machine_settings", json(R"({"scope":"fleet","name":"","set":{"report.telemetry":true}})"));
+        REQUIRE_MESSAGE((told["changed"].size() == 1 && told.contains("waiting") && told.dump().find("check_interval_minutes") == std::string::npos), told.dump());
         REQUIRE(!c.call(not_, "change_machine_settings", json(R"({"scope":"fleet","name":"","set":{"check_interval_minutes":31}})")).failure.empty());
     }
 

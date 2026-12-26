@@ -135,7 +135,7 @@ void FleetCare::except(const ResponderPtr &s, const Request &r, const By &who) c
     e.machine = parts[4];
     if (!m_machines.hasRule(e.rule)) return refuse(s, r, 404, "unknown rule");
     if (!m_machines.known().contains(e.machine)) return refuse(s, r, 404, "unknown machine");
-    e.by = updraft::fleet::AuditEntry::clean(who.name, 64);
+    e.by = updraft::fleet::AuditEntry::clean(who.name, 128);
     e.at = Time::toIso(Time::now());
     if (!ExceptionStore(m_db).save(e, &why)) return refuse(s, r, 400, why);
     m_audit.changed("exception-made", e.rule, Json().set("machine", e.machine).set("until", e.until), Time::now());

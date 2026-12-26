@@ -128,7 +128,7 @@ bool MachineAbout::change(const std::vector<std::string> &machines, const Change
     for (const std::string &id : machines) {
         Entry &e = entries[id];
         if (!apply(c, categories, &e, why)) return false;
-        e.by = updraft::fleet::AuditEntry::clean(by, 64);
+        e.by = updraft::fleet::AuditEntry::clean(by, 128);
         e.at = Time::toIso(now);
         if (!save(id, e)) return false;
     }

@@ -549,7 +549,7 @@ std::string AccountsApi::keyProblem(const Json &body, const Account &a, AccessKe
     if (const std::string why = AccountRules::checkKeyName(k->name); !why.empty()) return why;
     if (!a.issuer.empty()) return "Accounts that sign in through the company can't have access keys.";
     const auto days = body["days"].integer();
-    if (!days || *days < 1 || *days * 24 * 3600 > AccessKey::kLongest) return "An access key lasts 1 to 366 days.";
+    if (!days || *days < 1 || *days > AccessKey::kLongest / (24 * 3600)) return "An access key lasts 1 to 366 days.";
     for (const Json &one : body["scopes"].array()) {
         const auto scope = KeyScopes::parse(one.asString());
         if (!scope) return "scopes are read, private, change and sign";

@@ -35,7 +35,7 @@ void HelpDesk::change(const ResponderPtr &s, const Request &r, const std::string
     if (!Text::toInt64(r.path.substr(kPath.size() + 1), &number) || !to || *to == HelpState::State::Sent) return s->sendJson(400, no("expected {\"state\":\"taken\" or \"closed\"}"), kFresh);
     std::string machine;
     const auto now = Time::now();
-    switch (m_store.move(number, *to, updraft::fleet::AuditEntry::clean(who, 64), Time::toIso(now), &machine)) {
+    switch (m_store.move(number, *to, updraft::fleet::AuditEntry::clean(who, 128), Time::toIso(now), &machine)) {
     case HelpStore::Moved::Unknown: return s->sendJson(404, no("there is no such request any more"), kFresh);
     case HelpStore::Moved::Already: return s->sendJson(409, no("it is so already"), kFresh);
     case HelpStore::Moved::Failed: return s->sendJson(500, no("the server could not store it"), kFresh);

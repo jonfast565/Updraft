@@ -1221,6 +1221,8 @@ public:
         world.press(Qt::Key_Escape);
         REQUIRE(QuickLook::item(world.w(), "keySecret"));
         world.look("access-keys-3-made");
+        keys->empty();                                                          // as after signing out: the only copy stays
+        UPDRAFT_COMPARE(keys->secret(), secret);
         world.click("copyCommand");
         const QString command = QGuiApplication::clipboard()->text();
         REQUIRE((command.contains(secret) && command.contains(QString::fromStdString(world.s.base()) + "/mcp")));

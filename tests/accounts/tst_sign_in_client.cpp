@@ -474,11 +474,11 @@ public:
         UPDRAFT_COMPARE(run("--make laptop --days 5", AccountsServer::kPassword), 0);
         REQUIRE_MESSAGE(out.find("updraft_key_") != std::string::npos, out.c_str());
         const auto keys = s.call("GET", "/admin/access-keys", session);
-        UPDRAFT_COMPARE(keys.json["keys"].size(), std::size_t(1));
+        UPDRAFT_COMPARE(keys.body["keys"].size(), std::size_t(1));
         UPDRAFT_COMPARE(run(""), 0);
         REQUIRE_MESSAGE((out.find("laptop  vera  read  until ") != std::string::npos && out.find("never used") != std::string::npos && out.find("updraft_key_") == std::string::npos), out.c_str());
-        UPDRAFT_COMPARE(run("--end " + keys.json["keys"][0]["id"].asString()), 0);
-        UPDRAFT_COMPARE(s.call("GET", "/admin/access-keys", session).json["keys"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(run("--end " + keys.body["keys"][0]["id"].asString()), 0);
+        UPDRAFT_COMPARE(s.call("GET", "/admin/access-keys", session).body["keys"].size(), std::size_t(0));
     }
 
     // Reads, writes and removes one entry in this computer's real store; it may ask for permission. Off by default.

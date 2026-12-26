@@ -180,7 +180,7 @@ std::vector<McpTools::Entry> McpTools::made()
     t.push_back(entry(K::Reads, "get_settings_reference", "Which settings there are", "Every setting the fleet can set, its type, its limits, and whether a person has to sign it.", "", "", {}, "", E::settingsReference));
     t.push_back(entry(K::Destroys, "change_machine_settings", "Change settings of machines", "Changes settings for all machines (scope fleet, name \"\"), a category's value, a host group or one machine. The server signs everyday ones and machines take them at once; protected ones wait for a person.", "PUT", "/admin/machine-settings",
                       {body("scope", S::choice("For whom", {"fleet", "category", "group", "machine"}).needed()), body("name", S::text("The category's value (role.kiosk), the group or the machine's id; \"\" for the fleet", 200).needed()),
-                       body("set", S::open("{\"<setting>\": value}, null = no longer set here (get_settings_reference)").needed())}));
+                       body("set", S::open("{\"<setting>\": value}, null = no longer set here (get_settings_reference)").needed())}, "", E::changeSettings));
     t.push_back(entry(K::Destroys, "order_settings_groups", "Order the groups of settings", "Which group's settings win: the last one does.", "PUT", "/admin/machine-settings", {body("order", names("All groups that have settings, in order", 1000).needed())}));
     // ---- who signs what
     t.push_back(entry(K::Reads, "get_trust", "Trust file", "The signed file that says whose signature counts for what.", "GET", "/admin/trust"));

@@ -64,7 +64,7 @@ void AccessKeysDesk::close()
 
 void AccessKeysDesk::empty()
 {
-    forget();
+    if (m_step != Made) forget();                                    // a new key is shown only once: it stays until it is kept
     m_rows.put({});
     m_state = Loading;
     m_problem.clear();
@@ -161,7 +161,9 @@ void AccessKeysDesk::start()
 
 void AccessKeysDesk::back()
 {
+    if (m_busy) return;                                              // the key would be made and never seen
     forget();
+    if (!m_core->session()->person() || m_core->session()->ended()) return emit finished();
     go(List);
     load();
 }
@@ -193,7 +195,7 @@ void AccessKeysDesk::showScopes()
     static const QList<std::tuple<KeyScope, QString, QString>> all{
         {KeyScope::Read, tr("Read"), tr("Machines, compliance, alerts, commands. Always on.")},
         {KeyScope::Private, tr("Read scripts and output"), tr("Also the server's record and hardware addresses.")},
-        {KeyScope::Change, tr("Make changes"), tr("Rules, tags, exceptions, alerts. Never a command.")},
+        {KeyScope::Change, tr("Make changes"), tr("Rules, tags, exceptions, alerts. Also forgets machines for good, shuts them out and declines waiting commands. Never sends a command.")},
         {KeyScope::Sign, tr("Let the server sign"), tr("Versions, rollouts, settings and assigned software, on every machine.")}};
     const auto mine = Roles::parse(role().toStdString());
     QList<QVariantMap> rows;

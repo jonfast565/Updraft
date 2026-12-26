@@ -349,7 +349,7 @@ void AlertDesk::acknowledge(const ResponderPtr &s, const Request &r, const std::
     const auto body = HttpServer::parseObject(r.body);
     if (!body || (*body)["alerts"].size() == 0 || (*body)["alerts"].size() > kMostListed) return refuse(s, r, 400, "expected {\"alerts\":[<id>, ...]}");
     std::int64_t n = 0;
-    for (const Json &id : (*body)["alerts"].array()) n += id.isNumber() && m_store.acknowledge(id.asInt(), updraft::fleet::AuditEntry::clean(who, 64), Time::now());
+    for (const Json &id : (*body)["alerts"].array()) n += id.isNumber() && m_store.acknowledge(id.asInt(), updraft::fleet::AuditEntry::clean(who, 128), Time::now());
     if (n > 0) {
         m_audit.changed("alerts-acknowledged", "", Json().set("alerts", n), Time::now());
         m_around.changed();
@@ -360,7 +360,7 @@ void AlertDesk::acknowledge(const ResponderPtr &s, const Request &r, const std::
 void AlertDesk::silence(const ResponderPtr &s, const Request &r, const std::string &who)
 {
     const auto body = HttpServer::parseObject(r.body).value_or(Json());
-    AlertStore::Silence one{body["machine"].asString(), body["tag"].asString(), body["until"].asString(), updraft::fleet::AuditEntry::clean(who, 64)};
+    AlertStore::Silence one{body["machine"].asString(), body["tag"].asString(), body["until"].asString(), updraft::fleet::AuditEntry::clean(who, 128)};
     if (one.machine.empty() == one.tag.empty() || !body["until"].isString()) return refuse(s, r, 400, "expected {\"machine\" or \"tag\", \"until\"}");
     if (!one.tag.empty() && !updraft::fleet::MachineTags::valid(one.tag)) return refuse(s, r, 400, "that is not a tag");
     if (!one.machine.empty() && std::none_of(m_contacts.begin(), m_contacts.end(), [&](const auto &c) { return c.id == one.machine; })) return refuse(s, r, 404, "unknown machine");
@@ -405,7 +405,7 @@ void AlertDesk::change(const ResponderPtr &s, const Request &r, const std::strin
         why = next->problem();
     }
     if (!why.empty()) return refuse(s, r, 400, why);
-    if (!m_store.save(*next, updraft::fleet::AuditEntry::clean(who, 64), Time::now())) return refuse(s, r, 500, "the server could not store it");
+    if (!m_store.save(*next, updraft::fleet::AuditEntry::clean(who, 128), Time::now())) return refuse(s, r, 500, "the server could not store it");
     m_settings = std::move(*next);
     m_all = true;
     for (Receiver &one : m_receivers) { one.next = {}; one.trouble.clear(); one.failures = 0; }

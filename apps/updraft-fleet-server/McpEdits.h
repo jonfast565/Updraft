@@ -21,6 +21,7 @@ public:
     static Outcome catalog(const Json &a, const Work &w);
     static Outcome changePolicy(const Json &a, const Work &w);
     static Outcome changeCatalog(const Json &a, const Work &w);
+    static Outcome changeSettings(const Json &a, const Work &w);
     static Outcome ruleLanguage(const Json &a, const Work &w);
     static Outcome settingsReference(const Json &a, const Work &w);
 
