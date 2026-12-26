@@ -2,9 +2,11 @@
 
 #include "Fleet.h"
 #include "MachinesCommand.h"
+#include "Question.h"
 #include "TrustOption.h"
 #include "updraft/keys/MachineDesk.h"
 #include "updraft/keys/SigningKey.h"
+#include "updraft/model/SignerLabel.h"
 #include "updraft/sealed_script/Recipients.h"
 
 #include <algorithm>
@@ -44,6 +46,16 @@ fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::st
     if (!why.empty()) return {std::nullopt, why};
     for (const auto *left : {&to.open, &to.out, &to.broken, &to.renamed}) for (const std::string &name : *left) std::cerr << "left out: " << name << "\n";
     return ScriptSealer::seal(c, to.keys(), c.cosign ? ScriptSealer::signers(trust, base::Time::now()) : std::vector<std::string>(), secretKey);
+}
+
+bool SealedCommand::agreed(const fleet::CommandTarget &target, bool leaveOut) const
+{
+    if (!target.all && target.groups.empty()) return true;
+    const Recipients to = Recipients::of(m_machines, target, m_enrolled);
+    if (!to.problem(leaveOut).empty()) return true;      // seal() refuses, and says why
+    std::cerr << "The script goes to:\n";
+    for (const auto &m : to.ready) std::cerr << "  " << SignerLabel::revealed(m.id) << "  " << SignerLabel::revealed(m.name) << "\n";
+    return Question::yes("Approve it for " + std::string(to.ready.size() == 1 ? "this machine" : "these " + std::to_string(to.ready.size()) + " machines") + "?");
 }
 
 std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine &p, const Server &server, const std::string &machine)

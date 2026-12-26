@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace updraft::keys {
 
@@ -96,19 +97,18 @@ std::vector<std::string> MachineDesk::software(const Waiting &w)
     return lines;
 }
 
-std::string MachineDesk::list(const std::vector<std::string> &machines, const Names &names)
+std::string MachineDesk::list(const std::vector<std::string> &machines, const Names &names, std::size_t named)
 {
-    constexpr std::size_t kNamed = 6;
     std::vector<std::string> said;
     for (const std::string &m : machines) {
-        if (said.size() == kNamed) break;
+        if (said.size() == named) break;
         const std::string name = names ? names(m) : std::string(), id = m.substr(0, 8);
         said.push_back(name.empty() || m.starts_with(name) ? id : name + " (" + id + ")");
     }
-    return base::Text::join(said, ", ") + (machines.size() > kNamed ? " and " + std::to_string(machines.size() - kNamed) + " more" : "");
+    return base::Text::join(said, ", ") + (machines.size() > named ? " and " + std::to_string(machines.size() - named) + " more" : "");
 }
 
-std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all, const Names &names)
+std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all, const Names &names, std::size_t named)
 {
     std::map<std::string, std::vector<std::string>> changes;
     for (const Waiting &w : all)
@@ -120,7 +120,25 @@ std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all, 
         }
     for (const Waiting &w : all) if (w.file.part == SettingsSchema::Part::Software) for (const std::string &line : software(w)) changes[line].push_back(w.file.machine);
     std::vector<std::string> lines;
-    for (const auto &[what, on] : changes) lines.push_back(what + " (" + std::to_string(on.size()) + (on.size() == 1 ? " machine: " : " machines: ") + list(on, names) + ")");
+    for (const auto &[what, on] : changes) lines.push_back(what + " (" + std::to_string(on.size()) + (on.size() == 1 ? " machine: " : " machines: ") + list(on, names, named) + ")");
+    return lines;
+}
+
+// `before` is the server's word, so what a file leaves out can't be listed: it is said that it goes.
+std::vector<std::string> MachineDesk::rest(const std::vector<Waiting> &all, const Names &names, std::size_t named)
+{
+    std::vector<std::string> lines, empty;
+    std::set<SettingsSchema::Part> parts;
+    for (const Waiting &w : all) {
+        parts.insert(w.file.part);
+        const auto &entries = SettingsSchema::entries();
+        const bool some = std::any_of(entries.begin(), entries.end(), [&](const auto &e) { return e.part == w.file.part && !SettingsSchema::at(w.file.settings, e.path).isNull(); });
+        if (!some) empty.push_back(w.file.machine);
+    }
+    if (parts.contains(SettingsSchema::Part::Everyday)) lines.push_back("Every everyday setting that is not listed goes back to the machine's own.");
+    if (parts.contains(SettingsSchema::Part::Protected)) lines.push_back("Every protected setting that is not listed goes back to the machine's own.");
+    if (parts.contains(SettingsSchema::Part::Software)) lines.push_back("Software that is not listed is no longer assigned.");
+    if (!empty.empty()) lines.push_back("Nothing at all is listed for: " + list(empty, names, named) + ".");
     return lines;
 }
 

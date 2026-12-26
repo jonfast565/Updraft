@@ -8,6 +8,8 @@
 #include "AssignCommand.h"
 #include "AutomationCommand.h"
 #include "MachinesCommand.h"
+#include "NamedMachines.h"
+#include "Question.h"
 #include "DoctorCommand.h"
 #include "EnrolCommand.h"
 #include "Fleet.h"
@@ -372,6 +374,7 @@ public:
         const auto waiting = cosign ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt;   // their serials are taken too
         std::int64_t last = std::max(highestSerial(*existing, account), waiting ? Cosign::highestWaitingSerial(*waiting, account) : 0);
         auto built = build(last);
+        if (built.command && sealed && !sealed->agreed(target, m_p.isSet("leave-out"))) return fail("not approved");
         if (built.command && first) {   // the push is known to be good before the snapshot is asked for
             if (const int rc = snapshotFirst(*first, key.key, account, &last); rc != kOk) return rc;
             built = build(last);
@@ -417,10 +420,13 @@ public:
         if (!r) return fail(why);
         for (const Json &m : (*r)["machines"].array()) {
             target->machines.push_back(m["id"].asString());
-            std::cerr << "  " << m["id"].asString() << "  " << (m["label"].asString().empty() ? "-" : m["label"].asString()) << "  " << m["evidence"].asString() << "\n";
+            if (!m["evidence"].asString().empty()) std::cerr << "  " << m["id"].asString() << "  " << (m["label"].asString().empty() ? "-" : m["label"].asString()) << "  " << m["evidence"].asString() << "\n";
         }
         std::cerr << summary(*r) << "\n";
-        return target->machines.empty() ? fail("no machine matches: nothing was approved or sent") : kOk;
+        if (target->machines.empty()) return fail("no machine matches: nothing was approved or sent");
+        std::cerr << "The fleet server says that these match:\n";
+        NamedMachines::read(m_p, {m_p.value("server"), m_p.value("token-file")}).show(target->machines);
+        return Question::yes("Approve it for them?") ? kOk : fail("not approved");
     }
 
     // --where, or --tag as a condition; "" for neither.
@@ -496,6 +502,7 @@ public:
         const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(minutes);
         std::string path = log.empty() ? updraft::sealed_script::PageReader::outputPath(id, automatic) : "/admin/machines/" + machine + "/installs/" + log + "/output";
         std::int64_t after = 0;
+        std::string told;
         for (bool looked = false;;) {
             std::string why;
             auto page = log.empty() ? m_admin.call("GET", path, {}, &why, {{"machine", machine}, {"after", std::to_string(after)}})
@@ -511,10 +518,9 @@ public:
                 continue;
             }
             const bool gone = after == 0 && saidRemoved(*page, "the output was ");
-            for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() != "file" && c["stream"].asString() != "sealed") (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
             const std::string note = (*page)["sealed"].asString();
-            const bool ends = (*page)["final"].asBool() && !(*page)["more"].asBool();
-            if (ends && !note.empty()) std::cerr << "(" << updraft::sealed_script::PageReader::text(note) << ")\n";   // before anything else that ends this
+            if (!note.empty() && note != std::exchange(told, note)) std::cerr << "(" << updraft::sealed_script::PageReader::text(note) << ")\n";   // before the text it is about
+            for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() != "file" && c["stream"].asString() != "sealed") (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
             if (gone && (*page)["final"].asBool() && (*page)["removed"]["unfinished"].asInt() > 0) return kFail;   // it never said how it ended
             after = (*page)["next"].asInt(after);
             if ((*page)["more"].asBool()) continue;
@@ -1321,7 +1327,12 @@ int FleetCommand::run(const std::vector<std::string> &args)
     if (p.positional().size() > 1 && !takesId) { std::cerr << kUsageText; return kUsage; }
     FleetProfile::fill(&p);
     if (verb == kVerbs.end() || !p.isSet("server")) { std::cerr << kUsageText; return kUsage; }
-    if (!completeIds(&p, {"machine", "vm-host"}, &why)) return fail(why);
+    const bool push = p.positional()[0] == "push";
+    for (const char *option : {"machine", "vm-host"}) {
+        const auto typed = p.values(option);
+        if (!completeIds(&p, {option}, &why)) return fail(why);
+        if (push && !NamedMachines::meant(p, typed, p.values(option))) return fail("not approved");
+    }
     const Verbs verbs(p);
     return (verbs.*verb->second)();
 }

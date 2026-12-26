@@ -49,7 +49,7 @@ public:
     QString fingerprint() const;
     QStringList warnings() const;
     bool counts() const { return RunRules::needsNumber(m_question.request.target, expected()); }
-    int expected() const { return m_question.reach.machines(); }
+    int expected() const { return m_offer.problem.isEmpty() ? m_offer.ready : m_question.reach.machines(); }
     QString counted() const { return m_counted; }
     void setCounted(const QString &text);
     QString readers() const { return m_offer.problem.isEmpty() ? m_offer.readers() : QString(); }

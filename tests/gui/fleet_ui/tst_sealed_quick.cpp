@@ -69,7 +69,7 @@ struct Ran {
         REQUIRE(base::Fs::writeFileAtomic(w.path("no.key"), std::string("not a key\n")));
         const fleet::Command c = w.script(cfg.scripts.interpreters.front(), "echo " + kSecret.toStdString() + "\n", me.toStdString());
         bool sent = false;
-        w.core.sendCommand(c, keys::KeyRef::file(w.path("signing.key")), [&sent](bool ok, const QString &why) { REQUIRE_MESSAGE(ok, qPrintable(why)); sent = true; }, true);
+        w.core.sendCommand(c, keys::KeyRef::file(w.path("signing.key")), [&sent](bool ok, const QString &why) { REQUIRE_MESSAGE(ok, qPrintable(why)); sent = true; }, {true, {}});
         UPDRAFT_TRY(sent, 10000);
         command = QString::fromStdString(c.id);
         w.desk()->setPlace(ConsoleDesk::Scripts);

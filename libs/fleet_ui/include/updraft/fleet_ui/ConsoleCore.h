@@ -55,8 +55,8 @@ public:
     QString connectWithToken(const QUrl &url, const QByteArray &token);   // the shared admin token; why not, or ""
 
     // Sign `command` with `key` and send it through the server; a notice says how it went, and `done` hears it too.
-    // A script is encrypted for its machines; leaveOut: without those it can't be encrypted for, instead of not at all.
-    void sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done = {}, bool leaveOut = false);
+    // A script is encrypted for its machines (PrivateScripts::To).
+    void sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done = {}, const PrivateScripts::To &to = {});
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr,
                   const QString &version = {}, const PushTarget *target = nullptr);
     // How a window asks what to send, in its sheet. Without it nothing is sent.

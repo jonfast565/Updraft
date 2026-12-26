@@ -404,7 +404,7 @@ public:
         r->copyFingerprint();
         UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), ScriptText::fingerprint("Write-Output 1\n"));
         REQUIRE(QuickLook::click(w.w(), "yes"));
-        REQUIRE((got && got->answer == ScriptDesk::Confirmation::Answer::Run && !got->key.none() && !got->leaveOut));
+        REQUIRE((got && got->answer == ScriptDesk::Confirmation::Answer::Run && !got->key.none() && !got->to.leaveOut));
         REQUIRE(!open(w.w(), "runSheet"));
 
         // many machines, or every one: their number is typed in
@@ -417,19 +417,21 @@ public:
         UPDRAFT_TRY(open(w.w(), "runSheet"), 5000);
         REQUIRE(r->counts());
         REQUIRE(!QuickLook::enabled(w.w(), "yes"));
-        w.type("runCounted", "24");
+        w.type("runCounted", "25");                          // as many as get it, whatever was counted before
         REQUIRE(!QuickLook::enabled(w.w(), "yes"));
-        w.type("runCounted", "25");
+        w.type("runCounted", "2");
         REQUIRE(QuickLook::enabled(w.w(), "yes"));
         UPDRAFT_COMPARE(QuickLook::text(w.w(), "runSeal"), QString("Only these machines and whoever approves can read it."));
         REQUIRE((!QuickLook::item(w.w(), "missed") && !QuickLook::item(w.w(), "leaveOut")));
         w.look("run-1-everyone");
         REQUIRE(QuickLook::click(w.w(), "no"));
         REQUIRE(!got);                                       // nothing is answered, so nothing is signed
-        ask(all, {});                                        // everyone, while the console knows nobody yet: still a number to type
+        ask(all, {});                                        // whom the caller counted doesn't matter: the review looks for itself
         REQUIRE((r->missed().isEmpty() && !r->canLeaveOut() && !r->leaveOut()));   // each question starts anew
         REQUIRE(!r->whyNot().isEmpty());
         r->setCounted("0");
+        REQUIRE(!r->whyNot().isEmpty());
+        r->setCounted("2");
         UPDRAFT_COMPARE(r->whyNot(), QString());
         r->stage();
         REQUIRE((got && got->answer == ScriptDesk::Confirmation::Answer::Stage));
@@ -476,12 +478,15 @@ public:
         UPDRAFT_COMPARE(QuickLook::text(window(w), "runSeal"), QString("Encrypted for each machine."));
         w.look(window(w), "run-2-not-everyone");
         REQUIRE(QuickLook::click(window(w), "leaveOut"));
+        REQUIRE(!QuickLook::enabled(window(w), "yes"));      // one less gets it: the number typed is of another set
+        r->setCounted("1");
         REQUIRE((r->leaveOut() && QuickLook::enabled(window(w), "yes")));
         UPDRAFT_COMPARE(QuickLook::text(window(w), "runSeal"), QString("Only the machine and whoever approves can read it."));
         REQUIRE(QuickLook::item(window(w), "missed"));       // still said, with the choice beside it
         say(Standing::Broken);                               // another key than the one vouched for
         REQUIRE((r->missed().contains("Not the key that was vouched for") && r->leaveOut()));
         say(Standing::Vouched);                              // somebody did, while this was open
+        r->setCounted("2");
         REQUIRE((r->missed().isEmpty() && !r->canLeaveOut() && QuickLook::enabled(window(w), "yes") && !QuickLook::item(window(w), "missed")));
         r->close();
 

@@ -1,6 +1,7 @@
 // Accounts and second signatures end to end: a real agent against a real in-process fleet server, and against a
 // server that lies. Whether a command ran is read from a file its script writes, never from what anyone reports.
 #include "TestUtil.h"
+#include "../support/Answered.h"
 #include "AgentFixture.h"
 #include "Joined.h"
 #include "SealedScripts.h"
@@ -211,19 +212,25 @@ struct Liar : Machine {
 };
 
 // Runs updraftctl while the servers in this process keep serving.
-std::pair<int, std::string> ctl(const std::vector<std::string> &args, const Machine &of, const test::TestFleet *known)
+std::pair<int, std::string> ctl(const std::vector<std::string> &args, const Machine &of, const test::TestFleet *known, bool yes = false)
 {
     test::Process p;
     base::Environment env = base::Environment::system();
     if (known) known->tell(of.f.root + "/cli", &env);   // whose fleet it is
     else env.insert("UPDRAFT_ROOT", of.f.root + "/none.pem");
     p.setProcessEnvironment(env);
+    if (yes) {
+        const test::Answered::Call c = test::Answered::yes(UPDRAFTCTL_EXE, args);
+        p.start(c.program, c.args);
+    }
 #ifdef _WIN32
-    p.start(UPDRAFTCTL_EXE, args);
+    else p.start(UPDRAFTCTL_EXE, args);
 #else   // nothing to read, whatever runs the suite: a question gets no answer
-    std::vector<std::string> all{"-c", "exec \"$0\" \"$@\" </dev/null", UPDRAFTCTL_EXE};
-    all.insert(all.end(), args.begin(), args.end());
-    p.start("/bin/sh", all);
+    else {
+        std::vector<std::string> all{"-c", "exec \"$0\" \"$@\" </dev/null", UPDRAFTCTL_EXE};
+        all.insert(all.end(), args.begin(), args.end());
+        p.start("/bin/sh", all);
+    }
 #endif
     if (!p.waitForStarted(5000)) return {-1, {}};
     test::DeadlineTimer limit(60000);
@@ -758,12 +765,12 @@ public:
         const std::string alex = file("alex.key", base::Crypto::toBase64(m.alex.pair.secretKey)), sam = file("sam.key", base::Crypto::toBase64(m.sam.pair.secretKey)),
                           script = file("script", Shell::append("after", m.log));
         const std::vector<std::string> at{"--server", m.url(), "--token-file", ::updraft::test::tokenFile("admin")};
-        const auto fleet = [&](std::vector<std::string> args) { args.insert(args.begin(), "fleet"); args.insert(args.end(), at.begin(), at.end()); return ctl(args, m, &m.f.fleet); };
+        const auto fleet = [&](std::vector<std::string> args, bool yes = false) { args.insert(args.begin(), "fleet"); args.insert(args.end(), at.begin(), at.end()); return ctl(args, m, &m.f.fleet, yes); };
         const auto idIn = [](const std::string &text) { const auto i = text.find("cmd-"); return i == std::string::npos ? text : text.substr(i, 20); };
         const auto one = fleet({"push", "--action", "check-now", "--all", "--key", alex});
         REQUIRE_MESSAGE(one.first == 0, one.second);
         REQUIRE(m.until([&] { return m.result(idIn(one.second))["outcome"].asString() == "applied"; }));
-        const auto two = fleet({"push", "--action", "run-script", "--interpreter", Shell::kName, "--script", script, "--all", "--key", alex, "--two-people"});
+        const auto two = fleet({"push", "--action", "run-script", "--interpreter", Shell::kName, "--script", script, "--all", "--key", alex, "--two-people"}, true);   // a script to everyone: whom that means is shown and asked
         REQUIRE_MESSAGE(two.first == 0, two.second);
         const auto done = fleet({"approve", idIn(two.second), "--key", sam, "--yes"});
         REQUIRE_MESSAGE(done.first == 0, done.second);

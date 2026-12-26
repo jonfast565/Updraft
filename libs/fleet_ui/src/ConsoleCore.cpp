@@ -76,6 +76,7 @@ void ConsoleCore::follow(Publishing *publishing)
 void ConsoleCore::follow(RolloutPlans *plans)
 {
     plans->setPrivate(m_private);
+    plans->setNames({[this](const std::string &id) { return m_joinDesk->nameOf(QString::fromStdString(id)); }, [this](const std::vector<std::string> &ids) { return m_joinDesk->doubts(ids); }});
     const auto trust = [this, plans] { plans->setTrust(m_trust->trust()); };
     connect(m_trust, &FleetTrust::changed, plans, trust);
     trust();
@@ -119,11 +120,11 @@ void ConsoleCore::onConnection(bool ok, const QString &problem)
 void ConsoleCore::connectDesks()
 {
     ScriptDesk::Console c;
-    c.send = [this](const fleet::Command &command, const keys::KeyRef &key, bool leaveOut, PushController::Done done) {
+    c.send = [this](const fleet::Command &command, const keys::KeyRef &key, const PrivateScripts::To &to, PushController::Done done) {
         const bool cosign = needsTwo(command.action);
         const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned({command, {}}) : BuiltCommand{command, {}};
         if (!ready.command) return done(false, QString::fromStdString(ready.error));
-        sendCommand(*ready.command, key, std::move(done), leaveOut);
+        sendCommand(*ready.command, key, std::move(done), to);
     };
     c.privately = m_private;
     c.lastSerial = [this] { return lastSerial(); };
@@ -500,7 +501,7 @@ void ConsoleCore::askForKey()
     if (!why.isEmpty()) showNotice(why, Tone::Danger);
 }
 
-void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &key, PushController::Done done, bool leaveOut)
+void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &key, PushController::Done done, const PrivateScripts::To &to)
 {
     const auto signer = keys::SigningKey::load(key);
     std::string why;
@@ -514,15 +515,15 @@ void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &k
     const fleet::Command command = *stamped;
     m_lastSent = std::max<qint64>(m_lastSent, command.serial);
     const bool script = command.action == fleet::CommandAction::RunScript;
-    const BuiltCommand out = script ? m_private->seal(command, key, leaveOut) : BuiltCommand{command, {}};
+    const BuiltCommand out = script ? m_private->seal(command, key, to) : BuiltCommand{command, {}};
     if (!out.command) {   // never in clear instead
         const QString why = QStringLiteral("Not sent. %1").arg(QString::fromStdString(out.error));
         showNotice(why, Tone::Danger);
         if (done) done(false, why);
         return;
     }
-    PushController::send(m_client, *out.command, key, [this, script, id = QString::fromStdString(command.id), command, key, leaveOut, done = std::move(done)](bool ok, const QString &message) {
-        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your command"), [this, command, key, done, leaveOut] { sendCommand(command, key, done, leaveOut); });
+    PushController::send(m_client, *out.command, key, [this, script, id = QString::fromStdString(command.id), command, key, to, done = std::move(done)](bool ok, const QString &message) {
+        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your command"), [this, command, key, done, to] { sendCommand(command, key, done, to); });
         if (ok && script) m_signedScripts.remember(id, command.script);
         if (ok) m_drafts->sent(command);
         showNotice(message, ok ? Tone::Success : Tone::Danger);

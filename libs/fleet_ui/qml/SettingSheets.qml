@@ -59,6 +59,7 @@ Item {
             function onSignWanted(): void { sign.open(); }
             function onSignDone(): void { sign.close(); }
         }
+        UText { objectName: "signRest"; width: parent.width; visible: text !== ""; text: sheets.desk.signRest }
         UText { objectName: "signDoubt"; width: parent.width; visible: text !== ""; text: sheets.desk.signDoubt; color: Theme.tones[4] }
         ListView {
             id: lines

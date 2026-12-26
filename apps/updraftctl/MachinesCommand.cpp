@@ -1,5 +1,6 @@
 #include "MachinesCommand.h"
 
+#include "NamedMachines.h"
 #include "Question.h"
 #include "Fleet.h"
 #include "FleetProfile.h"
@@ -10,9 +11,11 @@
 #include "updraft/keys/SigningKey.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/model/MachineName.h"
+#include "updraft/model/SignerLabel.h"
 #include "updraft/model/TrustFile.h"
 
 #include <map>
+#include <set>
 #include <cstdlib>
 #include <algorithm>
 #include <iostream>
@@ -24,6 +27,7 @@ using updraft::base::Json;
 using updraft::base::Text;
 using updraft::base::Time;
 using updraft::MachineName;
+using updraft::SignerLabel;
 using updraft::certs::EnrolledMachine;
 using updraft::keys::KeyRing;
 using updraft::keys::KnownFleet;
@@ -341,10 +345,14 @@ int MachinesCommand::signSettings()
     if (!all) return fail(why);
     if (all->empty()) { std::cout << "nothing waits\n"; return kOk; }
     std::cout << "You would approve:\n";
-    const auto known = call("GET", "/admin/machines", {}, &why);
-    std::map<std::string, std::string> names;
-    if (known) for (const Json &m : (*known)["machines"].array()) names[m["id"].asString()] = m["label"].asString().empty() ? m["hostname"].asString() : m["label"].asString();
-    for (const std::string &line : MachineDesk::describe(*all, [&](const std::string &m) { return names.contains(m) ? names.at(m) : std::string(); })) std::cout << "  " << line << "\n";
+    const NamedMachines known = NamedMachines::read(m_p, {server, m_p.value("token-file")});
+    const auto name = [&](const std::string &m) { return known.name(m); };
+    for (const std::string &line : MachineDesk::describe(*all, name, all->size())) std::cout << "  " << SignerLabel::revealed(line) << "\n";
+    for (const std::string &line : MachineDesk::rest(*all, name, all->size())) std::cout << SignerLabel::revealed(line) << "\n";
+    std::set<std::string> told;
+    for (const auto &w : *all)
+        if (const std::string doubt = known.doubt(w.file.machine); !doubt.empty() && told.insert(w.file.machine).second)
+            std::cout << SignerLabel::revealed(w.file.machine.substr(0, 8) + " is " + name(w.file.machine)) << ": " << doubt << "\n";
     // What waits is the server's word, and can differ from what it showed a moment ago: no yes before this has been read.
     if (!Question::yes("Approve them?")) return fail("not approved");
     if (!withKey(&why)) return fail(why);

@@ -136,6 +136,7 @@ int DraftsCommand::sign(const std::string &id) const
     if (script) {
         const auto sealed = SealedCommand::prepare(m_p, {m_server, m_p.value("token-file")}, &why);
         if (!sealed) return fail(why);
+        if (!sealed->agreed({d->command->allMachines, d->command->hostGroups, d->command->machines}, m_p.isSet("leave-out"))) { std::cout << "not approved; it still waits\n"; return kFail; }
         built = sealed->seal(std::move(built), key.key, *trust, m_p.isSet("leave-out"));
     }
     if (!built.command) return fail(built.error);

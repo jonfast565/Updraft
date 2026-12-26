@@ -139,8 +139,10 @@ struct Console {
     {
         UPDRAFT_TRY(judged(), 10000);
         said.clear();
-        const auto verdict = *plans.view(desk.chosen())->verdict();
-        plans.signRing(desk.chosen(), {keys::KeyRef::file(key.toStdString()), reason, verdict.phaseName(), verdict.failures()});
+        const RolloutView &v = *plans.view(desk.chosen());
+        const auto verdict = *v.verdict();
+        const auto machines = publish::RingSigner::propose(v.plan, *v.seen, plans.inventory(), std::nullopt).machines;
+        plans.signRing(desk.chosen(), {keys::KeyRef::file(key.toStdString()), reason, verdict.phaseName(), verdict.failures(), machines});
     }
     void publishAgain()
     {

@@ -97,13 +97,13 @@ void OutputFeed::take(const QJsonObject &page)
         else m_chunks.append(c);
     }
     m_after = page.value(u"next").toInteger(m_after);
+    m_sealed = page.value(u"sealed").toString();   // before the text it is about is drawn
     if (!chunks.isEmpty()) emit grew();
-    if (page.value(u"more").toBool()) return fetch();
+    if (page.value(u"more").toBool()) { emit changed(); return fetch(); }
     m_known = true;
     m_final = page.value(u"final").toBool();
     m_cut = page.value(u"truncated").toBool();
     m_removed = RemovedText::note(page, tr("The output"));
-    m_sealed = page.value(u"sealed").toString();
     emit changed();
 }
 

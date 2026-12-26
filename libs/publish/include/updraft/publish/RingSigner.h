@@ -24,6 +24,7 @@ struct UPDRAFT_PUBLISH_EXPORT PolicyFile {
 struct UPDRAFT_PUBLISH_EXPORT RingProposal {
     std::string summary;                 // "Raises acme-app 2.1.0 on stable from 5% to 25% (adds about 40 machines)."
     std::vector<std::string> warnings;
+    std::vector<std::string> machines;   // command plans: whom it goes to
     std::string problem;                 // why it can't be signed at all ("" = it can)
 };
 
@@ -52,6 +53,8 @@ public:
         base::TimePoint localNow{};               // this computer's clock, for a command's dates
         const Trust &trust;                       // what machines would refuse is not signed
         bool byServer = false;                    // version plans: no key here; `changes` goes to the server, and completed() takes its answer
+        // Command plans: the machines of the proposal that the person saw. The list comes from the server, so with any other nothing is signed.
+        std::vector<std::string> seen = {};
         // Scripts: seals one for the machines it names, or says why it can't. Nothing is signed without it.
         std::function<fleet::BuiltCommand(fleet::Command)> seal = {};
     };

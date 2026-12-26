@@ -447,6 +447,13 @@ QString MachineSettingsDesk::signDoubt() const
     return m_core->joinDesk()->doubts(ids);
 }
 
+QString MachineSettingsDesk::signRest() const
+{
+    QStringList out;
+    for (const std::string &line : keys::MachineDesk::rest(m_toSign, [this](const std::string &m) { return m_core->joinDesk()->nameOf(q(m)).toStdString(); })) out << Plain::text(line);
+    return out.join(u'\n');
+}
+
 void MachineSettingsDesk::sign()
 {
     const FleetSettings::Waiting all = m_toSign;

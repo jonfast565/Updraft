@@ -822,19 +822,30 @@ public:
         const KeyRef mine = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
         fleet::Command command = *PushPlanner::buildScript(test::Operators::script(1, a).script, both, QDateTime::currentDateTimeUtc(), 0).command;
         command.account = ring.alex.id();   // PushController::stamp does that before anything is sealed
-        REQUIRE(!scripts.seal(command, mine, true).command);
+        const std::vector<std::string> ids{a};
+        REQUIRE(!scripts.seal(command, mine, {true, ids}).command);
         scripts.setMachines({joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Open)});
-        REQUIRE(!scripts.seal(command, mine, false).command);
-        auto sealed = scripts.seal(command, mine, true);
+        REQUIRE(!scripts.seal(command, mine, {false, ids}).command);
+        auto sealed = scripts.seal(command, mine, {true, ids});
         REQUIRE_MESSAGE(sealed.command, sealed.error);
         REQUIRE((sealed.command->machines == std::vector<std::string>{a} && !sealed.command->allMachines));
         REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, a1.secretKey, nullptr));
         UPDRAFT_COMPARE(SealedLetter::readers(sealed.command->sealedScript), std::size_t(2));
         scripts.setTrust(test::Operators::trust({&ring.alex, &ring.sam}, {"run-script"}));
         command.cosign = true;
-        sealed = scripts.seal(command, mine, true);
+        sealed = scripts.seal(command, mine, {true, ids});
         REQUIRE_MESSAGE(sealed.command, sealed.error);
         REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, ring.sam.pair.secretKey, nullptr));
+
+        // the server says who "everyone" is: another machine than those on the screen, and nothing is sealed
+        const auto b1 = Crypto::generateKeyPair();
+        scripts.setMachines({joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Vouched, "Front desk", b1.publicKey)});
+        for (const auto &to : {PrivateScripts::To{false, ids}, PrivateScripts::To{true, ids}, PrivateScripts::To{false, {}}}) {
+            sealed = scripts.seal(command, mine, to);
+            REQUIRE_MESSAGE((!sealed.command && sealed.error.find("changed since they were shown") != std::string::npos), sealed.error);
+        }
+        UPDRAFT_COMPARE(scripts.offer(both, false).ids, (std::vector<std::string>{a, b}));
+        REQUIRE(scripts.seal(command, mine, {false, scripts.offer(both, false).ids}).command);
     }
 
     void whoARunReaches()

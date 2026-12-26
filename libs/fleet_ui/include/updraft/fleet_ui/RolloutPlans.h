@@ -25,6 +25,9 @@ class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
     Q_OBJECT
 public:
     RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent = nullptr);
+    // What a machine is called, and which of them nobody vouched for ("" = all are).
+    struct Names { std::function<QString(const std::string &id)> of; std::function<QString(const std::vector<std::string> &ids)> doubts; };
+    void setNames(Names names) { m_names = std::move(names); }
     void setPrivate(PrivateScripts *scripts) { m_private = scripts; }   // seals the scripts it sends
     // How a person is asked. What has no sheet is neither saved, signed nor deleted.
     struct Ask {
@@ -56,7 +59,7 @@ public:
     void publishAgain(const QString &id);
 
     // What the person was shown when they decided; signing is refused when it no longer holds.
-    struct Decision { keys::KeyRef key; QString reason; std::string phase; std::vector<int> failures; };
+    struct Decision { keys::KeyRef key; QString reason; std::string phase; std::vector<int> failures; std::vector<std::string> machines = {}; };   // as they were shown
     void signRing(const QString &id, const Decision &d);
     // `back`: the older versions the person was shown and signs for; another one in the policy by then stops it.
     void recall(const QString &id, const keys::KeyRef &which, const std::vector<std::string> &back);
@@ -76,6 +79,7 @@ private:
     bool publishes(const rollout::Plan &p) const { return m_publishing && m_publishing->on() && p.version; }
     bool byServer(const rollout::Plan &p) const { return publishes(p) && m_publishing->byServer(); }   // no key here: the fleet server signs
     void look(const rollout::Plan &plan, const Decision &d);
+    QString whom(const std::vector<std::string> &ids) const;   // "web01, db02 and 3 more"
     // Has the fleet server make these changes to the policy at `file`, which was `before`. `then` gets the new one; it is written there.
     using Changed = std::function<void(const publish::PolicyFile &policy, const QString &warnings)>;
     void askServer(const QString &id, const std::string &file, const publish::PolicyFile &before, const publish::PolicyChanges &changes, Changed then);
@@ -99,6 +103,7 @@ private:
     QPointer<PrivateScripts> m_private;
     publish::PlanStore m_store;
     Ask m_ask;
+    Names m_names;
     QList<RolloutView> m_views;
     QStringList m_refused;
     struct Known { rollout::Phase phase; std::size_t rings; };   // rings: how many were signed

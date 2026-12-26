@@ -1,5 +1,6 @@
 // updraftctl against a fleet server in this process: `fleet results` and `push --wait` with their exit codes, the wait across
 // a server restart, and the language and exact bytes of a pushed script.
+#include "../support/Answered.h"
 #include "TestUtil.h"
 #include "FleetServer.h"
 #include "SealedScripts.h"
@@ -128,7 +129,8 @@ public:
     {
         test::Process p;
         p.setProcessEnvironment(env);
-        p.start(UPDRAFTCTL_EXE, args(std::move(a)));
+        const test::Answered::Call c = test::Answered::yes(UPDRAFTCTL_EXE, args(std::move(a)));
+        p.start(c.program, c.args);
         REQUIRE(p.waitForFinished(60000));
         return {p.exitCode(), Text::replaceAll(std::string(p.readAllStandardOutput()), "\r\n", "\n"), std::string(p.readAllStandardError())};
     }
@@ -239,7 +241,8 @@ public:
         REQUIRE(base::Fs::writeFileAtomic(script, "#!/bin/bash\necho fixed\n"));
         test::Process p;
         p.setProcessEnvironment(r.env);
-        p.start(UPDRAFTCTL_EXE, r.args({"push", "--action", "run-script", "--script", script, "--all", "--key", r.key(), "--wait", "--group-output"}));
+        const test::Answered::Call c = test::Answered::yes(UPDRAFTCTL_EXE, r.args({"push", "--action", "run-script", "--script", script, "--all", "--key", r.key(), "--wait", "--group-output"}));
+        p.start(c.program, c.args);
         std::string cmd;
         const bool sent = test::Wait::waitFor([&] { cmd = r.onlyCommand(); return !cmd.empty(); }, 20000);
         REQUIRE_MESSAGE(sent, std::string(p.readAllStandardError()));

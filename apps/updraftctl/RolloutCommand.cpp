@@ -1,6 +1,8 @@
 #include "RolloutCommand.h"
 #include "Fleet.h"
 #include "FleetProfile.h"
+#include "NamedMachines.h"
+#include "Question.h"
 #include "PackagesOption.h"
 #include "ScriptOption.h"
 #include "SealedCommand.h"
@@ -108,7 +110,11 @@ public:
             return v.phase == rollout::Phase::Halted ? kHalted : kFail;
         }
         if (m_p.isSet("dry-run")) { std::cout << "dry run: nothing was approved\n"; return kOk; }
-        return signRing(*p, policy);
+        if (!proposal.machines.empty()) {
+            NamedMachines::read(m_p, {p->server, m_token}).show(proposal.machines);
+            if (!Question::yes("Approve it for them?")) return fail("not approved");
+        }
+        return signRing(*p, policy, proposal.machines);
     }
 
     // The version's recall and the plan's pins out, in one signed policy edit.
@@ -236,7 +242,7 @@ private:
         return TrustOption::find(m_p, local ? TrustOption::beside(p.version->policyFile) : TrustOption::fromServer(p.server), why);
     }
 
-    int signRing(const Plan &p, const std::optional<publish::PolicyFile> &policy)
+    int signRing(const Plan &p, const std::optional<publish::PolicyFile> &policy, const std::vector<std::string> &seen)
     {
         const auto key = keys::SigningKey::find(m_p.value("key"));
         if (!key.ok()) return usage(key.error);
@@ -246,7 +252,7 @@ private:
         const auto trust = trustFor(p, &why);
         if (!trust) return fail(why);
         const std::int64_t ceiling = fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
-        publish::RingSigner::Request r{key.key, m_p.value("override"), fleet::CommandBuilder::highestSerial((*commands)["commands"], TrustOption::accountOf(*trust, key.key), ceiling), base::Time::now(), *trust, false,
+        publish::RingSigner::Request r{key.key, m_p.value("override"), fleet::CommandBuilder::highestSerial((*commands)["commands"], TrustOption::accountOf(*trust, key.key), ceiling), base::Time::now(), *trust, false, seen,
             [&](fleet::Command c) {
                 std::string no;
                 const auto s = SealedCommand::prepare(m_p, {p.server, m_token}, &no);

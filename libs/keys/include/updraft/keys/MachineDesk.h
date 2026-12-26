@@ -45,9 +45,12 @@ public:
     static std::optional<std::vector<Waiting>> waiting(const Json &answer, std::string *why);
     // Each value that would change, and for how many machines: "terminal.shell: /bin/sh (3 machines)", "install fix, required (1 machine)".
     using Names = std::function<std::string(const std::string &machine)>;   // what a person calls it
-    static std::vector<std::string> describe(const std::vector<Waiting> &all, const Names &names = {});
+    static std::vector<std::string> describe(const std::vector<Waiting> &all, const Names &names = {}, std::size_t named = kNamed);
+    static constexpr std::size_t kNamed = 6;     // machines a line names before "and 3 more"
+    // What an approval also does, and no value shows: the whole part of a machine is replaced.
+    static std::vector<std::string> rest(const std::vector<Waiting> &all, const Names &names = {}, std::size_t named = kNamed);
     // "web01 (3fa2b1c4), db02 (77aa01bb) and 3 more": the name is the server's word, the id is what gets signed.
-    static std::string list(const std::vector<std::string> &machines, const Names &names);
+    static std::string list(const std::vector<std::string> &machines, const Names &names, std::size_t named = kNamed);
     std::optional<Json> sign(const std::vector<Waiting> &all, TimePoint now, std::string *why);   // for /admin/machine-settings/signed
 
 private:

@@ -340,6 +340,11 @@ public:
         std::string why;
         const auto shown = keys::MachineDesk::waiting(Json().set("files", files), &why);
         REQUIRE_MESSAGE((shown && keys::MachineDesk::describe(*shown) == std::vector<std::string>{"install fix (1 machine: " + id(1).substr(0, 8) + ")"}), why);
+        // The server says what was there before, so a removal it hides is said all the same.
+        UPDRAFT_COMPARE(keys::MachineDesk::rest(*shown), std::vector<std::string>{"Software that is not listed is no longer assigned."});
+        auto emptied = *shown;
+        emptied[0].file.settings = Json(Json::Object{});
+        UPDRAFT_COMPARE(keys::MachineDesk::rest(emptied).back(), "Nothing at all is listed for: " + id(1).substr(0, 8) + ".");
         const std::string text = files[0]["file"].asString();
         const auto sent = b.post("/admin/machine-settings/signed", Json().set("files", Json(Json::Array{Json().set("file", text).set("signature", Signatures::file(DocumentKind::Settings, text, alex))})));
         REQUIRE_MESSAGE(sent.status == 200, sent.text);

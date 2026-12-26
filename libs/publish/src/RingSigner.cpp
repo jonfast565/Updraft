@@ -10,6 +10,7 @@
 #include "updraft/publish/PolicyEditor.h"
 
 #include <algorithm>
+#include <set>
 
 namespace updraft::publish {
 
@@ -138,7 +139,8 @@ RingProposal RingSigner::propose(const Plan &p, const Observation &o, const Inve
     if (ring < 0) { out.problem = "Every ring is approved."; return out; }
     const Members::Reach reach = Members::reachOf(p, ring, inv);
     if (p.command) {
-        const std::size_t n = Members::added(p, ring, inv).size();
+        out.machines = Members::added(p, ring, inv);
+        const std::size_t n = out.machines.size();
         out.summary = n == 0 ? p.ringName(ring) + " adds no machines right now, so there is no command to approve."
                              : "Sends \"" + p.change() + "\" to " + std::to_string(n) + (n == 1 ? " machine" : " machines") + " that no earlier ring named.";
         return out;
@@ -221,6 +223,10 @@ bool RingSigner::signCommands(const std::vector<std::string> &machines, const Re
 {
     using fleet::CommandBuilder;
     const rollout::CommandChange &c = *out->plan.command;
+    if (std::set(machines.begin(), machines.end()) != std::set(r.seen.begin(), r.seen.end())) {
+        out->error = "The machines of this ring have changed since they were shown. Look at them again.";
+        return false;
+    }
     if (fleet::Rights::needsTwo(r.trust, c.command.action)) {
         out->error = "This needs two approvals, and a staged rollout can't wait for a second one yet. Push it to each group with a second approval instead.";
         return false;

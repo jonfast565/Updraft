@@ -2,6 +2,7 @@
 // the server to the agent and back.
 #include "RootText.h"
 #include "../agent/AgentFixture.h"
+#include "../support/Answered.h"
 #include "../support/Fetch.h"
 #include "../support/FleetServerTest.h"
 #include "../support/Joined.h"
@@ -336,6 +337,10 @@ public:
         got = r.read("/admin/commands/cmd-9/output?machine=m&after=0", clear);       // not a script, as the server says: shown, and marked
         UPDRAFT_COMPARE(textOf(got), std::string("out:x;"));
         UPDRAFT_COMPARE(got["sealed"].asString(), std::string("unproven"));
+        for (const char *mark : {"opened", "server", "unchecked"}) {                 // the mark is this reader's to give: the server's own is dropped
+            UPDRAFT_COMPARE(r.read("/admin/commands/cmd-9/output?machine=m&after=0", Json(clear).set("sealed", mark))["sealed"].asString(), std::string("unproven"));
+            UPDRAFT_COMPARE(r.read("/admin/commands/cmd-8/output?machine=m&after=0", page({}).set("action", "vm-start").set("sealed", mark))["sealed"].asString(), std::string());
+        }
         REQUIRE(r.read("/admin/machines", clear) == clear);
     }
 
@@ -627,7 +632,8 @@ public:
             a.insert(a.begin(), "fleet");
             for (const char *x : {"--server", base.c_str(), "--token-file", ::updraft::test::tokenFile("admin").c_str()}) a.push_back(x);
             if (key) { a.push_back("--key"); a.push_back(keyFile); }
-            p.start(UPDRAFTCTL_EXE, a);
+            const test::Answered::Call c = test::Answered::yes(UPDRAFTCTL_EXE, a);
+            p.start(c.program, c.args);
             test::Wait::waitFor([&] { return p.state() == test::Process::NotRunning; }, 30000);
             return std::pair<int, std::string>(p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError()));
         };

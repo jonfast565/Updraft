@@ -1,5 +1,6 @@
 // Looking after a fleet: finding machines by a condition, on SQLite and (UPDRAFT_TEST_PG_URL) PostgreSQL, through the
 // admin API and with updraftctl.
+#include "../support/Answered.h"
 #include "TestUtil.h"
 #include "StoreFixture.h"
 #include "../accounts/AccountsServer.h"
@@ -70,12 +71,13 @@ struct Api {
         REQUIRE_MESSAGE(a.status == 200, a.body.c_str());
     }
     struct Ran { int code = -1; std::string out, err; };
-    Ran ctl(std::vector<std::string> args) const
+    Ran ctl(std::vector<std::string> args, bool yes = false) const
     {
         args.insert(args.begin(), "fleet");
         args.insert(args.end(), {"--server", base, "--token-file", ::updraft::test::tokenFile("ADMIN-TOKEN")});
         test::Process p;
-        p.start(UPDRAFTCTL_EXE, args);
+        const test::Answered::Call c = yes ? test::Answered::yes(UPDRAFTCTL_EXE, args) : test::Answered::Call{UPDRAFTCTL_EXE, args};
+        p.start(c.program, c.args);
         REQUIRE(p.waitForFinished(60000));
         return {p.exitCode(), p.readAllStandardOutput(), p.readAllStandardError()};
     }
@@ -187,7 +189,7 @@ public:
         test::TempDir dir;
         auto push = signedBySomebody(dir.path(), {"push", "--action", "check-now"});
         push.push_back("--where");
-        const auto with = [&](std::initializer_list<std::string> more) { auto a = push; a.insert(a.end(), more); return api.ctl(a); };
+        const auto with = [&](std::initializer_list<std::string> more) { auto a = push; a.insert(a.end(), more); return api.ctl(a, true); };
         const auto none = with({"disk.free < 1 GB"});
         UPDRAFT_COMPARE(none.code, 1);
         REQUIRE_MESSAGE(Text::contains(none.err, "nothing was approved or sent"), none.err.c_str());
@@ -791,7 +793,9 @@ public:
         const auto listed = api.ctl({"machines", "--tag", "lab"});
         REQUIRE_MESSAGE((Text::contains(listed.out, "Low") && Text::contains(listed.out, "#lab") && !Text::contains(listed.out, "Roomy")), listed.out.c_str());
         test::TempDir dir;
-        const auto dry = api.ctl(signedBySomebody(dir.path(), {"push", "--action", "check-now", "--tag", "lab", "--dry-run"}));
+        const auto nobody = api.ctl(signedBySomebody(dir.path(), {"push", "--action", "check-now", "--tag", "lab"}));   // who has the tag is the server's word
+        REQUIRE_MESSAGE((nobody.code == 1 && Text::contains(nobody.err, "nobody vouched for this name") && Text::contains(nobody.err, "not approved")), nobody.err);
+        const auto dry = api.ctl(signedBySomebody(dir.path(), {"push", "--action", "check-now", "--tag", "lab", "--dry-run"}), true);
         REQUIRE_MESSAGE(dry.code == 0, dry.err.c_str());
         const std::string payload = base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
         REQUIRE_MESSAGE((Text::contains(payload, Store::kMachine) && !Text::contains(payload, "lab")), payload.c_str());   // names, never the tag

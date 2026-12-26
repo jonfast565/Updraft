@@ -284,7 +284,7 @@ public:
         REQUIRE(!w.desk()->inEditor());                      // asked here: no editor opens for it
         REQUIRE(!w.made->editor()->made());
         UPDRAFT_COMPARE(r->fingerprint(), code_edit::ScriptText::fingerprint(QByteArray::fromStdString(kBash)));
-        UPDRAFT_COMPARE(r->facts().last().toMap()["value"].toString(), QString("Build Mac"));
+        UPDRAFT_COMPARE(r->facts().last().toMap()["value"].toString(), QString("Build Mac, Front desk"));   // everyone it is encrypted for
         REQUIRE((!r->counts() && !r->leaveOut()));
         w.look("scripts-9-again");
         QTest::keyClick(w.w(), Qt::Key_Return);
@@ -449,6 +449,11 @@ public:
         f->key()->use(QString::fromStdString(w.path("publisher.key")));
         f->showPictures();
         REQUIRE((f->pictures().isEmpty() && f->problem().contains("no picture")));
+        const QByteArray sealed = QByteArray::fromStdString(files);
+        f->ask({QString::fromStdString(id), ScriptWorld::kMac, sealed, {}}, true);   // whose key it is, nobody said
+        UPDRAFT_TRY(QuickLook::text(w.w(), "filesDoubt").contains("may not have sent these"), 5000);
+        f->ask({QString::fromStdString(id), ScriptWorld::kMac, sealed, {w.stranger.publicKey}}, true);
+        UPDRAFT_COMPARE(f->doubt(), QString());
     }
 };
 

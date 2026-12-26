@@ -675,6 +675,7 @@ updraftctl fleet rollout show ID --token-file FILE [--json]              # what 
 updraftctl fleet rollout advance ID --token-file FILE --key KEY [--override REASON] [--dry-run]   # approves ONE ring: the next
 updraftctl fleet rollout recall ID --key KEY                         # approves the version's recall and takes the plan's pins out
 updraftctl fleet push --server URL --token-file FILE --key KEY --action install --product P --version V --group lab [--dry-run]
+# asks first where the machines are the server's word: --tag, --where, a script to a group or everyone, a name nobody vouched for
 updraftctl fleet push ... --action run-script --script provision.sh [--interpreter NAME] [--arg A] [--timeout-min 30] \
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
 updraftctl fleet push ... --action run-script --script report.sh --when "every weekday at 09:00 and 17:00" [--from DATE] --until DATE   # prints the next runs first

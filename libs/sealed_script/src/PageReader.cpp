@@ -135,7 +135,9 @@ Json PageReader::output(const std::string &command, const std::string &machine, 
     if (lied) p.worst = Note::Forged;
     answer.set("chunks", std::move(chunks));
     if (p.clear && p.worst == Note::None && !m_others.count(command)) return answer.set("sealed", noteName(Note::Unproven));
-    return p.worst == Note::None ? answer : answer.set("sealed", noteName(p.worst));
+    if (p.worst != Note::None) return answer.set("sealed", noteName(p.worst));
+    answer.erase("sealed");   // only this reader says how a page was read, never the server
+    return answer;
 }
 
 std::string PageReader::envelopePath(const std::string &command) { return kPeople + base::Url::percentEncode(command) + "/envelope"; }

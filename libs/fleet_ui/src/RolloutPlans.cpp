@@ -207,8 +207,8 @@ void RolloutPlans::signSeen(Plan plan, const Decision &d, const Observation &o, 
     if (!server && !key.ok()) return finish(id, q(key.error), Tone::Danger);
     const auto me = server ? std::nullopt : keys::KnownFleet::shared().holder(keys::SigningKey::publicKeyOf(key.key));
     const std::int64_t lastSerial = fleet::CommandBuilder::highestSerial(commands, me ? me->id : std::string(), fleet::CommandVerifier::highestAllowedSerial(base::Time::now()));
-    publish::RingResult r = RingSigner::sign(plan, o, inv, policy, {key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust, server,
-        [this, &d](fleet::Command c) { return m_private ? m_private->seal(c, d.key, false) : fleet::BuiltCommand{std::nullopt, "This console can't encrypt scripts."}; }});
+    publish::RingResult r = RingSigner::sign(plan, o, inv, policy, {key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust, server, d.machines,
+        [this, &d](fleet::Command c) { return m_private ? m_private->seal(c, d.key, {}) : fleet::BuiltCommand{std::nullopt, "This console can't encrypt scripts."}; }});
     if (!r.ok()) return finish(id, QStringLiteral("Nothing was approved. %1").arg(q(r.error)), Tone::Danger);
     if (server)
         return askServer(id, plan.version->policyFile, *policy, *r.changes, [this, id, r](const PolicyFile &signedOne, const QString &) mutable {
@@ -468,6 +468,15 @@ void RolloutPlans::askDelete(const QString &id)
                [this, self = QPointer(this), id] { if (self) remove(id); });
 }
 
+QString RolloutPlans::whom(const std::vector<std::string> &ids) const
+{
+    constexpr std::size_t kNamed = 8;
+    QStringList names;
+    for (std::size_t i = 0; i < std::min(ids.size(), kNamed); ++i) names << (m_names.of ? m_names.of(ids[i]) : q(ids[i]).left(12));
+    if (ids.size() > kNamed) names << QStringLiteral("and %1 more").arg(ids.size() - kNamed);
+    return names.join(QStringLiteral(", "));
+}
+
 void RolloutPlans::askSign(const QString &id)
 {
     const RolloutView *v = view(id);
@@ -480,9 +489,11 @@ void RolloutPlans::askSign(const QString &id)
     const bool over = !verdict.canSign();
     SignQuestion ask{q(v->plan.ringName(verdict.next)), q(proposal.summary), {}, over ? QStringLiteral("Override and approve") : QStringLiteral("Approve this ring"), false, over, byServer(v->plan)};
     if (over) ask.warning = QStringLiteral("%1 This overrides the plan. Failures so far are accepted; any new one halts the rollout again.").arg(q(verdict.reason));
+    if (!proposal.machines.empty()) ask.summary += u'\n' + whom(proposal.machines);
+    if (const QString doubt = m_names.doubts ? m_names.doubts(proposal.machines) : QString(); !doubt.isEmpty()) ask.warning += (ask.warning.isEmpty() ? QString() : QStringLiteral("\n")) + doubt;
     for (const std::string &w : proposal.warnings) ask.warning += (ask.warning.isEmpty() ? QString() : QStringLiteral("\n")) + q(w);
-    m_ask.sign(ask, [this, self = QPointer(this), id, phase = verdict.phaseName(), failures = verdict.failures()](const SignQuestion::Signed &s) {
-        if (self) signRing(id, {s.key, s.reason, phase, failures});
+    m_ask.sign(ask, [this, self = QPointer(this), id, phase = verdict.phaseName(), failures = verdict.failures(), machines = proposal.machines](const SignQuestion::Signed &s) {
+        if (self) signRing(id, {s.key, s.reason, phase, failures, machines});
     });
 }
 

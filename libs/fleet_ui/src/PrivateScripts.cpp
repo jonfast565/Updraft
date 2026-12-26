@@ -5,6 +5,7 @@
 
 
 #include <algorithm>
+#include <set>
 
 namespace updraft::fleet_ui {
 
@@ -76,7 +77,9 @@ bool PrivateScripts::openWithSaved(QString *why)
 PrivateScripts::Offer PrivateScripts::offer(const PushTarget &target, bool leaveOut) const
 {
     const Recipients r = Recipients::of(QtJson::fromQt(m_client->machines()), target, m_machines);
-    return {int(r.ready.size()), r.left(), QString::fromStdString(r.problem(leaveOut))};
+    Offer o{int(r.ready.size()), r.left(), QString::fromStdString(r.problem(leaveOut)), {}, {}};
+    for (const auto &m : r.ready) { o.ids.push_back(m.id); o.names << QString::fromStdString(m.name); }
+    return o;
 }
 
 void PrivateScripts::addKey(const std::string &secretKey)
@@ -86,12 +89,16 @@ void PrivateScripts::addKey(const std::string &secretKey)
     if (m_reader.keys() != before) emit m_client->keysChanged(true);
 }
 
-BuiltCommand PrivateScripts::seal(const fleet::Command &command, const keys::KeyRef &which, bool leaveOut)
+BuiltCommand PrivateScripts::seal(const fleet::Command &command, const keys::KeyRef &which, const To &whom)
 {
     const auto key = keys::SigningKey::load(which);
     if (!key.ok()) return {std::nullopt, key.error};
     const Recipients to = Recipients::of(QtJson::fromQt(m_client->machines()), {command.allMachines, command.hostGroups, command.machines}, m_machines);
-    if (const std::string why = to.problem(leaveOut); !why.empty()) return {std::nullopt, why};
+    if (const std::string why = to.problem(whom.leaveOut); !why.empty()) return {std::nullopt, why};
+    std::set<std::string> now;
+    for (const auto &m : to.ready) now.insert(m.id);
+    const bool named = !command.allMachines && command.hostGroups.empty();
+    if (whom.seen ? now != std::set(whom.seen->begin(), whom.seen->end()) : !named) return {std::nullopt, "The machines have changed since they were shown. Look at them again."};
     const auto others = command.cosign ? ScriptSealer::signers(m_trust, base::Time::now()) : std::vector<std::string>();
     BuiltCommand sealed = ScriptSealer::seal(command, to.keys(), others, key.key);
     if (!sealed.command) return sealed;

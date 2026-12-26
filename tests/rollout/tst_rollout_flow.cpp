@@ -1,5 +1,6 @@
 // Signing rings: what goes into the policy and the commands, what is refused, the saved plans, and two whole rollouts
 // against an in-process fleet server, driven with updraftctl and with machines that check signatures as agents do.
+#include "../support/Answered.h"
 #include "TestUtil.h"
 #include "RolloutFixture.h"
 
@@ -154,7 +155,7 @@ public:
         UPDRAFT_COMPARE(post(Json().set("reports", std::move(list)))["accepted"].asInt(), std::int64_t(1));
     }
     // updraftctl, while the server goes on in this process
-    std::pair<int, std::string> ctl(std::vector<std::string> args, const std::string &dir) const
+    std::pair<int, std::string> ctl(std::vector<std::string> args, const std::string &dir, bool yes = false) const
     {
         args.insert(args.begin(), {"fleet", "rollout"});
         args.insert(args.end(), {"--dir", dir, "--token-file", ::updraft::test::tokenFile("admin")});
@@ -162,7 +163,8 @@ public:
         base::Environment env = base::Environment::system();
         m_pub.fleet.tell(dir.substr(0, dir.rfind('/')), &env);
         p.setProcessEnvironment(env);
-        p.start(UPDRAFTCTL_EXE, args);
+        const test::Answered::Call c = yes ? test::Answered::yes(UPDRAFTCTL_EXE, args) : test::Answered::Call{UPDRAFTCTL_EXE, args};
+        p.start(c.program, c.args);
         REQUIRE(p.waitForFinished(60000));
         return {p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError())};
     }
@@ -352,7 +354,13 @@ public:
         const Inventory inv = Make::fleet(1000);
         RingSigner::Request req = pub.request();
         req.lastSerial = std::chrono::duration_cast<std::chrono::seconds>(req.localNow.time_since_epoch()).count() + 100;   // somebody was faster
-        const RingResult one = RingSigner::sign(p, passed(p), inv, std::nullopt, req);
+        // The list of machines is the server's word: with another one than was shown, or none, nothing is approved.
+        RingResult one = RingSigner::sign(p, passed(p), inv, std::nullopt, req);
+        REQUIRE_MESSAGE((!one.ok() && one.envelopes.empty() && one.error.find("changed since they were shown") != std::string::npos), one.error.c_str());
+        req.seen = RingSigner::propose(p, passed(p), Make::fleet(999), std::nullopt).machines;
+        REQUIRE(!RingSigner::sign(p, passed(p), inv, std::nullopt, req).ok());
+        req.seen = RingSigner::propose(p, passed(p), inv, std::nullopt).machines;
+        one = RingSigner::sign(p, passed(p), inv, std::nullopt, req);
         REQUIRE_MESSAGE(one.ok(), one.error.c_str());
         REQUIRE(one.envelopes.size() >= 2);   // about 500 machines, 200 to a command
         std::int64_t serial = req.lastSerial;
@@ -366,6 +374,7 @@ public:
             REQUIRE(!s.confirmed);
             serial = v.command->serial;
         }
+        req.seen = RingSigner::propose(one.plan, passed(one.plan), inv, std::nullopt).machines;
         const RingResult two = RingSigner::sign(one.plan, passed(one.plan), inv, std::nullopt, req);
         REQUIRE(two.ok());
         std::vector<std::string> all = two.plan.addressed();
@@ -383,7 +392,9 @@ public:
         const auto with = [&](std::vector<std::string> actions, const std::vector<std::string> &cosign) {
             pub.pat.actions = std::move(actions);
             pub.trust = Publisher::fleetOf(pub.pat, cosign).trust();
-            return RingSigner::sign(p, passed(p), inv, std::nullopt, pub.request());
+            RingSigner::Request r = pub.request();
+            r.seen = RingSigner::propose(p, passed(p), inv, std::nullopt).machines;
+            return RingSigner::sign(p, passed(p), inv, std::nullopt, r);
         };
         REQUIRE(with({"run-script"}, {}).ok());
         const RingResult two = with({"run-script"}, {"run-script"});
@@ -524,13 +535,15 @@ public:
         const std::string id = createdId(out.second);
         REQUIRE(base::Fs::writeFileAtomic(script, "echo changed\n"));   // the plan carries the script it was made with
         REQUIRE(fleet.pollCommands().empty());
-        out = ctl({"advance", id, "--key", key});
+        out = ctl({"advance", id, "--key", key});      // nobody answers
+        REQUIRE_MESSAGE((out.first == 1 && out.second.find("not approved") != std::string::npos && fleet.pollCommands().empty()), out.second);
+        out = fleet.ctl({"advance", id, "--key", key}, plans, true);
         REQUIRE_MESSAGE(out.first == 0, out.second.c_str());
         std::vector<std::string> ran = fleet.pollCommands();
         UPDRAFT_COMPARE(ran.size(), std::size_t(3));
         REQUIRE(fleet.pollCommands().empty());
         fleet.add(1);   // joins between the rings: the next one takes it along
-        out = ctl({"advance", id, "--key", key});
+        out = fleet.ctl({"advance", id, "--key", key}, plans, true);
         REQUIRE_MESSAGE(out.first == 0, out.second.c_str());
         const std::vector<std::string> rest = fleet.pollCommands();
         UPDRAFT_COMPARE(rest.size(), std::size_t(13));

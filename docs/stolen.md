@@ -27,5 +27,8 @@ A stolen server can answer anything. So every answer is one of these, and the li
 - **Proven.** The console and `updraftctl` check the approval, the machine's key or the vouch. A changed answer is refused, or marked.
 - **Only shown.** Nothing is approved because of it that a person hasn't read. What they read is what they approve, so `updraftctl fleet drafts approve` and `settings approve` always ask.
 - **Machine names.** Before something goes to a machine whose name nobody vouched for, the question says so. Vouch for it under Joining, and it goes without.
+- **Which machines.** Who is in a group or has a tag is the server's word. A ring of commands and a script go only to the machines that were shown; when the list has changed since, nothing is approved. Settings say that whatever is not listed is taken away.
+
+What stays: a stolen server chooses what a host group holds, unless the machine locks its groups. So a command to a group, other than a script, reaches whoever the server puts there. Name the machines where that matters.
 
 `tests/fleet_server/tst_stolen_server.cpp` and `aServerThatLies` in `tests/gui/fleet_ui/tst_console_core.cpp` try it with a server that lies.
