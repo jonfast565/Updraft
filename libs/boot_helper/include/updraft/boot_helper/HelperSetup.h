@@ -22,7 +22,7 @@ public:
         std::string dnsmasq;                         // the one to copy; "" = looked for
     };
     // The computer, or a test's idea of one.
-    struct System {
+    struct UPDRAFT_BOOT_HELPER_EXPORT System {
         HelperPlaces places = HelperPlaces::ofSystem();
         boot_net::DnsmasqProgram programs = {};
         std::string self;                                                          // the running program
