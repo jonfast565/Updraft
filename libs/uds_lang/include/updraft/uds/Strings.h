@@ -21,6 +21,15 @@ public:
     static bool validateInterpolation(std::string_view s, const std::function<bool(const std::string &)> &onVar, std::string *error);
     // Expands references via `lookup`. Returns nullopt (and sets *error) for an unknown variable or bad escape.
     static std::optional<std::string> interpolate(std::string_view s, const Lookup &lookup, std::string *error);
+    // The same for a command line (base::Process::splitCommand): what a variable holds is a part of one word, whatever is
+    // in it. In "quotes" its own quotes are written so that they stay text; outside, it is quoted when it needs to be.
+    static std::optional<std::string> interpolateCommand(std::string_view s, const Lookup &lookup, std::string *error);
+    // "" or why a variable in this command line can't be given to the batch file it starts: cmd.exe reads the words once
+    // more, and there no quoting is safe for some characters. `raw` is the text before, `line` after.
+    static std::string batchProblem(std::string_view raw, std::string_view line, const Lookup &lookup);
+    // A command line of a script as Windows stores and reads it: as it is, unless a quotation mark is where the two read
+    // it differently (inside a word, as text, or after a backslash).
+    static std::string windowsCommand(const std::string &line);
     static bool hasVariables(std::string_view s);                        // a real $NAME reference (not $$ or an escape)
     static std::optional<std::string> unescapeLiteral(std::string_view s); // for strings without variables
     // Both '/' and '\' are accepted in scripts; this makes them '/'.

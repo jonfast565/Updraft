@@ -78,14 +78,35 @@ private:
 };
 
 #ifdef _WIN32
-// The program as Windows' own form of path (Fs::utf8 gives forward slashes, which CreateProcess does not take for the
-// program it runs).
+// The program to start, as Windows' own form of path (Fs::utf8 gives forward slashes, which CreateProcess does not take
+// for the program it runs). A bare name is looked up here, not by CreateProcess: that one looks beside this program and in
+// the current folder first, and for a setup in Downloads anybody may have put an sc.exe there.
 class WinProgram {
 public:
-    static std::string native(std::string program)
+    static std::string native(const std::string &program)
     {
-        std::replace(program.begin(), program.end(), '/', '\\');
-        return program;
+        std::string found = program.find_first_of("/\\:") == std::string::npos ? Process::windowsProgram(program, systemFolder(), variable(L"PATH"), &isFile) : program;
+        std::replace(found.begin(), found.end(), '/', '\\');
+        return found;
+    }
+
+private:
+    static std::string systemFolder()
+    {
+        wchar_t dir[MAX_PATH];
+        const UINT n = GetSystemDirectoryW(dir, MAX_PATH);
+        return n > 0 && n < MAX_PATH ? Fs::utf8(std::filesystem::path(std::wstring(dir, n))) : std::string();
+    }
+    static std::string variable(const wchar_t *name)
+    {
+        std::wstring v(32768, L'\0');
+        v.resize(GetEnvironmentVariableW(name, v.data(), DWORD(v.size())));
+        return Fs::utf8(std::filesystem::path(v));
+    }
+    static bool isFile(const std::string &path)
+    {
+        const DWORD a = GetFileAttributesW(Fs::path(path).c_str());
+        return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
     }
 };
 #endif
@@ -401,6 +422,7 @@ private:
         si.hStdError = m_options.forwardOutput ? GetStdHandle(STD_ERROR_HANDLE)
                      : nulOut ? nulOut : m_options.mergeStderr ? write : writeErr ? writeErr : nulErr ? nulErr : GetStdHandle(STD_ERROR_HANDLE);
         std::vector<std::string> argv{WinProgram::native(program)};
+        if (argv.front().empty()) SetLastError(ERROR_FILE_NOT_FOUND);
         argv.insert(argv.end(), args.begin(), args.end());
         const std::string line = Process::windowsCommandLine(argv);
         std::wstring wline = Fs::path(line).wstring();
@@ -408,7 +430,7 @@ private:
         EnvBlock env(m_options.environment ? &*m_options.environment : nullptr);
         // in a job object, the child starts suspended so nothing it starts can run before it is in the job
         const DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | (m_options.processGroup ? CREATE_SUSPENDED : 0);
-        const BOOL ok = CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, flags, env.windows(),
+        const BOOL ok = !argv.front().empty() && CreateProcessW(nullptr, wline.data(), nullptr, nullptr, TRUE, flags, env.windows(),
                                        wdir.empty() ? nullptr : wdir.c_str(), &si, &m_pi);
         if (ok && m_options.processGroup) joinJob();
         if (nulErr && nulErr != INVALID_HANDLE_VALUE) CloseHandle(nulErr);
@@ -594,7 +616,7 @@ bool Detached::start(const std::string &program, const std::vector<std::string> 
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, wline.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT, env.windows(),
+    if (argv.front().empty() || !CreateProcessW(nullptr, wline.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT, env.windows(),
                         wdir.empty() ? nullptr : wdir.c_str(), &si, &pi)) {
         if (err) *err = "cannot start " + program + " (error " + std::to_string(GetLastError()) + ")";
         return false;
@@ -648,35 +670,24 @@ Process::Outcome Process::run(const std::string &program, const std::vector<std:
 #endif
 }
 
-std::vector<std::string> Process::splitCommand(std::string_view command)
+std::vector<std::string> Process::splitCommand(std::string_view command) { return Text::splitCommand(command); }
+
+std::string Process::windowsProgram(const std::string &name, const std::string &systemFolder, const std::string &path,
+                                    const std::function<bool(const std::string &)> &isFile)
 {
-    // UTF-16 units, as QProcess::splitCommand saw them: a word ends at any Unicode space (U+00A0, U+3000, ...)
-    std::vector<std::string> args;
-    std::u16string tmp;
-    int quoteCount = 0;
-    bool inQuote = false;
-    const auto flush = [&] {
-        if (!tmp.empty()) args.push_back(Text::fromUtf16(tmp));
-        tmp.clear();
-    };
-    for (const char16_t c : Text::toUtf16(command)) {
-        if (c == u'"') {
-            if (++quoteCount == 3) {   // the third consecutive quote is a literal one
-                quoteCount = 0;
-                tmp += c;
-            }
-            continue;
-        }
-        if (quoteCount) {
-            if (quoteCount == 1) inQuote = !inQuote;
-            quoteCount = 0;
-        }
-        const bool blank = (c < 0xD800 || c > 0xDFFF) && Text::isUnicodeSpace(c);
-        if (!inQuote && blank) flush();
-        else tmp += c;
-    }
-    flush();
-    return args;
+    if (name.empty() || systemFolder.empty()) return {};
+    const std::string windows = Text::replaceAll(systemFolder, "\\", "/");
+    const std::string root = windows.substr(0, windows.rfind('/'));
+    std::vector<std::string> folders{windows, root, windows + "/Wbem", windows + "/WindowsPowerShell/v1.0"};
+    for (const std::string &dir : Text::split(Text::replaceAll(path, "\\", "/"), ';'))
+        if (dir.size() > 2 && ((dir[1] == ':' && dir[2] == '/') || dir.starts_with("//"))) folders.push_back(dir);   // "." and "bin" would be the current folder's
+    const bool complete = name.rfind('.') != std::string::npos;
+    std::vector<std::string> endings{".exe", ".com", ".bat", ".cmd"};
+    if (complete) endings.insert(endings.begin(), "");
+    for (const std::string &dir : folders)
+        for (const std::string &ending : endings)
+            if (const std::string file = dir + (dir.ends_with('/') ? "" : "/") + name + ending; isFile(file)) return file;
+    return {};
 }
 
 std::string Process::findExecutable(const std::string &name)
@@ -695,7 +706,7 @@ std::string Process::findExecutable(const std::string &name)
     const char sep = ':';
 #endif
     for (const std::string &dir : Text::split(path ? path : "", sep)) {
-        if (dir.empty()) continue;
+        if (!Fs::path(dir).is_absolute()) continue;   // "" and "." would be the current folder, where anybody may have put it
         for (const auto &p : candidates(Fs::path(dir) / given))
             if (isExecutableFile(p)) return Fs::utf8(p);
     }

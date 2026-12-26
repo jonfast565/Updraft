@@ -103,7 +103,7 @@ foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config St
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem setup/ScriptRemoval)
+foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Trail setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem setup/ScriptRemoval)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()
 # A desktop session: its sealed messages, what travels in them, and the pictures.
@@ -113,7 +113,7 @@ foreach(_f IN ITEMS Types KeyMap RunTiles Wire)
 endforeach()
 # What Updraft packages are read with: the parts of those libraries that need no std::filesystem.
 list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/package/src/Gunzip.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
-     "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/TextEdit.cpp")
+     "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/SystemFolders.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/TextEdit.cpp")
 set(UPDRAFT_CLIENT_VERSION "${PROJECT_VERSION}" CACHE STRING "The version the client says it is: what a package that replaces it must have")
 add_library(updraft_legacy_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/legacy/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Tls.cpp"
   "${UPDRAFT_ROOT}/libs/legacy/cross/Cms.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authorities.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authenticode.cpp")

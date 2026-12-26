@@ -3,6 +3,7 @@
 
 #include "updraft/base/Checked.h"
 #include "updraft/base/Text.h"
+#include "updraft/uds/Strings.h"
 
 #include <algorithm>
 
@@ -58,25 +59,7 @@ std::string Script::messageBox(const Call &c)
 
 // ---------- programs ----------
 
-std::vector<std::string> Script::words(const std::string &command)
-{
-    std::vector<std::string> out;
-    std::string word;
-    bool quoted = false, any = false;
-    for (const char c : command) {
-        if (c == '"') { quoted = !quoted; any = true; continue; }
-        if (!quoted && (c == ' ' || c == '\t' || c == '\n' || c == '\r')) {
-            if (any) out.push_back(word);
-            word.clear();
-            any = false;
-            continue;
-        }
-        word += c;
-        any = true;
-    }
-    if (any) out.push_back(word);
-    return out;
-}
+std::vector<std::string> Script::words(const std::string &command) { return Text::splitCommand(command); }
 
 std::string Script::nativePaths(std::string text) const
 {
@@ -208,7 +191,7 @@ std::string Script::deleteKey(const Call &c)
 std::string Script::shortcut(const Call &c)
 {
     if (!m_ground.computer.shortcuts()) return {};   // the program is there, only without a shortcut
-    Shortcut s{path(c.a[0]), path(c.a[1]), nativePaths(c.arg(2)), c.flag("icon"), c.flag("desc"), c.flag("workdir"), words(c.arg(2))};
+    Shortcut s{path(c.a[0]), path(c.a[1]), nativePaths(uds::Strings::windowsCommand(c.arg(2))), c.flag("icon"), c.flag("desc"), c.flag("workdir"), words(c.arg(2))};
     for (const std::string *v : {&s.path, &s.target, &s.arguments, &s.icon, &s.description, &s.folder})
         if (std::any_of(v->begin(), v->end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x20; })) return "it holds a control character";
     const std::string ending = m_ground.computer.shortcutEnding(m_ground.native(s.target));
@@ -226,7 +209,7 @@ std::string Script::shortcut(const Call &c)
     const std::string shown = s.path;
     for (std::string *p : {&s.path, &s.target}) *p = m_ground.native(*p);
     for (std::string *p : {&s.icon, &s.folder}) *p = p->empty() ? *p : m_ground.native(path(*p));
-    if (why = m_ground.computer.makeShortcut(s); why.empty()) note("link", shown);
+    if (why = m_ground.safe(shown) ? m_ground.computer.makeShortcut(s) : "cannot write " + shown; why.empty()) note("link", shown);
     return why;
 }
 
@@ -235,7 +218,7 @@ std::string Script::uninstallEntry(const Call &c)
     if (!m_ground.computer.registry()) return {};   // a Mac has no list of programs
     const std::string key = std::string(c.has("machine") ? "HKLM" : "HKCU") + "\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + c.a[0];
     const auto put = [&](const char *name, const std::string &text) { return writeValue(key, name, RegValue::text(Charset::fromUtf8(nativePaths(text), m_ground.host.charset()))); };
-    const std::pair<const char *, std::string> all[] = {{"DisplayName", c.a[1]}, {"DisplayVersion", c.a[2]}, {"Publisher", c.a[3]}, {"UninstallString", c.a[4]}, {"InstallLocation", var("OUTDIR")}};
+    const std::pair<const char *, std::string> all[] = {{"DisplayName", c.a[1]}, {"DisplayVersion", c.a[2]}, {"Publisher", c.a[3]}, {"UninstallString", uds::Strings::windowsCommand(c.a[4])}, {"InstallLocation", var("OUTDIR")}};
     for (const auto &[name, text] : all)
         if (const std::string why = put(name, text); !why.empty()) return why;
     return c.flag("icon").empty() ? std::string() : put("DisplayIcon", path(c.flag("icon")));

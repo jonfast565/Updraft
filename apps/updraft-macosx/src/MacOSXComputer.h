@@ -20,6 +20,7 @@ public:
     bool setMode(const std::string &path, int mode) override;
     std::string linkTarget(const std::string &path) const override;
     bool makeLink(const std::string &target, const std::string &path) override;
+    bool misled(const std::string &path, bool followed) const override;
     // An application is linked to; anything else is a small script that Terminal opens.
     std::string makeShortcut(const legacy::Shortcut &shortcut) override;
     std::string shortcutEnding(const std::string &target) const override;

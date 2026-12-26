@@ -1,5 +1,7 @@
 #include "updraft/uds/SystemRules.h"
 
+#include "updraft/uds/Strings.h"
+
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
@@ -159,7 +161,7 @@ SystemRules::Commands SystemRules::firewallRemove(const std::string &os, const F
 SystemRules::Commands SystemRules::windowsTaskCreate(const TaskDef &t)
 {
     std::string tr = '"' + nativePath(t.command) + '"';
-    if (!isBlank(t.args)) tr += ' ' + t.args;
+    if (const std::string args = Strings::windowsCommand(t.args); !isBlank(args)) tr += ' ' + args;
     Command a{"schtasks", "/Create", "/TN", t.name, "/TR", tr, "/F"};
     if (t.trigger == "boot") a.insert(a.end(), {"/SC", "ONSTART"});
     else if (t.trigger == "daily") a.insert(a.end(), {"/SC", "DAILY", "/ST", t.at});

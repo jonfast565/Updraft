@@ -1,4 +1,5 @@
 // Updraft packages on an old computer: all of an install or none of it, whatever stops it.
+#include "updraft/legacy/Trail.h"
 #include "updraft/legacy/Contents.h"
 #include "updraft/legacy/Progress.h"
 #include "updraft/legacy/Cli.h"
@@ -100,6 +101,8 @@ public:
     bool shortcuts() const override { return hasShortcuts; }
     std::string shortcutEnding(const std::string &) const override { return ".lnk"; }
     std::string makeShortcut(const legacy::Shortcut &s) override { change(); return Fs::writeFileAtomic(s.path, s.target + "|" + s.arguments) ? "" : "no"; }
+    std::string planted;   // everything below it is reached over somebody else's link
+    bool misled(const std::string &p, bool) const override { return !planted.empty() && p.rfind(planted + "/", 0) == 0; }
     std::string lacks(std::string_view command) const override { return command == "Symlink" ? "there are no links here" : ""; }
 };
 
@@ -233,6 +236,25 @@ public:
         UPDRAFT_COMPARE(run.file, c.root() + "/programs/Fix/fix.exe");
         REQUIRE((run.args == std::vector<std::string>{"/q", c.root() + "/programs/Fix/a b"}));
         UPDRAFT_COMPARE(run.startIn, c.root() + "/programs/Fix");
+    }
+
+    void followsNoPlantedLink()
+    {
+        using legacy::Trail;   // a made-up disk: nothing here is looked up
+        const std::map<std::string, Trail::Seen> all{{"/", {"", true}}, {"/tmp", {"private/tmp", true}}, {"/private", {"", true}}, {"/private/tmp", {"", true, true, true}}, {"/Applications", {"", true, true}},
+                                                     {"/Applications/Acme", {"/etc", false}}, {"/private/tmp/door", {"/etc", false}}, {"/private/tmp/mine", {"/etc", true}}, {"/etc", {"", true}}, {"/loop", {"/loop", true}},
+                                                     {"/Applications/ours", {"/etc", true}}};
+        const auto look = [&](const std::string &p) { const auto it = all.find(p); return it == all.end() ? std::nullopt : std::optional<Trail::Seen>(it->second); };
+        for (const char *p : {"/Applications/Acme/x", "/tmp/door/x", "/private/tmp/door/passwd", "/loop/x", "relative", "", "/Applications/ours/x"}) REQUIRE_MESSAGE(Trail::misled(p, look), p);
+        for (const char *p : {"/tmp/file", "/tmp/mine/x", "/etc/x", "/Applications/Acme", "/nowhere/x", "/"}) REQUIRE_MESSAGE(!Trail::misled(p, look), p);
+        REQUIRE(Trail::misled("/Applications/Acme", look, Trail::End::Followed));
+
+        Computer c;
+        first(c);
+        c.c.planted = c.root() + "/programs/Fix";
+        REQUIRE(!c.run({"install", "fix"}));
+        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("-"));
+        REQUIRE(!c.c.values.exists("HKLM\\Software\\Fix"));
     }
 
     void goesOnWithoutShortcuts()   // System 6 and Windows 3.1 have none
@@ -685,6 +707,7 @@ SectionEnd
 };
 
 UPDRAFT_CASE(TstLegacyPackages, installsAndUpgrades)
+UPDRAFT_CASE(TstLegacyPackages, followsNoPlantedLink)
 UPDRAFT_CASE(TstLegacyPackages, goesOnWithoutShortcuts)
 UPDRAFT_CASE(TstLegacyPackages, goesBack)
 UPDRAFT_CASE(TstLegacyPackages, goesBackWithoutAGrant)

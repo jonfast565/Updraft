@@ -10,7 +10,7 @@ updraft_add_library(legacy
           include/updraft/legacy/Screen.h src/ScreenTiles.cpp include/updraft/legacy/ScreenTiles.h src/WholeClicks.cpp include/updraft/legacy/WholeClicks.h
           src/Membership.cpp include/updraft/legacy/Membership.h src/CentralSettings.cpp include/updraft/legacy/CentralSettings.h
           src/Release.cpp include/updraft/legacy/Release.h src/Catalogue.cpp include/updraft/legacy/Catalogue.h src/Engine.cpp src/EngineSoftware.cpp src/SoftwareIcons.cpp include/updraft/legacy/SoftwareIcons.h include/updraft/legacy/Engine.h
-          src/Computer.cpp include/updraft/legacy/Computer.h include/updraft/legacy/Setup.h src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h
+          src/Computer.cpp include/updraft/legacy/Computer.h include/updraft/legacy/Setup.h src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h src/setup/Trail.cpp include/updraft/legacy/Trail.h
           src/setup/Journal.cpp src/setup/Journal.h src/setup/PackageFile.cpp src/setup/PackageFile.h src/setup/Script.cpp src/setup/Script.h
           src/setup/ScriptFiles.cpp src/setup/ScriptSystem.cpp src/setup/ScriptRemoval.cpp
           src/Charset.cpp include/updraft/legacy/Charset.h src/View.cpp include/updraft/legacy/View.h src/Shelf.cpp include/updraft/legacy/Shelf.h

@@ -1,6 +1,7 @@
 #include "updraft/uds/Files.h"
 
 
+#include "../../support/TestUtil.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -311,6 +312,21 @@ private:
 
 class TstUdsFiles : public QObject {
 public:
+    // A link in a tree stays a link; the Qt helpers copied what it led to, which may be a file only root can read.
+    // False when this case has no link to look at.
+    static bool linkCopied(Twins &t, const QString &op, const QString &from, const QString &to)
+    {
+        const bool itself = QFileInfo(t.a(from)).isSymLink(), into = from == to || (QFileInfo::exists(t.a(to)) && QFileInfo(t.a(to)).canonicalFilePath() == QFileInfo(t.a(from)).canonicalFilePath());
+        const QString inner = itself ? QString() : QStringLiteral("/link-in");
+        if (into || (!itself && QFileInfo(t.a(to)).isSymLink()) || Files::readLink(t.b(from + inner)).empty()) return false;
+        const std::string target = Files::readLink(t.b(from + inner));
+        std::string err;
+        const bool ok = op == "copyTree" ? Files::copyTree(t.b(from), t.b(to), &err) : Files::moveTree(t.b(from), t.b(to), &err);
+        if (!ok) return true;   // a folder onto a file, as ever
+        UPDRAFT_COMPARE(Files::readLink(t.b(to + inner)), target);
+        return true;
+    }
+
     void sameTreesAndResultsAsTheQtHelpers_data()
     {
         ::updraft::test::Rows::column("op");
@@ -343,7 +359,7 @@ public:
             UPDRAFT_COMPARE(t.stdTree(), before);   // the Qt helpers left an empty mode-0000 folder (or zeroed an existing one)
             return;
         }
-        if (op == "moveTree" && to == "dangling" && QFileInfo(t.a(from)).isFile()) {
+        if (op == "moveTree" && to == "dangling" && QFileInfo(t.a(from)).isFile() && !QFileInfo(t.a(from)).isSymLink()) {
             QByteArray want;
             REQUIRE(reference::readFileLimited(t.a(from), 1 << 20, &want, &qerr));
             REQUIRE(Files::moveTree(t.b(from), t.b(to), &serr));
@@ -354,6 +370,22 @@ public:
             REQUIRE(!Files::existsAny(t.b("nowhere")));
             return;
         }
+        if (from == to && ((op == "copyFile" && QFileInfo(t.a(from)).isFile()) || ((op == "copyTree" || op == "moveTree") && (QFileInfo::exists(t.a(from)) || QFileInfo(t.a(from)).isSymLink())))) {
+            // onto itself nothing is lost; the Qt helpers lost it. A link copied as a file becomes the file.
+            const QStringList before = t.stdTree();
+            const std::string want = updraft::test::readAll(t.b(from));
+            REQUIRE((op == "copyFile" ? Files::copyFile(t.b(from), t.b(to), &serr) : op == "copyTree" ? Files::copyTree(t.b(from), t.b(to), &serr) : Files::moveTree(t.b(from), t.b(to), &serr)));
+            UPDRAFT_COMPARE(std::string(updraft::test::readAll(t.b(to))), want);
+            if (op != "copyFile") UPDRAFT_COMPARE(t.stdTree(), before);
+            return;
+        }
+        if (op == "copyFile" && !QFileInfo(t.a(from)).isFile()) {
+            const QStringList before = t.stdTree();
+            REQUIRE(!Files::copyFile(t.b(from), t.b(to), &serr));
+            UPDRAFT_COMPARE(t.stdTree(), before);   // the Qt helpers had deleted what was there before they found nothing to copy
+            return;
+        }
+        if ((op == "copyTree" || op == "moveTree") && (QFileInfo(t.a(from)).isSymLink() || QFileInfo(t.a(from)).isDir()) && linkCopied(t, op, from, to)) return;
         const QByteArray data = "new contents\n";
         const QString sum = QString::fromLatin1(QCryptographicHash::hash("hello\n", QCryptographicHash::Sha256).toHex());
         if (op == "copyFile") { q = reference::copyFile(t.a(from), t.a(to), &qerr); s = Files::copyFile(t.b(from), t.b(to), &serr); }

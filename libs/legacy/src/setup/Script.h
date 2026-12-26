@@ -57,7 +57,11 @@ private:
         std::string arg(std::size_t i) const { return i < a.size() ? a[i] : std::string(); }
     };
     using Command = std::string (Script::*)(const Call &);   // "" or why it failed
-    struct Spec { Command run; std::set<int> raw; };          // raw: arguments that are a variable's name or a label
+    struct Spec {
+        Command run;
+        std::set<int> raw;        // arguments that are a variable's name or a label
+        int command = -1;         // the one that is a command line (uds::OpSpec::commandArgs)
+    };
     static const std::map<std::string, Spec> &commands();
 
     std::string codeRefusal(const std::vector<uds::Instr> &code) const;
@@ -70,7 +74,7 @@ private:
     Flow call(const std::string &function);
     Flow execute(const uds::Instr &in);
     Flow stopped(const uds::Instr &in, const std::string &why);
-    std::optional<std::string> expand(const std::string &text, std::string *why) const;
+    std::optional<std::string> expand(const std::string &text, std::string *why, bool command = false) const;
     std::optional<bool> condition(const base::Json &c, std::string *why) const;
 
     std::string var(const std::string &name) const;

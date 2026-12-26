@@ -2,6 +2,7 @@
 #include "Script.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/uds/SystemFolders.h"
 #include "updraft/uds/TextEdit.h"
 
 #include <algorithm>
@@ -58,7 +59,7 @@ std::string Script::put(const std::vector<Place> &files)
         } else if (m_ground.there(p.to) && !m_ground.remove(p.to)) return "cannot replace " + p.to;
         if (!(ready && m_ground.move(m_journal.fresh(), p.to)) && !m_ground.copy(p.from, p.to, p.payload, &sha)) return "cannot write " + p.to + " (is the disk full?)";
         if (!sha.empty() && !p.sha256.empty() && sha != p.sha256) return p.to + " was not written as it should be";
-        if (p.mode >= 0 && !m_ground.computer.setMode(m_ground.native(p.to), p.mode)) return "cannot change the permissions of " + p.to;
+        if (p.mode >= 0 && !m_ground.setMode(p.to, p.mode)) return "cannot change the permissions of " + p.to;
         if (p.payload) m_progress.reach(before + p.size);   // the system may have copied it by itself
         note("file", p.to, p.payload ? (sha.empty() ? m_ground.sha256(p.to) : sha) : std::string());
     }
@@ -182,7 +183,7 @@ std::string Script::rmDir(const Call &c)
     std::string why = tree(p, &folders, &files);
     if (!why.empty()) return why;
     if (!c.has("r")) return folders.size() + files.size() > 1 ? p + " is not empty (use /r)" : (removeFolders({p}, &why), why);
-    if (std::count(p.begin(), p.end(), '/') < 2 || p == var("HOME") || p == var("PROGRAMFILES")) return "will not remove all of " + p;
+    if (uds::SystemFolders::isOne(p) || std::count(p.begin(), p.end(), '/') < 2 || p == var("HOME") || p == var("PROGRAMFILES")) return "will not remove all of " + p;
     if (remove(files, &why)) removeFolders(folders, &why);
     return why.empty() && m_ground.there(p) ? "cannot remove " + p : why;
 }
@@ -190,12 +191,13 @@ std::string Script::rmDir(const Call &c)
 std::string Script::rename(const Call &c)
 {
     const std::string from = path(c.a[0]), to = path(c.a[1]);
+    if (uds::SystemFolders::isOne(from)) return "will not move " + from;
     if (!m_ground.there(from)) return from + " does not exist";
     if (m_ground.there(to)) return to + " exists already";
     if (const std::string why = folder(Ground::folderOf(to)); !why.empty()) return why;
     std::string why;
     if (!m_journal.record({Journal::moveBack(from, to)}, &why)) return why;
-    if (!(isFolder(from) ? m_ground.host.rename(m_ground.native(from), m_ground.native(to)) : m_ground.move(from, to))) return "cannot rename " + from;
+    if (!(isFolder(from) ? m_ground.rename(from, to) : m_ground.move(from, to))) return "cannot rename " + from;
     std::set<Installed> now;
     for (Installed i : m_installed) {
         if (i.kind != "reg" && Ground::inside(i.target, from)) i.target = to + i.target.substr(from.size());
@@ -234,7 +236,7 @@ std::string Script::chmod(const Call &c)
     if (before < 0) return {};   // files have no permissions here
     std::string why;
     if (!m_journal.record({Journal::mode(p, before)}, &why)) return why;
-    return m_ground.computer.setMode(own, int(mode) & 0777) ? std::string() : "cannot change the permissions of " + p;
+    return m_ground.setMode(p, int(mode) & 0777) ? std::string() : "cannot change the permissions of " + p;
 }
 
 std::string Script::symlink(const Call &c)
@@ -245,7 +247,7 @@ std::string Script::symlink(const Call &c)
     if (const std::string why = folder(Ground::folderOf(link)); !why.empty()) return why;
     std::string why;
     if (!m_journal.record({Journal::removeFile(link)}, &why)) return why;
-    if (!m_ground.computer.makeLink(c.a[0], m_ground.native(link))) return "cannot create " + link;
+    if (!m_ground.makeLink(c.a[0], link)) return "cannot create " + link;
     note("link", link);
     return {};
 }

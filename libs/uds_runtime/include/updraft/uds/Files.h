@@ -11,6 +11,8 @@ namespace updraft::uds {
 
 // Filesystem steps shared by ops and undo actions. Paths are UTF-8; `mode` is a POSIX permission set (0755).
 // Nothing throws: failures return false with a reason in *err.
+// In an administrator's process every change goes through Place (src/Place.h), so a link that somebody else planted
+// leads nowhere.
 class UPDRAFT_UDS_RUNTIME_EXPORT Files {
 public:
     // What QFileInfo reported: isLink does not follow a link, isDir and exists do (a dangling link is missing).
@@ -25,6 +27,11 @@ public:
     static bool isInside(const std::string &child, const std::string &root);      // canonical-prefix check
     static bool existsAny(const std::string &path);                               // file, dir or (dangling) symlink
     static std::vector<std::string> missingDirs(const std::string &dir);         // non-existing ancestors, top-down, including `dir`
+    static bool makePath(const std::string &dir);          // with its parents; true when it is there
+    static bool removeEmptyDir(const std::string &dir);
+    static bool rename(const std::string &from, const std::string &to);   // never replaces what is at `to` (a dangling link does not count)
+    static std::vector<std::string> list(const std::string &dir, bool *ok);
+    static bool guarded();                                 // whether this process has to mind other people's links
     static bool ensureParent(const std::string &path, std::string *err);
 
     static bool moveTree(const std::string &from, const std::string &to, std::string *err);   // rename, else copy + remove
@@ -54,6 +61,23 @@ public:
     // else an existing file keeps its permissions and a new one gets 0666 less the umask.
     static bool writeFile(const std::string &path, std::string_view data, int keepMode, std::string *err);
     static bool readFileLimited(const std::string &path, std::int64_t maxBytes, std::string *out, std::string *err);
+    // For what an administrator's process acts on later (the record of an installation): in such a process it is refused
+    // unless root owns it and its folder and nobody else may write there.
+    static bool readRootOwned(const std::string &path, std::int64_t maxBytes, std::string *out, std::string *err);
+    static bool copyRootOwned(const std::string &from, const std::string &to, std::string *err);
+    // A folder for that: one that somebody else put there under the name is thrown away first.
+    static bool makeRootOwnedDir(const std::string &dir, std::string *err);
+    static void guardForTests(bool on);   // as if this process were root and its user somebody else
+
+private:
+    static bool renameOver(const std::string &from, const std::string &to, std::string *err);
+#ifndef _WIN32
+    static void emptyAndRemove(const std::string &path);
+#endif
+    class Source;
+    static std::string doubtAbout(const Source &in, const std::string &path);
+    static bool read(const std::string &path, std::int64_t maxBytes, bool rootOwned, std::string *out, std::string *err);
+    static bool copy(const std::string &from, const std::string &to, bool rootOwned, std::string *err);
 };
 
 } // namespace updraft::uds

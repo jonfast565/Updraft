@@ -86,6 +86,7 @@ std::optional<std::vector<std::string>> Ground::list(const std::string &folder) 
 
 bool Ground::copy(const std::string &from, const std::string &to, bool fromPackage, std::string *sha256)
 {
+    if (!safe(from, true) || !safe(to, true)) return false;
     if (const auto done = computer.copy(native(from), native(to), fromPackage)) return *done;
     const auto in = host.open(native(from), false);
     const auto out = in ? host.open(native(to), true) : nullptr;
@@ -119,12 +120,12 @@ std::string Ground::sha256(const std::string &path) const
 
 bool Ground::move(const std::string &from, const std::string &to)
 {
-    if (host.rename(native(from), native(to))) return true;
-    if (kind(from) == Kind::Link) return computer.makeLink(computer.linkTarget(native(from)), native(to)) && remove(from);
+    if (rename(from, to)) return true;
+    if (kind(from) == Kind::Link) return makeLink(computer.linkTarget(native(from)), to) && remove(from);
     const std::string half = to + ".t";
     const int mode = computer.mode(native(from));
     remove(half);
-    if (!copy(from, half) || (mode >= 0 && !computer.setMode(native(half), mode)) || !host.rename(native(half), native(to))) { remove(half); return false; }
+    if (!copy(from, half) || (mode >= 0 && !setMode(half, mode)) || !rename(half, to)) { remove(half); return false; }
     return remove(from);
 }
 
@@ -132,7 +133,7 @@ std::optional<std::string> Ground::read(const std::string &path, std::string *wh
 
 bool Ground::write(const std::string &path, std::string_view bytes, std::string *why)
 {
-    if (Files::write(host, native(path), bytes, why)) return true;
+    if (safe(path, true) && Files::write(host, native(path), bytes, why)) return true;
     *why = "cannot write " + path;
     return false;
 }

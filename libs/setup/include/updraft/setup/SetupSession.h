@@ -124,6 +124,7 @@ public:
 private:
     std::string workFile(const std::string &name) const { return m_work.isValid() ? m_work.path() + "/" + name : std::string(); }
     bool authenticate(const std::string &pkgPath, std::string *err);
+    bool recordIsOf(const std::string &dir, const std::string &program, const std::string &log, std::string *err) const;
     bool readRecord(const std::string &dir, std::string *programText, std::string *logText, std::string *err) const;
     uds::RunOptions runOptions(uds::Host *host) const;
     uds::RunResult checkBeforeInstall(uds::Host *host, LoggingHost *logging);

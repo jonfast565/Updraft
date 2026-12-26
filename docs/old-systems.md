@@ -72,6 +72,9 @@ The client does all of an install or none of it. What it changed is put back whe
 An install is refused before anything changes when its script needs what the client does not have:
 
 - everywhere: `ExecCapture`, `EnvSet`, `EnvDelete`, `EnvPath…`, `RegisterFileAssoc`, `Service…`, `Firewall…`, `ScheduledTask…`, activation, a requirement for another package, and a page field that must be answered. Optional sections are left out. A command marked `/nofail` is skipped.
+- the rule about answers in paths, because nobody is asked anything there. Whole values in commands, the system's own folders and (Mac OS X, as root)
+  other people's links are treated as in the newer agents. On Mac OS X the client looks at a path and then uses it, so somebody who swaps a folder at
+  just that moment is not noticed; the newer agents hold the folder open instead.
 - on Windows: `Symlink`. On old Macs: `Symlink`, `Chmod`, the registry, environment variables, and arguments for scripts and programs.
 - a file name the system cannot have (31 characters on Mac OS 9).
 

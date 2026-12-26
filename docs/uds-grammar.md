@@ -112,7 +112,7 @@ Conditions that are constant at compile time are folded and dead branches are no
 | Vars/strings | `StrCpy $v str`, `StrCmp a b [eqLabel [neLabel]]`, `IntOp $v a + - * / % b`, `Sleep ms` |
 | Files | `SetOutPath d`, `File [/r] [/x pat] [/oname=n] src...`, `Delete p`, `RMDir [/r] p`, `Rename a b`, `CopyFiles [/r] src dst`, `CreateDirectory p`, `Chmod p octal`, `Symlink target link`, `IfFileExists p [yes [no]]` |
 | Text | `FileWrite p text [/append]`, `FileReplace p from to`, `WriteINIStr f sec key val`, `ReadINIStr $v f sec key`, `DeleteINIStr f sec key`, `JsonSet f path val`, `JsonGet $v f path` |
-| Process/env | `Exec cmd`, `ExecWait cmd [$code]`, `ExecCapture cmd $out [$code]`, `ReadEnvStr $v NAME`, `EnvSet scope NAME val`, `EnvDelete scope NAME`, `EnvPathAppend|EnvPathPrepend|EnvPathRemove scope dir` (scope `user|system`) |
+| Process/env | `Exec cmd [/words]`, `ExecWait cmd [$code] [/words]`, `ExecCapture cmd $out [$code] [/words]`, `ReadEnvStr $v NAME`, `EnvSet scope NAME val`, `EnvDelete scope NAME`, `EnvPathAppend|EnvPathPrepend|EnvPathRemove scope dir` (scope `user|system`) |
 | UI | `DetailPrint msg`, `MessageBox type "text" /SD IDxxx [IDxxx label ...]` (**`/SD` is mandatory**: headless mode cannot answer) |
 
 | System rules | `FirewallAllow program-or-name [/port N] [/proto tcp|udp]`, `FirewallRemove name`, `ScheduledTask name command [/trigger daily|logon|boot] [/at HH:MM] [/args "…"] [/user name]`, `ScheduledTaskRemove name` |
@@ -286,12 +286,22 @@ All locations are rooted at the sandbox context so tests never touch the real sy
 - **`File`** copies from the package payload only; the run re-checks that sources are inside the payload (no symlinks, no `..`)
   and verifies the compile-time SHA-256 while copying, so a payload swapped after compilation is refused.
 - **`StrCmp`** and `==` compare case-sensitively. `Rename` refuses to overwrite. `Delete` of a missing file succeeds; of a directory fails.
-  `RMDir /r` refuses `/`, drive roots, `$HOME` and top-level system directories.
+  `RMDir /r` and `Rename` refuse `/`, drive roots, `$HOME`, the system's own folders and the folders they are in (`/usr/lib`, `C:\Windows`,
+  `Program Files`, `/Library/Application Support`, a person's home): the list is `libs/uds_lang/src/SystemFolders.cpp`.
+- **Answers and paths.** What a person typed (a wizard page, `--set`), or what the environment says, is remembered as an answer, also when `StrCpy` and the like
+  pass it on. `Delete`, `RMDir` and `Rename` with an answer in the path work only in `$INSTDIR`, in `$TEMP`, on what this run installed, and
+  below the folder the script itself wrote before the answer (`"$APPDATA/Acme/$NAME"`).
+- **Links.** When an administrator installs, a link that somebody else could have put there is never followed, neither for writing nor for removing.
 - **`WriteINIStr`** edits in place (comments, order and line endings are preserved). **`JsonSet`** paths look like
   `a.b[0].c`; the value is a string unless it starts with `json:` (e.g. `json:8080`, `json:true`, `json:{"k":1}`).
   `ReadINIStr`/`JsonGet`/`ReadEnvStr` set `$LASTERROR` to 1 when nothing was found.
 - **`ExecWait`/`ExecCapture`**: with a result variable the exit code is stored and never fails the op; without one a non-zero
   exit fails it. `/timeout ms` defaults to 10 minutes. Commands are split like a shell would (quotes, no globbing/pipes).
+- **A variable in a command is part of one word**, whatever it holds: `Exec '$INSTDIR/tool --name $NAME'` needs no quotes, and an empty value is
+  an empty word. It holds for `Exec*`, `ServiceInstall`, `CreateShortcut`'s arguments, `RegisterFileAssoc`, `AddUninstallEntry` and `ScheduledTask /args`.
+  A variable that holds a whole command line needs `/words` (`Exec*` only); never put an answer into one. A `.bat`, a `.cmd` and `cmd` are
+  refused a value with `"`, `%`, `!`, `^`, `&`, `|`, `<`, `>` or a line break, because cmd.exe would act on it.
+- **Windows tools** given by their bare name come from the system's folder, then from `PATH`; never from the setup's folder or the current one.
 - **Flags take variables.** Flag values are expanded like arguments: `/icon "$INSTDIR/app.ico"`, `/modify "$INSTDIR/setup --modify $INSTDIR"`.
 - **Format versions.** Scripts that use `Requires` or `Activation` compile to format 2. A setup or agent that only reads
   format 1 refuses such a package ("unsupported script format 2") instead of installing it without its prerequisites or

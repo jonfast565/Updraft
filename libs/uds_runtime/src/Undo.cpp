@@ -56,7 +56,7 @@ public:
     {
         const std::string p = str(a, "path");
         std::error_code ec;
-        if (isRealDir(p) && fs::is_empty(Fs::path(p), ec)) fs::remove(Fs::path(p), ec);   // non-empty: leave user data
+        if (isRealDir(p) && fs::is_empty(Fs::path(p), ec)) Files::removeEmptyDir(p);   // non-empty: leave user data
         return {};
     }
     static std::string restoreFile(const Json &a)
@@ -96,8 +96,7 @@ public:
     static std::string makeDir(const Json &a)
     {
         const std::string p = str(a, "path");
-        std::error_code ec;
-        if (!exists(p)) fs::create_directories(Fs::path(p), ec);
+        if (!exists(p)) Files::makePath(p);
         if (!exists(p)) return "cannot recreate directory " + p;
         if (const int m = mode(a, -1); m >= 0) Files::setMode(p, m);
         return {};

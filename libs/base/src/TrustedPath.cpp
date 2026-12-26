@@ -77,6 +77,13 @@ bool TrustedPath::restrictToOwner(const std::string &path, std::string *why)
     return ::chmod(path.c_str(), S_ISDIR(st.st_mode) ? 0700 : 0600) == 0 || fail(why, "cannot restrict " + path);
 }
 
+bool TrustedPath::shareReadOnly(const std::string &path, std::string *why)
+{
+    struct stat st{};
+    if (::lstat(path.c_str(), &st) != 0 || S_ISLNK(st.st_mode)) return fail(why, path + " does not exist or is a link");
+    return ::chmod(path.c_str(), S_ISDIR(st.st_mode) ? 0755 : 0644) == 0 || fail(why, "cannot set the permissions of " + path);
+}
+
 bool TrustedPath::isPrivate(const std::string &path)
 {
     struct stat st{};
@@ -235,6 +242,23 @@ bool TrustedPath::restrictToOwner(const std::string &dir, std::string *why)
     std::wstring p = wide(dir);
     if (SetNamedSecurityInfoW(p.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, acl, nullptr) != ERROR_SUCCESS)
         return fail(why, "cannot restrict " + dir);
+    return true;
+}
+
+bool TrustedPath::shareReadOnly(const std::string &path, std::string *why)
+{
+    LocalFreer sd;
+    PACL dacl = nullptr;
+    PSID owner = nullptr;
+    BOOL present = FALSE, defaulted = FALSE;
+    const wchar_t *const list = L"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)";
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(list, SDDL_REVISION_1, reinterpret_cast<PSECURITY_DESCRIPTOR *>(&sd.p), nullptr) ||
+        !GetSecurityDescriptorDacl(sd.p, &present, &dacl, &defaulted) || !GetSecurityDescriptorOwner(sd.p, &owner, &defaulted))
+        return fail(why, "cannot build the access list for " + path);
+    std::wstring p = wide(path);
+    if (SetNamedSecurityInfoW(p.data(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                              owner, nullptr, dacl, nullptr) != ERROR_SUCCESS)
+        return fail(why, "cannot set the permissions of " + path);
     return true;
 }
 

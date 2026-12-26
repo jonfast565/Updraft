@@ -1,3 +1,5 @@
+#include "updraft/base/Process.h"
+#include "updraft/uds/Strings.h"
 #include "updraft/uds/SystemRules.h"
 #include "updraft/base/Xml.h"
 
@@ -313,8 +315,14 @@ public:
             qt_.at = rng.bounded(2) ? "04:30" : "23:05";
             qt_.user = rng.bounded(2);
             const TaskDef st{qt_.name.toStdString(), qt_.command.toStdString(), qt_.args.toStdString(), qt_.trigger.toStdString(), qt_.at.toStdString(), qt_.user};
-            UPDRAFT_COMPARE(qt(SystemRules::windowsTaskCreate(st)), reference::windowsTaskCreate(qt_));
+            // where a script and Windows read a quotation mark differently, the arguments are written Windows' way
+            reference::TaskDef native = qt_;
+            native.args = QString::fromStdString(updraft::uds::Strings::windowsCommand(st.args));
+            UPDRAFT_COMPARE(qt(SystemRules::windowsTaskCreate(st)), reference::windowsTaskCreate(native));
             UPDRAFT_COMPARE(qt(SystemRules::windowsTaskDelete(st.name)), reference::windowsTaskDelete(qt_.name));
+            // an empty word ("") is kept; Qt drops it, so there is nothing to compare with
+            const auto words = updraft::base::Process::splitCommand(st.args);
+            if (std::find(words.begin(), words.end(), std::string()) != words.end()) continue;
             std::string error;
             const std::string plist = SystemRules::launchdTaskPlist(st, &error);
             REQUIRE_MESSAGE(!plist.empty(), error.c_str());

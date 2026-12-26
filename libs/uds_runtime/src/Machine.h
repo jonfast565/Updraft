@@ -9,6 +9,7 @@
 #include "updraft/uds/Strings.h"
 #include <algorithm>
 #include <limits>
+#include <set>
 
 namespace updraft::uds::internal {
 
@@ -107,20 +108,81 @@ public:
             const auto v = expand(value, err);
             if (!v) return false;
             vars[k] = *v;
+            answers.insert(k);
         }
         return true;
     }
 
-    std::optional<std::string> expand(const std::string &s, std::string *err)
+    // Variables that hold something a person typed, or made from it. Such a value is one word of a command line and no
+    // path to anything outside the program's own folders.
+    std::set<std::string> answers;
+
+    std::optional<std::string> expand(const std::string &s, std::string *err, bool command = false)
     {
         std::string why;
-        const auto r = Strings::interpolate(s, [this](const std::string &n) -> std::optional<std::string> {
+        const auto lookup = [this](const std::string &n) -> std::optional<std::string> {
             const auto it = vars.find(n);
             if (it == vars.end()) return std::nullopt;
             return it->second;
-        }, &why);
+        };
+        auto r = command ? Strings::interpolateCommand(s, lookup, &why) : Strings::interpolate(s, lookup, &why);
+        if (r && command && env.os == "windows" && !(why = Strings::batchProblem(s, *r, lookup)).empty()) r.reset();
         if (!r && err) *err = why;
         return r;
+    }
+
+    template <class Each> static void eachVariable(const std::string &s, Each &&each)
+    {
+        Strings::validateInterpolation(s, [&](const std::string &n) { each(n); return true; }, nullptr);
+    }
+
+    bool fromAnswers(const std::string &raw) const
+    {
+        bool any = false;
+        eachVariable(raw, [&](const std::string &n) { any = any || answers.contains(n); });
+        return any;
+    }
+
+    // What Delete, RMDir and Rename may touch when an answer is part of the path: the program's own folder, the temporary
+    // one, what this run installed, and below the folder the script itself wrote in front of the answer.
+    std::string answerProblem(const std::string &op, const std::string &raw, const std::string &value)
+    {
+        if ((op != "Delete" && op != "RMDir" && op != "Rename") || !fromAnswers(raw)) return {};
+        const std::string p = env.path(value);
+        const auto below = [&](const std::string &folder) { return !folder.empty() && folder != "/" && p.starts_with(folder + "/"); };
+        if (env.insideInstDir(p) || below(vars["TEMP"])) return {};
+        for (const InstallLogEntry &e : log)
+            if (e.target == p) return {};
+        const std::string own = beforeAnswer(raw);
+        const std::size_t slash = own.rfind('/');
+        if (slash != std::string::npos && slash > 0 && below(base::Fs::cleanPath(own.substr(0, slash)))) return {};
+        return "refusing " + p + ": the path comes from an answer and leads outside the program's own folders";
+    }
+
+    std::string beforeAnswer(const std::string &raw)
+    {
+        std::string out;
+        bool stopped = false;
+        // the value of each variable is taken as it comes; text after the first answer is left out
+        const auto lookup = [&](const std::string &n) -> std::optional<std::string> {
+            stopped = stopped || answers.contains(n);
+            return stopped ? std::string("\n") : vars[n];
+        };
+        if (const auto r = Strings::interpolate(raw, lookup, nullptr)) out = r->substr(0, r->find('\n'));
+        return Strings::normalizePath(out);
+    }
+
+    // What an operation stored is an answer when an answer went into it.
+    void learn(const Instr &in, const OpSpec &spec)
+    {
+        bool any = in.op == "ReadEnvStr";
+        for (const std::string &raw : in.args) any = any || (Strings::hasVariables(raw) && fromAnswers(raw));
+        for (const int i : spec.outVars) {
+            if (i >= int(in.args.size())) continue;
+            const std::string name = base::Text::upperUnicode(in.args[std::size_t(i)]);
+            if (any) answers.insert(name);
+            else answers.erase(name);
+        }
     }
 
     void setError(const Instr &in, const std::string &msg)
@@ -223,7 +285,7 @@ public:
             std::vector<std::string> vals;
             for (const std::string &raw : raws) {
                 std::string err;
-                const auto v = expand(raw, &err);
+                const auto v = expand(raw, &err, spec->isCommand(name));
                 if (!v) { setError(in, err); return Flow::Fail; }
                 vals.push_back(*v);
             }
@@ -233,8 +295,11 @@ public:
             const std::string &raw = in.args[std::size_t(i)];
             if (spec->isOutVar(i) || spec->isLabel(i)) { a.a.push_back(raw); continue; }
             std::string err;
-            const auto v = expand(raw, &err);
-            if (!v) { setError(in, err); return Flow::Fail; }
+            // on a Mac a file type is given an application's path, not a command
+            const bool command = spec->isCommand(i) && !in.flags.contains("words") && !(op == "RegisterFileAssoc" && env.os == "macos");
+            const auto v = expand(raw, &err, command);
+            if (v) err = answerProblem(op, raw, *v);
+            if (!v || !err.empty()) { setError(in, err); return Flow::Fail; }
             a.a.push_back(*v);
         }
 
@@ -260,6 +325,7 @@ public:
         const int rowsBefore = env.rows;
         if (tracing) before = vars;
         const OpOutcome o = (*impl)(env, a);
+        learn(in, *spec);
         if (tracing) traceOp(in, a.a, o, before, rowsBefore);
         warnings.insert(warnings.end(), env.warnings.begin(), env.warnings.end());   // what the operation had to say
         env.warnings.clear();

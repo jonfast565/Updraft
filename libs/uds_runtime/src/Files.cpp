@@ -1,8 +1,10 @@
 #include "updraft/uds/Files.h"
+#include "Place.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/TrustedPath.h"
 
 #include <cerrno>
 #include <cstring>
@@ -107,16 +109,28 @@ int umaskMode()
 // through to its target; an existing file's permissions are kept.
 class AtomicFile {
 public:
-    explicit AtomicFile(const std::string &path) : m_final(resolve(path))
+    enum class Link { WriteThrough, Replace };
+    explicit AtomicFile(const std::string &path, Link link = Link::WriteThrough)
+        : m_final(Place::guarded() || link == Link::Replace ? path : resolve(path))
+#ifndef _WIN32
+        , m_at(m_final, Place::Missing::Fail, link == Link::Replace ? Place::LastLink::Keep : Place::LastLink::Follow)
+#endif
     {
-        m_temp = m_final + ".tmp-" + std::to_string(std::random_device()());
+        const std::string suffix = ".tmp-" + std::to_string(std::random_device()());
+#ifdef _WIN32
+        m_temp = m_final + suffix;
         const int mode = Files::modeOf(m_final);
         m_mode = mode >= 0 ? mode : umaskMode();
-#ifdef _WIN32
+        if (m_why = Place::refusal(m_final); !m_why.empty()) return;
         m_out.open(Fs::path(m_temp), std::ios::binary | std::ios::trunc);
         m_open = bool(m_out);
 #else
-        m_fd = ::open(m_temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (!m_at.ok()) { m_why = m_at.why(); return; }
+        m_temp = m_at.name() + suffix;
+        struct stat st{};
+        m_there = ::fstatat(m_at.folder(), m_at.name(), &st, 0) == 0;
+        m_mode = m_there ? Place::copiedMode(st) : umaskMode();
+        m_fd = ::openat(m_at.folder(), m_temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         m_open = m_fd >= 0;
         if (!m_open) m_why = errnoText();
 #endif
@@ -132,7 +146,7 @@ public:
 #ifdef _WIN32
         return exists(m_final) && (targetStatus(m_final).permissions() & fs::perms::owner_write) == fs::perms::none;
 #else
-        return exists(m_final) && ::access(m_final.c_str(), W_OK) != 0;
+        return m_there && ::faccessat(m_at.folder(), m_at.name(), W_OK, 0) != 0;
 #endif
     }
     const std::string &finalPath() const { return m_final; }
@@ -168,29 +182,34 @@ public:
         m_fd = -1;
 #endif
         m_open = false;
+#ifdef _WIN32
         std::error_code ec;
         if (ok) fs::rename(Fs::path(m_temp), Fs::path(m_final), ec);
-#ifdef _WIN32
         if (ok && !ec) Files::setMode(m_final, m_mode);
-#endif
         if (ok && !ec) return true;
         if (ec) m_why = ec.message();
         fs::remove(Fs::path(m_temp), ec);
+#else
+        if (ok && ::renameat(m_at.folder(), m_temp.c_str(), m_at.folder(), m_at.name()) == 0) return true;
+        if (ok) m_why = errnoText();
+        ::unlinkat(m_at.folder(), m_temp.c_str(), 0);
+#endif
         return false;
     }
 
     void cancel()
     {
         if (!m_open) return;
+        m_open = false;
 #ifdef _WIN32
         m_out.close();
+        std::error_code ec;
+        fs::remove(Fs::path(m_temp), ec);
 #else
         ::close(m_fd);
         m_fd = -1;
+        ::unlinkat(m_at.folder(), m_temp.c_str(), 0);
 #endif
-        m_open = false;
-        std::error_code ec;
-        fs::remove(Fs::path(m_temp), ec);
     }
 
 private:
@@ -203,7 +222,12 @@ private:
         return target.is_absolute() ? Fs::utf8(target) : cleanPath(folderOf(path) + "/" + Fs::utf8(target));
     }
 
-    std::string m_final, m_temp, m_why;
+    std::string m_final;
+#ifndef _WIN32
+    Place m_at;
+    bool m_there = false;
+#endif
+    std::string m_temp, m_why;
     int m_mode = 0644;
     bool m_open = false;
 #ifdef _WIN32
@@ -215,6 +239,49 @@ private:
 
 } // namespace
 
+// A file read from start to end. A reader in an administrator's process takes no link somebody else can change.
+class Files::Source {
+public:
+#ifdef _WIN32
+    explicit Source(const std::string &path) : m_in(Fs::path(path), std::ios::binary) { m_why = m_in ? std::string() : errnoText(); }
+    std::ptrdiff_t read(char *to, std::size_t size)
+    {
+        m_in.read(to, std::streamsize(size));
+        return m_in.bad() ? -1 : std::ptrdiff_t(m_in.gcount());
+    }
+#else
+    explicit Source(const std::string &path) : m_at(path, Place::Missing::Fail, Place::LastLink::Follow), m_fd(m_at.openRead())
+    {
+        if (m_fd < 0) m_why = m_at.ok() ? errnoText() : m_at.why();
+        else if (::fstat(m_fd, &m_stat) != 0) m_why = errnoText();
+    }
+    ~Source() { if (m_fd >= 0) ::close(m_fd); }
+    Source(const Source &) = delete;
+    Source &operator=(const Source &) = delete;
+    std::ptrdiff_t read(char *to, std::size_t size)
+    {
+        ssize_t n = 0;
+        do n = ::read(m_fd, to, size);
+        while (n < 0 && errno == EINTR);
+        return n;
+    }
+    const struct stat &status() const { return m_stat; }
+    // Only root can have made it what it is: the file and its folder are root's and nobody else may write them.
+    bool rootOnly() const { return !m_at.othersCanWrite() && Place::rootOnly(m_stat); }
+#endif
+    const std::string &why() const { return m_why; }   // "" when it is open
+
+private:
+    std::string m_why;
+#ifdef _WIN32
+    std::ifstream m_in;
+#else
+    Place m_at;
+    int m_fd = -1;
+    struct stat m_stat{};
+#endif
+};
+
 int Files::modeOf(const std::string &path)
 {
     const fs::file_status s = targetStatus(path);
@@ -223,9 +290,23 @@ int Files::modeOf(const std::string &path)
 
 bool Files::setMode(const std::string &path, int mode)
 {
+#ifdef _WIN32
+    if (!Place::refusal(path).empty()) return false;
     std::error_code ec;
     fs::permissions(Fs::path(path), fs::perms(mode) & fs::perms::all, fs::perm_options::replace, ec);
     return !ec;
+#else
+    if (!Place::guarded()) return ::chmod(path.c_str(), mode_t(mode & 07777)) == 0;
+    const Place at(path, Place::Missing::Fail, Place::LastLink::Follow);
+    const int fd = at.openRead();
+    if (fd < 0) return false;
+    // A second name of a file elsewhere (/etc/shadow) can be planted without being a link: leave such a file alone.
+    struct stat st{};
+    const bool planted = ::fstat(fd, &st) != 0 || (S_ISREG(st.st_mode) && st.st_nlink > 1 && at.othersCanWrite());
+    const bool ok = !planted && ::fchmod(fd, mode_t(mode & 07777)) == 0;
+    ::close(fd);
+    return ok;
+#endif
 }
 
 bool Files::isInside(const std::string &child, const std::string &root)
@@ -259,21 +340,75 @@ bool Files::ensureParent(const std::string &path, std::string *err)
 {
     const std::string parent = absoluteFolderOf(path);
     if (isDir(parent)) return true;
-    std::error_code ec;
-    fs::create_directories(Fs::path(parent), ec);
-    if (!ec && isDir(parent)) return true;
+    if (makePath(parent) && isDir(parent)) return true;
     return fail(err, "cannot create directory " + parent);
+}
+
+bool Files::makePath(const std::string &dir)
+{
+#ifdef _WIN32
+    if (!Place::refusal(dir).empty()) return false;
+    std::error_code ec;
+    fs::create_directories(Fs::path(dir), ec);
+    return !ec;
+#else
+    return Place::makeFolder(dir, nullptr);
+#endif
+}
+
+bool Files::removeEmptyDir(const std::string &dir)
+{
+#ifdef _WIN32
+    std::error_code ec;
+    return Place::refusal(dir).empty() && fs::remove(Fs::path(dir), ec) && !ec;
+#else
+    const Place at(dir);
+    return at.ok() && ::unlinkat(at.folder(), at.name(), AT_REMOVEDIR) == 0;
+#endif
+}
+
+bool Files::rename(const std::string &from, const std::string &to)
+{
+    if (exists(to)) return false;
+    return renameOver(from, to, nullptr);
+}
+
+bool Files::renameOver(const std::string &from, const std::string &to, std::string *err)
+{
+#ifdef _WIN32
+    if (const std::string why = Place::refusal(from) + Place::refusal(to); !why.empty()) return fail(err, why);
+    std::error_code ec;
+    fs::rename(Fs::path(from), Fs::path(to), ec);
+    return !ec || fail(err, ec.message());
+#else
+    const Place a(from), b(to);
+    if (!a.ok() || !b.ok()) return fail(err, a.ok() ? b.why() : a.why());
+    return ::renameat(a.folder(), a.name(), b.folder(), b.name()) == 0 || fail(err, errnoText());
+#endif
 }
 
 bool Files::removeFileOrLink(const std::string &path)
 {
-    if (!isLink(path) && !fs::is_regular_file(targetStatus(path))) return false;
+#ifdef _WIN32
+    if (!Place::refusal(path).empty() || (!isLink(path) && !isFile(path))) return false;
     std::error_code ec;
     return fs::remove(Fs::path(path), ec) && !ec;
+#else
+    const Place at(path);
+    struct stat st{};
+    if (!at.look(&st) || !(S_ISLNK(st.st_mode) || S_ISREG(st.st_mode))) return false;
+    return ::unlinkat(at.folder(), at.name(), 0) == 0;
+#endif
 }
 
-bool Files::copyFile(const std::string &from, const std::string &to, std::string *err)
+bool Files::copyFile(const std::string &from, const std::string &to, std::string *err) { return copy(from, to, false, err); }
+bool Files::copyRootOwned(const std::string &from, const std::string &to, std::string *err) { return copy(from, to, true, err); }
+
+#ifdef _WIN32
+bool Files::copy(const std::string &from, const std::string &to, bool rootOwned, std::string *err)
 {
+    if (const std::string why = Place::refusal(from) + Place::refusal(to); !why.empty()) return fail(err, why);
+    if (const std::string doubt = rootOwned ? doubtAbout(Source(from), from) : std::string(); !doubt.empty()) return fail(err, doubt);
     if (!ensureParent(to, err)) return false;
     std::error_code ec;
     if (existsAny(to)) fs::remove(Fs::path(to), ec);
@@ -282,6 +417,26 @@ bool Files::copyFile(const std::string &from, const std::string &to, std::string
     setMode(to, modeOf(from));
     return true;
 }
+#else
+bool Files::copy(const std::string &from, const std::string &to, bool rootOwned, std::string *err)
+{
+    const auto failed = [&](const std::string &why) { return fail(err, "cannot copy " + from + " to " + to + ": " + why); };
+    Source in(from);
+    if (!in.why().empty()) return failed(in.why());
+    if (const std::string doubt = rootOwned ? doubtAbout(in, from) : std::string(); !doubt.empty()) return failed(doubt);
+    if (!S_ISREG(in.status().st_mode)) return failed("not a file");
+    if (!ensureParent(to, err)) return false;
+    AtomicFile out(to, AtomicFile::Link::Replace);
+    if (!out.isOpen()) return failed(out.why());
+    std::string buf(std::size_t(1) << 20, '\0');
+    std::ptrdiff_t n = 0;
+    while ((n = in.read(buf.data(), buf.size())) > 0)
+        if (!out.write(std::string_view(buf.data(), std::size_t(n)))) return failed(out.why());
+    if (n < 0) return failed("it can't be read");
+    out.setMode(Place::copiedMode(in.status()));
+    return out.commit() || failed(out.why());
+}
+#endif
 
 bool Files::syncFile(const std::string &path, std::string *err)
 {
@@ -317,45 +472,76 @@ bool Files::copyFileDurable(const std::string &from, const std::string &to, std:
     return copyFile(from, to, err) && syncFile(to, err);
 }
 
+std::vector<std::string> Files::list(const std::string &dir, bool *ok)
+{
+#ifdef _WIN32
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (fs::directory_iterator it(Fs::path(dir), ec), end; !ec && it != end; it.increment(ec)) names.push_back(Fs::utf8(it->path().filename()));
+    *ok = !ec;
+    return names;
+#else
+    return Place::list(dir, ok);
+#endif
+}
+
 bool Files::copyTree(const std::string &from, const std::string &to, std::string *err)
 {
-    if (isLink(from) || fs::is_regular_file(targetStatus(from))) return copyFile(from, to, err);
-    if (!isDir(from)) return fail(err, "cannot copy " + from + ": no such file or directory");
-    std::error_code ec;
-    fs::create_directories(Fs::path(to), ec);
-    if (!isDir(to)) return fail(err, "cannot create " + to);
-    for (fs::directory_iterator it(Fs::path(from), ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string name = Fs::utf8(it->path().filename());
-        if (!copyTree(from + "/" + name, to + "/" + name, err)) return false;
+    // a link stays a link: its target may be anything, also what only root may read
+    if (isLink(from)) {
+        const std::string target = readLink(from);   // before anything goes: `to` may be the same link
+        if (target.empty()) return fail(err, "cannot read the link " + from);
+        return ensureParent(to, err) && (!existsAny(to) || removeTree(to, err)) && makeSymlink(target, to, err);
     }
-    setMode(to, modeOf(from));
+    if (fs::is_regular_file(targetStatus(from))) return copyFile(from, to, err);
+    if (!isDir(from)) return fail(err, "cannot copy " + from + ": no such file or directory");
+    if (!makePath(to) || !isDir(to)) return fail(err, "cannot create " + to);
+    bool ok = false;
+    for (const std::string &name : list(from, &ok))
+        if (!copyTree(from + "/" + name, to + "/" + name, err)) return false;
+    if (!ok) return fail(err, "cannot read " + from);
+    setMode(to, modeOf(from) & (Place::guarded() ? 0777 : 07777));
     return true;
 }
 
 bool Files::removeTree(const std::string &path, std::string *err)
 {
-    std::error_code ec;
-    if (isLink(path) || fs::is_regular_file(targetStatus(path))) {
-        if (!fs::remove(Fs::path(path), ec) || ec) return fail(err, "cannot remove " + path);
-        return true;
-    }
+    if (isLink(path) || fs::is_regular_file(targetStatus(path))) return removeFileOrLink(path) || fail(err, "cannot remove " + path);
     if (!exists(path)) return true;
     // Make sure read-only directories can be emptied (restored from backup with their old mode afterwards).
     setMode(path, modeOf(path) | 0700);
+#ifdef _WIN32
+    if (const std::string why = Place::refusal(path); !why.empty()) return fail(err, why);
+    std::error_code ec;
     fs::remove_all(Fs::path(path), ec);
-    if (ec || existsAny(path)) return fail(err, "cannot remove directory " + path);
+#else
+    emptyAndRemove(path);
+#endif
+    if (existsAny(path)) return fail(err, "cannot remove directory " + path);
     return true;
 }
+
+#ifndef _WIN32
+// Whatever is at `path`, a link never followed. Goes on after a failure: what is left shows at the end.
+void Files::emptyAndRemove(const std::string &path)
+{
+    const Place at(path);
+    struct stat st{};
+    if (!at.look(&st)) return;
+    if (!S_ISDIR(st.st_mode)) { ::unlinkat(at.folder(), at.name(), 0); return; }
+    if ((st.st_mode & 0700) != 0700) setMode(path, int(st.st_mode & 07777) | 0700);
+    bool ok = false;
+    for (const std::string &name : Place::list(path, &ok)) emptyAndRemove(path + "/" + name);
+    ::unlinkat(at.folder(), at.name(), AT_REMOVEDIR);
+}
+#endif
 
 bool Files::moveTree(const std::string &from, const std::string &to, std::string *err)
 {
     if (!existsAny(from)) return fail(err, "cannot move " + from + ": no such file or directory");
+    if (Fs::absolutePath(from) == Fs::absolutePath(to)) return true;   // it is there already; below, the source would go
     if (!ensureParent(to, err)) return false;
-    std::error_code ec;
-    if (!existsAny(to)) {   // a rename never replaces what is there; that goes through the copy below
-        fs::rename(Fs::path(from), Fs::path(to), ec);
-        if (!ec) return true;
-    }
+    if (!existsAny(to) && renameOver(from, to, nullptr)) return true;   // a rename never replaces what is there; that goes through the copy below
     // Different volumes (backup dir vs. install dir): copy, then remove the source.
     if (!copyTree(from, to, err)) return false;
     return removeTree(from, err);
@@ -365,24 +551,22 @@ bool Files::installFile(const std::string &src, const std::string &dest, const s
                         std::string *err, const std::function<void(std::int64_t)> &onChunk)
 {
     if (isDir(src)) return fail(err, "cannot read " + src + ": file to open is a directory");
-    std::ifstream in(Fs::path(src), std::ios::binary);
-    if (!in) return fail(err, "cannot read " + src + ": " + errnoText());
+    Source in(src);
+    if (!in.why().empty()) return fail(err, "cannot read " + src + ": " + in.why());
     if (!ensureParent(dest, err)) return false;
     AtomicFile out(dest);
     if (out.replacesReadOnly()) return fail(err, "cannot write " + dest + ": Existing file " + out.finalPath() + " is not writable");
     if (!out.isOpen()) return fail(err, "cannot write " + dest + ": " + out.why());
     base::Sha256 h;
     std::string buf(std::size_t(1) << 20, '\0');
-    while (in) {
-        in.read(buf.data(), std::streamsize(buf.size()));
-        const std::streamsize n = in.gcount();
-        if (n <= 0) break;
+    std::ptrdiff_t n = 0;
+    while ((n = in.read(buf.data(), buf.size())) > 0) {
         const std::string_view chunk(buf.data(), std::size_t(n));
         h.add(chunk);
         if (!out.write(chunk)) return fail(err, "write failed for " + dest + ": " + out.why());
         if (onChunk) onChunk(n);
     }
-    if (in.bad()) return fail(err, "read failed for " + src);
+    if (n < 0) return fail(err, "read failed for " + src);
     if (!expectedSha256.empty() && base::Crypto::toHex(h.finish()) != expectedSha256)
         return fail(err, "payload file " + src + " does not match its recorded checksum");
     out.setMode(mode >= 0 ? mode : (std::max(modeOf(src), 0) | 0200));
@@ -433,7 +617,8 @@ bool Files::makeSymlink(const std::string &target, const std::string &linkPath, 
     (void)linkPath;
     return fail(err, "symlinks are not supported on this platform");
 #else
-    if (::symlink(target.c_str(), linkPath.c_str()) == 0) return true;
+    const Place at(linkPath);
+    if (at.ok() && ::symlinkat(target.c_str(), at.folder(), at.name()) == 0) return true;
     return fail(err, "cannot create symlink " + linkPath + " -> " + target);
 #endif
 }
@@ -449,11 +634,44 @@ bool Files::writeFile(const std::string &path, std::string_view data, int keepMo
     return true;
 }
 
-bool Files::readFileLimited(const std::string &path, std::int64_t maxBytes, std::string *out, std::string *err)
+bool Files::guarded() { return Place::guarded(); }
+void Files::guardForTests(bool on) { Place::guardForTests(on); }
+
+bool Files::makeRootOwnedDir(const std::string &dir, std::string *err)
+{
+    if (!Place::guarded()) return makePath(dir) || fail(err, "cannot create " + dir);
+    std::string why;
+    if (existsAny(dir) && !base::TrustedPath::isTrusted(dir, &why) && !removeTree(dir, err)) return false;
+    if (!makePath(dir)) return fail(err, "cannot create " + dir);
+#ifdef _WIN32
+    return base::TrustedPath::shareReadOnly(dir, err);
+#else
+    return setMode(dir, 0755) || fail(err, "cannot set the permissions of " + dir);
+#endif
+}
+
+// Asked of what is already open, so nothing can be swapped after the answer. "" = nobody but root made it.
+std::string Files::doubtAbout(const Source &in, const std::string &path)
+{
+    if (!Place::guarded()) return {};
+#ifdef _WIN32
+    (void)in;
+    std::string why;
+    return base::TrustedPath::isTrusted(folderOf(path), &why) && base::TrustedPath::isTrusted(path, &why) ? std::string() : why;
+#else
+    return in.rootOnly() ? std::string() : path + " can be changed by somebody other than root";
+#endif
+}
+
+bool Files::readRootOwned(const std::string &path, std::int64_t maxBytes, std::string *out, std::string *err) { return read(path, maxBytes, true, out, err); }
+bool Files::readFileLimited(const std::string &path, std::int64_t maxBytes, std::string *out, std::string *err) { return read(path, maxBytes, false, out, err); }
+
+bool Files::read(const std::string &path, std::int64_t maxBytes, bool rootOwned, std::string *out, std::string *err)
 {
     if (isDir(path)) return fail(err, "cannot read " + path + ": file to open is a directory");
-    std::ifstream f(Fs::path(path), std::ios::binary);
-    if (!f) return fail(err, "cannot read " + path + ": " + errnoText());
+    Source in(path);
+    if (!in.why().empty()) return fail(err, "cannot read " + path + ": " + in.why());
+    if (const std::string doubt = rootOwned ? doubtAbout(in, path) : std::string(); !doubt.empty()) return fail(err, doubt);
     std::error_code ec;
     const auto size = fs::file_size(Fs::path(path), ec);
     const auto tooBig = [&] { return fail(err, path + " is larger than " + std::to_string(maxBytes) + " bytes"); };
@@ -461,12 +679,12 @@ bool Files::readFileLimited(const std::string &path, std::int64_t maxBytes, std:
     // read to the end, not to the stat size: /proc and pipes report 0
     out->clear();
     std::string buf(64 * 1024, '\0');
-    while (f) {
-        f.read(buf.data(), std::streamsize(buf.size()));
-        out->append(buf.data(), std::size_t(f.gcount()));
+    std::ptrdiff_t n = 0;
+    while ((n = in.read(buf.data(), buf.size())) > 0) {
+        out->append(buf.data(), std::size_t(n));
         if (std::int64_t(out->size()) > maxBytes) return tooBig();
     }
-    if (f.bad()) return fail(err, "cannot read " + path);
+    if (n < 0) return fail(err, "cannot read " + path);
     return true;
 }
 

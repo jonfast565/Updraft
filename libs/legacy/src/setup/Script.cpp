@@ -30,10 +30,10 @@ const std::map<std::string, Script::Spec> &Script::commands()
         {"Chmod", {&Script::chmod, {}}}, {"Symlink", {&Script::symlink, {}}}, {"IfFileExists", {&Script::ifFileExists, {1, 2}}},
         {"FileWrite", {&Script::fileWrite, {}}}, {"FileReplace", {&Script::fileReplace, {}}}, {"WriteINIStr", {&Script::writeIni, {}}},
         {"ReadINIStr", {&Script::readIni, {0}}}, {"DeleteINIStr", {&Script::deleteIni, {}}}, {"JsonSet", {&Script::jsonSet, {}}}, {"JsonGet", {&Script::jsonGet, {0}}},
-        {"Exec", {&Script::exec, {}}}, {"ExecWait", {&Script::execWait, {1}}}, {"ReadEnvStr", {&Script::readEnv, {0}}},
+        {"Exec", {&Script::exec, {}, 0}}, {"ExecWait", {&Script::execWait, {1}, 0}}, {"ReadEnvStr", {&Script::readEnv, {0}}},
         {"WriteRegStr", {&Script::writeText, {}}}, {"WriteRegExpandStr", {&Script::writeExpand, {}}}, {"WriteRegDWORD", {&Script::writeDword, {}}},
         {"WriteRegQWORD", {&Script::writeQword, {}}}, {"ReadRegStr", {&Script::readReg, {0}}}, {"DeleteRegValue", {&Script::deleteValue, {}}}, {"DeleteRegKey", {&Script::deleteKey, {}}},
-        {"CreateShortcut", {&Script::shortcut, {}}}, {"AddUninstallEntry", {&Script::uninstallEntry, {}}}, {"RebootRequired", {&Script::rebootRequired, {}}},
+        {"CreateShortcut", {&Script::shortcut, {}, 2}}, {"AddUninstallEntry", {&Script::uninstallEntry, {}, 4}}, {"RebootRequired", {&Script::rebootRequired, {}}},
         {"CheckDiskSpace", {&Script::diskSpace, {0}}}, {"OSVersion", {&Script::osVersion, {0}}}, {"IsUserAdmin", {&Script::isAdmin, {0}}},
     };
     return all;
@@ -85,12 +85,17 @@ void Script::result(const std::string &name, const std::optional<std::string> &v
     set("LASTERROR", value ? "0" : "1");
 }
 
-std::optional<std::string> Script::expand(const std::string &text, std::string *why) const
+std::optional<std::string> Script::expand(const std::string &text, std::string *why, bool command) const
 {
-    return Strings::interpolate(text, [this](const std::string &n) -> std::optional<std::string> {
+    const auto value = [this](const std::string &n) -> std::optional<std::string> {
         const auto it = m_vars.find(n);
         return it == m_vars.end() ? std::nullopt : std::optional<std::string>(it->second);
-    }, why);
+    };
+    if (!command) return Strings::interpolate(text, value, why);
+    auto line = Strings::interpolateCommand(text, value, why);
+    if (!line || m_ground.host.paths().style() != Paths::Style::Windows) return line;
+    if (*why = Strings::batchProblem(text, *line, value); !why->empty()) line.reset();
+    return line;
 }
 
 // Relative to $OUTDIR.
@@ -252,7 +257,7 @@ Script::Flow Script::execute(const Instr &in)
     std::string why = here ? "" : "not on this system";
     Call c{{}, {}, in.data};
     for (std::size_t i = 0; here && i < in.args.size(); ++i) {
-        const auto v = spec->second.raw.count(int(i)) ? std::optional<std::string>(in.args[i]) : expand(in.args[i], &why);
+        const auto v = spec->second.raw.count(int(i)) ? std::optional<std::string>(in.args[i]) : expand(in.args[i], &why, int(i) == spec->second.command && !in.flags.count("words"));
         if (!v) return stopped(in, why);
         c.a.push_back(*v);
     }

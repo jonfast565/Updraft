@@ -10,6 +10,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Xml.h"
+#include "updraft/uds/Strings.h"
 #include "updraft/uds/Files.h"
 
 #include <algorithm>
@@ -198,7 +199,7 @@ OpOutcome windowsFileAssoc(OpEnv &env, const OpArgs &a, const std::string &ext, 
     OpOutcome out;
     if (!Reg::put(env, op, classes + "\\" + progId, {}, {"sz", desc}, &out)) return out;
     if (!Reg::put(env, op, classes + "\\" + progId + "\\DefaultIcon", {}, {"sz", icon}, &out)) return out;
-    if (!Reg::put(env, op, classes + "\\" + progId + "\\shell\\open\\command", {}, {"sz", command}, &out)) return out;
+    if (!Reg::put(env, op, classes + "\\" + progId + "\\shell\\open\\command", {}, {"sz", Strings::windowsCommand(command)}, &out)) return out;
     if (OpOutcome o = claimExtension(env, classes, ext, progId); !o.ok || o.crash) return o;
     // listed under "Open with" (after the extension's own value: undo and uninstall run backwards, so the key that
     // value may have created is emptied last and removed with it)

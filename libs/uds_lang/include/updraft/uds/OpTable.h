@@ -21,9 +21,15 @@ struct UPDRAFT_UDS_LANG_EXPORT OpSpec {
     std::vector<std::string> platforms;      // empty = all; else subset of windows/macos/linux
     bool mutating = true;                    // skipped (and described) in --dry-run
     bool requiresSD = false;                 // MessageBox: /SD is mandatory
+    // Positions and flags that hold a command line: a variable's value in one never becomes more than one word of it
+    // (Strings::interpolateCommand), unless the script says /words.
+    std::vector<int> commandArgs = {};
+    std::vector<std::string> commandFlags = {};
 
     bool isOutVar(int pos) const { return std::find(outVars.begin(), outVars.end(), pos) != outVars.end(); }
     bool isLabel(int pos) const { return std::find(labels.begin(), labels.end(), pos) != labels.end(); }
+    bool isCommand(int pos) const { return std::find(commandArgs.begin(), commandArgs.end(), pos) != commandArgs.end(); }
+    bool isCommand(const std::string &flag) const { return std::find(commandFlags.begin(), commandFlags.end(), flag) != commandFlags.end(); }
     bool runsOn(std::string_view os) const { return platforms.empty() || std::find(platforms.begin(), platforms.end(), os) != platforms.end(); }
 };
 

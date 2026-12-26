@@ -455,4 +455,39 @@ std::string Text::fromWide(const wchar_t *w)
 }
 #endif
 
+std::vector<std::string> Text::splitCommand(std::string_view command)
+{
+    // UTF-16 units, as QText::splitCommand saw them: a word ends at any Unicode space (U+00A0, U+3000, ...)
+    std::vector<std::string> args;
+    std::u16string tmp;
+    int quoteCount = 0;
+    bool inQuote = false, quoted = false;
+    const auto flush = [&] {
+        // unlike Qt, "" is an empty word: dropping it would give the next word its place
+        if (!tmp.empty() || quoted) args.push_back(fromUtf16(tmp));
+        tmp.clear();
+        quoted = false;
+    };
+    for (const char16_t c : toUtf16(command)) {
+        if (c == u'"') {
+            if (++quoteCount == 3) {   // the third consecutive quote is a literal one
+                quoteCount = 0;
+                tmp += c;
+            }
+            continue;
+        }
+        if (quoteCount) {
+            if (quoteCount == 1) inQuote = !inQuote;
+            quoted = quoted || quoteCount == 2;
+            quoteCount = 0;
+        }
+        const bool blank = (c < 0xD800 || c > 0xDFFF) && isUnicodeSpace(c);
+        if (!inQuote && blank) flush();
+        else tmp += c;
+    }
+    quoted = quoted || quoteCount == 2;
+    flush();
+    return args;
+}
+
 } // namespace updraft::base

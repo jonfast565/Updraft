@@ -34,9 +34,14 @@ public:
     Kind kind(const std::string &path) const { return computer.kind(native(path)); }
     bool there(const std::string &path) const { return kind(path) != Kind::None; }
     std::optional<std::vector<std::string>> list(const std::string &folder) const;
-    bool makeFolder(const std::string &path) { return host.makeFolder(native(path)); }
-    bool removeFolder(const std::string &path) { return computer.removeFolder(native(path)); }
-    bool remove(const std::string &path) { return host.remove(native(path)); }
+    // Whatever changes something first asks whether the path leads where it seems to.
+    bool safe(const std::string &path, bool followed = false) const { return !computer.misled(native(path), followed); }
+    bool makeFolder(const std::string &path) { return safe(path, true) && host.makeFolder(native(path)); }
+    bool removeFolder(const std::string &path) { return safe(path) && computer.removeFolder(native(path)); }
+    bool remove(const std::string &path) { return safe(path) && host.remove(native(path)); }
+    bool rename(const std::string &from, const std::string &to) { return safe(from) && safe(to) && host.rename(native(from), native(to)); }
+    bool setMode(const std::string &path, int mode) { return safe(path, true) && computer.setMode(native(path), mode); }
+    bool makeLink(const std::string &target, const std::string &path) { return safe(path) && computer.makeLink(target, native(path)); }
     // Renames, or copies where that cannot be: the new one is whole before the old one goes.
     bool move(const std::string &from, const std::string &to);
     bool copy(const std::string &from, const std::string &to, bool fromPackage = false, std::string *sha256 = nullptr);   // *sha256 stays "" for a file that is more than its bytes

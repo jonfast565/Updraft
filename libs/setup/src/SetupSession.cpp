@@ -138,8 +138,14 @@ public:
 #endif
     }
 
-    // Readers see the old or the new content; a new file is shared like any program's output, as before.
-    static bool writeAtomic(const std::string &path, std::string_view data) { return Fs::writeFileAtomic(path, data, Fs::Access::KeepOrShared); }
+    // Readers see the old or the new content. What an administrator's setup writes is read again as root: see Files::readRootOwned.
+    static bool writeAtomic(const std::string &path, std::string_view data) { return Files::writeFile(path, data, Files::guarded() ? 0644 : -1, nullptr); }
+
+    static std::optional<std::string> read(const std::string &path, std::string *err)
+    {
+        std::string text;
+        return Files::readRootOwned(path, kMaxRecordFile, &text, err) ? std::optional(text) : std::nullopt;
+    }
 
     // Copies and/or hashes in 1 MiB chunks so a large package shows progress: `report` gets 0..1.
     static bool stream(const std::string &from, const std::string &to, base::Sha256 *hash, const std::function<void(double)> &report)
@@ -165,9 +171,16 @@ public:
         return in.eof() && (!out || std::fclose(out.release()) == 0);
     }
 
+    static std::string digest(std::string_view text)
+    {
+        base::Sha256 h;
+        h.add(text);
+        return base::Crypto::toHex(h.finish());
+    }
+
     static Json readJson(const std::string &path)
     {
-        const auto text = Fs::readFile(path, kMaxRecordFile);
+        const auto text = read(path, nullptr);
         const auto doc = text ? Json::parse(*text) : std::nullopt;
         return doc ? *doc : Json();
     }
@@ -289,12 +302,30 @@ bool SetupSession::authenticate(const std::string &pkgPath, std::string *err)
 bool SetupSession::readRecord(const std::string &dir, std::string *programText, std::string *logText, std::string *err) const
 {
     const std::string rec = RecordFile::join(dir, kRecordDir);
-    const auto p = Fs::readFile(rec + "/program.udsc", kMaxRecordFile);
-    const auto l = Fs::readFile(rec + "/install-log.json", kMaxRecordFile);
+    std::string why;
+    const auto p = RecordFile::read(rec + "/program.udsc", &why);
+    const auto l = RecordFile::read(rec + "/install-log.json", &why);
+    if (Files::guarded() && Files::existsAny(rec) && (!p || !l)) {
+        *err = "the installation record of " + dir + " can't be trusted as an administrator (" + why + "). Uninstall it as the person who installed it, or install it again first";
+        return false;
+    }
     if (!p || !l) { *err = dir + " has no Updraft installation record"; return false; }
+    if (!recordIsOf(dir, *p, *l, err)) return false;
     *programText = *p;
     *logText = *l;
     return true;
+}
+
+// Whoever owns the folder can't change root's record in it, but can put root's record of another product there. So the
+// record names its folder and holds the digests of its parts, so that no two records can be mixed.
+bool SetupSession::recordIsOf(const std::string &dir, const std::string &program, const std::string &log, std::string *err) const
+{
+    if (!Files::guarded()) return true;
+    const Json state = RecordFile::readJson(RecordFile::join(dir, kRecordDir) + "/state.json");
+    const bool whole = state["program_sha256"].asString() == RecordFile::digest(program) && state["log_sha256"].asString() == RecordFile::digest(log);
+    if (whole && state["dir"].asString() == Fs::cleanPath(Fs::absolutePath(dir))) return true;
+    *err = "the installation record in " + dir + " belongs to another folder: " + (state["dir"].asString().empty() ? std::string("unknown") : state["dir"].asString());
+    return false;
 }
 
 bool SetupSession::loadInstalled(const std::string &dir, std::string *err)
@@ -340,7 +371,9 @@ bool SetupSession::loadForMaintenance(const std::string &dir, Maintenance kind, 
     if (m_options.package.empty()) {
         const std::string kept = rec + "/setup.upkg";
         if (!RecordFile::isFile(kept)) { *err = "this installation keeps no copy of its package; give the package with --package"; return false; }
-        m_options.package = kept;
+        // a copy nobody can swap: this one is about to run
+        m_options.package = workFile("kept.upkg");
+        if (!Files::copyRootOwned(kept, m_options.package, err)) return false;
     }
     if (!load(err)) return false;
     if (m_program.product != recorded->product) {
@@ -673,8 +706,9 @@ void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
         }
         recordSeq = journal->begin("InstallRecord", {rec}, undo);
     }
-    if (!Fs::makeDirs(rec) || !RecordFile::writeAtomic(rec + "/program.udsc", recordedProgram())
-        || !RecordFile::writeAtomic(rec + "/install-log.json", InstallLogEntry::toJson(r.installLog).dump()))
+    const std::string program = recordedProgram(), log = InstallLogEntry::toJson(r.installLog).dump();
+    if (!Files::makeRootOwnedDir(rec, &err) || !RecordFile::writeAtomic(rec + "/program.udsc", program)
+        || !RecordFile::writeAtomic(rec + "/install-log.json", log))
         r.warnings.push_back("could not write the installation record in " + rec + "; --uninstall will not work");
     // What Modify / Repair need later: the sections and the answers (never the license key).
     Json answers = Json::Object{};
@@ -683,7 +717,8 @@ void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
     Json sections = Json::Array{};
     for (const std::string &s : selectedSections()) sections.push(s);
     Json state = Json::Object{};
-    state.set("sections", sections).set("answers", answers).set("activation", m_activationState).set("version", m_program.version);
+    state.set("sections", sections).set("answers", answers).set("activation", m_activationState).set("version", m_program.version)
+        .set("dir", Fs::cleanPath(Fs::absolutePath(dir))).set("program_sha256", RecordFile::digest(program)).set("log_sha256", RecordFile::digest(log));
     if (!RecordFile::writeAtomic(rec + "/state.json", state.dump()))
         r.warnings.push_back("could not record the installation choices; Modify and Repair will not work");
     // A copy of the package, when the script offers Modify in Add/Remove Programs (the original may be gone by then).
@@ -691,14 +726,10 @@ void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
     if (offersModify()) {
         const std::string src = workFile("package.upkg");
         if (RecordFile::canonical(src) != RecordFile::canonical(keptPkg)) {
-            RecordFile::remove(keptPkg + ".tmp");
-            std::error_code ec;
-            const bool copied = fs::copy_file(Fs::path(src), Fs::path(keptPkg + ".tmp"), ec) && !ec;
-            if (copied) { RecordFile::remove(keptPkg); fs::rename(Fs::path(keptPkg + ".tmp"), Fs::path(keptPkg), ec); }
-            if (!copied || ec) r.warnings.push_back("could not keep a copy of the package; Modify and Repair will need it given with --package");
+            if (!Files::copyFile(src, keptPkg, nullptr) || (Files::guarded() && !Files::setMode(keptPkg, 0644))) r.warnings.push_back("could not keep a copy of the package; Modify and Repair will need it given with --package");
         }
     } else {
-        RecordFile::remove(keptPkg);
+        Files::removeFileOrLink(keptPkg);
     }
     // What uninstall needs to free this computer's seat: the key's hash only, never the key.
     const std::string actFile = rec + "/activation.json";
@@ -709,7 +740,7 @@ void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
         if (!RecordFile::writeAtomic(actFile, a.dump()))
             r.warnings.push_back("could not record the activation; uninstall will not free this computer's seat");
     } else {
-        RecordFile::remove(actFile);   // a reinstall without activation must not free a seat it does not hold
+        Files::removeFileOrLink(actFile);   // a reinstall without activation must not free a seat it does not hold
     }
     if (journal) {
         journal->markDone(recordSeq);
@@ -759,9 +790,8 @@ RunResult SetupSession::uninstall(Host *host)
 void SetupSession::finishUninstall(Host *host, RunResult *r)
 {
     deactivateSeat(host, r);
-    std::error_code ec;
-    fs::remove_all(Fs::path(RecordFile::join(m_installedDir, kRecordDir)), ec);   // our own record only
-    fs::remove(Fs::path(m_installedDir), ec);                                    // only if now empty
+    Files::removeTree(RecordFile::join(m_installedDir, kRecordDir), nullptr);   // our own record only
+    Files::removeEmptyDir(m_installedDir);                                      // only if now empty
     const bool later = Fs::existsAny(m_installedDir) && uds::Files::onlyParkedFiles(m_installedDir);
     if (later) uds::Files::deleteAtReboot(m_installedDir);
     // the runtime saw our record in the folder and reported it as left in place

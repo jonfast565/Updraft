@@ -44,6 +44,8 @@ public:
     static std::string trimmed(std::string_view s);     // without leading and trailing ASCII whitespace
     // Without leading and trailing Unicode White_Space (U+00A0, U+3000, ...).
     static std::string trimmedUnicode(std::string_view utf8);
+    // The words of a command line: "quotes" keep spaces, three quotes are a quotation mark, "" is an empty word.
+    static std::vector<std::string> splitCommand(std::string_view command);
     static bool isUnicodeSpace(char32_t c);
     // Equal ignoring case as Qt::CaseInsensitive compares: each code point by its simple case folding.
     static bool equalsIgnoreCase(std::string_view a, std::string_view b);

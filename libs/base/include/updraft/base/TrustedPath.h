@@ -22,6 +22,9 @@ public:
     static bool makePrivateDir(const std::string &dir, int posixMode, std::string *why);
     // Restricts an existing file or folder to its owner: POSIX 0600 (a folder 0700); Windows: the protected DACL above.
     static bool restrictToOwner(const std::string &path, std::string *why);
+    // Everyone may read it, only SYSTEM, Administrators and root may write: POSIX 0755 (a file 0644); Windows: a protected
+    // DACL that what is made in the folder inherits, owned by Administrators. For an administrator's process.
+    static bool shareReadOnly(const std::string &path, std::string *why);
     // Whether only its owner may use it: POSIX no group or other bits; Windows a protected DACL that grants nobody but
     // SYSTEM, Administrators and the current user.
     static bool isPrivate(const std::string &path);

@@ -4,6 +4,7 @@
 #include "updraft/base/Progress.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/Files.h"
+#include "updraft/uds/SystemFolders.h"
 #include "updraft/uds/Undo.h"
 
 #include <algorithm>
@@ -44,25 +45,6 @@ public:
     }
     static std::string absoluteFolder(const std::string &p) { return Files::folderOf(Fs::absolutePath(p)); }
 
-    // QFile::rename: never replaces what is already at `to` (a dangling link does not count).
-    static bool rename(const std::string &from, const std::string &to)
-    {
-        if (Files::exists(to)) return false;
-        std::error_code ec;
-        fs::rename(Fs::path(from), Fs::path(to), ec);
-        return !ec;
-    }
-    static bool makePath(const std::string &dir)
-    {
-        std::error_code ec;
-        fs::create_directories(Fs::path(dir), ec);
-        return !ec;
-    }
-    static bool removeEmptyDir(const std::string &dir)
-    {
-        std::error_code ec;
-        return fs::remove(Fs::path(dir), ec) && !ec;
-    }
     static bool isEmptyDir(const std::string &dir)   // an unreadable folder lists nothing
     {
         std::error_code ec;
@@ -77,6 +59,9 @@ public:
         const std::u16string u = Text::toUtf16(c);
         if (u.size() == 3 && u[1] == u':' && u[2] == u'/') return true; // drive root
         if (u.size() == 2 && u[1] == u':') return true;
+        // what a sandbox stands in for is judged by its place in it
+        const std::string inside = !env.sys.sysRoot.empty() && c.starts_with(env.sys.sysRoot + "/") ? c.substr(env.sys.sysRoot.size()) : c;
+        if (SystemFolders::isOne(inside)) return true;
         return std::count(c.begin(), c.end(), '/') < 2 && c.find(':') == std::string::npos;   // "/usr", "/opt"
     }
 
@@ -116,7 +101,7 @@ OpOutcome makeDirs(OpEnv &env, const std::string &op, const std::string &dir)
     Undo::List undo;
     for (const std::string &d : missing) undo.push_back(Undo::removeDir(d));
     if (!env.record(op, {dir}, undo)) return env.abortOutcome();
-    if (!Paths::makePath(dir) && !Files::isDir(dir)) return OpOutcome::fail("cannot create directory " + dir);
+    if (!Files::makePath(dir) && !Files::isDir(dir)) return OpOutcome::fail("cannot create directory " + dir);
     env.done();
     for (const std::string &d : missing) env.logInstall("dir", d);
     if (missing.empty() && Paths::insideInstDir(env, dir)) env.logInstall("dir", dir);
@@ -145,7 +130,7 @@ public:
             undo.push_back(Undo::removeFile(aside));
         }
         if (!env.record(op, {dest}, undo)) return env.abortOutcome();
-        if (!aside.empty() && !Paths::rename(dest, aside)) return OpOutcome::fail("cannot move locked file " + dest + " aside");
+        if (!aside.empty() && !Files::rename(dest, aside)) return OpOutcome::fail("cannot move locked file " + dest + " aside");
         if (!install() && !retryAside(existed)) return OpOutcome::fail(err);
         env.done();
         if (!aside.empty()) env.deferCleanup(aside);
@@ -171,12 +156,12 @@ private:
     {
         if (!aside.empty() || !existed || !Files::isFile(dest) || Text::contains(err, "checksum")) return false;
         aside = OpEnv::asideName(dest);
-        if (!Paths::rename(dest, aside)) { aside.clear(); return false; }
+        if (!Files::rename(dest, aside)) { aside.clear(); return false; }
         err.clear();
         if (meter) meter->done -= written;   // the retry writes it all again
         written = 0;
         if (install()) return true;
-        Paths::rename(aside, dest);
+        Files::rename(aside, dest);
         return false;
     }
 
@@ -279,6 +264,7 @@ OpOutcome opRename(OpEnv &env, const OpArgs &a)
 {
     const std::string from = env.path(a.a[0]), to = env.path(a.a[1]);
     std::string err;
+    if (Paths::isDangerousRoot(env, from)) return OpOutcome::fail("refusing to move " + from);
     if (!Files::existsAny(from)) return OpOutcome::fail(from + " does not exist");
     if (Files::existsAny(to)) return OpOutcome::fail("rename target " + to + " already exists");
     Undo::List undo;
@@ -320,7 +306,7 @@ OpOutcome copyTree(OpEnv &env, const std::string &src, const std::string &dst)
     StepBytes meter{env};
     for (const std::string &f : files) meter.total += Paths::sizeOf(src + '/' + f);
     for (const std::string &f : files)
-        if (o = placeFile(env, "CopyFiles", src + '/' + f, dst + '/' + f, {}, Files::modeOf(src + '/' + f), &meter); stop(o)) return o;
+        if (o = placeFile(env, "CopyFiles", src + '/' + f, dst + '/' + f, {}, Files::modeOf(src + '/' + f) & 0777, &meter); stop(o)) return o;
     meter.finish(files.empty() ? std::string() : Files::fileName(files.back()));
     return {};
 }
@@ -333,7 +319,7 @@ OpOutcome opCopyFiles(OpEnv &env, const OpArgs &a)
     if (Files::isLink(src)) return OpOutcome::fail("refusing to copy symlink " + src);
     if (Files::isFile(src)) {
         if (Files::isDir(dst)) dst = dst + '/' + Files::fileName(src);
-        return placeFile(env, "CopyFiles", src, dst, {}, Files::modeOf(src));
+        return placeFile(env, "CopyFiles", src, dst, {}, Files::modeOf(src) & 0777);
     }
     if (!a.flag("r")) return OpOutcome::fail(src + " is a directory (use /r)");
     if (dst == src || dst.starts_with(src + '/')) return OpOutcome::fail("cannot copy " + src + " into itself");
@@ -400,7 +386,7 @@ bool removalUndo(OpEnv &env, const std::string &path, Undo::List *undo, std::str
 // Moves a file out of the way instead of deleting it; it is removed later (or after a restart).
 bool parkAside(OpEnv &env, const std::string &path, const std::string &aside, std::string *err)
 {
-    if (!Paths::rename(path, aside)) {
+    if (!Files::rename(path, aside)) {
         if (err) *err = "cannot move locked file " + path + " aside";
         return false;
     }
@@ -453,7 +439,7 @@ bool removeEmptyDirJournaled(OpEnv &env, const std::string &path, bool *nonEmpty
         *crash = env.abortOutcome();
         return false;
     }
-    if (!Paths::removeEmptyDir(path)) {
+    if (!Files::removeEmptyDir(path)) {
         if (err) *err = "cannot remove directory " + path;
         return false;
     }

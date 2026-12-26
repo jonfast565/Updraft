@@ -91,6 +91,10 @@ public:
     // A command line split into words the way Qt's splitCommand does it: any Unicode space separates, double quotes
     // group, three double quotes in a row are one literal quote. Single quotes are ordinary characters.
     static std::vector<std::string> splitCommand(std::string_view command);
+    // Where Windows finds a program given by its bare name: the system's folders, then those of `path` (PATH) that are
+    // whole; never the folder of this program nor the current one. "" when it is nowhere. Pure, so that it is tested anywhere.
+    static std::string windowsProgram(const std::string &name, const std::string &systemFolder, const std::string &path,
+                                      const std::function<bool(const std::string &)> &isFile);
     // The first executable file called `name` in PATH (or `name` itself when it has a folder and is executable); "" if none.
     static std::string findExecutable(const std::string &name);
     // The running program and its folder, symlinks resolved; "" when the OS does not say.

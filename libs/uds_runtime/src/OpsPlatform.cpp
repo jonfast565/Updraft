@@ -7,6 +7,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/uds/Strings.h"
 #include "updraft/uds/SystemProbe.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Undo.h"
@@ -106,6 +107,7 @@ OpOutcome windowsShortcut(OpEnv &env, Shortcut s)
 {
     if (const std::string why = Reg::needNativeOrSandbox(env); !why.empty()) return OpOutcome::fail(why);
     if (!s.path.ends_with(".lnk")) s.path += ".lnk";
+    s.args = Strings::windowsCommand(s.args);
     if (Reg::sandboxed(env)) {   // sandbox stand-in: a readable text record at the .lnk path
         const std::string text = "[updraft-shortcut]\ntarget=" + s.target + "\nargs=" + s.args + "\nicon=" + s.icon + "\ndescription=" + s.desc + "\n";
         return JournaledFile::write(env, "CreateShortcut", s.path, text, -1);
@@ -148,13 +150,13 @@ OpOutcome windowsUninstallEntry(OpEnv &env, const OpArgs &a)
     const std::string op = "AddUninstallEntry";
     OpOutcome out;
     const std::pair<const char *, std::string> strs[] = {{"DisplayName", a.a[1]}, {"DisplayVersion", a.a[2]}, {"Publisher", a.a[3]},
-                                                         {"UninstallString", Reg::nativeInstDir(env, a.a[4])}, {"InstallLocation", Reg::nativeInstDir(env, env.outDir())}};
+                                                         {"UninstallString", Reg::nativeInstDir(env, Strings::windowsCommand(a.a[4]))}, {"InstallLocation", Reg::nativeInstDir(env, env.outDir())}};
     for (const auto &[n, v] : strs)
         if (!Reg::put(env, op, key, n, {"sz", v}, &out)) return out;
     if (!a.flagValue("icon").empty() && !Reg::put(env, op, key, "DisplayIcon", {"sz", env.path(a.flagValue("icon"))}, &out)) return out;
     // /modify: Settings and Programs and Features show a Modify (Change) button that runs this command
     // (for example "<setup>" --modify "$INSTDIR"); Windows has no Repair button for programs that are not MSI.
-    const std::string modify = Reg::nativeInstDir(env, a.flagValue("modify"));
+    const std::string modify = Reg::nativeInstDir(env, Strings::windowsCommand(a.flagValue("modify")));
     if (!modify.empty() && !Reg::put(env, op, key, "ModifyPath", {"sz", modify}, &out)) return out;
     if (modify.empty() && !Reg::put(env, op, key, "NoModify", {"dword", "1"}, &out)) return out;
     if (!Reg::put(env, op, key, "NoRepair", {"dword", "1"}, &out)) return out;

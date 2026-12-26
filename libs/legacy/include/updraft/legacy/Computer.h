@@ -69,6 +69,8 @@ public:
     virtual bool setMode(const std::string &, int) { return true; }
     virtual std::string linkTarget(const std::string &) const { return {}; }
     virtual bool makeLink(const std::string &, const std::string &) { return false; }
+    // A link that other people could have put there is on the way to it (setup/Trail.h). `followed`: at its end too.
+    virtual bool misled(const std::string &, bool /*followed*/) const { return false; }
     virtual Registry *registry() { return nullptr; }
     virtual std::string makeShortcut(const Shortcut &) = 0;                                        // "" or why not
     virtual bool shortcuts() const { return true; }                                               // false: the system has none, a script goes on without

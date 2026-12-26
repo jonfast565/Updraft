@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Paths.h"
+#include "updraft/legacy/Trail.h"
 
 #include <climits>
 #include <cstdio>
@@ -101,6 +102,17 @@ std::string MacOSXComputer::linkTarget(const std::string &path) const
 }
 
 bool MacOSXComputer::makeLink(const std::string &target, const std::string &path) { return symlink(target.c_str(), path.c_str()) == 0; }
+
+bool MacOSXComputer::misled(const std::string &path, bool followed) const
+{
+    if (geteuid() != 0) return false;   // it can change nothing that the person could not
+    const auto look = [this](const std::string &p) -> std::optional<legacy::Trail::Seen> {
+        struct stat s;
+        if (lstat(p.c_str(), &s) != 0) return std::nullopt;
+        return legacy::Trail::Seen{S_ISLNK(s.st_mode) ? linkTarget(p) : std::string(), s.st_uid == 0, (s.st_mode & (S_IWGRP | S_IWOTH)) != 0, (s.st_mode & S_ISVTX) != 0};
+    };
+    return legacy::Trail::misled(path, look, followed ? legacy::Trail::End::Followed : legacy::Trail::End::Itself);
+}
 
 std::string MacOSXComputer::shortcutEnding(const std::string &target) const { return legacy::Paths::extension(target) == ".app" ? "" : ".command"; }
 

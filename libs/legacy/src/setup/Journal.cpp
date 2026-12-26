@@ -40,7 +40,7 @@ bool Journal::record(Json::Array undo, std::string *why)
     const std::string to = path("u", m_records), half = m_folder + "/half";
     m_ground.remove(half);
     if (!m_ground.write(half, Json(std::move(undo)).dump(), why)) return false;
-    if (!m_ground.host.rename(m_ground.native(half), m_ground.native(to))) { *why = "cannot write " + to; return false; }
+    if (!m_ground.rename(half, to)) { *why = "cannot write " + to; return false; }
     ++m_records;
     return true;
 }
@@ -87,7 +87,7 @@ std::string Journal::undo(const Json &item)
     else if (k == "newdir" && m_ground.kind(p) == Kind::Folder) m_ground.removeFolder(p);   // what is not empty holds something of somebody else's
     else if (k == "dir") ok = m_ground.makeFolder(p);
     else if (k == "move" && m_ground.there(b) && !m_ground.there(p)) ok = m_ground.move(b, p);
-    else if (k == "mode" && m_ground.there(p)) ok = m_ground.computer.setMode(m_ground.native(p), int(item["m"].integer().value_or(0644)));
+    else if (k == "mode" && m_ground.there(p)) ok = m_ground.setMode(p, int(item["m"].integer().value_or(0644)));
     else if (k == "reg" || k == "newreg" || k == "key" || k == "newkey") ok = undoRegistry(k, item);
     return ok ? std::string() : p;
 }

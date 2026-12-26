@@ -128,6 +128,131 @@ std::optional<std::string> Strings::interpolate(std::string_view s, const Lookup
     return ok ? std::optional<std::string>(std::move(out)) : std::nullopt;
 }
 
+namespace {
+
+// A command line as it is written, and whether the next character is inside quotes: the state of Process::splitCommand.
+class CommandLine {
+public:
+    void text(std::string_view t) { for (const char c : t) add(c); }
+
+    void value(const std::string &v)
+    {
+        if (v.empty()) { m_empty = m_empty || m_out.empty() || isSpace(m_out.back()); return; }
+        m_empty = false;
+        // two quotes just before say nothing, but with one more they would be a quotation mark
+        if (m_quotes == 2) { m_out.resize(m_out.size() - 2); m_quotes = 0; }
+        const bool inside = m_inside != (m_quotes == 1);
+        const bool plain = v.find('"') == std::string::npos && !hasSpace(v);
+        if (!inside && !plain) add('"');
+        for (const char c : v) {
+            if (c == '"') { add(c); add(c); }
+            add(c);
+        }
+        if (!inside && !plain) add('"');
+    }
+    std::string take()
+    {
+        if (m_empty && !m_inside && !m_out.empty()) m_out += "\"\"";   // nothing but an empty value: no words at all
+        return std::move(m_out);
+    }
+
+private:
+    static bool isSpace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
+    static bool hasSpace(const std::string &v)
+    {
+        for (const char16_t c : base::Text::toUtf16(v))
+            if ((c < 0xD800 || c > 0xDFFF) && base::Text::isUnicodeSpace(c)) return true;
+        return false;
+    }
+    void add(char c)
+    {
+        // a word of nothing but empty values is an empty word, or the next one would take its place
+        if (m_empty && !m_inside && isSpace(c)) m_out += "\"\"";
+        m_empty = false;
+        m_out += c;
+        if (c == '"') { m_quotes = m_quotes == 2 ? 0 : m_quotes + 1; return; }
+        if (m_quotes == 1) m_inside = !m_inside;
+        m_quotes = 0;
+    }
+
+    std::string m_out;
+    int m_quotes = 0;      // so many just before
+    bool m_inside = false;
+    bool m_empty = false;  // the word so far is an empty value
+};
+
+} // namespace
+
+std::optional<std::string> Strings::interpolateCommand(std::string_view s, const Lookup &lookup, std::string *error)
+{
+    CommandLine line;
+    const bool ok = walk(s, [&](std::string_view t) { line.text(t); }, [&](const std::string &name, std::string *err) {
+        const auto v = lookup(name);
+        if (!v) return fail(err, "undefined variable $" + name);
+        line.value(*v);
+        return true;
+    }, error);
+    return ok ? std::optional<std::string>(line.take()) : std::nullopt;
+}
+
+std::string Strings::batchProblem(std::string_view raw, std::string_view line, const Lookup &lookup)
+{
+    const auto words = base::Text::splitCommand(line);
+    std::string program = words.empty() ? std::string() : base::Text::lower(normalizePath(words[0]));
+    program.erase(0, program.rfind('/') + 1);
+    const auto ends = [&](std::string_view with) { return program.size() >= with.size() && program.compare(program.size() - with.size(), with.size(), with) == 0; };
+    if (!ends(".bat") && !ends(".cmd") && program != "cmd" && program != "cmd.exe") return {};
+    std::string why;
+    validateInterpolation(raw, [&](const std::string &n) {
+        if (lookup(n).value_or(std::string()).find_first_of("\"%!^&|<>\r\n") != std::string::npos)
+            why = "$" + n + " holds a character that cmd.exe would act on; it can't be given to " + program;
+        return true;
+    }, nullptr);
+    return why;
+}
+
+namespace {
+
+// Every quotation mark is at the start or the end of a word, and none is text.
+bool readsTheSame(const std::string &line)
+{
+    bool inside = false;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        if (line[i] != '"') continue;
+        const char beside = inside ? (i + 1 < line.size() ? line[i + 1] : ' ') : (i > 0 ? line[i - 1] : ' ');
+        if ((beside != ' ' && beside != '\t') || (i > 0 && line[i - 1] == '\\')) return false;
+        inside = !inside;
+    }
+    return true;
+}
+
+// As CommandLineToArgvW undoes it.
+std::string windowsWord(const std::string &word)
+{
+    // "%1": what it becomes may have spaces
+    if (!word.empty() && word.find_first_of(" \t\n\v\"%") == std::string::npos) return word;
+    std::string out = "\"";
+    std::size_t slashes = 0;
+    for (const char c : word) {
+        if (c == '\\') { ++slashes; continue; }
+        out.append(c == '"' ? slashes * 2 + 1 : slashes, '\\');
+        slashes = 0;
+        out += c;
+    }
+    out.append(slashes * 2, '\\');
+    return out + '"';
+}
+
+} // namespace
+
+std::string Strings::windowsCommand(const std::string &line)
+{
+    if (readsTheSame(line)) return line;
+    std::string out;
+    for (const std::string &w : base::Text::splitCommand(line)) out += (out.empty() ? "" : " ") + windowsWord(w);
+    return out;
+}
+
 bool Strings::hasVariables(std::string_view s)
 {
     bool found = false;

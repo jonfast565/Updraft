@@ -37,9 +37,9 @@ std::vector<OpSpec> build()
     add({"JsonSet", 3, 3, {}, {}, {}, {}, true});
     add({"JsonGet", 3, 3, {}, {0}, {}, {}, false});
 
-    add({"Exec", 1, 1, {}, {}, {}, {}, true});
-    add({"ExecWait", 1, 2, {{"timeout", 1}}, {1}, {}, {}, true});
-    add({"ExecCapture", 2, 3, {{"timeout", 1}}, {1, 2}, {}, {}, true});
+    add({"Exec", 1, 1, {{"words", 0}}, {}, {}, {}, true, false, {0}});
+    add({"ExecWait", 1, 2, {{"timeout", 1}, {"words", 0}}, {1}, {}, {}, true, false, {0}});
+    add({"ExecCapture", 2, 3, {{"timeout", 1}, {"words", 0}}, {1, 2}, {}, {}, true, false, {0}});
     add({"ReadEnvStr", 2, 2, {}, {0}, {}, {}, false});
     add({"EnvSet", 3, 3, {}, {}, {}, {}, true});
     add({"EnvDelete", 2, 2, {}, {}, {}, {}, true});
@@ -53,16 +53,16 @@ std::vector<OpSpec> build()
     add({"ReadRegStr", 4, 4, {}, {0}, {}, win, false});
     add({"DeleteRegValue", 3, 3, {}, {}, {}, win, true});
     add({"DeleteRegKey", 2, 2, {}, {}, {}, win, true});
-    add({"CreateShortcut", 2, 3, {{"icon", 1}, {"desc", 1}, {"workdir", 1}}, {}, {}, {}, true});
-    add({"RegisterFileAssoc", 2, 2, {{"desc", 1}, {"machine", 0}, {"icon", 1}, {"progid", 1}, {"mime", 1}, {"bundleid", 1}, {"default", 0}, {"policy", 0}}, {}, {}, {}, true});
-    add({"AddUninstallEntry", 5, 5, {{"icon", 1}, {"machine", 0}, {"modify", 1}}, {}, {}, {}, true});
-    add({"ServiceInstall", 2, 2, {{"start", 1}, {"user", 0}, {"desc", 1}, {"account", 1}}, {}, {}, {}, true});
+    add({"CreateShortcut", 2, 3, {{"icon", 1}, {"desc", 1}, {"workdir", 1}}, {}, {}, {}, true, false, {2}});
+    add({"RegisterFileAssoc", 2, 2, {{"desc", 1}, {"machine", 0}, {"icon", 1}, {"progid", 1}, {"mime", 1}, {"bundleid", 1}, {"default", 0}, {"policy", 0}}, {}, {}, {}, true, false, {1}});
+    add({"AddUninstallEntry", 5, 5, {{"icon", 1}, {"machine", 0}, {"modify", 1}}, {}, {}, {}, true, false, {4}, {"modify"}});
+    add({"ServiceInstall", 2, 2, {{"start", 1}, {"user", 0}, {"desc", 1}, {"account", 1}}, {}, {}, {}, true, false, {1}});
     add({"ServiceRemove", 1, 1, {{"user", 0}}, {}, {}, {}, true});
     add({"ServiceStart", 1, 1, {{"user", 0}}, {}, {}, {}, true});
     add({"ServiceStop", 1, 1, {{"user", 0}}, {}, {}, {}, true});
     add({"FirewallAllow", 1, 2, {{"port", 1}, {"proto", 1}}, {}, {}, {}, true});
     add({"FirewallRemove", 1, 1, {}, {}, {}, {}, true});
-    add({"ScheduledTask", 2, 2, {{"trigger", 1}, {"at", 1}, {"args", 1}, {"user", 0}}, {}, {}, {}, true});
+    add({"ScheduledTask", 2, 2, {{"trigger", 1}, {"at", 1}, {"args", 1}, {"user", 0}}, {}, {}, {}, true, false, {}, {"args"}});
     add({"ScheduledTaskRemove", 1, 1, {{"user", 0}}, {}, {}, {}, true});
     add({"RebootRequired", 0, 0, {}, {}, {}, {}, false});
     add({"CheckDiskSpace", 2, 2, {}, {0}, {}, {}, false});

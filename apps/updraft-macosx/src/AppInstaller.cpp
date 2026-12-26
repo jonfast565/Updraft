@@ -2,6 +2,7 @@
 
 #include "CodeSign.h"
 
+#include "MacOSXComputer.h"
 #include "SitWriter.h"
 #include "Tree.h"
 #include "updraft/legacy/Payload.h"
@@ -85,6 +86,7 @@ std::string AppInstaller::place(const std::string &name) const
 {
     const std::string from = m_area + "/" + name, to = m_applications + "/" + name, old = m_replaced + "/" + name;
     if (!Tree::sameDisk(m_area, m_applications)) return "This client and " + m_applications + " must be on the same disk";
+    if (MacOSXComputer().misled(to, false)) return "Somebody else put a link on the way to " + to;
     if (!Tree::tidy(from)) return "Cannot prepare " + name;
     const bool replaces = Tree::exists(to);
     if (replaces && !Tree::sameApplication(to, from)) return "Something else called " + name + " is in " + m_applications;
