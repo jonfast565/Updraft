@@ -4,6 +4,7 @@
 //   updraft-boot-helper run           what the service starts
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
 #include "updraft/boot_helper/BootHelper.h"
 #include "updraft/boot_helper/HelperSetup.h"
@@ -35,6 +36,7 @@ private:
     static int status(const base::CommandLine &c);
     static int run(const base::CommandLine &c);
     static void watchSignals(io::EventLoop &loop);
+    static void keepLogSmall(io::EventLoop &loop);
     static void onSignal(int) { const char c = 1; (void)!::write(s_pipe[1], &c, 1); }
     static inline int s_pipe[2] = {-1, -1};
 };
@@ -118,10 +120,17 @@ int Program::run(const base::CommandLine &)
     o.config = *config;
     io::EventLoop loop;
     watchSignals(loop);
+    keepLogSmall(loop);
     BootHelper helper(loop, std::move(o), [](const std::string &line) { std::cerr << "updraft-boot-helper: " << line << std::endl; });
     if (!helper.start(&why)) return fail(why);
     loop.run();
     return 0;
+}
+
+void Program::keepLogSmall(io::EventLoop &loop)
+{
+    base::ServiceLog::keepSmall();
+    loop.after(std::chrono::hours(1), [&loop] { keepLogSmall(loop); });
 }
 
 void Program::watchSignals(io::EventLoop &loop)

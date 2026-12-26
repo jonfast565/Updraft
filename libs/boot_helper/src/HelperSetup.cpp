@@ -11,12 +11,15 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <thread>
 
 #ifndef _WIN32
+#include <grp.h>
 #include <pwd.h>
+#include <unistd.h>
 #endif
 
 namespace updraft::boot_helper {
@@ -32,6 +35,37 @@ constexpr std::size_t kMaxProgram = 64 * 1024 * 1024, kMaxLoader = 16 * 1024 * 1
 bool fail(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 std::string sum(const std::string &bytes) { return base::Crypto::sha256Hex(bytes); }
 std::string nameOf(const std::string &path) { return Fs::utf8(Fs::path(path).filename()); }
+
+#ifndef _WIN32
+// This process with another account's rights for files, until this goes away.
+class RightsOf {
+public:
+    explicit RightsOf(std::int64_t uid) : m_gid(::getegid())
+    {
+        const passwd *p = ::getpwuid(uid_t(uid));
+        if (!p) return;
+        m_groups.resize(std::size_t(std::max(::getgroups(0, nullptr), 0)));
+        if (::getgroups(int(m_groups.size()), m_groups.data()) < 0) return;
+        const gid_t gid = p->pw_gid;
+        m_changed = true;
+        m_ok = ::setgroups(1, &gid) == 0 && ::setegid(gid) == 0 && ::seteuid(uid_t(uid)) == 0;
+    }
+    ~RightsOf()
+    {
+        if (!m_changed) return;
+        // Going on with half of the rights would be worse than ending here.
+        if (::seteuid(0) != 0 || ::setegid(m_gid) != 0 || ::setgroups(int(m_groups.size()), m_groups.data()) != 0) std::abort();
+    }
+    RightsOf(const RightsOf &) = delete;
+    RightsOf &operator=(const RightsOf &) = delete;
+    bool ok() const { return m_ok; }
+
+private:
+    gid_t m_gid;
+    std::vector<gid_t> m_groups;
+    bool m_changed = false, m_ok = false;
+};
+#endif
 } // namespace
 
 HelperSetup::System HelperSetup::System::real()
@@ -54,6 +88,14 @@ HelperSetup::System HelperSetup::System::real()
 #endif
         return std::nullopt;
     };
+    s.readAs = [](std::int64_t uid, const std::string &path, std::string *why) -> std::optional<std::string> {
+#ifndef _WIN32
+        const RightsOf rights(uid);
+        if (rights.ok()) return Fs::readRegular(path, kMaxLoader, why);
+#endif
+        fail(why, "cannot take on that account's rights");
+        return std::nullopt;
+    };
     s.ask = &base::CommandLine::confirmed;
     s.say = [](const std::string &line) { std::cout << line << "\n"; };
     s.carries = &boot_net::Ipv4::onInterface;
@@ -66,15 +108,38 @@ bool HelperSetup::install(const Request &request, std::string *why)
     if (!gather(request, &plan, why)) return false;
     show(plan);
     if (!m_s.ask("Install it?")) return fail(why, "nothing was changed");
+    const bool hadCopy = Fs::existsAny(m_s.programs.copyPath());
+    const std::string service = Fs::readFile(m_s.places.serviceFile, 64 * 1024).value_or(std::string());
     stopService();
     std::string problem;
-    if (write(plan, &problem) && startService(&problem)) {
+    if (setAside(&problem) && write(plan, &problem) && startService(&problem)) {
+        Fs::removeTree(before());
         m_s.say("The boot helper runs. In the agent's config: \"netboot\": {\"enabled\": true, \"dhcp\": \"helper\"}");
         return true;
     }
+    return fail(why, problem + "; " + takeBack(service, hadCopy));
+}
+
+bool HelperSetup::setAside(std::string *why) const
+{
+    if (!Fs::existsAny(m_s.places.config())) return true;
+    std::error_code ec;
+    if (Fs::removeTree(before())) fs::rename(Fs::path(m_s.places.folder), Fs::path(before()), ec);
+    return (!ec && !Fs::existsAny(m_s.places.folder)) || fail(why, "cannot set the earlier boot helper aside");
+}
+
+std::string HelperSetup::takeBack(const std::string &service, bool hadCopy) const
+{
+    const bool aside = Fs::existsAny(before());
+    if (!aside && Fs::existsAny(m_s.places.config()) && !service.empty())   // it was never moved
+        return startService(nullptr) ? "the one from before runs again" : "the one from before is still there, but did not start";
     stopService();
-    removeAll();
-    return fail(why, problem + "; the boot helper was removed again");
+    removeAll(!hadCopy);
+    if (!aside) return "the boot helper was removed again";
+    std::error_code ec;
+    fs::rename(Fs::path(before()), Fs::path(m_s.places.folder), ec);
+    const bool back = !ec && put(m_s.places.serviceFile, service, false, nullptr) && startService(nullptr);
+    return back ? "the one from before runs again" : "the one from before could not be started again";
 }
 
 bool HelperSetup::gather(const Request &r, Plan *out, std::string *why) const
@@ -88,7 +153,7 @@ bool HelperSetup::gather(const Request &r, Plan *out, std::string *why) const
     const std::string foreign = m_s.launchd ? boot_net::MachO::foreign(*self) : std::string();
     if (!foreign.empty()) return fail(why, "this build of the helper must not run as root: " + foreign);
     out->program = *self;
-    if (!gatherFiles(r, out, why)) return false;
+    if (!gatherFiles(r, *uid, out, why)) return false;
     Json pins = Json::Object(), network = r.network;
     for (const auto &[key, path] : {std::pair{"bios", &r.iPxeBios}, std::pair{"efi", &r.iPxeEfi}, std::pair{"arm64", &r.iPxeArm64}}) {
         const auto it = std::find_if(out->files.begin(), out->files.end(), [&](const File &f) { return f.path == *path; });
@@ -104,7 +169,7 @@ bool HelperSetup::gather(const Request &r, Plan *out, std::string *why) const
     return gatherDnsmasq(r, out, why);
 }
 
-bool HelperSetup::gatherFiles(const Request &r, Plan *out, std::string *why) const
+bool HelperSetup::gatherFiles(const Request &r, std::int64_t uid, Plan *out, std::string *why) const
 {
     for (const std::string &path : {r.iPxeBios, r.iPxeEfi, r.iPxeArm64}) {
         if (path.empty()) continue;
@@ -112,8 +177,8 @@ bool HelperSetup::gatherFiles(const Request &r, Plan *out, std::string *why) con
         if (std::any_of(out->files.begin(), out->files.end(), [&](const File &f) { return f.name == name; }))
             return fail(why, "two iPXE files are called " + name + ": rename one");
         std::string err;
-        auto bytes = Fs::readRegular(path, kMaxLoader, &err);
-        if (!bytes) return fail(why, "cannot read " + path + ": " + err);
+        auto bytes = m_s.readAs(uid, path, &err);
+        if (!bytes) return fail(why, r.user + " cannot read " + path + ": " + err);
         out->files.push_back({path, name, std::move(*bytes)});
     }
     return true;
@@ -137,7 +202,7 @@ void HelperSetup::show(const Plan &p) const
     m_s.say("Network:  " + n.interfaceName + ", " + n.address);
     m_s.say("DHCP:     " + (proxy ? std::string("the network's own server stays; this adds where to boot from") : "this computer gives out " + n.rangeFirst + " to " + n.rangeLast));
     m_s.say("Account:  " + p.config.user);
-    for (const File &f : p.files) m_s.say("iPXE:     " + f.path + "\n  SHA-256 " + sum(f.bytes));
+    for (const File &f : p.files) m_s.say("iPXE:     " + f.path + " (" + std::to_string(f.bytes.size()) + " bytes)" + "\n  SHA-256 " + sum(f.bytes));
     m_s.say("dnsmasq:  " + (p.dnsmasq ? p.dnsmasq->described() + "  copied to " + m_s.programs.copyPath() : p.runs));
     m_s.say("\nWhoever controls the account " + p.config.user + " will decide what machines on this network start from.");
     if (!proxy) m_s.say("A network must have only one DHCP server: use this on a network of its own.");
@@ -194,13 +259,16 @@ bool HelperSetup::runs() const
     return m_s.launchd ? m_s.run({"/bin/launchctl", "print", std::string("system/") + kLabel}) : m_s.run({"systemctl", "is-active", "--quiet", kUnit});
 }
 
-bool HelperSetup::removeAll() const
+// Each part is tried, also when one before it could not be removed.
+bool HelperSetup::removeAll(bool dnsmasqToo) const
 {
     const HelperPlaces &at = m_s.places;
-    bool gone = Fs::remove(at.serviceFile) && Fs::removeTree(at.folder) && Fs::removeTree(at.work);
+    bool gone = Fs::remove(at.serviceFile);
+    gone = Fs::removeTree(at.folder) && gone;
+    gone = Fs::removeTree(at.work) && gone;
     if (!at.logFile.empty()) gone = Fs::remove(at.logFile) && gone;
     if (!m_s.launchd) m_s.run({"systemctl", "daemon-reload"});
-    if (!m_s.agentIsSystems) gone = m_s.programs.forget() && gone;
+    if (dnsmasqToo && !m_s.agentIsSystems) gone = m_s.programs.forget() && gone;
     return gone;
 }
 
@@ -208,7 +276,8 @@ bool HelperSetup::uninstall(std::string *why)
 {
     const bool kept = m_s.agentIsSystems && Fs::existsAny(m_s.programs.copyPath());
     stopService();
-    if (!removeAll()) return fail(why, "not everything could be removed: look at " + m_s.places.folder + " and " + m_s.places.serviceFile);
+    const bool rest = Fs::removeTree(before());
+    if (!removeAll(true) || !rest) return fail(why, "not everything could be removed: look at " + m_s.places.folder + " and " + m_s.places.serviceFile);
     m_s.say("The boot helper is gone." + (kept ? " The copy of dnsmasq stays for the machine-wide agent." : std::string()));
     return true;
 }

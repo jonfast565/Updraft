@@ -29,7 +29,6 @@ std::string DnsmasqConfig::addresses(const BootNetwork &c, const Paths &p)
     out += "dhcp-range=" + c.rangeFirst + ',' + c.rangeLast + ',' + c.netmask + ',' + std::to_string(c.leaseMinutes) + "m\n";
     out += "dhcp-option=option:router," + c.router + "\ndhcp-option=option:dns-server," + dns + "\n";
     out += "dhcp-authoritative\n";
-    out += "dhcp-leasefile=" + p.leaseFile + "\n";
     out += "dhcp-hostsfile=" + p.hostsFile + "\n";
     out += "dhcp-match=set:efi64,option:client-arch,7\ndhcp-match=set:efi64,option:client-arch,9\n";
     out += "dhcp-match=set:arm64,option:client-arch,11\n";
@@ -45,6 +44,8 @@ std::string DnsmasqConfig::text(const BootNetwork &c, const Paths &p)
     out += "port=0\n";   // no DNS service
     out += "interface=" + c.interfaceName + "\nbind-interfaces\n";
     out += "pid-file=" + p.pidFile + "\nenable-tftp\ntftp-root=" + p.tftpRoot + "\n";
+    // Beside a router it gives out nothing, but opens the file all the same, as root: without this, one in a folder of Homebrew's.
+    out += "dhcp-leasefile=" + p.leaseFile + "\n";
     out += "dhcp-userclass=set:ipxe,iPXE\n";
     out += c.dhcp == BootNetwork::Dhcp::Proxy ? proxy(c) : addresses(c, p);
     out += "dhcp-boot=tag:ipxe," + c.baseUrl() + "/pxe.ipxe\n";

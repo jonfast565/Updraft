@@ -62,7 +62,10 @@ void HelperLink::onServed(const ipc::Reply &reply)
 
 void HelperLink::onEvent(const std::string &name, const base::Json &params)
 {
-    if (name == "stopped") return failed(problemIn(params));
+    if (name == "stopped") {
+        m_running = false;   // it was given up, not just interrupted: no hurry to try again
+        return failed(problemIn(params));
+    }
     if (name != "lease") return;
     if (const auto lease = HelperWire::readLease(params)) m_events.lease(*lease);
 }

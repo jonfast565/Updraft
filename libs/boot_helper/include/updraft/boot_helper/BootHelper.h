@@ -21,6 +21,7 @@ public:
         HelperPlaces places;
         boot_net::DnsmasqProgram programs = {};
         std::chrono::milliseconds pause = std::chrono::seconds(2);   // DnsmasqRunner's
+        std::chrono::milliseconds settle = std::chrono::seconds(1);   // likewise
         ipc::Server::PeerLookup peers = {};                          // tests
     };
     using Log = std::function<void(const std::string &)>;

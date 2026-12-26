@@ -38,6 +38,8 @@ public:
     bool listen(const std::string &name, bool allowGroup, std::string *err);
     // Before listen(): on a machine-wide socket, let every local user connect. What each may do is the authorizer's.
     void setOpenToUsers(bool open) { m_openToUsers = open; }
+    // Before listen(), POSIX: the socket is this account's and nobody else can even connect (but root).
+    void setOwner(std::int64_t uid) { m_owner = uid; }
     // Who may be connected at all ("" = may), and how many: a peer over a limit, or refused, is hung up on at once.
     using Admission = std::function<std::string(const Peer &peer)>;
     // `spareOwners`: administrators and the server's own account are neither counted nor turned away, so nobody can lock them out.
@@ -97,6 +99,7 @@ private:
     std::uint64_t m_socketInode = 0;   // POSIX: the socket file this server made, removed again on close
     bool m_allowGroup = false;
     bool m_openToUsers = false;
+    std::int64_t m_owner = -1;
     std::string m_path;
     ConnId m_nextId = 1;
     std::map<ConnId, std::unique_ptr<Conn>> m_conns;

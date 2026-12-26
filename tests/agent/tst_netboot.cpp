@@ -658,11 +658,12 @@ public:
         test::TempDir dir;
         const std::string conf = boot_net::DnsmasqConfig::text(c, {dir.filePath("hosts"), dir.path(), dir.filePath("leases"), dir.filePath("pid")});
         REQUIRE_MESSAGE(base::Text::contains(conf, "dhcp-range=192.168.1.0,proxy,255.255.255.0\n"), conf);
+        REQUIRE(base::Text::contains(conf, "dhcp-leasefile=" + dir.filePath("leases") + "\n"));   // else root opens the one dnsmasq was built with
         REQUIRE(base::Text::contains(conf, "pxe-service=tag:!ipxe,x86PC,Updraft,undionly.kpxe\n"));
         REQUIRE(base::Text::contains(conf, "pxe-service=tag:!ipxe,X86-64_EFI,Updraft,ipxe.efi\n"));
         REQUIRE(base::Text::contains(conf, "pxe-service=tag:ipxe,x86PC,Updraft,http://192.168.1.77:8069/pxe.ipxe\n"));
         REQUIRE(base::Text::contains(conf, "dhcp-boot=tag:ipxe,http://192.168.1.77:8069/pxe.ipxe\n"));
-        for (const char *never : {"authoritative", "option:router", "option:dns-server", "leasefile", "ARM64"}) REQUIRE_MESSAGE(!base::Text::contains(conf, never), never);
+        for (const char *never : {"authoritative", "option:router", "option:dns-server", "ARM64"}) REQUIRE_MESSAGE(!base::Text::contains(conf, never), never);
         for (const char *program : {"/opt/homebrew/sbin/dnsmasq", "/usr/sbin/dnsmasq"}) {
             if (!base::Fs::existsAny(program)) continue;
             REQUIRE(base::Fs::writeFileAtomic(dir.filePath("conf"), conf));
@@ -678,7 +679,7 @@ public:
 #ifndef _WIN32
         test::TempDir dir;
         const std::string program = dir.filePath("dnsmasq"), good = dir.filePath("good");
-        REQUIRE(base::Fs::writeFileAtomic(program, "#!/bin/sh\ncase \"$1\" in --test) exit 0;; esac\n[ -e '" + good + "' ] && exec sleep 60\nexit 3\n"));
+        REQUIRE(base::Fs::writeFileAtomic(program, "#!/bin/sh\ncase \"$1\" in --test) exit 0;; esac\n[ -e '" + good + "' ] && exec sleep 60\nsleep 1.5\nexit 3\n"));
         REQUIRE(test::File::setPermissions(program, test::Perm::permissionsFromMode(0755)));
         REQUIRE(base::Fs::writeFileAtomic(dir.filePath("ipxe.efi"), "loader"));
         NetbootConfig c;

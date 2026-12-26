@@ -159,7 +159,7 @@ public:
         REQUIRE(a.becomes("dnsmasq"));
         m.open.clear();
         REQUIRE(a.becomes(""));
-        m.peer = 502;   // set up for another account since
+        m.peer = test::kUser + 1;   // set up for another account since
         m.helper.reset();
         m.start();
         REQUIRE(Wait::waitFor([&] { return a.server->problemDetail().find("hung up") != std::string::npos; }, 10000));

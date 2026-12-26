@@ -8,7 +8,9 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
+#include <condition_variable>
 #include <filesystem>
+#include <mutex>
 #include <thread>
 
 #ifndef _WIN32
@@ -33,6 +35,13 @@ public:
         if (m_thread.joinable()) m_thread.join();
     }
     void start() { m_thread = std::thread([this] { loop(); }); }
+    // Whether it stopped within `time` of its first start, and what it said last: a port that is taken shows there and not in --test.
+    std::string stoppedWithin(std::chrono::milliseconds time)
+    {
+        std::unique_lock lock(m_mutex);
+        m_stopped.wait_for(lock, time, [this] { return !m_firstStop.empty(); });
+        return m_firstStop;
+    }
     void reload()   // dnsmasq reads its hosts file again on SIGHUP
     {
 #ifndef _WIN32
@@ -48,10 +57,18 @@ private:
             const auto outcome = runOnce();
             if (m_stop) return;
             stops.push_back(Clock::now());
+            noteStop(outcome);
             std::erase_if(stops, [](Clock::time_point t) { return Clock::now() - t > std::chrono::minutes(5); });
             if (stops.size() >= 5) return m_onGiveUp("dnsmasq stopped five times in five minutes: " + outcome);
             for (int i = 0; i < 20 * int(stops.size()) && !m_stop; ++i) std::this_thread::sleep_for(m_pause / 20);
         }
+    }
+
+    void noteStop(const std::string &outcome)
+    {
+        const std::lock_guard lock(m_mutex);
+        if (m_firstStop.empty()) m_firstStop = m_lastLine.empty() ? outcome : outcome + ": " + m_lastLine;
+        m_stopped.notify_all();
     }
 
     std::string runOnce()
@@ -64,7 +81,8 @@ private:
         o.onOutput = [&](std::string_view data) {
             pending.append(data);
             for (std::size_t nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
-                m_onLine(pending.substr(0, nl));
+                m_lastLine = pending.substr(0, nl);
+                m_onLine(m_lastLine);
                 pending.erase(0, nl + 1);
             }
         };
@@ -76,6 +94,10 @@ private:
     std::string m_program, m_conf;
     std::chrono::milliseconds m_pause;
     std::function<void(std::string)> m_onLine, m_onGiveUp;
+    std::string m_lastLine;   // of its log; the thread's own
+    std::mutex m_mutex;
+    std::condition_variable m_stopped;
+    std::string m_firstStop;
     std::atomic<bool> m_stop{false};
     std::atomic<std::int64_t> m_pid{0};
     std::thread m_thread;
@@ -131,6 +153,10 @@ Problem DnsmasqRunner::run()
         [this](const std::string &line) { if (const auto lease = DnsmasqConfig::leaseFromLog(line); lease && m_events.lease) m_events.lease(*lease); },
         [this](const std::string &why) { if (m_events.gaveUp) m_events.gaveUp({"dnsmasq", why}); });
     m_supervisor->start();
+    if (const std::string why = m_supervisor->stoppedWithin(m_o.settle); !why.empty()) {
+        m_supervisor.reset();
+        return {"dnsmasq", "dnsmasq stopped at once: " + why};
+    }
     return {};
 }
 

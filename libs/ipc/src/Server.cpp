@@ -314,6 +314,7 @@ bool Server::openListener(const std::string &name, bool allowGroup, std::string 
     if (::bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr) != 0) return fail(sysError("cannot bind " + path), fd);
     if (::listen(fd, 16) != 0) return fail(sysError("cannot listen on " + path), fd);
     if (::chmod(tmp.c_str(), m_openToUsers && allowGroup ? 0777 : allowGroup ? 0770 : 0700) != 0) return fail(sysError("cannot set the mode of " + path), fd);
+    if (m_owner >= 0 && ::chown(tmp.c_str(), uid_t(m_owner), gid_t(-1)) != 0) return fail(sysError("cannot give away " + path), fd);
     if (::rename(tmp.c_str(), path.c_str()) != 0) return fail(sysError("cannot move the socket to " + path), fd);
     ::rmdir(tmpDir.c_str());
     struct stat st{};

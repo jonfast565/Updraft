@@ -12,7 +12,8 @@
 namespace updraft::boot_helper {
 
 // install, status and uninstall. An install shows what will run and for whom, asks, and copies everything that root will run or read into a
-// folder of root's; a later change to one of the originals changes nothing. When a step fails, nothing of it is left.
+// folder of root's; a later change to one of the originals changes nothing. When a step fails, nothing of it is left, and a helper that was there
+// before runs again.
 class UPDRAFT_BOOT_HELPER_EXPORT HelperSetup {
 public:
     struct Request {
@@ -30,6 +31,8 @@ public:
         bool agentIsSystems = false;                                               // the machine-wide agent is there too, and may use the copy of dnsmasq
         std::function<bool(const std::vector<std::string> &command)> run;          // true: it ended well
         std::function<std::optional<std::int64_t>(const std::string &user)> uidOf;
+        // A file read with that account's rights: what root alone may read must not end up on the network.
+        std::function<std::optional<std::string>(std::int64_t uid, const std::string &path, std::string *why)> readAs;
         std::function<bool(const std::string &question)> ask;
         std::function<void(const std::string &line)> say;
         std::function<bool(const std::string &interfaceName, const std::string &address)> carries;
@@ -58,7 +61,7 @@ private:
         std::string runs;
     };
     bool gather(const Request &r, Plan *out, std::string *why) const;
-    bool gatherFiles(const Request &r, Plan *out, std::string *why) const;
+    bool gatherFiles(const Request &r, std::int64_t uid, Plan *out, std::string *why) const;
     bool gatherDnsmasq(const Request &r, Plan *out, std::string *why) const;
     void show(const Plan &p) const;
     bool write(const Plan &p, std::string *why) const;
@@ -66,7 +69,10 @@ private:
     bool startService(std::string *why) const;
     bool runs() const;
     void stopService() const;
-    bool removeAll() const;
+    bool removeAll(bool dnsmasqToo) const;
+    std::string before() const { return m_s.places.folder + ".before"; }   // an earlier install, while a new one is made
+    bool setAside(std::string *why) const;
+    std::string takeBack(const std::string &service, bool hadCopy) const;   // what became of it, in words
 
     System m_s;
 };

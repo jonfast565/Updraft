@@ -3,6 +3,8 @@
 #include "updraft/boot_net/HelperWire.h"
 #include "updraft/boot_net/Ipv4.h"
 
+#include <utility>
+
 namespace updraft::boot_helper {
 
 using base::Json;
@@ -19,12 +21,12 @@ Json worded(const Problem &p)
 } // namespace
 
 BootHelper::BootHelper(io::Reactor &reactor, Options options, Log log)
-    : m_reactor(reactor), m_o(std::move(options)), m_log(std::move(log)),
+    : m_reactor(reactor), m_o(std::move(options)), m_log([log = std::move(log), last = std::string()](const std::string &line) mutable { if (std::exchange(last, line) != line) log(line); }),
       m_server(reactor, [this](const std::string &method, const Json &params) { return answer(method, params); })
 {
     if (m_o.peers) m_server.setPeerLookup(m_o.peers);
-    // The socket is open to every account, since the agent's is no group of root's; who is let in is the config's account alone.
-    m_server.setOpenToUsers(true);
+    // Nobody but the config's account can reach the socket, and who connects is asked of the system once more.
+    m_server.setOwner(m_o.config.uid);
     m_server.setAdmission([uid = m_o.config.uid](const ipc::Peer &p) { return p.known && p.uid == uid ? std::string() : std::string("not this account's"); }, 1, 1);
     m_server.setGone([this] { end("its agent is gone"); });
 }
@@ -33,7 +35,7 @@ BootHelper::~BootHelper() { *m_alive = false; }
 
 bool BootHelper::start(std::string *why)
 {
-    if (!m_server.listen(m_o.places.socket, true, why)) return false;
+    if (!m_server.listen(m_o.places.socket, false, why)) return false;
     m_log("ready on " + m_o.config.network.interfaceName + " for " + m_o.config.user);
     return true;
 }
@@ -69,7 +71,7 @@ Problem BootHelper::begin(const std::vector<boot_net::BootHost> &hosts)
     if (!boot_net::Ipv4::onInterface(n.interfaceName, n.address)) return {"interface", n.interfaceName + " does not carry " + n.address};
     ++m_run;
     // No program is named here: a named one would run even when other people can change it.
-    m_runner = std::make_unique<boot_net::DnsmasqRunner>(boot_net::DnsmasqRunner::Options{n, m_o.places.work, m_o.places.files(), {}, m_o.programs, m_o.pause}, events());
+    m_runner = std::make_unique<boot_net::DnsmasqRunner>(boot_net::DnsmasqRunner::Options{n, m_o.places.work, m_o.places.files(), {}, m_o.programs, m_o.pause, m_o.settle}, events());
     const Problem p = m_runner->prepare(hosts);
     return p ? p : m_runner->run();
 }

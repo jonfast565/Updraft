@@ -387,9 +387,11 @@ How it works: [central-control.md](central-control.md#machines).
 - **The boot helper.** With it the agent needs no root. The helper is a root service that takes orders from a program that is not root, so it takes few:
   - The agent can name machines (MAC and host name, at most 64, all checked or the request is refused) and start or stop dnsmasq. It can't name a path, a file, a line of
     config or a network: those are in a file of root's that setup wrote.
-  - The socket is open to every account, but only the account in that file is let in, by the system's word (`ipc::Peer`), and one connection at a time. The agent in turn
+  - The socket belongs to the account in that file, so no other can connect. Who does is checked again by the system's word (`ipc::Peer`), and it is one connection at a time. The agent in turn
     talks only to a helper that root serves (`ipc::ServerCheck`).
   - It has no HTTP, no keys and nothing of the fleet, and loads only the system's libraries (a test checks). Setup copies the program, the iPXE files and dnsmasq, and refuses a folder or config that others can change.
+  - Setup reads the iPXE files with the rights of that account, not root's: a link in its folder can't publish a file it may not read. dnsmasq's lease file is always named, because the one it is
+    built with lies in Homebrew's folder.
   - dnsmasq ends when the agent's connection closes, and with the helper when that is killed.
   - **What remains:** whoever controls that account decides what machines on that network start from. They need not sign anything: the agent's own process could serve other files. Setup and the
     docs say so.

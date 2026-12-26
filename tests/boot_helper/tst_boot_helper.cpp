@@ -59,6 +59,7 @@ Json hosts(const std::string &text) { return *Json::parse(text); }
 struct Computer : MacProgram {
     test::TempDir dir;
     std::set<std::string> open;
+    std::set<std::int64_t> readers;   // with whose rights files were read
     std::vector<std::string> ran, said;
     bool starts = true, yes = true;
     HelperSetup::System s;
@@ -81,6 +82,7 @@ struct Computer : MacProgram {
         s.self = dir.filePath("self");
         s.run = [this](const std::vector<std::string> &c) { ran.push_back(base::Text::join(c, " ")); return starts || ran.back().find("bootstrap") == std::string::npos; };
         s.uidOf = [](const std::string &u) { return u == "jon" ? std::optional<std::int64_t>(kUser) : u == "root" ? std::optional<std::int64_t>(0) : std::nullopt; };
+        s.readAs = [this](std::int64_t uid, const std::string &p, std::string *why) { readers.insert(uid); return Fs::readRegular(p, 1000, why); };
         s.ask = [this](const std::string &) { return yes; };
         s.say = [this](const std::string &l) { said.push_back(l); };
         s.carries = [](const std::string &, const std::string &a) { return a == "10.0.0.20"; };
@@ -149,7 +151,8 @@ public:
     {
         Rig rig;
         rig.start();
-        for (const std::int64_t other : {std::int64_t(0), std::int64_t(502), std::int64_t(-1)}) {
+        UPDRAFT_COMPARE(test::Perm::modeFromPermissions(test::File::permissions(rig.o.places.socket)) & 0077, 0);
+        for (const std::int64_t other : {std::int64_t(0), kUser + 1, std::int64_t(-1)}) {
             rig.peer = other;
             Agent stranger(rig);
             REQUIRE(stranger.call("network").failed());
@@ -191,7 +194,11 @@ public:
         write(rig.o.places.files() + "/ipxe.efi", "another");
         UPDRAFT_COMPARE(agent.call("serve", HelperWire::hosts({})).result["problem"].asString(), std::string("file"));
         write(rig.o.places.files() + "/ipxe.efi", "loader");
-        rig.dnsmasq("exit 3");
+        rig.dnsmasq("echo 'failed to bind DHCP server socket: Address already in use'\nexit 2");
+        const auto taken = agent.call("serve", HelperWire::hosts({})).result;
+        REQUIRE_MESSAGE(taken["detail"].asString().find("already in use") != std::string::npos, taken.dump());
+        REQUIRE(!rig.helper->serving());
+        rig.dnsmasq("sleep 1\nexit 3");
         REQUIRE(agent.call("serve", HelperWire::hosts({})).result["problem"].isNull());
         REQUIRE(test::Wait::waitFor([&] { return agent.saw("stopped"); }, 10000));
         REQUIRE(!rig.helper->serving());
@@ -212,7 +219,8 @@ public:
         REQUIRE(!HelperConfig::load(rig.o.places, &why));
         REQUIRE(why.find("no administrators") != std::string::npos);
         const std::string good = rig.o.config.toJson().dump();
-        const std::vector<std::pair<std::string, std::string>> changes = {{"501", "0"}, {"501", "\"501\""}, {"\"proxy\"", "\"none\""}, {"\"uid\"", "\"dnsmasq\":\"/tmp/x\",\"uid\""}, {"\"interface\"", "\"conf\":1,\"interface\""}};
+        const std::string id = std::to_string(kUser);
+        const std::vector<std::pair<std::string, std::string>> changes = {{id, "0"}, {id, "\"" + id + "\""}, {"\"proxy\"", "\"none\""}, {"\"uid\"", "\"dnsmasq\":\"/tmp/x\",\"uid\""}, {"\"interface\"", "\"conf\":1,\"interface\""}};
         for (const auto &[from, to] : changes) {
             HelperConfig bad;
             REQUIRE_MESSAGE(!HelperConfig::read(*Json::parse(base::Text::replaceAll(good, from, to)), &bad, &why), to);
@@ -238,6 +246,7 @@ public:
         UPDRAFT_COMPARE(*Fs::readFile(c.s.places.files() + "/ipxe.efi", 100), std::string("loader"));
         UPDRAFT_COMPARE(c.s.programs.find(""), c.s.programs.copyPath());
         for (const char *part : {"en0, 10.0.0.20", "Account:  jon", "SHA-256", "will decide what machines"}) REQUIRE_MESSAGE(c.all().find(part) != std::string::npos, part);
+        REQUIRE((c.readers == std::set<std::int64_t>{kUser}));
         const std::string plist = *Fs::readFile(c.s.places.serviceFile, 10000);
         REQUIRE(plist.find("com.updraft.boot-helper") != std::string::npos);
         REQUIRE(plist.find("AbandonProcessGroup") == std::string::npos);
@@ -261,6 +270,20 @@ public:
         c.starts = false;
         REQUIRE(c.install().find("launchd did not start") != std::string::npos);
         REQUIRE(c.nothingLeft());
+    }
+    void aFailedRenewalKeepsTheOldOne()
+    {
+        Computer c;
+        UPDRAFT_COMPARE(c.install(), std::string());
+        const std::string config = *Fs::readFile(c.s.places.config(), 10000);
+        write(c.dir.filePath("ipxe.efi"), "another loader");
+        int tries = 0;   // the new one never starts, the old one does
+        c.s.run = [&](const std::vector<std::string> &w) { return w[1] != "bootstrap" || ++tries > 10; };
+        const std::string why = c.install();
+        REQUIRE_MESSAGE(why.find("from before runs again") != std::string::npos, why);
+        UPDRAFT_COMPARE(*Fs::readFile(c.s.places.config(), 10000), config);
+        UPDRAFT_COMPARE(*Fs::readFile(c.s.places.files() + "/ipxe.efi", 100), std::string("loader"));
+        REQUIRE((Fs::existsAny(c.s.places.serviceFile) && Fs::existsAny(c.s.programs.copyPath()) && !Fs::existsAny(c.s.places.folder + ".before")));
     }
     void whatIsNotInstalled()
     {
@@ -315,6 +338,7 @@ UPDRAFT_CASE(TstBootHelper, theConfigIsRootsAlone)
 UPDRAFT_CASE(TstBootHelper, onlyRootMayServeTheHelpersSocket)
 UPDRAFT_CASE(TstBootHelper, installsAndLeavesNothing)
 UPDRAFT_CASE(TstBootHelper, aNoOrAFailureLeavesNothing)
+UPDRAFT_CASE(TstBootHelper, aFailedRenewalKeepsTheOldOne)
 UPDRAFT_CASE(TstBootHelper, whatIsNotInstalled)
 UPDRAFT_CASE(TstBootHelper, statusNamesWhatIsOld)
 UPDRAFT_CASE(TstBootHelper, theCopyStaysForASystemsAgent)

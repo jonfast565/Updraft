@@ -30,6 +30,7 @@ public:
         std::string program;       // named by the owner; "" = looked for
         DnsmasqProgram programs = {};
         std::chrono::milliseconds pause = std::chrono::seconds(2);   // before it is started again, longer each time
+        std::chrono::milliseconds settle = std::chrono::seconds(1);   // one that stops within it never ran: run() waits this long
     };
     // Called on a thread of the runner's own.
     struct Events {

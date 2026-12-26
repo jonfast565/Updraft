@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 namespace updraft::test {
 
 using namespace updraft::boot_helper;
@@ -22,7 +24,7 @@ using base::Fs;
 using base::Json;
 using boot_net::DnsmasqProgram;
 
-inline constexpr std::int64_t kUser = 501;
+inline const std::int64_t kUser = ::geteuid() == 0 ? 501 : std::int64_t(::geteuid());   // whom a socket can be given to
 
 inline void write(const std::string &path, const std::string &text, int mode = 0644)
 {
@@ -54,9 +56,10 @@ struct Rig {
         places.safe = o.places.safe;
         o.programs = DnsmasqProgram(places);
         o.pause = std::chrono::milliseconds(20);
+        o.settle = std::chrono::milliseconds(500);
         o.peers = [this](std::intptr_t) { ipc::Peer p; p.known = true; p.uid = peer; return p; };
         std::string why;
-        const std::string config = R"({"uid":501,"user":"jon","network":{"dhcp":"proxy","interface":")" + loopback() + R"(","address":"127.0.0.1","ipxe":{"efi":{"name":"ipxe.efi","sha256":")" + base::Crypto::sha256Hex("loader") + R"("}}}})";
+        const std::string config = R"({"uid":)" + std::to_string(kUser) + R"(,"user":"jon","network":{"dhcp":"proxy","interface":")" + loopback() + R"(","address":"127.0.0.1","ipxe":{"efi":{"name":"ipxe.efi","sha256":")" + base::Crypto::sha256Hex("loader") + R"("}}}})";
         REQUIRE_MESSAGE(HelperConfig::read(*Json::parse(config), &o.config, &why), why);
         dnsmasq("trap '' HUP\necho 'dnsmasq-dhcp: DHCPACK(en0) 10.0.0.7 52:54:00:aa:bb:cc web01'\nexec sleep 60");
     }
