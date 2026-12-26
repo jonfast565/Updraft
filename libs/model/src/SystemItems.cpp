@@ -193,16 +193,41 @@ std::string preference(const Json &o, SystemItem *i)
     return SystemItems::preferenceValueProblem(i->type, i->text);
 }
 
-// What it is about, so that no two entries of a machine are about the same.
-std::string about(const SystemItem &i)
+} // namespace
+
+std::string SystemItem::about() const
 {
-    const bool windows = i.system == "windows";
-    const std::string path = windows ? Text::lowerUnicode(Text::replaceAll(i.path, "/", "\\")) : i.system == "macos" ? Text::lowerUnicode(i.path) : i.path;
-    const std::string what = i.kind == Kind::Service ? (windows ? Text::lowerUnicode(i.service) : i.service) : path;
-    return std::to_string(int(i.kind)) + "\n" + i.system + "\n" + what + "\n" + (windows ? Text::lowerUnicode(i.key) : i.key);
+    const bool windows = system == "windows";
+    const std::string one = windows ? Text::lowerUnicode(Text::replaceAll(path, "/", "\\")) : system == "macos" ? Text::lowerUnicode(path) : path;
+    const std::string what = kind == Kind::Service ? (windows ? Text::lowerUnicode(service) : service) : one;
+    return std::to_string(int(kind)) + "\n" + system + "\n" + what + "\n" + (windows ? Text::lowerUnicode(key) : key);
 }
 
-} // namespace
+std::optional<SystemItem> SystemItem::of(const std::string &id, const Json &w, const std::string &system)
+{
+    SystemItem i;
+    i.system = system;
+    const std::size_t colon = id.find(':');
+    i.name = colon == std::string::npos ? id : id.substr(colon + 1);
+    if (colon == std::string::npos) {
+        const auto ready = std::find_if(kReady.begin(), kReady.end(), [&](const Ready &r) { return id == r.name; });
+        if (ready == kReady.end()) return std::nullopt;
+        i.kind = ready->kind;
+        i.minutes = int(w.asInt());
+        return i;
+    }
+    const auto list = std::find_if(kLists.begin(), kLists.end(), [&](const List &l) { return id.substr(0, colon) == l.prefix; });
+    if (list == kLists.end() || !w.isObject()) return std::nullopt;
+    i.kind = list->kind;
+    i.path = w["path"].asString();
+    i.key = w["key"].asString();
+    i.type = w["type"].asString();
+    i.text = w["text"].asString();
+    i.service = i.kind == Kind::File ? w["restart"].asString() : w["service"].asString();
+    i.running = w["running"].asBool();
+    i.readers = Readers(std::clamp<std::int64_t>(w["readers"].asInt(), 0, 2));
+    return i;
+}
 
 std::optional<SystemItem> SystemItems::entry(Kind kind, const std::string &name, const Json &o, std::string *why)
 {
@@ -281,7 +306,7 @@ std::optional<SystemItems> SystemItems::parse(const Json &o, std::string *why)
             if (validName(name) && leftAlone(one)) continue;
             const auto i = entry(l.kind, name, one, say);
             if (!i) return std::nullopt;
-            const auto [other, fresh] = taken.emplace(about(*i), name);
+            const auto [other, fresh] = taken.emplace(i->about(), name);
             if (!fresh) return refuse(name + ": " + other->second + " is about the same.");
             all.items.push_back(*i);
         }
@@ -313,7 +338,7 @@ SystemRecord SystemRecord::parse(std::string_view text)
     const Json o = Json::parse(text).value_or(Json());
     for (const auto &[id, e] : o["entries"].object()) {
         if (!e.isObject() || id.empty() || id.size() > SystemItems::kMostId) continue;
-        Entry one{e["wanted"], e["before"], e["ours"], e["set"].asBool(), {SystemState::of(e["state"].asString()).value_or(SystemState::Is::Unknown), e["why"].asString()}, {}, e["tried"].asInt()};
+        Entry one{e["wanted"], e["before"], e["ours"], e["set"].asBool(), e["trial"], {SystemState::of(e["state"].asString()).value_or(SystemState::Is::Unknown), e["why"].asString()}, {}, e["tried"].asInt()};
         for (const Json &t : e["changed_back"].array()) one.changedBack.push_back(t.asInt());
         r.m_entries[id] = std::move(one);
     }
@@ -327,7 +352,7 @@ std::string SystemRecord::dump() const
     for (const auto &[id, e] : m_entries) {
         Json times = Json::Array{};
         for (const std::int64_t t : e.changedBack) times.push(t);
-        all.set(id, Json().set("wanted", e.wanted).set("before", e.before).set("ours", e.ours).set("set", e.set).set("state", SystemState::word(e.state.is)).set("why", e.state.why).set("changed_back", times).set("tried", e.tried));
+        all.set(id, Json().set("wanted", e.wanted).set("before", e.before).set("ours", e.ours).set("set", e.set).set("trial", e.trial).set("state", SystemState::word(e.state.is)).set("why", e.state.why).set("changed_back", times).set("tried", e.tried));
     }
     return Json().set("format", 1).set("entries", all).dump(1) + "\n";
 }
@@ -349,6 +374,14 @@ SystemRecord::Entry &SystemRecord::begin(const SystemItem &item, const Json &bef
     e.set = false;
     e.tried = now;
     return e;
+}
+
+void SystemRecord::rename(const std::string &from, const std::string &to)
+{
+    auto node = m_entries.extract(from);
+    if (node.empty() || m_entries.contains(to)) return;
+    node.key() = to;
+    m_entries.insert(std::move(node));
 }
 
 bool SystemRecord::mayPutBack(const std::string &id, std::int64_t now)

@@ -24,6 +24,7 @@ struct UPDRAFT_IO_EXPORT HttpRequest {
     std::size_t readBufferBytes = 0;       // pull mode: how much the backend buffers before it stops reading; 0 = no cap
     bool direct = false;                   // never through a proxy, whatever the client is set to (the curl backend)
     bool publicOnly = false;               // for an address a stranger named: https only, straight to a PublicAddress or not at all (the curl backend)
+    bool newConnection = false;            // not over one that is open already: what let that one through may be gone (the curl backend)
     bool allowHttp2 = true;                // off for paced downloads (one connection, one stream)
 
     std::string header(std::string_view name) const;     // case-insensitive; "" if absent

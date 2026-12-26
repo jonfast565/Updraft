@@ -60,6 +60,14 @@ public:
     // Atomic replace; a symlink at `path` is written through to its target. keepMode >= 0 is applied afterwards,
     // else an existing file keeps its permissions and a new one gets 0666 less the umask.
     static bool writeFile(const std::string &path, std::string_view data, int keepMode, std::string *err);
+    // Who a file belongs to and who may do what with it. A file that is put in another's place has to be given them.
+    struct Rights {
+        int mode = -1;                      // POSIX; -1 = 0644
+        std::int64_t owner = -1, group = -1;   // POSIX; -1 = this process's
+        std::string label;                  // Linux: the SELinux context; Windows: owner and access list, as SDDL
+    };
+    static bool rightsOf(const std::string &path, Rights *out, std::string *err);          // of a file, never of what a link points to
+    static bool replaceFile(const std::string &path, std::string_view data, const Rights &rights, std::string *err);   // atomic; the folder has to be there
     static bool readFileLimited(const std::string &path, std::int64_t maxBytes, std::string *out, std::string *err);
     // For what an administrator's process acts on later (the record of an installation): in such a process it is refused
     // unless root owns it and its folder and nobody else may write there.

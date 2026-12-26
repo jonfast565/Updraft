@@ -461,6 +461,7 @@ updraft_add_test(tst_self_service SOURCES agent/tst_self_service.cpp LIBS Updraf
 updraft_add_test(tst_task_runner SOURCES agent/tst_task_runner.cpp support/TestFleet.h LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_restart SOURCES agent/tst_restart.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
+updraft_add_test(tst_system_keeper SOURCES agent/tst_system_keeper.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_agent_settings SOURCES agent/tst_agent_settings.cpp LIBS Updraft::agent Updraft::settings Updraft::ipc updraft_testsupport)
 target_compile_definitions(tst_agent_settings PRIVATE UPDRAFTD_EXE="$<TARGET_FILE:updraftd>" UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 add_dependencies(tst_agent_settings updraftd)

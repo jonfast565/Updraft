@@ -1,5 +1,6 @@
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/ManagedSystem.h"
+#include "updraft/agent/SystemParts.h"
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/DeskEndpoint.h"
@@ -291,6 +292,7 @@ AgentEngine::~AgentEngine()
     m_packages.reset();
     m_vms.reset();
     m_posture.reset();
+    m_system.reset();
     m_disks.reset();
     m_accounts.reset();
     m_self.reset();
@@ -395,6 +397,7 @@ bool AgentEngine::start(std::string *err)
     startMessageKeeper();
     startAccountKeeper();
     startSelfService();
+    startSystemKeeper();
     startBundleRunner();
     if (m_config.wakeSend) m_wakeSender = std::make_unique<WakeSender>(*m_scheduler, m_wakeTo);
     joinFleet();
@@ -2776,6 +2779,60 @@ bool AgentEngine::serverRefused(const base::Json &answer)
     return false;
 }
 
+// ---------------------------------------------------------------- how the operating system is to be
+
+SystemKeeper AgentEngine::systemKeeper(const SystemKeeper::Cancelled &cancelled) const
+{
+    const std::string file = m_config.stateDir + SystemKeeper::kFile;
+    if (m_config.scope != Scope::System) return {file, {}, SystemKeeper::here(), "own-user", cancelled};
+    const auto make = m_machine ? m_machine : ManagedSystem::here();
+    const auto services = std::make_shared<SystemServices>(make ? make(cancelled) : nullptr);
+    std::vector<std::string> own{m_config.stateDir};
+    if (!m_config.file.empty()) own.push_back(m_config.file);
+    SystemKeeper::Parts parts{{SystemItem::Kind::Service, std::make_shared<ServicePart>(services)}, {SystemItem::Kind::File, std::make_shared<FilePart>(m_config.stateDir + "/system-kept", own, services)}};
+    return {file, std::move(parts), SystemKeeper::here(), "not-here", cancelled};
+}
+
+void AgentEngine::startSystemKeeper()
+{
+    // Without anything to keep there may still be something to put back: settings that were on trial and failed.
+    if (m_config.systemItems.apply == SystemItems::Apply::Off && !base::Fs::existsAny(m_config.stateDir + SystemKeeper::kFile)) return;
+    std::string ignored;
+    const auto locks = SettingsKeeper::locksOf(base::Json::parse(m_config.own).value_or(base::Json()), &ignored);
+    SystemKeeper::Wish wish{m_config.systemItems, SystemKeeper::locked(locks), m_settings->onTrial()};
+    m_outbox->setNewConnections(wish.onTrial);
+    m_system = std::make_unique<SystemRunner>(*m_scheduler, std::move(wish), m_systemMake ? m_systemMake : [this](const auto &cancelled) { return systemKeeper(cancelled); }, [this] { systemLooked(); });
+    m_system->look();
+}
+
+void AgentEngine::systemLooked()
+{
+    for (const auto &c : m_system->last()->changes) record(c.what == "failed" ? "warn" : "info", {}, "operating system: " + c.id + ": " + c.what + (c.why.empty() ? "" : " (" + c.why + ")"));
+    if (!m_settings->onTrial()) return;
+    m_looked = m_outbox->begun();
+    m_outbox->flushFresh();
+}
+
+// The server took a report. That proves new settings only once the operating system is as they say, and with an exchange that began after
+// that: the answer to an earlier one says nothing about, say, a firewall that is on since.
+bool AgentEngine::settingsProven() const
+{
+    if (!m_system || !m_settings->onTrial()) return true;
+    return m_looked && !m_system->busy() && m_outbox->begun() > *m_looked;
+}
+
+void AgentEngine::settingsReached()
+{
+    if (!m_settings->onTrial()) return;
+    // First that nothing is to be put back any more. The other way round, settings that count could be taken for failed ones.
+    if (m_system && !SystemKeeper::confirm(m_config.stateDir + SystemKeeper::kFile)) return log("error", {}, "cannot write " + m_config.stateDir + SystemKeeper::kFile);
+    m_settings->reached();
+    m_outbox->setNewConnections(false);
+    if (!m_system) return;
+    m_system->setOnTrial(false);
+    if (!m_system->wished().giveBack.empty()) m_system->look();      // which waits for this
+}
+
 // New settings are given half an hour to reach the server. Without it nobody could put them right from there.
 void AgentEngine::settingsRound()
 {
@@ -2816,7 +2873,7 @@ void AgentEngine::serverAnswered(const base::Json &answer)
     m_serverRefusal.clear();
     const std::string told = m_settings->seen().dump();
     const auto assigned = m_settings->serial(SettingsSchema::Part::Software);
-    m_settings->reached();
+    if (settingsProven()) settingsReached();
     if (m_self) m_self->advised(answer);
     if (m_settings->take(answer["settings"], m_trust->trust(), machineHash(), base::Time::now())) {
         if (!std::exchange(m_reloadWanted, true)) m_scheduler->post([this] { reloadWhenIdle(); });

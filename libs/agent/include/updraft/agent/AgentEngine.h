@@ -48,6 +48,7 @@
 #include "updraft/agent/AccountKeeper.h"
 #include "updraft/agent/AdminTerms.h"
 #include "updraft/agent/PostureRunner.h"
+#include "updraft/agent/SystemRunner.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/agent/SelfService.h"
 #include "updraft/agent/MessageKeeper.h"
@@ -227,6 +228,7 @@ public:
     void setWakeDestinations(WakeSender::Destinations to) { m_wakeTo = std::move(to); }   // before start(); tests
     void setAccountSystem(AccountKeeper::Make make) { m_accountSystem = std::move(make); m_mayChangeAccounts = true; } // before start()
     void setDiskCollector(BackgroundFact<DiskReport>::Collect collect) { m_diskCollect = std::move(collect); }        // before start()
+    void setSystemKeeper(SystemRunner::Make make) { m_systemMake = std::move(make); }                                 // before start(); tests: another machine than this
     void setPostureCollector(PostureRunner::Collect collect) { m_postureCollect = std::move(collect); }   // before start()
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
     std::string deferralReason() const;
@@ -599,6 +601,14 @@ private:
     std::unique_ptr<PackageRunner> m_packages;  // OS packages, while the owner's os_packages is on
     std::unique_ptr<PackageProducts> m_packageProducts;   // after the runner it uses
     std::unique_ptr<VmRunner> m_vms;            // virtual machines, while the owner's vms is on
+    void startSystemKeeper();
+    SystemKeeper systemKeeper(const SystemKeeper::Cancelled &cancelled) const;
+    void systemLooked();
+    bool settingsProven() const;
+    void settingsReached();
+    SystemRunner::Make m_systemMake;             // empty: this machine
+    std::unique_ptr<SystemRunner> m_system;      // while there is something to keep, or to put back
+    std::optional<int> m_looked;                 // how many exchanges with the server had begun when the last pass was over
     PostureRunner::Collect m_postureCollect;     // empty: the machine's own
     std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
     BackgroundFact<DiskReport>::Collect m_diskCollect = &DiskCollector::collect;

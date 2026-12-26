@@ -26,6 +26,7 @@ updraft_add_library(agent
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h src/SessionApp.cpp include/updraft/agent/SessionApp.h src/SessionHelper.cpp include/updraft/agent/SessionHelper.h
           src/TerminalBroker.cpp include/updraft/agent/TerminalBroker.h src/SessionEnding.cpp include/updraft/agent/SessionEnding.h
           src/ManageBroker.cpp include/updraft/agent/ManageBroker.h src/ManagedSystem.cpp include/updraft/agent/ManagedSystem.h
+          src/SystemKeeper.cpp include/updraft/agent/SystemKeeper.h src/SystemParts.cpp include/updraft/agent/SystemParts.h src/SystemRunner.cpp include/updraft/agent/SystemRunner.h
           src/SystemdMachine.cpp include/updraft/agent/SystemdMachine.h src/LaunchdMachine.cpp include/updraft/agent/LaunchdMachine.h src/WindowsMachine.cpp
   PUBLIC_LIBS Updraft::fleet Updraft::sealed Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
               Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::boot_net Updraft::io Updraft::httpserver Updraft::live Updraft::terminal Updraft::manage Updraft::mac_apps Updraft::settings

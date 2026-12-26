@@ -32,6 +32,8 @@ struct UPDRAFT_MODEL_EXPORT SystemItem {
 
     std::string id() const;                                   // "firewall", "service:web", "file:motd": one of a machine, for its record and its reports
     base::Json wanted() const;                                // what decides whether it is still the same wish
+    std::string about() const;                                // the thing itself, whatever the entry is called: no two entries of a machine have the same
+    static std::optional<SystemItem> of(const std::string &id, const base::Json &wanted, const std::string &system);   // from a record
     bool readyMade() const { return kind <= Kind::Updates; }  // the fleet server signs these, so they only ever make a machine stricter
 };
 
@@ -89,6 +91,7 @@ public:
         base::Json before;                                    // what was there, as the one who reads and writes it says; null = nothing was there
         base::Json ours;                                      // what was there once it was set: only that is ever taken back
         bool set = false;                                     // it was read back as wanted
+        base::Json trial;                                     // while the settings are on trial: what to go back to when they fail; null = nothing
         SystemState state;
         std::vector<std::int64_t> changedBack;                // when, in seconds since 1970; the last day only
         std::int64_t tried = 0;
@@ -102,6 +105,7 @@ public:
     // Before it is changed. What was there first stays written down, however often the wish changes afterwards.
     Entry &begin(const SystemItem &item, const base::Json &before, std::int64_t now);
     void forget(const std::string &id) { m_entries.erase(id); }
+    void rename(const std::string &from, const std::string &to);     // the same thing under another name
     const std::map<std::string, Entry> &all() const { return m_entries; }
 
     // Somebody else changed it: writes that down. False when it happened too often, so that it rests until a day after the last try.

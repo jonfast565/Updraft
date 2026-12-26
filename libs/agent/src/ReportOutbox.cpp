@@ -26,6 +26,7 @@ io::HttpRequest ReportOutbox::request(base::Json::Array reports) const
     req.setHeader("Content-Type", "application/json");
     req.setHeader("User-Agent", m_settings.userAgent);
     req.timeoutMs = kTimeoutMs;
+    req.newConnection = m_newConnections;
     base::Json body = base::Json::Object{};
     body.set("reports", std::move(reports));
     if (m_hooks.fields)
@@ -50,6 +51,7 @@ void ReportOutbox::flush()
     io::HttpRequest req = request(std::move(reports));
     if (m_hooks.authorization && req.header("Authorization").empty()) return;
     m_inFlight = true;
+    ++m_begun;
     // A 2xx status means the server took the reports, even if the answer is then cut short: keep that rule, or the
     // same reports would be sent twice.
     auto reply = std::make_shared<std::pair<int, std::string>>(0, std::string());

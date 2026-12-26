@@ -23,8 +23,7 @@ public:
     static std::vector<std::string> find(const std::string &pattern, const std::string &never);
     // The last `max` bytes (a log's newest lines).
     static Tail tail(const std::string &path, std::int64_t max);
-
-private:
+    // Whether a folder is `never` or in it, whatever links lead there.
     static bool under(const std::string &dir, const std::string &never);
 };
 

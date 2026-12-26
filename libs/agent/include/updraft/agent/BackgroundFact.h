@@ -41,6 +41,7 @@ public:
         return false;
     }
     const std::optional<T> &last() const { return m_last; }
+    bool running() const { return m_running; }
     void forget() { m_collectedAt.reset(); }   // it is known to have changed: the next refresh() asks again
 
 private:

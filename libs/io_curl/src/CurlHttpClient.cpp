@@ -152,6 +152,7 @@ bool CurlCall::configure()
     curl_easy_setopt(e, CURLOPT_WRITEFUNCTION, &CurlCall::onWrite);
     curl_easy_setopt(e, CURLOPT_WRITEDATA, this);
     curl_easy_setopt(e, CURLOPT_HTTP_VERSION, long(m_req.allowHttp2 ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1));
+    if (m_req.newConnection) curl_easy_setopt(e, CURLOPT_FRESH_CONNECT, 1L);
     if (m_req.header("Accept-Encoding").empty()) curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, "");   // what curl can decode
     if (m_req.timeoutMs > 0) curl_easy_setopt(e, CURLOPT_CONNECTTIMEOUT_MS, long(m_req.timeoutMs));
     if (!m_engine->caFile.empty()) {

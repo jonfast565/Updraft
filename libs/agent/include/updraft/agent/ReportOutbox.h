@@ -50,6 +50,9 @@ public:
     void queue(const std::string &record);              // stored only; flush() sends
     void flush();
     void flushFresh();                                  // an exchange that begins after this call, even if one is under way
+    // While settings are on trial. A connection that is open outlives a firewall that lets no new one through.
+    void setNewConnections(bool on) { m_newConnections = on; }
+    int begun() const { return m_begun; }               // exchanges so far; inside `taken` the last one is the one that was answered
     int pending() const { return m_store->count(); }
     int room() const;                                   // records it still takes before the oldest go
 
@@ -62,6 +65,8 @@ private:
     std::unique_ptr<io::HttpClient> m_http;
     Settings m_settings;
     Hooks m_hooks;
+    int m_begun = 0;
+    bool m_newConnections = false;
     bool m_inFlight = false, m_again = false, m_retried = false;
 };
 

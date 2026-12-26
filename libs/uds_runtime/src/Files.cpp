@@ -13,12 +13,17 @@
 #include <random>
 
 #ifdef _WIN32
-#include <io.h>
 #include <windows.h>
+#include <aclapi.h>
+#include <io.h>
+#include <sddl.h>
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
+#ifdef __linux__
+#include <sys/xattr.h>
 #endif
 
 namespace updraft::uds {
@@ -35,6 +40,9 @@ bool fail(std::string *err, const std::string &why)
 }
 
 std::string errnoText() { return std::strerror(errno); }
+#ifdef __linux__
+constexpr const char *kLabel = "security.selinux";
+#endif
 
 fs::file_status linkStatus(const std::string &p)
 {
@@ -152,6 +160,7 @@ public:
     const std::string &finalPath() const { return m_final; }
     const std::string &why() const { return m_why; }
     void setMode(int mode) { m_mode = mode; }
+    void setRights(const Files::Rights &r) { m_mode = r.mode >= 0 ? r.mode : 0644; m_rights = &r; }   // which has to outlive this
 
     bool write(std::string_view data)
     {
@@ -176,7 +185,7 @@ public:
         m_out.close();
         bool ok = bool(m_out);
 #else
-        bool ok = ::fchmod(m_fd, mode_t(m_mode)) == 0 && ::fsync(m_fd) == 0;
+        bool ok = giveRights() && ::fchmod(m_fd, mode_t(m_mode)) == 0 && ::fsync(m_fd) == 0;   // the owner first: changing it takes set-id bits away
         if (!ok) m_why = errnoText();
         ok = ::close(m_fd) == 0 && ok;
         m_fd = -1;
@@ -184,6 +193,7 @@ public:
         m_open = false;
 #ifdef _WIN32
         std::error_code ec;
+        if (ok && m_rights && !m_rights->label.empty() && !giveLabel(m_temp, m_rights->label)) { m_why = "its rights can't be set"; ok = false; }
         if (ok) fs::rename(Fs::path(m_temp), Fs::path(m_final), ec);
         if (ok && !ec) Files::setMode(m_final, m_mode);
         if (ok && !ec) return true;
@@ -222,6 +232,30 @@ private:
         return target.is_absolute() ? Fs::utf8(target) : cleanPath(folderOf(path) + "/" + Fs::utf8(target));
     }
 
+#ifdef _WIN32
+    static bool giveLabel(const std::string &file, const std::string &sddl)
+    {
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(Fs::path(sddl).c_str(), SDDL_REVISION_1, &sd, nullptr)) return false;
+        const std::wstring name = Fs::path(file).wstring();
+        // Another owner than oneself takes a privilege: without it the access list alone has to do.
+        const bool ok = SetFileSecurityW(name.c_str(), OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, sd) || SetFileSecurityW(name.c_str(), DACL_SECURITY_INFORMATION, sd);
+        LocalFree(sd);
+        return ok;
+    }
+#else
+    bool giveRights()
+    {
+        if (!m_rights) return true;
+        if ((m_rights->owner >= 0 || m_rights->group >= 0) && ::fchown(m_fd, uid_t(m_rights->owner), gid_t(m_rights->group)) != 0) return false;
+#ifdef __linux__
+        if (!m_rights->label.empty() && ::fsetxattr(m_fd, kLabel, m_rights->label.data(), m_rights->label.size(), 0) != 0 && errno != ENOTSUP) return false;
+#endif
+        return true;
+    }
+#endif
+
+    const Files::Rights *m_rights = nullptr;
     std::string m_final;
 #ifndef _WIN32
     Place m_at;
@@ -633,6 +667,51 @@ bool Files::writeFile(const std::string &path, std::string_view data, int keepMo
     if (!f.write(data) || !f.commit()) return fail(err, "cannot write " + path + ": " + f.why());
     return true;
 }
+
+bool Files::replaceFile(const std::string &path, std::string_view data, const Rights &rights, std::string *err)
+{
+    if (isLink(path)) return fail(err, path + " is a link");
+    AtomicFile f(path);
+    if (f.replacesReadOnly()) return fail(err, "cannot write " + path + ": it is read-only");
+    if (!f.isOpen()) return fail(err, "cannot write " + path + ": " + f.why());
+    f.setRights(rights);
+    if (!f.write(data) || !f.commit()) return fail(err, "cannot write " + path + ": " + f.why());
+    return true;
+}
+
+#ifdef _WIN32
+bool Files::rightsOf(const std::string &path, Rights *out, std::string *err)
+{
+    constexpr SECURITY_INFORMATION kWhat = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    LPWSTR text = nullptr;
+    std::wstring name = Fs::path(path).wstring();
+    const bool read = GetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, kWhat, nullptr, nullptr, nullptr, nullptr, &sd) == ERROR_SUCCESS
+        && ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, SDDL_REVISION_1, kWhat, &text, nullptr);
+    if (read) out->label = base::Text::fromWide(text);
+    if (text) LocalFree(text);
+    if (sd) LocalFree(sd);
+    out->mode = modeOf(path);
+    return read || fail(err, "cannot read the rights of " + path);
+}
+#else
+bool Files::rightsOf(const std::string &path, Rights *out, std::string *err)
+{
+    const Place at(path);
+    struct stat st{};
+    if (!at.look(&st)) return fail(err, at.ok() ? errnoText() : at.why());
+    if (!S_ISREG(st.st_mode)) return fail(err, path + " is no file");
+    *out = {Place::copiedMode(st), std::int64_t(st.st_uid), std::int64_t(st.st_gid), {}};
+#ifdef __linux__
+    const int fd = at.openRead();
+    char label[512];
+    const ssize_t n = fd >= 0 ? ::fgetxattr(fd, kLabel, label, sizeof label) : -1;
+    if (n > 0) out->label.assign(label, std::size_t(n));
+    if (fd >= 0) ::close(fd);
+#endif
+    return true;
+}
+#endif
 
 bool Files::guarded() { return Place::guarded(); }
 void Files::guardForTests(bool on) { Place::guardForTests(on); }
