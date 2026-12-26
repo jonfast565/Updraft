@@ -47,6 +47,7 @@ void CatalogStore::forget()
     m_editor = {};
     m_file = {};
     m_policy.reset();
+    m_policyFile = {};
     m_from.clear();
     m_problem.clear();
     m_got = false;
@@ -89,7 +90,10 @@ void CatalogStore::took(const base::Result<File> &catalog, const base::Result<Fi
         m_file = *catalog;
         m_got = true;
     }
-    if (policy && !policy->json.empty()) m_policy = Policy::fromJson(policy->json);
+    if (policy && !policy->json.empty()) {
+        m_policy = Policy::fromJson(policy->json);
+        m_policyFile = *policy;
+    }
     emit changed();
 }
 
@@ -108,6 +112,13 @@ QString CatalogStore::versionOf(const std::string &package) const
     if (const auto it = m_policy->products.find(package); it != m_policy->products.end() && !it->second.channels.empty()) return q(of(it->second.channels)->second.version.toString());
     if (const auto it = m_policy->packages.find(package); it != m_policy->packages.end() && !it->second.channels.empty()) return q(of(it->second.channels)->second);
     return {};
+}
+
+QString CatalogStore::approvedVersionOf(const std::string &package) const
+{
+    const auto now = base::Time::now();
+    const bool good = m_policy && !m_policy->expired(now) && m_core->fleetTrust()->trust().vouched(DocumentKind::Policy, Right::kPolicy, m_policyFile.json, m_policyFile.signature, now).empty();
+    return good ? versionOf(package) : QString();
 }
 
 QString CatalogStore::whyNot() const

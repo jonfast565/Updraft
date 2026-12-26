@@ -34,6 +34,7 @@ public:
     bool known() const { return state() == Ready; }
     QString doubt() const;                                                 // why machines would not take the one that is there
     QString versionOf(const std::string &package) const;                   // that the policy names, "" = none
+    QString approvedVersionOf(const std::string &package) const;          // the same, "" when machines would not take that policy
     bool byServer() const { return m_publishing && m_publishing->byServer(); }
     bool busy() const { return m_busy; }
     QString whyNot() const;                                                // this person can't change it now
@@ -65,6 +66,7 @@ private:
     publish::CatalogEditor m_editor;
     File m_file;
     std::optional<Policy> m_policy;
+    File m_policyFile;
     std::string m_from;
     QString m_problem;
     bool m_got = false, m_loading = false, m_again = false, m_busy = false;

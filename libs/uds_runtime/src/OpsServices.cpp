@@ -266,12 +266,38 @@ OpOutcome windowsServiceInstall(OpEnv &env, const std::string &name, const std::
     return {};
 }
 
-std::string systemdUnit(const std::vector<std::string> &command, const std::string &desc, bool user)
+// Linux has no accounts like Windows' LocalService: systemd makes one for the service, and gives it /var/lib/<name> to keep things in.
+std::string leastRights(const std::string &name)
+{
+    return "DynamicUser=yes\nStateDirectory=" + name + "\nStateDirectoryMode=0700\nUMask=0077\n";
+}
+
+std::string systemdUnit(const std::vector<std::string> &command, const std::string &desc, bool user, const std::string &rights = {})
 {
     std::vector<std::string> words;
     for (const std::string &w : command) words.push_back(SystemRules::systemdArg(w));
     return "[Unit]\nDescription=" + SystemRules::systemdText(desc) + "\n\n[Service]\nExecStart=" + Text::join(words, " ") +
-           "\nRestart=on-failure\n\n[Install]\nWantedBy=" + (user ? "default.target" : "multi-user.target") + "\n";
+           "\nRestart=on-failure\n" + rights + "\n[Install]\nWantedBy=" + (user ? "default.target" : "multi-user.target") + "\n";
+}
+
+SystemRules::Command systemctl(std::vector<std::string> args, bool user)
+{
+    if (user) args.insert(args.begin(), "--user");
+    args.insert(args.begin(), "systemctl");
+    return args;
+}
+
+// systemd reads the unit, and starts it with the computer. One that was there before stays switched on or off, as its owner has it.
+OpOutcome linuxServiceAdopt(OpEnv &env, const std::string &name, bool user, bool first)
+{
+    Commands run{systemctl({"daemon-reload"}, user)}, undo;
+    if (first) {
+        run.push_back(systemctl({"enable", name}, user));
+        undo.push_back(systemctl({"disable", name}, user));
+    }
+    if (Reg::sandboxed(env)) { Svc::describe(env, run); return {}; }
+    if (!base::Fs::existsAny("/run/systemd/system")) return {};   // an image that is being made, or another init
+    return Svc::runNative(env, "ServiceInstall", name, run, undo, true);
 }
 
 OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
@@ -296,9 +322,11 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
         return windowsServiceInstall(env, name, command, start, desc, account);
     }
     const Svc::Paths p = Svc::paths(env, name, user);
+    const bool first = !base::Fs::existsAny(p.file);
     std::string text;
     if (env.os == "linux") {
-        text = systemdUnit(command, desc, user);
+        const bool least = !user && Text::lowerUnicode(a.flagValue("account")) == "localservice";
+        text = systemdUnit(command, desc, user, least ? leastRights(name) : std::string());
     } else if (env.os == "haiku") {
         std::string why;
         text = SystemRules::haikuJob(name, command, start == "manual", &why);
@@ -312,6 +340,7 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
     OpOutcome r = JournaledFile::write(env, "ServiceInstall", p.file, text, 0644);
     if (!r.ok || r.crash) return r;
     env.logInstall("service", name, p.scope);
+    if (env.os == "linux") return linuxServiceAdopt(env, name, user, first && start == "auto");
     return {};
 }
 
@@ -368,6 +397,15 @@ OpOutcome windowsServiceStop(OpEnv &env, const std::string &name)
     return {};
 }
 
+// The same with systemd, for one that runs.
+OpOutcome linuxServiceStop(OpEnv &env, const std::string &name, bool user)
+{
+    std::string err;
+    const auto ask = systemctl({"is-active", "--quiet", name}, user);
+    if (!SystemCommand::run(ask.front(), {ask.begin() + 1, ask.end()}, &err)) return {};
+    return Svc::runNative(env, "ServiceStop", name, {systemctl({"stop", name}, user)}, {systemctl({"daemon-reload"}, user), systemctl({"start", name}, user)}, true);
+}
+
 // Starting/stopping touches the live system, so sandboxes only describe it. The action is irreversible.
 OpOutcome serviceControl(OpEnv &env, const std::string &name, bool user, bool start)
 {
@@ -375,6 +413,7 @@ OpOutcome serviceControl(OpEnv &env, const std::string &name, bool user, bool st
     const std::string verb = start ? "start" : "stop";
     if (Reg::sandboxed(env)) { env.note("(sandbox) would " + verb + " service " + name); return {}; }
     if (env.os == "windows" && !start) return windowsServiceStop(env, name);
+    if (env.os == "linux" && !start) return linuxServiceStop(env, name, user);
     const SystemRules::Command c = controlCommand(env, name, verb, user);
     if (!env.record(start ? "ServiceStart" : "ServiceStop", {name}, {}, true)) return env.abortOutcome();
     std::string err;
@@ -572,7 +611,9 @@ void replayService(OpEnv &env, const InstallLogEntry &e, Warnings &warnings, boo
         if (Svc::validName(e.target) && !WindowsService::remove(e.target, &err)) warnings.push_back("could not remove service " + e.target + ": " + err);
         return;
     }
-    const OpOutcome r = serviceControl(env, e.target, e.meta == "user", false);
+    const bool user = e.meta == "user";
+    const OpOutcome r = env.os == "linux" && Svc::validName(e.target) ? Svc::runNative(env, "Uninstall", e.target, {systemctl({"disable", "--now", e.target}, user)}, {}, false)
+                                                                      : serviceControl(env, e.target, user, false);
     if (!r.ok) warnings.push_back("could not stop service " + e.target + ": " + r.error);
 }
 

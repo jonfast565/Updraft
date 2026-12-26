@@ -1,7 +1,8 @@
 # cmake -DAPP=<built .app> -DNAME=<"Updraft.app"> -DWORK=<folder> -DIMAGE=<out.dmg> -DDEPLOY=<macdeployqt> [-DIDENTITY=<certificate>]
-#       [-DPROGRAMS=<a;b>] [-DLIBRARIES=<folder;folder>] -P PackageMacApp.cmake
+#       [-DPROGRAMS=<a;b>] [-DLIBRARIES=<folder;folder>] [-DCARRY=<folder>] -P PackageMacApp.cmake
 # A disk image with one application that needs nothing else on the Mac: Qt and our own libraries go into it, then it is signed. The agent
-# installs it from the image (agent::AppImage). PROGRAMS go beside the app's own, such as updraftctl in the console.
+# installs it from the image (agent::AppImage). PROGRAMS go beside the app's own, such as updraftctl in the console; CARRY is a
+# folder of PackageProgram.cmake for its Resources, signed already: the fleet server that the console sets up.
 function(run)
   execute_process(COMMAND ${ARGN} RESULT_VARIABLE failed OUTPUT_VARIABLE said ERROR_VARIABLE said)
   if(failed)
@@ -63,6 +64,10 @@ file(GLOB frameworks "${app}/Contents/Frameworks/*.framework")
 foreach(code IN LISTS plugins libraries frameworks programs)
   run(/usr/bin/codesign --force --sign "${IDENTITY}" "${code}")
 endforeach()
+if(CARRY)
+  get_filename_component(name "${CARRY}" NAME)
+  run(/usr/bin/ditto "${CARRY}" "${app}/Contents/Resources/${name}")
+endif()
 run(/usr/bin/codesign --force --sign "${IDENTITY}" "${app}")
 run(/usr/bin/codesign --verify --strict --deep "${app}")
 

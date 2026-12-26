@@ -1,0 +1,15 @@
+; The agent's window for Linux, made by the CMake target `updraft_window_package`: bin/ with everything it needs in lib/. The agent looks for it
+; in this folder and reads its version from the file there (agent::OwnParts); whoever installs it by hand leaves the folder as it is.
+Product "updraft-window"
+Name "Updraft window"
+Version "@UPDRAFT_VERSION@"
+InstallDir "/opt/updraft/window"
+RequestExecutionLevel admin
+
+Section "Window" SEC_CORE /required
+  SetOutPath "$INSTDIR"
+  File /r "bin"
+  File /r "lib"
+  File /r "plugins"
+  File "version"
+SectionEnd

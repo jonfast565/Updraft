@@ -72,7 +72,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/AnsiText.h src/AnsiText.cpp
           include/updraft/fleet_ui/OutputDocument.h src/OutputDocument.cpp
           include/updraft/fleet_ui/OutputFeed.h src/OutputFeed.cpp
-          include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp include/updraft/fleet_ui/SavedRoot.h src/SavedRoot.cpp
+          include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp include/updraft/fleet_ui/SavedRoot.h src/SavedRoot.cpp include/updraft/fleet_ui/ServerKeeper.h src/ServerKeeper.cpp
           include/updraft/fleet_ui/PackageForm.h src/PackageForm.cpp
           include/updraft/fleet_ui/PlanForm.h src/PlanForm.cpp
           include/updraft/fleet_ui/PrivateScripts.h src/PrivateScripts.cpp
@@ -151,3 +151,4 @@ updraft_add_library(fleet_ui
   PRIVATE_LIBS Updraft::accounts)
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 updraft_add_qml(fleet_ui URI Updraft.Fleet QML ${_qml} NEEDS quick_style packager_ui code_edit software_ui settings_ui USES Updraft.Packager Updraft.Code Updraft.Software Updraft.Settings)
+target_compile_definitions(updraft_fleet_ui PRIVATE UPDRAFT_CONSOLE_VERSION="${PROJECT_VERSION}")

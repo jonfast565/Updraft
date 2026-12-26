@@ -49,6 +49,7 @@ NewFleet::Place NewFleet::Place::usual()
     for (const char *way : {"/", "/../updraft-fleet-server/", "/../../../../updraft-fleet-server/"})
         if (const std::string f = Fs::cleanPath(here + way + kProgram); p.program.empty() && !here.empty() && Fs::existsAny(f)) p.program = f;
     if (p.program.empty()) p.program = Process::findExecutable(kProgram);
+    if (p.carried = OwnServer::Carried::usual(); p.carried) p.program = p.carried->dir + "/bin/" + kProgram;
     p.folder = base::AppPaths::stateDir(base::AppPaths::Scope::User) + "/fleet-server";
     p.service = ServerService::system();
     return p;
@@ -152,6 +153,11 @@ std::string NewFleet::make(const Wanted &w)
     m_certificate = Issuer::makeRoot(w.fleet, m_root.secretKey, from(kRootLasts), &why);
     if (!m_certificate) return why;
     if (!Fs::makeDirs(Fs::utf8(Fs::path(m_place.folder).parent_path()), &why) || !base::TrustedPath::makePrivateDir(m_place.folder, 0700, &why)) return why;
+    if (m_place.carried) {
+        const OwnServer own(m_place.folder, m_place.service);
+        if (why = own.bring(*m_place.carried, &m_place.program); why.empty()) why = own.note(m_place.carried->version);
+        if (!why.empty()) return why;
+    }
     if (why = writeConfig(w); !why.empty()) return why;
     if (why = askServer(w, &request); !why.empty()) return why;
     if (why = trustThem(w, request); !why.empty()) return why;
@@ -163,7 +169,7 @@ std::string NewFleet::make(const Wanted &w)
 std::string NewFleet::writeConfig(const Wanted &w) const
 {
     Json c;
-    c.set("bind", w.open() ? "0.0.0.0" : "127.0.0.1").set("port", w.port).set("data", "fleet.sqlite").set("desk", true).set("updates", "updates").set("updates_upload", true).set("root", "root.pem");
+    c.set("bind", w.open() ? "0.0.0.0" : "127.0.0.1").set("port", w.port).set("data", "fleet.sqlite").set("desk", true).set("updates", "updates").set("updates_upload", true).set("root", "root.pem").set("ready", OwnServer::kReady);
     c.set("approver", Json().set("account", kServer).set("keys", "keys"));
     if (w.open()) c.set("tls", w.tlsCert).set("tls_key", w.tlsKey);
     std::string why;

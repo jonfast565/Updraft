@@ -188,6 +188,27 @@ public:
         payload = all;
     }
 
+    // Updraft's other programs for Linux: files where the agent looks for them, and for the server a unit that is no root's.
+    void theOtherProgramsForLinux()
+    {
+        const std::string all = payload;
+        payload = root + "/parts-payload";
+        for (const char *f : {"bin/program", "lib/library.so", "plugins/platforms/libqxcb.so", "fleet-server/version", "version"}) REQUIRE(writeFile(payload + "/" + f, "9.8.7"));
+        for (const char *name : {"updraft-window", "updraft-fleet", "updraft-fleet-server"}) {
+            const std::string sb = root + "/" + name;
+            std::string why;
+            const Program p = compileFor("linux-x64", &why, std::string(INSTALLER_DIR "/") + name + "-linux.uds.in");
+            REQUIRE_MESSAGE(!p.sections.empty(), why);
+            const RunResult r = Interpreter::run(p, options(sb));
+            REQUIRE_MESSAGE(r.ok, r.error);
+            UPDRAFT_COMPARE(readAll(sb + "/Updraft/version"), std::string("9.8.7"));
+            REQUIRE(::updraft::test::FileInfo::exists(sb + "/Updraft/lib/library.so"));
+        }
+        const std::string unit = readAll(root + "/updraft-fleet-server/sys/etc/systemd/system/updraft-fleet-server.service");
+        for (const char *line : {"DynamicUser=yes\n", "StateDirectory=updraft-fleet-server\n", "\"--config\" \"/var/lib/private/updraft-fleet-server/server.json\""}) REQUIRE_MESSAGE(unit.find(line) != std::string::npos, unit);
+        payload = all;
+    }
+
     // While the agent updates itself, updraft-swap starts the service: once everything is in place, and only then.
     void anUpdateByTheAgentLeavesTheServiceStopped()
     {
@@ -325,6 +346,7 @@ public:
 UPDRAFT_CASE(TstInstaller, scriptCompilesForEveryPlatform)
 UPDRAFT_CASE(TstInstaller, refusesToInstallOverAnMsi)
 UPDRAFT_CASE(TstInstaller, theAgentsOwnPackageHoldsProgramsOnly)
+UPDRAFT_CASE(TstInstaller, theOtherProgramsForLinux)
 UPDRAFT_CASE(TstInstaller, anUpdateByTheAgentLeavesTheServiceStopped)
 UPDRAFT_CASE(TstInstaller, fleetServerInstallsAsLocalService)
 UPDRAFT_CASE(TstInstaller, fleetConsoleInstallsAndUninstalls)

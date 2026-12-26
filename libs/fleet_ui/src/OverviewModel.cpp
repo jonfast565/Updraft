@@ -59,6 +59,17 @@ void OverviewModel::putWarnings(const QStringList &texts, bool urgent)
     emit changed();
 }
 
+QString OverviewModel::ownVersion() { return QStringLiteral(UPDRAFT_CONSOLE_VERSION); }
+
+void OverviewModel::putConsole(const QString &approved, const QString &mine)
+{
+    const auto next = QtVersion::parse(approved), now = QtVersion::parse(mine);
+    const QString news = next && now && *now < *next ? tr("Updraft Fleet %1 is available.").arg(approved) : QString();
+    if (news == m_news) return;
+    m_news = news;
+    emit changed();
+}
+
 int OverviewModel::warningTone() const { return int(m_urgent ? Tone::Danger : Tone::Warning); }
 
 void OverviewModel::putDays(const QJsonArray &days)

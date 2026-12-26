@@ -1,16 +1,19 @@
 #include "FleetServer.h"
 #include "AdminTermStore.h"
+#include "DataCopies.h"
 
 #include "FleetFields.h"
 #include "MachineSorting.h"
 #include "RolloutResults.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/fleet/RuleLanguage.h"
 
 #include <cstdlib>
+#include <iostream>
 
 using updraft::base::Json;
 using updraft::base::Time;
@@ -135,11 +138,19 @@ bool FleetServer::start(std::string *err)
         followAssignments();
     });
     m_housekeeper->start();
-    return true;
+    return sayReady(err);
+}
+
+// "<version> <process>": whoever updates this server sees that this one listens (fleet_setup::OwnServer).
+bool FleetServer::sayReady(std::string *err) const
+{
+    if (m_opt.readyFile.empty()) return true;
+    return updraft::base::Fs::writeFileAtomic(m_opt.readyFile, std::string(UPDRAFT_SERVER_VERSION) + " " + std::to_string(updraft::base::Process::currentPid()) + "\n", updraft::base::Fs::Access::Private, err);
 }
 
 bool FleetServer::openStores(std::string *err)
 {
+    if (const std::string why = DataCopies::before(sqliteFile(m_opt), UPDRAFT_SERVER_VERSION); !why.empty()) std::cerr << "note: no copy of the data from before this version: " << why << "\n";
     m_db = updraft::db::Database::open(databaseUrl(m_opt), err);
     if (!m_db) return false;
     Retention::prepareStorage(*m_db);

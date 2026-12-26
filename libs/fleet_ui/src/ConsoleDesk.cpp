@@ -287,7 +287,10 @@ void ConsoleDesk::onSession()
 void ConsoleDesk::setPublishing(Publishing *publishing)
 {
     m_publishing = publishing;
-    m_software.catalog()->store()->setPublishing(publishing);
+    CatalogStore *store = m_software.catalog()->store();
+    const auto news = [this, store] { m_overview.putConsole(store->approvedVersionOf("updraft-fleet")); };   // agent::OwnParts::kConsole
+    connect(store, &CatalogStore::changed, this, news);
+    store->setPublishing(publishing);
     m_settings.setPublishing(publishing);
 }
 

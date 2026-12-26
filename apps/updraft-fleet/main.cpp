@@ -9,6 +9,7 @@
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/fleet_ui/ServerKeeper.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
@@ -19,6 +20,7 @@
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QSettings>
+#include <QTimer>
 
 using namespace updraft;
 
@@ -71,6 +73,9 @@ public:
         core.follow(&plans);
         fleet_ui::FleetWindow window(&core);
         window.desk()->setPublishing(&publishing);
+        fleet_ui::ServerKeeper keeper;
+        QObject::connect(&keeper, &fleet_ui::ServerKeeper::notice, &core, &fleet_ui::ConsoleCore::showNotice);
+        QTimer::singleShot(0, &keeper, qOverload<>(&fleet_ui::ServerKeeper::look));
         window.desk()->software()->keepIn(&settings);
         window.desk()->setRolloutPlans(&plans);
         window.desk()->packager()->setSettings(&settings);

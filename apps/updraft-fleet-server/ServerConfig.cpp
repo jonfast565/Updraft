@@ -112,6 +112,7 @@ const std::map<std::string, Setter> &setters()
         {"old_clients_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->oldClientsPort); }},
         {"updates_bind", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->updates.bind); }},
         {"data", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->dataFile); }},
+        {"ready", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->readyFile); }},
         {"db_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->dbUrl); }},
         {"admin_token", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->adminToken); }},
         {"tls", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->http.tlsCert); }},

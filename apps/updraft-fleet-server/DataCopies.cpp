@@ -2,6 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/TrustedPath.h"
 #include "updraft/db/Database.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 
 using updraft::base::Fs;
 using updraft::base::Text;
+using updraft::base::TrustedPath;
 namespace fs = std::filesystem;
 
 std::vector<std::string> DataCopies::all(const std::string &file)
@@ -27,21 +29,21 @@ std::vector<std::string> DataCopies::all(const std::string &file)
     return out;
 }
 
-// Through SQLite, so that what is still in its journal comes along. The file holds password hashes: it is private from the start.
+// Through SQLite, so that what is still in its journal comes along. It holds password hashes: it is made where nobody else can look.
 std::string DataCopies::copy(const std::string &file, const std::string &to)
 {
     std::string why;
-    const std::string part = to + ".part";
-    Fs::remove(part);
-    if (!Fs::writeFileAtomic(part, {}, Fs::Access::Private, &why)) return why;
+    const std::string dir = to + ".part", part = dir + "/copy";
+    Fs::removeTree(dir);
+    if (!TrustedPath::makePrivateDir(dir, 0700, &why)) return why;
     const auto db = updraft::db::Database::open("sqlite:" + file, &why);
-    if (db && !db->execute("VACUUM INTO ?", {part})) why = db->lastError();
-    if (db && why.empty()) {
-        std::error_code ec;
-        fs::rename(Fs::path(part), Fs::path(to), ec);
-        if (ec) why = ec.message();
-    }
-    if (!why.empty()) Fs::remove(part);
+    const bool made = db && db->execute("VACUUM INTO ?", {part});
+    if (db && !made) why = db->lastError();
+    if (!made && why.empty()) why = "it can't be read";
+    std::error_code ec;
+    if (made && TrustedPath::restrictToOwner(part, &why)) fs::rename(Fs::path(part), Fs::path(to), ec);
+    if (ec) why = ec.message();
+    Fs::removeTree(dir);
     return why;
 }
 

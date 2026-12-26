@@ -1,7 +1,7 @@
 # Signs a program with the developer's own certificate after each build, when UPDRAFT_CODESIGN_IDENTITY names one. macOS then
 # knows a rebuilt program as the same one and does not ask again whether it may read what it kept in the Keychain. Empty:
 # the linker's ad-hoc signature stays, which is another one with every build.
-set(UPDRAFT_CODESIGN_IDENTITY "" CACHE STRING "macOS: certificate to sign the console, the packager and updraftctl with (security find-identity -v -p codesigning)")
+set(UPDRAFT_CODESIGN_IDENTITY "" CACHE STRING "macOS: certificate to sign the window, the console, the packager and updraftctl with (security find-identity -v -p codesigning)")
 
 function(updraft_codesign target)
   if(NOT APPLE OR NOT UPDRAFT_CODESIGN_IDENTITY)

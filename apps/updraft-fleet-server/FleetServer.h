@@ -85,6 +85,7 @@ public:
         AutomationApprover::Options automation;   // off: no command goes out that a person did not sign
         std::string dataFile;      // "" = in memory (ignored when dbUrl is set)
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
+        std::string readyFile;     // written once it listens; "" = none
         std::string adminToken;    // "" = no admin API
         bool mcp = false;          // programs with a person's access key may use the admin API at /mcp (McpDoor.h)
         std::string mcpSignIn;     // this server's public address: programs may also sign people in on a page (OAuthDoor.h); "" = access keys only
@@ -163,6 +164,7 @@ private:
     bool startAccounts(std::string *err);
     void recheckDesktops();
     bool openStores(std::string *err);
+    bool sayReady(std::string *err) const;
     Json withLines(const Json &machines) const;
     bool handleSearch(const ResponderPtr &s, const Request &r) const;
     Json adminView(const Request &r, const Caller &caller, bool *found) const;
