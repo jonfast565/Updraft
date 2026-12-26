@@ -118,7 +118,7 @@ int umaskMode()
 class AtomicFile {
 public:
     enum class Link { WriteThrough, Replace };
-    explicit AtomicFile(const std::string &path, Link link = Link::WriteThrough)
+    explicit AtomicFile(const std::string &path, Link link = Link::WriteThrough, [[maybe_unused]] bool shut = false)   // shut: nobody else can open it before it is whole
         : m_final(Place::guarded() || link == Link::Replace ? path : resolve(path))
 #ifndef _WIN32
         , m_at(m_final, Place::Missing::Fail, link == Link::Replace ? Place::LastLink::Keep : Place::LastLink::Follow)
@@ -130,6 +130,7 @@ public:
         const int mode = Files::modeOf(m_final);
         m_mode = mode >= 0 ? mode : umaskMode();
         if (m_why = Place::refusal(m_final); !m_why.empty()) return;
+        if (shut && !makeShut(m_temp)) { m_why = "it can't be made"; return; }
         m_out.open(Fs::path(m_temp), std::ios::binary | std::ios::trunc);
         m_open = bool(m_out);
 #else
@@ -233,6 +234,16 @@ private:
     }
 
 #ifdef _WIN32
+    static bool makeShut(const std::string &file)
+    {
+        SECURITY_ATTRIBUTES who{sizeof who, nullptr, FALSE};
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)", SDDL_REVISION_1, &who.lpSecurityDescriptor, nullptr)) return false;
+        const HANDLE h = CreateFileW(Fs::path(file).c_str(), GENERIC_WRITE, 0, &who, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        LocalFree(who.lpSecurityDescriptor);
+        if (h == INVALID_HANDLE_VALUE) return false;
+        CloseHandle(h);
+        return true;
+    }
     static bool giveLabel(const std::string &file, const std::string &sddl)
     {
         PSECURITY_DESCRIPTOR sd = nullptr;
@@ -671,7 +682,7 @@ bool Files::writeFile(const std::string &path, std::string_view data, int keepMo
 bool Files::replaceFile(const std::string &path, std::string_view data, const Rights &rights, std::string *err)
 {
     if (isLink(path)) return fail(err, path + " is a link");
-    AtomicFile f(path);
+    AtomicFile f(path, AtomicFile::Link::WriteThrough, true);
     if (f.replacesReadOnly()) return fail(err, "cannot write " + path + ": it is read-only");
     if (!f.isOpen()) return fail(err, "cannot write " + path + ": " + f.why());
     f.setRights(rights);

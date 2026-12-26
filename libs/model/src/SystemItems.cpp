@@ -66,7 +66,12 @@ std::string SystemItems::pathProblem(std::string_view system, std::string_view p
     return path.size() > 1 && path[0] == '/' && plainParts(path.substr(1), '/') ? "" : "The whole path of a file, such as /etc/motd.";
 }
 
-std::string SystemItems::serviceProblem(std::string_view n) { return !n.empty() && line(n, 256) && n[0] != '-' && n.find('/') == std::string_view::npos ? "" : "The name of a service, as the machine calls it."; }
+std::string SystemItems::serviceProblem(std::string_view n)
+{
+    if (n.empty() || !line(n, 256) || n[0] == '-' || n.find('/') != std::string_view::npos) return "The name of a service, as the machine calls it.";
+    const std::string low = Text::lower(n);
+    return low.starts_with("updraft") || low.starts_with("com.updraft") ? "Updraft's own services stay as they are." : "";
+}
 
 std::string SystemItems::textProblem(std::string_view t)
 {
@@ -81,6 +86,7 @@ std::string SystemItems::registryKeyProblem(std::string_view key)
     if (key.empty() || !line(key, 400) || key.find('/') != std::string_view::npos || !plainParts(key, '\\')) return "A key below HKEY_LOCAL_MACHINE, such as SOFTWARE\\Example.";
     if (!low.starts_with("software\\") && !low.starts_with("system\\currentcontrolset\\")) return "Below SOFTWARE or SYSTEM\\CurrentControlSet.";
     if (low.starts_with("system\\currentcontrolset\\services\\updraft")) return "Updraft's own service stays as it is.";
+    if (low.starts_with("software\\updraft") || low.starts_with("software\\wow6432node\\updraft")) return "Updraft's own settings stay as they are.";
     return "";
 }
 
@@ -190,6 +196,7 @@ std::string preference(const Json &o, SystemItem *i)
     if (!only(o, {"file", "key", "type", "value"}) || !o["value"].isString()) return "A preference has a file, a key, a type and a value.";
     if (const std::string bad = SystemItems::preferenceFileProblem(i->path); !bad.empty()) return bad;
     if (const std::string bad = SystemItems::wordProblem(i->key); !bad.empty()) return bad;
+    if (i->key[0] == '-') return "A key can't start with a dash.";
     return SystemItems::preferenceValueProblem(i->type, i->text);
 }
 
@@ -330,6 +337,13 @@ std::optional<SystemState::Is> SystemState::of(std::string_view word)
 {
     const auto it = std::find_if(kStates.begin(), kStates.end(), [word](const auto &s) { return s.second == word; });
     return it == kStates.end() ? std::nullopt : std::optional(it->first);
+}
+
+bool SystemRecord::damaged(std::string_view text)
+{
+    if (text.empty()) return false;
+    const Json o = Json::parse(text).value_or(Json());
+    return !o["entries"].isObject() || parse(text).all().size() != o["entries"].size();
 }
 
 SystemRecord SystemRecord::parse(std::string_view text)

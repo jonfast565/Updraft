@@ -162,6 +162,7 @@ SystemPart::Seen FileSettings::look(const SystemItem &item)
     if (updrafts(path)) return {{Is::Impossible, "own-file"}, {}};
     const auto kind = c->kind(path);
     if (kind == Computer::Kind::Link || c->misled(path, false)) return {{Is::Impossible, "a-link"}, {}};
+    if (!m_access.guarded(path)) return {{Is::Impossible, "others-folder"}, {}};
     if (kind == Computer::Kind::Folder) return {{Is::Impossible, "no-file"}, {}};
     if (!item.service.empty() && !m_access.services()) return {{Is::Impossible, "no-restart"}, {}};
     if (item.readers == SystemItem::Readers::Admins && !m_access.restricts(path)) return {{Is::Impossible, "no-rights"}, {}};
@@ -180,7 +181,7 @@ SystemPart::Done FileSettings::keep(const SystemItem &item, const Json &now)
     const std::string &sha = now["sha256"].asString();
     if (!text || Crypto::sha256Hex(*text) != sha) return {false, "busy"};      // it changed this moment
     std::string why;
-    if (!m_host.makeFolder(store()) || !Files::writePrivate(m_host, kept(sha), *text, &why)) return {false, why.empty() ? "failed" : why};
+    if (!m_host.makeFolder(store()) || !Files::writePrivate(m_host, kept(sha), *text, &why)) return {false, "not-written-down"};
     return {};
 }
 
@@ -190,17 +191,19 @@ std::string FileSettings::write(const std::string &path, const std::string &text
     const std::size_t cut = path.find_last_of("/\\");
     const std::string folder = path.substr(0, cut), beside = folder + path[cut] + "updraft.tmp";
     std::string why;
-    if (cut > 0 && !m_host.makeFolder(folder)) return "failed";
+    if (!m_access.guarded(path) || (cut > 0 && !m_host.makeFolder(folder))) return "failed";
+    if (!m_access.guarded(path)) return "others-folder";              // a new folder may let more people in than the one it is in
     m_host.remove(beside);
     bool ok = Files::writePrivate(m_host, beside, text, &why);
     ok = ok && m_access.setRights(beside, rights) && m_access.put(beside, path);
     if (!ok) m_host.remove(beside);
-    return ok ? "" : why.empty() ? "failed" : why;
+    return ok ? "" : "failed";
 }
 
 std::string FileSettings::putBack(const std::string &path, const Json &before) const
 {
     Computer *c = m_host.computer();
+    if (!m_access.guarded(path)) return "others-folder";
     if (!before.isObject()) return c->kind(path) == Computer::Kind::None || m_host.remove(path) ? "" : "failed";
     const std::string &sha = before["sha256"].asString();
     const auto text = sha.size() == 64 ? read(kept(sha)) : std::nullopt;

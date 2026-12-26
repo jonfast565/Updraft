@@ -68,6 +68,8 @@ public:
         test::Random rng(0x5E74);
         const std::string seed = R"({"at":"2026-12-26T10:00:00Z","states":{"firewall":{"state":"in-place"},"service:web":{"state":"failed","why":"no-service"},"file:motd":{"state":"differs"}},"events":[{"id":"file:motd","what":"put-back"},{"id":"registry:a","what":"undone","why":"x"}]})";
         REQUIRE(SystemReport::read(*Json::parse(seed)));
+        const Json said = SystemReport::toJson({{"firewall", {SystemState::Is::Failed, "cannot open '/etc/secret': C:\\a no-rule: sshd (22/tcp)"}}});
+        UPDRAFT_COMPARE(said["firewall"]["why"].asString(), std::string("cannot open ... ... no-rule: sshd (22/tcp)"));        // no paths
         int taken = 0;
         for (int i = 0; i < kTextIters; ++i) {
             const auto j = Json::parse(mutate(rng, seed));

@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -50,8 +51,8 @@ public:
         std::vector<Change> changes;
     };
 
-    // Where SystemRecord is written down. write: false when it isn't on the disk.
-    struct Store { std::function<std::string()> read; std::function<bool(const std::string &)> write; };
+    // Where SystemRecord is written down. read: "" when there is none, nullopt when it can't be read. write: false when it isn't on the disk.
+    struct Store { std::function<std::optional<std::string>()> read; std::function<bool(const std::string &)> write; };
 
     // `system`: which one this is, as in SystemItems::systems(). `noPart`: why nothing can be done where a kind has no part.
     SystemKeeper(Store store, Parts parts, std::string system, std::string noPart = "not-here", Cancelled cancelled = [] { return false; });
@@ -63,10 +64,12 @@ public:
 
 private:
     SystemPart *part(Kind kind) const;
+    bool load();
     bool save() const;
     void undoTrial();
     void takeBack(const std::string &id, const char *what);
     void takeBackDropped(const Wish &wish);
+    void forgetLocked(const Wish &wish, const std::vector<const SystemItem *> &items);
     void giveBack(const Wish &wish);
     void sameUnderOtherNames(const std::vector<const SystemItem *> &items);
     SystemState one(const SystemItem &item, const Wish &wish);

@@ -35,6 +35,7 @@ std::string read(const std::string &file) { return Fs::readFile(file, 1 << 21).v
 struct Computer {
     std::map<std::string, std::string> has;
     std::string trouble;                          // why a change fails; it does nothing then
+    bool blind = false;                           // nothing can be read just now
     bool ignores = false;                         // changes seem to work and do nothing
     std::function<void()> beforeChange;           // a crash, or somebody looking at the disk
     int changes = 0;
@@ -47,6 +48,7 @@ public:
     static std::string value(const SystemItem &i) { return i.kind == Kind::Service ? (i.running ? "running" : "off") : i.kind == Kind::ScreenLock ? std::to_string(i.minutes) : i.readyMade() ? "on" : i.text; }
     Seen look(const SystemItem &i) override
     {
+        if (m_c.blind) return {{Is::Unknown, "busy"}, {}};
         const auto it = m_c.has.find(key(i));
         const Json now = it == m_c.has.end() ? Json() : Json(it->second);
         std::int64_t minutes = 0;
@@ -310,6 +312,58 @@ public:
         REQUIRE((s["file:motd"].why == "not-written-down" && full.c.changes == 0));
     }
 
+    // An entry gets another path while the file of the old one can't be given back: the two are never mixed up.
+    void anotherThingUnderTheSameName()
+    {
+        Bench b;
+        b.c.has = {{"/etc/a", "a before"}, {"/etc/b", "b before"}};
+        b.pass(motd("new", "/etc/a"));
+        b.c.trouble = "disk full";
+        const auto out = b.pass(motd("new", "/etc/b"));
+        REQUIRE((b.is(out, "file:motd") == "failed" && out.at("file:motd").why == "other-first" && b.c.has["/etc/b"] == "b before"));
+        b.c.trouble.clear();
+        b.pass(motd("new", "/etc/b"));
+        REQUIRE((b.c.has["/etc/a"] == "a before" && b.c.has["/etc/b"] == "new"));
+        b.locked = {Kind::File};                                                 // the owner has one of this name for something else
+        b.pass(motd("mine", "/etc/a"));
+        REQUIRE((b.c.has["/etc/a"] == "mine" && b.c.has["/etc/b"] == "new"));
+        b.locked.clear();
+        b.pass(kNothing);
+        REQUIRE((b.c.has["/etc/a"] == "a before" && b.c.has["/etc/b"] == "new"));
+    }
+
+    // Without the record nobody knows what was there before: nothing is changed, and nothing that was put away is thrown away.
+    void aDamagedRecordStopsEverything()
+    {
+        Bench b;
+        b.c.has["/etc/motd"] = "old";
+        b.pass(motd("new"));
+        const std::string good = read(b.file());
+        for (const std::string &bad : {std::string("{"), good.substr(0, good.size() / 2), std::string(R"({"entries":{"file:motd":5}})")}) {
+            REQUIRE(Fs::writeFileAtomic(b.file(), bad));
+            const int changes = b.c.changes;
+            const auto out = b.pass(motd("newer"));
+            REQUIRE((b.is(out, "file:motd") == "unknown" && b.c.changes == changes && read(b.file()) == bad));
+        }
+        REQUIRE(Fs::writeFileAtomic(b.file(), good));
+        b.pass(kNothing);
+        UPDRAFT_COMPARE(b.c.has["/etc/motd"], std::string("old"));
+    }
+
+    // What failed is undone as soon as it can be read, and not forgotten because it couldn't.
+    void anUnreadableOneIsUndoneLater()
+    {
+        Bench b;
+        b.c.has["/etc/motd"] = "old";
+        b.pass(motd("new"), true);
+        b.c.blind = true;
+        b.pass(kNothing);
+        b.c.blind = false;
+        UPDRAFT_COMPARE(b.c.has["/etc/motd"], std::string("new"));
+        b.pass(kNothing);
+        UPDRAFT_COMPARE(b.c.has["/etc/motd"], std::string("old"));
+    }
+
     void settingsThatFailTheirTrialAreUndone()
     {
         const std::string first = R"({"apply":"keep","screen_lock":"10","files":{"motd":{"system":"linux","path":"/etc/motd","text":"one"}}})";
@@ -478,6 +532,9 @@ UPDRAFT_CASE(TstSystemKeeper, theOwnersLockEndsTheKeeping)
 UPDRAFT_CASE(TstSystemKeeper, itDoesNotFightForEver)
 UPDRAFT_CASE(TstSystemKeeper, whatFailsIsSaidAndTriedAgain)
 UPDRAFT_CASE(TstSystemKeeper, theValueFromBeforeIsOnTheDiskFirst)
+UPDRAFT_CASE(TstSystemKeeper, anotherThingUnderTheSameName)
+UPDRAFT_CASE(TstSystemKeeper, aDamagedRecordStopsEverything)
+UPDRAFT_CASE(TstSystemKeeper, anUnreadableOneIsUndoneLater)
 UPDRAFT_CASE(TstSystemKeeper, settingsThatFailTheirTrialAreUndone)
 UPDRAFT_CASE(TstSystemKeeper, servicesAsTheyAreToBe)
 UPDRAFT_CASE(TstSystemKeeper, filesAsTheyAreToBe)

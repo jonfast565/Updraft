@@ -32,6 +32,7 @@ public:
     virtual Found<Process> processes() = 0;
     virtual Found<std::string> sources() = 0;       // whose lines the log has
     virtual std::string act(ServiceOp op, const std::string &name) = 0;
+    virtual std::string forbid(const std::string &) { return "unsupported"; }      // as `Service::forbidden`; "" or why not
     virtual std::string end(std::uint64_t pid, std::uint64_t started, bool force) = 0;
     virtual std::string log(const LogFilter &filter, const Sink &sink) = 0;   // until stopped, or with nothing to follow until the end
 };

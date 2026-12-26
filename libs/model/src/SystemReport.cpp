@@ -29,12 +29,21 @@ const Kind *readyOf(std::string_view id)
     return it == kReady.end() ? nullptr : &*it;
 }
 
-// One line of text; what a tool said may hold anything.
+// "22/tcp" is none.
+bool isPath(const std::string &word)
+{
+    const std::size_t cut = word.find_first_of("/\\");
+    return cut != std::string::npos && !Text::contains(word, "/tcp") && !Text::contains(word, "/udp");
+}
+
+// One line of text without paths; what a tool said may hold anything.
 std::string oneLine(const std::string &s)
 {
     std::string out = Text::sanitizeUtf8(s);
     for (char &c : out) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
-    return Text::leftUtf16(Text::trimmed(out), SystemReport::kMostWhy);
+    auto words = Text::split(out, ' ');
+    for (std::string &w : words) if (isPath(w)) w = "...";
+    return Text::leftUtf16(Text::trimmed(Text::join(words, " ")), SystemReport::kMostWhy);
 }
 
 } // namespace
@@ -161,7 +170,7 @@ std::string SystemWords::reason(const std::string &why)
         {"no-desktop", "neither GNOME nor KDE is installed"}, {"listeners-unknown", "who needs to be let in can't be told"}, {"service-off", "the service of Windows Update is switched off"},
         {"no-tool", "a program for it is missing"}, {"timeout", "it took too long"}, {"busy", "the system was busy"}, {"no-restart", "a service can't be restarted from here"}, {"no-rights", "this disk can't say who may read a file"}, {"failed", "the system refused"}, {"unsupported", "this system has nothing like it"}, {"permission", "the updater may not"},
         {"system-service", "the system needs it"}, {"own-service", "it is Updraft's own"}, {"others-need-it", "other services need it"}, {"not-told", "the system doesn't say"},
-        {"did-not-stay", "it did not stay"}, {"not-written-down", "what was there before could not be written down"},
+        {"did-not-stay", "it did not stay"}, {"read-only", "the file is read-only"}, {"others-folder", "other people can change its folder"}, {"record-damaged", "what was there before can't be read"}, {"other-first", "what had this name before couldn't be given back yet"}, {"not-written-down", "what was there before could not be written down"},
     };
     if (const auto it = words.find(why); it != words.end()) return it->second;
     if (why.starts_with("no-rule: ")) return "it would cut off " + why.substr(9);

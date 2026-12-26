@@ -147,6 +147,18 @@ std::string WinSystem::real(const std::string &path) const
     return Text::lower(path).rfind(Text::lower(folder), 0) == 0 ? std::string(windows) + "\\Sysnative\\" + path.substr(folder.size()) : path;
 }
 
+// The top of a disk isn't looked at: on Windows 2000 everybody may change it.
+bool WinSystem::guarded(const std::string &path) const
+{
+    for (std::size_t cut = path.find_last_of("/\\"); cut != std::string::npos && cut > 2; cut = path.find_last_of("/\\", cut - 1)) {
+        const std::string folder = path.substr(0, cut);
+        const DWORD a = GetFileAttributesA(folder.c_str());
+        if (a == INVALID_FILE_ATTRIBUTES) continue;
+        if (a & FILE_ATTRIBUTE_REPARSE_POINT || !NtSystem::distrust(folder, NtSystem::Change::Swap).empty()) return false;
+    }
+    return true;
+}
+
 bool WinSystem::restricts(const std::string &path) const
 {
     DWORD disk = 0;
@@ -227,7 +239,7 @@ legacy::SystemAccess::Service WinSystem::service(const std::string &name) const
     out.busy = !out.up && now.dwCurrentState != SERVICE_STOPPED;
     out.start = int(room[0].dwStartType);
     if (out.up && !(now.dwControlsAccepted & SERVICE_ACCEPT_STOP)) out.fixed = "system-service";
-    if (Text::lower(name) == "updraft") out.fixed = "own-service";
+    if (Text::lower(name).rfind("updraft", 0) == 0) out.fixed = "own-service";
     return out;
 }
 

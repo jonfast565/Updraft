@@ -98,6 +98,7 @@ public:
     };
 
     static SystemRecord parse(std::string_view text);         // what dump() wrote; a damaged one is empty: then nothing is taken back
+    static bool damaged(std::string_view text);               // it is more than that, or something else
     std::string dump() const;                                 // "" while there is nothing in it
 
     Entry *find(const std::string &id);

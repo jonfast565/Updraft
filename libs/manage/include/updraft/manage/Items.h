@@ -19,6 +19,7 @@ struct Service {
     AtStart atStart = AtStart::Unknown;
     std::uint64_t pid = 0;
     std::string fixed;                 // why it is not to be controlled: own-service, system-service; "" = it is
+    bool forbidden = false;            // nobody can start it until that is changed ("disabled" on Windows); only told on the machine itself
 };
 
 struct Process {

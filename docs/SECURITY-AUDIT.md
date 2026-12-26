@@ -205,7 +205,9 @@ How it works: [system-settings.md](system-settings.md).
 - **Nobody signs Updraft away.** Its files, services and registry keys are refused by their real place, links and short names included, whoever signed.
 - **A file is written beside its place and moved there,** with the rights of the one before, never over a link. What was there is kept where only the agent can read it, and deleted once it isn't needed. The text is not secret: the server and its database have it.
 - **Cut off.** The firewall stays off while somebody who has to get in has no rule. That is a list of known programs, not a proof: another service that only you know can still be cut off, so try a new firewall on one machine first. Settings after which the server isn't reached any more are undone.
-- **Privacy.** Names, states and reasons go to the server without a switch of their own, while a person's `system.apply` isn't off. A reason can have a tool's own words, cut to 200 characters. No values, paths or texts.
+- **Privacy.** Names, states and reasons go to the server without a switch of their own, while a person's `system.apply` isn't off. A reason can have a tool's own words, cut to 200 characters and with every path taken out. No values, paths or texts.
+- **Preferences of a Mac** are written with `defaults`, so a value is in the list of running programs for a moment. The file it goes to can be read by the same people.
+- **Listeners.** A rule of `ufw` for the loopback card, or one of Windows for a single app of the Store, doesn't count as letting anybody in. A program behind systemd's socket is named "systemd" and always counts as needed.
 - **Open:** who else manages a machine is only guessed for screen lock and updates on Windows, where a group policy uses the same value: on a machine in a domain or under device management, what is set already is left alone.
 
 ### Settings in the agent's window

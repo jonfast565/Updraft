@@ -198,7 +198,7 @@ HANDLE NtSystem::createPrivate(const std::string &path)
     return create(path.c_str(), GENERIC_WRITE, 0, &who, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
 }
 
-std::string NtSystem::distrust(const std::string &path)
+std::string NtSystem::distrust(const std::string &path, Change what)
 {
     if (!UPDRAFT_NT_PERMISSIONS || version() < 5 || !administrator()) return {};
     DWORD disk = 0;
@@ -215,14 +215,15 @@ std::string NtSystem::distrust(const std::string &path)
     if (!security || !aceAt || security(name.data(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner, nullptr, &list, nullptr, &all.p) != ERROR_SUCCESS)
         return "Cannot read who may change " + path;
     if (!owner || !list || !trusted(owner)) return others;
-    constexpr DWORD kChange = FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER | GENERIC_WRITE | GENERIC_ALL;
+    constexpr DWORD kSwap = FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER | GENERIC_ALL;
+    const DWORD change = what == Change::Swap ? kSwap : kSwap | FILE_WRITE_DATA | FILE_APPEND_DATA | GENERIC_WRITE;
     for (DWORD i = 0; i < list->AceCount; ++i) {
         ACE_HEADER *ace = nullptr;
         if (!aceAt(list, i, reinterpret_cast<void **>(&ace))) return others;
         if ((ace->AceFlags & INHERIT_ONLY_ACE) || ace->AceType == ACCESS_DENIED_ACE_TYPE) continue;
         auto *allowed = reinterpret_cast<ACCESS_ALLOWED_ACE *>(ace);
         if (ace->AceType != ACCESS_ALLOWED_ACE_TYPE) return others;   // a kind this program does not know
-        if ((allowed->Mask & kChange) && !trusted(&allowed->SidStart)) return others;
+        if ((allowed->Mask & change) && !trusted(&allowed->SidStart)) return others;
     }
     return {};
 }

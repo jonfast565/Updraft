@@ -12,6 +12,7 @@ public:
     std::string system() const override { return "windows"; }
 
     std::string real(const std::string &path) const override;
+    bool guarded(const std::string &path) const override;
     std::string rights(const std::string &path) const override;              // four bytes of attributes, then NT's security descriptor
     bool setRights(const std::string &path, const std::string &rights) const override;
     bool fits(Readers who, const std::string &rights) const override;

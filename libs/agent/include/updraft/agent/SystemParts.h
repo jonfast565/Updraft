@@ -21,6 +21,7 @@ public:
     std::string act(manage::ServiceOp op, const std::string &name);                    // "" or why not
     // It is up or not, and starts with the system or not; what is that way already is left alone.
     std::string bring(const std::string &name, bool up, manage::AtStart start);
+    std::string forbid(const std::string &name);                 // as manage::Service::forbidden
     static bool up(const manage::Service &s) { return s.state == manage::ServiceState::Running || s.state == manage::ServiceState::Finished; }
 
 private:

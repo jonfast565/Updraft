@@ -2,6 +2,9 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
+#include "updraft/uds/Files.h"
+
+#include <optional>
 
 namespace updraft::agent {
 
@@ -10,7 +13,11 @@ using base::Fs;
 SystemKeeper::Store SystemRecordFile::at(std::string file)
 {
     constexpr std::size_t kMost = 8 << 20;
-    return {[file] { return Fs::readFile(file, kMost).value_or(""); }, [file](const std::string &text) { return Fs::writeFileAtomic(file, text, Fs::Access::Private); }};
+    const auto read = [file]() -> std::optional<std::string> {
+        if (auto text = Fs::readFile(file, kMost)) return text;
+        return uds::Files::existsAny(file) ? std::nullopt : std::optional(std::string());
+    };
+    return {read, [file](const std::string &text) { return Fs::writeFileAtomic(file, text, Fs::Access::Private) && uds::Files::syncFile(file, nullptr); }};
 }
 
 std::string SystemRecordFile::here()

@@ -92,7 +92,10 @@ public:
 private:
     bool gnome() const { return m_host.has("/usr/bin/gnome-shell") && m_host.has("/usr/bin/dconf"); }
     bool kde() const { return m_host.has("/usr/bin/plasmashell"); }
-    bool gnomeLocks(int minutes) const;
+    bool gnomeLocks(int seconds) const;
+    IniText::Groups gnomeValues(std::string *why) const;
+    int gnomeSeconds(int minutes) const;
+    int kdeMinutes(int minutes) const;
     bool kdeLocks(int minutes) const;
     std::vector<std::string> files() const;
     std::string settled() const override;

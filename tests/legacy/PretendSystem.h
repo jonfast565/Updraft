@@ -31,11 +31,13 @@ public:
     mutable FakeValues values;
     mutable std::map<std::string, Service> all;
     mutable std::map<std::string, std::string> owners;             // the rights of files
+    std::string shared;                                            // a folder that others can change
     mutable std::vector<std::string> did;
     std::string broken;                                            // it does not come up
     bool nt = false, knowsRights = true;
 
     std::string system() const override { return name; }
+    bool guarded(const std::string &p) const override { return shared.empty() || p.rfind(shared, 0) != 0; }
     std::string rights(const std::string &p) const override { return owners.count(p) ? owners[p] : "all"; }
     bool setRights(const std::string &p, const std::string &r) const override { owners[p] = r; return true; }
     bool fits(Readers who, const std::string &r) const override { return who == Readers::AsItIs || (who == Readers::Admins) == (r == "admins"); }

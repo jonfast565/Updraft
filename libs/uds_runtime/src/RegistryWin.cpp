@@ -41,6 +41,14 @@ std::string utf8(const wchar_t *p, std::size_t n) { return Text::fromUtf16(std::
 
 REGSAM view() { return KEY_WOW64_64KEY; }
 
+template <typename T>
+T number(const std::string &s)
+{
+    T v = 0;
+    std::from_chars(s.data(), s.data() + s.size(), v);   // toUInt / toULongLong: 0 when not a number
+    return v;
+}
+
 DWORD typeOf(const std::string &t)
 {
     if (t == "expand") return REG_EXPAND_SZ;
@@ -48,6 +56,7 @@ DWORD typeOf(const std::string &t)
     if (t == "qword") return REG_QWORD;
     if (t == "multi") return REG_MULTI_SZ;
     if (t == "bin") return REG_BINARY;
+    if (t.starts_with("type")) return number<DWORD>(t.substr(4));
     return REG_SZ;
 }
 
@@ -59,7 +68,8 @@ std::string nameOf(DWORD t)
     case REG_QWORD: return "qword";
     case REG_MULTI_SZ: return "multi";
     case REG_BINARY: return "bin";
-    default: return "sz";
+    case REG_SZ: return "sz";
+    default: return "type" + std::to_string(t);      // as it is, in Base64
     }
 }
 
@@ -70,28 +80,20 @@ std::string decode(DWORD type, const std::vector<char> &raw)
     switch (type) {
     case REG_DWORD: { std::uint32_t v = 0; if (raw.size() < 4) return {}; std::memcpy(&v, raw.data(), 4); return std::to_string(v); }
     case REG_QWORD: { std::uint64_t v = 0; if (raw.size() < 8) return {}; std::memcpy(&v, raw.data(), 8); return std::to_string(v); }
-    case REG_BINARY: return base::Crypto::toBase64(std::string_view(raw.data(), raw.size()));
+    default: return base::Crypto::toBase64(std::string_view(raw.data(), raw.size()));
     case REG_MULTI_SZ: {
         std::string s = utf8(wide, units);
-        if (!s.empty()) s.pop_back();   // the list's final NUL
+        for (int i = 0; i < 2 && s.ends_with('\0'); ++i) s.pop_back();   // the end of the last text, and the list's
         for (char &c : s)
             if (c == '\0') c = '\n';
         return s;
     }
-    default: {
+    case REG_SZ: case REG_EXPAND_SZ: {
         std::size_t n = 0;
         while (n < units && wide[n] != 0) ++n;
         return utf8(wide, n);
     }
     }
-}
-
-template <typename T>
-T number(const std::string &s)
-{
-    T v = 0;
-    std::from_chars(s.data(), s.data() + s.size(), v);   // toUInt / toULongLong: 0 when not a number
-    return v;
 }
 
 std::vector<char> encode(const std::string &type, const std::string &data)
@@ -100,7 +102,7 @@ std::vector<char> encode(const std::string &type, const std::string &data)
     const auto bytes = [&out](const void *p, std::size_t n) { out.insert(out.end(), static_cast<const char *>(p), static_cast<const char *>(p) + n); };
     if (type == "dword") { const auto v = number<std::uint32_t>(data); bytes(&v, 4); }
     else if (type == "qword") { const auto v = number<std::uint64_t>(data); bytes(&v, 8); }
-    else if (type == "bin") { const auto raw = base::Crypto::fromBase64Up(data, 1u << 24); if (raw) bytes(raw->data(), raw->size()); }
+    else if (type == "bin" || type.starts_with("type")) { const auto raw = base::Crypto::fromBase64Up(data, 1u << 24); if (raw) bytes(raw->data(), raw->size()); }
     else {
         std::u16string s = Text::toUtf16(data);
         if (type == "multi") {
@@ -198,7 +200,13 @@ public:
         HKEY root;
         std::string sub;
         if (!splitKey(key, &root, &sub) || sub.empty()) return false;
-        return RegDeleteKeyW(root, w(sub).c_str()) == ERROR_SUCCESS;   // fails when it still has values/subkeys
+        HKEY h;
+        DWORD keys = 1, values = 1;
+        if (RegOpenKeyExW(root, w(sub).c_str(), 0, KEY_READ | view(), &h) != ERROR_SUCCESS) return false;
+        const bool told = RegQueryInfoKeyW(h, nullptr, nullptr, nullptr, &keys, nullptr, nullptr, &values, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+        RegCloseKey(h);
+        // Windows itself would delete one that still has values.
+        return told && keys == 0 && values == 0 && RegDeleteKeyExW(root, w(sub).c_str(), view(), 0) == ERROR_SUCCESS;
     }
 
 private:

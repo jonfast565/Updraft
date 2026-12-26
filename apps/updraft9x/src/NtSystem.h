@@ -22,7 +22,8 @@ public:
     static const char *lockName();            // one client at a time on the computer, not only in one person's session
     // Files have owners there, and an administrator runs what the settings say: "" when nobody else can change this file or
     // folder, else why not. Also "" for anyone but an administrator, and on a disk without permissions.
-    static std::string distrust(const std::string &path);
+    enum class Change { Any, Swap };          // Swap: only putting something else in its place counts, not new files in it
+    static std::string distrust(const std::string &path, Change what = Change::Any);
     // A new file that only administrators, the system and this person can read, for the key of this computer; INVALID_HANDLE_VALUE where that is not possible.
     static HANDLE createPrivate(const std::string &path);
 

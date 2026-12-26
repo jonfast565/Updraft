@@ -61,8 +61,13 @@ rule all-kept "Everything is as set": kept.differing == 0
 ## Limits
 - At most 64 entries in a list, 16 KiB in a file, 48 KiB in all files together. A file that would be replaced may have 1 MiB.
 - **Not for secrets.** The fleet server and its database have the text.
-- Refused whoever approved it: Updraft's own files, services and keys, a path over a link, registry keys outside `SOFTWARE` and `SYSTEM\CurrentControlSet`, and what a ready-made setting already sets.
+- Refused whoever approved it: Updraft's own files, services, preferences and registry keys, a path over a link, registry keys outside `SOFTWARE` and `SYSTEM\CurrentControlSet`, and what a ready-made setting already sets.
 - An agent that runs as a user can set none of it, and says so.
+- **On Linux the screen lock knows only what the system says to everybody.** A longer time than that is never set, but somebody who chose a shorter one for themselves gets the fleet's.
+- **`give_back` left in place** lets the server bring back a firewall that was off, by no longer asking for it. Take it away once it has done its work.
+- **A Mac preference's value** can be seen for a moment by whoever is signed in there, in the list of running programs.
+- When the agent's record of the values from before is damaged, it changes nothing and says "Not known", until somebody deletes `system.json` in its state folder. Those values are gone then.
+- In a folder that others can change, the clients for old systems keep no file.
 - It doesn't delete files or values, and has nothing for single users, Wi-Fi, certificates, printers or disk encryption.
 
 ## Systems

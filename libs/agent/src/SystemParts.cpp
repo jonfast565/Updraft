@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <set>
+#include <utility>
 
 namespace updraft::agent {
 
@@ -47,6 +49,15 @@ std::string SystemServices::act(ServiceOp op, const std::string &name)
     return m_machine->act(op, f.service->name);
 }
 
+std::string SystemServices::forbid(const std::string &name)
+{
+    const Found f = find(name);
+    if (!f.service) return f.trouble.empty() ? "no-service" : f.trouble;
+    if (!f.service->fixed.empty()) return f.service->fixed;
+    m_all.reset();
+    return m_machine->forbid(f.service->name);
+}
+
 std::string SystemServices::bring(const std::string &name, bool wanted, AtStart start)
 {
     const Found f = find(name);
@@ -69,7 +80,7 @@ SystemPart::Seen ServicePart::look(const SystemItem &item)
     if (!f.trouble.empty()) return {{f.trouble == "unsupported" ? Is::Impossible : Is::Unknown, f.trouble}, {}};
     if (!f.service) return {item.running ? SystemState{Is::Impossible, "no-service"} : SystemState{Is::InPlace, ""}, {}};
     const Service &s = *f.service;
-    const Json now = Json().set("up", SystemServices::up(s)).set("start", word(s.atStart));
+    const Json now = Json().set("up", SystemServices::up(s)).set("start", s.forbidden ? "forbidden" : word(s.atStart));
     if (!s.fixed.empty()) return {{Is::Impossible, s.fixed}, now};
     if (s.state == ServiceState::Unknown || s.state == ServiceState::Busy || s.atStart == AtStart::Unknown) return {{Is::Unknown, s.state == ServiceState::Busy ? "busy" : "not-told"}, now};
     const bool starts = s.atStart == AtStart::Fixed || (s.atStart == AtStart::On) == item.running;
@@ -86,7 +97,8 @@ SystemPart::Done ServicePart::restore(const SystemItem &item, const Json &before
 {
     if (!before.isObject()) return {};              // it was not there
     const std::string &start = before["start"].asString();
-    const std::string why = m_services->bring(item.service, before["up"].asBool(), start == "on" ? AtStart::On : start == "off" ? AtStart::Off : AtStart::Fixed);
+    std::string why = m_services->bring(item.service, before["up"].asBool(), start == "on" ? AtStart::On : start == "off" || start == "forbidden" ? AtStart::Off : AtStart::Fixed);
+    if (why.empty() && start == "forbidden") why = m_services->forbid(item.service);
     return {why.empty() || why == "no-service", why};
 }
 
@@ -128,6 +140,14 @@ struct Access {
     }
 };
 
+// What went wrong with a file, without its path.
+std::string reasonOf(const std::string &why)
+{
+    static constexpr std::pair<const char *, const char *> kKnown[] = {{"read-only", "read-only"}, {"not writable", "read-only"}, {"is a link", "a-link"}, {"ermission", "permission"}, {"not permitted", "permission"}, {"larger than", "too-large"}};
+    const auto it = std::find_if(std::begin(kKnown), std::end(kKnown), [&](const auto &k) { return Text::contains(why, k.first); });
+    return why.empty() ? "" : it == std::end(kKnown) ? "failed" : it->second;
+}
+
 std::string hash(std::string_view text) { return base::Crypto::sha256Hex(text); }
 
 } // namespace
@@ -152,7 +172,7 @@ SystemPart::Seen FilePart::look(const SystemItem &item)
     Files::Rights rights;
     std::error_code ec;
     if (std::filesystem::file_size(Fs::path(item.path), ec) > std::uintmax_t(kMost) && !ec) return {{Is::Impossible, "too-large"}, {}};
-    if (!Files::readFileLimited(item.path, kMost, &text, &why) || !Files::rightsOf(item.path, &rights, &why)) return {{Is::Unknown, why}, {}};
+    if (!Files::readFileLimited(item.path, kMost, &text, &why) || !Files::rightsOf(item.path, &rights, &why)) return {{Is::Unknown, reasonOf(why)}, {}};
     const Json now = Access::json(rights).set("sha256", hash(text));
     return {{text == item.text && Access::fits(item.readers, now) ? Is::InPlace : Is::Differs, ""}, now};
 }
@@ -161,10 +181,12 @@ SystemPart::Done FilePart::keep(const SystemItem &item, const Json &now)
 {
     if (!now.isObject()) return {};
     std::string text, why;
-    if (!Files::readFileLimited(item.path, kMost, &text, &why)) return {false, why};
+    if (!Files::readFileLimited(item.path, kMost, &text, &why)) return {false, reasonOf(why)};
     if (hash(text) != now["sha256"].asString()) return {false, "busy"};              // it changed this moment
-    if (!base::TrustedPath::makePrivateDir(m_store, 0700, &why)) return {false, why};
-    return {Fs::writeFileAtomic(m_store + "/" + now["sha256"].asString(), text, Fs::Access::Private, &why), why};
+    if (!base::TrustedPath::makePrivateDir(m_store, 0700, &why)) return {false, "not-written-down"};
+    const std::string file = m_store + "/" + now["sha256"].asString();
+    const bool ok = Fs::writeFileAtomic(file, text, Fs::Access::Private) && Files::syncFile(file, nullptr);
+    return {ok, ok ? "" : "not-written-down"};
 }
 
 std::string FilePart::restart(const std::string &service) { return service.empty() ? "" : m_services->act(ServiceOp::Restart, service); }
@@ -175,15 +197,15 @@ std::string FilePart::putBack(const std::string &path, const Json &before)
     std::string text, why;
     const std::string &sha = before["sha256"].asString();
     if (sha.size() != 64 || sha.find_first_not_of("0123456789abcdef") != std::string::npos) return "the file from before is not known";
-    if (!Files::readFileLimited(m_store + "/" + sha, kMost, &text, &why)) return why;
+    if (!Files::readFileLimited(m_store + "/" + sha, kMost, &text, &why)) return "the file from before can't be read";
     if (hash(text) != sha) return "the file from before is damaged";
-    return Files::replaceFile(path, text, Access::of(before), &why) ? "" : why;
+    return Files::replaceFile(path, text, Access::of(before), &why) ? "" : reasonOf(why);
 }
 
 SystemPart::Done FilePart::apply(const SystemItem &item, const Json &now)
 {
     std::string why;
-    if (!Files::ensureParent(item.path, &why) || !Files::replaceFile(item.path, item.text, Access::wanted(item.readers, now), &why)) return {false, why};
+    if (!Files::ensureParent(item.path, &why) || !Files::replaceFile(item.path, item.text, Access::wanted(item.readers, now), &why)) return {false, reasonOf(why)};
     if (now["sha256"].asString() == hash(item.text)) return {};                       // only who may read it changed
     why = restart(item.service);
     if (why.empty()) return {};

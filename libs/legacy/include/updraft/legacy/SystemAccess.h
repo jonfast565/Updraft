@@ -19,6 +19,7 @@ public:
 
     // Files. Rights say whose a file is and who may use it, in the system's own form; "" where a disk knows no such thing.
     virtual std::string real(const std::string &path) const { return path; } // where a program like this one finds that file
+    virtual bool guarded(const std::string &) const { return true; }         // nobody but administrators can swap a folder on the way there, or lead it elsewhere
     virtual std::string rights(const std::string &path) const = 0;
     virtual bool setRights(const std::string &path, const std::string &rights) const = 0;
     virtual bool fits(Readers who, const std::string &rights) const = 0;     // the ones named can read it, and for Admins nobody else

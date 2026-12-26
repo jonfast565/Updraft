@@ -184,6 +184,14 @@ protected:
         return {std::move(found), run};
     }
 
+    std::string forbid(const std::string &name) override
+    {
+        const ServiceHandle all(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
+        const ServiceHandle s(all ? OpenServiceW(all.get(), wide(name).c_str(), SERVICE_CHANGE_CONFIG) : nullptr);
+        const bool ok = s && ChangeServiceConfigW(s.get(), SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        return ok ? "" : code(GetLastError());
+    }
+
     base::Process::Outcome tell(ServiceOp op, const std::string &id) override
     {
         const ServiceHandle all(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
@@ -232,6 +240,7 @@ private:
         const auto *c = reinterpret_cast<const QUERY_SERVICE_CONFIGW *>(room.data());
         if (h && QueryServiceConfigW(h.get(), reinterpret_cast<QUERY_SERVICE_CONFIGW *>(room.data()), DWORD(room.size()), &needed))
             s.atStart = c->dwStartType == SERVICE_AUTO_START ? AtStart::On : c->dwStartType == SERVICE_DEMAND_START || c->dwStartType == SERVICE_DISABLED ? AtStart::Off : AtStart::Fixed;
+        s.forbidden = s.atStart == AtStart::Off && c->dwStartType == SERVICE_DISABLED;
         if (now.dwCurrentState == SERVICE_RUNNING && !(now.dwControlsAccepted & SERVICE_ACCEPT_STOP)) s.fixed = "system-service";
         if (m_tools.self && s.pid == m_tools.self) s.fixed = "own-service";
         return s;

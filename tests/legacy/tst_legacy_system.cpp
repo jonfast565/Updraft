@@ -125,6 +125,9 @@ public:
         Json f = c.file("real", "new");
         f.set("files", Json().set("motd", Json(f["files"]["motd"]).set("restart", "web")));
         UPDRAFT_COMPARE(how(f), std::string("impossible no-restart"));
+        c.m.access.shared = c.path("");                                            // whoever may change the folder could lead the file elsewhere
+        UPDRAFT_COMPARE(how(c.file("real", "new")), std::string("impossible others-folder"));
+        c.m.access.shared.clear();
         c.m.access.knowsRights = false;
         f = c.file("real", "new");
         f.set("files", Json().set("motd", Json(f["files"]["motd"]).set("readers", "admins")));

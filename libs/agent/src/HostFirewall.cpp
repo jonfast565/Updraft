@@ -48,6 +48,7 @@ bool Listener::needed(const std::vector<std::string> &more) const
 {
     static constexpr std::array<std::string_view, 11> kRemote{"sshd", "dropbear", "xrdp", "gnome-remote-de", "krdpserver", "krfb", "x11vnc", "vino", "tigervnc", "screensharing", "updraft"};
     const std::string low = Text::lower(program);
+    if (remote || program == "systemd") return true;                             // systemd waits for the one it starts then, often sshd
     if (!udp && (port == 22 || port == 3389 || port == 5900)) return true;       // whoever holds the socket for them
     if (std::find(more.begin(), more.end(), program) != more.end()) return true;
     if (udp && port >= 32768) return false;                                      // of a question it asked itself
@@ -78,11 +79,11 @@ std::vector<Listener> Listener::fromSs(std::string_view text)
         l.port = openPort(w[4]);
         l.udp = w[0] == "udp";
         if (l.port == 0) continue;
-        const std::size_t name = line.find("((\"");
-        const std::size_t end = name == std::string::npos ? name : line.find('"', name + 3);
-        if (end != std::string::npos) l.program = line.substr(name + 3, end - name - 3);
-        if (l.program.empty()) l.program = "port";
-        all.push_back(std::move(l));
+        // users:(("sshd",pid=7,fd=3),("systemd",pid=1,fd=99)): any of them may be the one that matters
+        const std::size_t users = line.find("users:(");
+        const auto names = Text::split(users == std::string::npos ? "" : line.substr(users), '"');
+        for (std::size_t i = 1; i < names.size(); i += 2) { l.program = names[i]; all.push_back(l); }
+        if (names.size() < 2) { l.program = "port"; all.push_back(l); }
     }
     return all;
 }
@@ -140,6 +141,7 @@ namespace {
 // One line of `ufw show added`, as far as it says who may come in.
 struct UfwRule {
     bool in = false, allow = false;
+    bool bound = false;                        // only for the computer itself
     std::string ports, app;                    // both empty: every port
     std::string protocol;                      // "" = both
 
@@ -153,7 +155,7 @@ struct UfwRule {
         if (w[0] == "out") return r;
         r.in = true;
         if (w[0] == "in") w.erase(w.begin());
-        if (w.size() > 1 && w[0] == "on") w.erase(w.begin(), w.begin() + 2);
+        if (w.size() > 1 && w[0] == "on") { r.bound = w[1] == "lo"; w.erase(w.begin(), w.begin() + 2); }
         if (!w.empty() && w[0].starts_with("log")) w.erase(w.begin());
         const auto after = [&w](std::string_view word, std::size_t from) { for (std::size_t i = from; i + 1 < w.size(); ++i) if (w[i] == word) return i + 1; return std::size_t(0); };
         if (after("from", 0) || after("to", 0)) {
@@ -207,7 +209,7 @@ bool LinuxFirewall::ufwLets(const std::string &rules, const std::function<std::s
 {
     for (const std::string &line : Text::split(rules, '\n')) {
         const UfwRule r = UfwRule::of(line);
-        if (!r.in || (!r.protocol.empty() && r.protocol != "any" && r.protocol != (l.udp ? "udp" : "tcp"))) continue;
+        if (!r.in || (r.bound && r.allow) || (!r.protocol.empty() && r.protocol != "any" && r.protocol != (l.udp ? "udp" : "tcp"))) continue;
         const bool fits = !r.app.empty() ? listed(field(app(r.app), "Ports") + " " + field(app(r.app), "Port"), l) : r.ports.empty() || Listener::holds(r.ports, l.port);
         if (fits) return r.allow;
     }
@@ -300,7 +302,7 @@ bool WindowsFirewall::fits(const Rule &r, const Listener &l)
 {
     if (!(l.udp ? r.udp : r.tcp)) return false;
     if (!r.ports.empty() && r.ports != "*" && !Listener::holds(r.ports, l.port)) return false;
-    if (!r.block && !r.service.empty() && r.service != "*" && l.port != 3389 && l.port != 22) return false;        // a rule for one service, and which this is can't be told
+    if (!r.block && !r.service.empty() && r.service != "*" && !l.remote && l.port != 3389 && l.port != 22) return false;        // a rule for one service, and which this is can't be told
     return r.program.empty() || r.program == "System" || Text::lowerUnicode(r.program) == Text::lowerUnicode(l.path);
 }
 

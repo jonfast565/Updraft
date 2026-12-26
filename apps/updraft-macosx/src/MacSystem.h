@@ -9,6 +9,7 @@ namespace updraft::macosx {
 class MacSystem : public legacy::SystemAccess {
 public:
     std::string system() const override { return "macos"; }
+    bool guarded(const std::string &path) const override;
     std::string rights(const std::string &path) const override;
     bool setRights(const std::string &path, const std::string &rights) const override;
     bool fits(Readers who, const std::string &rights) const override;

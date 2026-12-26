@@ -20,6 +20,7 @@ struct UPDRAFT_AGENT_EXPORT Listener {
     int port = 0;
     bool udp = false;
     std::uint64_t pid = 0;
+    bool remote = false;                       // known to be the way to this machine's screen
 
     std::string words() const { return program + " (" + std::to_string(port) + (udp ? "/udp)" : "/tcp)"); }
     // Whether it must not be cut off. `more`: programs that work for Updraft on this machine.

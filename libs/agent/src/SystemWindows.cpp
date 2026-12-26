@@ -24,6 +24,12 @@ constexpr NET_FW_PROFILE_TYPE2 kProfiles[] = {NET_FW_PROFILE2_DOMAIN, NET_FW_PRO
 constexpr long kAnyProtocol = 256;
 constexpr const wchar_t *kMark = L"SOFTWARE\\Updraft\\RestartWanted";
 
+std::optional<DWORD> number(const std::wstring &key, const wchar_t *name)
+{
+    DWORD value = 0, size = sizeof value;
+    return RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr, &value, &size) == ERROR_SUCCESS ? std::optional(value) : std::nullopt;
+}
+
 ComPtr<INetFwPolicy2> policy()
 {
     ComPtr<INetFwPolicy2> p;
@@ -50,6 +56,16 @@ std::string expanded(const std::string &path)
     return n > 0 && n <= 1024 ? Text::fromWide(room) : path;
 }
 
+// One for a single app of the Store: its empty program and port don't mean everything.
+bool ofAnApp(INetFwRule &r)
+{
+    ComPtr<INetFwRule3> r3;
+    BSTR package = nullptr;
+    const bool is = SUCCEEDED(r.QueryInterface(IID_PPV_ARGS(&r3))) && SUCCEEDED(r3->get_LocalAppPackageId(&package)) && !text(package).empty();
+    SysFreeString(package);
+    return is;
+}
+
 std::optional<WindowsFirewall::Rule> ruleOf(INetFwRule &r)
 {
     VARIANT_BOOL on = VARIANT_FALSE;
@@ -58,6 +74,7 @@ std::optional<WindowsFirewall::Rule> ruleOf(INetFwRule &r)
     long protocol = 0, profiles = 0;
     if (FAILED(r.get_Enabled(&on)) || on == VARIANT_FALSE || FAILED(r.get_Direction(&direction)) || direction != NET_FW_RULE_DIR_IN) return std::nullopt;
     if (FAILED(r.get_Action(&action)) || FAILED(r.get_Protocol(&protocol)) || FAILED(r.get_Profiles(&profiles))) return std::nullopt;
+    if (ofAnApp(r)) return std::nullopt;
     const bool any = protocol == kAnyProtocol;
     if (!any && protocol != NET_FW_IP_PROTOCOL_TCP && protocol != NET_FW_IP_PROTOCOL_UDP) return std::nullopt;
     WindowsFirewall::Rule out;
@@ -144,6 +161,9 @@ std::optional<std::vector<Listener>> listeners()
     const auto udp = [](ULONG family) { return [family](void *to, DWORD *size) { return GetExtendedUdpTable(to, size, FALSE, family, UDP_TABLE_OWNER_PID, 0); }; };
     const bool ok = addAll<MIB_TCPTABLE_OWNER_PID>(&all, false, tcp(AF_INET)) && addAll<MIB_TCP6TABLE_OWNER_PID>(&all, false, tcp(AF_INET6))
         && addAll<MIB_UDPTABLE_OWNER_PID>(&all, true, udp(AF_INET)) && addAll<MIB_UDP6TABLE_OWNER_PID>(&all, true, udp(AF_INET6));
+    // Remote Desktop may have been given another port; its program is one that many services share.
+    const auto desktop = number(L"SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp", L"PortNumber");
+    for (Listener &l : all) l.remote = desktop && l.port == int(*desktop);
     return ok ? std::optional(all) : std::nullopt;
 }
 
@@ -165,12 +185,6 @@ std::string set(const std::vector<bool> &on)
     for (std::size_t i = 0; i < std::size(kProfiles); ++i)
         if (!p || FAILED(p->put_FirewallEnabled(kProfiles[i], on[i] ? VARIANT_TRUE : VARIANT_FALSE))) return "failed";
     return {};
-}
-
-std::optional<DWORD> number(const std::wstring &key, const wchar_t *name)
-{
-    DWORD value = 0, size = sizeof value;
-    return RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr, &value, &size) == ERROR_SUCCESS ? std::optional(value) : std::nullopt;
 }
 
 // Off for one profile is off. On counts only where all of them are forced on.

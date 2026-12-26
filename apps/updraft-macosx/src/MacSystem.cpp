@@ -25,6 +25,19 @@ struct Rights {
 };
 }
 
+// Root's links on the way were followed when MacOSXComputer::misled() looked. In a folder like /tmp nobody can replace what is root's.
+bool MacSystem::guarded(const std::string &path) const
+{
+    constexpr gid_t kWheel = 0, kAdmin = 80;
+    for (std::size_t cut = path.rfind('/'); cut != std::string::npos; cut = cut == 0 ? std::string::npos : path.rfind('/', cut - 1)) {
+        struct stat s;
+        if (stat(cut == 0 ? "/" : path.substr(0, cut).c_str(), &s) != 0) continue;
+        const bool ours = (s.st_mode & S_IWOTH) == 0 && ((s.st_mode & S_IWGRP) == 0 || s.st_gid == kWheel || s.st_gid == kAdmin);
+        if (s.st_uid != 0 || (!ours && !(s.st_mode & S_ISVTX))) return false;
+    }
+    return true;
+}
+
 std::string MacSystem::rights(const std::string &path) const
 {
     struct stat s;

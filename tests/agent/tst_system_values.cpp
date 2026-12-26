@@ -119,6 +119,8 @@ public:
         std::vector<std::string> words;
         for (const auto &l : all) words.push_back(l.words() + (l.needed({}) ? "!" : ""));
         UPDRAFT_COMPARE(Text::join(words, " "), std::string("dhclient (68/udp) sshd (22/tcp)! sshd (22/tcp)! nginx (80/tcp)"));
+        const auto two = Listener::fromSs("tcp LISTEN 0 128 *:2222 *:* users:((\"sshd\",pid=7,fd=3),(\"systemd\",pid=1,fd=99))\ntcp LISTEN 0 128 *:2223 *:* users:((\"systemd\",pid=1,fd=98))\n");
+        REQUIRE((two.size() == 3 && two[0].program == "sshd" && two[1].program == "systemd" && two[2].needed({})));        // socket-activated, on another port
         const auto mac = Listener::fromLsof("p1\nclaunchd\nf7\nn*:22\nf8\nn127.0.0.1:631\np500\ncupdraftfleetd\nf5\nn*:8460\n");
         REQUIRE((mac.size() == 2 && mac[0].needed({}) && mac[1].needed({}) && mac[1].pid == 500 && mac[1].port == 8460));
         Listener dns{"dnsmasq", "", 69, true, 1}, asks{"updraftd", "", 51000, true, 2};
@@ -133,7 +135,7 @@ public:
         const Listener ssh{"sshd", "", 22, false, 1}, tftp{"dnsmasq", "", 69, true, 1};
         for (const char *in : {"ufw allow 22/tcp", "ufw allow 22", "ufw limit 22/tcp", "ufw allow OpenSSH", "ufw allow 'My Apps'", "ufw allow from 10.0.0.0/8 to any port 22 proto tcp", "ufw allow 20:25/tcp", "ufw allow in on eth0 to any port 22", "ufw allow from 10.0.0.5", "ufw allow 22/tcp comment 'deny'"})
             REQUIRE_MESSAGE(LinuxFirewall::ufwLets(std::string("ufw allow 80/tcp\n") + in + "\n", app, ssh), in);
-        for (const char *out : {"", "ufw allow 22/udp", "ufw allow out 22/tcp", "ufw deny 22/tcp\nufw allow 22/tcp", "ufw allow 222", "ufw allow Unknown", "ufw route allow 22/tcp", "ufw reject 22"}) REQUIRE_MESSAGE(!LinuxFirewall::ufwLets(out, app, ssh), out);
+        for (const char *out : {"", "ufw allow 22/udp", "ufw allow out 22/tcp", "ufw deny 22/tcp\nufw allow 22/tcp", "ufw allow 222", "ufw allow Unknown", "ufw route allow 22/tcp", "ufw reject 22", "ufw allow in on lo", "ufw allow in on lo to any port 22"}) REQUIRE_MESSAGE(!LinuxFirewall::ufwLets(out, app, ssh), out);
         REQUIRE((LinuxFirewall::ufwLets("ufw allow 69/udp", app, tftp) && !LinuxFirewall::ufwLets("ufw allow 69/tcp", app, tftp)));
 
         Fake shut;
@@ -334,6 +336,14 @@ public:
             .file("/etc/dconf/db/local.d/locks/all", "/org/gnome/desktop/session/idle-delay\n/org/gnome/desktop/screensaver/lock-enabled\n/org/gnome/desktop/screensaver/lock-delay");
         LinuxScreenLock theirs(strict.host());
         UPDRAFT_COMPARE(is(theirs, i), std::string("in-place"));
+
+        Fake usual;                                                          // nobody said anything: both lock after 5 minutes, and an hour doesn't make it later
+        usual.file("/usr/bin/gnome-shell").file("/usr/bin/dconf").file("/usr/bin/plasmashell");
+        usual.tools["dconf update"] = printed("");
+        LinuxScreenLock hour(usual.host());
+        REQUIRE(hour.apply(item(Kind::ScreenLock, 60), hour.look(item(Kind::ScreenLock, 60)).now).ok);
+        REQUIRE((Text::contains(usual.read("/etc/dconf/db/local.d/90-updraft-lock"), "idle-delay=uint32 300\n") && Text::contains(usual.read("/etc/xdg/kscreenlockerrc"), "Timeout=5\n")));
+        UPDRAFT_COMPARE(is(hour, item(Kind::ScreenLock, 60)), std::string("in-place"));
     }
 
     void updatesOfLinux()

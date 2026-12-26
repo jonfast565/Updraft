@@ -129,8 +129,7 @@ std::unique_ptr<legacy::Stream> MacOSXHost::openPrivate(const std::string &path)
     unlink(path.c_str());   // one that is there would keep its own permissions
     const int made = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (made < 0) return nullptr;
-    close(made);
-    return open(path, true);
+    return streamOf(fdopen(made, "wb"));
 }
 
 std::vector<legacy::Host::Listed> MacOSXHost::list(const std::string &folder)

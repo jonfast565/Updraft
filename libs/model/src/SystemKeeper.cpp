@@ -28,11 +28,22 @@ SystemPart *SystemKeeper::part(Kind kind) const
     return it == m_parts.end() ? nullptr : it->second.get();
 }
 
-bool SystemKeeper::save() const { return (m_record.all().empty() && m_store.read().empty()) || m_store.write(m_record.dump()); }
+// Without knowing what was there before nothing is changed, and nothing that was put away is thrown away.
+bool SystemKeeper::load()
+{
+    const auto text = m_store.read();
+    if (!text || SystemRecord::damaged(*text)) return false;
+    m_record = SystemRecord::parse(*text);
+    return true;
+}
+
+bool SystemKeeper::save() const { return (m_record.all().empty() && m_store.read().value_or("?").empty()) || m_store.write(m_record.dump()); }
 
 bool SystemKeeper::confirm(const Store &store)
 {
-    SystemRecord r = SystemRecord::parse(store.read());
+    const auto text = store.read();
+    if (!text || SystemRecord::damaged(*text)) return false;
+    SystemRecord r = SystemRecord::parse(*text);
     bool any = false;
     for (const auto &[id, e] : std::map(r.all())) {
         if (e.trial.isNull()) continue;
@@ -44,15 +55,20 @@ bool SystemKeeper::confirm(const Store &store)
 
 SystemKeeper::Outcome SystemKeeper::pass(const Wish &wish, std::int64_t now)
 {
-    m_record = SystemRecord::parse(m_store.read());
     m_out = {};
     m_now = now;
-    if (!wish.onTrial) undoTrial();                 // whatever is wished for now: the settings that wanted it are gone
+    const bool known = load();
+    if (known && !wish.onTrial) undoTrial();        // whatever is wished for now: the settings that wanted it are gone
     if (wish.items.apply == SystemItems::Apply::Off) return m_out;
     std::vector<const SystemItem *> here;
     for (const SystemItem &i : wish.items.items) if (i.system.empty() || i.system == m_system) here.push_back(&i);
+    if (!known) {
+        for (const SystemItem *i : here) m_out.states[i->id()] = {Is::Unknown, "record-damaged"};
+        return m_out;
+    }
     if (wish.items.apply == SystemItems::Apply::Keep) {
         sameUnderOtherNames(here);
+        forgetLocked(wish, here);
         takeBackDropped(wish);
         if (!wish.onTrial) giveBack(wish);          // it makes a machine looser, and nothing would tighten it again if the settings failed
     }
@@ -77,7 +93,9 @@ void SystemKeeper::undoTrial()
         if (m_cancelled()) return;
         const auto item = SystemItem::of(id, e.wanted, m_system);
         SystemPart *p = item ? part(item->kind) : nullptr;
+        if (item && !p) continue;                   // later: this agent can't now
         const auto seen = p ? p->look(*item) : SystemPart::Seen{};
+        if (p && seen.state.is == Is::Unknown) continue;
         if (p && (e.ours.isNull() ? inPlace(seen.state) : p->same(seen.now, e.ours))) {
             const auto done = p->restore(*item, e.trial["there"]);
             m_out.changes.push_back({id, done.ok ? "undone" : "failed", done.why});
@@ -125,6 +143,18 @@ void SystemKeeper::takeBackDropped(const Wish &wish)
     }
 }
 
+// The owner decides now what this name stands for. What the fleet did under it stays, and has no name any more to be taken back by.
+void SystemKeeper::forgetLocked(const Wish &wish, const std::vector<const SystemItem *> &items)
+{
+    for (const SystemItem *i : items) {
+        const Entry *e = m_record.find(i->id());
+        const auto was = e && wish.locked.contains(i->kind) ? SystemItem::of(i->id(), e->wanted, m_system) : std::nullopt;
+        if (!was || was->about() == i->about()) continue;
+        m_record.forget(i->id());
+        save();
+    }
+}
+
 void SystemKeeper::giveBack(const Wish &wish)
 {
     for (const std::string &id : wish.items.giveBack) {
@@ -156,6 +186,9 @@ SystemState SystemKeeper::one(const SystemItem &item, const Wish &wish)
     const auto seen = p->look(item);
     const std::string id = item.id();
     Entry *e = m_record.find(id);
+    // It had another one's name until now, and that one couldn't be given back yet: what was there before must not get mixed up.
+    const auto was = e ? SystemItem::of(id, e->wanted, m_system) : std::nullopt;
+    if (was && !was->readyMade() && was->about() != item.about()) return {inPlace(seen.state) || wish.items.apply == SystemItems::Apply::Watch ? seen.state : SystemState{Is::Failed, "other-first"}};
     const bool same = e && e->wanted == item.wanted();
     if (inPlace(seen.state)) {
         if (e && (!same || !e->set)) {              // it was changed and nobody wrote down that it worked, or somebody else did it
