@@ -44,8 +44,6 @@ public:
     {
         const passwd *p = ::getpwuid(uid_t(uid));
         if (!p) return;
-        m_groups.resize(std::size_t(std::max(::getgroups(0, nullptr), 0)));
-        if (::getgroups(int(m_groups.size()), m_groups.data()) < 0) return;
         const gid_t gid = p->pw_gid;
         m_changed = true;
         m_ok = ::setgroups(1, &gid) == 0 && ::setegid(gid) == 0 && ::seteuid(uid_t(uid)) == 0;
@@ -53,8 +51,9 @@ public:
     ~RightsOf()
     {
         if (!m_changed) return;
+        // Root's other groups are not put back: setup needs none, and a Mac's root is in more than setgroups() takes.
         // Going on with half of the rights would be worse than ending here.
-        if (::seteuid(0) != 0 || ::setegid(m_gid) != 0 || ::setgroups(int(m_groups.size()), m_groups.data()) != 0) std::abort();
+        if (::seteuid(0) != 0 || ::setegid(m_gid) != 0 || ::setgroups(1, &m_gid) != 0) std::abort();
     }
     RightsOf(const RightsOf &) = delete;
     RightsOf &operator=(const RightsOf &) = delete;
@@ -62,7 +61,6 @@ public:
 
 private:
     gid_t m_gid;
-    std::vector<gid_t> m_groups;
     bool m_changed = false, m_ok = false;
 };
 #endif

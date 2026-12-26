@@ -116,7 +116,7 @@ public:
     std::string fetchRefusal(const fleet::Fetch &fetch) const;
     bool startFetch(const fleet::Command &command);
     bool fetchWaits(const std::string &commandId) const { return m_fetchQueue.holds(commandId); }
-    // A signed netboot: netboot-off, the boot server's problem (needs-system, interface, dnsmasq...) or file.
+    // A signed netboot: netboot-off, the boot server's problem (needs-system, boot-helper, interface, dnsmasq...) or file.
     std::string netbootRefusal(const fleet::Netboot &netboot) const;
     bool startNetboot(const fleet::Command &command);
     const NearbyServer *nearbyServer() const { return m_nearbyServer.get(); }
