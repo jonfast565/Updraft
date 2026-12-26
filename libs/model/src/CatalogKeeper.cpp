@@ -51,6 +51,13 @@ std::optional<Grant> CatalogKeeper::checked(const Catalog::Package &p, base::Tim
     return g;
 }
 
+// Also when whoever signed that has gone since, or nobody did: it only ever forbids.
+bool CatalogKeeper::saysWithdrawn(const Catalog::Package &p)
+{
+    const auto g = Catalog::grantIn(p, nullptr);
+    return g && g->kind == Grant::Kind::Withdrawn;
+}
+
 std::string CatalogKeeper::judge(base::TimePoint now)
 {
     m_judged.clear();
@@ -62,6 +69,7 @@ std::string CatalogKeeper::judge(base::TimePoint now)
     for (const Catalog::Package &p : m_catalog->packages) {
         Judged &j = m_judged[p.id];
         j.grant = checked(p, now, known, &next, &j.why);
+        if (!j.grant) j.withdrawn = saysWithdrawn(p);
         if (j.grant && !numbers.take(*j.grant, nullptr)) j = {std::nullopt, "its grant is older than one that was seen here", true};
         if (j.grant && j.grant->kind == Grant::Kind::Withdrawn) j = {std::nullopt, "it was withdrawn", true};
     }

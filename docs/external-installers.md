@@ -61,7 +61,7 @@ updraftctl catalog --server URL grant qt --vendor-installer --vendor-host downlo
 
 - **The products that the machine's own settings name** (`products`) need no grant for a vendor's installer: the signed release and the signed policy are enough. Going back needs none either.
 - **Software from the catalogue** still needs its grant.
-- **A grant that somebody withdrew still counts:** that installer doesn't run until there is a new grant.
+- **A grant that somebody withdrew still counts:** that installer doesn't run until there is a new grant. A machine learns of it with the catalogue, so one that can't fetch it doesn't know.
 - **Licences are not asked about.** Whoever publishes the release accepts them.
 - A pinned download, and every redirect, has to stay on the server that the signed manifest names, or on those of a grant. A vendor that redirects to another server needs a grant that names it.
 

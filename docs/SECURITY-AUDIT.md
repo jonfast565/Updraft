@@ -700,7 +700,7 @@ How it works: [central-control.md](central-control.md#machines).
   licence. A manifest alone never makes an agent run an installer. `external_installers.enabled` is on by default since grants exist; an owner can turn it off and lock it.
 - **Without a grant (opt-in, decided by the owner).** `external_installers.without_grant` drops that gate for the products a machine's own settings name. It is off from the start and protected, so the server can't switch it on.
   Where it is on, a stolen key that may release is enough for a vendor's code to run as root or SYSTEM, together with one for the policy, which the server's service account has. Hash, size, a named `signer`, recalls and `external_installers.enabled` hold as before.
-  A withdrawn grant still blocks, but only while the catalogue lists it: a stolen server can publish a newer catalogue without that package, and then nothing blocks it there.
+  A withdrawn grant still blocks, also when whoever signed the withdrawal has gone, but only on a machine that has the catalogue, and only while that lists it: a stolen server can hold it back, or publish a newer one without that package.
 - **What this moved.** The consent used to be in each machine's own file and is now central. A stolen key with the right `grant` lets software in on every machine without such a lock, together with one that may release and one for the policy.
   A stolen server can't: it signs the catalogue, not the grants, and an older grant than one seen is refused. It can hide software, change texts, and offer what is granted.
   Since software can be assigned, it can also install granted software on any machine without such a lock, and take that away from what people may remove (`tst_stolen_server`).

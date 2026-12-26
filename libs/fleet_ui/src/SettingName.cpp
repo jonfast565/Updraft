@@ -83,7 +83,7 @@ const std::map<std::string, Named> &names()
         {"os_packages.upgrade", {"System packages", "Upgrade"}},
         {"os_packages.timeout_minutes", {"System packages", "Longest run (min)"}},
         {"external_installers.enabled", {"Vendor installers", "Allowed"}},
-        {"external_installers.without_grant", {"Vendor installers", "Without a grant, for its own products"}},
+        {"external_installers.without_grant", {"Vendor installers", "Own products without a grant"}},
         {"self_service.admin", {"Self-service", "Become administrator for a time"}},
         {"self_service.health", {"Self-service", "See the computer's health"}},
         {"self_service.help", {"Self-service", "Ask for help"}},

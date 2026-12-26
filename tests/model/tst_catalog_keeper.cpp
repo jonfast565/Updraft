@@ -104,6 +104,22 @@ public:
         }
     }
 
+    // Whoever withdrew it may have left since: it only forbids, so that needs nobody to vouch for it any more.
+    void aWithdrawalOutlivesItsSigner()
+    {
+        for (const bool old : {false, true}) {
+            World w(old);
+            Grant gone;
+            gone.kind = Grant::Kind::Withdrawn;
+            CHECK_EQ(w.m.take(w.offer(gone)), "");
+            w.f.account("pat").may = {Right::kRelease};
+            w.m.newTrust(w.f);
+            CHECK_EQ(w.m.keeper->judge(w.m.now), "");
+            CHECK(!w.m.why().empty());
+            CHECK(w.m.keeper->withdrawn("fix"));
+        }
+    }
+
     // Asked again, a grant that could not be written down counts as little as the first time.
     void whatIsNotRememberedDoesNotCount()
     {
@@ -208,6 +224,7 @@ public:
 
 UPDRAFT_CASE(TstCatalogKeeper, takesNewerOnesOnly)
 UPDRAFT_CASE(TstCatalogKeeper, aWithdrawnGrantStaysAway)
+UPDRAFT_CASE(TstCatalogKeeper, aWithdrawalOutlivesItsSigner)
 UPDRAFT_CASE(TstCatalogKeeper, whatIsNotRememberedDoesNotCount)
 UPDRAFT_CASE(TstCatalogKeeper, whatWasStored)
 UPDRAFT_CASE(TstCatalogKeeper, whenTheTrustFileChanges)

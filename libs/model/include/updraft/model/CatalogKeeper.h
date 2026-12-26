@@ -60,6 +60,7 @@ public:
 private:
     struct Judged { std::optional<Grant> grant; std::string why; bool withdrawn = false; };
     std::optional<Grant> checked(const Catalog::Package &p, base::TimePoint now, const std::set<std::string> &known, CheckedGrants *next, std::string *why) const;
+    static bool saysWithdrawn(const Catalog::Package &p);
     bool keep(GrantNumbers numbers, CheckedGrants checked, std::string *why);
 
     const Trust &m_trust;
