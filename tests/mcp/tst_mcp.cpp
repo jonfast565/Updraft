@@ -124,7 +124,7 @@ public:
     {
         for (const char *bad : {"", "{", "[]", "7", "null", R"([{"jsonrpc":"2.0","id":1,"method":"ping"}])", R"({"id":1,"method":"ping"})", R"({"jsonrpc":"1.0","id":1,"method":"ping"})", R"({"jsonrpc":"2.0","id":null,"method":"ping"})",
                                 R"({"jsonrpc":"2.0","id":1.5,"method":"ping"})", R"({"jsonrpc":"2.0","id":{},"method":"ping"})", R"({"jsonrpc":"2.0","id":1})", R"({"jsonrpc":"2.0","id":1,"method":7})", R"({"jsonrpc":"2.0","id":1,"method":"ping","params":[]})",
-                                R"({"jsonrpc":"2.0","id":1,"id":2,"method":"ping"})"}) {
+                                "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"ping\"}"}) {
             const auto s = take(bad, {});
             REQUIRE_MESSAGE((s.answer && s.answer->status == 400 && s.answer->body.contains("error")), bad);
         }

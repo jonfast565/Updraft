@@ -20,7 +20,12 @@ class UPDRAFT_MCP_EXPORT Protocol {
 public:
     static constexpr const char *kNewest = "2026-07-28";
     static const std::vector<std::string> &versions();          // the newest first
-    static constexpr int kHeaderMismatch = -32020, kUnsupported = -32022, kParse = -32700, kInvalid = -32600, kNoMethod = -32601, kParams = -32602;
+    static constexpr int kHeaderMismatch = -32020;
+    static constexpr int kUnsupported = -32022;
+    static constexpr int kParse = -32700;
+    static constexpr int kInvalid = -32600;
+    static constexpr int kNoMethod = -32601;
+    static constexpr int kParams = -32602;
 
     struct About { std::string name, version, instructions; };
     struct Answer { int status = 200; base::Json body; };       // body null: none

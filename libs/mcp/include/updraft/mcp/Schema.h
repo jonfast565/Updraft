@@ -13,7 +13,8 @@ namespace updraft::mcp {
 class UPDRAFT_MCP_EXPORT Schema {
 public:
     using Field = std::pair<std::string, Schema>;
-    static constexpr std::size_t kMaxText = 4096, kMaxItems = 1000;
+    static constexpr std::size_t kMaxText = 4096;
+    static constexpr std::size_t kMaxItems = 1000;
 
     static Schema text(std::string about, std::size_t most = kMaxText);
     static Schema choice(std::string about, std::vector<std::string> values);
