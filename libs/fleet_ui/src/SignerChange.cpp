@@ -79,13 +79,13 @@ SignerChange SignerChange::automation(SignerChange c, const QString &machines, c
     return c;
 }
 
-SignerChange SignerChange::rights(const Account &a, const std::vector<std::string> &may, const std::vector<std::string> &machines)
+SignerChange SignerChange::rights(const Account &a, const std::vector<std::string> &may, const std::optional<std::vector<std::string>> &machines)
 {
     const QString name = q(a.name());
     return {QStringLiteral("Change rights"), QStringLiteral("%1 may sign: %2.").arg(name, may.empty() ? QStringLiteral("nothing") : q(base::Text::join(may, ", "))), {}, QStringLiteral("Change"),
             QStringLiteral("The rights of %1 are changed.").arg(name), [id = a.id, may, machines](TrustEditor &e, const RenewalRound &) {
                 const std::string why = e.allow(id, may);
-                return why.empty() ? e.reach(id, machines) : why;
+                return why.empty() && machines ? e.reach(id, *machines) : why;
             }};
 }
 

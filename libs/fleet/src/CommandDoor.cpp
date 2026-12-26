@@ -16,7 +16,7 @@ VerifiedCommand CommandDoor::admit(std::string_view envelope, const Trust &trust
     Serials &used = c.cosign ? *cosigned : *single;
     const Serials before = used;
     used[c.account] = c.serial;
-    if (save(c)) return v;
+    if (save(c, v.command.has_value())) return v;
     used = before;
     v = {};
     v.error = "its serial could not be recorded, so it could run twice";

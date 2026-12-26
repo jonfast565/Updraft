@@ -80,9 +80,9 @@ void SignersDesk::show()
         const auto states = m_work.states();
         for (int i = 0; i < states.size(); ++i) {
             const Renewal &one = m_work.round()->requests[std::size_t(i)];
-            const bool sure = states[i] == Renewal::State::Ready && m_doubt.isEmpty();
-            add(QStringLiteral("ask:") + q(one.fingerprint()), tr("Waiting"), q(one.account()), states[i] == Renewal::State::Ready && !sure ? tr("Renewal, not checked") : SignerChange::waitsAs(states[i]),
-                sure || states[i] == Renewal::State::NewAccount ? Tone::Neutral : Tone::Warning);
+            const QString waits = waitsAs(states[i]);
+            add(QStringLiteral("ask:") + q(one.fingerprint()), tr("Waiting"), q(one.account()), waits,
+                (proven(states[i]) && m_doubt.isEmpty()) || states[i] == Renewal::State::NewAccount ? Tone::Neutral : Tone::Warning);
         }
         for (const auto kind : {Account::Kind::Person, Account::Kind::Service, Account::Kind::Automation})
             for (const Account &a : m_work.file() ? m_work.file()->accounts : std::vector<Account>()) {
@@ -161,11 +161,15 @@ Renewal::State SignersDesk::requestState() const
     return Renewal::State::NoProof;
 }
 
+// The proof counts only against a list that the chosen root vouched for: otherwise the server may have made up both.
+bool SignersDesk::proven(Renewal::State s) { return s == Renewal::State::Ready || s == Renewal::State::Alone; }
+QString SignersDesk::waitsAs(Renewal::State s) const { return proven(s) && !m_doubt.isEmpty() ? tr("Renewal, not checked") : SignerChange::waitsAs(s); }
+
 QString SignersDesk::name() const { return m_request ? q(m_request->account()) : m_account ? q(m_account->name()) : tr("Everyday work"); }
 
 QString SignersDesk::about() const
 {
-    if (m_request) return requestState() == Renewal::State::Ready && !m_doubt.isEmpty() ? tr("Renewal, not checked") : SignerChange::waitsAs(requestState());
+    if (m_request) return waitsAs(requestState());
     if (!m_account) return {};
     const QString state = SignerChange::stateOf(*m_account, Time::now()), kind = SignerChange::kindName(m_account->kind);
     return state.isEmpty() ? kind : tr("%1 · %2").arg(kind, state);
@@ -180,8 +184,9 @@ int SignersDesk::aboutTone() const
 QString SignersDesk::advice() const
 {
     if (!m_request) return {};
+    if (proven(requestState()) && !m_doubt.isEmpty()) return tr("The server says so. Compare the fingerprint with whoever asked.");
     switch (requestState()) {
-    case Renewal::State::Ready: return m_doubt.isEmpty() ? tr("Signed with the key the account has now.") : tr("The server says so. Compare the fingerprint with whoever asked.");
+    case Renewal::State::Ready: return tr("Signed with the key the account has now.");
     case Renewal::State::Alone: return tr("Signed with the key it has now. Renew it only if it is still needed.");
     case Renewal::State::Granted: return tr("Its certificate is listed.");
     case Renewal::State::Rival: return tr("One may use a stolen key. Compare the fingerprint with whoever asked, by phone for example.");

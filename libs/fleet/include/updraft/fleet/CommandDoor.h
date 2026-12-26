@@ -20,7 +20,7 @@ namespace updraft::fleet {
 class UPDRAFT_FLEET_EXPORT CommandDoor {
 public:
     static constexpr std::size_t kMaxRefusals = 32;
-    using Save = std::function<bool(const Command &)>;                // with the serials as they are now
+    using Save = std::function<bool(const Command &, bool runs)>;     // with the serials as they are now. Not `runs`: only its serial is used up
 
     // The command, when it may run now. `save` false: it stays out, and the serials are as before, or it could run twice.
     static VerifiedCommand admit(std::string_view envelope, const Trust &trust, const CommandContext &ctx, Serials *single, Serials *cosigned, const Save &save);

@@ -2,6 +2,8 @@
 #include "updraft/fleet/SigningMode.h"
 #include "updraft/fleet_ui/SigningDesk.h"
 
+#include <optional>
+
 namespace updraft::fleet_ui {
 
 // One change to who may sign, whichever window asks for it: what a person reads before the root's key signs, and what is changed then.
@@ -15,7 +17,7 @@ struct UPDRAFT_FLEET_UI_EXPORT SignerChange {
     static SignerChange grant(const certs::Renewal &request, const std::string &instead, const certs::TrustEditor::Entry &who);
     static SignerChange automation(SignerChange change, const QString &machines, const QString &doubt);   // says what it means that nobody signs
     static SignerChange renew(const certs::Renewal &request, Account::Kind kind, bool proven);      // the next certificate of an account that is there
-    static SignerChange rights(const Account &account, const std::vector<std::string> &may, const std::vector<std::string> &machines);
+    static SignerChange rights(const Account &account, const std::vector<std::string> &may, const std::optional<std::vector<std::string>> &machines = {});   // none = they stay as they are when it is signed
     static SignerChange dropOld(const Account &account);                        // the older of its two certificates
     static SignerChange revoke(const Account &account);
     static SignerChange mode(fleet::SigningMode::Kind kind);

@@ -18,7 +18,7 @@ RightsForm::RightsForm(QObject *parent) : QObject(parent), m_rows({"text", "tick
 
 void RightsForm::offer(const QJsonArray &machines, std::function<QString(const QString &)> doubt)
 {
-    m_machines.setMachines(machines);
+    m_known = machines;
     m_doubt = std::move(doubt);
 }
 
@@ -47,7 +47,10 @@ void RightsForm::open()
     m_label.clear();
     m_place = 0;
     m_compared = false;
-    m_machines.setSearch({});
+    QJsonArray all = m_known;                            // with those it has and the server doesn't list: nothing is signed or dropped unseen
+    for (const std::string &id : m_account.machines)
+        if (std::none_of(m_known.begin(), m_known.end(), [&](const QJsonValue &m) { return m[u"id"].toString() == q(id); })) all.append(QJsonObject{{"id", q(id)}});
+    m_machines.setMachines(all);
     m_machines.choose({false, {}, m_account.machines});
     m_machines.setKind(TargetModel::Chosen);
     show();
@@ -86,6 +89,14 @@ QString RightsForm::takes() const
     return a ? tr("It gets the rights of %1: %2.").arg(q(a->name()), a->may.empty() ? tr("nothing") : FleetTrust::mayText(*a)) : QString();
 }
 
+std::vector<std::string> RightsForm::sorted(std::vector<std::string> a)
+{
+    std::sort(a.begin(), a.end());
+    return a;
+}
+
+bool RightsForm::otherMachines() const { return automation() && sorted(m_machines.target().machines) != sorted(m_account.machines); }
+
 QStringList RightsForm::kinds()
 {
     QStringList out;
@@ -99,8 +110,7 @@ QString RightsForm::doubt() const
 {
     QStringList out;
     if (automation() && m_doubt) for (const std::string &id : m_machines.target().machines) if (const QString why = m_doubt(q(id)); !why.isEmpty()) out << why;
-    const qsizetype more = out.size() - 2;
-    return more > 0 ? out.first(2).join(u' ') + u' ' + tr("And %1 more.").arg(more) : out.join(u' ');
+    return out.size() > 1 ? out.first() + u' ' + tr("And %1 more.").arg(out.size() - 1) : out.join(QString());
 }
 
 void RightsForm::setKind(int at)
@@ -133,8 +143,7 @@ QString RightsForm::whyNot() const
     if (granting() && !m_compared) return tr("Compare the fingerprint first.");
     if (granting() && !replaced() && m_may.empty()) return tr("Tick what it may do.");
     if (automation() && m_machines.ticked() == 0) return tr("Tick its machines.");
-    const auto sorted = [](std::vector<std::string> a) { std::sort(a.begin(), a.end()); return a; };
-    if (!granting() && may() == sorted(m_account.may) && (!automation() || sorted(m_machines.target().machines) == sorted(m_account.machines))) return tr("Nothing is different.");
+    if (!granting() && may() == sorted(m_account.may) && !otherMachines()) return tr("Nothing is different.");
     return labelProblem().isEmpty() && rightsProblem().isEmpty() ? QString() : tr("Something above is not right.");
 }
 
@@ -159,8 +168,8 @@ void RightsForm::submit()
 {
     if (!whyNot().isEmpty()) return;
     const Account *old = replaced();
-    const std::vector<std::string> machines = automation() ? m_machines.target().machines : m_account.machines;
-    SignerChange change = granting() ? SignerChange::grant(*m_request, old ? old->id : std::string(), {m_kind, m_label.trimmed().toStdString(), may(), machines}) : SignerChange::rights(m_account, may(), machines);
+    const std::vector<std::string> machines = automation() ? m_machines.target().machines : std::vector<std::string>();
+    SignerChange change = granting() ? SignerChange::grant(*m_request, old ? old->id : std::string(), {m_kind, m_label.trimmed().toStdString(), may(), machines}) : SignerChange::rights(m_account, may(), otherMachines() ? std::optional(machines) : std::nullopt);
     if (automation()) change = SignerChange::automation(std::move(change), m_machines.text(), doubt());
     emit finished();
     emit wanted(change);

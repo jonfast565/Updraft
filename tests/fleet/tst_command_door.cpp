@@ -17,8 +17,8 @@ class TstCommandDoor {
     struct World {
         VerifiedCommand admit(const std::string &envelope)
         {
-            return CommandDoor::admit(envelope, trust, {kMe, {}, now, single, cosigned}, &single, &cosigned, [this](const Command &c) {
-                if (!full) kept.push_back(c.id), savedSerial = (c.cosign ? cosigned : single).at(c.account);
+            return CommandDoor::admit(envelope, trust, {kMe, {}, now, single, cosigned, automation}, &single, &cosigned, [this](const Command &c, bool runs) {
+                if (!full && runs) kept.push_back(c.id), savedSerial = (c.cosign ? cosigned : single).at(c.account);
                 return !full;
             });
         }
@@ -31,7 +31,7 @@ class TstCommandDoor {
         CommandDoor door;
         std::vector<std::string> kept;
         std::int64_t savedSerial = 0;
-        bool full = false;
+        bool full = false, automation = false;
     };
 
 public:
@@ -62,6 +62,32 @@ public:
         CHECK(!w.door.refusal(v, kMe, five, w.now));           // it is good, and may come again
         w.full = false;
         CHECK(w.admit(five).command);
+    }
+
+    // Turning the switch on later runs nothing that was refused, and only what was signed well uses a serial up.
+    void whatTheOwnerKeepsOutStaysOut()
+    {
+        World w;
+        test::TestFleet f = Operators::fleet({&w.alex});
+        const std::string bot = f.automation("bot", {"command:run-script"}, {kMe});
+        w.trust = f.trust();
+        const auto sign = [&](std::int64_t serial, CommandAction action = CommandAction::RunScript) {
+            Command c = Operators::script(serial, kMe);
+            c.account = "bot";
+            if (action != CommandAction::RunScript) { c.action = action; c.script = {}; }
+            return CommandSigner::sign(c, bot);
+        };
+        CHECK_EQ(w.admit(sign(9, CommandAction::Restart)).code, "not-allowed");
+        CHECK(w.single.empty());
+        w.full = true;
+        CHECK(w.admit(sign(5)).code.empty());                  // it comes again: nothing was kept
+        CHECK(w.single.empty());
+        w.full = false;
+        CHECK_EQ((*w.refused(sign(5)))["code"].asString(), "automation-off");
+        CHECK((w.single.at("bot") == 5 && w.kept.empty()));
+        w.automation = true;
+        CHECK(!w.admit(sign(5)).command);
+        CHECK(w.admit(sign(6)).command);
     }
 
     void aRefusalIsToldOnce()
@@ -111,5 +137,6 @@ public:
 
 UPDRAFT_CASE(TstCommandDoor, noneRunsTwice)
 UPDRAFT_CASE(TstCommandDoor, whatIsNotKeptDoesNotRun)
+UPDRAFT_CASE(TstCommandDoor, whatTheOwnerKeepsOutStaysOut)
 UPDRAFT_CASE(TstCommandDoor, aRefusalIsToldOnce)
 UPDRAFT_CASE(TstCommandDoor, whatAScriptsChecksSay)

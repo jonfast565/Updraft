@@ -301,6 +301,73 @@ public:
         REQUIRE(!f.whyNot().isEmpty());
         f.begin(*request, fleet.file);
         REQUIRE((f.kind() == 0 && f.machines()->ticked() == 0));           // nothing is left from before
+
+        Account two = fleet.account("bot");
+        two.machines = {"m1", "gone"};
+        f.begin(two);
+        UPDRAFT_COMPARE(f.machines()->ticked(), 2);                        // also one that the server doesn't list
+        f.machines()->toggle("gone");
+        REQUIRE((f.machines()->ticked() == 1 && f.whyNot().isEmpty()));
+        f.begin(fleet.account("bot"));
+        UPDRAFT_COMPARE(f.machines()->machines()->count(), 2);
+    }
+
+    // The trust file may have changed since the form was opened: other rights bring no old machines back.
+    void otherRightsLeaveTheMachinesAlone()
+    {
+        TestFleet fleet;
+        fleet.person("olga", {"command:run-script"}, "Olga");
+        const std::string a = "0011223344556677", b = "8899aabbccddeeff";
+        fleet.automation("bot", {"command:check-now"}, {a, b});
+        RightsForm f;
+        std::vector<SignerChange> wanted;
+        QObject::connect(&f, &RightsForm::wanted, &f, [&](const SignerChange &c) { wanted.push_back(c); });
+        for (const char *id : {"olga", "bot"}) { f.begin(fleet.account(id)); f.toggle("command:install"); f.submit(); }
+        f.machines()->toggle(QString::fromStdString(a));
+        f.submit();
+        REQUIRE(wanted.size() == 3);
+        std::string why;
+        auto e = certs::TrustEditor::open(*certs::Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why), fleet.json(), fleet.sig(), &why);
+        REQUIRE_MESSAGE(e, why);
+        REQUIRE((e->reach("olga", {a}).empty() && e->reach("bot", {a}).empty()));
+        for (int i = 0; i < 2; ++i) UPDRAFT_COMPARE(wanted[std::size_t(i)].edit(*e, {}), std::string());
+        for (const char *id : {"olga", "bot"}) REQUIRE((e->file().find(id)->allows("command:install") && e->file().find(id)->machines == std::vector<std::string>{a}));
+        UPDRAFT_COMPARE(wanted[2].edit(*e, {}), std::string());
+        UPDRAFT_COMPARE(e->file().find("bot")->machines, std::vector<std::string>{b});   // these were chosen
+    }
+
+    // Every 30 days, by a person who picks it. What the server says about the proof counts only when the root vouched for its list.
+    void automationIsRenewedOneByOne()
+    {
+        Signing b;
+        const std::string now = b.fleet.automation("bot", {"command:check-now"}, {"0011223344556677"}), next = Crypto::generateKeyPair().secretKey;
+        ++b.fleet.file.serial;
+        for (const auto &[name, text] : {std::pair<std::string, std::string>{"trust.json", b.fleet.json()}, {"trust.json.sig", b.fleet.sig()}}) REQUIRE(Fs::writeFileAtomic(b.updates() + "/" + name, text));
+        const Renewal asked = *Renewal::parse(Renewal::make("bot", next, now), nullptr);
+        b.ask(Renewal::make("bot", next, now));
+        b.openSigning();
+        UPDRAFT_TRY_COMPARE(b.waitsAs("bot"), QString("Renewal of automation"), 10000);
+        REQUIRE(!b.signers()->whyNotRenew().isEmpty());                    // it is not one of "all"
+        b.pick("bot");
+        test::ThisComputer::forget();
+        b.signers()->setSearch("bot");
+        UPDRAFT_COMPARE(b.waitsAs("bot"), QString("Renewal, not checked"));
+        UPDRAFT_COMPARE(b.signers()->about(), QString("Renewal, not checked"));
+        REQUIRE(b.signers()->advice().contains("The server says so"));
+        test::ThisComputer::know(b.fleet);
+        b.signers()->setSearch({});
+        REQUIRE((b.waitsAs("bot") == "Renewal of automation" && b.signers()->advice().contains("still needed")));
+        b.signers()->setChosen("ask:" + QString::fromStdString(asked.fingerprint()));
+        b.look("accounts-26-automation-renewal");
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
+        REQUIRE(b.signers()->root()->warning().isEmpty());
+        REQUIRE_MESSAGE(QuickLook::text(b.w(), "rootSummary").contains("30 more days"), qPrintable(QuickLook::text(b.w(), "rootSummary")));
+        b.signedNow();
+        UPDRAFT_TRY(b.known().holder(asked.fingerprint()), 10000);
+        const TrustFile after = b.known();
+        const auto &c = after.find("bot")->certificates.back();
+        REQUIRE((c.until - c.from <= Account::kLongestAutomation && c.until - c.from >= Account::lasts(Account::Kind::Automation)));
     }
 
     // One root key at a time, checked before anything is signed, and kept only when a person says so.
@@ -658,6 +725,20 @@ public:
         UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
         b.look("accounts-24-small-grant");
         for (const char *name : {"yes", "no"}) REQUIRE(onScreen(b.w(), name));
+        QJsonArray machines;
+        for (int i = 0; i < 12; ++i) machines << QJsonObject{{"id", QStringLiteral("00112233445566%1").arg(i + 10)}, {"label", QStringLiteral("Lab %1").arg(i)}, {"host_groups", QJsonArray{"lab"}}};
+        RightsForm *f = b.signers()->rights();
+        const Renewal wants = b.signers()->work()->round()->requests.back();
+        f->offer(machines, [](const QString &) { return QStringLiteral("Nobody has vouched that this is Lab: the fleet server says so."); });
+        f->begin(wants, *b.signers()->work()->file());
+        f->setKind(2);
+        for (int i = 0; i < 3; ++i) f->machines()->toggle(machines[i][u"id"].toString());
+        b.look("accounts-27-small-automation");
+        for (const char *name : {"yes", "no"}) REQUIRE(onScreen(b.w(), name));
+        b.w()->resize(1180, 720);
+        b.look("accounts-28-automation-machines");
+        for (const char *name : {"yes", "no", "machineTicks", "automationDoubt"}) REQUIRE_MESSAGE(onScreen(b.w(), name), name);
+        b.w()->resize(b.w()->minimumSize());
         b.click("no");
         b.desk()->showAccount();
         UPDRAFT_TRY(QuickLook::item(b.w(), "putAway") && b.me()->sessions()->count() > 0, 5000);
@@ -1332,6 +1413,8 @@ public:
 UPDRAFT_CASE(TstAccountsQuick, aFormChecksAsTheServerDoes)
 UPDRAFT_CASE(TstAccountsQuick, rightsFollowTheKind)
 UPDRAFT_CASE(TstAccountsQuick, automationNeedsItsMachines)
+UPDRAFT_CASE(TstAccountsQuick, otherRightsLeaveTheMachinesAlone)
+UPDRAFT_CASE(TstAccountsQuick, automationIsRenewedOneByOne)
 UPDRAFT_CASE(TstAccountsQuick, theRootsKeyIsAskedForEachTime)
 UPDRAFT_CASE(TstAccountsQuick, onlyAnAdminWhoIsAPersonGetsThere)
 UPDRAFT_CASE(TstAccountsQuick, anAccountIsMadeAndHandedOver)

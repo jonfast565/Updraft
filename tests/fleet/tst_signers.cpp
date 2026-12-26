@@ -256,9 +256,6 @@ public:
         c.cosign = true;
         REQUIRE(!Rights::may(a, c));
         c = script;
-        c.expires = c.issued + std::chrono::hours(24 * 20);
-        if (c.unusuallyLong()) UPDRAFT_COMPARE(verify(c).code, std::string("not-allowed"));
-        c = script;
         c.action = CommandAction::Restart;
         c.script = {};
         UPDRAFT_COMPARE(verify(c).code, std::string("not-allowed"));                           // no right of its own

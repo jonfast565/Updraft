@@ -51,9 +51,9 @@ void Commands::take(const Json &envelopes)
         State::Commands &mine = m_state.commands;
         const auto open = mine.open;
         bool saved = true;
-        const auto save = [&](const fleet::Command &c) {
+        const auto save = [&](const fleet::Command &c, bool runs) {
             std::string why;
-            mine.open.push_back(c.id);
+            if (runs) mine.open.push_back(c.id);
             return saved = m_save(&why);
         };
         auto v = fleet::CommandDoor::admit(bytes, m_trust, {m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedCosigned, m_config.automation}, &mine.used, &mine.usedCosigned, save);

@@ -115,6 +115,8 @@ private:
     void putRequest();
     void putSigner();
     certs::Renewal::State requestState() const;
+    static bool proven(certs::Renewal::State s);
+    QString waitsAs(certs::Renewal::State s) const;
     ConsoleCore *m_core;
     SigningDesk m_work;
     void offerMachines();

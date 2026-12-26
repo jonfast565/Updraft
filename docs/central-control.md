@@ -63,8 +63,8 @@ by the trust file **and** by each machine:
 
 - Named machines only, never `"all"`.
 - Only `check-now`, `install`, `rollback`, `restart`, `run-script`, `packages` and `job`. A trust file that gives it anything else is refused as a whole.
-- A certificate lasts 30 days at most. It is never renewed along with the others: a person picks it, or it ends.
-- It signs alone, once and at once: no script with a schedule, nothing unusually long, never as one of two people. An action in `require_cosign` stays closed to it. A signature it adds to somebody else's command counts for nothing.
+- A certificate lasts 30 days at most (31 are taken, for clocks that differ). It is never renewed along with the others: a person picks it, or it ends.
+- It signs alone, once and at once: no script with a schedule, never as one of two people. An action in `require_cosign` stays closed to it. A signature it adds to somebody else's command counts for nothing.
 - Scripts of people that wait for a second signature are not encrypted for it.
 - **`automation.enabled`** in the machine's settings has to be on. It is off by default, protected (the fleet server can't set it) and can be locked. Otherwise the machine refuses with `automation-off`, for good: turning it on later runs nothing that was refused before.
 - In the mode `people` it loses its rights.

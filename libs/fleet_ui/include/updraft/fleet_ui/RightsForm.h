@@ -83,6 +83,9 @@ private:
     Account::Kind m_kind = Account::Kind::Person;
     std::vector<std::string> m_may;
     RowsModel m_rows;
+    static std::vector<std::string> sorted(std::vector<std::string> a);
+    bool otherMachines() const;
+    QJsonArray m_known;
     TargetModel m_machines;
     std::function<QString(const QString &)> m_doubt;
     QString m_label;
