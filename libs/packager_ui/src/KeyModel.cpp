@@ -8,7 +8,7 @@ namespace updraft::packager_ui {
 using keys::KeyRef;
 using keys::KeyRing;
 
-KeyModel::KeyModel(QObject *parent) : QObject(parent), m_pick([] { return QFileDialog::getOpenFileName(nullptr, tr("Signing key file")); })
+KeyModel::KeyModel(QObject *parent) : QObject(parent), m_pick([] { return QFileDialog::getOpenFileName(nullptr, tr("Approval key file")); })
 {
     look();
 }

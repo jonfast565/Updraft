@@ -191,7 +191,7 @@ std::string SettingsSchema::problem(const Json &settings, Part part)
 {
     if (!settings.isObject()) return "settings must be an object";
     return walk(settings, {}, [part](const Entry &e, const Json &v) {
-        if (e.part != part) return std::string("'") + e.path + (e.part == Part::Protected ? "' needs a person's signature" : e.part == Part::Everyday ? "' belongs to the everyday settings" : "' is worked out by the fleet server");
+        if (e.part != part) return std::string("'") + e.path + (e.part == Part::Protected ? "' needs a person's approval" : e.part == Part::Everyday ? "' belongs to the everyday settings" : "' is worked out by the fleet server");
         return valueProblem(e, v);
     });
 }

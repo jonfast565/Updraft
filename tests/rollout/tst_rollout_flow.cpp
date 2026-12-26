@@ -272,10 +272,10 @@ public:
             REQUIRE(!r.policy);
             return r.error;
         };
-        REQUIRE(why(p, pub.policy(), other).find("isn't signed by anybody who may") != std::string::npos);
+        REQUIRE(why(p, pub.policy(), other).find("isn't approved by anybody who may") != std::string::npos);
         PolicyFile edited = pub.policy();
         edited.json += " ";
-        REQUIRE(why(p, edited, pub).find("isn't signed by anybody who may") != std::string::npos);
+        REQUIRE(why(p, edited, pub).find("isn't approved by anybody who may") != std::string::npos);
         // both of these would move machines outside the ring at once
         REQUIRE(why(p, pub.policy("2.2.0"), pub).find("newer") != std::string::npos);
         REQUIRE(why(p, pub.policy("2.0.5", 10), pub).find("still at 10%") != std::string::npos);
@@ -388,7 +388,7 @@ public:
         REQUIRE(with({"run-script"}, {}).ok());
         const RingResult two = with({"run-script"}, {"run-script"});
         REQUIRE(!two.ok());
-        REQUIRE_MESSAGE(two.error.find("two signatures") != std::string::npos, two.error.c_str());
+        REQUIRE_MESSAGE(two.error.find("two approvals") != std::string::npos, two.error.c_str());
         REQUIRE(two.envelopes.empty());
         const RingResult other = with({"check-now"}, {});
         REQUIRE(!other.ok());

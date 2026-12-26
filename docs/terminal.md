@@ -10,7 +10,7 @@ it on, and it is not limited by the software catalogue, `os_packages`, `download
 
 ## Turning it on
 
-**On the machine**, in the agent's config, or for many machines from the [console's settings](central-control.md#settings) (`shell` needs a person's signature). To keep it off whatever the fleet says, add `"locks": ["terminal"]`:
+**On the machine**, in the agent's config, or for many machines from the [console's settings](central-control.md#settings) (`shell` needs a person's approval). To keep it off whatever the fleet says, add `"locks": ["terminal"]`:
 
 ```json
 "report": {"url": "https://fleet.example.com:8444/v1/report", "commands": true},
@@ -19,22 +19,22 @@ it on, and it is not limited by the software catalogue, `os_packages`, `download
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `false` | Signed commands may open a terminal |
-| `max_minutes` | `60` | The longest one may last (1 or more; over 480, the signer needs the right [`unlimited-time`](central-control.md#rights)), whatever the operator asked for |
+| `enabled` | `false` | Approved commands may open a terminal |
+| `max_minutes` | `60` | The longest one may last (1 or more; over 480, whoever approves needs the right [`unlimited-time`](central-control.md#rights)), whatever the operator asked for |
 | `shell` | `""` | The program to start, as an absolute path. Empty: the account's login shell, and on Windows PowerShell |
 
 **On the fleet server**, the relay that screen sharing uses too: `--desk` (see [desktop.md](desktop.md#turning-it-on)).
 It works over a WebSocket, server-sent events or long polling, whichever the machine and its network allow ([live.md](live.md)).
 With `report.live` on in the agent's config it opens at once and not at the next report.
 
-The signer's account needs the right `command:terminal` ([signing-keys.md](signing-keys.md)); `desktop` or `run-script` does not include it. If any action needs
+The approver's account needs the right `command:terminal` ([approval-keys.md](approval-keys.md)); `desktop` or `run-script` does not include it. If any action needs
 two people, the machine opens **no** terminal: one person with a shell could do whatever two are wanted for. `terminal` itself can't need two, because a live
 session can't wait for a second person.
 
 ## A session
 
 1. In Machines, select one and press **Terminal…**. Choose how long, how long to wait for the machine, and the
-   signing key. The console signs a `terminal` command for that one machine. The agent gets it with its next report, so a machine
+   approval key. The console approves a `terminal` command for that one machine. The agent gets it with its next report, so a machine
    with a long `check_interval_minutes` needs a long wait. An agent from before there were terminals does not answer.
 2. **Check the machine.** When somebody [vouched](central-control.md#machines) for its key and name, there is nothing to do. Otherwise the console says
    *Nobody has vouched for this machine*, and no shell runs until you press **It matches**. Run this on the machine over a way in you already trust, and compare:

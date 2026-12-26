@@ -290,8 +290,8 @@ std::vector<std::string> TrustFile::warnings(base::TimePoint now) const
     std::vector<std::string> out;
     for (const std::string &action : cosign) {
         const auto able = std::count_if(accounts.begin(), accounts.end(), [&](const Account &a) { return a.kind == Account::Kind::Person && a.allows(Right::forCommand(action)); });
-        if (able < 2) out.push_back(action + " needs two people, and " + std::to_string(able) + " may sign it");
-        for (const Account &a : accounts) if (a.kind == Account::Kind::Automation && a.allows(Right::forCommand(action))) out.push_back(action + " needs two people, so " + a.name() + " can't sign it");
+        if (able < 2) out.push_back(action + " needs two people, and " + std::to_string(able) + " may approve it");
+        for (const Account &a : accounts) if (a.kind == Account::Kind::Automation && a.allows(Right::forCommand(action))) out.push_back(action + " needs two people, so " + a.name() + " can't approve it");
     }
     for (const Account &a : accounts)
         if (std::none_of(a.certificates.begin(), a.certificates.end(), [now](const AccountCertificate &c) { return now < c.until; })) out.push_back(a.name() + "'s certificate has ended");

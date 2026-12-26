@@ -44,8 +44,8 @@ fleet::Script ScriptOrigin::script(const QJsonObject &o)
 QString ScriptOrigin::text(Source s)
 {
     switch (s) {
-    case Source::Console: return QStringLiteral("Signed by this console: this is the text it signed.");
-    case Source::Mismatch: return QStringLiteral("The server's copy differs. This is what this console signed.");
+    case Source::Console: return QStringLiteral("Approved by this console: this is the text it approved.");
+    case Source::Mismatch: return QStringLiteral("The server's copy differs. This is what this console approved.");
     case Source::Server: return QStringLiteral("The server's copy, which this console cannot verify.");
     case Source::None: break;
     }

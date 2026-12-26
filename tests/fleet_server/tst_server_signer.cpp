@@ -406,7 +406,7 @@ public:
         CHECK(Text::contains(said, "needs a review first"));
         REQUIRE_MESSAGE(cert({"issue", key.substr(0, 16), "--service", "--may", "policy,settings,software", "--days", "20"}, {server, root}) == 0, said);
         REQUIRE_MESSAGE(policy({"promote", "app", "1.0.0", "--rollout", "5"}, b.admin) == 0, said);
-        CHECK(Text::contains(said, "signed and published by"));
+        CHECK(Text::contains(said, "approved and published by"));
         CHECK_EQ(b.machineSays(), std::string());
         CHECK_EQ(policy({"promote", "app", "1.0.1"}, "shared"), 1);
         CHECK_EQ(policy({"rollout", "nope", "50"}, b.admin), 1);

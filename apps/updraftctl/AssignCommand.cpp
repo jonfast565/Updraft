@@ -29,7 +29,7 @@ const char *const kText =
     "                                                                 required: nobody there can remove it\n"
     "       updraftctl fleet assign confirm|retry|end NUMBER           confirm: also the many that newly match; end: what is installed stays\n"
     "       updraftctl fleet requests                                 what people at machines asked for\n"
-    "       updraftctl fleet requests approve|decline NUMBER\n"
+    "       updraftctl fleet requests approve|deny NUMBER\n"
     "       each with --server URL and your sign-in (fleet login); changes need an admin\n";
 
 struct Chooser { const char *option, *key; };
@@ -49,7 +49,7 @@ CommandLine options()
         p.add({c.option, "id", std::string("add: the machines of this ") + c.option + " (repeatable)", "", {}, true});
         p.add({std::string("except-") + c.option, "id", "add: but not these (repeatable)", "", {}, true});
     }
-    p.positionals(1, 500, "assign|requests [show|add|confirm|retry|end|approve|decline ...]");
+    p.positionals(1, 500, "assign|requests [show|add|confirm|retry|end|approve|deny ...]");
     return p;
 }
 
@@ -80,8 +80,8 @@ int AssignCommand::run(const std::vector<std::string> &args)
     const auto &a = c.m_args;
     if (p.positional()[0] == "requests") {
         if (a.empty()) return c.requests();
-        const bool good = a.size() == 2 && (a[0] == "approve" || a[0] == "decline") && number(a[1]);
-        return good ? c.answer(a[1], a[0] == "approve") : bad("say approve or decline, and the number of the request");
+        const bool good = a.size() == 2 && (a[0] == "approve" || a[0] == "deny") && number(a[1]);
+        return good ? c.answer(a[1], a[0] == "approve") : bad("say approve or deny, and the number of the request");
     }
     if (a.empty()) return c.list();
     if (a[0] == "add") return c.add({a.begin() + 1, a.end()});
@@ -241,6 +241,6 @@ int AssignCommand::answer(const std::string &id, bool approve) const
 {
     std::string why;
     if (!call("POST", kRequests + "/" + id, Json().set("approve", approve), &why)) return fail(why);
-    std::cout << (approve ? "approved, to be installed\n" : "declined\n");
+    std::cout << (approve ? "approved, to be installed\n" : "denied\n");
     return kOk;
 }

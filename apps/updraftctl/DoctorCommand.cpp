@@ -101,9 +101,9 @@ void DoctorCommand::trust()
     const auto &fleet = updraft::keys::KnownFleet::shared();
     const auto root = fleet.root();
     if (root && t["root"].asString() != KeyFingerprint::of(root->key()))
-        return wrong("it was set up with another root certificate", "It belongs to another fleet, or its root_certificate in agent.json is wrong. It ignores what you sign.");
+        return wrong("it was set up with another root certificate", "It belongs to another fleet, or its root_certificate in agent.json is wrong. It ignores what you approve.");
     if (t["problem"].asString() == "damaged") return wrong("its trust file is damaged", "Install the agent again.");
-    if (t["problem"].asString() == "refused") return wrong("it refused the published trust file", "Is trust.json beside the policy signed by your root, with a higher serial than before? updraftctl verify trust.json");
+    if (t["problem"].asString() == "refused") return wrong("it refused the published trust file", "Is trust.json beside the policy approved by your root, with a higher serial than before? updraftctl verify trust.json");
     const std::int64_t has = t["serial"].asInt(), newest = fleet.trust().serial();
     if (has == 0) return wrong("it has no trust file yet, so it accepts no commands", "Publish trust.json and trust.json.sig beside channels.json.");
     if (has < newest) return wrong("it has trust file " + std::to_string(has) + ", the newest is " + std::to_string(newest), "It takes the new one at its next check, if it can reach it.");

@@ -25,7 +25,7 @@ const char *const kText =
 CommandLine options()
 {
     CommandLine p("updraftctl fleet init", "A config for the agent");
-    p.add({"policy-repo", "owner/repo", "The GitHub repository with the signed policy", ""})
+    p.add({"policy-repo", "owner/repo", "The GitHub repository with the approved policy", ""})
         .add({"source", "url", "Instead of GitHub: the https address (or file:///) of the update folder (default: the fleet server's)", ""})
         .add({"product", "name[=owner/repo]", "A product to keep up to date, and its repository on GitHub (repeatable)", "", {}, true})
         .add({"root", "file", "The fleet's root certificate (default: the one of `updraftctl fleet trust`)", ""})

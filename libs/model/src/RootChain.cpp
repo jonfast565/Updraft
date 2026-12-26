@@ -30,7 +30,7 @@ std::optional<RootChain::Step> RootChain::read(const Json &j, std::string *why)
     s.certificate = Crypto::fromBase64Up((*o)["certificate"].asString(), kMaxCertificate).value_or(std::string());
     s.key = Trust::rootKeyIn(s.certificate);
     if (!KeyFingerprint::valid(s.from) || s.key.empty()) return fail("a step names no usable root");
-    if (!s.signedBy(s.key)) return fail("a step is not signed by the new root");
+    if (!s.signedBy(s.key)) return fail("a step is not approved by the new root");
     return s;
 }
 

@@ -704,32 +704,32 @@ public:
         const std::vector<std::string> push{"push", "--action", "run-script", "--interpreter", Shell::kName, "--script", script, "--machine", m.me};
         const auto with = [&](std::vector<std::string> extra) { auto a = push; a.insert(a.end(), extra.begin(), extra.end()); return fleet(a); };
         const auto one = with({"--key", alex});
-        REQUIRE_MESSAGE((one.first == 2 && has(one.second, "needs two signatures")), one.second);
-        REQUIRE(has(with({"--key", kim, "--cosign"}).second, "Kim may not sign run-script"));
-        REQUIRE(has(with({"--key", stranger, "--cosign"}).second, "belongs to no account"));
-        const auto left = with({"--key", alex, "--cosign"});
-        REQUIRE_MESSAGE((left.first == 0 && has(left.second, "waiting for a second signature: cmd-")), left.second);
+        REQUIRE_MESSAGE((one.first == 2 && has(one.second, "needs two approvals")), one.second);
+        REQUIRE(has(with({"--key", kim, "--two-people"}).second, "Kim may not approve run-script"));
+        REQUIRE(has(with({"--key", stranger, "--two-people"}).second, "belongs to no account"));
+        const auto left = with({"--key", alex, "--two-people"});
+        REQUIRE_MESSAGE((left.first == 0 && has(left.second, "waiting for a second approval: cmd-")), left.second);
         const std::string id = left.second.substr(left.second.find("cmd-"), 20);
         const auto list = fleet({"pending"});
-        REQUIRE_MESSAGE((list.first == 0 && has(list.second, id) && has(list.second, "signed first by Alex from IT")), list.second);
+        REQUIRE_MESSAGE((list.first == 0 && has(list.second, id) && has(list.second, "approved first by Alex from IT")), list.second);
         auto without = m.f.fleet;   // somebody whose trust file does not have Alex
         std::erase_if(without.file.accounts, [&](const Account &a) { return a.id == m.alex.id(); });
         const auto blind = fleetAs({"pending"}, &without);
-        REQUIRE_MESSAGE(has(blind.second, "signed first by unknown key " + m.alex.fingerprint().substr(0, 16)), blind.second);
-        REQUIRE(fleetAs({"cosign", id, "--key", sam, "--yes"}, &without).first != 0);   // what can't be checked is not signed
-        REQUIRE(has(fleetAs({"cosign", id, "--key", sam, "--yes"}, nullptr).second, "root certificate"));
-        REQUIRE(has(fleet({"cosign", id, "--key", alex, "--yes"}).second, "signed it first"));
-        REQUIRE(has(fleet({"cosign", "cmd-nope", "--key", sam, "--yes"}).second, "is waiting"));
-        const auto unsure = fleet({"cosign", id, "--key", sam});   // nobody answers the question
-        REQUIRE_MESSAGE((unsure.first == 1 && has(unsure.second, "not signed")), unsure.second);
+        REQUIRE_MESSAGE(has(blind.second, "approved first by unknown key " + m.alex.fingerprint().substr(0, 16)), blind.second);
+        REQUIRE(fleetAs({"approve", id, "--key", sam, "--yes"}, &without).first != 0);   // what can't be checked is not signed
+        REQUIRE(has(fleetAs({"approve", id, "--key", sam, "--yes"}, nullptr).second, "root certificate"));
+        REQUIRE(has(fleet({"approve", id, "--key", alex, "--yes"}).second, "approved it first"));
+        REQUIRE(has(fleet({"approve", "cmd-nope", "--key", sam, "--yes"}).second, "is waiting"));
+        const auto unsure = fleet({"approve", id, "--key", sam});   // nobody answers the question
+        REQUIRE_MESSAGE((unsure.first == 1 && has(unsure.second, "not approved")), unsure.second);
         UPDRAFT_COMPARE(m.waiting(), std::size_t(1));
-        const auto done = fleet({"cosign", id, "--key", sam, "--yes"});
+        const auto done = fleet({"approve", id, "--key", sam, "--yes"});
         REQUIRE_MESSAGE(done.first == 0, done.second);
         REQUIRE_MESSAGE((has(done.second, "  | " + Shell::append("cli", m.log).substr(0, 24)) && has(done.second, "<U+202E>") && has(done.second, "Targets: Machine " + m.me)), done.second);
         REQUIRE(m.until([&] { return m.ran() == "cli\n"; }));
-        const auto second = with({"--key", sam, "--cosign"});
+        const auto second = with({"--key", sam, "--two-people"});
         const std::string other = second.second.substr(second.second.find("cmd-"), 20);
-        REQUIRE(has(fleet({"decline", other, "--yes"}).second, "declined"));
+        REQUIRE(has(fleet({"deny", other, "--yes"}).second, "denied"));
         REQUIRE(has(fleet({"pending"}).second, "nothing is waiting"));
         UPDRAFT_COMPARE(fleet({"pending", "extra"}).first, 2);
     }
@@ -763,9 +763,9 @@ public:
         const auto one = fleet({"push", "--action", "check-now", "--all", "--key", alex});
         REQUIRE_MESSAGE(one.first == 0, one.second);
         REQUIRE(m.until([&] { return m.result(idIn(one.second))["outcome"].asString() == "applied"; }));
-        const auto two = fleet({"push", "--action", "run-script", "--interpreter", Shell::kName, "--script", script, "--all", "--key", alex, "--cosign"});
+        const auto two = fleet({"push", "--action", "run-script", "--interpreter", Shell::kName, "--script", script, "--all", "--key", alex, "--two-people"});
         REQUIRE_MESSAGE(two.first == 0, two.second);
-        const auto done = fleet({"cosign", idIn(two.second), "--key", sam, "--yes"});
+        const auto done = fleet({"approve", idIn(two.second), "--key", sam, "--yes"});
         REQUIRE_MESSAGE(done.first == 0, done.second);
         REQUIRE(m.until([&] { return m.ran() == "after\n"; }));
     }
@@ -802,7 +802,7 @@ public:
         const std::vector<std::string> words = timed({"--when", "every weekday at 09:00 and 5pm", "--until", soon, "--name", "Reports"});
         refuses(words, "next runs, by each machine's own clock:\n");
         refuses(words, " 17:00\n");
-        refuses(words, "needs two signatures");   // and only that
+        refuses(words, "needs two approvals");   // and only that
         const auto none = ctl({"fleet", "runs", "--command", "cmd-nope", "--server", m.url(), "--token-file", ::updraft::test::tokenFile("admin")}, m, &m.f.fleet);
         REQUIRE_MESSAGE(none.first != 0, none.second);
     }

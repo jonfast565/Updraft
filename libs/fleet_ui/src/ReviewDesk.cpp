@@ -53,7 +53,7 @@ QString ReviewDesk::first() const
 {
     if (!m_review) return {};
     const QString who = QString::fromStdString(m_review->firstText());
-    return genuine() ? tr("Signed first by %1. The signature is genuine.").arg(who) : tr("Signed first by %1. %2").arg(who, m_trouble);
+    return genuine() ? tr("Approved first by %1. The approval is genuine.").arg(who) : tr("Approved first by %1. %2").arg(who, m_trouble);
 }
 
 QString ReviewDesk::note() const
@@ -74,9 +74,9 @@ QString ReviewDesk::whyNotDecline() const { return m_core->session()->gate()->ma
 
 QString ReviewDesk::whyNot() const
 {
-    if (!genuine()) return tr("Nobody should sign this one.");
+    if (!genuine()) return tr("Nobody should approve this one.");
     if (const QString role = whyNotDecline(); !role.isEmpty()) return role;
-    if (!m_key.ready()) return m_review->scriptUnread() ? tr("Choose your key to read the script.") : tr("Choose your signing key.");
+    if (!m_key.ready()) return m_review->scriptUnread() ? tr("Choose your key to read the script.") : tr("Choose your approval key.");
     return m_unread;
 }
 

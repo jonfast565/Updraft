@@ -27,7 +27,7 @@ DraftWatcher::Draft DraftWatcher::read(const QJsonObject &o)
     std::string why;
     d.command = fleet::CommandDraft::open(o.value(u"payload").toString().toStdString(), &why);
     if (d.command) return d;
-    d.problem = tr("It can't be signed: %1.").arg(QString::fromStdString(why));
+    d.problem = tr("It can't be approved: %1.").arg(QString::fromStdString(why));
     return d;
 }
 
@@ -73,7 +73,7 @@ void DraftWatcher::sent(const fleet::Command &c)
     settle(std::exchange(m_signing, {}), QStringLiteral("sent"), {{"command", QString::fromStdString(c.id)}}, {});
 }
 
-void DraftWatcher::decline(const QString &id) { settle(id, QStringLiteral("decline"), {}, tr("Declined. No machine runs it.")); }
+void DraftWatcher::decline(const QString &id) { settle(id, QStringLiteral("decline"), {}, tr("Denied. No machine runs it.")); }
 
 void DraftWatcher::settle(const QString &id, const QString &verb, const QJsonObject &body, const QString &done)
 {

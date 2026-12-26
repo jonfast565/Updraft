@@ -65,10 +65,11 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   imported and exported by the form. Scripts and compliance rules are languages and keep their editors.
 - **What can be looked up is chosen, not typed.** Names the fleet, a machine or this computer already knows (accounts, services, packages, versions, tags, volumes, addresses) come from a list
   (`USelect`, `PickList`, or `SuggestField` where unknown ones must stay possible). Typing is for what only a person knows, and for machines that report nothing; the form then says so.
-- **The signing key is transparent.** A stored key signs without a key field, a question about the key or a second step, the same in the console, the packager, the IDE and `updraftctl`. A key is asked for only when none is stored or the stored one can't be used,
-  and the one that is chosen then is stored unless the person says no (`KeyEntry` with `KeyModel`, `SigningKey::find`). What is signed is still shown: a question about that is not a question about the key.
-- **People approve or deny; they don't "sign"** (decided by the owner). In everything people read (windows, messages, `updraftctl`, guides) it is approve / deny, "who may approve", "approval key", never sign, signer, reject or decline.
-  "Sign in" stays for logging in. "Signature" and "sign" are for code, formats and texts about the cryptography itself.
+- **The approval key is transparent.** A stored key approves without a key field, a question about the key or a second step, the same in the console, the packager, the IDE and `updraftctl`. A key is asked for only when none is stored or the stored one can't be used,
+  and the one that is chosen then is stored unless the person says no (`KeyEntry` with `KeyModel`, `SigningKey::find`). What is approved is still shown: a question about that is not a question about the key.
+- **People approve or deny; they don't "sign"** (decided by the owner). In everything people read (windows, messages, `updraftctl`, guides) it is approve / deny, "who may approve", "approval key", never sign, signer, reject or decline: `tests/words_lint.py` checks it, and holds the few exceptions with their reasons.
+  Names people type follow it, too (`fleet approve`, `--two-people`, `--approval-key`, `approver` in the server's config). "Sign in" stays for logging in. "Signature" and "sign" stay in code, server addresses, formats and guides about the cryptography,
+  for a vendor's own code signature, for what a machine proves with its own key, and where a check of bytes failed ("the signature is wrong"): "not approved" would hide that something was changed.
 - **Every field is checked as it is edited**, by the validator the parser uses, and shows its problem at the field, not on submit.
 - Windows are Qt Quick, on the controls of `libs/quick_style`. No widgets (`tests/widget_lint.cmake`): only the tray menu and the system's file and colour dialogs.
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.
@@ -90,7 +91,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - Commands are signed locally with a person's own key, and for them the fleet server is an untrusted relay; agents verify signature, account and right,
   expiry, strictly increasing serial (per account) and target. A fast push never outlives the signed policy.
 - A fleet server may have a service account (`ServerSigner`): it signs `policy`, `settings` and `software` and nothing else, only what it made itself from requested changes, and only for an admin
-  signed in with an account of their own (`accounts::Access::Signing`), never for the shared token. One exception, decided by the owner: an access key an admin ticked `sign` for (off by default). A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
+  signed in with an account of their own (`accounts::Access::Signing`), never for the shared token. One exception, decided by the owner: an access key an admin ticked `approve` for (off by default). A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
   Whatever makes the server sign, or lets somebody else do that, needs a second factor shown in the last 15 minutes (decided by the owner): `AccountsApi::unsure`, for sessions of every kind; a company's provider can answer for it.
   The clients ask for the code in place and send the same request again (`QtFleetClient::setConfirm`, `updraftctl`). For everything else a second factor is recommended, and required only where the owner of a server switches that on for a role.
 - A machine's name is the server's word until a person vouched for it (`certs::MachineVouch`, `EnrolledMachine::called`, `MachineName`). Whatever lets a person act on one machine they chose by its name asks when it isn't.

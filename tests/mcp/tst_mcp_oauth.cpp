@@ -294,7 +294,7 @@ public:
         const Page consent = w.signIn("olga");
         REQUIRE_MESSAGE((has(consent.body, "Connect Helper?") && has(consent.body, "client.example") && has(consent.body, "127.0.0.1") && has(consent.body, "olga (operator)")), consent.body);
         REQUIRE((has(consent.body, "Any program on this computer") && has(consent.body, "may_private") && has(consent.body, "(asked for)") && has(consent.body, "may_change")));
-        REQUIRE((!has(consent.body, "may_sign") && !has(consent.body, "may_run") && !has(consent.body, "may_read")));   // not hers to give; never; always on
+        REQUIRE((!has(consent.body, "may_approve") && !has(consent.body, "may_run") && !has(consent.body, "may_read")));   // not hers to give; never; always on
         UPDRAFT_COMPARE(int(base::Text::split(consent.body, '\n').size()) > 0 && has(consent.body, "checked disabled"), true);
         REQUIRE_MESSAGE(has(consent.head.header("Content-Security-Policy"), "form-action 'self'"), consent.head.header("Content-Security-Policy"));
         const Page done = w.post("/oauth/consent", {{"decision", "allow"}, {"may_private", "on"}});
@@ -370,13 +370,13 @@ public:
             return std::pair{std::move(w), p};
         };
         auto [bare, there] = asks(false);
-        REQUIRE((has(there.body, "may_change") && !has(there.body, "may_sign")));
-        const Page forged = bare->post("/oauth/consent", {{"decision", "allow"}, {"may_sign", "on"}});           // whatever the form says
+        REQUIRE((has(there.body, "may_change") && !has(there.body, "may_approve")));
+        const Page forged = bare->post("/oauth/consent", {{"decision", "allow"}, {"may_approve", "on"}});           // whatever the form says
         REQUIRE_MESSAGE(has(bare->follow(forged).body, "second factor"), forged.to());
         b.s.enrol(b.s.token("ada"));
         auto [slow, offered] = asks(true);
-        REQUIRE(has(offered.body, "may_sign"));
-        const Page yes = slow->post("/oauth/consent", {{"decision", "allow"}, {"may_sign", "on"}});
+        REQUIRE(has(offered.body, "may_approve"));
+        const Page yes = slow->post("/oauth/consent", {{"decision", "allow"}, {"may_approve", "on"}});
         REQUIRE_MESSAGE(has(yes.body + yes.to(), "code="), yes.body);
     }
 

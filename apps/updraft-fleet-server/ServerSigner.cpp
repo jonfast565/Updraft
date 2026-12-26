@@ -36,10 +36,10 @@ constexpr std::size_t kMaxRecorded = 400;
 std::string ServerSigner::problem(const Options &o, const std::string &updates, const std::string &rootFile)
 {
     if (!o.on()) return {};
-    if (o.account.empty() || o.keys.empty()) return "the signer needs both an account and a folder for its keys (--sign-as, --sign-keys)";
-    if (updates.empty() || rootFile.empty()) return "the signer needs --updates, where it publishes, and --root, which says what it may do";
+    if (o.account.empty() || o.keys.empty()) return "the approver needs both an account and a folder for its keys (--approve-as, --approval-keys)";
+    if (updates.empty() || rootFile.empty()) return "the approver needs --updates, where it publishes, and --root, which says what it may do";
     if (!Account::validId(o.account)) return "'" + o.account + "' can't be the name of an account";
-    return OwnKey::apart(o.keys, updates) ? std::string() : "the signer's keys must not lie in the folder that is handed out, nor around it";
+    return OwnKey::apart(o.keys, updates) ? std::string() : "the approver's keys must not lie in the folder that is handed out, nor around it";
 }
 
 bool ServerSigner::start(const Options &o, const std::string &updates, TimePoint now, std::string *err)
@@ -142,7 +142,7 @@ void ServerSigner::signAgain(const Paper &paper, TimePoint now)
     const auto done = key.ok() ? paper.make(there->json, Json(Json::Array{Json().set("do", "resign")}), key.key, trust, now, &m_problem, &status) : std::nullopt;
     if (!done) return;
     if (const std::string why = paper.publish(folder(), {done->json, done->signature}, trust).why; !why.empty()) { m_problem = why; return; }
-    m_audit.changed(paper.recordedAs, m_key.account()->id, Json().set("serial", done->serial).set("changes", by(*active) ? "resign (it was about to expire)" : "resign (its own key was renewed)"), now);
+    m_audit.changed(paper.recordedAs, m_key.account()->id, Json().set("serial", done->serial).set("changes", by(*active) ? "approve again (it was about to expire)" : "approve again (its own key was renewed)"), now);
 }
 
 ServerSigner::Json ServerSigner::state(TimePoint now) const
@@ -153,7 +153,7 @@ ServerSigner::Json ServerSigner::state(TimePoint now) const
 
 ServerSigner::Answer ServerSigner::replace(const std::string &newId, TimePoint now)
 {
-    if (!on()) return {409, Json().set("message", "This server has no signer (--sign-as).")};
+    if (!on()) return {409, Json().set("message", "This server has no approver (--approve-as).")};
     Answer a = m_key.replace(newId, now);
     if (a.status == 200) a.body.set("signer", state(now));
     return a;
@@ -233,7 +233,7 @@ ServerSigner::Answer ServerSigner::changeCatalog(const Json &body, const std::st
 
 ServerSigner::Answer ServerSigner::change(const Paper &paper, const Json &body, const std::string &who, TimePoint now)
 {
-    if (!on()) return {409, Json().set("message", "This server signs nothing. Sign with your own key.").set("ok", false)};
+    if (!on()) return {409, Json().set("message", "This server approves nothing. Approve with your own key.").set("ok", false)};
     if (!m_limits.take("person " + who, kPerPerson) || !m_limits.take("all", kForAll)) return refuse(429, "Too many changes in a short time. Wait a minute.", now);
     const std::string name = paper.name;
     if (!body["changes"].isArray() || !body["base"].isString()) return refuse(400, "expected {\"base\", \"changes\"}", now);
@@ -242,7 +242,7 @@ ServerSigner::Answer ServerSigner::change(const Paper &paper, const Json &body, 
     const auto key = m_key.secret();
     if (!key.ok()) return refuse(500, key.error, now);
     std::string why = trust.signingProblem(paper.right, active->publicKey, now);
-    if (!why.empty()) return refuse(409, "This server may not sign that: " + why + ".", now);
+    if (!why.empty()) return refuse(409, "This server may not approve that: " + why + ".", now);
     const auto there = paper.current(folder());
     if (!there) return refuse(500, there.error().message, now);
     if (body["base"].asString() != (there->json.empty() ? std::string() : Crypto::sha256Hex(there->json))) return refuse(409, "Someone changed the " + name + ". Review it again.", now);
@@ -250,8 +250,8 @@ ServerSigner::Answer ServerSigner::change(const Paper &paper, const Json &body, 
     const bool resign = body["changes"].size() == 1 && body["changes"][0]["do"].asString() == "resign";
     if (!there->json.empty() && !resign)
         if (why = trust.vouched(paper.kind, paper.right, there->json, there->signature, now); !why.empty())
-            return refuse(409, "No machine accepts the current " + name + " (" + why + "). Review it and sign it again first.", now);
-    if (there->json.empty() && resign) return refuse(409, "There is no " + name + " to sign.", now);
+            return refuse(409, "No machine accepts the current " + name + " (" + why + "). Review it and approve it again first.", now);
+    if (there->json.empty() && resign) return refuse(409, "There is no " + name + " to approve.", now);
     int status = 400;
     const auto made = paper.make(there->json, body["changes"], key.key, trust, now, &why, &status);
     if (!made) return refuse(status, why, now);

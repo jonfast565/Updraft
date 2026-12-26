@@ -29,9 +29,9 @@ std::string PendingCommands::refusal(const CommandEnvelope &e, const updraft::fl
     const auto v = m_trust.signersOf(e, now);
     if (!v.ok()) return v.error;
     const bool own = std::any_of(v.signers.begin(), v.signers.end(), [&](const updraft::Account *a) { return a->id == c.account; });
-    if (!own) return "the command names another account than the one that signed it";
+    if (!own) return "the command names another account than the one that approved it";
     for (const updraft::Account *a : v.signers)
-        if (!updraft::fleet::Rights::may(*a, c)) return a->name() + " may not sign this";
+        if (!updraft::fleet::Rights::may(*a, c)) return a->name() + " may not approve this";
     return {};
 }
 
@@ -41,19 +41,19 @@ std::string PendingCommands::add(const Json &body, TimePoint now, std::string *i
 {
     const std::string text = body["envelope"].dump();
     const auto env = CommandEnvelope::parse(text);
-    if (!env || env->signatures.size() != 1) return "expected a command envelope with its first signature";
+    if (!env || env->signatures.size() != 1) return "expected a command envelope with its first approval";
     std::string why;
     const auto c = CommandCodec::decode(env->payload, &why);
     if (!c) return why;
-    if (!c->cosign) return "the command is not made for two signatures";
+    if (!c->cosign) return "the command is not made for two approvals";
     if (c->inClear()) return "a script has to be encrypted for its machines: this one could be read here";
-    if (c->sessionGrant()) return "a " + updraft::fleet::CommandCodec::actionName(c->action) + " session can't wait for a second signature";   // nor would it get a place at the relay
+    if (c->sessionGrant()) return "a " + updraft::fleet::CommandCodec::actionName(c->action) + " session can't wait for a second approval";   // nor would it get a place at the relay
     if (c->expires <= now) return "command already expired";
     if (c->serial > updraft::fleet::CommandVerifier::highestAllowedSerial(now)) return "the command's serial is too far ahead of the clock: every machine would refuse it";
     if (why = refusal(*env, *c, now); !why.empty()) return why;
     dropExpired(now);
     const auto count = m_db.queryRow("SELECT COUNT(*) FROM pending_commands");
-    if (count && count->integer(0) >= kMaxWaiting) return "too many commands are waiting; approve or decline some";
+    if (count && count->integer(0) >= kMaxWaiting) return "too many commands are waiting; approve or deny some";
     if (!m_queue.acceptsMore()) return "too many stored commands; wait for some to expire";
     // Its serial and id are taken in the queue too, so nothing can be in the way when the second signature comes.
     if (m_queue.taken(*c)) return "a command with this id or serial already exists";
@@ -76,10 +76,10 @@ std::string PendingCommands::cosign(const std::string &id, const Json &body, Tim
     updraft::db::Transaction tx(m_db);
     const auto row = m_db.queryRow("SELECT envelope FROM pending_commands WHERE id = ?", {id});
     auto env = row ? CommandEnvelope::parse(row->text(0)) : std::nullopt;
-    if (!env) return "no such command is waiting (it may have expired, or been approved or declined)";
+    if (!env) return "no such command is waiting (it may have expired, or been approved or denied)";
     const auto raw = Crypto::fromBase64(body["signature"].asString(), Crypto::kSignatureBytes);
     const updraft::Signature second{body["key"].asString(), raw.value_or(std::string())};
-    if (second.key == env->signatures.front().key) return "that key signed it first; a different one must sign it second";
+    if (second.key == env->signatures.front().key) return "that key approved it first; a different one must approve it second";
     env->signatures.push_back(second);
     std::string why;
     const auto c = CommandCodec::decode(env->payload, &why);

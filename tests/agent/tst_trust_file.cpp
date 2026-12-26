@@ -204,8 +204,8 @@ public:
         refuses("an older one", m.f.fleet.json(), m.f.fleet.sig());
         m.f.fleet.file.serial = known + 1;
         refuses("changed after signing", m.f.fleet.json() + " ", m.f.fleet.sig());
-        refuses("no signature", m.f.fleet.json(), "");
-        refuses("signed by an account", m.f.fleet.json(), Signatures::file(DocumentKind::Trust, m.f.fleet.json(), m.f.keys.secretKey));
+        refuses("no approval", m.f.fleet.json(), "");
+        refuses("approved by an account", m.f.fleet.json(), Signatures::file(DocumentKind::Trust, m.f.fleet.json(), m.f.keys.secretKey));
         refuses("the root's, made for something else", m.f.fleet.json(), Signatures::file(DocumentKind::Policy, m.f.fleet.json(), m.f.fleet.rootPair.secretKey));
         refuses("not a trust file", "{\"format\":1", Signatures::file(DocumentKind::Trust, "{\"format\":1", m.f.fleet.rootPair.secretKey));
         TestFleet rival = Fixture::makeFleet(m.later[0]);

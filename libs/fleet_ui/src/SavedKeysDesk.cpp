@@ -36,14 +36,14 @@ QString holderOf(const std::string &publicKey)
 }
 
 SavedKeysDesk::SavedKeysDesk(QObject *parent)
-    : QObject(parent), m_pick([] { return QFileDialog::getOpenFileName(nullptr, tr("Signing key file")); }), m_rows({"name", "how", "tone", "age", "whole", "brief"})
+    : QObject(parent), m_pick([] { return QFileDialog::getOpenFileName(nullptr, tr("Approval key file")); }), m_rows({"name", "how", "tone", "age", "whole", "brief"})
 {
     refresh();
 }
 
 QString SavedKeysDesk::words() const
 {
-    return tr("Kept in %1. Anything running in your account can sign with them while you are logged in. The file you choose is not changed. A retired key signs nothing, but still opens what was encrypted for it.")
+    return tr("Kept in %1. Anything running in your account can approve with them while you are logged in. The file you choose is not changed. A retired key approves nothing, but still opens what was encrypted for it.")
         .arg(q(KeyRing::shared().where()));
 }
 
@@ -97,7 +97,7 @@ void SavedKeysDesk::add()
     if (!now || now->publicKey == pub) return save(file, pub);
     if (!m_ask) return;
     m_ask({tr("Replace the key?"),
-           tr("Machines refuse what the new key signs until it has a certificate.") + QStringLiteral("\n\n") + tr("In use now:\n%1").arg(FleetDesk::printed(now->publicKey)) + QStringLiteral("\n\n")
+           tr("Machines refuse what the new key approves until it has a certificate.") + QStringLiteral("\n\n") + tr("In use now:\n%1").arg(FleetDesk::printed(now->publicKey)) + QStringLiteral("\n\n")
                + tr("The new one:\n%1").arg(FleetDesk::printed(pub)),
            tr("Replace")},
           [this, file, pub] { save(file, pub); });
@@ -113,7 +113,7 @@ void SavedKeysDesk::save(const QString &file, const std::string &publicKey)
     refresh();
     const QString brief = q(KeyFingerprint::shortForm(KeyFingerprint::of(publicKey)));
     const bool counts = !holderOf(publicKey).isEmpty();
-    say(counts ? tr("Saved. %1 signs from now on.").arg(brief) : tr("Saved. Machines refuse what %1 signs until it has a certificate.").arg(brief), counts ? Tone::Success : Tone::Warning);
+    say(counts ? tr("Saved. %1 approves from now on.").arg(brief) : tr("Saved. Machines refuse what %1 approves until it has a certificate.").arg(brief), counts ? Tone::Success : Tone::Warning);
     emit saved();
 }
 

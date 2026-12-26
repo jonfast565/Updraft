@@ -290,7 +290,7 @@ void PackagerDesk::finish(const Maker::Order &o, const Packager::Made &m)
     if (!m.ok()) return say(qs(m.error), Tone::Danger);
     rememberCorrections();
     const QString where = qs(m.folder);
-    const QString how = o.release ? tr("%1 %2 for %3 is signed and %4.").arg(qs(o.recipe.name), qs(o.recipe.version), qs(Platforms::title(o.recipe.platform)), o.github ? tr("on GitHub") : o.server ? tr("on the fleet server") : tr("in the update folder"))
+    const QString how = o.release ? tr("%1 %2 for %3 is approved and %4.").arg(qs(o.recipe.name), qs(o.recipe.version), qs(Platforms::title(o.recipe.platform)), o.github ? tr("on GitHub") : o.server ? tr("on the fleet server") : tr("in the update folder"))
                                   : tr("%1 is ready.").arg(QFileInfo(qs(m.files.front())).fileName());
     say(m_unsaved.isEmpty() ? how : how + u' ' + m_unsaved, m_unsaved.isEmpty() ? Tone::Success : Tone::Warning);
     m_made = {where.isEmpty() ? QUrl() : o.github ? QUrl(where) : QUrl::fromLocalFile(where), qs(o.recipe.product), qs(o.recipe.version), o.release};

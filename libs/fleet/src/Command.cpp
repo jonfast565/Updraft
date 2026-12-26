@@ -90,7 +90,7 @@ bool readTimes(const Json &o, Command *c, std::string *why)
 bool readSealedTargets(const Command &c, std::string *why)
 {
     if (c.allMachines || !c.hostGroups.empty()) return reject(why, "a sealed script must name its machines");
-    return SealedLetter::readers(c.sealedScript) > c.machines.size() || reject(why, "a sealed script needs a key for each machine and its signer");
+    return SealedLetter::readers(c.sealedScript) > c.machines.size() || reject(why, "a sealed script needs a key for each machine and its approver");
 }
 
 bool readTargets(const Json &o, Command *c, std::string *why)

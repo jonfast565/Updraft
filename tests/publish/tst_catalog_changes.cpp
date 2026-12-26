@@ -57,7 +57,7 @@ public:
 
     void onlyAPersonLetsSomethingIn()
     {
-        CHECK_EQ(make({grant("app", server)}), "the grant for app does not count: server may not sign this: it needs the right 'grant'");
+        CHECK_EQ(make({grant("app", server)}), "the grant for app does not count: server may not approve this: it needs the right 'grant'");
         CHECK_EQ(make({grant("app", pat, 5)}), "");
         CHECK_EQ(make({grant("app", pat, 5)}), "the grant for app is not newer than the one that is there");
         CHECK_EQ(make({grant("app", pat, 4)}), "the grant for app is not newer than the one that is there");
@@ -139,7 +139,7 @@ public:
         auto next = *CatalogEditor::parse(one->json);
         const auto byPat = next.finish(pat, &why, now);                                // may let software in, but does not decide what is shown
         REQUIRE(byPat);
-        CHECK_EQ(folder.publishCatalog({byPat->json, byPat->signature}, trust).why, "Machines would refuse this catalogue: pat may not sign this: it needs the right 'software'");
+        CHECK_EQ(folder.publishCatalog({byPat->json, byPat->signature}, trust).why, "Machines would refuse this catalogue: pat may not approve this: it needs the right 'software'");
         CHECK_EQ(CatalogChanges::parse(Json(Json::Array{grant("app", pat, 0, Grant::Kind::Withdrawn), describe("app", Json().set("name", "A"))}), &why)->describe(), "withdraw app; describe app (name)");
     }
 };

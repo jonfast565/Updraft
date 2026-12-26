@@ -69,7 +69,7 @@ public:
         w.look("catalogue-04-may-run");
         f->set("vendor", false);
         UPDRAFT_COMPARE(f->whyNot(), QString());
-        UPDRAFT_COMPARE(f->verb(), QString("Sign…"));
+        UPDRAFT_COMPARE(f->verb(), QString("Approve…"));
         f->save();
         w.sign();
         UPDRAFT_TRY_MESSAGE(w.store()->catalog().find("notes"), qPrintable(f->refused()), 10000);
@@ -256,7 +256,7 @@ public:
         UPDRAFT_COMPARE(w.fleet.trust().vouched(DocumentKind::Catalog, Right::kSoftware, *json, *sig, base::Time::now()), std::string());
         w.catalog()->form()->begin("notes", true);
         w.catalog()->form()->set("summary", "Text");
-        UPDRAFT_COMPARE(w.catalog()->form()->verb(), QString("Sign…"));   // here text needs a key as well
+        UPDRAFT_COMPARE(w.catalog()->form()->verb(), QString("Approve…"));   // here text needs a key as well
         // somebody else publishes meanwhile: theirs is not written over
         REQUIRE(Fs::writeFileAtomic(w.path("site/catalog.json"), *json + "\n"));
         w.catalog()->form()->save();

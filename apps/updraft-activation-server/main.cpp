@@ -1,9 +1,9 @@
 // updraft-activation-server: answers `Activation` requests from installers. See ActivationServer.h for the API. Links no Qt.
 //
-//   updraft-activation-server --port 8443 --data licenses.json --signing-key signing.key --trust trust.json --root root.pem \
+//   updraft-activation-server --port 8443 --data licenses.json --approval-key approval.key --trust trust.json --root root.pem \
 //                             --admin-token-file FILE --tls cert.pem --tls-key key.pem
 //
-// signing.key: updraftctl cert request licences --key-out signing.key --out licences.csr, then on the computer with the root:
+// approval.key: updraftctl cert request licences --key-out approval.key --out licences.csr, then on the computer with the root:
 // updraftctl cert issue licences.csr --service --may activation
 //
 // The first line on stdout is "listening on <scheme>://<address>:<port>" (tests start it with --port 0 and read it).
@@ -30,9 +30,9 @@ public:
         c.add({"bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1"})
             .add({"port", "port", "Port (0 = any free port).", "8080"})
             .add({"data", "file", "JSON file with keys and activations (created if missing).", ""})
-            .add({"signing-key", "file", "Secret key of a service account with the right `activation`, to sign answers with.", ""})
-            .add({"trust", "file", "With --signing-key: the published trust.json that lists the account, with trust.json.sig beside it.", ""})
-            .add({"root", "file", "With --signing-key: the root certificate built into the installers.", ""})
+            .add({"approval-key", "file", "Secret key of a service account with the right `activation`, to approve answers with.", ""})
+            .add({"trust", "file", "With --approval-key: the published trust.json that lists the account, with trust.json.sig beside it.", ""})
+            .add({"root", "file", "With --approval-key: the root certificate built into the installers.", ""})
             .add({"admin-token-file", "file", "Enables the /admin API for requests with the bearer token in this file (- = standard input).", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});
@@ -56,13 +56,13 @@ public:
         }
         o->tlsCert = c.value("tls");
         o->tlsKey = c.value("tls-key");
-        if (c.isSet("signing-key") != c.isSet("trust") || c.isSet("trust") != c.isSet("root")) { *err = "--signing-key, --trust and --root go together"; return false; }
-        if (!c.isSet("signing-key")) return true;
+        if (c.isSet("approval-key") != c.isSet("trust") || c.isSet("trust") != c.isSet("root")) { *err = "--approval-key, --trust and --root go together"; return false; }
+        if (!c.isSet("approval-key")) return true;
         o->trustFile = c.value("trust");
         o->rootKey = updraft::Trust::rootKeyInText(Fs::readFile(c.value("root"), 16 * 1024).value_or(""));
         if (o->rootKey.empty()) { *err = "--root is not a root certificate"; return false; }
-        const auto key = updraft::keys::SigningKey::load(updraft::keys::KeyRef::file(c.value("signing-key")));   // a server's own key: never one saved for a person
-        if (!key.ok()) { *err = "--signing-key: not a base64 Ed25519 secret key (see updraftctl cert request)"; return false; }
+        const auto key = updraft::keys::SigningKey::load(updraft::keys::KeyRef::file(c.value("approval-key")));   // a server's own key: never one saved for a person
+        if (!key.ok()) { *err = "--approval-key: not a base64 Ed25519 secret key (see updraftctl cert request)"; return false; }
         o->signingKey = key.key;
         return true;
     }
@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     ActivationServer server(o);
     if (!server.start(&why)) { std::cerr << "updraft-activation-server: " << why << '\n'; return 1; }
     std::cout << "listening on " << server.scheme() << "://" << o.bindAddress << ':' << server.port() << std::endl;
-    if (o.signingKey.empty()) std::cerr << "warning: answers are not signed (--signing-key); installers with a root certificate built in will refuse them\n";
+    if (o.signingKey.empty()) std::cerr << "warning: answers are not approved (--approval-key); installers with a root certificate built in will refuse them\n";
     if (o.adminToken.empty()) std::cerr << "note: the /admin API is off (--admin-token-file)\n";
     updraft::io::Termination::wait();
     return 0;

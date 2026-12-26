@@ -89,7 +89,7 @@ public:
     RowsModel *offers() { return &m_offers; }
     QString noOffer() const;
     int waiting() const { return m_source.waitingCount(); }
-    QString signText() const { return waiting() == 1 ? tr("Sign for 1 machine…") : tr("Sign for %1 machines…").arg(waiting()); }
+    QString signText() const { return waiting() == 1 ? tr("Approve for 1 machine…") : tr("Approve for %1 machines…").arg(waiting()); }
     RowsModel *signing() { return &m_signing; }
 
     // What a person reads before signing: every part of every value, and nothing in it that could look like something else.

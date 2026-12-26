@@ -36,9 +36,9 @@ constexpr int kOk = 0, kFail = 1, kUsage = 2, kDays = 90, kRootDays = 3650;
 const char *const kText =
     "usage: updraftctl cert root NAME [--out root.pem] [--key-out root.key]        the fleet's root; its key belongs offline, with a copy\n"
     "       updraftctl cert request ID [--server URL | --out ID.csr] [--key-out FILE]   make a key of your own and ask for its certificate\n"
-    "       updraftctl cert status [--out round.json]                              who may sign, until when, and which requests wait\n"
+    "       updraftctl cert status [--out round.json]                              who may approve, until when, and which requests wait\n"
     "       updraftctl cert issue ID.csr --may RIGHT,... [--label TEXT] [--service | --automation] [--machine ID]...\n"
-    "                                                                              --automation: signs without a person; named machines only, 30 days\n"
+    "                                                                              --automation: approves without a person; named machines only, 30 days\n"
     "       updraftctl cert renew [ID.csr]                                         every request that proves itself, or this one\n"
     "       updraftctl cert replace ID NEW.csr                                     its key was stolen: another account in its place, at once\n"
     "       updraftctl cert drop ID FINGERPRINT                                    end a certificate that was replaced\n"
@@ -66,7 +66,7 @@ CommandLine options()
         .add({"may", "rights", "issue, allow: what the account may do, with commas between", ""})
         .add({"label", "text", "issue: what to call it, for people", ""})
         .add({"service", "", "issue: a service, such as a build system, not a person", ""})
-        .add({"automation", "", "issue: a key that signs commands without a person, for the machines given and at most 30 days", ""})
+        .add({"automation", "", "issue: a key that approves commands without a person, for the machines given and at most 30 days", ""})
         .add({"machine", "id", "issue, allow: only this machine (repeatable; issue without it: every machine)", "", {}, true})
         .add({"days", "n", "root, issue, renew: how long it lasts (default: 3650 for the root, 30 for automation, else 90)", ""})
         .positionals(1, 3, "root|request|status|issue|renew|replace|drop|revoke|allow|mode|two-people|change-root|publish|show [...]");
@@ -298,7 +298,7 @@ int CertCommand::renew() const
     if (!e) return fail(why);
     const auto done = m_from.renewAll(&*e, *v);
     for (const std::string &r : done.refused) m_w.err << "not renewed: " << r << "\n";
-    if (m_from.leftOut > 0) m_w.err << "warning: " << m_from.leftOut << " release(s) were too many to look at: sign them again before the old certificates end\n";
+    if (m_from.leftOut > 0) m_w.err << "warning: " << m_from.leftOut << " release(s) were too many to look at: approve them again before the old certificates end\n";
     if (done.renewed.empty()) { m_w.out << "every request needs a review first (updraftctl cert status)\n"; return done.refused.empty() ? kOk : kFail; }
     return save(*e, "renewed until " + day(v->until) + ": " + Text::join(done.renewed, ", ") + (done.kept ? "; " + std::to_string(done.kept) + " release(s) stay good" : ""));
 }
@@ -316,7 +316,7 @@ int CertCommand::replace() const
     const int gone = e->forgetReleasesOf(word(1), m_from.releases);
     const std::string end = atTheLatest(old);
     if (why = e->replace(word(1), request->request(), *v); !why.empty()) return fail(why);
-    return save(*e, word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(v->until) + ". What " + word(1) + " signed is no longer valid: review what is still in use and sign it again"
+    return save(*e, word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(v->until) + ". What " + word(1) + " approved is no longer valid: review what is still in use and approve it again"
                         + (gone ? " (" + std::to_string(gone) + " release(s) had outlived a certificate; those too)" : "") + end);
 }
 
@@ -352,7 +352,7 @@ int CertCommand::mode() const
         m_w.out << id << " may now: " << (may.empty() ? "nothing" : Text::join(may, ", ")) << "\n";
     }
     if (why = e->twoPeople(change.cosign); !why.empty()) return fail(why);
-    return save(*e, "mode " + word(1) + (change.cosign.empty() ? "" : ". Two people have to sign: " + Text::join(change.cosign, ", ")));
+    return save(*e, "mode " + word(1) + (change.cosign.empty() ? "" : ". Two people have to approve: " + Text::join(change.cosign, ", ")));
 }
 
 int CertCommand::publish() const
@@ -410,7 +410,7 @@ int CertCommand::drop() const
     for (const AccountCertificate &c : a->certificates) if (word(2).size() >= 8 && c.fingerprint().starts_with(word(2))) whole = c.fingerprint();
     if (whole.empty()) return fail(a->id + " has no certificate with that key (updraftctl cert show " + m_p.value("trust") + ")");
     if (why = e->drop(a->id, whole); !why.empty()) return fail(why);
-    return save(*e, "dropped " + KeyFingerprint::shortForm(whole) + " of " + word(1) + ". Sign what it signed and is still in use once more");
+    return save(*e, "dropped " + KeyFingerprint::shortForm(whole) + " of " + word(1) + ". Approve what it approved and is still in use once more");
 }
 
 int CertCommand::revoke() const
@@ -420,7 +420,7 @@ int CertCommand::revoke() const
     if (!e) return fail(why);
     const std::string end = atTheLatest(e->file().find(word(1)));
     if (why = e->revoke(word(1)); !why.empty()) return fail(why);
-    return save(*e, "revoked " + word(1) + ". Policies and releases it signed are now invalid: sign those still in use again" + end);
+    return save(*e, "revoked " + word(1) + ". Policies and releases it approved are now invalid: approve those still in use again" + end);
 }
 
 int CertCommand::allow() const
@@ -450,7 +450,7 @@ int CertCommand::twoPeople() const
     auto e = editor(&why);
     if (!e) return fail(why);
     if (why = e->twoPeople(actions); !why.empty()) return fail(why);
-    return save(*e, actions.empty() ? "no command needs two people" : "two people have to sign: " + Text::join(actions, ", "));
+    return save(*e, actions.empty() ? "no command needs two people" : "two people have to approve: " + Text::join(actions, ", "));
 }
 
 // ---- looking ------------------------------------------------------------------------------------------------------------
@@ -464,7 +464,7 @@ void CertCommand::print(const TrustFile &f, std::ostream &out)
         for (const AccountCertificate &c : a.certificates)
             out << "    key " << KeyFingerprint::shortForm(c.fingerprint()) << ", " << day(c.from) << " to " << day(c.until) << (c.until <= Time::now() ? "  ENDED" : "") << "\n";
     }
-    if (!f.cosign.empty()) out << "  two people sign: " << Text::join(f.cosign, ", ") << "\n";
+    if (!f.cosign.empty()) out << "  two people approve: " << Text::join(f.cosign, ", ") << "\n";
     if (!f.revoked.empty()) out << "  revoked: " << Text::join(f.revoked, ", ") << "\n";
 }
 
@@ -480,7 +480,7 @@ int CertCommand::show() const
         return kOk;
     }
     if (const auto r = Renewal::parse(*text, nullptr)) {
-        m_w.out << "request of " << r->account() << " for key " << r->fingerprint() << (r->hasProof() ? ", signed with a key it has" : "") << "\n";
+        m_w.out << "request of " << r->account() << " for key " << r->fingerprint() << (r->hasProof() ? ", approved with a key it has" : "") << "\n";
         return kOk;
     }
     const auto c = Certificate::parsePem(*text, &why);

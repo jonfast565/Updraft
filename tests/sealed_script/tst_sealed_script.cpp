@@ -544,7 +544,7 @@ public:
         const std::string base = server.serve();
         test::TempDir dir;
         base::Environment env = base::Environment::system();
-        env.remove("UPDRAFT_SIGNING_KEY");
+        env.remove("UPDRAFT_APPROVAL_KEY");
         server.fleet.tell(dir.path(), &env);
         const auto ctl = [&](std::vector<std::string> args) {
             args.insert(args.begin(), "fleet");
@@ -621,7 +621,7 @@ public:
         const auto ctl = [&](std::vector<std::string> a, bool key = true) {
             test::Process p;
             base::Environment env = base::Environment::system();
-            env.remove("UPDRAFT_SIGNING_KEY");
+            env.remove("UPDRAFT_APPROVAL_KEY");
             f.fleet.tell(f.root, &env);
             p.setProcessEnvironment(env);
             a.insert(a.begin(), "fleet");
@@ -663,7 +663,7 @@ public:
         const auto results = ctl({"results", id});
         REQUIRE_MESSAGE((results.first == 0 && base::Text::contains(results.second, "the-secret-word an-argument")), results.second);
         for (const auto &blind : {ctl({"output", "--command", id, "--machine", me}, false), ctl({"results", id}, false)}) {
-            REQUIRE_MESSAGE(base::Text::contains(blind.second, "Only whoever signed the script"), blind.second);
+            REQUIRE_MESSAGE(base::Text::contains(blind.second, "Only whoever approved the script"), blind.second);
             REQUIRE_MESSAGE(!base::Text::contains(blind.second, "the-secret-word"), blind.second);
         }
 

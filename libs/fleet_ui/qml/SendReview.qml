@@ -56,7 +56,7 @@ Column {
         objectName: "second"
         width: parent.width
         enabled: !review.desk.secondNeeded
-        text: review.desk.secondNeeded ? qsTr("Waits for a second signature: your fleet asks for two") : qsTr("Wait for a second signature")
+        text: review.desk.secondNeeded ? qsTr("Waits for a second approval: your fleet asks for two") : qsTr("Wait for a second approval")
         on: review.desk.second
         onClicked: review.desk.second = !review.desk.second
     }

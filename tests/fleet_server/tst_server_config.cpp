@@ -38,13 +38,13 @@ public:
     {
         FleetServer::Options o;
         std::string why;
-        REQUIRE_MESSAGE(ServerConfig::parse(R"({"signer":{"account":"server-berlin","keys":"signer"}})", "/srv/fleet", &o, &why), why.c_str());
+        REQUIRE_MESSAGE(ServerConfig::parse(R"({"approver":{"account":"server-berlin","keys":"signer"}})", "/srv/fleet", &o, &why), why.c_str());
         UPDRAFT_COMPARE(o.signer.account, std::string("server-berlin"));
         UPDRAFT_COMPARE(o.signer.keys, std::string("/srv/fleet/signer"));
-        for (const char *bad : {R"({"signer":"server-berlin"})", R"({"signer":{"account":"server-berlin"}})", R"({"signer":{"account":1,"keys":"k"}})", R"({"signer":{"account":"a","keys":"k","may":["release"]}})"}) {
+        for (const char *bad : {R"({"approver":"server-berlin"})", R"({"approver":{"account":"server-berlin"}})", R"({"approver":{"account":1,"keys":"k"}})", R"({"approver":{"account":"a","keys":"k","may":["release"]}})"}) {
             FleetServer::Options fresh;
             REQUIRE_MESSAGE(!ServerConfig::parse(bad, "/d", &fresh, &why), bad);
-            REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "'signer' takes"), why.c_str());
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "'approver' takes"), why.c_str());
         }
     }
 

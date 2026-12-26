@@ -194,25 +194,25 @@ variables and `$ACTIVATION` are empty there: guard anything that writes them wit
 **Protocol.** `POST` JSON `{product, version, key, machine_id, platform, language, nonce}`; `machine_id` is a SHA-256 of the
 machine id and the product, so the same computer cannot be matched across products. The answer is `200` JSON
 `{ok, message, nonce, values:{NAME: "value"}}`, which must repeat the request's random `nonce`. A setup program with a root certificate
-(built in, or `--root`) takes it only as the text of a signed proof ([central-control.md](central-control.md)), by an account with the right `activation`. Only `/out` names are taken from `values`, and the
+(built in, or `--root`) takes it only as the text of an approved proof ([central-control.md](central-control.md)), by an account with the right `activation`. Only `/out` names are taken from `values`, and the
 server's values replace anything given with `--set`. Redirects are not followed; answers over 6 MB, HTTP errors, unreadable or
-unsigned answers are refused.
+not approved answers are refused.
 
 **Freeing the seat.** `Activation … /deactivate auto` (or `/deactivate "https://…/v1/deactivate"`) gives the seat back
 when the program is uninstalled. `auto` takes the activation URL with its last `activate` replaced by `deactivate`.
 The install record keeps only the key's SHA-256 and the URL, never the key itself; the uninstaller `POST`s
-`{product, key_sha256, machine_id, nonce}` and checks the signed answer like an activation. It is best effort: an
+`{product, key_sha256, machine_id, nonce}` and checks the approved answer like an activation. It is best effort: an
 unreachable server or a refusal adds a warning to the uninstall, which still succeeds. The server's
 `/v1/deactivate` is idempotent (freeing a seat that is already free answers `ok`).
 
 **The key is never logged.** Every log path (the wizard's activity log, `--log`, `--verbose`, error text) shows it as
 `ABCD…WXYZ`, even where the script itself prints `$LICENSE_KEY`.
 
-**Server.** `apps/updraft-activation-server` is a working server for this protocol (one executable). It signs with a service account of its own:
+**Server.** `apps/updraft-activation-server` is a working server for this protocol (one executable). It approves with a service account of its own:
 ```
 updraftctl cert request licences --key-out signing.key --out licences.csr      # on the server
 updraftctl cert issue licences.csr --service --may activation ...              # where the root is
-updraft-activation-server --port 8443 --data licenses.json --signing-key signing.key --trust trust.json --root root.pem --admin-token-file FILE [--tls cert.pem --tls-key key.pem]
+updraft-activation-server --port 8443 --data licenses.json --approval-key signing.key --trust trust.json --root root.pem --admin-token-file FILE [--tls cert.pem --tls-key key.pem]
 ```
 `--trust` is the published trust file, with `trust.json.sig` and `roots.json` beside it; it is read again for each answer, so replace it when a new one is published.
 Its certificate ends after 90 days like any other: renew it, put the new key in `signing.key` and restart. It refuses to start with a key whose answers installers would refuse.

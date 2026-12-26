@@ -33,7 +33,7 @@ QString JoinCodeForm::fixedIn() const
 QString JoinCodeForm::missing() const
 {
     const QString where = fixedIn();
-    return where == u"fleet" ? tr("Choose the fleet's root certificate first.") : where == u"keys" ? tr("Choose your signing key first.") : QString();
+    return where == u"fleet" ? tr("Choose the fleet's root certificate first.") : where == u"keys" ? tr("Choose your approval key first.") : QString();
 }
 
 QString JoinCodeForm::whyNot() const

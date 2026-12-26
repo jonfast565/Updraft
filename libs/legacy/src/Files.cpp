@@ -109,7 +109,7 @@ bool Files::copyChecked(Host &host, const Address &from, const std::string &to, 
     wrote = out->finish() && wrote;
     if (wrote && end == Blocks::End::All && measure.is(sha256)) return true;
     host.remove(to);
-    *why = !wrote ? "cannot write " + to + " (is the disk full?)" : end == Blocks::End::Error ? "cannot read " + from.text() : from.text() + " is not the file the publisher signed";
+    *why = !wrote ? "cannot write " + to + " (is the disk full?)" : end == Blocks::End::Error ? "cannot read " + from.text() : from.text() + " is not the file the publisher approved";
     return false;
 }
 

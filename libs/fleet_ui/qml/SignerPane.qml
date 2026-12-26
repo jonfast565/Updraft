@@ -30,7 +30,7 @@ Item {
                     visible: pane.desk.kind === SignersDesk.Fleet
                     anchors { left: title.right; leftMargin: 4; verticalCenter: title.verticalCenter }
                     about: qsTr("how much needs a person")
-                    words: qsTr("The server signs: rollouts, recalls and settings need only an admin who is signed in. Going back to an older version, scripts, terminals and new software need a person's key. Two people: what runs code needs two keys, and terminals and remote desktop are off, because they need only one person. People only: the server signs nothing.")
+                    words: qsTr("The server approves: rollouts, recalls and settings need only an admin who is signed in. Going back to an older version, scripts, terminals and new software need a person's key. Two people: what runs code needs two keys, and terminals and remote desktop are off, because they need only one person. People only: the server approves nothing.")
                 }
             }
             UBadge { objectName: "signerState"; visible: text !== ""; text: pane.desk.about; tone: pane.desk.aboutTone }
@@ -61,7 +61,7 @@ Item {
                 visible: pane.desk.kind === SignersDesk.Request
                 spacing: 8
                 UButton { objectName: "grant"; kind: "main"; text: pane.desk.grantText; enabled: why === ""; why: pane.desk.whyNotGrant; onClicked: pane.desk.grant() }
-                UButton { objectName: "turnDown"; text: qsTr("Turn down"); Accessible.name: qsTr("Turn down the request of %1").arg(pane.desk.name); onClicked: pane.desk.turnDown() }
+                UButton { objectName: "turnDown"; text: qsTr("Deny"); Accessible.name: qsTr("Deny the request of %1").arg(pane.desk.name); onClicked: pane.desk.turnDown() }
             }
             Flow {
                 visible: pane.desk.kind === SignersDesk.Signer
@@ -96,7 +96,7 @@ Item {
                     UInfo {
                         anchors { left: automation.right; leftMargin: 4; verticalCenter: automation.verticalCenter; verticalCenterOffset: 3 }
                         about: qsTr("commands without a person")
-                        words: qsTr("This server signs commands by itself, for AI clients whose access key allows it. It reaches only the machines and actions its account was granted, and only machines whose owner turned on automation. Whoever breaks into the server can do the same. The server can read these scripts and what they print.")
+                        words: qsTr("This server approves commands by itself, for AI clients whose access key allows it. It reaches only the machines and actions its account was granted, and only machines whose owner turned on automation. Whoever breaks into the server can do the same. The server can read these scripts and what they print.")
                     }
                 }
                 UText { objectName: "automationText"; width: parent.width; text: pane.desk.automationText }

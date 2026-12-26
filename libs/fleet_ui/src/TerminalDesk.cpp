@@ -19,7 +19,7 @@ QString clean(const std::string &s) { return QString::fromStdString(fleet::Signe
 TerminalDesk::TerminalDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings, QObject *parent)
     : SessionDesk(fleet::CommandAction::Terminal, core, machine, machineName, settings,
                   {tr("A shell with the agent's rights: usually root, or SYSTEM on Windows."),
-                   tr("The machine's owner must have turned terminals on. The machine gets a request signed with your key, and its history says who opened a "
+                   tr("The machine's owner must have turned terminals on. The machine gets a request approved with your key, and its history says who opened a "
                       "terminal and for how long, not what was typed."),
                    tr("Open the terminal"), tr("The shell ends, and what runs in it.")}, parent)
 {
@@ -247,7 +247,7 @@ QString TerminalDesk::reasonText(const QString &code)
     static const QHash<QString, QString> words{
         {"terminal-off", tr("The machine's owner has not turned the terminal on (terminal.enabled in its agent's settings).")},
         {"unsupported", tr("This machine's agent cannot open a terminal.")},
-        {"cosign", tr("The machine's owner wants two people to sign some commands, so it opens no terminal for one person.")},
+        {"cosign", tr("The machine's owner wants two people to approve some commands, so it opens no terminal for one person.")},
         {"relay-host", tr("The machine only uses a relay on its own fleet server's address.")},
         {"busy", tr("Someone already has a terminal open on this machine.")},
         {"no-shell", tr("The machine has no shell to start. Its owner can name one in terminal.shell.")},

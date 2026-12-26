@@ -168,7 +168,7 @@ void SignersDesk::putRequest() { put({{tr("Account"), q(m_request->account())}, 
 void SignersDesk::putReach()
 {
     const auto number = [](std::size_t n) { return QString::number(n); };
-    QList<QPair<QString, QString>> facts{{tr("Number"), QString::number(m_work.file()->serial)}, {tr("Signed"), SignerChange::day(m_work.file()->issued)}, {tr("Have it"), number(m_reach.have)}};
+    QList<QPair<QString, QString>> facts{{tr("Number"), QString::number(m_work.file()->serial)}, {tr("Approved"), SignerChange::day(m_work.file()->issued)}, {tr("Have it"), number(m_reach.have)}};
     if (!m_reach.late.empty()) facts << qMakePair(tr("Behind"), number(m_reach.late.size()));
     if (m_reach.silent > 0) facts << qMakePair(tr("Don't say"), number(m_reach.silent));
     put(facts);
@@ -230,8 +230,8 @@ QString SignersDesk::advice() const
     if (!m_request) return {};
     if (proven(requestState()) && !m_doubt.isEmpty()) return tr("The server says so. Compare the fingerprint with whoever asked.");
     switch (requestState()) {
-    case Renewal::State::Ready: return tr("Signed with the key the account has now.");
-    case Renewal::State::Alone: return tr("Signed with the key it has now. Renew it only if it is still needed.");
+    case Renewal::State::Ready: return tr("Approved with the key the account has now.");
+    case Renewal::State::Alone: return tr("Approved with the key it has now. Renew it only if it is still needed.");
     case Renewal::State::Granted: return tr("Its certificate is listed.");
     case Renewal::State::Rival: return tr("One may use a stolen key. Compare the fingerprint with whoever asked, by phone for example.");
     case Renewal::State::NewAccount:

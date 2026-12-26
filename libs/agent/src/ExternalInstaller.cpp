@@ -164,7 +164,7 @@ base::Environment ExternalInstaller::cleanEnvironment(const std::string &os) { r
 ExternalResult ExternalInstaller::launch(const InstallerSpec &spec, const std::string &file, const std::string &sha256, std::int64_t size, const std::string &os)
 {
     ExternalResult res;
-    if (!matchesManifest(file, sha256, size)) { res.error = "the downloaded installer no longer matches the signed manifest; not running it"; return res; }
+    if (!matchesManifest(file, sha256, size)) { res.error = "the downloaded installer no longer matches the approved manifest; not running it"; return res; }
     std::string why;
     if (spec.signer && !verifySigner(*spec.signer, file, os, &why)) { res.error = why; return res; }
     makeExecutable(file);
@@ -182,7 +182,7 @@ ExternalResult ExternalInstaller::launch(const InstallerSpec &spec, const std::s
 ExternalResult ExternalInstaller::run(const InstallerSpec &spec, const std::string &file, const std::string &sha256, std::int64_t size, const std::string &os, const Host &host)
 {
     ExternalResult res;
-    if (!matchesManifest(file, sha256, size)) { res.error = "the downloaded installer no longer matches the signed manifest; not running it"; return res; }
+    if (!matchesManifest(file, sha256, size)) { res.error = "the downloaded installer no longer matches the approved manifest; not running it"; return res; }
     if (spec.type == InstallerSpec::Type::Dmg && os == "macos") return AppImage(spec, file, host).install();
     std::string why;
     if (spec.signer && !verifySigner(*spec.signer, file, os, &why)) { res.error = why; return res; }

@@ -143,7 +143,7 @@ int OutputFeed::noteTone() const { return int(m_problem.isEmpty() ? Tone::Neutra
 
 QString OutputFeed::sealNoteOf(const QString &sealed, bool tried)
 {
-    return tried && sealed == u"no-key" ? tr("Encrypted. No key given here opens it, only the one that signed the script.") : PrivateScripts::noteText(sealed);
+    return tried && sealed == u"no-key" ? tr("Encrypted. No key given here opens it, only the one that approved the script.") : PrivateScripts::noteText(sealed);
 }
 
 Tone OutputFeed::sealToneOf(const QString &sealed)

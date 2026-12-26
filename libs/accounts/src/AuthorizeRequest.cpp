@@ -41,7 +41,7 @@ void AuthorizeRequest::takeScopes(const std::string &text)
         if (word.empty() || word == "offline_access") continue;   // whether there is a refresh token is ours to say
         const auto s = KeyScopes::parse(word);
         if (s == KeyScope::Run) return refuse("invalid_scope", "Running commands without a person needs an access key that an admin made for it.");
-        if (!s || !ClientGrant::offered().contains(*s)) return refuse("invalid_scope", "The scopes are read, private, change and sign.");
+        if (!s || !ClientGrant::offered().contains(*s)) return refuse("invalid_scope", "The scopes are read, private, change and approve.");
         scopes.insert(*s);
     }
 }

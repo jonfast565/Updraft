@@ -15,8 +15,8 @@ struct Word { KeyScope scope; const char *label, *hint; bool warns; };
 constexpr Word kWords[] = {
     {KeyScope::Read, "See the fleet", "Machines, compliance, alerts, versions. Always on.", false},
     {KeyScope::Private, "Read script texts and output", "Also install logs, the server's record and hardware addresses.", false},
-    {KeyScope::Change, "Change what needs no signature", "Rules, tags, alerts, drafts of commands. It can also forget a machine for good.", false},
-    {KeyScope::Sign, "Have the server sign", "Versions, settings, assigned software. This reaches every machine without another question.", true}};
+    {KeyScope::Change, "Change what needs no approval", "Rules, tags, alerts, drafts of commands. It can also forget a machine for good.", false},
+    {KeyScope::Sign, "Have the server approve", "Versions, settings, assigned software. This reaches every machine without another question.", true}};
 }
 
 std::string OAuthPages::text(const std::string &s)

@@ -1,6 +1,6 @@
 # Updraft on old systems
 
-Small clients for computers the agent cannot run on. They share the signed formats, the policy rules and most of their code
+Small clients for computers the agent cannot run on. They share the approved formats, the policy rules and most of their code
 (`libs/legacy`) with the agent. Each has a window of its system's own controls; what it shows and allows is the same everywhere (`legacy::Contents`).
 
 | System | Program | Platform | Runs | State |
@@ -38,14 +38,14 @@ These numbers come from how the programs are built, not from such computers.
 
 | | |
 |---|---|
-| Updates from | a signed folder on a disk, a CD or a file server, or over HTTPS, HTTP and gopher; files named by address from vendors' servers that the product's grant names |
+| Updates from | an approved folder on a disk, a CD or a file server, or over HTTPS, HTTP and gopher; files named by address from vendors' servers that the product's grant names |
 | When | at once, in a `maintenance_window`, on an `install_schedule`, or at a time a person picks; paused, skipped, put off |
-| What | newer versions, and older ones when [a person](central-control.md#going-back-to-an-older-version) signed for it, rolling back, installing again, their own replacement |
+| What | newer versions, and older ones when [a person](central-control.md#going-back-to-an-older-version) approved for it, rolling back, installing again, their own replacement |
 | How sure | signature over the raw bytes before parsing; serial never goes back; expiry, pins, recalls and staged rollouts; size and SHA-256 on a private copy; the vendor's `signer`; a `health_check` afterwards |
 | Shown | a bar for the package, and a second one for all of them when there are several |
 
-- They go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may sign what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's signature. They follow a change of the root (`roots.json`) like the agent, and report and show when they refused a trust file.
-- They [join the fleet](#joining-a-fleet) when they can reach the server over HTTP: they report what is installed, take settings from the console, and follow [signed commands](#commands).
+- They go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may approve what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's approval. They follow a change of the root (`roots.json`) like the agent, and report and show when they refused a trust file.
+- They [join the fleet](#joining-a-fleet) when they can reach the server over HTTP: they report what is installed, take settings from the console, and follow [approved commands](#commands).
 - They remember what happened. An unknown end is never "installed", and an install the computer did not survive shows as interrupted.
 - They never make a key by chance: these systems have no random source fit for one. Theirs is worked out from the code they join with. The build fails if other key-making code gets in.
 
@@ -136,7 +136,7 @@ The client checks the file as any other, unpacks or opens it in its own folder, 
 ## Joining a fleet
 
 ```
-updraftfleetd ... --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer --old-clients-port 8081 --updates-bind 192.0.2.10
+updraftfleetd ... --updates /srv/updates --root root.pem --approve-as server-berlin --approval-keys /var/lib/updraft/signer --old-clients-port 8081 --updates-bind 192.0.2.10
 updraftctl fleet enrol-code --old                                                                        # one code for each computer
 updraftctl fleet init --old --server http://192.0.2.10:8081 --code CODE --product fix -o config.jsn      # or the console: Machines, Joining, New code…, Old system
 ```
@@ -171,7 +171,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | `message` | shown over everything at the next check, for a minute. When nobody closes it, it comes again at the next check until the command expires. `messages.enabled` switches it off |
 | everything else | refused with `old-system`: macros, terminals, services and logs, and changes to accounts are not written for them (nor do they report accounts), and there is nothing here to run VMs, network boot (nor its boot helper) or OS packages with |
 
-- Commands that [no person signed](central-control.md#automation) need `automation.enabled`, as with the agent. It is off.
+- Commands that [no person approved](central-control.md#automation) need `automation.enabled`, as with the agent. It is off.
 - Scripts, their output and collected files are [encrypted](encrypted-scripts.md) as everywhere, so the machine has to be vouched for.
 - **The output comes when the script has ended**, in one go. Mac OS 9 gives a script's error text and nothing else; Windows 95 to Me leaves out what programs write as errors.
 - Checks of the kind `program` are refused with `old-system`, arguments that cannot be passed there safely with `arguments` (on Mac OS 9: any).
@@ -210,7 +210,7 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 - **NT's service** has no screen: `service-install` and this do not go together, because the service takes the command and refuses it (`view-unsupported`). Use the window there.
 - Only the main screen. No macros, no sound. The relay's address in the command isn't used: the client goes to the server in its own settings and nowhere else.
 
-**The keys.** No random number of these systems is good enough for a session's key, so the machine's half is worked out (`legacy::Desk::keysFor`): HMAC-SHA-256 with a label of its own, over the session, the account, the command's number, the console's key from the signed command and the number of the machine's last request, with the machine's secret.
+**The keys.** No random number of these systems is good enough for a session's key, so the machine's half is worked out (`legacy::Desk::keysFor`): HMAC-SHA-256 with a label of its own, over the session, the account, the command's number, the console's key from the approved command and the number of the machine's last request, with the machine's secret.
 A command's number is written down before anything else happens and only a higher one is taken, so no key is used for two sessions. The console's half is random, as always.
 **The cost: no forward secrecy on this side.** Whoever steals a machine's secret later can open the sessions they recorded. On Windows 95 to Me and Mac OS 9 the secret lies in a file that anybody at the computer can read. For the agent this is not so.
 
@@ -260,7 +260,7 @@ Before `libs/legacy/cross/m68k`, a multiplication made for this processor, a req
 
 ## Software from the catalogue
 
-The clients read the fleet's [catalogue](software-portal.md) and offer what it has for their system. It shows in the window's tab **Get Software**, on the command line (Windows, Mac OS X), and obeys signed commands.
+The clients read the fleet's [catalogue](software-portal.md) and offer what it has for their system. It shows in the window's tab **Get Software**, on the command line (Windows, Mac OS X), and obeys approved commands.
 
 - **Icons or a list**, whichever was used last. A click on a column sorts; the arrows, Home, End and the first letters of a name choose.
 - **How a package stands** is a mark on its icon: a tick is installed, a lock needs approval, and nothing on it can be installed. Everything else (an update, waiting, failed) is said in words below the name. The list says it in the column State, which is empty for what can be installed.

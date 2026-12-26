@@ -232,7 +232,7 @@ public:
         d.core.fleetTrust()->refresh();
         d.vm(VmOp::Start, "lab01");
         UPDRAFT_COMPARE(int(d.asked.size()), 7);
-        REQUIRE(d.asked.last().contains("two signatures"));
+        REQUIRE(d.asked.last().contains("two approvals"));
         test::Wait::wait(200);
         UPDRAFT_COMPARE(d.sent(), 0);
     }
@@ -544,7 +544,7 @@ public:
         d.serial = newest["serial"].asInt();
         const auto strange = send(test::Operator::everything("Somebody"));
         d.core.pushAgain()->again(QString::fromStdString(strange.id));
-        UPDRAFT_TRY(d.heard("isn't signed by anybody in the trust file"), 10000);
+        UPDRAFT_TRY(d.heard("isn't approved by anybody in the trust file"), 10000);
         UPDRAFT_COMPARE(d.sent(), 3);
         UPDRAFT_COMPARE(d.asked.size(), 2);
     }
@@ -578,8 +578,8 @@ public:
         int offered = 0;
         QObject::connect(&d.core, &ConsoleCore::answersExpected, &d.core, [&] { ++offered; });
         d.core.requestControl(ConsoleCore::jobCommand(JobOp::Stop, "cmd-1", {kId}, 0), "Stop it.");
-        REQUIRE(d.asked.last().contains("Needs two signatures"));
-        UPDRAFT_TRY(d.heard("Signed first"), 10000);
+        REQUIRE(d.asked.last().contains("Needs two approvals"));
+        UPDRAFT_TRY(d.heard("Approved first"), 10000);
         UPDRAFT_TRY_COMPARE(int(d.core.pending()->waiting().size()), 1, 10000);
         UPDRAFT_COMPARE(SignerText::describe(d.core.pending()->waiting()[0].command()), QString("Job control: stop cmd-1"));
         UPDRAFT_COMPARE(offered, 0);
@@ -631,7 +631,7 @@ public:
         const auto opened = [&](const test::Operator &by) { return *fleet::CommandReview::open(test::Operators::envelope(c, {&by}), trust, base::Time::now(), nullptr); };
         ReviewDesk r(&d.core);
         r.ask(opened(ring.alex), {"cmd-50"});
-        UPDRAFT_COMPARE(r.first(), QString("Signed first by Alex. The signature is genuine."));
+        UPDRAFT_COMPARE(r.first(), QString("Approved first by Alex. The approval is genuine."));
         REQUIRE(r.note().contains("Approve the oldest first"));
         QStringList seen;
         for (const QVariantMap &row : r.facts()->rows()) seen << row.value("name").toString() + "=" + row.value("value").toString();
@@ -647,7 +647,7 @@ public:
         REQUIRE((!done && !r.whyNot().isEmpty()));   // no key yet
         r.key()->use(ring.file("alex.key", ring.key));
         r.approve();
-        REQUIRE_MESSAGE((!done && r.problem().contains("signed it first")), qPrintable(r.problem()));
+        REQUIRE_MESSAGE((!done && r.problem().contains("approved it first")), qPrintable(r.problem()));
         r.key()->use(ring.file("sam.key", ring.sam.pair.secretKey));
         UPDRAFT_COMPARE(r.problem(), QString());
         r.approve();
@@ -658,7 +658,7 @@ public:
         r.key()->use(ring.file("sam.key", ring.sam.pair.secretKey));
         r.approve();
         REQUIRE((!r.genuine() && !done));
-        UPDRAFT_COMPARE(r.whyNot(), QString("Nobody should sign this one."));
+        UPDRAFT_COMPARE(r.whyNot(), QString("Nobody should approve this one."));
     }
 
     // Names come from the trust file, by the fingerprints the machine reported; without it, the fingerprint.
@@ -671,8 +671,8 @@ public:
         UPDRAFT_COMPARE(by({print(alex), print(sam)}), QString("Alex from IT and Sam"));
         UPDRAFT_COMPARE(by({print(stranger), "<b>Boss</b>"}), "unknown key " + print(stranger).left(16));   // not a fingerprint: dropped
         UPDRAFT_COMPARE(by({}), QString());
-        UPDRAFT_COMPARE(SignerText::refusal("cosign-missing"), QString("second signature missing"));
-        UPDRAFT_COMPARE(SignerText::refusal("unknown-key"), QString("signed by a key the machine does not trust"));
+        UPDRAFT_COMPARE(SignerText::refusal("cosign-missing"), QString("second approval missing"));
+        UPDRAFT_COMPARE(SignerText::refusal("unknown-key"), QString("approved by a key the machine does not trust"));
         UPDRAFT_COMPARE(SignerText::refusal("disk-full"), QString("disk-full"));
     }
 
@@ -696,14 +696,14 @@ public:
         scripts.setMachines({joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Open)});
         auto o = scripts.offer(one, false);
         REQUIRE_MESSAGE((o.problem.isEmpty() && o.ready == 1 && o.left == 0), qPrintable(QStringLiteral("%1 %2 %3").arg(o.problem).arg(o.ready).arg(o.left)));
-        UPDRAFT_COMPARE(o.readers(), QString("Only the machine and whoever signs can read it."));
+        UPDRAFT_COMPARE(o.readers(), QString("Only the machine and whoever approves can read it."));
         o = scripts.offer(both, false);
         REQUIRE_MESSAGE((o.problem.contains("Nobody has vouched for") && o.left == 1), qPrintable(o.problem));
         REQUIRE(scripts.offer(both, true).problem.isEmpty());
         scripts.setMachines({joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Vouched, "Front desk")});   // somebody just did
         o = scripts.offer(both, false);
         REQUIRE((o.problem.isEmpty() && o.left == 0));
-        UPDRAFT_COMPARE(o.readers(), QString("Only these machines and whoever signs can read it."));
+        UPDRAFT_COMPARE(o.readers(), QString("Only these machines and whoever approves can read it."));
         scripts.setMachines({joined(a, Standing::Broken), joined(b, Standing::Open)});
         REQUIRE((!scripts.offer(one, false).problem.isEmpty() && !scripts.offer(one, true).problem.isEmpty()));   // leaving it out would leave nobody
 

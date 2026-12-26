@@ -316,7 +316,7 @@ public:
             {"PUT", "/admin/accounts/" + ada, Json().set("role", "operator")},                // or a password set then stays when the role comes back
             {"PUT", "/admin/settings", Json().set("access_keys", true)}, {"PUT", "/admin/settings", Json().set("shared_token", true)},
             {"PUT", "/admin/accounts/" + ada, Json().set("enabled", true)},
-            {"POST", "/admin/access-keys", Json().set("password", AccountsServer::kPassword).set("name", "k").set("scopes", *Json::parse(R"(["read","sign"])")).set("days", 1)},
+            {"POST", "/admin/access-keys", Json().set("password", AccountsServer::kPassword).set("name", "k").set("scopes", *Json::parse(R"(["read","approve"])")).set("days", 1)},
             {"POST", "/admin/access-keys", Json().set("password", AccountsServer::kPassword).set("name", "k").set("scopes", *Json::parse(R"(["read","run"])")).set("days", 1)}};
         UPDRAFT_COMPARE(s.call("PUT", "/admin/settings", root, Json().set("access_keys", false).set("shared_token", false)).status, 200);   // closing something takes none
         const auto refused = [&](const char *hint) {

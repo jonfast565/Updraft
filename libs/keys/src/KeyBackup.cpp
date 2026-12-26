@@ -120,7 +120,7 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string &fi
     const auto text = Fs::readFile(file, kMaxBytes, why);
     if (!text) return std::nullopt;
     const auto o = Json::parse(*text);
-    if (!o || (*o)["type"].asString() != kType || (*o)["format"].integer() != 1) return fail("That isn't a backup of signing keys.");
+    if (!o || (*o)["type"].asString() != kType || (*o)["format"].integer() != 1) return fail("That isn't a backup of approval keys.");
     const auto keys = keysOf(code);
     if (!keys) return fail("That isn't a recovery code. Check it for a typo.");
     if (Crypto::toBase64(keys->publicKey) != (*o)["recovery"].asString()) return fail("That code is for another backup.");

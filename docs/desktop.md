@@ -21,7 +21,7 @@ whole time, and the fleet server passes on only sealed messages.
 | `ask` | `true` | The person at the machine must press Allow each time. Anything but `false` counts as `true`. `false` works only where the setting cannot be another program's: see [Who may say not to ask](#who-may-say-not-to-ask) |
 | `unattended` | `false` | A session may start and go on where nobody sits: see [Screens nobody sits at](#screens-nobody-sits-at) |
 | `hold_input` | `true` | While somebody controls the machine, its own mouse and keyboard do nothing, where the system allows it: see [Their mouse and keyboard wait](#their-mouse-and-keyboard-wait) |
-| `max_minutes` | `60` | The longest one session may last (1 or more; over 480, the signer needs the right [`unlimited-time`](central-control.md#rights)), whatever the operator asked for |
+| `max_minutes` | `60` | The longest one session may last (1 or more; over 480, whoever approves needs the right [`unlimited-time`](central-control.md#rights)), whatever the operator asked for |
 | `max_fps` | `60` | Frames a second at most (1 to 60) |
 
 The Updraft app (the tray app) shows the screen, as the user at the screen: the agent itself cannot see it. When the app is not running, the agent opens it for that user and waits up to 30 seconds. It
@@ -30,7 +30,7 @@ machine-wide agent only the user at the machine's own screen (or an administrato
 
 ### Who may say not to ask
 
-The Updraft app asks the operating system who serves the agent's socket, and reads what is asked for only from the signed
+The Updraft app asks the operating system who serves the agent's socket, and reads what is asked for only from the approved
 command, which it checks once more itself.
 
 | The agent runs as | The app | `"ask": false` |
@@ -65,7 +65,7 @@ Where it can't be done, the button is off and says so, and both mice work as bef
 ### Screens nobody sits at
 
 **Without anybody there** (`desktop.unattended`) lets a session start without the question and go on at the sign-in screen, a locked screen and Windows' own
-prompts (UAC). It is [protected](central-control.md#settings): a person signs it, never the server, because whoever can answer UAC's prompt can do anything on the machine. It works on a machine-wide agent only.
+prompts (UAC). It is [protected](central-control.md#settings): a person approves it, never the server, because whoever can answer UAC's prompt can do anything on the machine. It works on a machine-wide agent only.
 `"locks": ["desktop.unattended"]` keeps it as the machine's file says.
 
 The agent then starts a helper of its own for each session, `updraft-desk` (on a Mac the Updraft app itself), instead of asking the app of whoever is signed in. The helper ends with the session.
@@ -124,7 +124,7 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
 ## A session
 
 1. In Machines, select one and press **Desktop…**. Choose seeing or controlling, how long, and how long to wait for the
-   machine, and the signing key. The console signs a `desktop` command. The agent gets it with its next
+   machine, and the approval key. The console approves a `desktop` command. The agent gets it with its next
    report, so a machine with a long `check_interval_minutes` needs a long wait.
 2. The person at the machine sees what is asked for and the name of your account from the [trust file](central-control.md), with **Deny** as
    the default. No answer in 30 seconds is Deny.
@@ -147,7 +147,7 @@ A machine that goes by another name than the one vouched for is compared, too: n
 If your account may vouch for machines, **They match** also vouches for it, and nobody has to compare again. Otherwise you are asked again next time. A machine
 whose key does not follow from the one somebody vouched for is refused: it has to [join again](central-control.md#machines).
 
-**Who is asking.** The signer's account in the [trust file](central-control.md) must be allowed `desktop` or `macro`, and the question, banner and history show that account's name: "Asked by Alex from IT. This computer
+**Who is asking.** The approver's account in the [trust file](central-control.md) must be allowed `desktop` or `macro`, and the question, banner and history show that account's name: "Asked by Alex from IT. This computer
 checked their signature." `desktop` can't need two people, because a live session can't wait for a second person; `macro` can.
 
 The session ends on End at either side, when its time is up, when the screen is locked or the user logs out (not with `unattended`), when the
@@ -207,7 +207,7 @@ or keyboard it lets go and waits for **Continue**, and ends after 30 seconds wit
 that, so the question says that only End stops it.) In a control session the **Macros** panel records what you do on the
 picture, lets you edit and check it as text, and plays or pushes it.
 
-The text of a macro travels signed but not encrypted, through the fleet server, like a script. Do not put passwords in one.
+The text of a macro travels approved but not encrypted, through the fleet server, like a script. Do not put passwords in one.
 
 ## How it works
 

@@ -7,7 +7,7 @@ FormField {
     required property KeyModel model
     property bool wanted: true   // there is something to sign
     visible: wanted && model.asks
-    label: qsTr("Signing key")
+    label: qsTr("Approval key")
     problem: model.problem !== "" ? model.problem : model.note
     Column {
         width: parent.width
@@ -28,7 +28,7 @@ FormField {
             Row {
                 id: buttons
                 spacing: 8
-                UButton { objectName: "keyFile"; visible: !entry.model.saved; text: qsTr("Choose file…"); Accessible.name: qsTr("Choose the signing key file"); onClicked: entry.model.choose() }
+                UButton { objectName: "keyFile"; visible: !entry.model.saved; text: qsTr("Choose file…"); Accessible.name: qsTr("Choose the approval key file"); onClicked: entry.model.choose() }
                 UButton { objectName: "otherKey"; visible: text !== ""; kind: "quiet"; text: entry.model.other; onClicked: entry.model.switchOver() }
             }
         }

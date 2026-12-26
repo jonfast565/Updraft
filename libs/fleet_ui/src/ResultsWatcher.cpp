@@ -71,7 +71,7 @@ void ResultsWatcher::round()
 {
     if (!m_plan) { if (m_collector) m_collector->poll(); return; }
     const auto plan = m_plan();
-    if (!plan || !plan->started()) return m_sink->clear(QStringLiteral("No ring of this rollout is signed yet."), ResultsSink::Blank::Nothing);
+    if (!plan || !plan->started()) return m_sink->clear(QStringLiteral("No ring of this rollout is approved yet."), ResultsSink::Blank::Nothing);
     if (m_collector && plan->revision == m_revision) { m_collector->poll(); return; }
     m_revision = plan->revision;
     begin({{}, plan, true});

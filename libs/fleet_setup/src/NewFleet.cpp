@@ -163,7 +163,7 @@ std::string NewFleet::writeConfig(const Wanted &w) const
 {
     Json c;
     c.set("bind", w.open() ? "0.0.0.0" : "127.0.0.1").set("port", w.port).set("data", "fleet.sqlite").set("desk", true).set("updates", "updates").set("updates_upload", true).set("root", "root.pem");
-    c.set("signer", Json().set("account", kServer).set("keys", "keys"));
+    c.set("approver", Json().set("account", kServer).set("keys", "keys"));
     if (w.open()) c.set("tls", w.tlsCert).set("tls_key", w.tlsKey);
     std::string why;
     const bool written = Fs::makeDirs(at("updates"), &why) && Fs::writeFileAtomic(at("root.pem"), m_certificate->pem(), Fs::Access::KeepOrShared, &why)

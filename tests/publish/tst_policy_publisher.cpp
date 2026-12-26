@@ -210,7 +210,7 @@ public:
         REQUIRE(base::Fs::writeFileAtomic(b.dir.path() + "/updates/channels.json.sig", one.signature));
         UPDRAFT_COMPARE(p.current()->json, one.json);
         UPDRAFT_COMPARE(p.current()->signature, one.signature);
-        REQUIRE(Text::contains(p.publish(b.next(one, "2.0.0"), b.pub).why, "signs and publishes by itself"));
+        REQUIRE(Text::contains(p.publish(b.next(one, "2.0.0"), b.pub).why, "approves and publishes by itself"));
         UPDRAFT_COMPARE(p.current()->json, one.json);
         host.failNext = 1;
         REQUIRE(!p.current());                                             // unreachable is not "none"

@@ -23,7 +23,7 @@ private:
     std::string m_path;
 };
 
-// An Ed25519 secret key (64 bytes, base64 in a file, in $UPDRAFT_SIGNING_KEY or saved on this computer). On failure `key`
+// An Ed25519 secret key (64 bytes, base64 in a file, in $UPDRAFT_APPROVAL_KEY or saved on this computer). On failure `key`
 // is empty and `error` says why in one sentence (never the key's content).
 class UPDRAFT_KEYS_EXPORT SigningKey {
 public:
@@ -33,8 +33,8 @@ public:
     bool ok() const { return !key.empty(); }
 
     static SigningKey parse(std::string_view base64);
-    static SigningKey load(const KeyRef &which);   // none: $UPDRAFT_SIGNING_KEY, or an error; never the saved one by itself
-    // For a command line: the file given, else $UPDRAFT_SIGNING_KEY, else the saved one.
+    static SigningKey load(const KeyRef &which);   // none: $UPDRAFT_APPROVAL_KEY, or an error; never the saved one by itself
+    // For a command line: the file given, else $UPDRAFT_APPROVAL_KEY, else the saved one.
     static SigningKey find(const std::string &file);
     // For reading what was sealed to a key: the same order, but of the saved ones all, the retired too. Empty with a reason in `why`.
     static std::vector<std::string> opening(const std::string &file, std::string *why);

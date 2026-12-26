@@ -183,7 +183,7 @@ std::string AgentEngine::choose(const std::string &product, Chosen::By by)
 {
     if (const std::string why = offerRefusal(product); !why.empty()) return why;
     m_chosen->add(*m_catalogue->find(product), *m_catalogue->grant(product, m_now()), by, {}, m_now());
-    record("info", product, by == Chosen::By::Fleet ? "chosen for this machine by a signed command" : "chosen by somebody at this machine");
+    record("info", product, by == Chosen::By::Fleet ? "chosen for this machine by an approved command" : "chosen by somebody at this machine");
     return {};
 }
 

@@ -13,7 +13,7 @@ UListRow {
     signal opened
     implicitHeight: Theme.slim
     onDoubleClicked: opened()
-    Accessible.name: [text, value === "" ? qsTr("not set") : value, from, note, byPerson ? qsTr("signed by a person") : ""].filter(s => s !== "").join(", ")
+    Accessible.name: [text, value === "" ? qsTr("not set") : value, from, note, byPerson ? qsTr("approved by a person") : ""].filter(s => s !== "").join(", ")
     contentItem: Item {
         component Cell: UText { anchors.verticalCenter: parent?.verticalCenter; elide: Text.ElideRight; wrapMode: Text.NoWrap; Accessible.ignored: true }
         Cell { x: Theme.pad; width: parent.width * 0.4 - x; text: row.text }

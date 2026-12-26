@@ -190,7 +190,7 @@ public:
         const auto with = [&](std::initializer_list<std::string> more) { auto a = push; a.insert(a.end(), more); return api.ctl(a); };
         const auto none = with({"disk.free < 1 GB"});
         UPDRAFT_COMPARE(none.code, 1);
-        REQUIRE_MESSAGE(Text::contains(none.err, "nothing was signed or sent"), none.err.c_str());
+        REQUIRE_MESSAGE(Text::contains(none.err, "nothing was approved or sent"), none.err.c_str());
         UPDRAFT_COMPARE(with({"disk.free < 10 GB", "--all"}).code, 2);
         UPDRAFT_COMPARE(api.get("/admin/commands")["commands"].size(), std::size_t(0));
         const auto sent = with({"disk.free < 10 GB"});

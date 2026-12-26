@@ -6,7 +6,7 @@
 class PublishCommands {
 public:
     static int delta(const std::vector<std::string> &args);
-    static int signPackage(const std::vector<std::string> &args);   // sign-package FILE.upkg --key K
+    static int signPackage(const std::vector<std::string> &args);   // approve-package FILE.upkg --key K
     static int release(const std::vector<std::string> &args);       // release create ...
     static int policy(const std::vector<std::string> &args);        // policy show|promote|rollout|recall|...
     static int verify(const std::vector<std::string> &args);

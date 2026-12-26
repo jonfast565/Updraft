@@ -138,7 +138,7 @@ void SigningDesk::renewAll(const std::string &rootSecret, Then then)
         if (ok) {
             QString text = QStringLiteral("Renewed: %1.").arg(q(base::Text::join(said->renewed, ", ")));
             if (!said->refused.empty()) text += QStringLiteral(" Not renewed: %1.").arg(q(base::Text::join(said->refused, "; ")));
-            if (m_round && m_round->leftOut > 0) text += QStringLiteral(" %1 releases were too many to look at: sign them again before the old certificates end.").arg(m_round->leftOut);
+            if (m_round && m_round->leftOut > 0) text += QStringLiteral(" %1 releases were too many to look at: approve them again before the old certificates end.").arg(m_round->leftOut);
             emit this->said(text, said->refused.empty() ? Tone::Success : Tone::Warning);
         }
         if (then) then(ok);

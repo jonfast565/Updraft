@@ -115,11 +115,11 @@ KeyRing::Loaded KeyRing::load(const SavedKey &k)
     if (const auto it = m_failed.find(k.publicKey); it != m_failed.end()) return it->second;
     const auto failed = [&](const std::string &why, bool refused = false) { return m_failed[k.publicKey] = Loaded{{}, why, refused}; };
     auto answer = m_store->read(entry(k.publicKey));
-    if (answer.refused) return failed("The saved signing key was refused by " + m_store->describe() + ".", true);
-    if (!answer.secret) return failed("The saved signing key is no longer in " + m_store->describe() + ". Save it again.");
+    if (answer.refused) return failed("The saved approval key was refused by " + m_store->describe() + ".", true);
+    if (!answer.secret) return failed("The saved approval key is no longer in " + m_store->describe() + ". Save it again.");
     auto key = SigningKey::parse(*answer.secret);
     base::Secret::wipe(*answer.secret);
-    if (!key.ok() || SigningKey::publicKeyOf(key.key) != k.publicKey) return failed("The saved signing key is damaged. Save it again.");
+    if (!key.ok() || SigningKey::publicKeyOf(key.key) != k.publicKey) return failed("The saved approval key is damaged. Save it again.");
     m_loaded[k.publicKey] = key.key;
     return {key.key, {}};
 }
@@ -130,7 +130,7 @@ KeyRing::Loaded KeyRing::signingKey()
     std::string why;
     if (!readIndex(&why)) return {{}, why};
     const auto k = signer();
-    return k ? load(*k) : Loaded{{}, "No signing key is saved on this computer."};
+    return k ? load(*k) : Loaded{{}, "No approval key is saved on this computer."};
 }
 
 std::vector<std::string> KeyRing::openingKeys(std::string *problem)
@@ -188,7 +188,7 @@ bool KeyRing::add(const std::string &key, std::string *why)
 
 bool KeyRing::store(const std::string &key, std::string *why)
 {
-    if (m_store->keep(entry(SigningKey::publicKeyOf(key)), Crypto::toBase64(key), "Updraft signing key")) return true;
+    if (m_store->keep(entry(SigningKey::publicKeyOf(key)), Crypto::toBase64(key), "Updraft approval key")) return true;
     *why = "The key could not be saved in " + m_store->describe() + ".";
     return false;
 }

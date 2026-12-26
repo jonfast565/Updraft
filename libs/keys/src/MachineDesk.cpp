@@ -92,7 +92,7 @@ std::vector<std::string> MachineDesk::software(const Waiting &w)
     const auto items = AssignedSoftware::parse(w.file.settings["assigned"], nullptr).value_or(AssignedSoftware::Items{});
     for (const auto &[package, item] : items) lines.push_back("install " + package + (item.required ? ", required" : ""));
     for (const auto &[package, before] : w.before["assigned"].object()) if (!items.contains(package)) lines.push_back(package + ": no longer assigned");
-    for (const Json &package : w.file.settings["declined"].array()) lines.push_back("request declined: " + package.asString());
+    for (const Json &package : w.file.settings["declined"].array()) lines.push_back("request denied: " + package.asString());
     return lines;
 }
 
@@ -129,7 +129,7 @@ std::optional<Json> MachineDesk::sign(const std::vector<Waiting> &all, TimePoint
     // A number far ahead of the clock would stand in the way of every later change to that machine.
     const std::int64_t highest = std::chrono::duration_cast<std::chrono::seconds>((now + kMaxAhead).time_since_epoch()).count();
     for (const Waiting &w : all)
-        if (w.file.serial > highest) { *why = "the server gave the settings of " + w.file.machine.substr(0, 8) + " a number far ahead of the clock; nothing was signed"; return std::nullopt; }
+        if (w.file.serial > highest) { *why = "the server gave the settings of " + w.file.machine.substr(0, 8) + " a number far ahead of the clock; nothing was approved"; return std::nullopt; }
     Json files = Json::Array{};
     for (const auto part : SettingsSchema::parts()) {
         if (std::none_of(all.begin(), all.end(), [&](const Waiting &w) { return w.file.part == part; })) continue;

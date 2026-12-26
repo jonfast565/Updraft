@@ -75,10 +75,10 @@ public:
             REQUIRE_MESSAGE(base::Text::contains(said, part), said);
         };
         ::updraft::test::File::remove(upkg + ".sig");
-        refused("not signed");
+        refused("not approved");
         // a --sha256 from the command line is no substitute for a signature
         o.expectedSha256 = hash;
-        refused("not signed");
+        refused("not approved");
         o.expectedSha256.clear();
 
         test::TestFleet fleet(rootKey()), stranger;
@@ -104,14 +104,14 @@ public:
         put(pkg::PackageSignature::sign(hash, size, theirs, fleet.carried()));   // someone else's key under our trust file
         refused("package signature");
         put(pkg::PackageSignature::sign(hash, size, sam, fleet.carried()));
-        refused("Sam may not sign this for every machine");
+        refused("Sam may not approve this for every machine");
         put(pkg::PackageSignature::sign(std::string(64, '0'), size, pat, fleet.carried()));
         refused("different package");
         // the same statement signed as anything else is not a package signature
         put(CarriedProof::make(DocumentKind::Release, base::Json().set("sha256", hash).set("size", size).dump(), pat, fleet.carried()));
         refused("package signature");
         put(Signatures::file(DocumentKind::Release, "{\"product\":\"x\"}", pat));   // a .sig as release and policy write them
-        refused("not signed");
+        refused("not approved");
     }
 
     // An installer is kept for years: what counts is the day it was signed.
@@ -147,7 +147,7 @@ public:
         o.trustedSha256 = hash;                                       // the agent: hash from a signed manifest
         UPDRAFT_COMPARE(load(o), std::string("ok:manifest"));
         o.trustedSha256 = std::string(64, '1');
-        REQUIRE(::updraft::base::Text::contains(load(o), "signed manifest says"));
+        REQUIRE(::updraft::base::Text::contains(load(o), "approved manifest says"));
     }
 };
 

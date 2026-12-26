@@ -112,7 +112,7 @@ USheet {
                     width: parent.width
                     spacing: 4
                     USelect { objectName: "fixKind"; width: parent.width - legend.width - 4; enabled: !sheet.form.fixKept; model: sheet.form.fixes; currentIndex: sheet.form.fix; Accessible.name: qsTr("Kind of fix"); onActivated: index => sheet.form.fix = index }
-                    UInfo { id: legend; about: qsTr("the fix"); words: qsTr("“Run fix…” opens this for the machines that fail the rule: a script, or an operation on their packages, which each owner has to allow (os_packages, os_updates). It runs only after you read and sign it, each time. The server stores it as plain text, so keep passwords out of it.") }
+                    UInfo { id: legend; about: qsTr("the fix"); words: qsTr("“Run fix…” opens this for the machines that fail the rule: a script, or an operation on their packages, which each owner has to allow (os_packages, os_updates). It runs only after you read and approve it, each time. The server stores it as plain text, so keep passwords out of it.") }
                 }
                 FormField {
                     visible: sheet.form.fixLanguage !== "" && !sheet.form.fixKept

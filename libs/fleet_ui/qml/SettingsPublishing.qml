@@ -31,12 +31,12 @@ Column {
         spacing: 10
         FormField {
             width: parent.width
-            label: qsTr("Signed policies")
+            label: qsTr("Approved policies")
             Row {
                 width: parent.width
                 spacing: 4
-                USelect { objectName: "publishTo"; width: parent.width - bubble.width - 4; model: page.form.kinds; currentIndex: page.form.kind; Accessible.name: qsTr("Where signed policies are published"); onActivated: index => page.form.kind = index }
-                UInfo { id: bubble; about: qsTr("publishing"); words: qsTr("After a ring or a recall is signed, the console puts the policy here and checks that it arrived. A folder must be one your web server serves. A fleet server with its own account signs for you, so you need no key. Your own key is never sent.") }
+                USelect { objectName: "publishTo"; width: parent.width - bubble.width - 4; model: page.form.kinds; currentIndex: page.form.kind; Accessible.name: qsTr("Where approved policies are published"); onActivated: index => page.form.kind = index }
+                UInfo { id: bubble; about: qsTr("publishing"); words: qsTr("After a ring or a recall is approved, the console puts the policy here and checks that it arrived. A folder must be one your web server serves. A fleet server with its own account approves for you, so you need no key. Your own key is never sent.") }
             }
         }
         FormField {

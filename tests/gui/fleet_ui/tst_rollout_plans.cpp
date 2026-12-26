@@ -169,16 +169,16 @@ public:
         for (int i = 0; i < 20; ++i) world.state(i, "2.0.0");
         Console c(world);
         c.version(world, {"group:canary,soak=0m,max-failures=20%,min-results=4", "50%,soak=4h,max-failures=20%,min-results=3", "everyone,soak=0m,max-failures=20%,min-results=3"});
-        UPDRAFT_COMPARE(c.desk.sign(), QString::fromUtf8("Sign ring 1…"));
+        UPDRAFT_COMPARE(c.desk.sign(), QString::fromUtf8("Approve ring 1…"));
         REQUIRE(c.desk.mayEdit());
 
         c.sign("/nonexistent/key");
         UPDRAFT_TRY(c.heard("Can't read the key file"), 10000);
         REQUIRE(!c.plan().started());
         c.sign(world.keyFile());
-        UPDRAFT_TRY(c.heard("is signed into"), 10000);
+        UPDRAFT_TRY(c.heard("is approved, in "), 10000);
         UPDRAFT_TRY(c.status().contains("0 of the 4 results"), 10000);
-        REQUIRE(c.status().contains("publish the signed policy file"));
+        REQUIRE(c.status().contains("publish the approved policy file"));
         REQUIRE(!c.desk.mayEdit());
         UPDRAFT_COMPARE(c.cell(0, "waiting"), QString("4"));
 
@@ -271,7 +271,7 @@ public:
         UPDRAFT_COMPARE(published()->json, *base::Fs::readFile(world.policyFile(), 1 << 20));
         REQUIRE(test::SignedWith::key(world.keys.publicKey, DocumentKind::Policy, published()->json, published()->signature));
         UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
-        REQUIRE(!c.status().contains("publish the signed policy file"));
+        REQUIRE(!c.status().contains("publish the approved policy file"));
 
         // the folder goes away while a ring is ready: nothing is signed, and the plan stays where it was
         for (int i = 0; i < 4; ++i) world.installed(i, "succeeded");
@@ -279,7 +279,7 @@ public:
         UPDRAFT_TRY(c.status().contains("Ready for ring 2"), 10000);
         REQUIRE(QDir().rename(site, site + "-away"));
         c.sign(world.keyFile());
-        UPDRAFT_TRY(c.heard("Nothing was signed. The folder is not there"), 10000);
+        UPDRAFT_TRY(c.heard("Nothing was approved. The folder is not there"), 10000);
         UPDRAFT_COMPARE(c.plan().signedRings.size(), std::size_t(1));
         REQUIRE(QDir().rename(site + "-away", site));
 
@@ -311,7 +311,7 @@ public:
         UPDRAFT_COMPARE(stable().rolloutPct, 100);
         UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
         c.plans.recall(c.desk.chosen(), mine(world), {"2.0.0"});
-        UPDRAFT_TRY(c.heard("The recall of acme-app 2.1.0 is signed and published"), 10000);
+        UPDRAFT_TRY(c.heard("The recall of acme-app 2.1.0 is approved and published"), 10000);
         REQUIRE(Policy::fromJson(published()->json)->products.at("acme-app").recalled.count("2.1.0") == 1);
     }
 

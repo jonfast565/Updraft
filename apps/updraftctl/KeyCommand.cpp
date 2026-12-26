@@ -21,7 +21,7 @@ using updraft::keys::SigningKey;
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 constexpr std::size_t kShortestId = 8;
-const char *const kUsageText = "usage: updraftctl key import FILE                            save your signing key on this computer; the file stays as it is\n"
+const char *const kUsageText = "usage: updraftctl key import FILE                            save your approval key on this computer; the file stays as it is\n"
                                "       updraftctl key show [--json]                          which are saved (never the key itself)\n"
                                "       updraftctl key remove FINGERPRINT --yes               forget one\n"
                                "       updraftctl key github [--api URL] [--forget]          save the GitHub token that publishing uses; it is asked for\n"
@@ -34,7 +34,7 @@ int KeyCommand::run(const std::vector<std::string> &args) { return run(args, {Ke
 
 int KeyCommand::run(const std::vector<std::string> &args, const World &w)
 {
-    updraft::base::CommandLine p("updraftctl key", "The signing keys saved on this computer");
+    updraft::base::CommandLine p("updraftctl key", "The approval keys saved on this computer");
     p.add({"json", "", "show: machine-readable output", ""}).add({"yes", "", "remove: I have another copy, or do not need it", ""}).add({"api", "url", "github: GitHub Enterprise's API address", "https://api.github.com"}).add({"forget", "", "github: remove the saved token", ""}).positionals(1, 2, "import|show|remove|backup|restore|github [FILE|FINGERPRINT]");
     std::string why;
     if (!p.parse(args, &why)) { w.err << "error: " << why << "\n" << kUsageText; return kUsage; }
@@ -65,7 +65,7 @@ int KeyCommand::import(const std::string &file, const World &w)
 int KeyCommand::backup(const std::string &file, const World &w)
 {
     using updraft::keys::RecoveryCode;
-    if (w.ring.all().empty()) { w.err << "error: no signing key is saved on this computer\n"; return kFail; }
+    if (w.ring.all().empty()) { w.err << "error: no approval key is saved on this computer\n"; return kFail; }
     std::string why;
     const std::string code = RecoveryCode::make();
     w.err << "Your recovery code. Write it down; it is not shown again:\n\n    " << code << "\n\n";
@@ -121,7 +121,7 @@ int KeyCommand::show(bool json, const World &w)
         if (!json) w.out << "GitHub token for " << api << "\n";
     }
     if (json) w.out << Json().set("keys", std::move(list)).set("github", std::move(github)).dump(4) << "\n";
-    else if (keys.empty()) w.out << "no signing key is saved on this computer\n";
+    else if (keys.empty()) w.out << "no approval key is saved on this computer\n";
     return kOk;
 }
 

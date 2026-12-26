@@ -87,7 +87,7 @@ public:
         CHECK(Catalog::grantOf(w.package("app", w.pat), t, "aa", now, &why));
         // the server signs the catalogue, and can never let anything in itself
         CHECK(!Catalog::grantOf(w.package("app", w.server), t, "aa", now, &why));
-        CHECK_EQ(why, "server may not sign this: it needs the right 'grant'");
+        CHECK_EQ(why, "server may not approve this: it needs the right 'grant'");
         auto moved = w.package("app", w.pat);
         moved.id = "other";                                             // a grant for one package put on another
         CHECK(!Catalog::grantOf(moved, t, "aa", now, &why));
@@ -112,7 +112,7 @@ public:
         const auto p = w.package("app", w.pat);
         CHECK(Catalog::grantOf(p, t, "aabb", base::Time::now(), &why));
         CHECK(!Catalog::grantOf(p, t, "ccdd", base::Time::now(), &why));
-        CHECK_EQ(why, "Pat from IT may not sign for this machine");
+        CHECK_EQ(why, "Pat from IT may not approve for this machine");
         CHECK(Catalog::grantOf(p, t, "", base::Time::now(), &why));      // whoever publishes it
     }
 

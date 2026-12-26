@@ -218,7 +218,7 @@ public:
             const auto a = b.s->call("POST", "/admin/automation/run", who, body);
             REQUIRE_MESSAGE((a.status == 403 || a.status == 401), a.text);
         }
-        const std::string other = b.accessKey("read private change sign", "no-run");
+        const std::string other = b.accessKey("read private change approve", "no-run");
         REQUIRE(!b.tool("run_script", b.args(), other).failure.empty());
         UPDRAFT_COMPARE(b.queued(), std::size_t(0));
         // Only an admin hands it on, and it ends with their role.
@@ -240,7 +240,7 @@ public:
         Bench b;
         b.grant({"command:run-script", "command:restart"});
         refuses(b, "run_script", b.args("dir\n", kStranger), "not granted for the machine");
-        refuses(b, "run_action", Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{b.machine})), "may not sign that (check-now)");
+        refuses(b, "run_action", Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{b.machine})), "may not approve that (check-now)");
         refuses(b, "run_script", b.args().set("reason", " "), "say why");
         refuses(b, "run_script", b.args().set("valid_minutes", 5000), "240");
         REQUIRE(!b.tool("run_script", json(R"({"interpreter":"cmd","body":"dir","reason":"why","all":true})")).failure.empty());
@@ -362,7 +362,7 @@ public:
         b.runs(b.args());
         b.automateAs.clear();
         b.again();
-        refuses(b, "run_script", b.args(), "signs no commands by itself");
+        refuses(b, "run_script", b.args(), "approves no commands by itself");
         UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/stop", b.admin).status, 200);
         REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
         UPDRAFT_COMPARE(b.ran, 0);
@@ -400,7 +400,7 @@ public:
         Bench b;
         b.grant();
         const auto stop = [](const std::string &id) { return Json().set("command", id).set("op", "stop").set("reason", "why"); };
-        refuses(b, "control_automatic_command", stop(b.send(b.script("ver\n"))), "only the commands it signed itself");
+        refuses(b, "control_automatic_command", stop(b.send(b.script("ver\n"))), "only the commands it approved itself");
         const auto r = b.tool("control_automatic_command", stop(b.runs(b.args())));
         REQUIRE_MESSAGE(r.failure.empty(), r.failure);
     }

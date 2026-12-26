@@ -362,7 +362,7 @@ public:
         REQUIRE(!QuickLook::enabled(d.w, "get"));
         portal.at("figma").set("request", "").set("declined", true);
         portal.changed();
-        UPDRAFT_TRY(d.text("packageWhy") == "Administrator declined. You can ask again.", 5000);
+        UPDRAFT_TRY(d.text("packageWhy") == "An administrator denied it. You can ask again.", 5000);
         REQUIRE(QuickLook::enabled(d.w, "get"));
     }
 

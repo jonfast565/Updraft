@@ -107,7 +107,7 @@ USheet {
     }
     Chosen { label: qsTr("Certificate"); problem: sheet.desk.certificateProblem; file: sheet.desk.certificate; button: "chooseTls"; called: qsTr("Choose the certificate"); onWanted: sheet.desk.chooseCertificate() }
     Chosen { label: qsTr("Its private key"); problem: sheet.desk.keyProblem; file: sheet.desk.certificateKey; button: "chooseTlsKey"; called: qsTr("Choose the certificate's private key"); onWanted: sheet.desk.chooseKey() }
-    ToneNote { objectName: "replacesWarning"; width: parent.width; text: sheet.there || sheet.desk.replaces === "" || !sheet.here ? "" : qsTr("This computer works for “%1” now. Your signing key for it stays saved, but signs nothing there any more.").arg(sheet.desk.replaces); tone: 4 }
+    ToneNote { objectName: "replacesWarning"; width: parent.width; text: sheet.there || sheet.desk.replaces === "" || !sheet.here ? "" : qsTr("This computer works for “%1” now. Your approval key for it stays saved, but approves nothing there any more.").arg(sheet.desk.replaces); tone: 4 }
     UCheck { objectName: "replaceIt"; visible: !sheet.there && sheet.here && sheet.desk.replaces !== ""; width: parent.width; enabled: sheet.form; text: qsTr("Work for the new fleet instead"); on: sheet.desk.replaceIt; onClicked: sheet.desk.replaceIt = !sheet.desk.replaceIt }
     ToneNote { objectName: "newFleetProblem"; width: parent.width; text: sheet.desk.problem; tone: 5 }
 
@@ -121,13 +121,13 @@ USheet {
         visible: sheet.there
         spacing: 4
         UButton { id: copy; objectName: "copyRoot"; text: qsTr("Save a copy…"); Accessible.name: qsTr("Save a copy of the root key"); onClicked: sheet.desk.saveCopy() }
-        UInfo { about: qsTr("the root key"); words: qsTr("It decides who may sign for the fleet. Whoever has it decides everything, so the copy belongs on a medium in a safe place.") }
+        UInfo { about: qsTr("the root key"); words: qsTr("It decides who may approve for the fleet. Whoever has it decides everything, so the copy belongs on a medium in a safe place.") }
     }
     Row {
         visible: sheet.there && !sheet.desk.secondFactor
         spacing: 4
         UButton { objectName: "addFactor"; text: qsTr("Set up second factor…"); onClicked: sheet.desk.setUpFactor() }
-        UInfo { about: qsTr("the second factor"); words: qsTr("A code from an app on your phone, so that a stolen password is not enough. The server signs settings, versions and software for you only with one. You can do it later under My account.") }
+        UInfo { about: qsTr("the second factor"); words: qsTr("A code from an app on your phone, so that a stolen password is not enough. The server approves settings, versions and software for you only with one. You can do it later under My account.") }
     }
     ToneNote { objectName: "copyProblem"; width: parent.width; text: sheet.there ? sheet.desk.copyProblem : ""; tone: 5 }
     Item {

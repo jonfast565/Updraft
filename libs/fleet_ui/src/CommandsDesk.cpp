@@ -168,7 +168,7 @@ void CommandsDesk::stopAutomation()
     if (!m_core->operatorOrSay()) return;
     m_core->client()->request("POST", QStringLiteral("/admin/automation/stop"), QByteArrayLiteral("{}"), [this, self = QPointer(this)](int status, const QJsonObject &answer) {
         if (!self) return;
-        m_core->showNotice(status == 200 ? tr("Automation is stopped. An admin turns it on again under Accounts, Signing.") : ServerReason::text(status, answer.value(u"message").toString()), status == 200 ? Tone::Success : Tone::Danger);
+        m_core->showNotice(status == 200 ? tr("Automation is stopped. An admin turns it on again under Accounts, Approvals.") : ServerReason::text(status, answer.value(u"message").toString()), status == 200 ? Tone::Success : Tone::Danger);
         m_core->client()->refresh();
     });
 }
@@ -196,7 +196,7 @@ void CommandsDesk::refreshWaiting()
     for (const fleet::CommandReview &r : m_core->pending()->waiting()) {
         const std::string why = r.problem(now);
         rows << QVariantMap{{"key", QString::fromStdString(r.command().id)}, {"text", SignerText::describe(r.command())},
-                            {"line", why.empty() ? tr("Signed first by %1").arg(QString::fromStdString(r.firstText())) : QString::fromStdString(why)}, {"tone", int(why.empty() ? Tone::Neutral : Tone::Danger)}};
+                            {"line", why.empty() ? tr("Approved first by %1").arg(QString::fromStdString(r.firstText())) : QString::fromStdString(why)}, {"tone", int(why.empty() ? Tone::Neutral : Tone::Danger)}};
     }
     for (const DraftWatcher::Draft &d : m_core->drafts()->waiting())
         rows << QVariantMap{{"key", d.id}, {"text", d.command ? SignerText::describe(*d.command) : tr("A draft")}, {"line", d.command ? tr("Drafted by %1").arg(d.by) : d.problem}, {"tone", int(d.command ? Tone::Accent : Tone::Danger)}};
@@ -231,7 +231,7 @@ int CommandsDesk::waitingTone() const
 QString CommandsDesk::waitingNote() const
 {
     QStringList out;
-    if (!m_core->pending()->waiting().empty() && !m_core->pending()->trust().file()) out << tr("The fleet's root certificate is needed to see who signed first.");
+    if (!m_core->pending()->waiting().empty() && !m_core->pending()->trust().file()) out << tr("The fleet's root certificate is needed to see who approved first.");
     if (const int n = m_core->pending()->unreadable()) out << tr("%1 more can't be read by this version.").arg(n);
     return out.join(u' ');
 }
@@ -300,7 +300,7 @@ void CommandsDesk::signDraft()
 void CommandsDesk::declineDraft()
 {
     if (!drafted() || !whyNot().isEmpty() || !m_ask) return;
-    m_ask({tr("Decline this draft?"), tr("It is taken off the server and no machine runs it."), tr("Decline")}, [this, id = m_chosenWaiting] { m_core->drafts()->decline(id); });
+    m_ask({tr("Deny this draft?"), tr("It is taken off the server and no machine runs it."), tr("Deny")}, [this, id = m_chosenWaiting] { m_core->drafts()->decline(id); });
 }
 
 void CommandsDesk::review() { if (!m_chosenWaiting.isEmpty() && !drafted()) m_core->pending()->review(m_chosenWaiting); }

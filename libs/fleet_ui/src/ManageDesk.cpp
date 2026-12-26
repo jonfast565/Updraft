@@ -13,7 +13,7 @@ using What = manage::Messages::What;
 ManageDesk::ManageDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings, QObject *parent)
     : SessionDesk(fleet::CommandAction::Manage, core, machine, machineName, settings,
                   {tr("Its services, processes and log, live."),
-                   tr("The machine's owner must have allowed it. The machine gets a request signed with your key. Its history says who looked and what was started, stopped or ended, "
+                   tr("The machine's owner must have allowed it. The machine gets a request approved with your key. Its history says who looked and what was started, stopped or ended, "
                       "not what was read."),
                    tr("Connect"), tr("The machine's services and logs are no longer shown here.")}, parent),
       m_settings(core->client())
@@ -203,7 +203,7 @@ void ManageDesk::letPeople(bool on)
         });
     };
     sure()->ask({(on ? tr("Let people restart %1 on %2?") : tr("Don't let people restart %1 on %2?")).arg(name, m_name),
-                 on ? tr("Whoever sits there can then restart it in Updraft, without being an administrator. You sign this next.") : tr("You sign this next."), on ? tr("Let them") : tr("Don't let them")}, go);
+                 on ? tr("Whoever sits there can then restart it in Updraft, without being an administrator. You approve this next.") : tr("You approve this next."), on ? tr("Let them") : tr("Don't let them")}, go);
 }
 
 void ManageDesk::act(const QString &op)
@@ -288,7 +288,7 @@ QString ManageDesk::reasonText(const QString &code)
     static const QHash<QString, QString> words{
         {"manage-off", tr("The machine's owner has not allowed it (manage.enabled in its agent's settings).")},
         {"manage-control-off", tr("The machine's owner allows looking only (manage.control in its agent's settings).")},
-        {"cosign", tr("The machine's owner wants two people to sign some commands, so one person may only look.")},
+        {"cosign", tr("The machine's owner wants two people to approve some commands, so one person may only look.")},
         {"relay-host", tr("The machine only uses a relay on its own fleet server's address.")},
         {"key", tr("The machine could not read the key it proves itself with.")},
         {"unsupported", tr("Not known on this system.")},

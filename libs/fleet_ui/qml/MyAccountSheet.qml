@@ -78,10 +78,10 @@ USheet {
                 width: parent.width
                 spacing: 4
                 Row {
-                    UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Signing key fingerprint"); font.weight: Font.Medium }
-                    UInfo { about: qsTr("the fingerprint"); words: qsTr("The SHA-256 of the key you sign commands with, so colleagues can recognise it. For information only: machines trust the keys their owners set.") }
+                    UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Approval key fingerprint"); font.weight: Font.Medium }
+                    UInfo { about: qsTr("the fingerprint"); words: qsTr("The SHA-256 of the key you approve commands with, so colleagues can recognise it. For information only: machines trust the keys their owners set.") }
                 }
-                UField { objectName: "myFingerprint"; width: parent.width; text: sheet.desk.fingerprint; placeholderText: qsTr("64 hex digits, or empty"); font.family: Theme.mono; font.pixelSize: Theme.small; wrong: sheet.desk.fingerprintProblem !== ""; Accessible.name: qsTr("Signing key fingerprint"); onTextEdited: sheet.desk.fingerprint = text; onAccepted: sheet.desk.save() }
+                UField { objectName: "myFingerprint"; width: parent.width; text: sheet.desk.fingerprint; placeholderText: qsTr("64 hex digits, or empty"); font.family: Theme.mono; font.pixelSize: Theme.small; wrong: sheet.desk.fingerprintProblem !== ""; Accessible.name: qsTr("Approval key fingerprint"); onTextEdited: sheet.desk.fingerprint = text; onAccepted: sheet.desk.save() }
                 Row {
                     spacing: 8
                     UButton { objectName: "fromSavedKey"; visible: sheet.desk.hasSaved(); text: qsTr("From my saved key"); onClicked: sheet.desk.fromSaved() }

@@ -165,7 +165,7 @@ public:
         // a plain-http address is refused where the manifest is built, so it can never be published
         r = runCtl({"release", "create", "--key", dir.filePath("k.key"), "--product", "vendor-tool", "--version", "2.0.0", "--external", dir.filePath("d.json"), "--out-dir", dir.filePath("out2")}, env);
         REQUIRE(r.code != 0);
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.err, "rejected by agents"), (r.err).c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(r.err, "refused by agents"), (r.err).c_str());
         // no product/version for an installer-only release
         r = runCtl({"release", "create", "--key", dir.filePath("k.key"), "--external", dir.filePath("a.json"), "--out-dir", dir.filePath("out3")}, env);
         REQUIRE(r.code != 0);
@@ -300,7 +300,7 @@ public:
         REQUIRE(!PolicyEditor::parse(R"({"serial":1,"products":{"a":{"channels":{"stable":{"version":"x"}}}}})"));
         std::string why;
         REQUIRE(!ed.finish("short-key", &why));   // a bad key is an error, not a silently unsigned policy
-        REQUIRE(base::Text::contains(why, "signing failed"));
+        REQUIRE(base::Text::contains(why, "could not be approved"));
     }
 
     void editorPreservesUnknownFieldsAndRecallWarnsAboutPins()

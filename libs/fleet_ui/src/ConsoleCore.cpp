@@ -44,7 +44,7 @@ ConsoleCore::ConsoleCore(QtFleetClient *client, QObject *parent)
     connect(m_trust, &FleetTrust::changed, this, &ConsoleCore::trustChanged);
     connect(m_trust, &FleetTrust::keySwitched, this, [this] {
         m_private->savedKeysChanged();
-        showNotice(QStringLiteral("Your new key has its certificate and signs from now on."), Tone::Success);
+        showNotice(QStringLiteral("Your new key has its certificate and approves from now on."), Tone::Success);
     });
     connect(m_session, &S::serverChosen, this, &ConsoleCore::serverChosen);
     connect(m_session, &S::connected, this, [this](const QUrl &url) {
@@ -347,8 +347,8 @@ QJsonObject ConsoleCore::machineById(const QString &id) const
 
 void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then)
 {
-    const QString text = needsTwo(action) ? summary + QStringLiteral(" Needs two signatures: it waits for another person.") : summary;
-    askKey({QStringLiteral("Sign and send"), text, warning, QStringLiteral("Sign and send"), !warning.isEmpty()}, std::move(then));
+    const QString text = needsTwo(action) ? summary + QStringLiteral(" Needs two approvals: it waits for another person.") : summary;
+    askKey({QStringLiteral("Approve and send"), text, warning, QStringLiteral("Approve and send"), !warning.isEmpty()}, std::move(then));
 }
 
 void ConsoleCore::askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then)
@@ -488,7 +488,7 @@ void ConsoleCore::askForKey()
     if (!keys::KeyRing::shared().all().empty()) m_private->openWithSaved(&why);
     if (m_private->keys() > before) return;
     if (!why.isEmpty()) showNotice(why, Tone::Danger);
-    const QString file = QFileDialog::getOpenFileName(nullptr, QStringLiteral("The key that signed the script"), QString::fromStdString(m_lastKey.path()));
+    const QString file = QFileDialog::getOpenFileName(nullptr, QStringLiteral("The key that approved the script"), QString::fromStdString(m_lastKey.path()));
     if (file.isEmpty()) return;
     why = m_private->openWith(keys::KeyRef::file(file.toStdString()));
     if (!why.isEmpty()) showNotice(why, Tone::Danger);

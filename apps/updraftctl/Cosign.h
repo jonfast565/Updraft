@@ -7,7 +7,7 @@
 #include <optional>
 #include <string>
 
-// updraftctl fleet pending|cosign|decline, and the first half of `push --cosign`: commands that two people sign.
+// updraftctl fleet pending|approve|deny, and the first half of `push --two-people`: commands that two people approve.
 class Cosign {
 public:
     // One call of the server's admin API; nullopt (and *error) when it fails.

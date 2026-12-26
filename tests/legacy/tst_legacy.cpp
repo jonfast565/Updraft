@@ -325,7 +325,7 @@ public:
         REQUIRE(s.check());
         u.put(u.releaseFolder("1.0.0") + "/FIX.BAT", "@echo off\r\nrem 6.6.6\r\n");   // same size, other content
         REQUIRE(!s.engine.install("fix", &s.why));
-        REQUIRE(contains(s.why, "not the file the publisher signed"));
+        REQUIRE(contains(s.why, "not the file the publisher approved"));
         REQUIRE(!legacy::Files::exists(m, u.state() + "/work/package.bat"));
 
         u.release("1.0.0");

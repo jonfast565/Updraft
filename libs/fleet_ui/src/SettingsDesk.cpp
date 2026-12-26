@@ -90,7 +90,7 @@ void SettingsDesk::look()
     row("server", tr("Server"), client->connected() ? client->server().host() : problem().isEmpty() ? tr("Not connected") : tr("Can't be reached"), client->connected() || problem().isEmpty() ? Tone::Neutral : Tone::Danger);
     row("fleet", tr("Fleet"), !m_trust.trouble().isEmpty() ? tr("Something is wrong") : m_trust.known() ? m_trust.fleet() : tr("No root certificate"),
         !m_trust.trouble().isEmpty() ? Tone::Danger : m_trust.known() ? Tone::Neutral : Tone::Warning);
-    row("keys", tr("Your signing keys"), m_keys.inUse(), m_keys.trouble().isEmpty() ? Tone::Neutral : Tone::Danger);
+    row("keys", tr("Your approval keys"), m_keys.inUse(), m_keys.trouble().isEmpty() ? Tone::Neutral : Tone::Danger);
     row("publishing", tr("Publishing"), m_publishing.edited() ? tr("Not saved yet") : m_publishing.now(), m_publishing.edited() ? Tone::Warning : Tone::Neutral);
     row("alerts", tr("Alerts"), m_alerts.edited() ? tr("Not saved yet") : !m_alerts.mailTrouble().isEmpty() || !m_alerts.webhookTrouble().isEmpty() ? tr("Can't be sent") : m_alerts.summary(),
         m_alerts.edited() ? Tone::Warning : !m_alerts.mailTrouble().isEmpty() || !m_alerts.webhookTrouble().isEmpty() ? Tone::Danger : Tone::Neutral);

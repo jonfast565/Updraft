@@ -174,7 +174,7 @@ public:
         Bench b;
         const auto level = [](accounts::Access a) { return a == accounts::Access::Viewer ? Role::Viewer : a == accounts::Access::Operator ? Role::Operator : Role::Admin; };
         for (const auto &[role, session] : {std::pair{Role::Viewer, b.viewer}, {Role::Operator, b.op}, {Role::Admin, b.admin}}) {
-            for (const char *scopes : {"read", "read private", "read change", "read private change", "read private change sign"}) {
+            for (const char *scopes : {"read", "read private", "read change", "read private change", "read private change approve"}) {
                 const Json asked = words(scopes);
                 bool grantable = true;
                 std::set<std::string> has;
@@ -201,7 +201,7 @@ public:
     {
         Bench b;
         const std::string id = b.s.server().accounts().store().byName("admin")->id;
-        const std::string key = b.c.key(b.admin, "read private change sign");
+        const std::string key = b.c.key(b.admin, "read private change approve");
         REQUIRE(b.c.tools(key).contains("change_policy"));
         b.s.add("boss", Role::Admin);
         const std::string boss = b.s.token("boss");
@@ -251,7 +251,7 @@ public:
         UPDRAFT_COMPARE(make(good, b.op).status, 200);
         UPDRAFT_COMPARE(make(good, b.op).status, 400);                       // the name again
         UPDRAFT_COMPARE(make(Json(good).set("name", "two").set("password", "wrong"), b.op).status, 403);
-        for (const auto &[field, value] : std::vector<std::pair<const char *, Json>>{{"name", ""}, {"name", "a\nb"}, {"days", 0}, {"days", 367}, {"days", 1.5}, {"days", "5"}, {"scopes", Json(Json::Array{})}, {"scopes", words("change")}, {"scopes", words("read all")}, {"scopes", words("read sign")}})
+        for (const auto &[field, value] : std::vector<std::pair<const char *, Json>>{{"name", ""}, {"name", "a\nb"}, {"days", 0}, {"days", 367}, {"days", 1.5}, {"days", "5"}, {"scopes", Json(Json::Array{})}, {"scopes", words("change")}, {"scopes", words("read all")}, {"scopes", words("read approve")}})
             REQUIRE_MESSAGE(make(Json(good).set("name", "other").set(field, value), b.op).status == 400, field);
         UPDRAFT_COMPARE(b.s.call("POST", "/admin/access-keys", "shared", good).status, 403);
     }
@@ -309,7 +309,7 @@ public:
     {
         Bench b;
         b.machine();
-        const std::string key = b.c.key(b.admin, "read private change sign");
+        const std::string key = b.c.key(b.admin, "read private change approve");
         const Json id = AccountsServer::kMachine, machines = Json(Json::Array{id});
         b.c.good(key, "tag_machines", Json().set("machines", machines).set("add", words("lab old")));
         b.c.good(key, "set_machine_about", Json().set("machine", id).set("remove", words("old")).set("note", "In the corner"));
@@ -365,7 +365,7 @@ public:
         const Client c{*b.s};
         const auto r = b.change(test::SigningBench::promote("1.0.0"));
         REQUIRE_MESSAGE(r.status == 200, r.text);
-        const std::string signs = c.key(session, "read private change sign", "signs"), not_ = c.key(session, "read private change", "not");
+        const std::string signs = c.key(session, "read private change approve", "signs"), not_ = c.key(session, "read private change", "not");
         const Json policy = c.good(signs, "get_policy");
         UPDRAFT_COMPARE(policy["base"].asString(), b.base());
         const Json change = Json().set("base", policy["base"]).set("changes", test::SigningBench::promote("1.1.0"));
@@ -378,7 +378,7 @@ public:
         REQUIRE(c.call(signs, "change_catalog", Json().set("base", "").set("changes", json(R"([{"do":"grant","text":"x","signatures":"y"}])"))).failure.find("person") != std::string::npos);
         c.good(signs, "change_machine_settings", json(R"({"scope":"fleet","name":"","set":{"check_interval_minutes":30}})"));
         REQUIRE(c.good(signs, "list_settings")["layers"].size() == 1);
-        const std::string blind = c.key(session, "read sign", "blind");
+        const std::string blind = c.key(session, "read approve", "blind");
         REQUIRE(!c.call(blind, "list_settings").failure.empty());
         const Json told = c.good(blind, "change_machine_settings", json(R"({"scope":"fleet","name":"","set":{"report.telemetry":true}})"));
         REQUIRE_MESSAGE((told["changed"].size() == 1 && told.contains("waiting") && told.dump().find("check_interval_minutes") == std::string::npos), told.dump());
@@ -467,17 +467,17 @@ public:
         const std::string script = draft(R"({"action":"run-script","script":{"interpreter":"sh","body":"echo one\nQueued by nobody\u001b[2J\n"},"all":true})");
         REQUIRE_MESSAGE((run({}) == 0 && has("acme-app") == false && has(install.c_str()) && has("Every machine")), said);
         REQUIRE_MESSAGE((run({"show", script}) == 0 && has("  | Queued by nobody<U+001B>") && said.find('\x1b') == std::string::npos), said);
-        UPDRAFT_COMPARE(run({"sign", install, "--key", at("kim.key"), "--yes"}), 1);      // no right to it
-        UPDRAFT_COMPARE(run({"sign", install, "--key", at("pat.key")}), 1);               // nobody said yes
+        UPDRAFT_COMPARE(run({"approve", install, "--key", at("kim.key"), "--yes"}), 1);      // no right to it
+        UPDRAFT_COMPARE(run({"approve", install, "--key", at("pat.key")}), 1);               // nobody said yes
         UPDRAFT_COMPARE(state(install), std::string("waiting"));
-        REQUIRE_MESSAGE(run({"sign", install, "--key", at("pat.key"), "--yes"}) == 0, said);
+        REQUIRE_MESSAGE(run({"approve", install, "--key", at("pat.key"), "--yes"}) == 0, said);
         const Json commands = b.s.call("GET", "/admin/commands", b.op).body["commands"];
         REQUIRE_MESSAGE((commands.size() == 1 && commands[0]["product"].asString() == "acme-app"), commands.dump());
         UPDRAFT_COMPARE(state(install), std::string("sent"));
-        UPDRAFT_COMPARE(run({"sign", install, "--key", at("pat.key"), "--yes"}), 1);      // once
-        REQUIRE_MESSAGE(run({"decline", script, "--yes"}) == 0, said);
+        UPDRAFT_COMPARE(run({"approve", install, "--key", at("pat.key"), "--yes"}), 1);      // once
+        REQUIRE_MESSAGE(run({"deny", script, "--yes"}) == 0, said);
         UPDRAFT_COMPARE(state(script), std::string("declined"));
-        UPDRAFT_COMPARE(run({"sign"}), 2);
+        UPDRAFT_COMPARE(run({"approve"}), 2);
     }
 
     void draftsAreForgotten()

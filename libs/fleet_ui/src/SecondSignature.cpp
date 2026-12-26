@@ -119,7 +119,7 @@ void PendingWatcher::decide(const QString &id, const Outcome &o)
     if (o.decision == Decision::None) return;
     const bool approve = o.decision == Decision::Approve;
     post(QStringLiteral("/admin/pending/%1/%2").arg(id, approve ? QStringLiteral("cosign") : QStringLiteral("decline")), approve ? o.approval : QByteArray("{}"),
-         approve ? QStringLiteral("Signed by two people. Machines pick it up at their next report.") : QStringLiteral("Declined. No machine will run it."));
+         approve ? QStringLiteral("Approved by two people. Machines pick it up at their next report.") : QStringLiteral("Denied. No machine will run it."));
 }
 
 void PendingWatcher::post(const QString &path, const QByteArray &body, const QString &done)

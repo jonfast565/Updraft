@@ -121,6 +121,6 @@ Item {
         }
         Act { name: "record"; says: side.desk.recording ? qsTr("Stop") : qsTr("Record"); asks: side.desk.recordAsks; whyNot: side.desk.whyNotRecord; button.Accessible.name: side.desk.recording ? qsTr("Stop recording") : qsTr("Record what I do"); onClicked: side.desk.record() }
         Act { name: "play"; says: side.desk.playing ? qsTr("Stop") : qsTr("Play"); whyNot: side.desk.whyNotPlay; button.Accessible.name: side.desk.playing ? qsTr("Stop the macro") : qsTr("Play the macro in this session"); onClicked: side.desk.play() }
-        Act { name: "sendMacro"; says: qsTr("Send"); asks: true; whyNot: side.desk.whyNotSend; button.Accessible.name: qsTr("Send the macro as a signed command, to run without a session"); onClicked: side.desk.send() }
+        Act { name: "sendMacro"; says: qsTr("Send"); asks: true; whyNot: side.desk.whyNotSend; button.Accessible.name: qsTr("Send the macro as an approved command, to run without a session"); onClicked: side.desk.send() }
     }
 }

@@ -39,7 +39,7 @@ std::optional<TaskSchedule> TimesOption::read(const base::CommandLine &p, base::
     const std::string at = p.value("at");
     const bool once = base::Text::contains(at, "T");
     if (once && (p.isSet("on") || p.isSet("until"))) return refuse("a script that runs once has no --on and no --until");
-    if (!once && !p.isSet("until")) return refuse("--until DATE is needed: nothing that was signed runs for ever");
+    if (!once && !p.isSet("until")) return refuse("--until DATE is needed: nothing that was approved runs for ever");
     if (p.isSet("every") && (p.isSet("on") || p.isSet("catch-up"))) return refuse("--on goes with --at, and --catch-up with --at or --when");
     Json o = Json().set("name", p.value("name")).set("kind", p.isSet("every") ? "every" : words ? "rule" : once ? "once" : "daily");
     const auto number = [&](const char *option, const char *key) {

@@ -149,7 +149,7 @@ QVariantList ConsoleDesk::firstSteps() const
     if (!configured() || m_overview.total() > 0 || !m_joining.whyNotCode().isEmpty()) return {};
     const auto step = [](const char *key, const QString &text, bool done) { return QVariantMap{{QStringLiteral("key"), QLatin1String(key)}, {QStringLiteral("text"), text}, {QStringLiteral("done"), done}}; };
     return {step("fleet", tr("Choose the fleet's root certificate"), keys::KnownFleet::shared().root().has_value()),
-            step("keys", tr("Choose your signing key"), keys::KeyRing::shared().signer().has_value()), step("machine", tr("Add a machine"), false)};
+            step("keys", tr("Choose your approval key"), keys::KeyRing::shared().signer().has_value()), step("machine", tr("Add a machine"), false)};
 }
 
 void ConsoleDesk::takeStep(const QString &key) { key == u"machine" ? addMachine() : openSettings(key); }

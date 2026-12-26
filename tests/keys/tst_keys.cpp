@@ -181,7 +181,7 @@ public:
         const auto run = [&](const std::vector<std::string> &args) { out.str({}); err.str({}); return KeyCommand::run(args, {*ring, out, err, [&](const std::string &, std::string *) { return std::optional<std::string>(typed); }}); };
         const std::string file = t.put("a.key", Crypto::toBase64(t.a)), print = fleet::KeyFingerprint::of(Bench::pub(t.a));
         UPDRAFT_COMPARE(run({"show"}), 0);
-        REQUIRE(Text::contains(out.str(), "no signing key"));
+        REQUIRE(Text::contains(out.str(), "no approval key"));
         UPDRAFT_COMPARE(run({"import", t.put("bad.key", "nonsense")}), 1);
         UPDRAFT_COMPARE(run({"import", file, "--for", "commands"}), 2);   // a key has no purpose of its own: its account has
         t.store->lasts = false;

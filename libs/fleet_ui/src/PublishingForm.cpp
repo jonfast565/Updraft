@@ -153,7 +153,7 @@ void PublishingForm::save(const QString &token)
     emit wiped();
     m_edited = false;
     m_publishing->setDestination(d);
-    if (d.kind == Kind::None) return say(tr("Saved. You publish signed policies yourself."), Tone::Success);
+    if (d.kind == Kind::None) return say(tr("Saved. You publish approved policies yourself."), Tone::Success);
     m_busy = true;
     say({}, Tone::Neutral);
     m_publishing->bringUpToDate([this, self = QPointer(this)](const QString &problem) { if (self) answered(problem); });

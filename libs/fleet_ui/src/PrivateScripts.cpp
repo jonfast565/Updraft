@@ -116,11 +116,11 @@ QString PrivateScripts::openWith(const keys::KeyRef &which)
     return {};
 }
 
-QString PrivateScripts::Offer::readers() const { return QStringLiteral("Only %1 and whoever signs can read it.").arg(ready == 1 ? QStringLiteral("the machine") : QStringLiteral("these machines")); }
+QString PrivateScripts::Offer::readers() const { return QStringLiteral("Only %1 and whoever approves can read it.").arg(ready == 1 ? QStringLiteral("the machine") : QStringLiteral("these machines")); }
 
 QString PrivateScripts::aboutReaders()
 {
-    return QStringLiteral("A script and its output can be read by the machines it is for and by whoever signs it, not by the fleet server. The server sees who gets it, the exit "
+    return QStringLiteral("A script and its output can be read by the machines it is for and by whoever approves it, not by the fleet server. The server sees who gets it, the exit "
                           "code and the names of the checks.\n\nThat works only for a machine whose key somebody vouched for: Machines, Joining.");
 }
 

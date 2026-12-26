@@ -54,7 +54,7 @@ Signer signerOf(const Account &a, const CommandEnvelope &env)
 // that asks for it has to be among those that may.
 VerifiedCommand authorize(const Command &c, const CommandEnvelope &env, const Trust &trust, const std::vector<const Account *> &signers, const std::string &machineId)
 {
-    if (std::none_of(signers.begin(), signers.end(), [&](const Account *a) { return a->id == c.account; })) return refuse("it names " + c.account + ", who did not sign it", "bad-signature");
+    if (std::none_of(signers.begin(), signers.end(), [&](const Account *a) { return a->id == c.account; })) return refuse("it names " + c.account + ", who did not approve it", "bad-signature");
     const std::string action = CommandCodec::actionName(c.action);
     const Account *unable = nullptr;
     VerifiedCommand v;
@@ -65,8 +65,8 @@ VerifiedCommand authorize(const Command &c, const CommandEnvelope &env, const Tr
     }
     const std::size_t able = v.signedBy.signers.size(), need = c.cosign ? 2 : 1;
     if (unable && (unable->id == c.account || able < need))
-        return refuse(unable->name() + " may not sign " + action + (!unable->covers(machineId) ? " for this machine" : !Rights::may(*unable, c.action) ? "" : unable->kind == Account::Kind::Automation ? " without a person" : " for so long"), "not-allowed");
-    if (able < need || (!c.cosign && Rights::needsTwo(trust, c.action))) return refuse(action + " needs a second signature from another person", "cosign-missing");
+        return refuse(unable->name() + " may not approve " + action + (!unable->covers(machineId) ? " for this machine" : !Rights::may(*unable, c.action) ? "" : unable->kind == Account::Kind::Automation ? " without a person" : " for so long"), "not-allowed");
+    if (able < need || (!c.cosign && Rights::needsTwo(trust, c.action))) return refuse(action + " needs a second approval from another person", "cosign-missing");
     v.command = c;
     return v;
 }
@@ -153,7 +153,7 @@ VerifiedCommand CommandVerifier::verify(std::string_view envelope, const Trust &
     VerifiedCommand v = cmd->serial > highestAllowedSerial(ctx.now) ? refuse("command serial is too far ahead of the clock", "serial-ahead")
                                                                    : authorize(*cmd, *env, trust, who.signers, ctx.machineId);
     if (v.command && !ctx.automation && trust.file()->find(cmd->account)->kind == Account::Kind::Automation) {
-        v = refuse("commands that no person signed are off here", "automation-off");
+        v = refuse("commands that no person approved are off here", "automation-off");
         v.spent = cmd;
     }
     if (v.command) return v;
@@ -167,7 +167,7 @@ std::optional<Command> SentCommand::read(std::string_view envelope, std::string_
     const auto refuse = [why](const char *text) { *why = text; return std::nullopt; };
     const auto e = CommandEnvelope::parse(envelope);
     if (!e) return refuse("The server's answer is not valid.");
-    if (!trust.signersOf(DocumentKind::Command, e->payload, e->signatures, now).ok()) return refuse("It isn't signed by anybody in the trust file.");
+    if (!trust.signersOf(DocumentKind::Command, e->payload, e->signatures, now).ok()) return refuse("It isn't approved by anybody in the trust file.");
     std::string error;
     auto c = CommandCodec::decode(e->payload, &error);
     if (!c) { *why = error; return std::nullopt; }

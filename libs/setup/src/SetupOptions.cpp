@@ -24,7 +24,7 @@ std::string SetupOptions::usage()
            "  /D=DIR, --dir DIR       install directory (as the last argument, /D= may contain spaces)\n"
            "  --package FILE          install this .upkg (default: the package embedded in this executable)\n"
            "  --sha256 HEX            refuse the package unless it has this SHA-256\n"
-           "  --root FILE             root certificate of the publisher's fleet: the package has to be signed under it, and\n"
+           "  --root FILE             root certificate of the publisher's fleet: the package has to be approved under it, and\n"
            "                          so do an activation server's answers (an installer with a built-in one takes no other)\n"
            "  --signature FILE        package signature (default: PACKAGE.sig, or the one embedded in this installer)\n"
            "  --lang xx | /LANG=xx    language for LangString texts and the wizard (default: system locale)\n"

@@ -178,7 +178,7 @@ public:
         b.look("packager-5-release");
         b.click("make");
         UPDRAFT_TRY(!b.message().isEmpty(), 60000);
-        REQUIRE_MESSAGE(b.message().contains("is signed"), qPrintable(b.message()));
+        REQUIRE_MESSAGE(b.message().contains("is approved"), qPrintable(b.message()));
         b.click("startOver");
         REQUIRE((b.sees("chooseFile") && b.focused() == "chooseFile" && b.desk->output()->notes().isEmpty()));
         b.open(b.script());
@@ -206,7 +206,7 @@ public:
         b.type("repo", "acme/tidy");
         REQUIRE(b.text("where").contains("token"));
         b.type("token", "ghp_madeUp");
-        UPDRAFT_COMPARE(b.text("where"), QString("Signs and publishes to GitHub acme/tidy"));
+        UPDRAFT_COMPARE(b.text("where"), QString("Approves and publishes to GitHub acme/tidy"));
         UPDRAFT_COMPARE(b.text("make"), QString("Make release…"));
         b.look("packager-8-github");
         b.click("make");
@@ -361,7 +361,7 @@ public:
         b.key(Qt::Key_Return);
         UPDRAFT_TRY(!b.message().isEmpty(), 60000);
         REQUIRE_MESSAGE(b.message().startsWith("tidy 1.4.0 for "), qPrintable(b.message()));
-        REQUIRE(b.message().contains("is signed"));
+        REQUIRE(b.message().contains("is approved"));
         const QByteArray manifest = readAll(b.dir.filePath("updates/releases/tidy/v1.4.0/manifest.json"));
         REQUIRE(manifest.contains("Tidier."));
         b.key(Qt::Key_N, Qt::ControlModifier);

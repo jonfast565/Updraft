@@ -6,11 +6,11 @@ everybody shares. People sign in with a password and an authenticator code, or t
 
 **What signing in does and does not do.** It decides who may use the fleet server's admin API: who sees machines, reads a
 script's output, edits rules, relays a command. Agents do only what an account of the fleet's [trust file](central-control.md)
-signed, and never see who is signed in here, a role or a session.
+approved, and never see who is signed in here, a role or a session.
 
-**One thing an admin's sign-in can do on machines:** when the server has a [signing account of its own](central-control.md#the-servers-signer), a signed-in admin
-can have it change versions, rollouts, recalls, settings and assigned software. That takes [a fresh code](#a-fresh-code-for-what-the-server-signs), because someone who takes over such a session
-could do the same: move machines between versions that were already released, or change their settings. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account signs nothing.
+**One thing an admin's sign-in can do on machines:** when the server has an [approving account of its own](central-control.md#the-servers-approver), a signed-in admin
+can have it change versions, rollouts, recalls, settings and assigned software. That takes [a fresh code](#a-fresh-code-for-what-the-server-approves), because someone who takes over such a session
+could do the same: move machines between versions that were already released, or change their settings. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account approves nothing.
 A server may also have [automation](central-control.md#automation), which runs commands on a few named machines. No session can use it, only an [access key](mcp.md#commands-without-a-person) an admin made for that. An operator can stop it.
 
 ## The first account
@@ -47,21 +47,21 @@ updraftfleetd user sso-only off --config server.json          # the company's pr
 | Role | May |
 |---|---|
 | viewer | see machines, their facts, compliance, rules, versions, which commands ran with which result, and what runs on a schedule |
-| operator | also read script text, script output and install logs, relay signed commands, edit compliance rules, read the audit log (which names accounts, sign-ins and role changes) |
-| admin | also manage accounts, sessions and the sign-in settings, and see requests for certificates, have the server sign, and hand it a new trust file |
+| operator | also read script text, script output and install logs, relay approved commands, edit compliance rules, read the audit log (which names accounts, sign-ins and role changes) |
+| admin | also manage accounts, sessions and the sign-in settings, and see requests for certificates, have the server approve, and hand it a new trust file |
 
 One table lists every endpoint and who may call it (`libs/accounts/src/EndpointTable.cpp`). The server asks it before any
 handler runs and refuses what is not listed. The console disables what a role can't do and says why; the server refuses it
 whatever the console shows.
 
-An account may carry the fingerprint of its owner's signing key, so colleagues can recognise it. That is information for
+An account may carry the fingerprint of its owner's approval key, so colleagues can recognise it. That is information for
 people. Nothing trusts it.
 
 ## Passwords, codes and sessions
 
 - **Passwords** have at least 12 characters, no rules about which, and a list of common ones is refused. They are stored as
   Argon2id hashes (libsodium, 64 MiB, 3 passes) and hashed again at the next sign-in when those settings rise.
-- **Second factor**, needed for [what the server signs](#a-fresh-code-for-what-the-server-signs) and otherwise recommended: codes from an authenticator app (TOTP, RFC 6238), set up under **My account** by typing the key or copying
+- **Second factor**, needed for [what the server approves](#a-fresh-code-for-what-the-server-approves) and otherwise recommended: codes from an authenticator app (TOTP, RFC 6238), set up under **My account** by typing the key or copying
   an `otpauth://` link (there is no QR code: no library in the project draws one). A code works once. Ten recovery codes are
   shown once and stored as hashes. An admin can require a second factor per role on the Accounts page; it is then asked for right
   after signing in, and nothing else works before. Passkeys are not supported yet; `accounts::SignInMethod` is where they would go.
@@ -85,30 +85,30 @@ The proxy has to add the address it got the request from (nginx: `proxy_set_head
 - The proxy must insist on https. If it also sends `X-Forwarded-Proto`, the server refuses a sign-in that reached the proxy over plain http.
 - A proxy on another machine must speak https to the fleet server. Name only machines of your own: whoever is in the list can say to be anybody.
 
-### A fresh code for what the server signs
-Whatever makes the server sign, and whatever lets somebody else do that, needs a second factor that was shown **in the last 15 minutes**: versions, rollouts, recalls, settings, assigned software, the trust file,
-the tags and groups these go by, access keys that may sign or run commands, and making, promoting, enabling, linking or resetting an admin.
+### A fresh code for what the server approves
+Whatever makes the server approve, and whatever lets somebody else do that, needs a second factor that was shown **in the last 15 minutes**: versions, rollouts, recalls, settings, assigned software, the trust file,
+the tags and groups these go by, access keys that may approve or run commands, and making, promoting, enabling, linking or resetting an admin.
 So do new recovery codes, demoting an admin, forgetting a machine whose tags decide what it gets, letting a machine join again under its old id, and loosening the settings of this page. Disabling an admin and ending sessions, keys and rights need none, so that they never wait.
 
 - The console and `updraftctl` ask for the code where it is needed and go on by themselves. Signing in with a code counts as well. Each session is confirmed for itself, and a restarted server asks again.
 - An admin **without** a second factor can do everything else. The server says that one is missing, and **My account** sets it up. Whoever has the password can do that, too, so set it up early.
 - **Company sign-in** counts when the provider says that it used a second factor (`amr` or `acr`, see `second_factor_values`). Then it counts for as long as the sign-in stands, not for 15 minutes: the provider is asked again after `session_minutes`, and it may
-  answer without asking the person. Otherwise the server signs nothing for these accounts, unless they also have a password and a second factor here.
-- An [access key](mcp.md) with *let the server sign* goes on without a code, until it ends: an admin showed one when making it.
+  answer without asking the person. Otherwise the server approves nothing for these accounts, unless they also have a password and a second factor here.
+- An [access key](mcp.md) with *let the server approve* goes on without a code, until it ends: an admin showed one when making it.
 - `updraftctl` in a script has nobody to ask. Sign in shortly before, or let a program use an access key over MCP.
 - After 5 wrong codes in a row the session ends.
-- When a renewal of a company sign-in no longer says that there was a second factor, the sign-in stops counting, and a connected program that may sign is cut off.
+- When a renewal of a company sign-in no longer says that there was a second factor, the sign-in stops counting, and a connected program that may approve is cut off.
 - Codes that let new machines join need no fresh code, although the server then issues a certificate to that machine: a new machine gets nothing that others don't.
 - With company accounts only, and a provider that never says how people signed in, make one admin with a password on the server: `updraftfleetd user add NAME --role admin`.
 - **Limit:** it helps against a stolen password or session, not against a stolen server.
 
 ## The shared admin token
 
-`--admin-token-file` also works, for a server without accounts. It can never cause a signature by the server. Whoever uses it shows as "shared admin token" wherever an action
+`--admin-token-file` also works, for a server without accounts. It can never cause an approval by the server. Whoever uses it shows as "shared admin token" wherever an action
 is attributed, and the server recommends accounts when it starts. It can do everything an operator can; accounts and
 settings need a person's admin account, so a leaked token cannot make itself a lasting one. Turn it off on the Accounts page or with
 `updraftfleetd user shared-token off`. The server refuses that while there is no enabled admin with a password. The
-machines are not concerned: each signs with a key of its own ([central-control.md](central-control.md#machines)).
+machines are not concerned: each proves itself with a key of its own ([central-control.md](central-control.md#machines)).
 
 ## Access keys
 

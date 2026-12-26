@@ -256,7 +256,7 @@ QVariantMap PackageForm::problems() const
     return out;
 }
 
-QString PackageForm::verb() const { return grants() || !m_store->byServer() ? tr("Sign…") : tr("Save"); }
+QString PackageForm::verb() const { return grants() || !m_store->byServer() ? tr("Approve…") : tr("Save"); }
 
 QString PackageForm::whyNot() const
 {
@@ -315,9 +315,9 @@ void PackageForm::save()
     e.icon = m_icon;
     e.pictured = id;
     const bool vendor = e.grant && e.grant->vendor;
-    e.question = {m_existing ? tr("Sign %1").arg(name) : tr("Offer %1").arg(name),
+    e.question = {m_existing ? tr("Approve %1").arg(name) : tr("Offer %1").arg(name),
                   !e.grant ? tr("Its description in the catalogue.") : m_kind == System ? tr("Machines may install it with their package manager.") : tr("Machines may install releases of %1.").arg(q(id)),
-                  vendor ? tr("The vendor's own installer may run on every machine that gets it.") : QString(), tr("Sign")};
+                  vendor ? tr("The vendor's own installer may run on every machine that gets it.") : QString(), tr("Approve")};
     m_store->submit(std::move(e), [self = QPointer(this), turn = m_turn, id = q(id)](const QString &why) {
         if (!self || turn != self->m_turn) return;                               // closed meanwhile
         self->m_refused = RuleForm::said(why.toStdString());

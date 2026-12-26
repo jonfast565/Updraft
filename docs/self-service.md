@@ -1,6 +1,6 @@
 # Self-service
 
-What people can do at their own computer without fleet rights: see how it is, end a program that hangs, restart a service that an administrator listed, ask for help, and be its administrator for a time. Nobody gets an account of the console or a signing key for it.
+What people can do at their own computer without fleet rights: see how it is, end a program that hangs, restart a service that an administrator listed, ask for help, and be its administrator for a time. Nobody gets an account of the console or an approval key for it.
 
 | Setting | From the start | Level | What it does |
 |---|---|---|---|
@@ -34,7 +34,7 @@ A subject, a note of up to 1,000 characters if they like, and, if they tick it, 
 
 - It waits on the machine while the server can't be reached. A machine can ask five times a day, and the server counts, too.
 - The console shows it under **Overview, Help requests**: **Take**, **Answer…**, **Close**. `updraftctl fleet help` lists them, with `--take NUMBER` and `--close NUMBER`. Viewers see them, operators take and close them.
-- An answer is a signed [message](fleet-console.md#sending-a-command), so the server can't make one up. Whoever sits at the screen sees it.
+- An answer is an approved [message](fleet-console.md#sending-a-command), so the server can't make one up. Whoever sits at the screen sees it.
 - The person sees *sent*, *taken* and *closed*. On a shared computer only the account that asked sees that.
 - An [alert](alerts.md) can tell you about new ones. It names the machine and the subject, not the note.
 - The server deletes them 90 days after the last thing that happened (`--keep-help-days`), and when the machine is forgotten.
@@ -45,7 +45,7 @@ A person's own account becomes an administrator of **that one computer**, and Up
 
 | | How | Needs |
 |---|---|---|
-| Asked | **Ask for administrator rights…**, with a reason and a length. **Allow…** in the console is a signed command and can shorten it | `self_service.help`, `accounts.enabled`, and somebody with the right `command:local-account` |
+| Asked | **Ask for administrator rights…**, with a reason and a length. **Allow…** in the console is an approved command and can shorten it | `self_service.help`, `accounts.enabled`, and somebody with the right `command:local-account` |
 | Allowed ahead | **Become administrator…** works at once, also offline | the account in `self_service.admin`. In the console: the machine's **Accounts** tab |
 | For good, or without being asked | **Make administrator…** on the **Accounts** tab, with **For how long** | the same right; for good or for more than 7 days also [`unlimited-time`](central-control.md#rights) |
 

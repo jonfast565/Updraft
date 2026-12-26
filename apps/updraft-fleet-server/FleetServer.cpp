@@ -787,7 +787,7 @@ bool FleetServer::handleAutomation(const ResponderPtr &s, const Request &r, cons
         if (!FleetFields::machineId(machine)) { s->sendJson(400, message(false, "machine must be a machine id")); return true; }
         if (!r.query.value("after").empty() && (!updraft::base::Text::toInt64(r.query.value("after"), &after) || after < 0)) { s->sendJson(400, message(false, "after must be a number")); return true; }
         auto out = m_automation->output(parts[2], machine, after);
-        if (!out) { s->sendJson(404, message(false, "automation signed no such command")); return true; }
+        if (!out) { s->sendJson(404, message(false, "automation approved no such command")); return true; }
         m_audit->read("output-read", parts[2], machine, now);
         m_removed->annotateOutput(parts[2], machine, &*out);
         s->sendJson(200, out->set("ok", true));

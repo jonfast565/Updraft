@@ -103,8 +103,8 @@ public:
         const auto problem = [&](const Operator &o, CommandAction a, bool cosign) { return Rights::signingProblem(p.trust, a, o.fingerprint(), cosign); };
         UPDRAFT_COMPARE(problem(p.alex, CommandAction::Install, false), std::string());
         UPDRAFT_COMPARE(problem(p.alex, CommandAction::RunScript, true), std::string());
-        REQUIRE(has(problem(p.alex, CommandAction::RunScript, false), "needs two signatures"));
-        REQUIRE(has(problem(p.sam, CommandAction::Job, false), "Sam may not sign job"));
+        REQUIRE(has(problem(p.alex, CommandAction::RunScript, false), "needs two approvals"));
+        REQUIRE(has(problem(p.sam, CommandAction::Job, false), "Sam may not approve job"));
         REQUIRE(has(problem(p.alex, CommandAction::Job, true), "Nobody else"));
         REQUIRE(has(problem(p.stranger, CommandAction::Install, false), "no account"));
         REQUIRE(has(Rights::signingProblem(Trust(), CommandAction::Install, p.alex.fingerprint(), false), "no trust file"));
@@ -133,7 +133,7 @@ public:
         UPDRAFT_COMPARE((SignedBy{{alex}}.describe()), std::string("Alex from IT"));
         UPDRAFT_COMPARE((SignedBy{{alex, sam}}.describe()), std::string("Alex from IT and sam"));
         UPDRAFT_COMPARE((SignedBy{{alex, sam, bare}}.describe()), std::string("Alex from IT, sam and unknown key 0123456789abcdef"));
-        UPDRAFT_COMPARE(SignedBy{}.describe(), std::string("an unknown signer"));
+        UPDRAFT_COMPARE(SignedBy{}.describe(), std::string("an unknown approver"));
     }
 
     void whoSignedIsPartOfTheResult()
@@ -296,7 +296,7 @@ public:
         REQUIRE_MESSAGE(v.command, v.error);
         UPDRAFT_COMPARE(v.signedBy.signers.size(), std::size_t(1));                            // whoever is named here can read the answer
         UPDRAFT_COMPARE(v.signedBy.signers[0].fingerprint, p.alex.fingerprint());
-        REQUIRE(has(Rights::signingProblem(f.trust(), CommandAction::RunScript, bot.fingerprint(), true), "signs alone"));
+        REQUIRE(has(Rights::signingProblem(f.trust(), CommandAction::RunScript, bot.fingerprint(), true), "approves alone"));
         REQUIRE(!Rights::signingProblem(f.trust(), CommandAction::RunScript, p.alex.fingerprint(), true).empty());   // there is no other person
         UPDRAFT_COMPARE(Rights::possible(Account::Kind::Automation).size(), std::size_t(7));
     }
@@ -394,10 +394,10 @@ public:
         CommandEnvelope e = *CommandEnvelope::parse(first);
         e.signatures.push_back({body["key"].asString(), *base::Crypto::fromBase64(body["signature"].asString(), 64)});
         UPDRAFT_COMPARE(p.code(e.dump()), std::string("accepted"));
-        REQUIRE(has(r->approve(p.alex.pair.secretKey, now).error, "signed it first"));
-        REQUIRE(has(r->approve(p.kim.pair.secretKey, now).error, "Kim may not sign run-script"));
+        REQUIRE(has(r->approve(p.alex.pair.secretKey, now).error, "approved it first"));
+        REQUIRE(has(r->approve(p.kim.pair.secretKey, now).error, "Kim may not approve run-script"));
         REQUIRE(has(r->approve(p.stranger.pair.secretKey, now).error, "no account"));
-        REQUIRE(has(r->approve("short", now).error, "Couldn't sign"));
+        REQUIRE(has(r->approve("short", now).error, "Couldn't approve"));
         REQUIRE(has(r->approve(p.sam.pair.secretKey, now + std::chrono::hours(2)).error, "expired"));
     }
 
@@ -414,7 +414,7 @@ public:
         CommandEnvelope forged = *CommandEnvelope::parse(Operators::envelope(c, {&p.stranger}));
         forged.signatures[0].key = p.alex.fingerprint();
         REQUIRE(has(problem(forged.dump()), "not genuine"));
-        REQUIRE(has(problem(Operators::envelope(c, {&p.kim})), "may not sign"));
+        REQUIRE(has(problem(Operators::envelope(c, {&p.kim})), "may not approve"));
         // a field the codec reads past must not slip by the second person
         Command two = c;
         two.cosign = true;

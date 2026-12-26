@@ -58,7 +58,7 @@ public:
         std::string why;
         auto p = plan(&why);
         if (!p) return fail(why);
-        if (p->started()) return fail("a ring of this rollout is already signed, so its plan can't be changed");
+        if (p->started()) return fail("a ring of this rollout is already approved, so its plan can't be changed");
         if ((changes() && !change(&*p, &why)) || (m_p.isSet("ring") && !rings(&*p, &why))) return usage(why);
         if (m_p.isSet("name")) p->name = m_p.value("name");
         return saveNew(&*p, "changed");
@@ -72,7 +72,7 @@ public:
             if (!e.plan) { std::cerr << e.file << ": refused: " << e.error << "\n"; continue; }
             const Plan &p = *e.plan;
             const std::string state = p.finished ? "done" : p.halt ? "halted" : p.started() ? "started" : "not started";
-            std::cout << p.id << "  " << padded(state, 11) << "  " << p.signedRings.size() << "/" << p.rings.size() << " rings signed  " << p.name << "\n";
+            std::cout << p.id << "  " << padded(state, 11) << "  " << p.signedRings.size() << "/" << p.rings.size() << " rings approved  " << p.name << "\n";
         }
         return kOk;
     }
@@ -107,7 +107,7 @@ public:
             std::cerr << "error: " << v.reason << " Going on needs --override \"REASON\"; the reason is recorded in the plan.\n";
             return v.phase == rollout::Phase::Halted ? kHalted : kFail;
         }
-        if (m_p.isSet("dry-run")) { std::cout << "dry run: nothing was signed\n"; return kOk; }
+        if (m_p.isSet("dry-run")) { std::cout << "dry run: nothing was approved\n"; return kOk; }
         return signRing(*p, policy);
     }
 
@@ -137,7 +137,7 @@ public:
     {
         std::string why;
         if (m_p.positional().size() != 2 || !m_store.remove(m_p.positional()[1], &why)) return fail(why.empty() ? "delete needs a plan id" : why);
-        std::cout << "deleted the plan; rings that were signed stay signed\n";
+        std::cout << "deleted the plan; rings that were approved stay approved\n";
         return kOk;
     }
 
@@ -205,7 +205,7 @@ private:
         for (int i = 0; i < int(p->rings.size()); ++i)
             std::cout << "  " << padded(p->ringName(i), 28) << "  adds " << rollout::Members::reachOf(*p, i, m_inventory).text() << " machine(s)\n";
         for (const std::string &w : rollout::Members::warnings(*p, m_inventory)) std::cerr << "warning: " << w << "\n";
-        std::cout << "nothing is signed yet: updraftctl fleet rollout advance " << p->id << " --key FILE\n";
+        std::cout << "nothing is approved yet: updraftctl fleet rollout advance " << p->id << " --key FILE\n";
         return kOk;
     }
 
@@ -255,8 +255,8 @@ private:
         publish::RingResult done = publish::RingSigner::sign(p, m_seen, m_inventory, policy, r);
         if (!done.ok()) return fail(done.error);
         if (done.policy && !done.policy->write(p.version->policyFile, &why)) return fail(why);
-        if (!m_store.save(&done.plan, &why)) return fail("the ring was signed but the plan was not saved: " + why);
-        std::cout << "signed " << done.plan.ringName(int(done.plan.signedRings.size()) - 1) << "\n";
+        if (!m_store.save(&done.plan, &why)) return fail("the ring was approved but the plan was not saved: " + why);
+        std::cout << "approved " << done.plan.ringName(int(done.plan.signedRings.size()) - 1) << "\n";
         if (done.policy) {
             std::cout << "policy serial " << done.plan.signedRings.back().policySerial << " written to " << p.version->policyFile << " (+ .sig)\n"
                       << "publish both files where your agents read the policy; until then no machine sees this ring\n";
@@ -302,7 +302,7 @@ private:
         }
         if (m_seen.already) std::cout << "\n  " << m_seen.already << " machine(s) already have this version without a report of installing it: not counted\n";
         if (v.phase == rollout::Phase::Halted) std::cout << "\n  " << Judge::haltNote(p) << (p.version ? "\n  updraftctl fleet rollout recall " + p.id + " --key FILE" : "") << "\n";
-        if (v.next >= 0) std::cout << "\n  a ring advances only when someone signs it: updraftctl fleet rollout advance " << p.id << " --key FILE" << (v.canSign() ? "" : " --override \"REASON\"") << "\n";
+        if (v.next >= 0) std::cout << "\n  a ring advances only when someone approves it: updraftctl fleet rollout advance " << p.id << " --key FILE" << (v.canSign() ? "" : " --override \"REASON\"") << "\n";
         if (!p.events.empty()) std::cout << "\n";
         for (const rollout::Event &e : p.events) std::cout << "  " << base::Time::toIso(e.at) << "  " << e.text << "\n";
     }
@@ -334,26 +334,26 @@ const char *const kUsageText =
     "       updraftctl fleet rollout create --server URL [--token-file FILE] (--install NAME[=VERSION] ... | --remove NAME ... | --update NAME ...\n"
     "                                 | --upgrade | --system-update | --force-update KB ... | (--hold-update KB ... | --hold-updates) --until DAY\n"
     "                                 | --release-update KB ... | --release-updates | --refresh)\n"
-    "       updraftctl fleet rollout edit ID ...             (the same options; only before the first ring is signed)\n"
+    "       updraftctl fleet rollout edit ID ...             (the same options; only before the first ring is approved)\n"
     "       updraftctl fleet rollout list\n"
     "       updraftctl fleet rollout show ID [--token-file FILE] [--json]                (exit 3 when halted)\n"
     "       updraftctl fleet rollout advance ID [--token-file FILE] --key FILE [--override REASON] [--dry-run]\n"
-    "       updraftctl fleet rollout recall ID --key FILE                        (signs the version's recall into the policy file)\n"
+    "       updraftctl fleet rollout recall ID --key FILE                        (approves the version's recall into the policy file)\n"
     "       updraftctl fleet rollout delete ID\n"
     "A RING is 5%, everyone or group:lab+qa, then ,soak=4h ,max-failures=10% ,min-results=3 (these are the defaults).\n"
-    "advance signs one ring, the next one; no ring advances on its own.\n";
+    "advance approves one ring, the next one; no ring advances on its own.\n";
 
 CommandLine options()
 {
-    CommandLine p("updraftctl fleet rollout", "Staged rollouts: rings that advance only when you sign them");
+    CommandLine p("updraftctl fleet rollout", "Staged rollouts: rings that advance only when you approve them");
     p.add({"server", "url", "create: the fleet server this rollout is judged by", ""})
         .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"dir", "folder", "Where the plans are (default: the console's folder)", ""})
         .add({"name", "text", "What to call the rollout", ""})
-        .add({"product", "name", "Product to roll out through the signed policy", ""})
+        .add({"product", "name", "Product to roll out through the approved policy", ""})
         .add({"version", "x.y.z", "Its new version", ""})
         .add({"channel", "name", "Its channel (default stable)", ""})
-        .add({"policy-file", "file", "Your local channels.json; each ring edits and signs it", ""})
+        .add({"policy-file", "file", "Your local channels.json; each ring edits and approves it", ""})
         .add({"script", "file", "A script to run, ring by ring", ""})
         .add({"interpreter", "name", ScriptOption::interpreterHelp(""), ""})
         .add({"arg", "value", "An argument for the script (repeatable)", "", {}, true})
@@ -361,9 +361,9 @@ CommandLine options()
         .add({"check", "name:kind:value", "exit-code, output-contains, file-exists or program (repeatable)", "", {}, true})
         .add({"valid-for", "minutes", "How long each ring's command stays valid (default 1440)", ""})
         .add({"ring", "ring", "A ring, in order (repeatable; default 5%, 25%, everyone)", "", {}, true})
-        .add({"key", "file", "advance, recall: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
+        .add({"key", "file", "advance, recall: Ed25519 secret key file (or UPDRAFT_APPROVAL_KEY, or the saved one: updraftctl key)", ""})
         .add({"override", "reason", "advance: go on although the plan says no; the reason is recorded", ""})
-        .add({"dry-run", "", "advance: say what would be signed, and stop", ""})
+        .add({"dry-run", "", "advance: say what would be approved, and stop", ""})
         .add({"json", "", "show: print JSON", ""})
         .positionals(1, 2, "create|edit|list|show|advance|recall|delete [ID]");
     TrustOption::add(&p);

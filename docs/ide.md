@@ -68,7 +68,7 @@ Choose the folder with the files (`File "bin"` is `bin` in it; a folder `payload
 is an `.upkg`. The window shows how far it is, **Stop** ends it and leaves nothing behind, and a file that is there already is only replaced when you say so.
 
 - `updraftctl run FILE.upkg --sandbox DIR` tries it without touching the system;
-- drop it on the [packager](packager.md) for a signed release.
+- drop it on the [packager](packager.md) for an approved release.
 
 ## Not verified
 It has run on macOS only. The Windows installer of the console is set up to carry it, but has not been built since.

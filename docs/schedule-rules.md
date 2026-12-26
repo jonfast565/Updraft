@@ -33,7 +33,7 @@ The language for days is BasicBudget's, with times of day added.
 ## What to know
 
 - **Clock.** The days and times are those of each machine's own clock and time zone.
-- **Start date.** "Every other", "every 3 days" and "every 3 months" count from the first such day on or after it (**Counts from**, `--from`). It is signed with the script, so
+- **Start date.** "Every other", "every 3 days" and "every 3 months" count from the first such day on or after it (**Counts from**, `--from`). It is approved with the script, so
   machines in different time zones agree on the week. It may be up to 366 days back: sent again, a schedule keeps its rhythm.
 - **Times.** `09:00`, `9:30`, `9am`, `9:30pm`, `noon` or `midnight`. A bare `9` is refused. When only one part of a rule names times, all parts use them; when several do, each has to.
 - **Business days** are Monday to Friday. Holidays are not known.

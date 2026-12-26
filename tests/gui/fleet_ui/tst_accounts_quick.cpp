@@ -254,7 +254,7 @@ public:
         f.setLabel("Berlin");
         f.submit();
         REQUIRE((wanted.size() == 1 && !wanted[0].lossy));
-        UPDRAFT_COMPARE(wanted[0].summary, QString("server may sign: policy, settings, software."));
+        UPDRAFT_COMPARE(wanted[0].summary, QString("server may approve: policy, settings, software."));
         f.begin(*request, fleet.file);
         REQUIRE(!f.compared());                                            // each time anew
         f.setPlace(1);
@@ -266,7 +266,7 @@ public:
         REQUIRE(f.whyNot().contains("different"));
         f.toggle("command:run-script");
         f.submit();                                                        // nothing at all is allowed for one that is there
-        UPDRAFT_COMPARE(wanted.back().summary, QString("Olga may sign: nothing."));
+        UPDRAFT_COMPARE(wanted.back().summary, QString("Olga may approve: nothing."));
     }
 
     // Commands without a person: for machines that are ticked, and what that means is said before the root signs.
@@ -912,7 +912,7 @@ public:
         b.admitServer();
         UPDRAFT_COMPARE(b.known().find("server-berlin")->may, (std::vector<std::string>{"policy", "settings", "software"}));
         b.pick("Everyday work");
-        UPDRAFT_TRY_COMPARE(b.signers()->serverText(), QString("This server signs as server-berlin."), 5000);
+        UPDRAFT_TRY_COMPARE(b.signers()->serverText(), QString("This server approves as server-berlin."), 5000);
         UPDRAFT_TRY_COMPARE(b.signers()->mode(), 0, 5000);
         UPDRAFT_TRY(b.core.serverAccount()->signs(), 5000);                 // the rest of the console knows at once
         b.look("accounts-16-modes");
@@ -961,7 +961,7 @@ public:
         UPDRAFT_COMPARE(b.signers()->rights()->kind(), 2);                  // whose key it is, is known
         b.click("no");
         b.pick("Everyday work");
-        UPDRAFT_TRY(b.signers()->automates() && b.signers()->automationText().contains("signs nothing"), 5000);
+        UPDRAFT_TRY(b.signers()->automates() && b.signers()->automationText().contains("approves nothing"), 5000);
         b.look("accounts-29-automation");
         b.click("stopAutomation");
         UPDRAFT_TRY_COMPARE(b.signers()->automationText(), QString("Stopped by alice."), 5000);
@@ -1013,7 +1013,7 @@ public:
         UPDRAFT_TRY(b.known().find("server-berlin-2") && !b.known().find("server-berlin"), 10000);
         UPDRAFT_COMPARE(b.known().revoked, std::vector<std::string>{"server-berlin"});
         b.pick("Everyday work");
-        UPDRAFT_TRY_COMPARE(b.signers()->serverText(), QString("This server signs as server-berlin-2."), 10000);
+        UPDRAFT_TRY_COMPARE(b.signers()->serverText(), QString("This server approves as server-berlin-2."), 10000);
         b.pick("olga");
         b.click("changeRights");
         UPDRAFT_TRY(QuickLook::item(b.w(), "rights"), 5000);
@@ -1103,7 +1103,7 @@ public:
         QStringList texts;
         for (const auto &d : due) texts << d.text(later);
         REQUIRE_MESSAGE(texts.contains("The certificate of Berlin ends in 5 days."), qPrintable(texts.join('|')));
-        REQUIRE_MESSAGE(texts.contains("The policy ends in 5 days, with the certificate of Alex. Sign it again: updraftctl policy resign."), qPrintable(texts.join('|')));
+        REQUIRE_MESSAGE(texts.contains("The policy ends in 5 days, with the certificate of Alex. Approve it again: updraftctl policy approve-again."), qPrintable(texts.join('|')));
         REQUIRE(due.first().urgent(later));
         REQUIRE(due.first().text(now + 100 * day).contains("has ended"));
         // renewed: only the policy is left, which was signed with the old key
@@ -1123,7 +1123,7 @@ public:
             return said;
         };
         UPDRAFT_COMPARE(ending(alex, 90, now).size(), 0);
-        REQUIRE_MESSAGE(ending(alex, 90, now + 70 * day).contains("The policy ends in 20 days. Machines then install nothing new. Sign it again: updraftctl policy resign."), qPrintable(ending(alex, 90, now + 70 * day).join('|')));
+        REQUIRE_MESSAGE(ending(alex, 90, now + 70 * day).contains("The policy ends in 20 days. Machines then install nothing new. Approve it again: updraftctl policy approve-again."), qPrintable(ending(alex, 90, now + 70 * day).join('|')));
         UPDRAFT_COMPARE(ending(alex, 9, now + 5 * day).size(), 0);   // valid for a short time on purpose
         UPDRAFT_COMPARE(ending(alex, 9, now + 7 * day).size(), 1);
         UPDRAFT_COMPARE(ending(server, 9, now + 7 * day).size(), 0);
@@ -1174,7 +1174,7 @@ public:
         };
         plans.askSign(id);
         agree();
-        UPDRAFT_TRY(b.told("is signed by the fleet server and published"), 10000);
+        UPDRAFT_TRY(b.told("is approved by the fleet server and published"), 10000);
         UPDRAFT_COMPARE(Policy::fromJson(policy().json)->products.at("app").channels.at("stable").version.toString(), std::string("1.1.0"));
         UPDRAFT_COMPARE(plans.view(id)->plan.signedRings.back().policySerial, std::int64_t(publish::PolicyPublisher::serial(policy())));
         UPDRAFT_COMPARE(publish::PolicyFile::read(publishing.workingCopy().toStdString(), nullptr)->json, policy().json);
@@ -1185,7 +1185,7 @@ public:
         REQUIRE(QuickLook::item(b.w(), "keyFile"));
         QuickLook::snapBoth(b.w(), "recall_without_key");
         b.click("yes");
-        UPDRAFT_TRY(b.told("Machines on it keep it until a person signs"), 10000);
+        UPDRAFT_TRY(b.told("Machines on it keep it until a person approves"), 10000);
         REQUIRE(Policy::fromJson(policy().json)->products.at("app").recalled.count("1.1.0") == 1);
         REQUIRE(Policy::fromJson(policy().json)->stepBacks.empty());
         UPDRAFT_TRY(!QuickLook::item(b.w(), "withoutKey"), 5000);
@@ -1509,8 +1509,8 @@ public:
 
         world.click("newAccessKey");
         UPDRAFT_TRY_COMPARE(world.focused(), QString("keyName"), 5000);
-        REQUIRE((!QuickLook::enabled(world.w(), "yes") && !QuickLook::enabled(world.w(), "scope-read") && !QuickLook::enabled(world.w(), "scope-sign")));   // a viewer's key never signs
-        UPDRAFT_COMPARE(keys->scopes()->rows()[keys->scopes()->rowOf("sign")].value("hint").toString(), QString("Your role can't do this."));
+        REQUIRE((!QuickLook::enabled(world.w(), "yes") && !QuickLook::enabled(world.w(), "scope-read") && !QuickLook::enabled(world.w(), "scope-approve")));   // a viewer's key never signs
+        UPDRAFT_COMPARE(keys->scopes()->rows()[keys->scopes()->rowOf("approve")].value("hint").toString(), QString("Your role can't do this."));
         world.type("keyName", QString(41, 'x'));
         REQUIRE(!keys->nameProblem().isEmpty());
         world.type("keyName", "Claude on my laptop");
@@ -1607,9 +1607,9 @@ public:
         world.look("access-keys-5-admin");
         world.click("newAccessKey");
         const auto ticked = [&](const char *scope) { return keys->scopes()->rows()[keys->scopes()->rowOf(scope)].value("ticked").toBool(); };
-        for (const char *scope : {"private", "change", "sign"}) REQUIRE((QuickLook::enabled(world.w(), QString("scope-") + scope) && !ticked(scope)));   // nothing more by itself
-        world.click("scope-sign");
-        REQUIRE(ticked("sign"));
+        for (const char *scope : {"private", "change", "approve"}) REQUIRE((QuickLook::enabled(world.w(), QString("scope-") + scope) && !ticked(scope)));   // nothing more by itself
+        world.click("scope-approve");
+        REQUIRE(ticked("approve"));
         world.click("no");
         world.click("leaveKeys");
         UPDRAFT_TRY(!QuickLook::item(world.w(), "newAccessKey"), 5000);

@@ -65,14 +65,14 @@ void PushAgain::offer(fleet::Command sent, const PushTarget &target, const QStri
 {
     if (!sent.sealedScript.empty()) {   // it is encrypted anew for the machines it goes to now
         const auto script = m_console.open(sent);
-        if (!script) return m_console.notice(QStringLiteral("Only whoever signed the script can send it again."), Tone::Neutral);
+        if (!script) return m_console.notice(QStringLiteral("Only whoever approved the script can send it again."), Tone::Neutral);
         sent.script = *script;
         sent.sealedScript.clear();
     }
     BuiltCommand built = CommandBuilder::again(sent, target, base::Time::now(), m_console.lastSerial());
     if (!built.command) return m_console.notice(QString::fromStdString(built.error), Tone::Danger);
     if (sent.action == CommandAction::RunScript) {   // that confirmation asks for two signatures only when the trust file does
-        if (sent.cosign && !m_console.needsTwo(sent.action)) return m_console.notice(QStringLiteral("Two people signed it. Choose the root certificate in Settings first."), Tone::Danger);
+        if (sent.cosign && !m_console.needsTwo(sent.action)) return m_console.notice(QStringLiteral("Two people approved it. Choose the root certificate in Settings first."), Tone::Danger);
         const int minutes = int(std::chrono::duration_cast<std::chrono::minutes>(sent.expires - sent.issued).count());
         const QString name = m_console.nameOf ? m_console.nameOf(QString::fromStdString(sent.id)) : QString();
         const QString which = !from.isEmpty() ? QStringLiteral("drafted by %1").arg(from) : QStringLiteral("as sent %1").arg(QLocale().toString(QtTime::fromStd(sent.issued).toLocalTime(), QLocale::ShortFormat));

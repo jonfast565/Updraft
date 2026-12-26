@@ -13,7 +13,7 @@ constexpr std::chrono::minutes kClockLeeway{5};   // a machine whose clock is a 
 
 std::optional<TrustEditor> TrustEditor::open(Issuer root, std::string_view json, std::string_view sig, std::string *why)
 {
-    if (root.certificate().kind() != Certificate::Kind::Root) { if (why) *why = "only the root signs a trust file"; return std::nullopt; }
+    if (root.certificate().kind() != Certificate::Kind::Root) { if (why) *why = "only the root approves a trust file"; return std::nullopt; }
     TrustEditor e(std::move(root));
     if (json.empty() && sig.empty()) return e;
     const Certificate &c = e.m_root.certificate();
@@ -53,7 +53,7 @@ std::string TrustEditor::certify(Account *a, const Request &request, Issuer::Val
 std::string TrustEditor::add(const Request &request, const Entry &who, Issuer::Validity v)
 {
     if (find(request.name())) return request.name() + " has an account already: renew it instead";
-    if (request.key() == m_root.certificate().key()) return "the root's own key signs the trust file and nothing else";
+    if (request.key() == m_root.certificate().key()) return "the root's own key approves the trust file and nothing else";
     Account a;
     a.id = request.name();
     a.label = who.label;

@@ -1,6 +1,6 @@
 # Restarting machines
 
-A signed `restart` command restarts a machine. The command does not say when; the machine's owner decides that.
+An approved `restart` command restarts a machine. The command does not say when; the machine's owner decides that.
 
 ```json
 "restart": {
@@ -47,7 +47,7 @@ uptime that began again on Windows. A restart by hand in the meantime counts. Ot
 | `restart-off` | the owner has not turned it on |
 | `needs-system` | the agent runs for one user only |
 | `already-planned` | another restart command is waiting |
-| `cancelled` | stopped by a signed `job` command |
+| `cancelled` | stopped by an approved `job` command |
 | `exit` | the system's own tool refused |
 | `not-restarted` | the machine was told to, and was still running 10 minutes later |
 

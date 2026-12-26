@@ -369,7 +369,7 @@ std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secret
     }
     s.signature = Signatures::file(DocumentKind::Policy, s.json, secretKey);
     if (s.signature.empty()) {
-        if (error) *error = "signing failed: is the key a valid 64-byte Ed25519 secret key?";
+        if (error) *error = "it could not be approved: is the key a valid 64-byte Ed25519 secret key?";
         return std::nullopt;
     }
     m_root = std::move(root);

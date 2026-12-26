@@ -8,7 +8,7 @@ USheet {
     property bool here: true   // the window it is in is the one that is used
     objectName: "confirmSheet"
     title: qsTr("Enter your code")
-    words: qsTr("From your authenticator app, or a recovery code. The server signs for you for 15 minutes.")
+    words: qsTr("From your authenticator app, or a recovery code. The server approves for you for 15 minutes.")
     verb: desk.busy ? qsTr("Checking") : qsTr("Continue")
     ready: !desk.busy && digits.text.trim() !== ""
     stays: true

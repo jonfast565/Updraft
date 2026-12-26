@@ -278,7 +278,7 @@ void SchedulesDesk::putFacts()
         fact("for", tr("For"), CommandsDesk::whom(s, m_core->client()->machines()));
         const auto &trust = m_core->fleetTrust()->trust().file();
         const Account *by = trust ? trust->find(s.value(u"account").toString().toStdString()) : nullptr;
-        fact("by", tr("Signed by"), by ? QString::fromStdString(by->name()) : QString());
+        fact("by", tr("Approved by"), by ? QString::fromStdString(by->name()) : QString());
     }
     m_facts.put(facts);
 }

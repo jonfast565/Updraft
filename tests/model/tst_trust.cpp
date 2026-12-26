@@ -18,12 +18,12 @@ public:
         const auto now = base::Time::now();
         CHECK_EQ(t.verifyRelease("m", signedBy(alex, DocumentKind::Release, "m"), "aa", now), "");
         CHECK_EQ(t.verifyPolicy("p", signedBy(server, DocumentKind::Policy, "p"), "aa", now), "");
-        CHECK_EQ(t.verifyPolicy("p", signedBy(alex, DocumentKind::Policy, "p"), "aa", now), "alex may not sign this: it needs the right 'policy'");
-        CHECK_EQ(t.verifyRelease("m", signedBy(server, DocumentKind::Release, "m"), "aa", now), "server may not sign this: it needs the right 'release'");
+        CHECK_EQ(t.verifyPolicy("p", signedBy(alex, DocumentKind::Policy, "p"), "aa", now), "alex may not approve this: it needs the right 'policy'");
+        CHECK_EQ(t.verifyRelease("m", signedBy(server, DocumentKind::Release, "m"), "aa", now), "server may not approve this: it needs the right 'release'");
         // the root signs trust files and nothing else
-        CHECK_EQ(t.verifyPolicy("p", signedBy(f.rootPair.secretKey, DocumentKind::Policy, "p"), "aa", now), "signed by a key this machine does not trust");
-        CHECK_EQ(t.verifyRelease("m", signedBy(f.rootPair.secretKey, DocumentKind::Release, "m"), "aa", now), "signed by a key this machine does not trust");
-        CHECK_EQ(t.signersOf(DocumentKind::Command, "c", {*Signature::make(DocumentKind::Command, "c", f.rootPair.secretKey)}, now).error, "signed by a key this machine does not trust");
+        CHECK_EQ(t.verifyPolicy("p", signedBy(f.rootPair.secretKey, DocumentKind::Policy, "p"), "aa", now), "approved by a key this machine does not trust");
+        CHECK_EQ(t.verifyRelease("m", signedBy(f.rootPair.secretKey, DocumentKind::Release, "m"), "aa", now), "approved by a key this machine does not trust");
+        CHECK_EQ(t.signersOf(DocumentKind::Command, "c", {*Signature::make(DocumentKind::Command, "c", f.rootPair.secretKey)}, now).error, "approved by a key this machine does not trust");
         // one kind is never taken for another, though the same key may sign both
         f.account("alex").may = {"policy", "release"};
         f.file.serial = 2;
@@ -41,7 +41,7 @@ public:
         const Trust t = f.trust();
         const std::string sig = signedBy(server, DocumentKind::Policy, "p");
         CHECK_EQ(t.verifyPolicy("p", sig, "bb", base::Time::now()), "");
-        CHECK_EQ(t.verifyPolicy("p", sig, "cc", base::Time::now()), "berlin may not sign for this machine");
+        CHECK_EQ(t.verifyPolicy("p", sig, "cc", base::Time::now()), "berlin may not approve for this machine");
     }
 
     void datesDecide()
@@ -59,7 +59,7 @@ public:
         f.file.serial = 2;
         const Trust later = f.trust();
         CHECK_EQ(later.verifyRelease("m", sig, "aa", f.start + 900 * TestFleet::kDay), "");
-        CHECK_EQ(later.verifyRelease("n", signedBy(alex, DocumentKind::Release, "n"), "aa", base::Time::now()), "signed by a key this machine does not trust");
+        CHECK_EQ(later.verifyRelease("n", signedBy(alex, DocumentKind::Release, "n"), "aa", base::Time::now()), "approved by a key this machine does not trust");
         CHECK_NE(later.verifyPolicy("m", sig, "aa", base::Time::now()), "");
     }
 
@@ -89,7 +89,7 @@ public:
         fresh.restore(t.toJson());                                    // set up again with another root
         CHECK((fresh.problem().empty() && !fresh.file()));
         CHECK(fresh.take(f.json(), f.sig(), &why) == Trust::Taken::Refused);
-        CHECK_EQ(why, "trust.json is not signed by this machine's root");
+        CHECK_EQ(why, "trust.json is not approved by this machine's root");
     }
 
     void aDamagedRecordTrustsNobody()
@@ -188,7 +188,7 @@ public:
         f.automation("bot", {"command:run-script"}, {"0011223344556677"});
         f.file.cosign = {"run-script"};
         CHECK_EQ(f.file.problem(), "");                      // a warning: it must not stand in the way of a revocation
-        CHECK_EQ(f.file.warnings(base::Time::now()), (std::vector<std::string>{"run-script needs two people, and 1 may sign it", "run-script needs two people, so bot can't sign it"}));
+        CHECK_EQ(f.file.warnings(base::Time::now()), (std::vector<std::string>{"run-script needs two people, and 1 may approve it", "run-script needs two people, so bot can't approve it"}));
     }
 
     // What must not stand in the way of an urgent revocation.
@@ -201,7 +201,7 @@ public:
         CHECK_EQ(f.file.problem(), "");
         const auto w = f.file.warnings(base::Time::now());
         CHECK_EQ(w.size(), 2u);
-        CHECK_EQ(w.front(), "run-script needs two people, and 1 may sign it");
+        CHECK_EQ(w.front(), "run-script needs two people, and 1 may approve it");
         CHECK_EQ(f.file.warnings(f.start + 200 * TestFleet::kDay).size(), 4u);
     }
 

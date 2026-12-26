@@ -6,7 +6,7 @@ nothing else, so an agent for an old system needs no more than HTTP requests and
 | | WebSocket | Server-sent events | Long polling | Ordinary requests only |
 |---|---|---|---|---|
 | Reports, results, script output, install logs | yes | yes | yes | yes |
-| Signed commands (install, roll back, scripts, stop, pause) | at once | at once | at once | at the next report |
+| Approved commands (install, roll back, scripts, stop, pause) | at once | at once | at once | at the next report |
 | Console lists, output and logs | at once | at once | at once | every 3 to 15 seconds |
 | Terminals, services and logs, screen sharing | yes | yes | yes | needs one of the three |
 
@@ -15,7 +15,7 @@ Clients try them from left to right. The two ends don't have to match: a machine
 ## The live channel
 One line per agent (`POST` or upgrade of `/v1/live`, signed with the machine's key) and one per console (`/admin/live`, with its sign-in).
 It carries **hints and no data**: names of topics with a version each (for an agent `commands` and `settings`). Whoever hears one asks the ordinary
-endpoints, whose answers are checked as always. Signed commands travel only in the reply to a report.
+endpoints, whose answers are checked as always. Approved commands travel only in the reply to a report.
 What the fleet [assigns](software-portal.md#assigning) reaches a machine as `settings`; consoles hear of it as `assignments`, and of help requests as `help`; so does a machine whose own request was taken or closed.
 
 - Client: `{"topics": {"commands": "<version it was told last>"}, "transports": ["websocket", "sse", "poll"]}`. An agent adds the serials it has seen.

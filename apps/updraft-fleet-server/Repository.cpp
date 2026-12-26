@@ -310,7 +310,7 @@ Repository::Answer Repository::take(const std::string &id, const std::string &n,
     if (Crypto::toHex(f.hash->finish()) == sha256) { f.ready = true; return state(200, true); }
     Fs::remove(incoming(sha256));
     f.startOver();
-    return no(422, "What arrived of " + name + " is not what was signed. Send it again.");
+    return no(422, "What arrived of " + name + " is not what was approved. Send it again.");
 }
 
 // The files of an upload that begins again and needs fewer of them.

@@ -18,7 +18,7 @@ On the others, up to 8 machines, asked in this order:
 
 ## What happens
 An agent that needs a package looks in its own cache, then asks the machines nearby, then uses a delta or the full download as before.
-The signed manifest's size and SHA-256 decide, so a machine nearby can waste time but never change a package. It gets one attempt: five
+The approved manifest's size and SHA-256 decide, so a machine nearby can waste time but never change a package. It gets one attempt: five
 seconds of silence, or less than about 32 KB/s, and the next one is asked. Its answer goes into a file of its own that the real download never continues.
 
 The request says which fleet asks: it carries this machine's certificate and is signed with its key, for that package and the next ten minutes. The sharing
@@ -28,7 +28,7 @@ The machine that shares sends up to 8 packages at once and tells others to go el
 `updraftctl agent history` shows `package downloaded from http://…`, or why no machine nearby had it.
 
 ## Limits
-- Both machines need a certificate, so they have joined a fleet server that signs ([central-control.md](central-control.md)). One without a certificate asks nobody nearby and downloads as before.
+- Both machines need a certificate, so they have joined a fleet server that approves ([central-control.md](central-control.md)). One without a certificate asks nobody nearby and downloads as before.
 - It is plain HTTP. Strangers can't ask for a package, but somebody who listens on that network can read one that goes by, and see which machine asks for what.
   If your packages are secret, share only on a network you trust.
 - A machine that was shut out can still fetch packages here until its certificate ends: the sharing machine is not told.

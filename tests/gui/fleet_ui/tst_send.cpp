@@ -363,7 +363,7 @@ public:
         w.desk.next();
         w.desk.setSecond(false);
         REQUIRE(w.desk.second());
-        UPDRAFT_COMPARE(w.desk.verb(), QString("Sign first"));
+        UPDRAFT_COMPARE(w.desk.verb(), QString("Approve first"));
         w.desk.key()->use(w.key(w.alex));
         w.desk.next();
         UPDRAFT_TRY_COMPARE(w.count("/admin/pending", "pending"), 1, 10000);

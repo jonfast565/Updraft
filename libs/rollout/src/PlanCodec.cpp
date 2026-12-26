@@ -200,7 +200,7 @@ private:
         if (o.isNull()) return true;
         Halt h;
         if (!keys(o, "halt", {"at", "ring", "reason"}) || !time(o, "at", &h.at) || !text(o, "reason", 2000, &h.reason)) return false;
-        if (!whole(o, "ring", 1, Plan::kMaxRings, &h.ring) || h.ring > int(p->signedRings.size())) return fail("halt: that ring was never signed");
+        if (!whole(o, "ring", 1, Plan::kMaxRings, &h.ring) || h.ring > int(p->signedRings.size())) return fail("halt: that ring was never approved");
         --h.ring;   // counted from 1 in the file, as people do
         p->halt = std::move(h);
         return true;

@@ -302,7 +302,7 @@ public:
         const auto back = SentCommand::read(env, "cmd-1", known, at(kNow), &why);
         REQUIRE_MESSAGE(back, why);
         REQUIRE(!SentCommand::read(env, "cmd-1", Operators::trust({&other}, {}, at(kNow)), at(kNow), &why));
-        UPDRAFT_COMPARE(why, std::string("It isn't signed by anybody in the trust file."));
+        UPDRAFT_COMPARE(why, std::string("It isn't approved by anybody in the trust file."));
         REQUIRE(!SentCommand::read(env, "cmd-1", Trust(), at(kNow), &why));
         REQUIRE(!SentCommand::read(env, "cmd-2", known, at(kNow), &why));   // another genuine command in its place
         UPDRAFT_COMPARE(why, std::string("The server gave back a different command."));

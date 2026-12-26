@@ -354,7 +354,7 @@ public:
         c.u.put(c.u.releaseFolder("1.0.0") + "/FIX.BAT", "changed");
         c.m.replacesAll = true;   // an application that is simply replaced needs no uninstaller
         REQUIRE(!c.run({"rollback", "fix"}));
-        REQUIRE(contains(c.why, "not the file the publisher signed"));
+        REQUIRE(contains(c.why, "not the file the publisher approved"));
         c.u.release("1.0.0");
         REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
         UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));

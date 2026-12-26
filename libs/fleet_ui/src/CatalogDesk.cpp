@@ -135,7 +135,7 @@ std::string CatalogDesk::systemName() const
 }
 
 QString CatalogDesk::emptyTitle() const { return m_store->state() == CatalogStore::Nowhere ? tr("Nowhere to publish") : tr("Nothing is offered yet"); }
-QString CatalogDesk::emptyText() const { return m_store->state() == CatalogStore::Nowhere ? tr("Choose where signed files go in Settings, Publishing.") : tr("People can install what you offer here."); }
+QString CatalogDesk::emptyText() const { return m_store->state() == CatalogStore::Nowhere ? tr("Choose where approved files go in Settings, Publishing.") : tr("People can install what you offer here."); }
 
 QString CatalogDesk::emptyAction() const { return m_store->state() == CatalogStore::Nowhere ? tr("Open Publishing") : whyNot().isEmpty() ? tr("Offer…") : QString(); }
 
@@ -170,7 +170,7 @@ void CatalogDesk::remove()
     m_ask({tr("Remove %1 from the catalogue?").arg(name()), tr("Its description and grant are gone. Machines that have it keep it."), tr("Remove")}, [this, id = package()->id, name = name()] {
         CatalogStore::Edit e;
         e.changes.add(Json().set("do", "remove").set("package", id));
-        e.question = {tr("Remove %1").arg(name), tr("The catalogue without it."), {}, tr("Sign")};
+        e.question = {tr("Remove %1").arg(name), tr("The catalogue without it."), {}, tr("Approve")};
         m_store->submit(std::move(e), said(tr("%1 is no longer in the catalogue.").arg(name)));
     });
 }
@@ -184,6 +184,6 @@ void CatalogDesk::send()
     m_core->openPush(fleet::CommandAction::Install, chosen(), {}, nullptr, m_store->versionOf(chosen().toStdString()));
 }
 
-void CatalogDesk::resign() { m_store->resign(said(tr("Signed again."))); }
+void CatalogDesk::resign() { m_store->resign(said(tr("Approved again."))); }
 
 } // namespace updraft::fleet_ui

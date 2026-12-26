@@ -41,9 +41,9 @@ SignerChange SignerChange::grant(const Renewal &request, const std::string &inst
 {
     const QString id = q(request.account()), old = q(instead);
     SignerChange c;
-    if (instead.empty()) c = {QStringLiteral("Grant %1").arg(id), QStringLiteral("%1 may sign: %2.").arg(id, q(base::Text::join(who.may, ", "))), {}, QStringLiteral("Grant"), QStringLiteral("%1 may sign now.").arg(id), {}};
+    if (instead.empty()) c = {QStringLiteral("Grant %1").arg(id), QStringLiteral("%1 may approve: %2.").arg(id, q(base::Text::join(who.may, ", "))), {}, QStringLiteral("Grant"), QStringLiteral("%1 may approve now.").arg(id), {}};
     else c = {QStringLiteral("Replace %1").arg(old), QStringLiteral("%1 gets the rights of %2.").arg(id, old),
-              QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again.").arg(old), QStringLiteral("Replace"),
+              QStringLiteral("What %1 approved counts no longer: the policy and releases have to be approved again.").arg(old), QStringLiteral("Replace"),
               QStringLiteral("%1 is revoked, and %2 is in its place.").arg(old, id), {}, true};
     if (replaced) c.warning += u' ' + atTheLatest(*replaced, base::Time::now());
     Account next;
@@ -102,7 +102,7 @@ SignerChange SignerChange::automation(SignerChange c, const QString &machines, c
 SignerChange SignerChange::rights(const Account &a, const std::vector<std::string> &may, const std::optional<std::vector<std::string>> &machines)
 {
     const QString name = q(a.name());
-    return {QStringLiteral("Change rights"), QStringLiteral("%1 may sign: %2.").arg(name, may.empty() ? QStringLiteral("nothing") : q(base::Text::join(may, ", "))), {}, QStringLiteral("Change"),
+    return {QStringLiteral("Change rights"), QStringLiteral("%1 may approve: %2.").arg(name, may.empty() ? QStringLiteral("nothing") : q(base::Text::join(may, ", "))), {}, QStringLiteral("Change"),
             QStringLiteral("The rights of %1 are changed.").arg(name), [id = a.id, may, machines](TrustEditor &e, const RenewalRound &) {
                 const std::string why = e.allow(id, may);
                 return why.empty() && machines ? e.reach(id, *machines) : why;
@@ -113,22 +113,22 @@ SignerChange SignerChange::dropOld(const Account &a)
 {
     const QString name = q(a.name());
     return {QStringLiteral("End old certificate"), QStringLiteral("Of %1, only the newer certificate counts from now on.").arg(name),
-            QStringLiteral("A policy signed with the old one ends too. Has %1 switched to the new one?").arg(name), QStringLiteral("End it"), QStringLiteral("The old certificate of %1 has ended.").arg(name),
+            QStringLiteral("A policy approved with the old one ends too. Has %1 switched to the new one?").arg(name), QStringLiteral("End it"), QStringLiteral("The old certificate of %1 has ended.").arg(name),
             [id = a.id, fingerprint = a.certificates.front().fingerprint()](TrustEditor &e, const RenewalRound &round) { e.keepReleasesOf(id, round.releases); return e.drop(id, fingerprint); }, true};
 }
 
 SignerChange SignerChange::revoke(const Account &a)
 {
     const QString name = q(a.name());
-    return {QStringLiteral("Revoke %1").arg(name), QStringLiteral("%1 may sign nothing any more, and the name is never used again.").arg(name),
-            QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again. %2").arg(name, atTheLatest(a, base::Time::now())).trimmed(), QStringLiteral("Revoke"), QStringLiteral("%1 is revoked.").arg(name),
+    return {QStringLiteral("Revoke %1").arg(name), QStringLiteral("%1 may approve nothing any more, and the name is never used again.").arg(name),
+            QStringLiteral("What %1 approved counts no longer: the policy and releases have to be approved again. %2").arg(name, atTheLatest(a, base::Time::now())).trimmed(), QStringLiteral("Revoke"), QStringLiteral("%1 is revoked.").arg(name),
             [id = a.id](TrustEditor &e, const RenewalRound &round) { e.forgetReleasesOf(id, round.releases); return e.revoke(id); }, true};
 }
 
 SignerChange SignerChange::mode(SigningMode::Kind kind)
 {
     const QString warning = kind == SigningMode::Kind::TwoPeople ? QStringLiteral("Terminals, remote desktop, and services and logs are taken away from everybody.")
-                            : kind == SigningMode::Kind::People  ? QStringLiteral("The policy the server signed ends with this: a person has to sign it again.") : QString();
+                            : kind == SigningMode::Kind::People  ? QStringLiteral("The policy the server approved ends with this: a person has to approve it again.") : QString();
     const QString name = modeName(kind) + u'.';
     return {QStringLiteral("How much needs a person"), name, warning, QStringLiteral("Change"), name, [kind](TrustEditor &e, const RenewalRound &) -> std::string {
                 const auto c = SigningMode::change(kind, e.file());
@@ -142,8 +142,8 @@ SignerChange SignerChange::mode(SigningMode::Kind kind)
 QString SignerChange::modeName(SigningMode::Kind kind)
 {
     switch (kind) {
-    case SigningMode::Kind::Central: return QStringLiteral("The server signs");
-    case SigningMode::Kind::TwoPeople: return QStringLiteral("The server signs, two people for code");
+    case SigningMode::Kind::Central: return QStringLiteral("The server approves");
+    case SigningMode::Kind::TwoPeople: return QStringLiteral("The server approves, two people for code");
     case SigningMode::Kind::People: break;
     }
     return QStringLiteral("People only");
@@ -191,8 +191,8 @@ QString SignerChange::stateOf(const Account &a, base::TimePoint now)
 QString SignerChange::serverText(const QJsonObject &s)
 {
     const QString account = s.value(u"account").toString(), problem = s.value(u"problem").toString();
-    if (s.isEmpty()) return QStringLiteral("This server has no account and signs nothing.");
-    return problem.isEmpty() ? QStringLiteral("This server signs as %1.").arg(account) : QStringLiteral("This server (%1) signs nothing: %2.").arg(account, problem);
+    if (s.isEmpty()) return QStringLiteral("This server has no account and approves nothing.");
+    return problem.isEmpty() ? QStringLiteral("This server approves as %1.").arg(account) : QStringLiteral("This server (%1) approves nothing: %2.").arg(account, problem);
 }
 
 QString SignerChange::automationText(const QJsonObject &a)
@@ -200,7 +200,7 @@ QString SignerChange::automationText(const QJsonObject &a)
     const QString account = a.value(u"account").toString(), problem = a.value(u"problem").toString();
     if (a.isEmpty()) return QStringLiteral("Every command needs a person.");
     if (const QJsonObject s = a.value(u"stopped").toObject(); !s.isEmpty()) return QStringLiteral("Stopped by %1.").arg(q(fleet::SignerLabel::revealed(s.value(u"by").toString().toStdString())));
-    if (!problem.isEmpty()) return QStringLiteral("Automation (%1) signs nothing: %2.").arg(account, problem);
+    if (!problem.isEmpty()) return QStringLiteral("Automation (%1) approves nothing: %2.").arg(account, problem);
     return QStringLiteral("AI clients with the right access key run commands as %1, on %2. In the last hour: %3 of %4.")
         .arg(account, a.value(u"machines").toArray().size() == 1 ? QStringLiteral("1 machine") : QStringLiteral("%1 machines").arg(a.value(u"machines").toArray().size()))
         .arg(a.value(u"last_hour").toInt()).arg(a.value(u"per_hour").toInt());

@@ -30,7 +30,7 @@ base::Result<BuiltManifest> ReleaseJoin::add(const std::string &there, const std
     if (!old || !next || !Manifest::fromJson(there)) return refused("what is there cannot be read");
     if (named(*old) != named(*next)) return refused(named(*old) + " is there under this name, not " + named(*next));
     // the very key: nobody signs over what somebody else made
-    if (signature != Signatures::file(DocumentKind::Release, there, secretKey)) return refused(named(*old) + " is there already, signed with another key");
+    if (signature != Signatures::file(DocumentKind::Release, there, secretKey)) return refused(named(*old) + " is there already, approved with another key");
     const auto had = systems(*old);
     Json::Array all = (*old)["artifacts"].array();
     for (const Json &a : (*next)["artifacts"].array()) {
@@ -43,7 +43,7 @@ base::Result<BuiltManifest> ReleaseJoin::add(const std::string &there, const std
     if (!(*next)["notes_md"].asString().empty()) old->set("notes_md", (*next)["notes_md"].asString());
     built.json = old->dump(4) + "\n";
     std::string why;
-    if (!Manifest::fromJson(built.json, &why)) return refused("the manifest would be rejected by agents: " + why);
+    if (!Manifest::fromJson(built.json, &why)) return refused("the manifest would be refused by agents: " + why);
     built.signature = Signatures::file(DocumentKind::Release, built.json, secretKey);
     return built;
 }

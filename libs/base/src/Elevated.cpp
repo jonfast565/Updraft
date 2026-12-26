@@ -16,7 +16,7 @@
 
 namespace updraft::base {
 
-namespace { constexpr const char *kDeclined = "elevation was declined"; }
+namespace { constexpr const char *kDeclined = "elevation was denied"; }
 
 // Waits for the helper however long the person takes at the prompt.
 Elevated::Result Elevated::helper(const std::string &program, const std::vector<std::string> &args, bool forward)
@@ -49,7 +49,7 @@ Elevated::Result Elevated::run(const std::string &program, const std::vector<std
     sei.nShow = forward ? SW_NORMAL : SW_HIDE;
     if (!ShellExecuteExW(&sei) || !sei.hProcess) {
         r.declined = GetLastError() == ERROR_CANCELLED;
-        r.why = "elevation was declined or failed";
+        r.why = "elevation was denied or failed";
         return r;
     }
     WaitForSingleObject(sei.hProcess, INFINITE);

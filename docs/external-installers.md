@@ -1,6 +1,6 @@
 # Vendor installers (MSI, setup.exe, .pkg, .dmg, Qt Installer Framework)
 
-An artifact in a signed manifest may be a vendor's installer instead of an `.upkg`. The agent downloads and verifies it like any
+An artifact in an approved manifest may be a vendor's installer instead of an `.upkg`. The agent downloads and verifies it like any
 package, then runs it unattended. Because that runs someone else's code as the agent's user (often root or SYSTEM), **a person
 has to grant it for each product**, unless a machine's settings [do without](#without-a-grant).
 
@@ -57,18 +57,18 @@ updraftctl catalog --server URL grant qt --vendor-installer --vendor-host downlo
 - A machine's owner can turn all of them off: `"external_installers": {"enabled": false}`, and lock it.
 
 ### Without a grant
-`"external_installers": {"without_grant": true}` is off unless somebody switches it on. In the console it is a protected setting, so a person signs it. Then:
+`"external_installers": {"without_grant": true}` is off unless somebody switches it on. In the console it is a protected setting, so a person approves it. Then:
 
-- **The products that the machine's own settings name** (`products`) need no grant for a vendor's installer: the signed release and the signed policy are enough. Going back needs none either.
+- **The products that the machine's own settings name** (`products`) need no grant for a vendor's installer: the approved release and the approved policy are enough. Going back needs none either.
 - **Software from the catalogue** still needs its grant.
 - **A grant that somebody withdrew still counts:** that installer doesn't run until there is a new grant. A machine learns of it with the catalogue, so one that can't fetch it doesn't know.
 - **Licences are not asked about.** Whoever publishes the release accepts them.
-- A pinned download, and every redirect, has to stay on the server that the signed manifest names, or on those of a grant. A vendor that redirects to another server needs a grant that names it.
+- A pinned download, and every redirect, has to stay on the server that the approved manifest names, or on those of a grant. A vendor that redirects to another server needs a grant that names it.
 
-Whoever may sign releases, a build system included, can then run any program on these machines, often as root or SYSTEM, once the policy names that version.
+Whoever may approve releases, a build system included, can then run any program on these machines, often as root or SYSTEM, once the policy names that version.
 
 ## What the agent does
-1. The signed manifest's SHA-256 and size are the root of trust; the file is verified after download and **again immediately before launch**.
+1. The approved manifest's SHA-256 and size are the root of trust; the file is verified after download and **again immediately before launch**.
 2. If the manifest names a `signer`, macOS checks it (`pkgutil --check-signature` for `.pkg`, `codesign` otherwise) against the Team ID. The signature has to be
    valid, not only name the team.
    Windows checks the Authenticode signature inside the file: valid, trusted, not revoked (asked online, so the machine must reach the
@@ -101,7 +101,7 @@ Credentials (a Qt Account) are typed by you into the vendor's installer, never p
 
 ## Licences from the console
 `updraftctl fleet push install ... --accept-license LGPL-3.0` (and the "Licence accepted" field under **Send…**) puts the licence name into
-the signed command. Agents with a grant for the product's vendor installer then accept that licence for that product until they
+the approved command. Agents with a grant for the product's vendor installer then accept that licence for that product until they
 restart. The publisher is accepting on behalf of the fleet: only do it for licences you may accept.
 
 ## In the console

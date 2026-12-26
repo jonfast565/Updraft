@@ -56,7 +56,7 @@ QString SessionDesk::whyNot() const
     if (m_asking) return tr("Asking the fleet server.");
     if (const RoleGate *gate = m_core->session()->gate(); !gate->may("operator")) return gate->why("operator");
     if (!minutesProblem().isEmpty() || !waitProblem().isEmpty()) return tr("Something above is not right yet.");
-    return m_key.ready() ? QString() : tr("Choose the signing key.");
+    return m_key.ready() ? QString() : tr("Choose the approval key.");
 }
 
 QString SessionDesk::whenTold() const
@@ -124,7 +124,7 @@ QString SessionDesk::whyNotSign() const
 {
     const Trust &trust = m_core->fleetTrust()->trust();
     if (!trust.file()) return {};   // sending says what is missing
-    if (m_core->needsTwo(m_action)) return tr("This needs two signatures, and a session can't wait for the second.");
+    if (m_core->needsTwo(m_action)) return tr("This needs two approvals, and a session can't wait for the second.");
     const auto key = keys::SigningKey::load(m_signer);
     if (!key.ok()) return QString::fromStdString(key.error);
     return QString::fromStdString(fleet::Rights::signingProblem(trust, m_action, KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), false, m_minutes.toInt() > fleet::SessionGrant::kUsualMinutes));

@@ -80,7 +80,7 @@ public:
         AgentRig alone;
         alone.make(false);
         UPDRAFT_COMPARE(alone.broker->start(alone.command(), {}), std::string("unsupported"));
-        REQUIRE_MESSAGE(Text::contains(off.history, "an unknown signer asked for one: refused (terminal-off)"), off.history);
+        REQUIRE_MESSAGE(Text::contains(off.history, "an unknown approver asked for one: refused (terminal-off)"), off.history);
     }
 
     // A shell for one person would get around what the owner wants two people for.

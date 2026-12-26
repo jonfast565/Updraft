@@ -39,7 +39,7 @@ bool SetupCommand::make(const std::string &config, const First &first, std::stri
     FleetServer::Options o;
     if (!ServerConfig::load(config, &o, why)) return false;
     if (FleetServer::sqliteFile(o).empty() && o.dbUrl.empty()) { *why = "a server without a database keeps no accounts"; return false; }
-    if (!o.signer.on()) { *why = "the config has no signer"; return false; }
+    if (!o.signer.on()) { *why = "the config has no approver"; return false; }
     o.accounts.events = EventLog::write;
     FleetServer server(o);
     if (!server.start(why)) return false;

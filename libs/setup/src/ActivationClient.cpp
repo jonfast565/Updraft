@@ -138,7 +138,7 @@ ActivationOutcome ActivationClient::evaluate(const base::Error *error, bool time
     if (m_req.rootKey.empty()) return evaluateBody(m_req, m_nonce, CarriedProof::textOf(m_answer.body));
     std::string why;
     const auto proof = CarriedProof::check(DocumentKind::Activation, Right::kActivation, m_answer.body, m_req.rootKey, &why);
-    if (!proof) return outcome(ActivationOutcome::Untrusted, "The activation server's answer is not signed by the publisher (" + why + ").");
+    if (!proof) return outcome(ActivationOutcome::Untrusted, "The activation server's answer is not approved by the publisher (" + why + ").");
     return evaluateBody(m_req, m_nonce, proof->text);
 }
 

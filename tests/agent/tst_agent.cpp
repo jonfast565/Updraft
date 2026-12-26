@@ -443,7 +443,7 @@ public:
         REQUIRE(e.start(&err));
         REQUIRE(runUntilIdle(e));
         REQUIRE(f.installed(e.db()).empty());
-        REQUIRE(::updraft::base::Text::contains(e.status()["lastCheckError"].asString(), "rejected"));
+        REQUIRE(::updraft::base::Text::contains(e.status()["lastCheckError"].asString(), "refused"));
         REQUIRE(!::updraft::test::FileInfo::exists(f.instDir()));
     }
 

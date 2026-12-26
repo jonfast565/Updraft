@@ -25,7 +25,7 @@ enum class KeyScope {
 class UPDRAFT_ACCOUNTS_EXPORT KeyScopes {
 public:
     static const std::vector<KeyScope> &all();
-    static const char *name(KeyScope s);                          // "read", "private", "change", "sign", "run"
+    static const char *name(KeyScope s);                          // "read", "private", "change", "approve", "run"
     static std::optional<KeyScope> parse(std::string_view name);
     static Role least(KeyScope s);                                // the role somebody needs to hand it on
     // What a call of this endpoint takes; nullopt: it is for people only.
