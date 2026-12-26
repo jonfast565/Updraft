@@ -5,6 +5,7 @@
 #include "updraft/legacy/Progress.h"
 #include "WinComputer.h"
 #include "WinScreen.h"
+#include "WinSystem.h"
 #include "updraft/legacy/Host.h"
 
 #include <memory>
@@ -22,6 +23,7 @@ public:
     void step(const legacy::Step &step) override { m_progress.step(step); }
     void progress(int percent) override { m_progress.progress(percent); NtSystem::yield(); }
     legacy::Computer *computer() override { return &m_computer; }
+    const legacy::SystemAccess *system() const override { return NtSystem::win31() ? nullptr : &m_system; }
     legacy::Screen *screen() override { return &m_screen; }
     std::string program() const override { return programFolder() + "\\" + NtSystem::client(); }
     bool replacesRunning() const override;
@@ -76,6 +78,7 @@ private:
     legacy::ProgressFile m_progress{*this, programFolder() + "\\progress.ini"};
     legacy::Tls m_tls{*this, programFolder()};
     WinComputer m_computer;
+    WinSystem m_system;
     WinScreen m_screen;
 };
 

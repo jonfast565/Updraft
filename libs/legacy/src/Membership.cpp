@@ -152,6 +152,7 @@ bool Membership::settings(const Json &answer)
     SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
     const std::string before = keeper.dump();
     keeper.reached();
+    m_reached = true;
     const auto works = [this](const SettingsKeeper &with, std::string *why) { return CentralSettings::with(m_config.own, with, m_host, why).has_value(); };
     const auto taken = keeper.take(answer["settings"], m_trust, m_machine, m_host.now(), works);
     if (keeper.dump() != before) m_state.settings = keeper.dump();
@@ -186,7 +187,7 @@ std::string Membership::send(std::vector<Json> &records)
 
 std::string Membership::talk(const Json &about, Commands &commands, bool take, bool *newSettings)
 {
-    *newSettings = false;
+    *newSettings = m_reached = false;
     if (!m_config.report.server) return {};
     std::string why = findServer();
     if (!why.empty()) return why;

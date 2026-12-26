@@ -104,11 +104,17 @@ std::string SettingsBook::value(const Row &r, const Json &v) const
     return s.empty() ? "None" : s;
 }
 
+// What the operating system is to have: only when it isn't so, that is what somebody looks for in the list.
+bool SettingsBook::fine(const Row &r)
+{
+    return std::all_of(r.system.begin(), r.system.end(), [](const auto &s) { return s.second.is == SystemState::Is::InPlace; });
+}
+
 SettingsBook::Line SettingsBook::line(const Row &r) const
 {
     const auto words = SettingWords::of(r.path);
     const auto now = m_drafts.now(r);
-    return {out(m_view < kSections ? words.section + ": " + words.name : words.name), out(now.sure ? value(r, now.value) : "Default"), m_drafts.changed(r.path) ? "Not saved" : kFrom[int(now.source)]};
+    return {out(m_view < kSections ? words.section + ": " + words.name : words.name), out(now.sure ? value(r, now.value) : "Default"), m_drafts.changed(r.path) ? "Not saved" : !fine(r) ? SystemWords::sum(r.system) : kFrom[int(now.source)]};
 }
 
 std::vector<SettingsBook::Line> SettingsBook::lines() const
@@ -219,6 +225,7 @@ std::string SettingsBook::aboutRow(const Row &r) const
     if (!r.fleet.isNull()) all.push_back("The fleet: " + value(r, r.fleet) + ".");
     if (!now.own.isNull() && now.source != Source::Here && r.path != "root_certificate") all.push_back("This computer: " + value(r, now.own) + ".");
     if (!r.lock.empty() && r.lock != r.path) all.push_back(r.lock == "*" ? "Everything is kept from the fleet here." : "Kept with all of \"" + r.lock + "\".");
+    if (!fine(r)) for (const std::string &s : SystemWords::lines(r.system, 3)) all.push_back(s + ".");
     if (const std::string why = whyNot(r); !why.empty()) all.push_back(why);
     else if (const std::string hint = m_editor.hint(); !hint.empty()) all.push_back(hint);
     return Text::join(all, " ");

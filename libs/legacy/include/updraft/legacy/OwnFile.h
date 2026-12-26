@@ -3,6 +3,7 @@
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
+#include "updraft/model/SystemReport.h"
 
 #include <string>
 #include <vector>
@@ -19,6 +20,7 @@ public:
 
     // {"settings": SettingRows, "root": a hash, "fleet": it has one, "paths": how they are written here, "https": it speaks that, "problem": why the file is bad}
     static Json view(Host &host, const std::string &folder);
+    static SystemReport::States statesOf(Host &host, const std::string &folder);
     static void show(Host &host, const std::string &folder);                  // writes kShown, when it is another
     // What a window asks for: "" or why not. `file` is read once, and has to be the one with this SHA-256.
     static std::string apply(Host &host, const std::string &folder, const std::string &file, const std::string &sha256);

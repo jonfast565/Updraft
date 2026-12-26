@@ -159,7 +159,9 @@ std::string SystemWords::reason(const std::string &why)
         {"a-link", "the path goes over a link"}, {"own-file", "it belongs to Updraft"}, {"too-large", "the file there is too large"}, {"other-kind", "what is there could not be put back"},
         {"managed", "a domain, a profile or device management sets it"}, {"own-rules", "the machine has firewall rules of its own"}, {"no-firewall", "neither ufw nor firewalld is installed"},
         {"no-desktop", "neither GNOME nor KDE is installed"}, {"listeners-unknown", "who needs to be let in can't be told"}, {"service-off", "the service of Windows Update is switched off"},
-        {"no-tool", "a program for it is missing"}, {"timeout", "it took too long"}, {"busy", "the system was busy"}, {"failed", "the system refused"}, {"unsupported", "this system has nothing like it"}, {"permission", "the updater may not"},
+        {"no-tool", "a program for it is missing"}, {"timeout", "it took too long"}, {"busy", "the system was busy"}, {"no-restart", "a service can't be restarted from here"}, {"no-rights", "this disk can't say who may read a file"}, {"failed", "the system refused"}, {"unsupported", "this system has nothing like it"}, {"permission", "the updater may not"},
+        {"system-service", "the system needs it"}, {"own-service", "it is Updraft's own"}, {"others-need-it", "other services need it"}, {"not-told", "the system doesn't say"},
+        {"did-not-stay", "it did not stay"}, {"not-written-down", "what was there before could not be written down"},
     };
     if (const auto it = words.find(why); it != words.end()) return it->second;
     if (why.starts_with("no-rule: ")) return "it would cut off " + why.substr(9);

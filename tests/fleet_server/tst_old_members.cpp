@@ -1,5 +1,6 @@
 // Old systems as members of a fleet: the real client code against the real fleet server, over plain HTTP that somebody listens to.
 #include "OldMembers.h"
+#include "../legacy/PretendSystem.h"
 
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
@@ -139,6 +140,37 @@ public:
         UPDRAFT_COMPARE(pc.view.software.size(), std::size_t(1));
     }
 
+    // A person signs what is to be in a file; the server hears how that stands, and what somebody else did to it.
+    void keepsItsSystemAsTheFleetSays()
+    {
+        Bench b;
+        test::Ground ground;
+        test::FakeAccess access;
+        OldPc pc(b, "OLDPC", b.code());
+        pc.m.ground = &ground;
+        pc.m.keeps = &access;
+        REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+        const std::string id = b.machine().machine, place = std::filesystem::canonical(std::filesystem::temp_directory_path()).string() + "/old-" + Crypto::toHex(Crypto::randomBytes(8)), motd = place + "/motd";
+        b.set(Json().set("system.apply", "keep").set("system.firewall", "on").set("system.files", Json().set("motd", Json().set("system", "macos").set("path", motd).set("text", "hello"))));
+        b.sign();
+        REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+        const auto about = [&] { return b.s->call("GET", "/admin/machines/" + id, b.admin).body; };
+        UPDRAFT_COMPARE(Fs::readFile(motd, 100).value_or(""), std::string("hello"));
+        UPDRAFT_COMPARE(about()["system"].dump(), std::string(R"({"file:motd":{"state":"in-place"}})"));
+        const Json seen = b.settings(id)["seen"];
+        REQUIRE((!seen["trial"].asBool() && seen["ignored"].dump() == R"(["system.firewall"])"));
+        const Json kept = Json::parse(pc.state()["kept"].asString()).value_or(Json());
+        REQUIRE_MESSAGE((!kept.isNull() && !Text::contains(kept.dump(), "fresh")), kept.dump());         // nothing to undo any more
+
+        REQUIRE(Fs::writeFileAtomic(motd, "somebody else's"));
+        REQUIRE(pc.run() == Cli::Ok);
+        UPDRAFT_COMPARE(Fs::readFile(motd, 100).value_or(""), std::string("hello"));
+        const Json changes = b.s->call("GET", "/admin/changes?machine=" + id, b.admin).body;
+        REQUIRE_MESSAGE(Text::contains(changes.dump(), "put-back"), changes.dump());
+        REQUIRE(!Text::contains(about().dump() + changes.dump(), motd));                                  // names and states, no paths
+        std::filesystem::remove_all(place);
+    }
+
     // The fleet server puts it there: at the next check, and the server hears how it went.
     void whatTheFleetAssigns()
     {
@@ -258,12 +290,22 @@ public:
         std::filesystem::copy_file(l.root + "/build/win9x/updraft9x.exe", l.folder + "/APP/UPDRAFT9X.EXE");
         std::string go = "cd APP\r\n";
         for (int i = 0; i < 12; ++i) go += "UPDRAFT9X.EXE check > ..\\CHECK.TXT\r\n";
+        // What the fleet keeps there: as it was set, after somebody changed it, and after the next run.
+        l.b.set(json(R"j({"system.apply":"keep","system.firewall":"on","system.files":{"motd":{"system":"windows","path":"C:\\FLEET\\Message of the day.txt","text":"hello\n"}},
+            "system.registry":{"owner":{"key":"SOFTWARE\\ExampleFleet","name":"Owner","type":"sz","value":"Accounts"},"level":{"key":"SOFTWARE\\ExampleFleet","name":"Level","type":"dword","value":"258"}}})j"));
+        const auto look = [](const std::string &n) { return "copy C:\\FLEET\\MESSAG~1.TXT KEPT" + n + ".TXT\r\n"; };
+        go += "cd ..\r\n" + look("1") + "echo other> C:\\FLEET\\MESSAG~1.TXT\r\n" + look("2") + "cd APP\r\nUPDRAFT9X.EXE check > ..\\CHECK2.TXT\r\ncd ..\r\n" + look("3") + "cd APP\r\n";
         REQUIRE(Fs::writeFileAtomic(l.folder + "/GO.BAT", go + "UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy config.jsn ..\\CONFIG.JSN\r\n"));
         l.run({"QEMU=1", l.root + "/tools/win9x/run-on-windows95.sh", image, l.folder, "300"});
+        if (const char *keep = std::getenv("UPDRAFT_RESULTS")) std::filesystem::copy(l.folder + "/result", keep, std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
         l.look("CONFIG.JSN", "PROOF.TXT");
         l.orders("applied", "Windows 95", "AUTOEXEC.BAT", "START.REG");
         CHECK(Text::contains(l.b.text(l.b.read(l.scriptId, l.b.kim)), "it is here"));
         CHECK(Text::contains(l.file("STATUS.TXT"), "app  1.0.0"));
+        for (const char *n : {"1", "2", "3"}) CHECK_MESSAGE(Text::contains(l.file(std::string("KEPT") + n + ".TXT"), n[0] == '2' ? "other" : "hello"), n);
+        UPDRAFT_COMPARE(l.b.s->call("GET", "/admin/machines/" + l.b.machine, l.b.admin).body["system"].dump(), std::string(R"({"file:motd":{"state":"in-place"},"registry:level":{"state":"in-place"},"registry:owner":{"state":"in-place"}})"));
+        const std::string changes = l.b.s->call("GET", "/admin/changes?machine=" + l.b.machine, l.b.admin).body.dump();
+        CHECK_MESSAGE(Text::contains(changes, "put-back"), changes);
     }
 
     // UPDRAFT_MACOS9_CD=<install CD> UPDRAFT_MACOS9_DISK=<initialised disk>, and HFS as in run-on-macos9.sh. UPDRAFT_RESULTS=<folder> keeps the pictures.
@@ -580,3 +622,4 @@ UPDRAFT_CASE(TstOldMembers, renewsItsKeyWithoutRandomNumbers)
 UPDRAFT_CASE(TstOldMembers, aClockThatGoesBackACopyAndTheDoor)
 UPDRAFT_CASE(TstOldMembers, goesBackWithoutItsServer)
 UPDRAFT_CASE(TstOldMembers, theSettingsSurviveTheCode)
+UPDRAFT_CASE(TstOldMembers, keepsItsSystemAsTheFleetSays)

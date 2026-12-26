@@ -3,6 +3,7 @@
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Paths.h"
 #include "updraft/legacy/Proxy.h"
+#include "updraft/model/SystemItems.h"
 #include "updraft/model/InstallSchedule.h"
 #include "updraft/model/UndoRule.h"
 
@@ -70,6 +71,7 @@ struct UPDRAFT_LEGACY_EXPORT Config {
         int maxOutputKib = 1024;
     } scripts;
     bool messages = true;              // shows what a signed command has to say to the people here
+    SystemItems system;                // how the operating system is to be
     bool automation = false;           // takes commands that no person signed (Account::Kind::Automation)
     struct Collect {                   // files a signed command may ask for, by name
         bool enabled = false;

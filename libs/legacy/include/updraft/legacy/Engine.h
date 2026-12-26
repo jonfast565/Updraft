@@ -15,6 +15,7 @@
 #include "updraft/model/Policy.h"
 #include "updraft/model/SoftwareOffer.h"
 #include "updraft/model/StepBack.h"
+#include "updraft/model/SystemKeeper.h"
 #include "updraft/model/Trust.h"
 
 #include <map>
@@ -139,6 +140,14 @@ private:
         bool olderToo = false;   // a person may install it over a newer one, whatever that one says
         bool attended() const { return artifact.installer && artifact.installer->attended; }
     };
+
+    // The operating system's own settings (EngineSystem.cpp)
+    SystemKeeper systemKeeper();
+    void keepSystem();
+    void noteSystem(const SystemKeeper::Outcome &out);
+    void forgetSystem();
+    void systemTold();
+    bool m_looked = false;
 
     void joinFleet();
     ComputerDetails details() const;

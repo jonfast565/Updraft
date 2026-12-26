@@ -104,6 +104,7 @@ KERNEL32.DLL CreateFileA
 KERNEL32.DLL CreateMutexA
 KERNEL32.DLL CreateProcessA
 KERNEL32.DLL DeleteCriticalSection
+KERNEL32.DLL DeleteFileA
 KERNEL32.DLL EnterCriticalSection
 KERNEL32.DLL FindClose
 KERNEL32.DLL FindFirstFileA
@@ -148,6 +149,7 @@ KERNEL32.DLL IsDBCSLeadByte
 KERNEL32.DLL LeaveCriticalSection
 KERNEL32.DLL LoadLibraryA
 KERNEL32.DLL LocalFree
+KERNEL32.DLL MoveFileA
 KERNEL32.DLL MultiByteToWideChar
 KERNEL32.DLL OpenProcess
 KERNEL32.DLL QueryPerformanceCounter
@@ -155,6 +157,7 @@ KERNEL32.DLL RemoveDirectoryA
 KERNEL32.DLL ResumeThread
 KERNEL32.DLL SetErrorMode
 KERNEL32.DLL SetEvent
+KERNEL32.DLL SetFileAttributesA
 KERNEL32.DLL SetUnhandledExceptionFilter
 KERNEL32.DLL Sleep
 KERNEL32.DLL SystemTimeToFileTime

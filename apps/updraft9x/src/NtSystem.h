@@ -9,6 +9,7 @@ namespace updraft::win9x {
 class NtSystem {
 public:
     static int version();                     // 0 = Windows 3.1 to Me, else 3 or 4 (NT), 5 (2000, XP), 6 (Vista to 8.1)
+    static bool on64Bit();                    // this 32-bit program runs on a 64-bit Windows
     static bool shell95();                    // the desktop of Windows 95, with shortcuts; Windows and NT 3.x have the Program Manager
     static bool win31();                      // Windows 3.1 with Win32s
     static const char *client();              // the client's file name

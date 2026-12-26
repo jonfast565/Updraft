@@ -95,7 +95,7 @@ updraft_add_test(tst_old_desktop SOURCES fleet_server/tst_old_desktop.cpp fleet_
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_stolen_server SOURCES fleet_server/tst_stolen_server.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle Updraft::secret_store)
 endif()
-updraft_add_test(tst_old_members SOURCES fleet_server/tst_old_members.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
+updraft_add_test(tst_old_members SOURCES fleet_server/tst_old_members.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/PretendSystem.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
 target_compile_definitions(tst_old_members PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_test(tst_automation_signer SOURCES fleet_server/tst_automation_signer.cpp fleet_server/OldMembers.h legacy/LegacyFixture.h legacy/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::secret_store Updraft::io_curl)
 target_compile_definitions(tst_automation_signer PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
@@ -289,6 +289,7 @@ if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_legacy_packages SOURCES legacy/tst_legacy_packages.cpp legacy/LegacyFixture.h LIBS Updraft::legacy Updraft::model Updraft::certs Updraft::package Updraft::uds_lang)
 endif()
 updraft_add_test(tst_legacy_settings SOURCES legacy/tst_legacy_settings.cpp legacy/LegacyFixture.h LIBS Updraft::legacy Updraft::settings Updraft::model Updraft::certs)
+updraft_add_test(tst_legacy_system SOURCES legacy/tst_legacy_system.cpp legacy/LegacyFixture.h legacy/PretendSystem.h LIBS Updraft::legacy Updraft::settings Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_random SOURCES legacy/tst_legacy_random.cpp legacy/LegacyFixture.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_network SOURCES legacy/tst_legacy_network.cpp legacy/LegacyFixture.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_batch_wrapper SOURCES legacy/tst_batch_wrapper.cpp ${CMAKE_SOURCE_DIR}/apps/updraft9x/src/BatchWrapper.cpp LIBS Updraft::legacy)

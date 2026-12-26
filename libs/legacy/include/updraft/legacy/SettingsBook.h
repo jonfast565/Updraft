@@ -73,6 +73,7 @@ private:
     const Row *row() const;
     bool fits(const Row &r) const;
     Line line(const Row &r) const;
+    static bool fine(const Row &r);
     std::string value(const Row &r, const Json &v) const;
     std::string whyNot(const Row &r) const;
     std::string aboutRow(const Row &r) const;

@@ -91,7 +91,7 @@ set(_core "")
 foreach(_f IN ITEMS Json Version Text TextCase TextCodec Time LocalTime Url Redirect Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedSoftware Catalog CatalogKeeper EnrolCode InstallGate InstallPermit InstallSchedule MachineKey MachineName ComputerDetails DiskReport FleetAdvice HelpRequest MachineSettings Manifest Policy PolicyTarget Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel SoftwareIcon SoftwareOffer StepBack Trust TrustFile UndoRule)
+foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedSoftware Catalog CatalogKeeper EnrolCode InstallGate InstallPermit InstallSchedule MachineKey MachineName ComputerDetails DiskReport FleetAdvice HelpRequest MachineSettings Manifest Policy PolicyTarget Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel SoftwareIcon SoftwareOffer StepBack SystemItems SystemKeeper SystemReport Trust TrustFile UndoRule)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
@@ -99,7 +99,7 @@ foreach(_f IN ITEMS AccountChange Collect Command CommandDoor CommandEnvelope Co
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Engine EngineSoftware SoftwareIcons Cli OwnFile SettingsBook MacBinary Charset View Shelf Contents Programs Progress SelfService
+foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Engine EngineSoftware EngineSystem SystemSettings NtRights SoftwareIcons Cli OwnFile SettingsBook MacBinary Charset View Shelf Contents Programs Progress SelfService
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()

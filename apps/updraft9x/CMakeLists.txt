@@ -37,7 +37,7 @@ function(updraft_old_windows client window nt)
   endif()
   add_executable(${client} src/main.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtSystem.cpp src/NtSystem.h
     src/NtWeb.cpp src/NtWeb.h src/NtSigner.cpp src/NtSigner.h src/NtService.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/SystemRandom.cpp src/SystemRandom.h
-    src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp
+    src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp src/WinSystem.cpp src/WinSystem.h
     src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareWindows.cpp src/ShareWindows.h src/share.h window/Look.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
   target_include_directories(${client} PRIVATE window)
   target_link_libraries(${client} PRIVATE updraft_legacy_core gdi32)

@@ -325,6 +325,7 @@ What [people can do at their own computer](self-service.md), with the same setti
 - `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off), `disks` (off: each fixed volume with its space; Mac OS 9 leaves out volumes over 2 GB, whose size it does not tell), `identify` (off), `details` (as `identify`: README, "What the computer is") and `commands` (off; the console's settings file for old clients turns it on). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
 - [`self_service`](#self-service): `health` and `programs` (on), `help` (off), `services` (NT only).
 - `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's (README), off until they are turned on. `desktop.macros` does not exist here.
+- [`system`](#the-operating-systems-settings): what is to be kept of the system itself.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version. For all products, or in one.
 - `undo_window_hours`: 72 if not given, 0 = [going back](#commands) is off.
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.
@@ -336,6 +337,21 @@ What [people can do at their own computer](self-service.md), with the same setti
   Take `none` when the proxy is one that rewrites pages for old browsers.
 - `applications` (Macs only): a full path to use instead of the system's Applications folder. It must be on the client's disk.
 - Also: `policy_path`, `min_policy_serial`, `machine_id`, `host_groups`, and per product `channel` and `tag_prefix`.
+
+### The operating system's settings
+As the agent does ([system-settings.md](system-settings.md)), with the same code: the value from before is written down first, what somebody changed is put back, new settings are on trial. The client looks once in each run, before it talks to the fleet server.
+
+| | Files | Registry | Services | Firewall, screen lock, updates |
+|---|---|---|---|---|
+| Windows 95 to Me | yes; nobody can be kept from reading one | yes | there are none | not possible |
+| Windows NT 3.1 to 8.1 | yes | yes | yes | not possible |
+| Mac OS X 10.4 on | yes, but it can't restart a service afterwards | | not possible | not possible |
+| Windows 3.1, System 6 to Mac OS 9 | not possible | | | |
+
+- The console shows what a computer can't do as *Not possible there*, and the rest still counts. In `config.jsn` itself it is an error.
+- On NT and Mac OS X it takes an administrator: the service, or the hourly job.
+- On a 64-bit Windows the client uses the system's own registry and `System32`, not the copies for 32-bit programs. On XP for x64 it finds only the copy of `System32`.
+- On Windows 95 to Me a file is replaced in two steps. A computer that stops in between has the file again after the next run.
 
 ### Who signed an installer
 

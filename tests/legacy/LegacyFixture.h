@@ -61,6 +61,8 @@ public:
     }
 
     legacy::Computer *computer() override { return ground; }
+    const legacy::SystemAccess *system() const override { return keeps; }
+    const legacy::SystemAccess *keeps = nullptr;   // null: nothing of the system itself can be kept
     std::string program() const override { return client; }
     bool replacesRunning() const override { return replacesOpen; }
     std::string client = "/opt/updraft/client";
@@ -72,7 +74,7 @@ public:
     // What a system may or may not have.
     bool tellsEnds = true, replacesAll = false, https = false, ownHttps = false, signers = false;
     std::string signer = "ACME";
-    legacy::ProxySettings system;
+    legacy::ProxySettings systemProxies;
     legacy::RunResult installedResult{legacy::RunResult::End::Exited, 0, {}};
     std::vector<legacy::RunRequest> installedRuns;
     std::vector<std::string> fetched;
@@ -98,7 +100,7 @@ public:
     void progress(int percent) override { bar.push_back({bar.empty() ? "" : bar.back().first, percent}); }
     bool checksSigner(const InstallerSpec::Signer &, const std::string &) const override { return signers; }
     std::string signerProblem(const std::string &, const InstallerSpec::Signer &by) override { return by.subject == signer ? "" : "It is signed by " + signer; }
-    legacy::ProxySettings proxies() const override { return system; }
+    legacy::ProxySettings proxies() const override { return systemProxies; }
     legacy::RunResult runInstalled(const legacy::RunRequest &r) override { installedRuns.push_back(r); return installedResult; }
     std::unique_ptr<legacy::Stream> fetch(const legacy::Address &file, const std::optional<legacy::Proxy> &proxy, Answer *answer, std::string *why) override
     {

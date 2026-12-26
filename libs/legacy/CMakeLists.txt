@@ -9,7 +9,7 @@ updraft_add_library(legacy
           src/Desk.cpp include/updraft/legacy/Desk.h src/DeskLink.cpp include/updraft/legacy/DeskLink.h src/DeskSession.cpp include/updraft/legacy/DeskSession.h
           include/updraft/legacy/Screen.h src/ScreenTiles.cpp include/updraft/legacy/ScreenTiles.h src/WholeClicks.cpp include/updraft/legacy/WholeClicks.h
           src/Membership.cpp include/updraft/legacy/Membership.h src/CentralSettings.cpp include/updraft/legacy/CentralSettings.h
-          src/Release.cpp include/updraft/legacy/Release.h src/Catalogue.cpp include/updraft/legacy/Catalogue.h src/Engine.cpp src/EngineSoftware.cpp src/SoftwareIcons.cpp include/updraft/legacy/SoftwareIcons.h include/updraft/legacy/Engine.h
+          src/Release.cpp include/updraft/legacy/Release.h src/Catalogue.cpp include/updraft/legacy/Catalogue.h src/Engine.cpp src/EngineSoftware.cpp src/EngineSystem.cpp src/SystemSettings.cpp src/NtRights.cpp include/updraft/legacy/NtRights.h include/updraft/legacy/SystemSettings.h include/updraft/legacy/SystemAccess.h src/SoftwareIcons.cpp include/updraft/legacy/SoftwareIcons.h include/updraft/legacy/Engine.h
           src/Computer.cpp include/updraft/legacy/Computer.h include/updraft/legacy/Setup.h src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h src/setup/Trail.cpp include/updraft/legacy/Trail.h
           src/setup/Journal.cpp src/setup/Journal.h src/setup/PackageFile.cpp src/setup/PackageFile.h src/setup/Script.cpp src/setup/Script.h
           src/setup/ScriptFiles.cpp src/setup/ScriptSystem.cpp src/setup/ScriptRemoval.cpp

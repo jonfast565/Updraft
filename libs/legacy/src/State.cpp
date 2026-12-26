@@ -267,6 +267,8 @@ std::string State::toJson() const
     SoftwareReader::write(*this, &o);
     if (!member.machine.empty()) o.set("member", MemberReader::write(member));
     if (!settings.empty()) o.set("settings", settings);
+    if (!kept.empty()) o.set("kept", kept);
+    if (!system.empty()) o.set("system", system);
     if (!commands.last.empty() || !commands.used.empty() || !commands.usedCosigned.empty()) o.set("commands", CommandsReader::write(commands));
     if (!tasks.empty()) o.set("tasks", tasks);
     SelfServiceReader::write(*this, &o);
@@ -306,6 +308,8 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
     if (s.machine.size() > 64) return fail("the machine ID is too long");
     s.member = MemberReader::read((*doc)["member"]);
     s.settings = (*doc)["settings"].asString();
+    s.kept = (*doc)["kept"].asString();
+    s.system = (*doc)["system"].asString();
     if (doc->contains("commands")) {
         const auto c = CommandsReader::read((*doc)["commands"]);
         if (!c) return fail("the record of commands is damaged");

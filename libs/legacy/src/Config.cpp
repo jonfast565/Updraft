@@ -27,7 +27,7 @@ public:
 
     std::optional<Config> read(std::string *error)
     {
-        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::desktop, &Reader::selfService, &Reader::messages, &Reader::automation, &Reader::times, &Reader::proxy, &Reader::products};
+        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::desktop, &Reader::selfService, &Reader::messages, &Reader::automation, &Reader::system, &Reader::times, &Reader::proxy, &Reader::products};
         for (const auto step : kSteps) {
             if ((this->*step)()) continue;
             *error = m_error;
@@ -85,7 +85,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "categories", "install_mode",
-                                     "applications", "external_installers", "portal", "products", "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "messages", "automation", "self_service", "enrol_code", "locks"})
+                                     "applications", "external_installers", "portal", "products", "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "messages", "automation", "self_service", "system", "enrol_code", "locks"})
                && applications();
     }
 
@@ -197,6 +197,15 @@ private:
     {
         const Json &o = m_o["automation"];
         return o.isNull() || (known(o, "automation", {"enabled"}) && flag(o["enabled"], "automation.enabled", &m_c.automation));
+    }
+
+    bool system()
+    {
+        std::string why;
+        const auto all = SystemItems::parse(m_o["system"], &why);
+        if (!all) return fail("system: " + why);
+        m_c.system = *all;
+        return true;
     }
 
     bool fleet()
@@ -318,7 +327,8 @@ const std::vector<std::string_view> &Config::followed()
                                                         "external_installers.enabled", "external_installers.without_grant", "portal.enabled", "report.software", "report.requests",
                                                         "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries",
                                                         "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps",
-                                                        "self_service.health", "self_service.programs", "self_service.help", "self_service.services"};
+                                                        "self_service.health", "self_service.programs", "self_service.help", "self_service.services",
+                                                        "system.apply", "system.files", "system.registry", "system.services"};
     return all;
 }
 

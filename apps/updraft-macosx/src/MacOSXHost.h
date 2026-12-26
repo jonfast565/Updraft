@@ -1,5 +1,6 @@
 #pragma once
 #include "MacOSXComputer.h"
+#include "MacSystem.h"
 #include "SystemWeb.h"
 #include "Tls.h"
 #include "updraft/legacy/Progress.h"
@@ -27,6 +28,7 @@ public:
     void step(const legacy::Step &step) override { m_progress.step(step); }
     void progress(int percent) override { m_progress.progress(percent); }
     legacy::Computer *computer() override { return &m_computer; }
+    const legacy::SystemAccess *system() const override { return &m_system; }
     std::string program() const override { return programFolder() + "/updraft-client"; }
     std::string machineName() const override;
     ComputerDetails details() const override;
@@ -81,6 +83,7 @@ private:
     legacy::ProgressFile m_progress{*this, programFolder() + "/progress.ini"};
     legacy::Tls m_tls{*this, programFolder()};
     MacOSXComputer m_computer;
+    MacSystem m_system;
 };
 
 } // namespace updraft::macosx

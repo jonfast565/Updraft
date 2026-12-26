@@ -38,6 +38,7 @@ public:
     std::int64_t signing() const { return m_signing; }              // seconds the last signature took
 
     static std::string dropCode(Host &host, const std::string &folder);   // takes the code out of config.jsn: "" or why not
+    bool reached() const { return m_reached; }                            // the server answered the last talk(), so the settings in force work
 
 private:
     std::string findServer();
@@ -62,6 +63,7 @@ private:
     std::string m_server;              // its key
     struct { std::string mine, server, key; } m_shared;
     std::int64_t m_signing = 0;
+    bool m_reached = false;
     Json m_tickets;                    // of the last answer, by session
 };
 

@@ -161,11 +161,13 @@ void Engine::joinFleet()
 
 bool Engine::talk(bool takeCommands)
 {
+    keepSystem();
     if (!m_membership) return false;
     m_host.working("Asking the fleet server");
     const std::string trust = followTrust();       // it says which server is the fleet's
     bool news = false;
     m_fleetTrouble = m_membership->talk(about(), *m_commands, takeCommands, &news);
+    if (m_membership->reached()) systemTold();
     if (!m_fleetTrouble.empty() && !trust.empty()) m_fleetTrouble += " (" + trust + ")";
     if (!m_config.enrolCode.empty() && m_state.member.joined()) Membership::dropCode(m_host, m_folder);   // others could read it; used twice it does no harm
     return news;
@@ -305,6 +307,11 @@ base::Json Engine::about() const
     Json disks = Json().set("type", "disks").set("machine", machine);   // without a report the server forgets what it had
     if (m_config.report.disks) disks.set("report", this->disks().toJson());
     all.push(std::move(disks));
+    if (m_host.system()) {                                                 // while something of it is kept, as the agent
+        Json system = Json().set("type", "system").set("machine", machine);
+        if (const auto how = Json::parse(m_state.system)) system.set("report", *how);
+        all.push(std::move(system));
+    }
     if (m_config.report.telemetry) {
         Json facts = Json().set("agent.version", kVersion.toString()).set("agent.old_system", true);
         if (const std::string v = m_host.systemVersion(); !v.empty()) facts.set("os.version", v);

@@ -50,6 +50,15 @@ std::vector<std::string> OwnFile::paths(const Host &host)
     return all;
 }
 
+// How the system's own settings stood when they were last looked at.
+SystemReport::States OwnFile::statesOf(Host &host, const std::string &folder)
+{
+    std::string why;
+    const auto state = StateFile(host, folder).load(&why);
+    const auto report = SystemReport::read(Json::parse(state ? state->system : "").value_or(Json()));
+    return report ? report->states : SystemReport::States{};
+}
+
 // Lists and texts that are empty have nothing to say; everything else is as Config has it.
 Json OwnFile::inForce(const Config &c, const std::string &path)
 {
@@ -70,6 +79,7 @@ Json OwnFile::inForce(const Config &c, const std::string &path)
         {"desktop.ask", [](const Config &x) { return Json(x.desktop.ask); }}, {"desktop.max_minutes", [](const Config &x) { return Json(x.desktop.maxMinutes); }}, {"desktop.max_fps", [](const Config &x) { return Json(x.desktop.maxFps); }},
         {"self_service.health", [](const Config &x) { return Json(x.selfService.health); }}, {"self_service.programs", [](const Config &x) { return Json(x.selfService.programs); }},
         {"self_service.help", [](const Config &x) { return Json(x.selfService.help); }}, {"self_service.services", [](const Config &x) { return list(x.selfService.services); }},
+        {"system.apply", [](const Config &x) { return Json(x.system.apply == SystemItems::Apply::Keep ? "keep" : x.system.apply == SystemItems::Apply::Watch ? "watch" : "off"); }},
     };
     const auto it = all.find(path);
     return it == all.end() ? Json() : it->second(c);
@@ -80,7 +90,9 @@ Json OwnFile::view(Host &host, const std::string &folder)
     std::string why;
     const Json own = ownOf(host, folder, &why);
     const auto now = CentralSettings::load(host, folder, false, &why);
-    const auto rows = SettingRows::of(own.isNull() ? Json(Json::Object{}) : own, keeperOf(host, folder), paths(host), [&now](const std::string &path) { return now ? inForce(*now, path) : Json(); });
+    auto rows = SettingRows::of(own.isNull() ? Json(Json::Object{}) : own, keeperOf(host, folder), paths(host), [&now](const std::string &path) { return now ? inForce(*now, path) : Json(); });
+    const auto states = statesOf(host, folder);
+    for (auto &r : rows.rows) r.system = SystemReport::below(states, r.path);
     const auto root = base::Crypto::fromBase64Up(own["root_certificate"].asString(), 8192);
     Json v = Json().set("root", root && !root->empty() ? base::Crypto::sha256Hex(*root) : std::string()).set("fleet", !own["report"]["url"].isNull())
                  .set("paths", styleOf(host.paths())).set("https", host.speaksHttps()).set("problem", now ? std::string() : why);

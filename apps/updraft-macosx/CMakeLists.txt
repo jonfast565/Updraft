@@ -9,7 +9,7 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LegacyCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-set(_client src/OldLibrary.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/MacOSXComputer.cpp src/MacOSXComputer.h src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
+set(_client src/OldLibrary.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/MacOSXComputer.cpp src/MacOSXComputer.h src/MacSystem.cpp src/MacSystem.h src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
                src/AppInstaller.h src/SystemWeb.cpp src/SystemWeb.h src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h src/CodeSign.cpp src/CodeSign.h)
 add_executable(updraft-client src/main.cpp ${_client})
 target_link_libraries(updraft-client PRIVATE updraft_legacy_core "-framework SystemConfiguration" "-framework CoreServices" "-framework CoreFoundation")

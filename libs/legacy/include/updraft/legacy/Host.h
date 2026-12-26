@@ -44,6 +44,7 @@ struct UPDRAFT_LEGACY_EXPORT RunResult {
 
 class Computer;
 class Screen;
+class SystemAccess;
 
 // An open file, or a connection to a server.
 class UPDRAFT_LEGACY_EXPORT Stream {
@@ -63,6 +64,7 @@ public:
     virtual ~Host() = default;
     virtual Computer *computer() { return nullptr; }          // null where Updraft packages cannot be installed
     virtual Screen *screen() { return nullptr; }              // null where it cannot be shown to anybody else
+    virtual const SystemAccess *system() const { return nullptr; }   // null where nothing of the system itself can be kept as the fleet says
     virtual std::string program() const { return {}; }        // this client's own file, "" = not known
     virtual bool replacesRunning() const { return true; }     // a file can be replaced while its program runs (not on Windows 95 to Me)
     virtual Paths paths() const = 0;

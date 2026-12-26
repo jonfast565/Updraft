@@ -2,6 +2,7 @@
 
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/State.h"
+#include "updraft/legacy/SystemSettings.h"
 
 #include <algorithm>
 #include <utility>
@@ -28,6 +29,7 @@ bool CentralSettings::follows(std::string_view path, const Host &host)
 {
     if (path == "self_service.programs") return host.listsPrograms();
     if (path == "self_service.services") return host.restartsServices();
+    if (path.substr(0, 7) == "system.") return SystemSettings::possible(path, host);
     const auto &all = Config::followed();
     return std::find(all.begin(), all.end(), path) != all.end();
 }
@@ -35,6 +37,7 @@ bool CentralSettings::follows(std::string_view path, const Host &host)
 std::string CentralSettings::beyond(const Config &own, const Json &file, const Host &host)
 {
     if (!own.selfService.services.empty() && !host.restartsServices()) return "self_service.services: there is no service here that people could restart";
+    for (const auto *e : SettingsSchema::in(file)) if (std::string_view(e->path).substr(0, 7) == "system." && !follows(e->path, host)) return std::string(e->path) + ": this system has nothing like it";
     return file["self_service"]["programs"].asBool(false) && !host.listsPrograms() ? "self_service.programs: this system cannot tell what runs" : "";
 }
 

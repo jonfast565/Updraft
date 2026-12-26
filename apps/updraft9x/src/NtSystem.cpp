@@ -172,6 +172,17 @@ bool NtSystem::trusted(void *sid)
     return !who.empty() && who == me;
 }
 
+bool NtSystem::on64Bit()
+{
+    using Ask = BOOL WINAPI(HANDLE, BOOL *);
+    static const bool is = [] {
+        const auto ask = find<Ask>(kKernel, "IsWow64Process");
+        BOOL yes = FALSE;
+        return ask && ask(GetCurrentProcess(), &yes) && yes;
+    }();
+    return is;
+}
+
 // "P": nothing from the folder is added, so only administrators, SYSTEM and whoever runs this get in.
 HANDLE NtSystem::createPrivate(const std::string &path)
 {
