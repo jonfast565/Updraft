@@ -1,22 +1,13 @@
 #include "updraft/agent/BootServer.h"
 
-#include "updraft/agent/PackageRunner.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
-#include "updraft/base/Process.h"
-#include "updraft/base/TrustedPath.h"
+#include "updraft/boot_net/Ipv4.h"
 #include "updraft/httpserver/HttpServer.h"
 
 #include <algorithm>
 #include <chrono>
-#include <climits>
-#include <filesystem>
-#include <mutex>
 #include <set>
-
-#ifndef _WIN32
-#include <csignal>
-#endif
 
 namespace updraft::agent {
 
@@ -24,7 +15,6 @@ using base::Fs;
 using http::Request;
 using http::ResponderPtr;
 using Step = NetbootPlan::Step;
-namespace fs = std::filesystem;
 
 namespace {
 
@@ -52,77 +42,7 @@ bool hashMatches(const std::string &path, const std::string &sha256)
     return digest && base::Crypto::toHex(*digest) == sha256;
 }
 
-// Where package managers put dnsmasq, when the owner does not name it. Homebrew's folder belongs to a person, who could put anything there: an
-// agent that runs as root starts it only when the owner of the machine names it.
-std::string findDnsmasq(const std::string &configured)
-{
-    if (!configured.empty()) return Fs::existsAny(configured) ? configured : std::string();
-    for (const char *p : {"/usr/sbin/dnsmasq", "/sbin/dnsmasq", "/usr/local/sbin/dnsmasq", "/opt/homebrew/sbin/dnsmasq"})
-        if (Fs::existsAny(p) && (!PackageRunner::isRoot() || base::TrustedPath::onlyAdministratorsChange(p))) return p;
-    return {};
-}
-
 } // namespace
-
-// dnsmasq in the foreground on a thread of its own, its log read line by line. When it stops by itself it is started
-// again after a pause; after five stops within five minutes it is given up and the owner is told.
-class DnsmasqSupervisor {
-public:
-    using Clock = std::chrono::steady_clock;
-    DnsmasqSupervisor(std::string program, std::string conf, std::function<void(std::string)> onLine, std::function<void(std::string)> onGiveUp)
-        : m_program(std::move(program)), m_conf(std::move(conf)), m_onLine(std::move(onLine)), m_onGiveUp(std::move(onGiveUp)) {}
-    ~DnsmasqSupervisor()
-    {
-        m_stop = true;
-        if (m_thread.joinable()) m_thread.join();
-    }
-    void start() { m_thread = std::thread([this] { loop(); }); }
-    void reload()   // dnsmasq reads its hosts file again on SIGHUP
-    {
-#ifndef _WIN32
-        if (const std::int64_t pid = m_pid.load(); pid > 0) ::kill(pid_t(pid), SIGHUP);
-#endif
-    }
-
-private:
-    void loop()
-    {
-        std::vector<Clock::time_point> stops;
-        while (!m_stop) {
-            const auto outcome = runOnce();
-            if (m_stop) return;
-            stops.push_back(Clock::now());
-            std::erase_if(stops, [](Clock::time_point t) { return Clock::now() - t > std::chrono::minutes(5); });
-            if (stops.size() >= 5) return m_onGiveUp("dnsmasq stopped five times in five minutes: " + outcome);
-            for (int i = 0; i < 20 * int(stops.size()) && !m_stop; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        }
-    }
-
-    std::string runOnce()
-    {
-        std::string pending;
-        base::Process::Options o;
-        o.timeoutMs = INT_MAX;
-        o.cancelled = [this] { return m_stop.load(); };
-        o.onStarted = [this](std::int64_t pid) { m_pid = pid; };
-        o.onOutput = [&](std::string_view data) {
-            pending.append(data);
-            for (std::size_t nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
-                m_onLine(pending.substr(0, nl));
-                pending.erase(0, nl + 1);
-            }
-        };
-        const auto r = base::Process::run(m_program, {"--keep-in-foreground", "--conf-file=" + m_conf}, o);
-        m_pid = 0;
-        return r.started ? "exit code " + std::to_string(r.exitCode) : r.error;
-    }
-
-    std::string m_program, m_conf;
-    std::function<void(std::string)> m_onLine, m_onGiveUp;
-    std::atomic<bool> m_stop{false};
-    std::atomic<std::int64_t> m_pid{0};
-    std::thread m_thread;
-};
 
 BootServer::BootServer(io::Scheduler &scheduler, NetbootConfig config, Options options, Host host)
     : m_scheduler(scheduler), m_config(std::move(config)), m_opt(std::move(options)), m_host(std::move(host)), m_ticker(scheduler),
@@ -172,12 +92,32 @@ void BootServer::retry()
 // The checks, the files dnsmasq reads, the HTTP server, then dnsmasq; on a problem nothing is left running.
 bool BootServer::setUp()
 {
-    const std::string conf = m_config.workDir + "/dnsmasq.conf";
     const bool dhcp = m_config.runsDnsmasq() && m_opt.runDnsmasq;
-    if (checkHost() && writeFiles(conf) && startHttp() && (!dhcp || startDnsmasq(conf))) return true;
+    m_dnsmasq = makeRunner();
+    if (checkHost() && passed(m_dnsmasq->prepare(hosts())) && startHttp() && (!dhcp || passed(m_dnsmasq->run()))) {
+        if (dhcp && m_host.log) m_host.log("info", "boot server: dnsmasq on " + m_config.interfaceName + ", files on " + m_config.baseUrl());
+        return true;
+    }
     m_http.reset();
     m_dnsmasq.reset();
     return false;
+}
+
+std::unique_ptr<boot_net::DnsmasqRunner> BootServer::makeRunner()
+{
+    const auto post = [this, alive = m_alive](std::function<void()> what) { m_scheduler.post([alive, what = std::move(what)] { if (*alive) what(); }); };
+    boot_net::DnsmasqRunner::Events events;
+    events.lease = [this, post](const boot_net::DhcpLease &l) { post([this, l] { onLease(l); }); };
+    events.gaveUp = [this, post](const boot_net::Problem &p) { post([this, p] { passed(p); }); };
+    return std::make_unique<boot_net::DnsmasqRunner>(boot_net::DnsmasqRunner::Options{m_config, m_config.workDir, m_opt.downloadsDir, m_config.dnsmasq}, std::move(events));
+}
+
+std::vector<boot_net::BootHost> BootServer::hosts() const
+{
+    std::vector<boot_net::BootHost> out;
+    if (!m_plan) return out;
+    for (const fleet::BootProfile &p : m_plan->netboot.profiles) out.push_back({p.mac, p.hostname});
+    return out;
 }
 
 bool BootServer::checkHost()
@@ -188,40 +128,8 @@ bool BootServer::checkHost()
     const bool dhcp = m_config.runsDnsmasq();
     if (dhcp && m_opt.scope != base::AppPaths::Scope::System && m_opt.runDnsmasq)
         return fail("needs-system", "a DHCP server needs the system agent (ports 67 and 69)");
-    if (!Ipv4::onInterface(m_config.interfaceName, m_config.address))
+    if (!boot_net::Ipv4::onInterface(m_config.interfaceName, m_config.address))
         return fail("interface", m_config.interfaceName + " does not carry " + m_config.address);
-    return true;
-}
-
-bool BootServer::publish(const std::string &path, std::string_view text)
-{
-    if (!Fs::writeFileAtomic(path, text, Fs::Access::KeepOrShared)) return false;
-    std::error_code ec;
-    fs::permissions(Fs::path(path), fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read,
-                    fs::perm_options::replace, ec);
-    return !ec;
-}
-
-// dnsmasq's folder: its config, an empty hosts file, and the pinned iPXE binaries for TFTP; all world-readable.
-bool BootServer::writeFiles(const std::string &conf)
-{
-    std::string err;
-    const std::string tftp = m_config.workDir + "/tftp";
-    if (!Fs::makeDirs(tftp, &err)) return fail("io", "cannot create " + tftp + ": " + err);
-    std::error_code ec;
-    for (const std::string &d : {m_config.workDir, tftp}) fs::permissions(Fs::path(d), fs::perms(0755), fs::perm_options::replace, ec);
-    for (const auto &[pin, as] : {std::pair{m_config.ipxeBios, "undionly.kpxe"}, std::pair{m_config.ipxeEfi, "ipxe.efi"},
-                                  std::pair{m_config.ipxeArm64, "ipxe-arm64.efi"}}) {
-        if (pin.empty()) continue;
-        const std::string from = inDownloads(m_opt.downloadsDir, pin.name);
-        const auto bytes = hashMatches(from, pin.sha256) ? Fs::readFile(from, 16 * 1024 * 1024) : std::nullopt;
-        if (!bytes) return fail("file", pin.name + " is not in the downloads folder or does not match its hash");
-        if (!publish(tftp + "/" + as, *bytes)) return fail("io", "cannot copy " + pin.name + " for TFTP");
-    }
-    const BootFiles::Paths paths{m_config.workDir + "/hosts", tftp, m_config.workDir + "/dnsmasq.leases", m_config.workDir + "/dnsmasq.pid"};
-    if (!publish(paths.hostsFile, m_plan ? BootFiles::hostsFile(m_plan->netboot) : std::string()) ||
-        !publish(conf, BootFiles::dnsmasqConfig(m_config, paths)))
-        return fail("io", "cannot write dnsmasq's files in " + m_config.workDir);
     return true;
 }
 
@@ -236,23 +144,6 @@ bool BootServer::startHttp()
     std::string err;
     if (m_http->start(&err)) return true;
     return fail("port", "cannot serve on " + m_config.address + ":" + std::to_string(m_config.httpPort) + ": " + err);
-}
-
-bool BootServer::startDnsmasq(const std::string &conf)
-{
-    const std::string program = findDnsmasq(m_config.dnsmasq);
-    if (program.empty()) return fail("dnsmasq", "dnsmasq is not installed, not where netboot.dnsmasq says, or in a folder other people can change (then name it in netboot.dnsmasq)");
-    base::Process::Options test;
-    test.timeoutMs = 30000;
-    const auto checked = base::Process::run(program, {"--test", "--conf-file=" + conf}, test);
-    if (!checked.ok()) return fail("dnsmasq", "dnsmasq refused its config: " + checked.output + checked.error);
-    const auto alive = m_alive;
-    m_dnsmasq = std::make_unique<DnsmasqSupervisor>(program, conf,
-        [this, alive](std::string l) { m_scheduler.post([this, alive, l] { if (!*alive) return; if (auto lease = BootFiles::leaseFromLog(l)) onLease(*lease); }); },
-        [this, alive](std::string why) { m_scheduler.post([this, alive, why] { if (*alive) fail("dnsmasq", why); }); });
-    m_dnsmasq->start();
-    if (m_host.log) m_host.log("info", "boot server: dnsmasq on " + m_config.interfaceName + ", files on " + BootFiles::baseUrl(m_config));
-    return true;
 }
 
 std::string BootServer::refusal(const fleet::Netboot &netboot) const
@@ -464,7 +355,7 @@ void BootServer::markDone(const ResponderPtr &r, const std::string &token)
     }
 }
 
-void BootServer::onLease(const DhcpLease &lease)
+void BootServer::onLease(const boot_net::DhcpLease &lease)
 {
     const int i = m_plan ? m_plan->indexOfMac(lease.mac) : -1;
     if (i < 0 || !m_plan->installs(i, base::Time::now()) || m_plan->steps[std::size_t(i)] != Step::Waiting) return;
@@ -499,9 +390,7 @@ void BootServer::save()
 
 void BootServer::writeHosts()
 {
-    if (!m_config.runsDnsmasq() || m_config.workDir.empty()) return;
-    publish(m_config.workDir + "/hosts", m_plan ? BootFiles::hostsFile(m_plan->netboot) : std::string());
-    if (m_dnsmasq) m_dnsmasq->reload();
+    if (m_config.runsDnsmasq() && m_dnsmasq) m_dnsmasq->setHosts(hosts());
 }
 
 } // namespace updraft::agent

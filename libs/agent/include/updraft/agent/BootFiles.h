@@ -37,23 +37,10 @@ struct UPDRAFT_AGENT_EXPORT NetbootPlan {
     static std::optional<NetbootPlan> fromJson(const base::Json &o);
 };
 
-// A line of dnsmasq's log about a lease it handed out.
-struct UPDRAFT_AGENT_EXPORT DhcpLease {
-    std::string mac, address, hostname;
-};
-
-// The text files of the boot server, as pure functions: dnsmasq's config and hosts file, the iPXE scripts, and the
-// installer answer files rendered from a profile.
+// The text files of the boot server, as pure functions: the iPXE scripts and the installer answer files rendered from a profile.
+// dnsmasq's are boot_net::DnsmasqConfig's.
 class UPDRAFT_AGENT_EXPORT BootFiles {
 public:
-    struct Paths {
-        std::string hostsFile, tftpRoot, leaseFile, pidFile;
-    };
-    static std::string dnsmasqConfig(const NetbootConfig &c, const Paths &p);
-    static std::string proxyConfig(const NetbootConfig &c);
-    static std::string addressConfig(const NetbootConfig &c, const Paths &p);
-    static std::string hostsFile(const fleet::Netboot &n);       // "mac,hostname" per profile
-    static std::string baseUrl(const NetbootConfig &c);          // http://serve_as:port
     // The first script every iPXE client gets: it asks again with its MAC in the path.
     static std::string chainScript(const NetbootConfig &c);     // for the VM boot disks, which stay in it until it succeeds
     static std::string networkScript(const NetbootConfig &c);   // for machines that boot from the network
@@ -85,7 +72,6 @@ public:
     static std::optional<std::string> answerFile(const NetbootConfig &c, const fleet::BootProfile &p, const std::string &token,
                                                  std::string_view name);
     static std::string macFromHyphens(std::string_view hexhyp);   // 52-54-00-.. -> 52:54:00:.. ("" when not a MAC)
-    static std::optional<DhcpLease> leaseFromLog(std::string_view line);
 };
 
 } // namespace updraft::agent

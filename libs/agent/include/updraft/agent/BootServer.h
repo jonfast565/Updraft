@@ -4,6 +4,7 @@
 #include "updraft/agent/NetbootConfig.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/base/AppPaths.h"
+#include "updraft/boot_net/DnsmasqRunner.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
 
@@ -13,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace updraft::http {
 class HttpServer;
@@ -21,8 +23,6 @@ struct Request;
 }
 
 namespace updraft::agent {
-
-class DnsmasqSupervisor;
 
 // The boot server role (NetbootConfig): while the owner has it on, it runs dnsmasq for the lab network (DHCP, and TFTP
 // for the iPXE binaries) and an HTTP server for iPXE scripts, kernels, initrds, ISOs and installer answer files. Signed
@@ -73,7 +73,7 @@ private:
     void serveConfig(const std::shared_ptr<http::Responder> &r, const http::Request &q, const std::string &token, const std::string &name);
     void serveAgent(const std::shared_ptr<http::Responder> &r, const http::Request &q, int i, const std::string &name);
     void markDone(const std::shared_ptr<http::Responder> &r, const std::string &token);
-    void onLease(const DhcpLease &lease);
+    void onLease(const boot_net::DhcpLease &lease);
     void advance(int index, NetbootPlan::Step step, const std::string &text);
     void begin(NetbootPlan plan, bool resumed);
     void verify();
@@ -87,12 +87,12 @@ private:
     std::string who(int index) const;
     bool setUp();
     bool checkHost();
-    bool writeFiles(const std::string &conf);
     bool startHttp();
-    bool startDnsmasq(const std::string &conf);
+    std::vector<boot_net::BootHost> hosts() const;
+    std::unique_ptr<boot_net::DnsmasqRunner> makeRunner();
     void retry();
     bool fail(const std::string &code, const std::string &detail);
-    static bool publish(const std::string &path, std::string_view text);   // 0644, for dnsmasq after it drops root
+    bool passed(const boot_net::Problem &p) { return !p || fail(p.code, p.detail); }
 
     io::Scheduler &m_scheduler;
     NetbootConfig m_config;
@@ -100,7 +100,7 @@ private:
     Host m_host;
     std::string m_problem, m_detail;
     std::unique_ptr<http::HttpServer> m_http;
-    std::unique_ptr<DnsmasqSupervisor> m_dnsmasq;
+    std::unique_ptr<boot_net::DnsmasqRunner> m_dnsmasq;
     std::optional<NetbootPlan> m_plan;
     std::unique_ptr<ScriptRunner::Options> m_chunkOptions;   // the chunker keeps a reference to it
     std::unique_ptr<OutputChunker> m_chunks;

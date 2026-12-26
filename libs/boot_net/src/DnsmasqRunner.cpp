@@ -1,0 +1,142 @@
+#include "updraft/boot_net/DnsmasqRunner.h"
+
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <climits>
+#include <filesystem>
+#include <thread>
+
+#ifndef _WIN32
+#include <csignal>
+#endif
+
+namespace updraft::boot_net {
+
+using base::Fs;
+namespace fs = std::filesystem;
+
+// dnsmasq in the foreground on a thread of its own, its log read line by line. When it stops by itself it is started
+// again after a pause; after five stops within five minutes it is given up and the owner is told.
+class DnsmasqRunner::Supervisor {
+public:
+    using Clock = std::chrono::steady_clock;
+    Supervisor(std::string program, std::string conf, std::function<void(std::string)> onLine, std::function<void(std::string)> onGiveUp)
+        : m_program(std::move(program)), m_conf(std::move(conf)), m_onLine(std::move(onLine)), m_onGiveUp(std::move(onGiveUp)) {}
+    ~Supervisor()
+    {
+        m_stop = true;
+        if (m_thread.joinable()) m_thread.join();
+    }
+    void start() { m_thread = std::thread([this] { loop(); }); }
+    void reload()   // dnsmasq reads its hosts file again on SIGHUP
+    {
+#ifndef _WIN32
+        if (const std::int64_t pid = m_pid.load(); pid > 0) ::kill(pid_t(pid), SIGHUP);
+#endif
+    }
+
+private:
+    void loop()
+    {
+        std::vector<Clock::time_point> stops;
+        while (!m_stop) {
+            const auto outcome = runOnce();
+            if (m_stop) return;
+            stops.push_back(Clock::now());
+            std::erase_if(stops, [](Clock::time_point t) { return Clock::now() - t > std::chrono::minutes(5); });
+            if (stops.size() >= 5) return m_onGiveUp("dnsmasq stopped five times in five minutes: " + outcome);
+            for (int i = 0; i < 20 * int(stops.size()) && !m_stop; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+
+    std::string runOnce()
+    {
+        std::string pending;
+        base::Process::Options o;
+        o.timeoutMs = INT_MAX;
+        o.cancelled = [this] { return m_stop.load(); };
+        o.onStarted = [this](std::int64_t pid) { m_pid = pid; };
+        o.onOutput = [&](std::string_view data) {
+            pending.append(data);
+            for (std::size_t nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
+                m_onLine(pending.substr(0, nl));
+                pending.erase(0, nl + 1);
+            }
+        };
+        const auto r = base::Process::run(m_program, {"--keep-in-foreground", "--conf-file=" + m_conf}, o);
+        m_pid = 0;
+        return r.started ? "exit code " + std::to_string(r.exitCode) : r.error;
+    }
+
+    std::string m_program, m_conf;
+    std::function<void(std::string)> m_onLine, m_onGiveUp;
+    std::atomic<bool> m_stop{false};
+    std::atomic<std::int64_t> m_pid{0};
+    std::thread m_thread;
+};
+
+DnsmasqRunner::DnsmasqRunner(Options options, Events events) : m_o(std::move(options)), m_events(std::move(events)) {}
+DnsmasqRunner::~DnsmasqRunner() = default;
+
+bool DnsmasqRunner::publish(const std::string &path, std::string_view text)
+{
+    if (!Fs::writeFileAtomic(path, text, Fs::Access::KeepOrShared)) return false;
+    std::error_code ec;
+    fs::permissions(Fs::path(path), fs::perms(0644), fs::perm_options::replace, ec);
+    return !ec;
+}
+
+Problem DnsmasqRunner::prepare(const std::vector<BootHost> &hosts)
+{
+    std::string err;
+    const std::string tftp = m_o.workDir + "/tftp";
+    if (!Fs::makeDirs(tftp, &err)) return {"io", "cannot create " + tftp + ": " + err};
+    std::error_code ec;
+    for (const std::string &d : {m_o.workDir, tftp}) fs::permissions(Fs::path(d), fs::perms(0755), fs::perm_options::replace, ec);
+    if (const Problem p = copyLoaders(tftp)) return p;
+    const DnsmasqConfig::Paths paths{m_o.workDir + "/hosts", tftp, m_o.workDir + "/dnsmasq.leases", m_o.workDir + "/dnsmasq.pid"};
+    if (!publish(paths.hostsFile, DnsmasqConfig::hosts(hosts)) || !publish(configPath(), DnsmasqConfig::text(m_o.network, paths)))
+        return {"io", "cannot write dnsmasq's files in " + m_o.workDir};
+    return {};
+}
+
+// The pinned iPXE programs, under the names dnsmasq's config hands out.
+Problem DnsmasqRunner::copyLoaders(const std::string &tftp) const
+{
+    const BootNetwork &n = m_o.network;
+    for (const auto &[pin, as] : {std::pair{n.ipxeBios, "undionly.kpxe"}, std::pair{n.ipxeEfi, "ipxe.efi"}, std::pair{n.ipxeArm64, "ipxe-arm64.efi"}}) {
+        if (pin.empty()) continue;
+        const auto bytes = Fs::readFile(m_o.filesDir + "/" + pin.name, 16 * 1024 * 1024);
+        if (!bytes || base::Crypto::sha256Hex(*bytes) != pin.sha256) return {"file", pin.name + " is not in " + m_o.filesDir + " or does not match its hash"};
+        if (!publish(tftp + "/" + as, *bytes)) return {"io", "cannot copy " + pin.name + " for TFTP"};
+    }
+    return {};
+}
+
+Problem DnsmasqRunner::run()
+{
+    const std::string program = DnsmasqProgram::find(m_o.program);
+    if (program.empty()) return {"dnsmasq", "dnsmasq is not installed, not where netboot.dnsmasq says, or in a folder other people can change (then name it in netboot.dnsmasq)"};
+    base::Process::Options test;
+    test.timeoutMs = 30000;
+    const auto checked = base::Process::run(program, {"--test", "--conf-file=" + configPath()}, test);
+    if (!checked.ok()) return {"dnsmasq", "dnsmasq refused its config: " + checked.output + checked.error};
+    m_supervisor = std::make_unique<Supervisor>(program, configPath(),
+        [this](const std::string &line) { if (const auto lease = DnsmasqConfig::leaseFromLog(line); lease && m_events.lease) m_events.lease(*lease); },
+        [this](const std::string &why) { if (m_events.gaveUp) m_events.gaveUp({"dnsmasq", why}); });
+    m_supervisor->start();
+    return {};
+}
+
+void DnsmasqRunner::setHosts(const std::vector<BootHost> &hosts)
+{
+    publish(m_o.workDir + "/hosts", DnsmasqConfig::hosts(hosts));
+    if (m_supervisor) m_supervisor->reload();
+}
+
+} // namespace updraft::boot_net

@@ -1,7 +1,7 @@
 #include "updraft/agent/ProxmoxSetup.h"
 
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/NetbootConfig.h"
+#include "updraft/boot_net/Ipv4.h"
 #include "updraft/agent/ProxmoxApi.h"
 #include "updraft/agent/ProxmoxHost.h"
 #include "updraft/base/Crypto.h"
@@ -53,7 +53,7 @@ Json nameServers(const std::string &file)
     for (const std::string &line : Text::split(small(file).value_or(""), '\n')) {
         if (!line.starts_with("nameserver ")) continue;
         const std::string at = Text::trimmed(line.substr(11));
-        if (Ipv4::parse(at) && !at.starts_with("127.")) out.push(at);
+        if (boot_net::Ipv4::parse(at) && !at.starts_with("127.")) out.push(at);
     }
     return out;
 }
@@ -65,7 +65,7 @@ std::optional<ProxmoxSetup::Subnet> ProxmoxSetup::subnetFrom(const std::string &
     const std::size_t slash = address.find('/');
     std::int64_t bits = 0;
     if (slash == std::string::npos || !Text::toInt64(address.substr(slash + 1), &bits) || bits < 16 || bits > 28) return std::nullopt;
-    const auto own = Ipv4::parse(address.substr(0, slash));
+    const auto own = boot_net::Ipv4::parse(address.substr(0, slash));
     if (!own) return std::nullopt;
     const std::uint32_t a = *own, mask = ~std::uint32_t(0) << (32 - bits), net = a & mask, last = net | ~mask;
     const bool isPrivate = (a >> 24) == 10 || (a >> 20) == 0xac1 || (a >> 16) == 0xc0a8;
@@ -73,8 +73,8 @@ std::optional<ProxmoxSetup::Subnet> ProxmoxSetup::subnetFrom(const std::string &
     // The upper half for DHCP, or the lower one when this server's own address is up there.
     const std::uint32_t half = net + (last - net) / 2 + 1;
     const bool upper = a < half;
-    return Subnet{a, mask, Ipv4::text(a), Ipv4::text(net) + "/" + std::to_string(bits), Ipv4::text(mask),
-                  Ipv4::text(upper ? half : net + 1), Ipv4::text(upper ? last - 1 : half - 1)};
+    return Subnet{a, mask, boot_net::Ipv4::text(a), boot_net::Ipv4::text(net) + "/" + std::to_string(bits), boot_net::Ipv4::text(mask),
+                  boot_net::Ipv4::text(upper ? half : net + 1), boot_net::Ipv4::text(upper ? last - 1 : half - 1)};
 }
 
 // As Proxmox's own documentation writes a bridge behind NAT.
@@ -161,7 +161,7 @@ std::string ProxmoxSetup::checkNewBridge()
     for (const std::string &line : Text::split(routes.output, '\n')) {
         const std::string to = line.substr(0, line.find(' '));
         const std::size_t slash = to.find('/');
-        const auto net = Ipv4::parse(to.substr(0, slash));
+        const auto net = boot_net::Ipv4::parse(to.substr(0, slash));
         std::int64_t bits = 32;
         if (!net || (slash != std::string::npos && !Text::toInt64(to.substr(slash + 1), &bits)) || bits < 1 || bits > 32) continue;
         const std::uint32_t common = m_net->mask & (~std::uint32_t(0) << (32 - bits));

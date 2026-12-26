@@ -1,6 +1,7 @@
 #include "updraft/fleet/Netboot.h"
 #include "updraft/fleet/Command.h"
 
+#include "updraft/base/NetNames.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -272,22 +273,8 @@ std::optional<BootProfile::Hypervisor> GuestTools::hypervisorFromName(std::strin
     return std::nullopt;
 }
 
-bool Netboot::validMac(std::string_view mac)
-{
-    if (mac.size() != 17) return false;
-    for (std::size_t i = 0; i < mac.size(); ++i) {
-        const bool colon = i % 3 == 2;
-        if (colon != (mac[i] == ':')) return false;
-        if (!colon && !lowerHex(mac.substr(i, 1), 1)) return false;
-    }
-    return true;
-}
-
-bool Netboot::validHostname(std::string_view name)
-{
-    const auto ok = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; };
-    return !name.empty() && name.size() <= 63 && name.front() != '-' && name.back() != '-' && std::all_of(name.begin(), name.end(), ok);
-}
+bool Netboot::validMac(std::string_view mac) { return base::NetNames::mac(mac); }
+bool Netboot::validHostname(std::string_view name) { return base::NetNames::host(name); }
 
 bool Netboot::validCmdline(std::string_view cmdline)
 {

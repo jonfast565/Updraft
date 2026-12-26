@@ -6,6 +6,8 @@
 #include "updraft/agent/BootFiles.h"
 #include "updraft/agent/BootServer.h"
 #include "updraft/agent/CommandExecutor.h"
+#include "updraft/boot_net/DnsmasqConfig.h"
+#include "updraft/boot_net/Ipv4.h"
 #include "updraft/base/Xml.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -27,6 +29,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
+using boot_net::Ipv4;
 using fleet::BootProfile;
 
 namespace {
@@ -226,7 +229,7 @@ public:
         c.dns = {"10.20.0.1", "1.1.1.1"};
         c.ipxeBios = {"undionly.kpxe", std::string(64, 'a')};
         c.ipxeEfi = {"ipxe.efi", std::string(64, 'b')};
-        const std::string conf = BootFiles::dnsmasqConfig(c, {"/s/hosts", "/s/tftp", "/s/leases", "/s/pid"});
+        const std::string conf = boot_net::DnsmasqConfig::text(c, {"/s/hosts", "/s/tftp", "/s/leases", "/s/pid"});
         for (const char *want : {"port=0\n", "interface=bridge100\nbind-interfaces\n", "dhcp-range=10.20.0.100,10.20.0.199,255.255.255.0,60m\n",
                                  "dhcp-option=option:router,10.20.0.1\n", "dhcp-option=option:dns-server,10.20.0.1,1.1.1.1\n",
                                  "dhcp-hostsfile=/s/hosts\n", "enable-tftp\ntftp-root=/s/tftp\n", "dhcp-match=set:efi64,option:client-arch,7\n",
@@ -243,23 +246,19 @@ public:
             const auto r = base::Process::run(dnsmasq, {"--test", "--conf-file=" + dir.filePath("dnsmasq.conf")});
             REQUIRE_MESSAGE(r.ok(), r.output);
         }
-        fleet::Netboot n;
-        n.profiles.resize(1);
-        n.profiles[0].mac = "52:54:00:aa:bb:cc";
-        n.profiles[0].hostname = "web01";
-        UPDRAFT_COMPARE(BootFiles::hostsFile(n), std::string("52:54:00:aa:bb:cc,web01\n"));
+        UPDRAFT_COMPARE(boot_net::DnsmasqConfig::hosts({{"52:54:00:aa:bb:cc", "web01"}}), std::string("52:54:00:aa:bb:cc,web01\n"));
         REQUIRE(BootFiles::chainScript(c).find("chain http://10.20.0.1:8069/boot/${netX/mac:hexhyp}.ipxe") != std::string::npos);
         UPDRAFT_COMPARE(BootFiles::macFromHyphens("52-54-00-AA-BB-CC"), std::string("52:54:00:aa:bb:cc"));
         UPDRAFT_COMPARE(BootFiles::macFromHyphens("52-54-00-aa-bb"), std::string());
         UPDRAFT_COMPARE(BootFiles::macFromHyphens("../../etc/passwd"), std::string());
-        const auto lease = BootFiles::leaseFromLog("dnsmasq-dhcp[81]: 2743 DHCPACK(bridge100) 10.20.0.150 52:54:00:12:34:56 web01");
+        const auto lease = boot_net::DnsmasqConfig::leaseFromLog("dnsmasq-dhcp[81]: 2743 DHCPACK(bridge100) 10.20.0.150 52:54:00:12:34:56 web01");
         REQUIRE(lease);
         UPDRAFT_COMPARE(lease->address, std::string("10.20.0.150"));
         UPDRAFT_COMPARE(lease->mac, std::string("52:54:00:12:34:56"));
         UPDRAFT_COMPARE(lease->hostname, std::string("web01"));
-        REQUIRE(BootFiles::leaseFromLog("dnsmasq-dhcp: DHCPACK(br0) 10.20.0.151 52:54:00:12:34:57"));
-        REQUIRE(!BootFiles::leaseFromLog("dnsmasq-dhcp: DHCPDISCOVER(br0) 52:54:00:12:34:57"));
-        REQUIRE(!BootFiles::leaseFromLog("dnsmasq-dhcp: DHCPACK(br0) 10.20.0.151 not-a-mac"));
+        REQUIRE(boot_net::DnsmasqConfig::leaseFromLog("dnsmasq-dhcp: DHCPACK(br0) 10.20.0.151 52:54:00:12:34:57"));
+        REQUIRE(!boot_net::DnsmasqConfig::leaseFromLog("dnsmasq-dhcp: DHCPDISCOVER(br0) 52:54:00:12:34:57"));
+        REQUIRE(!boot_net::DnsmasqConfig::leaseFromLog("dnsmasq-dhcp: DHCPACK(br0) 10.20.0.151 not-a-mac"));
     }
 
     // Only a verified, unexpired, unfinished profile installs; everything else boots locally. Each kind gets its args.
@@ -534,7 +533,7 @@ public:
         c.rangeLast = "10.0.2.199";
         c.ipxeBios = {"undionly.kpxe", std::string(64, 'a')};
         c.ipxeArm64 = {"ipxe-arm64.efi", std::string(64, 'b')};
-        const std::string conf = BootFiles::dnsmasqConfig(c, {"/s/hosts", "/s/tftp", "/s/leases", "/s/pid"});
+        const std::string conf = boot_net::DnsmasqConfig::text(c, {"/s/hosts", "/s/tftp", "/s/leases", "/s/pid"});
         REQUIRE(conf.find("dhcp-match=set:arm64,option:client-arch,11\n") != std::string::npos);
         REQUIRE(conf.find("dhcp-boot=tag:!ipxe,tag:arm64,ipxe-arm64.efi\n") != std::string::npos);
         REQUIRE(conf.find("dhcp-boot=tag:!ipxe,tag:!efi64,tag:!arm64,undionly.kpxe\n") != std::string::npos);
@@ -657,7 +656,7 @@ public:
         REQUIRE_MESSAGE(NetbootConfig::read(*o, "/var/lib/updraft", &c, &why), why);
         REQUIRE(c.runsDnsmasq());
         test::TempDir dir;
-        const std::string conf = BootFiles::dnsmasqConfig(c, {dir.filePath("hosts"), dir.path(), dir.filePath("leases"), dir.filePath("pid")});
+        const std::string conf = boot_net::DnsmasqConfig::text(c, {dir.filePath("hosts"), dir.path(), dir.filePath("leases"), dir.filePath("pid")});
         REQUIRE_MESSAGE(base::Text::contains(conf, "dhcp-range=192.168.1.0,proxy,255.255.255.0\n"), conf);
         REQUIRE(base::Text::contains(conf, "pxe-service=tag:!ipxe,x86PC,Updraft,undionly.kpxe\n"));
         REQUIRE(base::Text::contains(conf, "pxe-service=tag:!ipxe,X86-64_EFI,Updraft,ipxe.efi\n"));
