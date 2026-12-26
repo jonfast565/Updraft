@@ -89,6 +89,8 @@ still untested (see "Not verified" below).
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `cert …`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist, a systemd unit or a `launch_daemon` job (Haiku), or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
+| `apps/updraft-boot-helper`, `libs/boot_helper` | root's part of a [boot server](docs/netboot.md) whose agent runs as a user: dnsmasq on one network, and its setup (std C++, macOS and Linux) |
+| `libs/boot_net` | what agent and boot helper share: the network, dnsmasq's config, dnsmasq itself and which one root may run |
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
@@ -534,12 +536,12 @@ like a manual install it does not wait for the maintenance window or a metered c
 **Network boot (`netboot`).** An agent on a lab host can be the lab network's boot server. It runs dnsmasq for DHCP
 and TFTP and serves iPXE scripts, kernels, initrds, ISOs and installer answer files (Ubuntu autoinstall, Debian preseed,
 RHEL-family kickstart) to UEFI and BIOS machines. Everything about the network is the owner's, in `"netboot"` (off by
-default; the system agent only, unless `"dhcp": "none"`). A signed `netboot` command carries the profiles: MAC, host name,
+default; the system agent only, unless `"dhcp"` is `"none"` or `"helper"`: then a small [boot helper](docs/netboot.md#an-agent-that-is-not-root-the-boot-helper) runs dnsmasq as root). A signed `netboot` command carries the profiles: MAC, host name,
 kind, the kernel and initrd (and Ubuntu's ISO) as files in the downloads folder pinned by SHA-256, extra kernel arguments
 and the answer file. Each listed machine installs once. When its installer calls `{{done_url}}`, it and every unlisted
 machine boot their local disks. The command is applied when every machine called back, and fails with `timeout` when it
 expires first (`file` when a file does not match, `replaced` when a newer netboot command arrives). Refusals are
-`netboot-off`, `needs-system`, `interface`, `dnsmasq`, `port` and `file`. The command's output names host names only
+`netboot-off`, `needs-system`, `boot-helper`, `interface`, `dnsmasq`, `port` and `file`. The command's output names host names only
 unless `report_clients` is on. See [docs/netboot.md](docs/netboot.md). A profile can name the hypervisor (`vmware`,
 `qemu`), so the answer file installs its guest tools (`{{guest_tools}}`), and an agent package that the installer fetches
 with its config (`{{agent_install}}`, from the owner's `netboot.agent_config`), so the new machine enrols on first boot.

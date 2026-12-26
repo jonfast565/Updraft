@@ -1,4 +1,4 @@
-# The agent as a .deb: updraftd, updraftctl, the self-update helper and the libraries they use, in one private folder.
+# The agent as a .deb: updraftd, updraftctl, the self-update and boot helpers and the libraries they use, in one private folder.
 #   cmake --build BUILD --target updraft_agent_deb      -> BUILD/updraft-agent_<version>_<arch>.deb
 # Build it on the oldest Debian it is for: the package asks for the library versions it was built with.
 set(UPDRAFT_PACKAGE_MAINTAINER "Updraft <root@localhost>" CACHE STRING "Maintainer field of the Linux package")
@@ -9,7 +9,7 @@ set(_libraries ${UPDRAFT_AGENT_LIBRARIES})
 install(TARGETS ${_programs} RUNTIME DESTINATION ${_dir}/bin COMPONENT linux-agent)
 install(TARGETS ${_libraries} LIBRARY DESTINATION ${_dir}/lib COMPONENT linux-agent NAMELINK_SKIP)
 install(CODE "
-  foreach(link IN ITEMS sbin/updraftd bin/updraftctl)
+  foreach(link IN ITEMS sbin/updraftd sbin/updraft-boot-helper bin/updraftctl)
     get_filename_component(folder \"\${link}\" DIRECTORY)
     get_filename_component(name \"\${link}\" NAME)
     file(MAKE_DIRECTORY \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/\${folder}\")

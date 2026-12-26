@@ -8,6 +8,33 @@ machine that is not listed, the boot server tells the machine to boot its local 
 boot through iPXE. Windows 11 installs through WinPE and an SMB share: see [windows.md](windows.md). Proxmox VE installs with
 its own unattended installer: see [below](#a-proxmox-ve-server).
 
+## An agent that is not root: the boot helper
+
+DHCP and TFTP need root. If your agent runs as you, on a Mac or a Linux workstation, set up the **boot helper**: a small service of root's that runs dnsmasq
+on one network, for your agent and nobody else's. The agent does everything else: it checks the signed command and the files, serves them over HTTP and reports.
+
+```
+sudo updraft-boot-helper install --interface en0 --address 192.168.1.77 --dhcp proxy --bios undionly.kpxe --efi ipxe.efi
+```
+
+It shows the network, the account and the files, and asks before it changes anything. `--dhcp proxy` is for a network with a router ([below](#beside-a-router)).
+`--dhcp dnsmasq --range 10.20.0.100,10.20.0.199` is for a network of its own, where this computer gives out the addresses. `--user` names the agent's account when it is not
+the one that ran `sudo`. On Linux install the package `dnsmasq-base` first. Then, in the agent's config:
+
+```json
+"downloads": {"enabled": true, "hosts": ["deb.debian.org"]},
+"netboot": {"enabled": true, "dhcp": "helper"}
+```
+
+The network is the helper's to know, so its keys are refused here. `report_clients`, `agent_config` and `windows` work as described below.
+
+- `updraft-boot-helper status` says what it serves and what is out of date. To renew or change anything, run `install` again.
+- `sudo updraft-boot-helper uninstall` removes all of it.
+- dnsmasq runs only while your agent is connected. When the agent stops, DHCP stops.
+- Without the helper, netboot commands are refused with `boot-helper`. The agent tries again every minute.
+
+**Whoever controls that account decides what machines on that network start from.** On a network you share, use a system agent on a computer of its own instead.
+
 ## The lab host
 
 The boot server answers DHCP on one network, so it belongs on a network of its own. That is usually an isolated bridge
@@ -28,7 +55,7 @@ out so installers reach their package mirrors. In the system agent's config:
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | Turn the role on. |
-| `dhcp` | `dnsmasq` | `dnsmasq`: this agent is the network's DHCP and TFTP server, which needs the system agent. `none`: another DHCP server (the hypervisor's) sends iPXE clients here, and only HTTP is served. `proxy`: for a network that has a DHCP server, such as a home router: see [below](#beside-a-router). |
+| `dhcp` | `dnsmasq` | `dnsmasq`: this agent is the network's DHCP and TFTP server, which needs the system agent. `none`: another DHCP server (the hypervisor's) sends iPXE clients here, and only HTTP is served. `proxy`: for a network that has a DHCP server, such as a home router: see [below](#beside-a-router). `helper`: the [boot helper](#an-agent-that-is-not-root-the-boot-helper) does it. |
 | `interface`, `address` | | The lab network's interface and this host's IPv4 on it. The agent refuses to start when the interface does not carry the address. |
 | `netmask` | `255.255.255.0` | |
 | `dhcp_range` | | `[first, last]` in the address's subnet, not including the address. |
@@ -36,7 +63,7 @@ out so installers reach their package mirrors. In the system agent's config:
 | `lease_minutes` | `60` | |
 | `http_port` | `8069` | Boot files and configs are served on `address:http_port`. |
 | `serve_as` | the address | The address clients use to reach the server, when it differs (behind NAT). |
-| `dnsmasq` | found in the usual sbin folders | An absolute path to dnsmasq. An agent running as root has to be told one that lies where other people can write, such as Homebrew's `/opt/homebrew/sbin/dnsmasq`: it does not start that by itself. |
+| `dnsmasq` | found in the usual sbin folders | An absolute path to dnsmasq. Rarely needed: see [dnsmasq on a Mac](#dnsmasq-on-a-mac). |
 | `ipxe.bios`, `ipxe.efi`, `ipxe.arm64` | | `undionly.kpxe`, `ipxe.efi` and `ipxe-arm64.efi`, pinned by SHA-256, from the downloads folder. dnsmasq needs at least one of them. |
 | `report_clients` | `false` | Name MACs and addresses in the command's output. Without it the output names host names only. |
 | `agent_config` | | The `agent.json` that new machines get with the agent: `root_certificate`, `report.url` and, so that they [join the fleet](central-control.md#machines) by themselves, `enrol_code`. Make a code for as many machines as you install and for a few days: it is readable on the lab network. |
@@ -55,10 +82,22 @@ With `dhcp: none`, point the other DHCP server at `http://serve_as:http_port/pxe
 TFTP that holds the same lines `/pxe.ipxe` returns. The Debian installer reads an http address in the DHCP file name
 as its preseed address, so handing that URL to every client stops it.
 
+### dnsmasq on a Mac
+
+Homebrew's dnsmasq belongs to your account, so any program of yours could replace it, and root would run the replacement. A system agent therefore doesn't start it. Give it a
+copy that only administrators can change:
+
+```
+sudo updraftd protect-dnsmasq
+```
+
+It shows the file and its SHA-256 and asks first. The boot helper's setup makes the same copy by itself. The copy is not renewed when Homebrew updates dnsmasq: the agent's log and
+`updraft-boot-helper status` say when it is older, and the same command renews it. A path in `netboot.dnsmasq` still counts, but the log warns when others can change that file.
+
 ### Beside a router
 
 With `"dhcp": "proxy"` the network keeps its own DHCP server. dnsmasq hands out no addresses; it only tells PXE clients where to
-boot from. It needs the system agent, `interface`, `address`, `netmask` and `ipxe`, and no `dhcp_range`, `router` or `dns`:
+boot from. It needs the system agent or the boot helper; without the helper, `interface`, `address`, `netmask` and `ipxe`, and no `dhcp_range`, `router` or `dns`:
 
 ```json
 "netboot": {"enabled": true, "dhcp": "proxy", "interface": "en0", "address": "192.168.1.77", "ipxe": {"bios": {"name": "undionly.kpxe", "sha256": "..."}, "efi": {"name": "ipxe.efi", "sha256": "..."}}}

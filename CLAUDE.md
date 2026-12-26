@@ -15,6 +15,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
   `docs/rule-language.md` all read it; change it there, then regenerate the table with `updraftctl fleet rules reference` (a test checks).
 - `libs/desk_helper` + `apps/updraft-desk`: the agent's helper for a screen nobody sits at (`desktop.unattended`, protected): root or SYSTEM, one session, no Qt. On a Mac the app does it (`updraft --unattended`), before Qt starts.
+- `libs/boot_helper` + `apps/updraft-boot-helper`: root's part of a boot server whose agent runs as a user; `libs/boot_net` is what both share. The agent names machines and nothing else: never let it send a path, a file or a network.
+  The program may load only the system's libraries (`tests/system_links.cmake`), so what it uses of `base` must not need Homebrew's (why `TextCase.cpp` is apart). Which dnsmasq root runs is `DnsmasqProgram`'s to say.
 - `libs/terminal_screen` hands libvterm only what `Guard` lets through: libvterm trusts its input, and a machine's output is untrusted.
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
