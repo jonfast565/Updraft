@@ -2,6 +2,7 @@
 #include "FleetProfile.h"
 #include "Fleet.h"
 #include "SealedCommand.h"
+#include "TrustOption.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -81,7 +82,7 @@ public:
         : m_p(p), m_groupOption(groupOption), m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token-file"))),
           m_collector([get = m_admin.get(), reader](const std::string &path, Collector::Reply done) {
               get(path, [path, reader, done = std::move(done)](int status, const Json &body) { done(status, reader->read(path, body)); });
-          }, std::move(request)) {}
+          }, std::move(request), [reader](const std::string &command, const Json &envelope) { return reader->automatic(command, envelope); }) {}
 
     int run(int ring)
     {
@@ -197,6 +198,7 @@ int ResultsCommand::run(const std::vector<std::string> &args)
         .add({"key", "file", "the signing key that opens the output of an encrypted script (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
         .add({"rollout", "id", "a staged rollout as a whole", ""}).add({"ring", "n", "with --rollout: only this ring (from 1)", ""})
         .add({"dir", "folder", "with --rollout: where the plans are (default: the console's folder)", ""});
+    TrustOption::add(&p);
     addOptions(&p, "");
     p.positionals(0, 100, "COMMAND...");
     std::string why;

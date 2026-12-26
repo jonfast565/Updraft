@@ -4,6 +4,7 @@
 #include "updraft/fleet/CommandDraft.h"
 #include "updraft/fleet/Signers.h"
 #include "updraft/sealed_script/PageReader.h"
+#include "updraft/sealed_script/Recipients.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include <algorithm>
@@ -24,6 +25,7 @@ using updraft::fleet::CommandVerifier;
 using updraft::fleet::JobControl;
 using updraft::fleet::Rights;
 using updraft::sealed_script::PageReader;
+using updraft::sealed_script::Recipients;
 using updraft::sealed_script::ScriptSealer;
 
 namespace {
@@ -151,16 +153,23 @@ BuiltCommand AutomationSigner::make(const Json &wanted, int minutes, TimePoint n
     return CommandBuilder::again(*c, {false, {}, c->machines}, now, 0);
 }
 
-// To the machines, and to everybody who may sign scripts themselves: somebody has to be able to read what ran.
-BuiltCommand AutomationSigner::sealed(Command c, const std::string &secret, TimePoint now) const
+// The console's rule for machines that a person picked by their names (Recipients): an AI picks them by what they call themselves, too, and one
+// that somebody broke into can take the name of another.
+std::string AutomationSigner::doubt(const std::vector<std::string> &machines, Readers *keys) const
 {
-    std::vector<ScriptSealer::Machine> to;
-    for (const std::string &id : c.machines) {
-        const auto m = machine(id);
-        if (!m || m->standing != EnrolledMachine::Standing::Vouched || m->access == "shut") return no("Nobody has vouched for the machine " + id + ", so a script can't be encrypted for it. A person does that in the console, under Machines, Joining.");
-        to.push_back({id, m->key});
+    const std::string what = " A person looks at that in the console, under Machines, Joining, and vouches for it.";
+    for (const std::string &id : machines) {
+        Json listed = Json::Array{};
+        if (Json m = m_around.listed(id); m.isObject()) listed.push(std::move(m));
+        const auto known = machine(id);
+        const Recipients r = Recipients::of(listed, {false, {}, {id}}, known ? std::vector{*known} : std::vector<EnrolledMachine>{});
+        if (!r.renamed.empty()) return "Nobody has vouched for the name that the machine " + id + " has now." + what + kDraft;
+        if (!r.open.empty()) return "Nobody has vouched for the machine " + id + "." + what + kDraft;
+        if (!r.broken.empty()) return "The machine " + id + " has another key than the one that somebody vouched for." + what + kDraft;
+        if (r.ready.empty()) return "The machine " + id + " is not in the fleet, is shut out, or has to join again." + kDraft;
+        for (ScriptSealer::Machine &m : r.keys()) keys->push_back(std::move(m));
     }
-    return ScriptSealer::seal(std::move(c), to, ScriptSealer::signers(m_trust.now(), now), secret);
+    return {};
 }
 
 AutomationSigner::Answer AutomationSigner::refuse(int status, const std::string &why, TimePoint now) const
@@ -190,7 +199,10 @@ AutomationSigner::Answer AutomationSigner::run(const Json &body, const std::stri
     c.command->account = me->id;
     c.command->serial = std::max(c.command->serial, m_queue.lastSerial(c.command->account, CommandVerifier::highestAllowedSerial(now)) + 1);
     if (const std::string why = refusal(*c.command, now); !why.empty()) return refuse(400, why, now);
-    if (c.command->action == CommandAction::RunScript) c = sealed(std::move(*c.command), key.key, now);
+    Readers machines;   // work of its own can be stopped anywhere
+    if (const std::string why = c.command->action == CommandAction::Job ? "" : doubt(c.command->machines, &machines); !why.empty()) return refuse(409, why, now);
+    // For the machines, and for everybody who may sign scripts themselves: somebody has to be able to read what ran.
+    if (c.command->action == CommandAction::RunScript) c = ScriptSealer::seal(std::move(*c.command), machines, ScriptSealer::signers(m_trust.now(), now), key.key);
     if (!c.command) return refuse(409, c.error, now);
     const std::string id = c.command->id, envelope = CommandSigner::sign(*c.command, key.key);
     if (envelope.empty()) return refuse(500, "the command could not be signed", now);
@@ -254,7 +266,9 @@ std::optional<Json> AutomationSigner::output(const std::string &command, const s
         at = (*one)["next"].asInt();
     }
     auto out = page(after);
-    if (out && out->contains("sealed")) out->set("note", PageReader::text((*out)["sealed"].asString()));
+    if (!out || !out->contains("sealed")) return out;
+    const std::string &how = (*out)["sealed"].asString();   // "opened" with the server's key, not with that of whoever asks
+    out->set("note", PageReader::text(how == PageReader::noteName(PageReader::Note::Opened) ? PageReader::noteName(PageReader::Note::Server) : how));
     return out;
 }
 

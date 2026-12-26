@@ -51,6 +51,7 @@
 #include <iostream>
 #include <map>
 #include <thread>
+#include <utility>
 
 using updraft::base::CommandLine;
 using updraft::base::Json;
@@ -440,25 +441,31 @@ public:
         std::string why;
         const auto reader = SealedCommand::reader(m_p, &why);
         if (!reader) { std::cerr << "error: " << why << "\n"; return kUsage; }
-        const int rc = follow(id, log, machines[0], m_p.isSet("follow") ? kForever : 0, reader.get(), !id.empty() && automatic(id));
+        const int rc = follow(id, log, machines[0], m_p.isSet("follow") ? kForever : 0, reader.get(), !id.empty() && automatic(id, *reader));
         return rc == kPending ? kFail : rc;
     }
 
-    // No person signed it, so no key here opens what it wrote; the server does.
-    bool automatic(const std::string &id) const
+    // Automation signed it, so no key here opens what it wrote; the server does. That the server says so is only the reason to look.
+    bool automatic(const std::string &id, updraft::sealed_script::PageReader &reader) const
     {
         std::string why;
         const auto a = m_admin.call("GET", "/admin/commands/" + id + "/machines", {}, &why);
-        return a && (*a)["automatic"].asBool();
+        return a && (*a)["automatic"].asBool() && signedByAutomation(id, reader);
+    }
+    bool signedByAutomation(const std::string &id, updraft::sealed_script::PageReader &reader) const
+    {
+        std::string why;
+        const auto signedAs = m_admin.call("GET", updraft::sealed_script::PageReader::envelopePath(id), {}, &why);
+        return signedAs && reader.automatic(id, *signedAs);
     }
 
     // The output as it comes and then the result; kPending when it has not ended after `minutes` (0: no waiting).
     int follow(const std::string &id, const std::string &log, const std::string &machine, int minutes, updraft::sealed_script::PageReader *reader = nullptr, bool automatic = false) const
     {
         const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(minutes);
-        const std::string path = log.empty() ? (automatic ? "/admin/automation/runs/" : "/admin/commands/") + id + "/output" : "/admin/machines/" + machine + "/installs/" + log + "/output";
+        std::string path = log.empty() ? updraft::sealed_script::PageReader::outputPath(id, automatic) : "/admin/machines/" + machine + "/installs/" + log + "/output";
         std::int64_t after = 0;
-        for (;;) {
+        for (bool looked = false;;) {
             std::string why;
             auto page = log.empty() ? m_admin.call("GET", path, {}, &why, {{"machine", machine}, {"after", std::to_string(after)}})
                                           : m_admin.call("GET", path, {}, &why, {{"after", std::to_string(after)}});
@@ -468,14 +475,19 @@ public:
             }
             if (!page) return notKnown(why);
             if (reader && log.empty()) page = ServerText::clean(reader->read(path + "?machine=" + machine + "&after=" + std::to_string(after), std::move(*page)));
+            if (reader && (*page)["sealed"].asString() == "unproven" && !std::exchange(looked, true)) {   // clear text: what was signed says how to read it
+                path = updraft::sealed_script::PageReader::outputPath(id, signedByAutomation(id, *reader));
+                continue;
+            }
             const bool gone = after == 0 && saidRemoved(*page, "the output was ");
             for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() != "file" && c["stream"].asString() != "sealed") (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
+            const std::string note = (*page)["sealed"].asString();
+            const bool ends = (*page)["final"].asBool() && !(*page)["more"].asBool();
+            if (ends && !note.empty()) std::cerr << "(" << updraft::sealed_script::PageReader::text(note) << ")\n";   // before anything else that ends this
             if (gone && (*page)["final"].asBool() && (*page)["removed"]["unfinished"].asInt() > 0) return kFail;   // it never said how it ended
             after = (*page)["next"].asInt(after);
             if ((*page)["more"].asBool()) continue;
-            const std::string note = (*page)["sealed"].asString();
-            if ((*page)["final"].asBool() && !note.empty()) std::cerr << "(" << updraft::sealed_script::PageReader::text(note) << ")\n";
-            if ((*page)["final"].asBool() && (note == "forged" || note == "missing")) return kFail;
+            if ((*page)["final"].asBool() && (note == "forged" || note == "missing" || note == "server-part")) return kFail;
             if ((*page)["final"].asBool()) return log.empty() ? result(id, machine, (*page)["truncated"].asBool()) : installResult(machine, log, gone);
             if (minutes == 0) { std::cerr << "(still running)\n"; return kOk; }
             if (std::chrono::steady_clock::now() >= until) return kPending;

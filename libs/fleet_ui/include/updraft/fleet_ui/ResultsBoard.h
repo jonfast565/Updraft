@@ -180,6 +180,7 @@ private:
     void readGroup();
     const results::Group *chosenGroup() const;
     bool has(results::Row::Text t) const;
+    bool byServer() const { return has(results::Row::Text::ServerOpened) || has(results::Row::Text::ServerPart); }
     bool filtered() const;
     void say(const QString &text, ui_style::Tone tone);
     results::ResultFile::Options options() const;

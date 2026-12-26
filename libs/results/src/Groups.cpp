@@ -137,7 +137,7 @@ std::vector<Group> Groups::byOutput(const Report &r, const std::vector<std::size
         if (isNew) {
             out.push_back({});
             out.back().key = k;
-            out.back().whole = row.text == Row::Text::Complete;
+            out.back().whole = row.text == Row::Text::Complete || row.text == Row::Text::ServerOpened || (row.text == Row::Text::Unproven && !row.part);
             out.back().hasText = row.hasText();
         }
         out[it->second].rows.push_back(i);
@@ -147,7 +147,7 @@ std::vector<Group> Groups::byOutput(const Report &r, const std::vector<std::size
         const std::string n = machines(g.rows.size()), note = row.textNote();
         if (row.text == Row::Text::Empty) g.label = n + " printed nothing";
         else if (!g.hasText) g.label = n + ": " + (row.text == Row::Text::None ? row.stateText() : Row::stateLabel(row.state) + ". " + note);
-        else if (g.whole) g.label = n + (g.rows.size() == 1 ? " printed this" : " printed the same");
+        else if (g.whole) g.label = n + (g.rows.size() == 1 ? " printed this" : " printed the same") + (row.byServer() ? ", as the fleet server says" : "");
         else g.label = n + " (not the whole output): " + note;
         const auto failed = std::count_if(g.rows.begin(), g.rows.end(), [&](std::size_t i) { return r.rows[i].state == Row::State::Failed; });
         if (failed > 0 && row.text != Row::Text::None) g.label += g.rows.size() == 1 ? ", and failed" : ", " + std::to_string(failed) + " of them failed";

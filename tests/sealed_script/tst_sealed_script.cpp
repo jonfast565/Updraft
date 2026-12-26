@@ -5,6 +5,7 @@
 #include "../support/Fetch.h"
 #include "../support/FleetServerTest.h"
 #include "../support/Joined.h"
+#include "../support/MarkedCommand.h"
 #include "../support/SealedScripts.h"
 #include "ChildProcess.h"
 #include "updraft/agent/ScriptSecrecy.h"
@@ -332,7 +333,9 @@ public:
         REQUIRE(blind.addKey(l.me.secretKey));
         UPDRAFT_COMPARE(blind.read(kPath + "0", whole)["sealed"].asString(), std::string("opened"));
         const Json clear = page({Json().set("seq", 1).set("stream", "out").set("data", "x")}).set("action", "vm-start");
-        REQUIRE(r.read("/admin/commands/cmd-9/output?machine=m&after=0", clear) == clear);   // not a script
+        got = r.read("/admin/commands/cmd-9/output?machine=m&after=0", clear);       // not a script, as the server says: shown, and marked
+        UPDRAFT_COMPARE(textOf(got), std::string("out:x;"));
+        UPDRAFT_COMPARE(got["sealed"].asString(), std::string("unproven"));
         REQUIRE(r.read("/admin/machines", clear) == clear);
     }
 
@@ -399,6 +402,190 @@ public:
         REQUIRE(!review->scriptUnread());
         const auto both = review->approve(sam.pair.secretKey, base::Time::now());
         REQUIRE_MESSAGE(!both.body.empty(), both.error);
+    }
+
+    // What a signed command shows: whose it is and whether it is a script. A server can't make more of it than was signed.
+    void whatWasSignedDecides()
+    {
+        using Kind = fleet::SentCommand::Kind;
+        test::MarkedCommand s;
+        const auto kind = [&](const std::string &envelope, const Trust &trust) { return fleet::SentCommand::kind(envelope, s.kId, trust); };
+        const auto now = [&](const std::string &envelope) { return kind(envelope, s.fleet.trust()); };
+        REQUIRE(now(s.byAutomation()) == Kind::AutomaticScript);
+        REQUIRE(now(s.byPerson()) == Kind::Script);
+        REQUIRE(now(s.noScriptByPerson()) == Kind::Other);
+        REQUIRE(now(s.byAutomation("cmd-2")) == Kind::Unknown);                        // another one of its scripts
+        for (const char *none : {"", "null", "{}"}) REQUIRE(now(none) == Kind::Unknown);
+        // The server has automation's key: neither a second signature nor one in place of the person's makes the script automation's.
+        auto e = *fleet::CommandEnvelope::parse(s.byPerson());
+        const auto bots = *fleet::CommandSigner::signPayload(e.payload, s.bot);
+        e.signatures.push_back(bots);
+        REQUIRE(now(e.dump()) == Kind::Script);
+        e.signatures = {bots};
+        REQUIRE(now(e.dump()) == Kind::Unknown);
+        // Nor does it make a person's script something else, whose output would be believed in clear.
+        fleet::Command other = s.script("bot");
+        other.action = fleet::CommandAction::CheckNow;
+        other.script = {};
+        REQUIRE(now(fleet::CommandSigner::sign(other, s.bot)) == Kind::Unknown);
+        other.account = "alex";
+        REQUIRE(now(fleet::CommandSigner::sign(other, s.bot)) == Kind::Unknown);
+        // A certificate that has ended since still shows it; one that wasn't good on the day of the command, or that nobody lists, doesn't.
+        test::MarkedCommand old(base::Time::now() - std::chrono::hours(24 * 60));
+        REQUIRE(kind(old.byAutomation(), old.fleet.trust()) == Kind::AutomaticScript);
+        fleet::Command late = old.script("bot");
+        late.issued += std::chrono::hours(24 * 40);
+        late.expires += std::chrono::hours(24 * 40);
+        REQUIRE(kind(old.sign(late, old.bot), old.fleet.trust()) == Kind::Unknown);
+        REQUIRE(kind(old.byAutomation(), s.fleet.trust()) == Kind::Unknown);
+        REQUIRE(now(old.byAutomation()) == Kind::Unknown);
+        REQUIRE(kind(s.byAutomation(), Trust()) == Kind::Unknown);
+    }
+
+    // Results as every client collects them, from a server that lies about whose command it was and what it was.
+    void resultsLookWhoSignedIt()
+    {
+        using Text = results::Row::Text;
+        test::MarkedCommand s;
+        Trust trust = s.fleet.trust();
+        PageReader reader([](const std::string &) { return std::vector<std::string>(); });
+        const auto collect = [&](bool expected = false) {
+            reader = PageReader([](const std::string &) { return std::vector<std::string>(); });
+            reader.setTrust([&trust] { return trust; });
+            if (expected) reader.expect(s.kId);
+            s.asked.clear();
+            return std::make_unique<results::Collector>([&](const std::string &path, results::Collector::Reply done) {
+                const Json a = s.answer(path);
+                done(a.isNull() ? 404 : 200, reader.read(path, a));
+            }, results::Collector::Request{{s.kId}, std::nullopt, true}, [&](const std::string &c, const Json &e) { return reader.automatic(c, e); });
+        };
+        const auto after = [](results::Collector &c) { c.poll(); REQUIRE(c.report().rows.size() == 1); return c.report().rows[0]; };
+        const auto text = [](const results::Collector &c) { return c.texts()->text(c.report().rows[0].out, 1000); };
+        const std::string envelope = PageReader::envelopePath(s.kId), runs = PageReader::outputPath(s.kId, true);
+
+        for (const std::string &lie : {s.byPerson(), s.byAutomation("cmd-2"), std::string()})
+            for (const bool ordinary : {false, true}) {
+                s.envelope = lie;
+                s.ordinary = ordinary;
+                const auto c = collect();
+                const results::Row r = after(*c);
+                REQUIRE((text(*c).empty() && r.text == (ordinary ? Text::Forged : Text::Sealed)));
+                UPDRAFT_COMPARE(s.asked[envelope], 1);
+                UPDRAFT_COMPARE(s.asked[runs], 0);
+            }
+        // Automation's own: read, and always as what the server says.
+        s.ordinary = false;
+        s.envelope = s.byAutomation();
+        auto c = collect();
+        REQUIRE((after(*c).text == Text::ServerOpened && text(*c) == std::string(s.kInvented) + "\n"));
+        c->poll();
+        UPDRAFT_COMPARE(s.asked[envelope], 1);
+        s.sealed = "missing";
+        REQUIRE(after(*collect()).text == Text::ServerPart);
+        s.sealed = "opened";
+        REQUIRE(after(*collect(true)).text == Text::Sealed);                                     // sent from here, so it is a person's
+        // Without a trust file nothing shows it; once there is one, it is looked at again.
+        trust = Trust();
+        c = collect();
+        REQUIRE(after(*c).text == Text::Sealed);
+        trust = s.fleet.trust();
+        c->openAgain();
+        REQUIRE(after(*c).text == Text::ServerOpened);
+
+        // Unmarked clear text of something that is no script, as the server says.
+        s.marked = false;
+        s.ordinary = true;
+        s.action = "packages";
+        s.envelope = s.noScriptByPerson();
+        c = collect();
+        REQUIRE((after(*c).text == Text::Complete && text(*c) == std::string(s.kInvented) + "\n"));
+        s.envelope = s.byPerson();
+        c = collect();
+        REQUIRE((after(*c).text == Text::Forged && text(*c).empty()));
+        s.envelope.clear();                                                            // it can't be told: shown, and said
+        c = collect();
+        REQUIRE((after(*c).text == Text::Unproven && after(*c).hasText() && !c->report().rows[0].textNote().empty()));
+        UPDRAFT_COMPARE(s.asked[envelope], 1);
+        s.removed = true;                                                              // that some of it is gone doesn't take the mark off
+        c = collect();
+        REQUIRE((after(*c).text == Text::Unproven && base::Text::contains(c->report().rows[0].textNote(), "Not all of it")));
+        s.envelope = s.byPerson();
+        REQUIRE(after(*collect()).text == Text::Forged);
+        s.removed = false;
+        s.envelope = s.byAutomation();                                                 // not marked, and automation's all the same: on every machine
+        s.machines = {s.kMachine, "bbbb000011112222"};
+        c = collect();
+        c->poll();
+        REQUIRE(c->report().rows.size() == 2);
+        for (const results::Row &r : c->report().rows) REQUIRE(r.text == Text::ServerOpened);
+    }
+
+    // The server's page is not passed on by whoever asks for it without having looked.
+    void theServersPageNeedsAReason()
+    {
+        test::MarkedCommand s;
+        PageReader r([](const std::string &) { return std::vector<std::string>(); });
+        r.setTrust([&] { return s.fleet.trust(); });
+        const std::string path = PageReader::outputPath(s.kId, true) + "?machine=" + s.kMachine + "&after=0";
+        const auto read = [&] { return r.read(path, s.answer(path)); };
+        REQUIRE((read()["chunks"].size() == 0 && read()["sealed"].asString() == "forged"));
+        REQUIRE(r.automatic(s.kId, Json().set("envelope", *Json::parse(s.byAutomation()))));
+        REQUIRE((read()["chunks"].size() == 1 && read()["sealed"].asString() == "server"));
+        s.sealed = "";                                                                 // it doesn't get to leave the note out
+        UPDRAFT_COMPARE(read()["sealed"].asString(), std::string("server"));
+        r.expect(s.kId);
+        REQUIRE((read()["chunks"].size() == 0 && !r.automatic(s.kId, Json().set("envelope", *Json::parse(s.byAutomation())))));
+    }
+
+    // The server says that a person's script was automatic, and what it printed: updraftctl looks who signed it.
+    void updraftctlLooksWhoSignedIt()
+    {
+        test::MarkedCommand server;
+        const std::string base = server.serve();
+        test::TempDir dir;
+        base::Environment env = base::Environment::system();
+        env.remove("UPDRAFT_SIGNING_KEY");
+        server.fleet.tell(dir.path(), &env);
+        const auto ctl = [&](std::vector<std::string> args) {
+            args.insert(args.begin(), "fleet");
+            args.insert(args.end(), {"--server", base, "--token-file", ::updraft::test::tokenFile("admin")});
+            base::Process::Options o;
+            o.environment = env;
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args, o);
+            return r.output + r.errorOutput;
+        };
+        const std::vector<std::vector<std::string>> asks{{"output", "--command", server.kId, "--machine", server.kMachine}, {"results", server.kId}, {"results", server.kId, "--format", "csv"}};
+        const auto say = [&](const std::string &envelope, bool ordinary = false) { const std::lock_guard lock(server.mutex()); server.envelope = envelope; server.ordinary = ordinary; };
+        for (const bool ordinary : {false, true})
+            for (const auto &ask : asks) {
+                say(server.byPerson(), ordinary);
+                const std::string said = ctl(ask);
+                REQUIRE_MESSAGE(!base::Text::contains(said, server.kInvented), said);
+            }
+        say(server.byAutomation());
+        for (const auto &ask : asks) {
+            const std::string said = ctl(ask);
+            REQUIRE_MESSAGE((base::Text::contains(said, server.kInvented) && base::Text::contains(said, ask.size() > 2 && ask[0] == "results" ? "opened-by-server" : "Opened by the fleet server")), said);
+            REQUIRE_MESSAGE(!base::Text::contains(said, "with your key"), said);
+        }
+        // Without a mark: it calls the script a job for packages, whose output is clear text.
+        { const std::lock_guard lock(server.mutex()); server.marked = false; server.action = "packages"; }
+        say(server.byPerson(), true);
+        for (const auto &ask : asks) {
+            const std::string said = ctl(ask);
+            REQUIRE_MESSAGE(!base::Text::contains(said, server.kInvented), said);
+        }
+        say(server.noScriptByPerson(), true);
+        for (const auto &ask : asks) {
+            const std::string said = ctl(ask);
+            REQUIRE_MESSAGE((base::Text::contains(said, server.kInvented) && !base::Text::contains(said, "unproven") && !base::Text::contains(said, "can't be checked")), said);
+        }
+        say({}, true);
+        for (const bool removed : {false, true}) for (const auto &ask : asks) {
+            { const std::lock_guard lock(server.mutex()); server.removed = removed; }
+            const std::string said = ctl(ask);
+            REQUIRE_MESSAGE((base::Text::contains(said, server.kInvented) && (base::Text::contains(said, "unproven") || base::Text::contains(said, "can't be checked"))), said);
+        }
     }
 
     // updraftctl -> server -> agent -> server -> updraftctl. The server never sees a word of it.
@@ -498,4 +685,8 @@ UPDRAFT_CASE(TstSealedScript, theOutputOpens)
 UPDRAFT_CASE(TstSealedScript, whatAHostileServerTries)
 UPDRAFT_CASE(TstSealedScript, theSignersOwnCopy)
 UPDRAFT_CASE(TstSealedScript, theSecondPersonsReview)
+UPDRAFT_CASE(TstSealedScript, whatWasSignedDecides)
+UPDRAFT_CASE(TstSealedScript, resultsLookWhoSignedIt)
+UPDRAFT_CASE(TstSealedScript, theServersPageNeedsAReason)
+UPDRAFT_CASE(TstSealedScript, updraftctlLooksWhoSignedIt)
 UPDRAFT_CASE(TstSealedScript, allTheWayAndBack)

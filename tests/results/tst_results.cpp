@@ -103,6 +103,34 @@ public:
         UPDRAFT_COMPARE(c.texts()->text(rowOf(c.report(), "web005").out, 100), std::string("bad\n"));
     }
 
+    // What only the server says, because it opened it or nothing shows what was sent, is marked wherever it goes.
+    void theServersWordIsMarked()
+    {
+        FakeFleet f;
+        f.addMachines(3);
+        f.all("cmd-1");
+        for (int i = 0; i < 2; ++i) f.done("cmd-1", i, 0, "{\"free\": 4}\n");
+        f.done("cmd-1", 2, 0, "");
+        struct How { const char *note; Row::Text text; const char *name; };
+        for (const How &how : {How{"server", Row::Text::ServerOpened, "opened-by-server"}, How{"unproven", Row::Text::Unproven, "unproven"}, How{"server-part", Row::Text::ServerPart, "opened-by-server-part"}}) {
+            const auto get = [inner = f.get(), &how](const std::string &path, Collector::Reply done) {
+                inner(path, [done, output = Text::contains(path, "/output?"), &how](int status, const Json &b) { done(status, output ? Json(b).set("sealed", how.note) : b); });
+            };
+            Collector c(get, {{"cmd-1"}, std::nullopt, true});
+            f.round(c);
+            const Report &r = c.report();
+            UPDRAFT_COMPARE(Row::textName(rowOf(r, "web001").text), std::string(how.name));
+            REQUIRE((rowOf(r, "web001").text == how.text && rowOf(r, "web001").hasText()));
+            if (how.text == Row::Text::ServerPart) continue;
+            const auto groups = Groups::byOutput(r, {0, 1}, *c.texts());
+            REQUIRE(groups.size() == 1);
+            UPDRAFT_COMPARE(groups[0].label, std::string("2 machines printed the same, as the fleet server says"));
+            REQUIRE(ValueTable::of(r, {0, 1}, *c.texts()));
+            for (const auto format : {ResultFile::Format::Csv, ResultFile::Format::Json}) REQUIRE(Text::contains(written(r, *c.texts(), as(format)), how.name));
+            REQUIRE(Text::contains(written(r, *c.texts(), as(ResultFile::Format::Text)), rowOf(r, "web001").textNote()));
+        }
+    }
+
     // A machine that did not answer is never done and never a success, and each says why.
     void silenceIsNamedNotCounted()
     {
@@ -698,6 +726,7 @@ public:
 
 UPDRAFT_CASE(TstResults, fleetListsBecomeCsv)
 UPDRAFT_CASE(TstResults, everythingFinishedIsCompleteAndGrouped)
+UPDRAFT_CASE(TstResults, theServersWordIsMarked)
 UPDRAFT_CASE(TstResults, silenceIsNamedNotCounted)
 UPDRAFT_CASE(TstResults, missingOutputIsNeverShownAsEmpty)
 UPDRAFT_CASE(TstResults, nearlyIdenticalOutputGroupsWhenAsked)

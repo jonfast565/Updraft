@@ -94,6 +94,7 @@ bool FleetServer::start(std::string *err)
     if (!m_signer->start(m_opt.signer, m_opt.updates.folder, Time::now(), err)) return false;
     m_automation = std::make_unique<AutomationSigner>(*m_db, m_trust, *m_audit, *m_commands, AutomationSigner::Around{
         [this](const std::string &machine) { return m_register->entry(machine); },
+        [this](const std::string &machine) { return m_machines->machine(machine, Time::now()); },
         [this](const std::string &envelope, updraft::base::TimePoint now) { std::string id; return push(envelope, {}, now, &id); }});
     if (!m_automation->start(m_opt.automation, m_opt.signer, m_opt.updates.folder, Time::now(), err)) return false;
     m_repository = std::make_unique<Repository>(m_trust, *m_audit);

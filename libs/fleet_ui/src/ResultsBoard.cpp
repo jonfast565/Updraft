@@ -182,10 +182,12 @@ QString ResultsBoard::sealNote() const
 {
     if (has(Row::Text::Forged)) return tr("Some output does not come from its machine, or was changed on the way.");
     if (locked()) return m_tried ? tr("Some output is encrypted, and no key given here opens it.") : tr("Some output is encrypted.");
-    return has(Row::Text::Unchecked) ? tr("Some output can't be checked: its machine's key is not known here.") : QString();
+    if (has(Row::Text::Unchecked)) return tr("Some output can't be checked: its machine's key is not known here.");
+    if (has(Row::Text::Unproven)) return tr("Some output can't be checked: it may not be from its machine.");
+    return byServer() ? tr("Some output was opened by the fleet server, which could have changed it.") : QString();
 }
 
-int ResultsBoard::sealTone() const { return int(has(Row::Text::Forged) ? Tone::Danger : Tone::Warning); }
+int ResultsBoard::sealTone() const { return int(has(Row::Text::Forged) ? Tone::Danger : locked() || has(Row::Text::Unchecked) || has(Row::Text::Unproven) ? Tone::Warning : Tone::Neutral); }
 
 // ---- the parts ----
 

@@ -429,7 +429,7 @@ The JSON form (`"format": "updraft-results", "version": 1`; fields may be added,
 ```
 
 `outcome` is `succeeded`, `failed`, `refused`, `unconfirmed`, `running`, `queued`, `paused` or `no-answer`. `output` is `complete`, `empty`,
-`truncated`, `incomplete`, `removed`, `logs-off`, `pending`, `fetching`, `not-fetched` or `none`. `stdout` and `stderr` are keys into `texts`, where equal
+`truncated`, `incomplete`, `removed`, `logs-off`, `pending`, `fetching`, `not-fetched`, `sealed`, `unchecked`, `forged`, `opened-by-server`, `opened-by-server-part`, `unproven` or `none`. `stdout` and `stderr` are keys into `texts`, where equal
 texts appear once, or null.
 
 ### Following one machine
@@ -623,7 +623,7 @@ updraftctl fleet rollout advance ID --token-file FILE --key KEY [--override REAS
 updraftctl fleet rollout recall ID --key KEY            # takes the version back in every ring
 updraftctl fleet push ... --action run-script --script provision.sh --check done:output-contains:READY
 updraftctl fleet push ... --action run-script --script audit.py --wait --group-output   # then the combined results
-updraftctl fleet results  --server URL --token-file FILE COMMAND... [--wait [--timeout 20m]] [--format text|csv|json] [--group] [--out FILE]
+updraftctl fleet results  --server URL --token-file FILE COMMAND... [--wait [--timeout 20m]] [--format text|csv|json] [--group] [--out FILE] [--root FILE [--trust FILE]]
 updraftctl fleet results  --token-file FILE --rollout ID [--ring N]          # a staged rollout as a whole
 updraftctl fleet scripts languages                                       # the table of script languages
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso --from-file os.iso
@@ -637,6 +637,8 @@ updraftctl fleet installs --server URL --token-file FILE --machine M
 updraftctl fleet help     --server URL --token-file FILE [--take NUMBER | --close NUMBER]     # who asked for help
 updraftctl fleet push ... --action local-account --op admin --account anna --for 60    # administrator for an hour
 ```
+
+`--root` and `--trust` tell `fleet results` and `fleet output` [who signed a command](encrypted-scripts.md#what-automation-signed); without them it is the root this computer knows.
 
 `fleet results` and `push --wait` (any action) end with 0 when every machine succeeded, 3 when some failed, 4 when some did not run or never
 answered, 5 when `--timeout` ended the wait, and 1 or 2 for an error or bad usage. Waiting goes on while the server restarts. Text and

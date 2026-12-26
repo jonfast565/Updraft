@@ -4,6 +4,7 @@
 #include "AutomationSigner.h"
 #include "TestUtil.h"
 #include "updraft/base/Process.h"
+#include "updraft/model/MachineName.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include <algorithm>
@@ -29,6 +30,9 @@ class TstAutomationSigner {
         int ran = 0;
         explicit Bench(bool ownerTakesThem = true, bool vouched = true) : pc(*this, "OLDPC", code(), settings(ownerTakesThem))
         {
+            Json config = json(*Fs::readFile(pc.folder + "/config.jsn", 1 << 20));
+            config.set("report", Json(config["report"]).set("identify", true));             // the server knows its name
+            REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", config.dump()));
             REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
             machine = OldBench::machine().machine;
             if (vouched) vouch();
@@ -49,12 +53,18 @@ class TstAutomationSigner {
         {
             return Json().set("scripts", Json().set("enabled", true).set("interpreters", Json(Json::Array{"cmd"}))).set("automation", Json().set("enabled", automation));
         }
+        Json listed()
+        {
+            const Json all = s->call("GET", "/admin/machines", admin).body;
+            for (const Json &m : all["machines"].array()) if (m["id"].asString() == machine) return m;
+            return {};
+        }
         void vouch()
         {
             const auto m = OldBench::machine();
             const auto mine = certs::Certificate::parse(now().file()->find("sam")->certificates.back().x509, nullptr);
             REQUIRE(mine);
-            const auto a = post("/admin/machines/" + machine + "/vouch", Json().set("vouch", certs::MachineVouch::make(machine, m.key, "", *mine, sam, Time::now())));
+            const auto a = post("/admin/machines/" + machine + "/vouch", Json().set("vouch", certs::MachineVouch::make(machine, m.key, MachineName::reported(listed()), *mine, sam, Time::now())));
             REQUIRE_MESSAGE(a.status == 200, a.text);
         }
         std::string accessKey(const std::string &scopes, const std::string &name = "bot")
@@ -133,7 +143,7 @@ public:
         // So does whoever reads it with updraftctl: with the output alone, and among all results.
         for (const std::vector<std::string> &ask : {std::vector<std::string>{"fleet", "output", "--command", id, "--machine", b.machine}, {"fleet", "results", id}}) {
             std::vector<std::string> args = ask;
-            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin)});
+            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile});
             const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
             REQUIRE_MESSAGE(Text::contains(r.output, "all quiet"), (r.output + r.errorOutput));
         }
@@ -185,7 +195,7 @@ public:
         fill("auto", CommandQueue::kMaxStored - 1, true);
         for (const std::vector<std::string> &ask : {std::vector<std::string>{"fleet", "output", "--command", id, "--machine", b.machine}, {"fleet", "results", id}}) {
             std::vector<std::string> args = ask;
-            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin)});
+            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile});
             const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
             REQUIRE_MESSAGE(Text::contains(r.output, "all quiet"), (r.output + r.errorOutput));
         }
@@ -255,8 +265,31 @@ public:
         Bench b(true, false);
         b.grant();
         refuses(b, "run_script", b.args(), "Nobody has vouched");
+        refuses(b, "run_action", Json().set("what", "check-now").set("reason", "why").set("machines", Json(Json::Array{b.machine})), "Nobody has vouched");
         b.vouch();
         b.runs(b.args());
+    }
+
+    // A machine that took another name: an AI picks machines by what they call themselves, so nothing is sent there until a person looked at it.
+    void aMachineHasTheNameSomebodyVouchedFor()
+    {
+        Bench b;
+        b.grant();
+        UPDRAFT_COMPARE(MachineName::reported(b.listed()), std::string("OLDPC"));
+        const std::string before = b.runs(b.args());
+        const auto action = [&](const char *what) { return Json().set("what", what).set("reason", "why").set("machines", Json(Json::Array{b.machine})); };
+        b.s->server().exclusively([&] { REQUIRE(b.s->server().accounts().store().db().execute("UPDATE machine_names SET hostname = 'DC01' WHERE machine = ?", {b.machine})); });   // as if it had reported that
+        UPDRAFT_COMPARE(MachineName::reported(b.listed()), std::string("DC01"));
+        refuses(b, "run_script", b.args(), "vouched for the name");
+        refuses(b, "run_script", b.args(), "Draft it");                                       // the other way: a person signs it
+        for (const char *what : {"check-now", "restart"}) refuses(b, "run_action", action(what), "vouched for the name");
+        const auto stopped = b.tool("control_automatic_command", Json().set("command", before).set("op", "stop").set("reason", "why"));
+        REQUIRE_MESSAGE(stopped.failure.empty(), stopped.failure);
+        b.vouch();
+        REQUIRE(b.tool("run_action", action("check-now")).failure.empty());
+        UPDRAFT_COMPARE(b.s->call("POST", "/admin/machines/" + b.machine + "/access", b.admin, Json().set("access", "shut")).status, 200);
+        refuses(b, "run_script", b.args(), "shut out");
+        refuses(b, "run_action", action("check-now"), "shut out");
     }
 
     void theOwnerOfTheMachineDecides()
@@ -402,6 +435,7 @@ UPDRAFT_CASE(TstAutomationSigner, onlyAKeyMadeForItRunsSomething)
 UPDRAFT_CASE(TstAutomationSigner, whatIsNotGrantedIsNotSigned)
 UPDRAFT_CASE(TstAutomationSigner, aKeyThatIsNoAutomationSignsNothing)
 UPDRAFT_CASE(TstAutomationSigner, aScriptNeedsAVouch)
+UPDRAFT_CASE(TstAutomationSigner, aMachineHasTheNameSomebodyVouchedFor)
 UPDRAFT_CASE(TstAutomationSigner, theOwnerOfTheMachineDecides)
 UPDRAFT_CASE(TstAutomationSigner, stopMeansStop)
 UPDRAFT_CASE(TstAutomationSigner, updraftctlStopsIt)
