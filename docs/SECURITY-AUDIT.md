@@ -194,6 +194,18 @@ How it works: [central-control.md](central-control.md#machines).
   **What is left:** *Vouch for N that joined with your codes* takes the names the server shows at that moment, because the code proves a key and not a name. Other commands (install, restart, collect) and scripts for a group or for everyone don't ask about names; groups are the server's word, too.
 - **Open points.** Reports, updates and settings don't need vouching; scripts do, and a session asks for a comparison without it. The machine's key is a file that only the agent's account can read; root on that machine can copy it.
 
+### The operating system's settings
+How it works: [system-settings.md](system-settings.md).
+
+- **What a stolen server can do:** ask for the firewall, a screen lock and automatic updates, and stop asking. There is no value that loosens anything, and no longer asking gives nothing back. Whether anything is kept, what goes back, and everything that writes something of its own take a person
+  (`tst_stolen_server::makesNoMachineLooser`, `tst_system_keeper::theServerCannotLoosen`). It can annoy: a lock after one minute on every machine where a person turned `system.apply` on.
+- **Whoever has the right `protected-settings` has the machine:** a file or a service is as good as a program. They could name `terminal.shell` before. Two people for it: the mode `two-people` does not cover settings.
+- **Nobody signs Updraft away.** Its files, services and registry keys are refused by their real place, links and short names included, whoever signed.
+- **A file is written beside its place and moved there,** with the rights of the one before, never over a link. What was there is kept where only the agent can read it, and deleted once it isn't needed. The text is not secret: the server and its database have it.
+- **Cut off.** The firewall stays off while somebody who has to get in has no rule. That is a list of known programs, not a proof: another service that only you know can still be cut off, so try a new firewall on one machine first. Settings after which the server isn't reached any more are undone.
+- **Privacy.** Names, states and reasons go to the server without a switch of their own, while a person's `system.apply` isn't off. A reason can have a tool's own words, cut to 200 characters. No values, paths or texts.
+- **Open:** who else manages a machine is only guessed for screen lock and updates on Windows, where a group policy uses the same value: on a machine in a domain or under device management, what is set already is left alone.
+
 ### Settings in the agent's window
 How it works: [central-control.md](central-control.md#at-the-computer).
 

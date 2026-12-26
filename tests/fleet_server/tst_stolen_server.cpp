@@ -279,6 +279,32 @@ public:
         CHECK(!taken(file(SettingsSchema::Part::Software, b.machine, fix), b.sam));                                       // a person without the right for it
     }
 
+    // Of the operating system it can ask for what makes a machine stricter, and stop asking. That gives nothing back: the switch, what goes back to
+    // how it was, and everything that writes something of its own need a person (tst_system_keeper has what the machine does then).
+    void makesNoMachineLooser()
+    {
+        Bench b;
+        std::string why;
+        const auto taken = [&](SettingsSchema::Part part, const std::string &what, const std::string &by) {
+            const std::string body = SettingsFile{part, 99, b.machine, std::chrono::floor<std::chrono::seconds>(Time::now()), *Json::parse(what)}.dump();
+            return SettingsFile::open(body, Signatures::file(DocumentKind::Settings, body, by), b.now(), b.machine, Time::now(), &why).has_value();
+        };
+        CHECK(taken(SettingsSchema::Part::Everyday, R"({"system":{"firewall":"leave","screen_lock":"60","updates":"leave"}})", b.stolen));
+        CHECK(!taken(SettingsSchema::Part::Everyday, R"({"system":{"firewall":"off"}})", b.stolen));
+        for (const std::string inside : {R"("apply":"off")", R"("apply":"keep")", R"("give_back":["firewall"])", R"("services":{"a":{"system":"linux","service":"ssh","state":"off"}})", R"("files":{"a":{"system":"linux","path":"/etc/motd","text":"x"}})",
+                                         R"("registry":{"a":{"key":"SOFTWARE\\A","name":"B","type":"sz","value":"x"}})", R"("preferences":{"a":{"file":"com.example.app","key":"B","type":"text","value":"x"}})"}) {
+            const std::string what = R"({"system":{)" + inside + "}}";
+            CHECK_MESSAGE(!taken(SettingsSchema::Part::Everyday, what, b.stolen), what);
+            CHECK_MESSAGE(!taken(SettingsSchema::Part::Software, what, b.stolen), what);
+            CHECK_MESSAGE(!taken(SettingsSchema::Part::Protected, what, b.stolen), what);
+            CHECK_MESSAGE(taken(SettingsSchema::Part::Protected, what, b.sam), (what + why));
+        }
+        b.OldBench::set(Json().set("system.apply", "off"));                                                              // it waits for a person, and nothing comes of it
+        REQUIRE(b.pc.run() == Cli::Ok);
+        CHECK(b.s->call("GET", "/admin/machine-settings/waiting", b.admin).body["files"].size() == 1);
+        CHECK(b.OldBench::settings(b.machine)["seen"]["protected"].asInt() == 0);
+    }
+
     // Even with a trust file that says more than it should, because somebody at the root was careless.
     void aCarelessRootGivesItNoMore()
     {
@@ -301,3 +327,4 @@ UPDRAFT_CASE(TstStolenServer, givesNoOrdersThatNeedAPerson)
 UPDRAFT_CASE(TstStolenServer, swapsNoNames)
 UPDRAFT_CASE(TstStolenServer, putsOnlyWhatWasGranted)
 UPDRAFT_CASE(TstStolenServer, aCarelessRootGivesItNoMore)
+UPDRAFT_CASE(TstStolenServer, makesNoMachineLooser)

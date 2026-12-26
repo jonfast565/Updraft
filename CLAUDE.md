@@ -33,6 +33,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   What the fleet may set on a machine is in `model/SettingsSchema` and nowhere else: a setting that can run code or name a program, path, host or source is `Protected`, and `locks`, trust and the server's address never get in. A new agent setting gets a line there or a reason not to.
 - `libs/settings`: what people see and change of a machine's settings, for the agent's window, the console and the old clients. What only the machine's own file has is in `LocalSettings`, never in `SettingsSchema`. A new setting needs an entry in one of the two, a name in `SettingWords`
   and its value in force (`SettingValues`; old clients: `legacy::OwnFile`); tests check. `OwnSettings::apply` is the only thing that changes a machine's file for a window: the window never writes it and never runs elevated, and no secret goes into a view, an argument, a log or the history.
+- `system.*` (`docs/system-settings.md`) keeps the operating system as set: `SystemItems` reads and checks it, `SystemKeeper` (`libs/model`, for every agent) decides, one `SystemPart` for each kind of thing reads and changes it. **What the server may sign of it can only make a machine stricter**, and no longer asking for it loosens nothing (decided by the owner).
+  The value from before is on the disk before anything changes, and only what was read back is in place.
 - `fleet::Rights` is the one table of actions, their rights and who may hold them: a new command needs a line there. Tests make a fleet with `tests/support/TestFleet.h`; keys and certificates are never checked in.
 - Alerts of the fleet server (`docs/alerts.md`): `AlertDesk` decides, `AlertSender` tells (`libs/mail`, `Webhook`), `fleet::AlertSettings` checks each field for server and console. A limit is a compliance rule, never a second language.
 - Self-service (`docs/self-service.md`): `agent::SelfService` answers whoever sits at the machine over `PortalEndpoint`. Who that is comes from `ipc::Peer`, never from the window, and what the agent does there with its own rights has a `Protected` setting.
@@ -49,7 +51,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   put it in code they share (`libs/model`, `libs/legacy`) where that works, with a test in `tests/legacy`. Their windows have the same pages in the same order (`ui::AgentDesk`, `legacy::Contents`); a page with nothing to show stays and says why. What can't be ported (they have no
   sessions, and of the commands only those in `legacy::Commands::obey`) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
   Their TLS, random numbers and signature checks (`libs/legacy/cross`, `legacy::RandomPool`) are for connections and vendors' installers only: never make a key with them. A computer's own key is worked out (`legacy::Membership`), and `check_no_keys.py` fails the build when a program could make one by chance.
-- `tests/*`: one doctest suite per area (`tests/support/Test.h`), registered with `updraft_add_test()` in `tests/CMakeLists.txt`,
+- `tests/*`: one doctest suite per area (`tests/support/Test.h`), registered with `updraft_add_test()` in `tests/CMakeLists.txt` (`PARTS` splits a slow one, so that its cases run side by side),
   linking no Qt; suites for windows and Qt adapters live in `tests/gui` (`updraft_add_qt_test()`). Mutation-fuzz tests in
   `tests/fuzz` for every parser.
 
@@ -84,6 +86,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `report.identify` is on from the start for a machine that joins a fleet (decided by the owner, so that the console shows names); the machine's owner can switch it off.
   `report.details` (serial number, addresses, who is signed in: `ComputerDetails`) follows `report.identify` unless it is set itself.
   One exception, decided by the owner: `trust` (which root and which trust file a machine has) goes with `report.state`, because a revoked account is gone only once every machine has the new file.
+  Another, decided by the owner: while `system.apply` isn't `off` (a person signs that), names, states and reasons of what is kept go along (`SystemReport`), never values, paths or texts.
   Also sent without a switch by a machine that joined a fleet: `settings_seen` (numbers of its settings, its locks, names of what it can't use), because the console would otherwise show settings that are not in force.
 - Commands are signed locally with a person's own key, and for them the fleet server is an untrusted relay; agents verify signature, account and right,
   expiry, strictly increasing serial (per account) and target. A fast push never outlives the signed policy.

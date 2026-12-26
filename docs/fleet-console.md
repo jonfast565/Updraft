@@ -537,6 +537,11 @@ Both are behind the switch on **Machines**, which counts what waits for a person
 - **Settings** on a machine is in its **⋯** menu; *For…* opens a category, a group or a machine that nothing is set for yet. Every setting is a form, a product or a VM network too, and is checked as it is typed.
 - The settings of a machine show where each value comes from. A small figure marks those that a person signs.
 
+**Operating system** in the same list keeps the firewall, the screen lock, updates, services, files, registry values and Mac preferences as set, once *These settings* is on *Keep as set*. Beside each one stands where it isn't in place; choose it for the machines and the reasons.
+More: [system-settings.md](system-settings.md).
+
+![The operating system's settings](screenshots/system-settings-light.png)
+
 How it works: [central-control.md](central-control.md#machines).
 
 ## Looking after machines

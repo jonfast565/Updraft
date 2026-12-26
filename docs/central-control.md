@@ -160,8 +160,8 @@ and laid over its `agent.json`.
 
 | | Signed by | Examples |
 |---|---|---|
-| Everyday | the fleet server, for a signed-in admin | schedule, install mode, groups, what is reported, whether scripts, terminals, services and logs or vendors' installers are allowed at all |
-| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`; `desktop.unattended`; `accounts.enabled`; `automation.enabled`; what people may [do with more rights](self-service.md) (`self_service.services`, `self_service.admin`) |
+| Everyday | the fleet server, for a signed-in admin | schedule, install mode, groups, what is reported, whether scripts, terminals, services and logs or vendors' installers are allowed at all; of the operating system `system.firewall`, `system.screen_lock` and `system.updates`, which only make a machine stricter |
+| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`; `desktop.unattended`; `accounts.enabled`; `automation.enabled`; what people may [do with more rights](self-service.md) (`self_service.services`, `self_service.admin`); `system.apply` and what it writes of its own: services, files, registry values, preferences ([the operating system's settings](system-settings.md)) |
 | Software | the fleet server, for the same admin (right `software`) | which software of the catalogue is [assigned](software-portal.md#assigning) there, and which requests were declined. Made from assignments, never set by hand |
 | Only in the machine's own file | nobody | `root_certificate`, `locks`, `report.url`, `machine_id`, `state_dir`, `scope`, proxy, tokens, `netboot`, programs for VMs |
 
@@ -169,7 +169,7 @@ and laid over its `agent.json`.
 
 - **`locks`** in `agent.json` keep single settings or groups of them as that file says: `["scripts", "terminal.shell"]`, or `["*"]`. The console shows them as locked.
   The agent's window does the same with **Keep own value** and **Give back to the fleet**: [at the computer](#at-the-computer).
-- **On trial.** An agent restarts itself with new settings when nothing is running. If it then doesn't reach its server, after three starts or half an hour, it goes back to the ones before and says so.
+- **On trial.** An agent restarts itself with new settings when nothing is running. If it then doesn't reach its server, after three starts or half an hour, it goes back to the ones before and says so. What the new ones did to [the operating system](system-settings.md) is undone, too.
   The same ones are tried twice at most.
 - The software part counts at once: no restart and no trial. The lock for it is `assigned`.
 - What a machine can't use (a setting it doesn't know, a value its own file doesn't fit) is left out or refused as a whole, and the console shows which and why.

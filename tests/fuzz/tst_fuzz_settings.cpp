@@ -1,6 +1,7 @@
 // Mutation fuzzing of what an administrator's process reads from a window: the changes of settings. Fixed seeds; nothing may crash, or be
 // written that the tables don't know.
 #include "updraft/model/SystemItems.h"
+#include "updraft/model/SystemReport.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/settings/SettingEditor.h"
@@ -61,6 +62,32 @@ public:
         }
     }
 
+    // The server reads this from machines, and the console and updraftctl from the server.
+    void theSystemsReportsReadWholeOrNot()
+    {
+        test::Random rng(0x5E74);
+        const std::string seed = R"({"at":"2026-12-26T10:00:00Z","states":{"firewall":{"state":"in-place"},"service:web":{"state":"failed","why":"no-service"},"file:motd":{"state":"differs"}},"events":[{"id":"file:motd","what":"put-back"},{"id":"registry:a","what":"undone","why":"x"}]})";
+        REQUIRE(SystemReport::read(*Json::parse(seed)));
+        int taken = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = Json::parse(mutate(rng, seed));
+            const auto r = j ? SystemReport::read(*j) : std::nullopt;
+            if (!r) continue;
+            ++taken;
+            REQUIRE((r->states.size() <= SystemReport::kMostStates && r->events.size() <= SystemReport::kMostEvents));
+            for (const auto &[id, state] : r->states) {
+                REQUIRE((SystemReport::validId(id) && state.why.size() <= 3 * SystemReport::kMostWhy));
+                SystemWords::name(id);
+                SystemWords::line(state);
+            }
+            for (const auto &e : r->events) REQUIRE((SystemReport::validId(e.id) && SystemReport::tells(e.what)));
+            const auto again = SystemReport::read(r->toJson());
+            REQUIRE((again && again->toJson().dump() == r->toJson().dump()));
+            r->facts();
+        }
+        REQUIRE(taken > 0);
+    }
+
     // What is read keeps to its limits, and what is refused has a reason.
     void theSystemsItemsReadWholeOrNot()
     {
@@ -108,3 +135,4 @@ UPDRAFT_CASE(TstFuzzSettings, theSystemsItemsReadWholeOrNot)
 UPDRAFT_CASE(TstFuzzSettings, aDamagedRecordIsNoTrouble)
 UPDRAFT_CASE(TstFuzzSettings, editsReadWholeOrNot)
 UPDRAFT_CASE(TstFuzzSettings, formsTakeAnyValue)
+UPDRAFT_CASE(TstFuzzSettings, theSystemsReportsReadWholeOrNot)
