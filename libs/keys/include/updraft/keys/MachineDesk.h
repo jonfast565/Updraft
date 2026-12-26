@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/base/Secret.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/certs/MachineVouch.h"
@@ -7,6 +8,7 @@
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/model/MachineSettings.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -38,15 +40,19 @@ public:
     std::optional<Json> vouch(const certs::EnrolledMachine &m, const std::string &name, TimePoint now, std::string *why);
 
     // The answer of /admin/machine-settings/waiting: what would be signed. Show it to the person first: the server could have put anything in it.
+    static constexpr std::chrono::hours kMaxAhead{24};
     struct Waiting { SettingsFile file; std::string text; Json before; };
     static std::optional<std::vector<Waiting>> waiting(const Json &answer, std::string *why);
     // Each value that would change, and for how many machines: "terminal.shell: /bin/sh (3 machines)", "install fix, required (1 machine)".
-    static std::vector<std::string> describe(const std::vector<Waiting> &all);
+    using Names = std::function<std::string(const std::string &machine)>;   // what a person calls it
+    static std::vector<std::string> describe(const std::vector<Waiting> &all, const Names &names = {});
+    // "web01 (3fa2b1c4), db02 (77aa01bb) and 3 more": the name is the server's word, the id is what gets signed.
+    static std::string list(const std::vector<std::string> &machines, const Names &names);
     std::optional<Json> sign(const std::vector<Waiting> &all, TimePoint now, std::string *why);   // for /admin/machine-settings/signed
 
 private:
     static std::vector<std::string> software(const Waiting &w);
-    struct Me { std::string secret; certs::Certificate certificate; };
+    struct Me { std::string secret; certs::Certificate certificate; ~Me() { base::Secret::wipe(secret); } };
     std::optional<Me> me(std::string_view right, TimePoint now, std::string *why);   // may I, and with what
 
     KeyRing &m_ring;

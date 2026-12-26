@@ -23,6 +23,9 @@ public:
     static constexpr const char *kCodeFile = "/enrol.code";
 
     explicit MachineIdentity(std::string stateDir) : m_dir(std::move(stateDir)) {}
+    ~MachineIdentity() { wipe(); }
+    MachineIdentity(const MachineIdentity &) = default;
+    MachineIdentity &operator=(const MachineIdentity &) = default;
     bool load(std::string *why);                                     // also again, when another process may have written it; false when it is damaged
     bool joined() const { return !m_key.empty(); }
     // The key is for the machine it was made on. False, and it is not used, when this one has another id: it has to join by itself.
@@ -50,6 +53,7 @@ public:
 
 private:
     bool save(std::string *why) const;
+    void wipe();   // overwrites the keys
 
     std::string m_dir, m_machine, m_realm, m_key, m_next, m_before, m_certificate, m_run;
     base::TimePoint m_made{};

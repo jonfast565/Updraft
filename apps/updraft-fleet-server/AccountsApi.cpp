@@ -114,7 +114,7 @@ std::string AccountsApi::clientLabel(const Json &body)
 
 void AccountsApi::record(const std::string &kind, const Request &r, const std::string &subject, const std::string &detail) const
 {
-    m_admin.record(kind, {whoIs(r).label(), r.peer.address}, subject, detail);
+    m_admin.record(kind, {whoIs(r).label(), r.client.address}, subject, detail);
 }
 
 // ---- who, and may they ----
@@ -241,7 +241,7 @@ void AccountsApi::ssoFinish(const ResponderPtr &s, const Request &r, const Calle
 void AccountsApi::ssoStart(const ResponderPtr &s, const Request &r, const Caller &)
 {
     if (!m_sso) return refuse(s, 404, "This server has no company sign-in.");
-    m_sso->start({bodyOf(r), r.peer.network, r.peer.address, r.peer.site}, [s](const SsoSignIn::Started &st) {
+    m_sso->start({bodyOf(r), r.client.network, r.client.address, r.client.site}, [s](const SsoSignIn::Started &st) {
         if (st.outcome != Outcome::Ok) return failed(s, {.outcome = st.outcome, .message = st.message, .wait = std::chrono::seconds(15)});
         done(s, Json().set("url", st.url).set("state", st.state));
     });
@@ -249,7 +249,7 @@ void AccountsApi::ssoStart(const ResponderPtr &s, const Request &r, const Caller
 
 void AccountsApi::signInWith(SignInMethod &method, const ResponderPtr &s, const Request &r)
 {
-    method.verify({bodyOf(r), r.peer.network, r.peer.address, r.peer.site}, [this, &method, s, r](const SignInMethod::Result &result) { answered(method, result, s, r); });
+    method.verify({bodyOf(r), r.client.network, r.client.address, r.client.site}, [this, &method, s, r](const SignInMethod::Result &result) { answered(method, result, s, r); });
 }
 
 void AccountsApi::failed(const ResponderPtr &s, const SignInMethod::Result &result)
@@ -281,8 +281,8 @@ void AccountsApi::answered(SignInMethod &method, const SignInMethod::Result &res
 
 void AccountsApi::refusedTry(const std::string &actor, const std::string &subject, const std::string &detail, const Request &r, bool countOnly)
 {
-    const std::string site = "log " + (r.peer.site.empty() ? r.peer.network : r.peer.site);
-    if (!countOnly && m_logLimits.take(site, kLogSite) && m_logLimits.take("log all", kLogAll)) return m_admin.record("sign-in-failed", {actor, r.peer.address}, subject, detail);
+    const std::string site = "log " + (r.client.site.empty() ? r.client.network : r.client.site);
+    if (!countOnly && m_logLimits.take(site, kLogSite) && m_logLimits.take("log all", kLogAll)) return m_admin.record("sign-in-failed", {actor, r.client.address}, subject, detail);
     if (m_unrecorded++ == 0) m_countAt = m_opt.now() + kCountEvery;
 }
 
@@ -318,15 +318,15 @@ void AccountsApi::challenge(const Account &a, const SignInMethod::Result &result
     }
     m_store.dropExpired(now, now - m_opt.idleSeconds);
     const std::string token = AccountStore::newToken();
-    const std::string row = m_store.addSession({.account = a.id, .method = "code", .address = r.peer.address, .created = now, .lastUsed = now, .expires = now + kChallengeLife}, token);
+    const std::string row = m_store.addSession({.account = a.id, .method = "code", .address = r.client.address, .created = now, .lastUsed = now, .expires = now + kChallengeLife}, token);
     if (row.empty()) return refuse(s, 503, "The sign-in could not be stored. Try again.");
-    m_challenges[AccountStore::hashOf(token)] = {a.id, result.device, r.peer.network, clientLabel(bodyOf(r)), row, ++m_challengesMade, now + kChallengeLife, 0};
+    m_challenges[AccountStore::hashOf(token)] = {a.id, result.device, r.client.network, clientLabel(bodyOf(r)), row, ++m_challengesMade, now + kChallengeLife, 0};
     done(s, Json().set("code_required", true).set("challenge", token));
 }
 
 std::string AccountsApi::useCode(const Account &a, const std::string &typed, const std::string &device, const Request &r, bool recoveryToo, std::string *detail)
 {
-    const auto ticket = m_guard.code({a.id, r.peer.network, device});
+    const auto ticket = m_guard.code({a.id, r.client.network, device});
     if (!ticket.allowed) {
         *detail = "too many codes";
         return "Too many wrong codes. Wait " + std::to_string(ticket.wait.count() / 60 + 1) + " min and try again.";
@@ -377,7 +377,7 @@ void AccountsApi::openSession(const Account &a, const std::string &method, const
     const std::int64_t now = m_opt.now(), span = m_sso ? m_sso->config().sessionMinutes * 60 : 0;
     m_store.dropExpired(now, now - m_opt.idleSeconds);
     const std::string token = AccountStore::newToken();
-    Session n{.account = a.id, .method = method, .address = r.peer.address, .client = client, .amr = result.amr, .created = now, .lastUsed = now, .expires = now + m_opt.absoluteSeconds};
+    Session n{.account = a.id, .method = method, .address = r.client.address, .client = client, .amr = result.amr, .created = now, .lastUsed = now, .expires = now + m_opt.absoluteSeconds};
     // Without a refresh token the provider cannot be asked again, so the session is simply short.
     if (method == "sso" && result.refresh.empty()) n.expires = now + span;
     if (method == "sso" && !result.refresh.empty()) {
@@ -386,7 +386,7 @@ void AccountsApi::openSession(const Account &a, const std::string &method, const
     }
     if (m_store.addSession(n, token).empty()) return refuse(s, 503, "The session could not be stored. Try again.");
     m_store.signedIn(a.id, now);
-    m_admin.record("sign-in", {a.name, r.peer.address}, a.name, method + (result.detail.empty() ? "" : ", " + result.detail) + (result.amr.empty() ? "" : " (" + result.amr + ")"));
+    m_admin.record("sign-in", {a.name, r.client.address}, a.name, method + (result.detail.empty() ? "" : ", " + result.detail) + (result.amr.empty() ? "" : " (" + result.amr + ")"));
     Json out = describe(personFor(token));
     out.set("token", token);
     if (method == "password" && result.device.empty()) out.set("device", m_store.addDevice(a.id, now));
@@ -438,7 +438,7 @@ void AccountsApi::signOut(const ResponderPtr &s, const Request &r, const Caller 
     if (c.session.method != "sso" || !m_sso) return done(s, std::move(out));
     if (const std::string url = m_sso->signOutUrl(); !url.empty()) out.set("sign_out_url", url);
     const auto sealed = updraft::base::Crypto::fromBase64Up(c.session.refresh, 32 * 1024);
-    if (const auto refresh = sealed ? Secret::open(*sealed, Secret::deriveKey(bearer(r), kRefreshPurpose), c.account.id) : std::nullopt) m_sso->revoke(*refresh, r.peer.network);
+    if (const auto refresh = sealed ? Secret::open(*sealed, Secret::deriveKey(bearer(r), kRefreshPurpose), c.account.id) : std::nullopt) m_sso->revoke(*refresh, r.client.network);
     done(s, std::move(out));
 }
 
@@ -457,7 +457,7 @@ void AccountsApi::renew(const ResponderPtr &s, const Request &r, const Caller &c
         m_renewing.erase(id);
         if (result.outcome == Outcome::Refused) {
             m_store.endSession(c.account.id, id);
-            m_admin.record("session-ended", {"company sign-in", r.peer.address}, c.account.name, result.detail);
+            m_admin.record("session-ended", {"company sign-in", r.client.address}, c.account.name, result.detail);
         }
         if (result.outcome != Outcome::Ok) return failed(s, result);
         const std::string keep = updraft::base::Crypto::toBase64(Secret::seal(result.refresh.empty() ? old : result.refresh, key, c.account.id));
@@ -472,7 +472,7 @@ void AccountsApi::withPassword(const ResponderPtr &s, const Request &r, const Ca
 {
     const Json body = bodyOf(r);
     if (c.account.password.empty()) return refuse(s, 409, "This account signs in through the company and has no password here.");
-    m_password->recheck(c.account, body[field].asString(), r.peer.network, [this, s, r, body, session = c.session.id, then = std::move(then)](const SignInMethod::Result &result) {
+    m_password->recheck(c.account, body[field].asString(), r.client.network, [this, s, r, body, session = c.session.id, then = std::move(then)](const SignInMethod::Result &result) {
         if (result.outcome == Outcome::Refused) {
             refusedTry(result.subject, result.subject, "password asked again: " + result.detail, r);
             return refuse(s, 403, "The current password is wrong.");   // not 401: the session itself is fine

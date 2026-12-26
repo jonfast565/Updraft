@@ -43,7 +43,7 @@ int BundleCommand::save(const updraft::base::CommandLine &p, const Call &call)
     if (keys.empty()) return fail(why, kUsage);
     const auto text = pieces(command, machines[0], call, &why);
     if (!text) return fail(why);
-    const auto machine = SealedCommand::machineKeys(p, {p.value("server"), p.value("token")}, machines[0]);
+    const auto machine = SealedCommand::machineKeys(p, {p.value("server"), p.value("token-file")}, machines[0]);
     updraft::bundle::BundleReader::Bundle b;
     for (const std::string &key : keys)
         if (b = updraft::bundle::BundleReader::open(*text, key, command, machines[0], machine); b.ok()) break;

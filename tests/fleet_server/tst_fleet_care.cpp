@@ -1,5 +1,6 @@
 // Looking after a fleet: finding machines by a condition, on SQLite and (UPDRAFT_TEST_PG_URL) PostgreSQL, through the
 // admin API and with updraftctl.
+#include "TestUtil.h"
 #include "StoreFixture.h"
 #include "../accounts/AccountsServer.h"
 #include "FleetServer.h"
@@ -72,7 +73,7 @@ struct Api {
     Ran ctl(std::vector<std::string> args) const
     {
         args.insert(args.begin(), "fleet");
-        args.insert(args.end(), {"--server", base, "--token", "ADMIN-TOKEN"});
+        args.insert(args.end(), {"--server", base, "--token-file", ::updraft::test::tokenFile("ADMIN-TOKEN")});
         test::Process p;
         p.start(UPDRAFTCTL_EXE, args);
         REQUIRE(p.waitForFinished(60000));
@@ -593,7 +594,7 @@ public:
         const auto ctl = [&](const std::vector<std::string> &ids) {
             std::vector<std::string> args{"fleet", "forget"};
             args.insert(args.end(), ids.begin(), ids.end());
-            args.insert(args.end(), {"--server", s.base(), "--token", alice});
+            args.insert(args.end(), {"--server", s.base(), "--token-file", ::updraft::test::tokenFile(alice)});
             test::Process p;
             p.start(UPDRAFTCTL_EXE, args);
             REQUIRE(p.waitForFinished(60000));
@@ -829,8 +830,26 @@ public:
         UPDRAFT_COMPARE(answer(4)["advice"][0]["text"].asString(), std::string("Empty the bin."));
         REQUIRE((answer(40)["advice"].isArray() && answer(40)["advice"].size() == 0));
     }
+
+    // A machine names its logs and its values itself: it gets so many of them and no more.
+    void oneMachineCantFillTheServer()
+    {
+        const Store s("sqlite::memory:");
+        for (int round = 0; round < 3; ++round) {
+            Json facts = Json::Object{};
+            for (int i = 0; i < 60; ++i) facts.set("made.up." + std::to_string(round * 60 + i), i);
+            s.report(Json().set("type", "telemetry").set("machine", Store::kMachine).set("platform", "macos-arm64").set("agent", "1.0.0").set("label", "").set("facts", facts), 3 - round);
+        }
+        UPDRAFT_COMPARE(s.count("SELECT COUNT(DISTINCT metric) FROM telemetry_history"), std::int64_t(100));
+        const auto id = [](int i) { const std::string n = std::to_string(i); return std::string(32 - n.size(), '0') + n; };
+        for (int i = 0; i < 2100; ++i) s.output(id(i), 1, "x", 1);
+        UPDRAFT_COMPARE(s.count("SELECT COUNT(DISTINCT command) FROM command_output"), std::int64_t(2000));
+        s.output(id(5), 2, "more", 1);                 // those that are there go on
+        UPDRAFT_COMPARE(s.count("SELECT COUNT(*) FROM command_output"), std::int64_t(2001));
+    }
 };
 
+UPDRAFT_CASE(TstFleetCare, oneMachineCantFillTheServer)
 UPDRAFT_CASE(TstFleetCare, tagsAreTheServersWordAndAnswerConditions)
 UPDRAFT_CASE(TstFleetCare, theApiChangesTagsAndNotesAndRecordsIt)
 UPDRAFT_CASE(TstFleetCare, updraftctlTagsAndPushesToATag)

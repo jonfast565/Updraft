@@ -35,7 +35,7 @@ public:
 
     // Under the server's lock, all of these.
     void queued(const updraft::fleet::Command &c);               // agents it is for hear of it
-    void reported(const Json &report);                           // a report was taken: what the agent has seen, what consoles may show
+    void reported(const std::string &machine, const Json &report);   // a report was taken: what the agent has seen, what consoles may show
     void changed(std::initializer_list<std::string> topics);
     void machineChanged() { changed({"machines"}); m_hub.changed("agent"); }   // one was shut out: its line closes
     void settingsChanged() { changed({"settings"}); m_hub.changed("agent"); }
@@ -53,6 +53,7 @@ private:
 
     Access m_access;
     std::string m_run;
+    static constexpr std::size_t kMostTopics = 50000;
     std::map<std::string, std::uint64_t> m_versions;             // topics changed in this run
     updraft::live::Hub m_hub;                                    // last: its thread uses the rest
 };

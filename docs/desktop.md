@@ -98,7 +98,7 @@ a signed app with the hardened runtime.
 **On the fleet server**, the relay, on the server's own port:
 
 ```
-updraftfleetd --port 8444 --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk
+updraftfleetd --port 8444 --admin-token-file FILE --tls cert.pem --tls-key key.pem --desk
 ```
 
 The same relay carries [terminals](terminal.md). `--desk-port 8445` gives it a port of its own, as well or instead (`"desk": true` in the server's config is `--desk`).

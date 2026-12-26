@@ -1,5 +1,6 @@
 // Alerts: when the server raises one and when it ends, who hears of it and when, and that a mail server that is gone neither loses one nor
 // holds anything up. The clock is the suite's; the mail server is on this computer.
+#include "TestUtil.h"
 #include "AlertDesk.h"
 #include "../accounts/AccountsServer.h"
 #include "ExceptionStore.h"
@@ -449,7 +450,7 @@ public:
         UPDRAFT_COMPARE(s.call("POST", "/admin/alerts/silence", oscar, Json().set("tag", "lab").set("until", "")).status, 200);
         UPDRAFT_COMPARE(s.call("GET", "/admin/alerts", vera).body["silences"].size(), std::size_t(0));
         const auto ctl = [&](std::vector<std::string> args) {
-            args.insert(args.begin(), {"fleet", "alerts", "--server", s.base(), "--token", oscar});
+            args.insert(args.begin(), {"fleet", "alerts", "--server", s.base(), "--token-file", ::updraft::test::tokenFile(oscar)});
             test::Process p;
             p.start(UPDRAFTCTL_EXE, args);
             REQUIRE(p.waitForFinished(60000));

@@ -1,4 +1,5 @@
 #include "Publish.h"
+#include "TokenFile.h"
 #include "TrustOption.h"
 #include "External.h"
 #include "Fleet.h"
@@ -77,7 +78,7 @@ bool write(const std::string &path, std::string_view data, std::string *why)
 }
 
 const Option kKey{"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""};
-const Option kToken{"token", "token", "GitHub token (default: $GITHUB_TOKEN, then the one saved with `updraftctl key github`; never put it on a shared command line)", ""};
+const Option kToken{"token-file", "file", "File with a GitHub token, - = standard input (default: $GITHUB_TOKEN, then the one saved with `updraftctl key github`)", ""};
 const Option kApi{"api", "url", "GitHub API base URL (GitHub Enterprise: https://host/api/v3)", ""};
 const Option kRepo{"repo", "owner/repo", "owner/repo", ""};
 
@@ -103,7 +104,7 @@ public:
     explicit GitHub(const CommandLine &p) : m_repo(RepoRef::parse(p.value("repo")))
     {
         if (p.isSet("api")) m_config.apiBase = p.value("api");
-        m_config.token = p.isSet("token") ? p.value("token") : env("GITHUB_TOKEN");
+        m_config.token = p.isSet("token-file") ? TokenFile::text(p.value("token-file")) : env("GITHUB_TOKEN");
         if (m_config.token.empty()) m_config.token = keys::KeyRing::shared().githubToken(m_config.apiBase);
     }
     const RepoRef &repo() const { return m_repo; }
@@ -177,7 +178,7 @@ public:
             if (tenth != last) std::cout << "sent " << tenth * 10 << "% of " << base::Text::bytesIec(double(all)) << "\n" << std::flush;
             last = tenth;
         };
-        const auto r = publish::ServerPublisher({server, FleetCommand::tokenFor(server, m_p.value("fleet-token"))}, host).release(m_built, m_files, key, m_tag);
+        const auto r = publish::ServerPublisher({server, FleetCommand::tokenFor(server, m_p.value("fleet-token-file"))}, host).release(m_built, m_files, key, m_tag);
         if (!r) return fail(r.error().message);
         std::cout << "released " << r->product << " " << r->version << " to " << server << "\n"
                   << "next: updraftctl policy promote " << r->product << " " << r->version << " --server " << server << " --channel stable ...\n";
@@ -244,7 +245,7 @@ CommandLine releaseOptions()
         .add({"delta-last", "n", "The same for the last N releases in the --to folder", ""})
         .add({"out-dir", "dir", "Instead of uploading, write manifest.json(+.sig) here", ""})
         .add({"to", "target", "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket), or to a fleet server: server:URL", ""})
-        .add({"fleet-token", "token", "Token for --to server:URL (default: your sign-in)", ""})
+        .add({"fleet-token-file", "file", "File (- = standard input) with the token for --to server:URL (default: your sign-in)", ""})
         .positionals(1, 64, "create PKG...");
     TrustOption::add(&p);
     return p;
@@ -368,7 +369,7 @@ private:
     {
         if ((m_action != "promote" && m_action != "rollout") || !m_p.isSet("fleet-server") || m_args.empty()) return;
         std::string why;
-        const auto s = FleetCommand::summary(m_p.value("fleet-server"), FleetCommand::tokenFor(m_p.value("fleet-server"), m_p.value("fleet-token")), m_args[0], m_channel, 7, &why);
+        const auto s = FleetCommand::summary(m_p.value("fleet-server"), FleetCommand::tokenFor(m_p.value("fleet-server"), m_p.value("fleet-token-file")), m_args[0], m_channel, 7, &why);
         if (!s) { std::cerr << "warning: could not check the fleet: " << why << "\n"; return; }
         const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
         for (const base::Json &pv : (*s)["products"].array()) {
@@ -456,7 +457,7 @@ private:
         std::string why;
         const std::string server = m_p.value("server");
         const base::Json body = base::Json().set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor)).set("changes", changes.toJson());
-        const auto r = FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("fleet-token")), "POST", "/admin/policy", body.dump(), &why);
+        const auto r = FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("fleet-token-file")), "POST", "/admin/policy", body.dump(), &why);
         if (!r) return fail(why);
         std::cout << "policy serial " << (*r)["serial"].asInt() << " signed and published by " << server << "\n";
         return kOk;
@@ -496,7 +497,7 @@ CommandLine policyOptions()
 {
     CommandLine p("updraftctl policy", "Edit, sign and publish channels.json");
     p.add({"file", "file", "Local policy file (default mode; writes FILE and FILE.sig)", ""}).add(kRepo).add(kKey).add(kToken).add(kApi)
-        .add({"server", "url", "The policy this fleet server hands out: it signs and publishes, for an admin who is signed in (--fleet-token, or updraftctl fleet login)", ""})
+        .add({"server", "url", "The policy this fleet server hands out: it signs and publishes, for an admin who is signed in (--fleet-token-file, or updraftctl fleet login)", ""})
         .add({"path", "path", "Policy path in the repo", ""})
         .add({"ref", "branch", "Branch", ""})
         .add({"push", "", "Write the signed policy back to --repo (contents API)", ""})
@@ -513,7 +514,7 @@ CommandLine policyOptions()
         .add({"at", "time", "schedule: weekly slot start HH:mm", ""})
         .add({"duration", "min", "schedule: weekly slot length in minutes (default 120)", ""})
         .add({"fleet-server", "url", "promote/rollout: check the fleet server first and warn when the newest version fails too often", ""})
-        .add({"fleet-token", "token", "Token for --server and --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""})
+        .add({"fleet-token-file", "file", "File (- = standard input) with the token for --server and --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""})
         .add({"max-failure-rate", "rate", "With --fleet-server: the failure rate that triggers the warning (default 0.05)", ""})
         .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]... | expire DAYS|never | renew | resign");
     TrustOption::add(&p);

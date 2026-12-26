@@ -30,5 +30,5 @@ public:
     // ambiguous one is refused, because a command signed for it would reach nobody.
     static std::optional<std::vector<std::string>> machineIds(const std::string &server, const std::string &token, const std::vector<std::string> &given, std::string *error);
     static bool completeIds(updraft::base::CommandLine *p, const std::vector<std::string> &options, std::string *error);   // the same for these options
-    static std::string tokenFor(const std::string &server, const std::string &given);   // --token, else $UPDRAFT_FLEET_TOKEN, else the saved sign-in
+    static std::string tokenFor(const std::string &server, const std::string &file);   // what --token-file names, else $UPDRAFT_FLEET_TOKEN, else the saved sign-in
 };

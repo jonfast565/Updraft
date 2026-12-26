@@ -13,7 +13,7 @@ using updraft::base::Json;
 
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
-const char *const kText = "usage: updraftctl fleet alerts --server URL [--token T] [--acknowledge NUMBER ... | --acknowledge-all] [--json]\n";
+const char *const kText = "usage: updraftctl fleet alerts --server URL [--token-file FILE] [--acknowledge NUMBER ... | --acknowledge-all] [--json]\n";
 
 int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
 int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
@@ -32,7 +32,7 @@ int AlertsCommand::run(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet alerts", "The open alerts of the fleet server, the newest first");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"acknowledge", "number", "Say that you have seen this alert (repeatable)", "", {}, true})
         .add({"acknowledge-all", "", "The same for all that are open", ""})
         .add({"json", "", "Print the server's answer", ""});
@@ -48,7 +48,7 @@ int AlertsCommand::run(const std::vector<std::string> &args)
         if (!updraft::base::Text::toInt64(n, &id) || id < 1) return bad("\"" + n + "\" is not the number of an alert");
         ids.push(id);
     }
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token"));
+    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
     const auto all = p.isSet("acknowledge") ? std::optional(Json()) : FleetCommand::call(server, token, "GET", "/admin/alerts", {}, &why);
     if (!all) return fail(why);
     if (p.isSet("acknowledge-all")) for (const Json &a : (*all)["alerts"].array()) if (a["acknowledged"].asString().empty()) ids.push(a["id"].asInt());

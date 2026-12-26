@@ -51,6 +51,8 @@ public:
     void setPeerLookup(ipc::Server::PeerLookup f) { m_server.setPeerLookup(std::move(f)); }   // tests
 
 private:
+    static constexpr std::size_t kPerUser = 16;     // connections
+    static constexpr std::size_t kAllUsers = 128;   // several people can be signed in to one computer
     using Method = ipc::Reply (*)(AgentService &self, const base::Json &params);
     static const std::map<std::string, Method> &methods();
     ipc::Reply handle(const std::string &method, const base::Json &params);

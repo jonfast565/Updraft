@@ -35,6 +35,21 @@ struct UPDRAFT_HTTPSERVER_EXPORT Peer {
     std::string site;        // the /48 around an IPv6 network, which one customer may hold whole; for IPv4 the same as network
     static Peer v4(const unsigned char (&bytes)[4]);
     static Peer v6(const unsigned char (&bytes)[16]);
+    static std::optional<Peer> of(const std::string &address);   // written as a proxy writes it, also with a port
+};
+
+// The proxies in front of the server whose word about the client counts: addresses and networks ("10.0.0.5", "10.1.0.0/16", "fd00::/8").
+class UPDRAFT_HTTPSERVER_EXPORT TrustedProxies {
+public:
+    static std::optional<TrustedProxies> parse(const std::vector<std::string> &names, std::string *why);
+    bool contains(const Peer &p) const;
+    // Who is behind them: from the end of X-Forwarded-For back, the first address that is not one of these proxies. What stands before it the
+    // client may have written itself. The peer when that is no trusted proxy, or when the header can't be read.
+    Peer client(const Peer &peer, const std::string &forwardedFor) const;
+
+private:
+    struct Range { std::vector<unsigned char> bytes; int bits = 0; };
+    std::vector<Range> m_ranges;
 };
 
 struct UPDRAFT_HTTPSERVER_EXPORT Request {
@@ -43,7 +58,9 @@ struct UPDRAFT_HTTPSERVER_EXPORT Request {
     Query query;
     std::map<std::string, std::string> headers;  // lower-case names
     std::string body;
-    Peer peer;
+    Peer peer;                                   // who is connected: a proxy, when one stands in front
+    Peer client;                                 // who asks, for limits and records: the peer, or whom a trusted proxy names
+    bool openBefore = false;                     // a trusted proxy says that it got this without https
 
     std::string header(const std::string &name) const;   // "" when absent
 };
@@ -168,6 +185,10 @@ public:
         std::uint16_t port = 0;               // 0 = any free port
         std::string tlsCert, tlsKey;          // PEM files: serve HTTPS
         std::size_t maxRequest = 64 * 1024;
+        TrustedProxies proxies{};             // nobody: X-Forwarded-For is ignored, as anyone can write it
+        std::size_t maxConnections = 0;       // 0 = what the system's limit on open files leaves room for
+        std::size_t maxUnasked = 128;         // connections of one network that have not sent their request yet; not for a trusted proxy
+        std::chrono::seconds stalled{60};     // so long may a client take nothing of an answer
         std::function<std::unique_ptr<Transport>(const Options &, const std::function<void(const ResponderPtr &, const Request &)> &)>
             transport;                        // empty = Asio (+ OpenSSL)
     };

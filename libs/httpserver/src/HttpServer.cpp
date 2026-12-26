@@ -5,6 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 
+#include <boost/asio/ip/address.hpp>
 #include <boost/beast/http/parser.hpp>
 #include <boost/beast/http/string_body.hpp>
 
@@ -68,6 +69,80 @@ Peer Peer::v6(const unsigned char (&b)[16])
         text += digits[b[i] & 15];
     }
     return {text, text.substr(0, 19) + "::/64", std::equal(one, one + 16, b), text.substr(0, 14) + "::/48"};
+}
+
+std::optional<Peer> Peer::of(const std::string &address)
+{
+    std::string text(base::Text::trimmed(address));
+    const auto colon = text.find(':');
+    if (text.starts_with('[')) text = text.substr(1, text.find(']') == std::string::npos ? std::string::npos : text.find(']') - 1);
+    else if (colon != std::string::npos && text.find(':', colon + 1) == std::string::npos) text.resize(colon);
+    boost::system::error_code ec;
+    const auto a = boost::asio::ip::make_address(text, ec);
+    if (ec) return std::nullopt;
+    if (a.is_v4()) {
+        unsigned char b[4];
+        std::ranges::copy(a.to_v4().to_bytes(), b);
+        return v4(b);
+    }
+    unsigned char b[16];
+    std::ranges::copy(a.to_v6().to_bytes(), b);
+    return v6(b);
+}
+
+namespace {
+std::vector<unsigned char> bytesOf(const Peer &p)
+{
+    boost::system::error_code ec;
+    const auto a = boost::asio::ip::make_address(p.address, ec);
+    if (ec) return {};
+    if (a.is_v4()) { const auto b = a.to_v4().to_bytes(); return {b.begin(), b.end()}; }
+    const auto b = a.to_v6().to_bytes();
+    return {b.begin(), b.end()};
+}
+}
+
+std::optional<TrustedProxies> TrustedProxies::parse(const std::vector<std::string> &names, std::string *why)
+{
+    TrustedProxies out;
+    for (const std::string &name : names) {
+        const auto slash = name.find('/');
+        const auto p = name.find('[') == std::string::npos ? Peer::of(name.substr(0, slash)) : std::nullopt;
+        Range r{p ? bytesOf(*p) : std::vector<unsigned char>{}, 0};
+        r.bits = int(r.bytes.size()) * 8;
+        std::int64_t bits = r.bits;
+        if (r.bytes.empty() || (slash != std::string::npos && (!base::Text::toInt64(name.substr(slash + 1), &bits) || bits < 1 || bits > r.bits))) {
+            *why = "'" + name + "' is no address or network, such as 10.0.0.5 or 10.1.0.0/16";
+            return std::nullopt;
+        }
+        r.bits = int(bits);
+        out.m_ranges.push_back(std::move(r));
+    }
+    return out;
+}
+
+bool TrustedProxies::contains(const Peer &p) const
+{
+    if (m_ranges.empty()) return false;
+    const auto bytes = bytesOf(p);
+    return std::ranges::any_of(m_ranges, [&](const Range &r) {
+        if (r.bytes.size() != bytes.size()) return false;
+        for (int i = 0; i < r.bits; ++i) if (((r.bytes[std::size_t(i / 8)] ^ bytes[std::size_t(i / 8)]) >> (7 - i % 8)) & 1) return false;
+        return true;
+    });
+}
+
+Peer TrustedProxies::client(const Peer &peer, const std::string &forwardedFor) const
+{
+    Peer at = peer;
+    auto names = base::Text::split(forwardedFor, ',');
+    while (!names.empty() && contains(at)) {
+        const auto before = Peer::of(names.back());
+        if (!before) return at;
+        at = *before;
+        names.pop_back();
+    }
+    return at;
 }
 
 std::string Request::header(const std::string &name) const
@@ -195,7 +270,8 @@ class BeastRequest {
 public:
     using State = RequestParser::State;
 
-    static State parse(std::string_view bytes, std::size_t maxBody, Request *out, std::string *why)
+    // *body: how long the body is, once the head is there.
+    static State parse(std::string_view bytes, std::size_t maxBody, Request *out, std::string *why, std::size_t *body = nullptr)
     {
         bhttp::request_parser<bhttp::string_body> p;
         p.eager(true);
@@ -206,13 +282,15 @@ public:
         while (!p.is_done()) {
             const std::size_t n = p.put(boost::asio::buffer(bytes.data() + used, bytes.size() - used), ec);
             used += n;
-            if (ec == bhttp::error::need_more) return State::Incomplete;
+            if (ec == bhttp::error::need_more && !p.is_header_done()) return State::Incomplete;
+            if (ec == bhttp::error::need_more) ec = {};
             if (ec == bhttp::error::body_limit) return refuse(State::TooLarge, "request too large", why);
             if (ec) return refuse(State::Bad, ec.message(), why);
             if (p.is_header_done() && p.get().count(bhttp::field::transfer_encoding))
                 return refuse(State::Bad, "Transfer-Encoding is not supported", why);   // never guess the length
             // Beast lets identical copies through (RFC 9110); two lengths are refused here whatever they say
             if (p.is_header_done() && p.get().count(bhttp::field::content_length) > 1) return refuse(State::Bad, "more than one Content-Length", why);
+            if (body && p.is_header_done()) *body = std::size_t(p.content_length().value_or(0));
             if (n == 0 && !p.is_done()) return State::Incomplete;
         }
         return fill(p.release(), out, why);
@@ -237,7 +315,8 @@ private:
         for (const auto &f : m) {
             std::string name(f.name_string());
             for (char &ch : name) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-            r.headers[name] = std::string(f.value());
+            std::string &kept = r.headers[name];
+            kept = name == "x-forwarded-for" && !kept.empty() ? kept + "," + std::string(f.value()) : std::string(f.value());   // one list, however it is spread
         }
         r.body = std::move(m.body());
         *out = std::move(r);
@@ -264,9 +343,18 @@ void Intake::feed(const char *data, std::size_t size)
     if (m_done) return;
     m_buf.append(data, size);
     if (m_buf.size() > m_opt.maxRequest) return refuse(413, "request too large");
+    // The head is read once it is whole, and the body once that is: reading all of it again with every piece would cost its square.
+    if (m_buf.size() < m_whole) return;
+    if (m_whole == 0) {
+        const std::size_t end = m_buf.find("\r\n\r\n", m_searched);
+        if (end == std::string::npos && m_buf.size() > kMaxHead) return refuse(413, "request too large");
+        m_searched = m_buf.size() < 3 ? 0 : m_buf.size() - 3;
+        m_whole = end == std::string::npos ? 0 : end + 4;
+    }
     Request r;
-    switch (RequestParser::parse(m_buf, m_opt.maxRequest, &r)) {
-    case RequestParser::State::Incomplete: return;
+    std::size_t body = 0;
+    switch (BeastRequest::parse(m_buf, m_opt.maxRequest, &r, nullptr, &body)) {
+    case RequestParser::State::Incomplete: m_whole += m_whole > 0 ? body : 0; return;
     case RequestParser::State::Bad: return refuse(400, "bad request");
     case RequestParser::State::TooLarge: return refuse(413, "request too large");
     case RequestParser::State::Complete: break;
@@ -274,6 +362,8 @@ void Intake::feed(const char *data, std::size_t size)
     m_done = true;
     m_buf.clear();
     r.peer = m_peer;
+    r.client = m_opt.proxies.client(m_peer, r.header("x-forwarded-for"));
+    r.openBefore = m_opt.proxies.contains(m_peer) && base::Text::lower(r.header("x-forwarded-proto")) == "http";
     m_handler(m_responder, r);
 }
 

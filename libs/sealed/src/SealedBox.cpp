@@ -18,6 +18,8 @@ bool sodiumReady()   // this library may have its own copy of libsodium (see Cha
 constexpr std::string_view kPurpose = "updraft sealed box v1";
 } // namespace
 
+SealedBox::Keys::~Keys() { sodium_memzero(secretKey.data(), secretKey.size()); }
+
 std::optional<SealedBox::Keys> SealedBox::keysFor(std::string_view signingKey)
 {
     if (!sodiumReady() || signingKey.size() != base::Crypto::kSecretKeyBytes) return std::nullopt;

@@ -37,8 +37,10 @@ GitHubPublisher::Reply GitHubPublisher::send(const std::string &verb, const std:
     io::HttpRequest req = GitHubApi::request(apiConfig(), url, "application/vnd.github+json");
     req.method = verb;
     req.body = std::string(body);
-    const auto target = base::Url::parse(url);
-    const bool uploads = target && target->scheme() == "https" && target->host() == "uploads.github.com";
+    const auto target = base::Url::parse(url), home = base::Url::parse(m_config.apiBase);
+    // only the token of github.com goes to github.com's own upload host; one of another server never does
+    const bool ours = home && home->scheme() == "https" && home->host() == "api.github.com";
+    const bool uploads = ours && target && target->scheme() == "https" && target->host() == "uploads.github.com" && target->port() <= 0;
     if (!m_config.token.empty() && uploads) req.setHeader("Authorization", "Bearer " + m_config.token);
     if (!contentType.empty()) req.setHeader("Content-Type", contentType);
 

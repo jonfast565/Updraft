@@ -197,6 +197,30 @@ std::optional<std::string> Fs::readFile(const std::string &path, std::size_t max
 #endif
 }
 
+std::optional<std::string> Fs::readRegular(const std::string &path, std::size_t maxBytes, std::string *err)
+{
+#ifdef _WIN32
+    return readFile(path, maxBytes, err);   // no pipe has a name among files
+#else
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOCTTY);
+    if (fd < 0) { fail(err, "cannot open " + path); return std::nullopt; }
+    struct stat st{};
+    std::optional<std::string> data;
+    if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) data.emplace();
+    else fail(err, path + " is not a file");
+    char buf[65536];
+    for (ssize_t n = 1; data && n != 0;) {
+        n = ::read(fd, buf, sizeof buf);
+        if (n < 0 && errno == EINTR) continue;
+        if (n > 0) data->append(buf, std::size_t(n));
+        if (n < 0) { fail(err, "cannot read " + path); data.reset(); }
+        else if (data->size() > maxBytes) { fail(err, path + " is larger than " + std::to_string(maxBytes) + " bytes"); data.reset(); }
+    }
+    ::close(fd);
+    return data;
+#endif
+}
+
 std::optional<std::string> Fs::readPrefix(const std::string &path, std::size_t n)
 {
 #ifdef _WIN32

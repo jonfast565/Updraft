@@ -1,4 +1,5 @@
 // What the fleet console is made of, without its window: models, the planner, words, news and the tray.
+#include "../../support/TestUtil.h"
 #include "../support/FleetServerTest.h"
 #include "../support/Snap.h"
 #include "Fetch.h"
@@ -612,7 +613,7 @@ public:
             for (const char *name : {"UPDRAFT_ROOT", "UPDRAFT_TRUST"}) env.insert(name, QString::fromStdString(told.value(name)));
             p.setProcessEnvironment(env);
             p.setProgram(UPDRAFTCTL_EXE);
-            p.setArguments(QStringList{"fleet"} + args + QStringList{"--server", base.toString(), "--token", "admin"});
+            p.setArguments(QStringList{"fleet"} + args + QStringList{"--server", base.toString(), "--token-file", QString::fromStdString(::updraft::test::tokenFile("admin"))});
             QEventLoop loop;
             QObject::connect(&p, &QProcess::finished, &loop, &QEventLoop::quit);
             p.start();

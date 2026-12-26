@@ -28,6 +28,9 @@ public:
     // Whether only its owner may use it: POSIX no group or other bits; Windows a protected DACL that grants nobody but
     // SYSTEM, Administrators and the current user.
     static bool isPrivate(const std::string &path);
+    // Whether a program there is safe to start as the administrator: links followed, neither it nor a folder above it can be changed by anybody
+    // else. Only for POSIX; on Windows always true.
+    static bool onlyAdministratorsChange(const std::string &path);
 };
 
 } // namespace updraft::base

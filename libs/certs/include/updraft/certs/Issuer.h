@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/base/Secret.h"
 #include "updraft/certs/Certificate.h"
 #include "updraft/certs/Request.h"
 #include "updraft/model/RootChain.h"
@@ -8,6 +9,11 @@ namespace updraft::certs {
 // Issues certificates with a root's private key (64 bytes, as everywhere in Updraft). It is held only as long as this object.
 class UPDRAFT_CERTS_EXPORT Issuer {
 public:
+    ~Issuer() { base::Secret::wipe(m_secret); }
+    Issuer(const Issuer &) = default;
+    Issuer(Issuer &&) = default;
+    Issuer &operator=(const Issuer &) = default;
+    Issuer &operator=(Issuer &&) = default;
     struct Validity { base::TimePoint from, until; };
     // `server`: a service that may issue the certificates of machines, which is a fleet server.
     struct Wanted { Certificate::Kind kind = Certificate::Kind::Person; Validity validity; bool server = false; };

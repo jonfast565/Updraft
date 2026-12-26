@@ -1,4 +1,5 @@
 // updraft-fleet: the fleet console. Talks to updraftfleetd's admin API.
+#include "updraft/base/SecretPrompt.h"
 #include "updraft/quick_style/Graphics.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -13,6 +14,7 @@
 #include "updraft/ui_style/TraySink.h"
 #include "updraft/ui_style/Icons.h"
 
+#include <iostream>
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
@@ -97,7 +99,7 @@ int main(int argc, char **argv)
     QCommandLineParser p;
     p.addHelpOption();
     p.addOptions({{"server", "Fleet server address (otherwise the one used last time)", "url"},
-                  {"token", "The shared admin token (otherwise the sign-in from last time)", "token"}});
+                  {"token-file", "File with the shared admin token (otherwise the sign-in from last time)", "file"}});
     p.process(app);
 
     QSettings settings;
@@ -108,6 +110,12 @@ int main(int argc, char **argv)
     QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();
     fleet_ui::SessionController::moveOutOfSettings(settings, *store);
-    const QString token = p.isSet("token") ? p.value("token") : fleet_ui::SessionController::leftInSettings(settings, url);
+    std::string why;
+    const auto given = p.isSet("token-file") ? base::SecretPrompt::fromFile(p.value("token-file").toStdString(), &why) : std::optional<std::string>();
+    if (p.isSet("token-file") && !given) {
+        std::cerr << "error: --token-file: " << why << "\n";
+        return 2;
+    }
+    const QString token = p.isSet("token-file") ? QString::fromStdString(*given) : fleet_ui::SessionController::leftInSettings(settings, url);
     return Console::run(app, settings, url, token, store.get());
 }

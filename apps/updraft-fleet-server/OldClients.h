@@ -23,7 +23,7 @@ public:
 
     OldClients(std::mutex &lock, ServerSigner &signer, MachineRegister &machines, const UpdateFolder &updates, DeskRelay &desk, Handler handle)
         : m_lock(lock), m_signer(signer), m_machines(machines), m_updates(updates), m_desk(desk), m_handle(std::move(handle)) {}
-    bool start(const std::string &bind, int port, std::string *err);
+    bool start(const std::string &bind, int port, const updraft::http::TrustedProxies &proxies, std::string *err);
     void stop() { m_http.reset(); }
     std::uint16_t port() const { return m_http ? m_http->port() : 0; }       // 0 = off
 

@@ -263,8 +263,12 @@ updraft::FleetAdvice MachineStore::advice(const std::string &machine, TimePoint 
 
 void MachineStore::storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const
 {
+    std::set<std::string> known;
+    if (const auto rows = m_db.query("SELECT DISTINCT metric FROM telemetry_history WHERE machine = ?", {machine}))
+        for (const updraft::db::Row &q : *rows) known.insert(q.text(0));
     for (const auto &[metric, v] : facts) {
-        if (!v.isNumber()) continue;
+        if (!v.isNumber() || (!known.contains(metric) && known.size() >= kMostMetrics)) continue;
+        known.insert(metric);
         m_db.execute("INSERT INTO telemetry_history(machine, metric, ts, value) VALUES (?,?,?,?)", {machine, metric, now, v.asNumber()});
         m_db.execute("DELETE FROM telemetry_history WHERE machine = ? AND metric = ? AND id NOT IN "
                      "(SELECT id FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id DESC LIMIT ?)",

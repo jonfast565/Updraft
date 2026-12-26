@@ -8,6 +8,7 @@
 
 #ifndef _WIN32
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -198,8 +199,35 @@ public:
         UPDRAFT_SKIP("Windows paths");
 #endif
     }
+
+    // Where somebody else may have put anything: only a file is read, and nothing is waited for.
+    void onlyRegularFiles()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("no pipe has a name among files");
+#else
+        const ScratchDir d;
+        const std::string file = d.path() + "/f", pipe = d.path() + "/p", link = d.path() + "/l";
+        REQUIRE(Fs::writeFileAtomic(file, "text"));
+        REQUIRE(::mkfifo(pipe.c_str(), 0600) == 0);
+        REQUIRE(::symlink(pipe.c_str(), link.c_str()) == 0);
+        std::string why;
+        UPDRAFT_COMPARE(Fs::readRegular(file, 4).value_or("?"), std::string("text"));
+        REQUIRE((!Fs::readRegular(file, 3, &why) && Text::contains(why, "larger")));
+        REQUIRE((!Fs::readRegular(pipe, 10, &why) && Text::contains(why, "not a file")));
+        REQUIRE(!Fs::readRegular(link, 10));
+        REQUIRE(!Fs::readRegular(d.path(), 10));
+        REQUIRE(!Fs::readRegular("/dev/zero", 10));
+        REQUIRE(!Fs::readRegular(file + "x", 10));
+        // A program in a folder of a person's is not one the administrator may start unasked.
+        REQUIRE(TrustedPath::onlyAdministratorsChange("/bin/sh"));
+        REQUIRE((::geteuid() == 0 || !TrustedPath::onlyAdministratorsChange(file)));
+        REQUIRE(!TrustedPath::onlyAdministratorsChange(file + "x"));
+#endif
+    }
 };
 
+UPDRAFT_CASE(TstBaseFsTime, onlyRegularFiles)
 UPDRAFT_CASE(TstBaseFsTime, removeAndRemoveTree)
 UPDRAFT_CASE(TstBaseFsTime, isoRoundTrip)
 UPDRAFT_CASE(TstBaseFsTime, isoRejects)

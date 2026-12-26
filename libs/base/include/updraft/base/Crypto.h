@@ -14,9 +14,10 @@ namespace updraft::base {
 // the exact raw bytes of a document (manifest.json, channels.json): never sign or verify a re-serialized JSON value.
 class UPDRAFT_BASE_EXPORT Crypto {
 public:
-    struct KeyPair {
+    struct UPDRAFT_BASE_EXPORT KeyPair {
         std::string publicKey;   // 32 bytes
         std::string secretKey;   // 64 bytes
+        ~KeyPair();              // overwrites it
     };
     static constexpr std::size_t kPublicKeyBytes = 32;
     static constexpr std::size_t kSecretKeyBytes = 64;

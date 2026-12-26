@@ -21,7 +21,7 @@ void seal(const updraft::http::ResponderPtr &s, int status, updraft::base::Json 
 }
 }
 
-bool OldClients::start(const std::string &bind, int port, std::string *err)
+bool OldClients::start(const std::string &bind, int port, const updraft::http::TrustedProxies &proxies, std::string *err)
 {
     if (port < 0) return true;
     if (!m_signer.on()) { *err = kNeedsSigner; return false; }
@@ -29,6 +29,7 @@ bool OldClients::start(const std::string &bind, int port, std::string *err)
     o.bindAddress = bind;
     o.port = std::uint16_t(port);
     o.maxRequest = SealedPost::kMaxBytes;
+    o.proxies = proxies;
     m_http = std::make_unique<HttpServer>(o, [this](const auto &s, const auto &r) { serve(s, r); });
     return m_http->start(err);
 }
@@ -63,6 +64,7 @@ void OldClients::post(const updraft::http::ResponderPtr &s, const Request &r)
     inner.path = in->path;
     inner.body = in->body;
     inner.peer = r.peer;
+    inner.client = r.client;
     inner.headers["authorization"] = in->authorization;
     std::string machine;
     bool own = false;

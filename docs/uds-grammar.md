@@ -212,7 +212,7 @@ unreachable server or a refusal adds a warning to the uninstall, which still suc
 ```
 updraftctl cert request licences --key-out signing.key --out licences.csr      # on the server
 updraftctl cert issue licences.csr --service --may activation ...              # where the root is
-updraft-activation-server --port 8443 --data licenses.json --signing-key signing.key --trust trust.json --root root.pem --admin-token TOKEN [--tls cert.pem --tls-key key.pem]
+updraft-activation-server --port 8443 --data licenses.json --signing-key signing.key --trust trust.json --root root.pem --admin-token-file FILE [--tls cert.pem --tls-key key.pem]
 ```
 `--trust` is the published trust file, with `trust.json.sig` and `roots.json` beside it; it is read again for each answer, so replace it when a new one is published.
 Its certificate ends after 90 days like any other: renew it, put the new key in `signing.key` and restart. It refuses to start with a key whose answers installers would refuse.

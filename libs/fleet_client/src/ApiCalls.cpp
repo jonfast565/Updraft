@@ -47,10 +47,16 @@ void ApiCalls::send(const Call &c, Done done)
         std::weak_ptr<io::HttpCall> call;   // m_calls owns it: the call's handlers hold this state, so no cycle
         bool done = false;
     };
+    constexpr std::size_t kMostAnswer = 64 * 1024 * 1024;
     auto st = std::make_shared<State>();
     io::HttpClient::Handlers h;
     h.onResponse = [st](const io::HttpResponse &resp) { st->status = resp.status; return true; };
-    h.onData = [st](std::string_view chunk) { st->body.append(chunk); return true; };
+    h.onData = [st](std::string_view chunk) {
+        if (st->body.size() + chunk.size() <= kMostAnswer) { st->body.append(chunk); return true; }
+        st->status = 0;   // as if it had not answered
+        st->body.clear();
+        return false;
+    };
     h.onDone = [this, st, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error *) {
         if (alive.expired()) return;
         st->done = true;

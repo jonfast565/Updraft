@@ -405,9 +405,9 @@ void MachineSettingsDesk::clear()
 
 // ---- a person's signature
 
-QList<QVariantMap> MachineSettingsDesk::describe(const FleetSettings::Waiting &all)
+QList<QVariantMap> MachineSettingsDesk::describe(const FleetSettings::Waiting &all, const keys::MachineDesk::Names &names)
 {
-    std::map<std::pair<QString, QString>, int> changes;
+    std::map<std::pair<QString, QString>, std::vector<std::string>> changes;
     FleetSettings::Waiting software;
     for (const auto &w : all) {
         if (w.file.part == Part::Software) { software.push_back(w); continue; }
@@ -416,12 +416,12 @@ QList<QVariantMap> MachineSettingsDesk::describe(const FleetSettings::Waiting &a
             const auto words = SettingName::of(e.path);
             const Json now = SettingsSchema::at(w.file.settings, e.path);           // `before` is only the server's word, so what stays is told too
             const bool gone = now.isNull() && !SettingsSchema::at(w.before, e.path).isNull();
-            if (!now.isNull() || gone) ++changes[{QStringLiteral("%1: %2").arg(words.section, words.name), gone ? tr("Back to the machine's own") : Plain::lines(now).join(u'\n')}];
+            if (!now.isNull() || gone) changes[{QStringLiteral("%1: %2").arg(words.section, words.name), gone ? tr("Back to the machine's own") : Plain::lines(now).join(u'\n')}].push_back(w.file.machine);
         }
     }
     QList<QVariantMap> rows;
-    for (const auto &[what, n] : changes) rows << QVariantMap{{"key", what.first + u'\n' + what.second}, {"text", what.first}, {"value", what.second}, {"line", machines(n)}};
-    for (const std::string &line : keys::MachineDesk::describe(software)) rows << QVariantMap{{"key", q(line)}, {"text", tr("Software")}, {"value", Plain::text(line)}, {"line", QString()}};
+    for (const auto &[what, on] : changes) rows << QVariantMap{{"key", what.first + u'\n' + what.second}, {"text", what.first}, {"value", what.second}, {"line", tr("%1: %2").arg(machines(int(on.size())), Plain::text(keys::MachineDesk::list(on, names)))}};
+    for (const std::string &line : keys::MachineDesk::describe(software, names)) rows << QVariantMap{{"key", q(line)}, {"text", tr("Software")}, {"value", Plain::text(line)}, {"line", QString()}};
     return rows;
 }
 
@@ -433,7 +433,7 @@ void MachineSettingsDesk::askToSign()
         if (!why.isEmpty()) return m_core->showNotice(why, Tone::Danger);
         if (all.empty()) { m_core->showNotice(tr("Nothing waits for a signature."), Tone::Neutral); return m_source.load(); }
         m_toSign = all;
-        m_signing.put(describe(all));
+        m_signing.put(describe(all, [this](const std::string &m) { return m_core->joinDesk()->nameOf(q(m)).toStdString(); }));
         emit signWanted();
     });
 }

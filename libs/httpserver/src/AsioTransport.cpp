@@ -15,11 +15,18 @@
 #include <boost/beast/websocket/ssl.hpp>
 
 #include <array>
+#include <algorithm>
 #include <deque>
+#include <iostream>
+#include <map>
 #include <iterator>
 #include <mutex>
 #include <set>
 #include <thread>
+
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 
 namespace updraft::http {
 
@@ -162,8 +169,11 @@ template <class S> class Connection final : public Peerless, public std::enable_
 public:
     template <class... A> explicit Connection(Everyone &all, A &&...a) : m_all(all), m_stream(std::forward<A>(a)...), m_timer(m_stream.get_executor()) {}
 
-    void start(const HttpServer::Options &o, const HttpServer::Handler &h, const std::shared_ptr<Gate> &gate, Peer peer)
+    // `seat`: held until the request is there.
+    void start(const HttpServer::Options &o, const HttpServer::Handler &h, const std::shared_ptr<Gate> &gate, Peer peer, std::shared_ptr<void> seat)
     {
+        m_seat = std::move(seat);
+        m_stalled = o.stalled;
         const Handle handle(gate, this->weak_from_this(), m_shared);
         m_handler = [this, h](const ResponderPtr &r, const Request &q) {
             m_upgrade = Responder::isUpgrade(q);
@@ -261,6 +271,7 @@ public:
         error_code ignored;
         tcp::socket &s = m_ws ? beast::get_lowest_layer(*m_ws).socket() : beast::get_lowest_layer(m_stream).socket();
         s.close(ignored);
+        m_seat.reset();
         m_intake.reset();   // its responder points back here
         m_all.erase(keep);
         over();
@@ -295,6 +306,7 @@ private:
             if (e) return drop();
             if (m_hungUp) return drain();
             if (!m_intake->done()) m_intake->feed(m_in.data(), n);
+            if (m_intake->done()) m_seat.reset();
             if (m_intake->done() && !m_answered && !m_finishing) m_timer.cancel();
             if (!m_upgrade) read();
         }));
@@ -304,7 +316,10 @@ private:
 
     void writePiece()
     {
-        asio::async_write(m_stream, asio::buffer(m_piece), then([this](error_code e, std::size_t) {
+        limit(m_stalled);
+        // each part that goes out buys more time: a slow client is served, one that takes nothing is not
+        const auto onward = [this](error_code e, std::size_t n) { if (!e && n > 0) limit(m_stalled); return asio::transfer_all()(e, n); };
+        asio::async_write(m_stream, asio::buffer(m_piece), onward, then([this](error_code e, std::size_t) {
             if (e || m_gone) return drop();
             if (m_rest == 0) return goodEnd();
             m_piece.resize(std::size_t(std::min(m_rest, kPiece)));
@@ -408,6 +423,8 @@ private:
 
     Everyone &m_all;
     S m_stream;
+    std::shared_ptr<void> m_seat;
+    std::chrono::seconds m_stalled{60};
     asio::steady_timer m_timer;
     std::shared_ptr<Shared> m_shared = std::make_shared<Shared>();
     HttpServer::Handler m_handler;
@@ -432,7 +449,7 @@ class AsioServer final : public Transport {
 public:
     AsioServer(const HttpServer::Options &o, const HttpServer::Handler &h) : m_opt(o), m_listener(m_io)
     {
-        m_handler = [this, h](const ResponderPtr &r, const Request &q) { asio::post(m_work, [h, r, q] { h(r, q); }); };
+        m_handler = [this, h](const ResponderPtr &r, const Request &q) { asio::post(m_work, [h, r, q] { answer(h, r, q); }); };
     }
 
     ~AsioServer() override
@@ -472,6 +489,35 @@ public:
     std::uint16_t port() const override { return m_port; }
 
 private:
+    // What goes wrong with one request ends that request, and not the server.
+    static void answer(const HttpServer::Handler &h, const ResponderPtr &r, const Request &q)
+    {
+        try {
+            h(r, q);
+        } catch (const std::exception &e) {
+            std::cerr << "error: " << q.method << " failed: " << e.what() << "\n";
+            r->sendJson(500, base::Json().set("ok", false).set("message", "the server could not answer that"));
+        }
+    }
+    // Some file handles stay free for the database, for files and for connections of our own.
+    static std::size_t room()
+    {
+        constexpr std::size_t kMost = 20000, kReserve = 96;
+#ifndef _WIN32
+        rlimit files{};
+        if (getrlimit(RLIMIT_NOFILE, &files) == 0 && files.rlim_cur != RLIM_INFINITY)
+            return std::min<std::size_t>(kMost, files.rlim_cur > 2 * kReserve ? std::size_t(files.rlim_cur) - kReserve : std::size_t(files.rlim_cur) / 2);
+#endif
+        return kMost;
+    }
+    // A place among those of its network that have not asked for anything yet; null when there is none.
+    std::shared_ptr<void> seatFor(const Peer &peer)
+    {
+        const std::string who = peer.network;
+        if (m_all.size() >= m_room || (!m_opt.proxies.contains(peer) && (*m_unasked)[who] >= m_opt.maxUnasked)) return nullptr;
+        ++(*m_unasked)[who];
+        return std::shared_ptr<void>(nullptr, [counts = m_unasked, who](void *) { if (--(*counts)[who] == 0) counts->erase(who); });
+    }
     void accept()
     {
         m_listener.async_accept([this](error_code e, tcp::socket s) {
@@ -492,20 +538,24 @@ private:
         error_code ignored;
         s.set_option(tcp::no_delay(true), ignored);
         Peer peer = Socket::peerOf(int(s.native_handle()));
+        std::shared_ptr<void> seat = seatFor(peer);
+        if (!seat.use_count()) return;   // hung up on
         beast::tcp_stream stream(std::move(s));
-        if (m_tls) add(std::make_shared<Connection<asio::ssl::stream<beast::tcp_stream>>>(m_all, std::move(stream), *m_tls), std::move(peer));
-        else add(std::make_shared<Connection<beast::tcp_stream>>(m_all, std::move(stream)), std::move(peer));
+        if (m_tls) add(std::make_shared<Connection<asio::ssl::stream<beast::tcp_stream>>>(m_all, std::move(stream), *m_tls), std::move(peer), std::move(seat));
+        else add(std::make_shared<Connection<beast::tcp_stream>>(m_all, std::move(stream)), std::move(peer), std::move(seat));
     }
-    template <class C> void add(const std::shared_ptr<C> &c, Peer peer)
+    template <class C> void add(const std::shared_ptr<C> &c, Peer peer, std::shared_ptr<void> seat)
     {
         m_all.insert(c);
-        c->start(m_opt, m_handler, m_gate, std::move(peer));
+        c->start(m_opt, m_handler, m_gate, std::move(peer), std::move(seat));
     }
 
     const HttpServer::Options &m_opt;
     HttpServer::Handler m_handler;           // calls the real one on m_work
     std::shared_ptr<Gate> m_gate = std::make_shared<Gate>();
     std::unique_ptr<asio::ssl::context> m_tls;
+    const std::size_t m_room = m_opt.maxConnections ? m_opt.maxConnections : room();
+    std::shared_ptr<std::map<std::string, std::size_t>> m_unasked = std::make_shared<std::map<std::string, std::size_t>>();   // on the loop's thread
     asio::io_context m_io{1};
     tcp::acceptor m_listener;
     asio::steady_timer m_pause{m_io};

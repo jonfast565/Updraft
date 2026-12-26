@@ -223,6 +223,24 @@ public:
         fs::create_symlink("/etc", Fs::path(b.root + "/Acme Kit/etc"));   // out of the folder
         REQUIRE(Process::run("tar", {"-czf", b.root + "/links.tar.gz", "-C", b.root, "Acme Kit"}).ok());
         REQUIRE(Text::contains(b.refusal(b.root + "/links.tar.gz"), "leads out of it"));
+        fs::create_directories(Fs::path(b.root + "/only"));
+        fs::create_symlink(".", Fs::path(b.root + "/only/round"));
+        REQUIRE(Process::run("tar", {"-cf", b.root + "/round.tar", "-C", b.root + "/only", "round"}).ok());
+        REQUIRE(Text::contains(b.refusal(b.root + "/round.tar"), "nothing but a link"));
+        // A folder that can't be looked into is not taken for a good one.
+        const auto folderInTar = [](const std::string &name, const char *mode) {
+            std::string h(512, '\0');
+            const auto put = [&](std::size_t at, const std::string &text) { h.replace(at, text.size(), text); };
+            put(0, name); put(100, mode); put(108, "0000000"); put(116, "0000000"); put(124, "00000000000"); put(136, "00000000000"); put(148, "        "); put(156, "5"); put(257, std::string("ustar\00000", 8));
+            unsigned sum = 0;
+            for (const unsigned char c : h) sum += c;
+            char text[8];
+            std::snprintf(text, sizeof text, "%06o", sum);
+            put(148, std::string(text, 7));
+            return h;
+        };
+        if (base::Platform::currentOs() != base::Os::Windows && !Process::run("id", {"-u"}).output.starts_with("0\n"))
+            REQUIRE(Text::contains(b.refusal(b.put("closed.tar", folderInTar("Kit/", "0000755") + folderInTar("Kit/shut/", "0000000") + std::string(1024, '\0'))), "can't be read"));
         const auto refused = Packager().build(b.look(b.root + "/Acme Kit"), r, b.out, true);
         REQUIRE_MESSAGE(Text::contains(refused.error, "a link (etc)"), refused.error);
     }

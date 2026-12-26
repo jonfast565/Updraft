@@ -78,7 +78,7 @@ Is LinuxAccounts::enabled(const User &u) const
         if (Text::toInt64(f[7], &ends) && ends >= 0 && today >= ends) return Is::No;
         if (!f[1].starts_with('!') && !f[1].starts_with('*')) return Is::Yes;
         for (const char *keys : {"/.ssh/authorized_keys", "/.ssh/authorized_keys2"})
-            if (!Text::trimmed(Fs::readFile(m_root + u.home + keys, kMostText).value_or("")).empty()) return Is::Yes;
+            if (!Text::trimmed(Fs::readRegular(m_root + u.home + keys, kMostText).value_or("")).empty()) return Is::Yes;
         return Is::No;
     }
     return Is::Unknown;

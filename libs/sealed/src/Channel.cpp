@@ -73,6 +73,8 @@ Handshake::KeyPair Handshake::KeyPair::make()
     return k;
 }
 
+Handshake::KeyPair::~KeyPair() { sodium_memzero(secretKey.data(), secretKey.size()); }
+
 Handshake::KeyPair Handshake::KeyPair::of(std::string secretKey)
 {
     if (!sodiumReady() || secretKey.size() != crypto_kx_SECRETKEYBYTES) return {};

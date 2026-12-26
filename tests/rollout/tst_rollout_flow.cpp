@@ -1,5 +1,6 @@
 // Signing rings: what goes into the policy and the commands, what is refused, the saved plans, and two whole rollouts
 // against an in-process fleet server, driven with updraftctl and with machines that check signatures as agents do.
+#include "TestUtil.h"
 #include "RolloutFixture.h"
 
 #include "FleetServer.h"
@@ -155,7 +156,7 @@ public:
     std::pair<int, std::string> ctl(std::vector<std::string> args, const std::string &dir) const
     {
         args.insert(args.begin(), {"fleet", "rollout"});
-        args.insert(args.end(), {"--dir", dir, "--token", "admin"});
+        args.insert(args.end(), {"--dir", dir, "--token-file", ::updraft::test::tokenFile("admin")});
         test::Process p;
         base::Environment env = base::Environment::system();
         m_pub.fleet.tell(dir.substr(0, dir.rfind('/')), &env);

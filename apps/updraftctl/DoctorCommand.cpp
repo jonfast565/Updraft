@@ -18,7 +18,7 @@ using updraft::fleet::KeyFingerprint;
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2, kLookedAt = 10;
 
-const char *const kText = "usage: updraftctl fleet doctor MACHINE --server URL [--token T]   (its id, the start of it, or its label; exit code 1: something is wrong)\n";
+const char *const kText = "usage: updraftctl fleet doctor MACHINE --server URL [--token-file FILE]   (its id, the start of it, or its label; exit code 1: something is wrong)\n";
 
 bool has(const Json &list, const std::string &text)
 {
@@ -30,7 +30,7 @@ int DoctorCommand::run(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet doctor", "Why a machine does not answer");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .positionals(1, 1, "MACHINE");
     std::string why;
     if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
@@ -43,7 +43,7 @@ int DoctorCommand::run(const std::vector<std::string> &args)
 std::optional<Json> DoctorCommand::get(const std::string &path, std::string *why) const
 {
     const std::string server = m_p.value("server");
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token")), "GET", path, {}, why);
+    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET", path, {}, why);
 }
 
 int DoctorCommand::look()
@@ -52,7 +52,7 @@ int DoctorCommand::look()
     const auto all = get("/admin/machines", &why);
     if (!all) { std::cerr << "error: " << why << "\n"; return kFail; }
     const std::string server = m_p.value("server");
-    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token")), {m_p.positional()[0]}, &why);
+    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token-file")), {m_p.positional()[0]}, &why);
     for (const Json &m : (*all)["machines"].array()) if (ids && m["id"].asString() == ids->front()) m_machine = m;
     if (!m_machine.isObject()) {
         std::cout << (ids ? "The server has never heard from it.\n" : why + "\n")

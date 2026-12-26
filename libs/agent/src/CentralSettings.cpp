@@ -1,6 +1,7 @@
 #include "updraft/agent/CentralSettings.h"
 
 #include "updraft/base/Fs.h"
+#include "updraft/base/TrustedPath.h"
 
 #include <algorithm>
 
@@ -13,6 +14,14 @@ namespace {
 constexpr std::size_t kMaxFile = 1 << 20;
 constexpr const char *kNotReached = "the agent did not reach the fleet server with them";
 SettingsKeeper read(const std::string &file) { return SettingsKeeper::parse(Fs::readFile(file, kMaxFile).value_or("")); }
+// The GitHub token in it is for this agent alone. It goes on with a file it can't close: an agent that doesn't start updates nothing.
+void keepToken(const AgentConfig &c, const CentralSettings::Log &log)
+{
+    if (c.github.token.empty() || base::TrustedPath::isPrivate(c.file)) return;
+    std::string why;
+    if (base::TrustedPath::restrictToOwner(c.file, &why)) log("info", c.file + " holds a github_token: other people can no longer read it");
+    else log("error", c.file + " holds a github_token and other people can read it (chmod 600): " + why);
+}
 bool write(const std::string &file, const SettingsKeeper &k) { return Fs::writeFileAtomic(file, k.dump(), Fs::Access::Private); }
 }
 
@@ -25,6 +34,7 @@ std::optional<AgentConfig> CentralSettings::load(const std::string &configFile, 
     if (!own) { *err = configFile + ": " + why; return std::nullopt; }
     own->file = Fs::absolutePath(configFile);
     own->own = *text;
+    if (starting) keepToken(*own, log);
     MachineCopy::settle(&*own, starting, log, hardware);   // first: a copy does not take over the original's settings
     const std::string file = fileOf(*own);
     if (!Fs::existsAny(file)) return own;

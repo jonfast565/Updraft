@@ -1,4 +1,5 @@
 #include "AlertsCommand.h"
+#include "TokenFile.h"
 #include "HelpCommand.h"
 #include "ChangesCommand.h"
 #include "CareCommand.h"
@@ -89,7 +90,7 @@ public:
             o = cleaned(r.body);
         }
         answered = r.status != 0 && r.error.empty();
-        if (r.status == 401) { *error = "the fleet server refused the token (--token), or your sign-in has ended (updraftctl fleet login)"; return std::nullopt; }
+        if (r.status == 401) { *error = "the fleet server refused the token (--token-file), or your sign-in has ended (updraftctl fleet login)"; return std::nullopt; }
         if (r.status != 200 || !r.error.empty()) {
             *error = r.status && r.error.empty() ? Text::trimmed("fleet server: HTTP " + std::to_string(r.status) + " " + ServerText::line(o["message"].asString())) : r.error;
             return std::nullopt;
@@ -181,7 +182,7 @@ private:
 // The verbs, one handler each.
 class Verbs {
 public:
-    explicit Verbs(const CommandLine &p) : m_p(p), m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token"))) {}
+    explicit Verbs(const CommandLine &p) : m_p(p), m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token-file"))) {}
 
     int machines() const
     {
@@ -308,7 +309,7 @@ public:
         const auto existing = m_admin.call("GET", "/admin/commands", {}, &why);
         if (!existing) return fail(why);
         const int minutes = m_p.isSet("valid-for") ? std::atoi(m_p.value("valid-for").c_str()) : guarded || Confirmation::needed(vms) ? kGuardedMinutes : *action == CommandAction::Macro ? CommandBuilder::kMacroMinutes : *action == CommandAction::Wake ? CommandBuilder::kWakeMinutes : 24 * 60;
-        const auto sealed = script_ ? SealedCommand::prepare(m_p, {m_p.value("server"), m_p.value("token")}, &why) : nullptr;
+        const auto sealed = script_ ? SealedCommand::prepare(m_p, {m_p.value("server"), m_p.value("token-file")}, &why) : nullptr;
         if (script_ && !sealed) return fail(why);
         const auto buildClear = [&](std::int64_t last) {
             const auto now = updraft::base::Time::now();
@@ -391,7 +392,7 @@ public:
     std::string condition() const { return m_p.isSet("where") ? m_p.value("where") : updraft::fleet::MachineTags::condition(m_p.values("tag")); }
     std::optional<Json> found(const std::string &where, std::string *why) const
     {
-        return FleetCommand::find(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token")), where, why);
+        return FleetCommand::find(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")), where, why);
     }
     static std::string tagsOf(const Json &m)
     {
@@ -473,7 +474,7 @@ public:
 
     int files() const
     {
-        return BundleCommand::save(m_p, [this](const std::string &path, std::string *why) { return FleetCommand::call(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token")), "GET", path, {}, why); });
+        return BundleCommand::save(m_p, [this](const std::string &path, std::string *why) { return FleetCommand::call(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")), "GET", path, {}, why); });
     }
     int pending() const { return withTrust(&Cosign::pending); }
     int cosign() const { return withTrust(&Cosign::cosign); }
@@ -484,7 +485,7 @@ public:
         const int stale = m_p.isSet("stale-days") ? std::atoi(m_p.value("stale-days").c_str()) : 7;
         const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
         std::string why;
-        const auto s = FleetCommand::summary(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token")), m_p.value("product"),
+        const auto s = FleetCommand::summary(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")), m_p.value("product"),
                                              m_p.value("channel"), stale, &why);
         if (!s) return fail(why);
         if (m_p.isSet("json")) { printJson(*s); return kOk; }
@@ -997,24 +998,24 @@ int vm(const std::vector<std::string> &args)
 }
 
 const char *const kUsageText =
-    "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token is not needed)\n"
+    "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token-file is not needed)\n"
     "       updraftctl fleet init (--policy-repo O/R | --source URL) --product NAME[=O/R] ... [--server URL] [-o agent.json]   (a config for a new machine)\n"
     "       updraftctl fleet doctor MACHINE --server URL                    (why a machine does not answer)\n"
-    "       updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
-    "       updraftctl fleet machines|compliance --server URL --token T [--json | --csv] [--fail-on-noncompliant]\n"
+    "       updraftctl fleet status --server URL --token-file FILE [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
+    "       updraftctl fleet machines|compliance --server URL --token-file FILE [--json | --csv] [--fail-on-noncompliant]\n"
     "       updraftctl fleet machines ... (--where CONDITION | --tag TAG ...)   (those it holds for, e.g. 'disk.free < 10 GB')\n"
     "       updraftctl fleet tag ... (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
     "       updraftctl fleet note ... --machine ID --text TEXT\n"
     "       updraftctl fleet category|smart-group ...                       (what machines are sorted by; see category --help)\n"
     "       updraftctl fleet help [--take N | --close N]                    (who asked for help at a machine; see help --help)\n"
     "       updraftctl fleet assign|requests ...                            (software for machines, and who asked for some; see assign --help)\n"
-    "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token T | from-osv PATH ...   (compliance rules)\n"
-    "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
+    "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token-file FILE | from-osv PATH ...   (compliance rules)\n"
+    "       updraftctl fleet push --server URL --token-file FILE --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
     "                             (--all | --group G ... | --machine ID ... | --tag TAG ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "                             (only the machines and whoever signs can read it; --leave-out: without machines nobody vouched for)\n"
     "       updraftctl fleet push ... --wait [--timeout T] [--format text|csv|json] [--group-output]   (then the combined results of every machine)\n"
-    "       updraftctl fleet results --server URL --token T COMMAND... [--wait] ...   (the same for an earlier push; see results --help)\n"
+    "       updraftctl fleet results --server URL --token-file FILE COMMAND... [--wait] ...   (the same for an earlier push; see results --help)\n"
     "       updraftctl fleet scripts languages                              (the script languages, how each is recognised and run)\n"
     "       updraftctl fleet push ... --action fetch --url URL [--name FILE] (--sha256 HEX --size BYTES | --from-file LOCAL_COPY)\n"
     "       updraftctl fleet push ... --action netboot --profiles FILE      (the boot server's profiles; {\"profiles\": []} clears them)\n"
@@ -1030,31 +1031,31 @@ const char *const kUsageText =
     "       updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   (the work an earlier command started)\n"
     "       updraftctl fleet push ... --cosign                                 (leave it waiting for a second person's signature)\n"
     "       updraftctl fleet trust [ROOT.pem] [--server URL]                  (the root certificate this computer goes by, and who may do what)\n"
-    "       updraftctl fleet pending --server URL --token T [--json]\n"
-    "       updraftctl fleet cosign ID --server URL --token T --key FILE [--yes]   (shows all of it, then signs the same bytes)\n"
-    "       updraftctl fleet decline ID --server URL --token T [--yes]\n"
+    "       updraftctl fleet pending --server URL --token-file FILE [--json]\n"
+    "       updraftctl fleet cosign ID --server URL --token-file FILE --key FILE [--yes]   (shows all of it, then signs the same bytes)\n"
+    "       updraftctl fleet decline ID --server URL --token-file FILE [--yes]\n"
     "       updraftctl fleet push ... --action macro --macro FILE                     (play mouse and keyboard steps; the person there is asked)\n"
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
     "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
     "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox|qemu --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
-    "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
+    "       updraftctl fleet output --server URL --token-file FILE (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
     "       updraftctl fleet push ... --action run-script --script FILE --name NAME --at 03:00 [--on mon,fri] --until 2027-01-31   (or --every MINUTES)\n"
-    "       updraftctl fleet runs --server URL --token T --command ID [--machine ID] [--json]   (how such a script went)\n"
+    "       updraftctl fleet runs --server URL --token-file FILE --command ID [--machine ID] [--json]   (how such a script went)\n"
     "       updraftctl fleet push ... --action message --title TEXT --text TEXT [--urgent]   (for the people at the machines)\n"
     "       updraftctl fleet push ... --action local-account --op lock|unlock|admin|no-admin --account NAME [--for MINUTES|good]   (admin: make it an administrator, for that long; over 7 days needs the right unlimited-time)\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
     "       updraftctl fleet push ... --action collect --vm NAME ...         (a picture of what that VM's screen shows)\n"
-    "       updraftctl fleet files --server URL --token T --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
-    "       updraftctl fleet installs --server URL --token T --machine ID [--json]\n"
-    "       updraftctl fleet audit --server URL --token T [--after N] [--limit M] [--json]     (the server's own record of admin actions)\n";
+    "       updraftctl fleet files --server URL --token-file FILE --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
+    "       updraftctl fleet installs --server URL --token-file FILE --machine ID [--json]\n"
+    "       updraftctl fleet audit --server URL --token-file FILE [--after N] [--limit M] [--json]     (the server's own record of admin actions)\n";
 
 CommandLine options()
 {
     CommandLine p("updraftctl fleet", "The fleet server's admin API");
     p.add({"server", "url", "Fleet server base URL (updraftfleetd)", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"product", "name", "Only this product (push: the product to install or roll back)", ""})
         .add({"channel", "name", "Only machines on this channel", ""})
         .add({"stale-days", "n", "List machines not seen for this many days (default 7)", ""})
@@ -1123,9 +1124,9 @@ CommandLine options()
 
 } // namespace
 
-std::string FleetCommand::tokenFor(const std::string &server, const std::string &given)
+std::string FleetCommand::tokenFor(const std::string &server, const std::string &file)
 {
-    if (!given.empty()) return given;
+    if (!file.empty()) return TokenFile::text(file);
     const char *env = std::getenv("UPDRAFT_FLEET_TOKEN");
     return env && *env ? env : LoginCommand::savedToken(server);
 }
@@ -1216,7 +1217,7 @@ bool FleetCommand::completeIds(CommandLine *p, const std::vector<std::string> &o
     const std::string server = p->value("server");
     for (const std::string &name : options) {
         if (!p->isSet(name)) continue;
-        const auto ids = machineIds(server, tokenFor(server, p->value("token")), p->values(name), error);
+        const auto ids = machineIds(server, tokenFor(server, p->value("token-file")), p->values(name), error);
         if (!ids) return false;
         p->set(name, *ids);
     }

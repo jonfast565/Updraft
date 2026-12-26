@@ -13,7 +13,7 @@ your network.
    ```
 3. Send them:
    ```
-   updraftctl fleet rules put vuln.rules --server URL --token T
+   updraftctl fleet rules put vuln.rules --server URL --token-file FILE
    ```
 
 Repeat with new records from time to time: the rules cover only what the files say. A rule keeps its id, so `put` replaces it. Other

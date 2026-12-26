@@ -1,5 +1,6 @@
 // updraftctl against a fleet server in this process: `fleet results` and `push --wait` with their exit codes, the wait across
 // a server restart, and the language and exact bytes of a pushed script.
+#include "TestUtil.h"
 #include "FleetServer.h"
 #include "SealedScripts.h"
 #include "TestMachines.h"
@@ -120,7 +121,7 @@ public:
     {
         if (a[0] == "results") a.insert(a.begin() + 1, {"--key", key()});
         a.insert(a.begin(), "fleet");
-        a.insert(a.end(), {"--server", url(), "--token", "admin"});
+        a.insert(a.end(), {"--server", url(), "--token-file", ::updraft::test::tokenFile("admin")});
         return a;
     }
     Output ctl(std::vector<std::string> a) const

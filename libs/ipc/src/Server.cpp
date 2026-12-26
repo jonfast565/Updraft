@@ -1,6 +1,7 @@
 #include "updraft/ipc/Server.h"
 #include "updraft/ipc/Client.h"
 
+#include <utility>
 #include <algorithm>
 #include <chrono>
 #include <vector>
@@ -49,9 +50,14 @@ Server::Conn *Server::find(ConnId id)
 bool Server::admits(const Peer &peer) const
 {
     if (m_admit && !m_admit(peer).empty()) return false;
-    if (m_total && m_conns.size() >= m_total) return false;
-    const auto same = std::count_if(m_conns.begin(), m_conns.end(), [&](const auto &c) { return c.second->peer.user == peer.user; });
-    return !m_perUser || std::size_t(same) < m_perUser;
+    if (spared(peer)) return true;
+    std::size_t all = 0, same = 0;
+    for (const auto &[id, c] : m_conns) {
+        if (spared(c->peer)) continue;
+        ++all;
+        same += c->peer.user == peer.user ? 1 : 0;
+    }
+    return (!m_total || all < m_total) && (!m_perUser || same < m_perUser);
 }
 
 void Server::adopt(std::intptr_t handle)
@@ -209,8 +215,9 @@ void Server::readFrom(ConnId id)
     for (;;) {
         DWORD n = 0;
         if (ReadFile(HANDLE(c->handle), buf, sizeof buf, &n, nullptr) && n > 0) {
+            if (!std::exchange(c->proven, true) && !Peer::stillWrites(c->handle, c->peer)) return drop(id);
             got.append(buf, n);
-            continue;
+            if (got.size() > kMaxLine) return onInput(id, got);   // what is left signals again
         }
         const DWORD e = GetLastError();
         if (!got.empty()) onInput(id, got);

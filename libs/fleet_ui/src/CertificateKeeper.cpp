@@ -4,6 +4,7 @@
 #include "updraft/fleet/SigningMode.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/keys/KnownFleet.h"
+#include "updraft/publish/PolicyEditor.h"
 #include "updraft/publish/RingSigner.h"
 
 #include <QPointer>
@@ -39,7 +40,15 @@ QString CertificateKeeper::Due::text(TimePoint now) const
     const QString when = ended(now) ? QStringLiteral("has ended") : left == 1 ? QStringLiteral("ends within a day") : QStringLiteral("ends in %1 days").arg(left);
     if (kind == Kind::Root) return QStringLiteral("The root certificate %1.").arg(when);
     if (kind == Kind::Policy) return QStringLiteral("The policy %1, with the certificate of %2. Sign it again: updraftctl policy resign.").arg(when, what);
+    if (kind == Kind::Expiry) return QStringLiteral("The policy %1. Machines then install nothing new. Sign it again: updraftctl policy resign.").arg(when);
     return QStringLiteral("The certificate of %1 %2.").arg(what, when);
+}
+
+std::optional<CertificateKeeper::Due> CertificateKeeper::expiry(const std::string &policy, TimePoint now)
+{
+    const auto until = Time::parseIso(Json::parse(policy).value_or(Json())["expires"].asString());
+    if (!until || !publish::PolicyEditor::renewalDue(policy, now)) return std::nullopt;
+    return Due{QStringLiteral("expiry"), {}, *until, Due::Kind::Expiry};
 }
 
 QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust &trust, TimePoint rootUntil, const std::string &policy, const std::string &signature, TimePoint now)
@@ -53,13 +62,16 @@ QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust &trust, TimePo
     // A fleet server signs its policy again by itself; a person's has to be signed again by a person.
     const auto signatures = policy.empty() ? std::nullopt : Signatures::parse(signature, nullptr);
     std::optional<Due> last;
+    bool byServer = false;
     for (const Signature &s : signatures ? signatures->list : std::vector<Signature>{}) {
         const Account *a = file->holder(s.key);
+        byServer = byServer || (a && fleet::SigningMode::fleetServer(*a));
         if (!a || fleet::SigningMode::fleetServer(*a)) continue;
         for (const AccountCertificate &c : a->certificates)
             if (c.fingerprint() == s.key && (!last || c.until > last->until)) last = Due{QStringLiteral("policy:") + q(s.key), q(a->name()), c.until, Due::Kind::Policy};
     }
     if (last && last->until <= now + AccountCertificate::kRenewBefore) out << *last;
+    if (const auto e = byServer ? std::nullopt : expiry(policy, now)) out << *e;
     std::stable_sort(out.begin(), out.end(), [](const Due &a, const Due &b) { return a.until < b.until; });
     return out;
 }
@@ -84,7 +96,7 @@ void CertificateKeeper::tell(TimePoint now)
         if (m_told.contains(once)) continue;
         m_told.insert(once);
         emit notificationRaised({FleetEvents::kCertificates, QStringLiteral("cert:") + once, d.text(now), {}, urgent ? notify::Severity::Critical : notify::Severity::Warning,
-                                 d.kind == Due::Kind::Policy ? QStringLiteral("page:rollouts") : QStringLiteral("page:accounts")});
+                                 d.kind == Due::Kind::Policy || d.kind == Due::Kind::Expiry ? QStringLiteral("page:rollouts") : QStringLiteral("page:accounts")});
     }
 }
 

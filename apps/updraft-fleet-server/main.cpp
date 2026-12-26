@@ -1,6 +1,6 @@
 // updraftfleetd: collects the agents' fleet reports and answers `updraftctl fleet status`. Links no Qt.
 //
-//   updraftfleetd --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
+//   updraftfleetd --port 8444 --data fleet.sqlite --admin-token-file FILE [--tls cert.pem --tls-key key.pem]
 //                        [--keep-output-days 30 ... --webhook URL --webhook-secret-file FILE] (HousekeepingOptions.h)
 //   updraftfleetd --config server.json [--service]
 //   updraftfleetd setup --config server.json --first first.json   (a new fleet's first admin, see SetupCommand.h)
@@ -17,6 +17,8 @@
 #include "ServerConfig.h"
 #include "SetupCommand.h"
 #include "UserCommand.h"
+#include "updraft/base/SecretPrompt.h"
+#include "updraft/base/Text.h"
 #include "updraft/base/ServiceHost.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Process.h"
@@ -43,7 +45,7 @@ public:
             .add({"bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1"})
             .add({"port", "port", "Port (0 = any free port).", "8444"})
             .add({"data", "file", "SQLite file for the reports (default: in memory).", ""})
-            .add({"admin-token", "token", "The shared admin token (accounts are better: updraftfleetd user add).", ""})
+            .add({"admin-token-file", "file", "File with the shared admin token, - = standard input (accounts are better: updraftfleetd user add).", ""})
             .add({"desk", "", "Also relay screen-sharing sessions and terminals, on the same port (off by default).", ""})
             .add({"desk-port", "port", "The same on a port of its own (0 = any free port).", ""})
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
@@ -57,6 +59,7 @@ public:
             .add({"gopher-port", "port", "The same over gopher, usually 70 (0 = any free port).", ""})
             .add({"old-clients-port", "port", "Lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join and report, sealed, and get updates: plain HTTP on a port of its own (with --sign-as).", ""})
             .add({"updates-bind", "address", "Address for these three ports (default: that of --bind).", ""})
+            .add({"trusted-proxies", "list", "Reverse proxies whose X-Forwarded-For says who asks: addresses or networks, with commas between them.", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});
         HousekeepingOptions::add(c);
@@ -73,9 +76,19 @@ public:
         if (c.isSet("port") && !port(c.value("port"), o, err)) return false;
         const std::pair<const char *, std::string *> overrides[] = {
             {"bind", &o->http.bindAddress}, {"tls", &o->http.tlsCert}, {"tls-key", &o->http.tlsKey}, {"data", &o->dataFile},
-            {"db-url", &o->dbUrl}, {"admin-token", &o->adminToken}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys}};
+            {"db-url", &o->dbUrl}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys}};
         for (const auto &[name, field] : overrides)
             if (c.isSet(name)) *field = c.value(name);
+        if (c.isSet("admin-token-file")) {
+            const auto token = updraft::base::SecretPrompt::fromFile(c.value("admin-token-file"), err);
+            if (!token) { *err = "--admin-token-file: " + *err; return false; }
+            o->adminToken = *token;
+        }
+        if (c.isSet("trusted-proxies")) {
+            const auto p = updraft::http::TrustedProxies::parse(updraft::base::Text::split(c.value("trusted-proxies"), ','), err);
+            if (!p) { *err = "--trusted-proxies: " + *err; return false; }
+            o->http.proxies = *p;
+        }
         if (o->http.tlsCert.empty() != o->http.tlsKey.empty()) { *err = "--tls and --tls-key go together"; return false; }
         if (c.isSet("desk")) o->desk.on = true;
         if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port)) { *err = "invalid --desk-port"; return false; }

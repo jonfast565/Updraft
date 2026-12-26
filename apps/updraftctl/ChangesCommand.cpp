@@ -19,7 +19,7 @@ using updraft::fleet::ChangeWords;
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 constexpr std::int64_t kPage = 1000, kMost = 100000;
-const char *const kText = "usage: updraftctl fleet changes --server URL [--token T] [--machine ID] [--limit N] [--csv | --json]\n";
+const char *const kText = "usage: updraftctl fleet changes --server URL [--token-file FILE] [--machine ID] [--limit N] [--csv | --json]\n";
 
 int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
 } // namespace
@@ -28,7 +28,7 @@ int ChangesCommand::run(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet changes", "What changed on machines, the newest first");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"machine", "id", "Only this machine", ""})
         .add({"limit", "number", "At most this many", "200"})
         .add({"csv", "", "Print CSV", ""})
@@ -42,7 +42,7 @@ int ChangesCommand::run(const std::vector<std::string> &args)
     if (p.isSet("csv") && p.isSet("json")) return bad("--csv or --json, not both");
     if (!updraft::base::Text::toInt64(p.value("limit"), &limit) || limit < 1 || limit > kMost) return bad("--limit must be a number from 1 to " + std::to_string(kMost));
 
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token"));
+    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
     const std::string machine = p.isSet("machine") ? "&machine=" + updraft::base::Url::percentEncode(p.value("machine")) : std::string();
     Json all = Json::Array{};
     for (bool more = true; more && std::int64_t(all.size()) < limit;) {

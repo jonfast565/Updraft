@@ -8,6 +8,10 @@
 #include "Test.h"
 #include "TestLoop.h"
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
 using namespace updraft;
 using namespace updraft::agent;
 using base::Fs;
@@ -152,6 +156,12 @@ struct TstLocalAccounts {
     {
         Linux box;
         UPDRAFT_COMPARE(said(box.read()), std::string("anna yes yes; bob yes no; keys no no; root no yes system; "));
+#ifndef _WIN32
+        REQUIRE(Fs::makeDirs(box.at("/home/keys/.ssh")));
+        REQUIRE(::mkfifo(box.at("/home/keys/.ssh/authorized_keys").c_str(), 0600) == 0);      // its owner may put a pipe there: nobody waits for it
+        UPDRAFT_COMPARE(said(box.read()), std::string("anna yes yes; bob yes no; keys no no; root no yes system; "));
+        REQUIRE(Fs::remove(box.at("/home/keys/.ssh/authorized_keys")));
+#endif
         box.put("/home/keys/.ssh/authorized_keys", "ssh-ed25519 AAAA keys\n");        // a locked password does not stop a key
         box.put("/etc/sudoers.d/90-cloud", "keys ALL=(ALL) NOPASSWD:ALL\n");
         box.put("/etc/sudoers.d/old.bak", "bob ALL=(ALL) ALL\n");                    // sudo does not read it

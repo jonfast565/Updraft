@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Secret.h"
 #include "updraft/base/Url.h"
 #include "updraft/certs/Certificate.h"
 
@@ -12,6 +13,7 @@ namespace updraft::agent {
 using base::Crypto;
 using base::Fs;
 using base::Json;
+using base::Secret;
 using base::Time;
 
 namespace {
@@ -21,14 +23,20 @@ std::string secretOf(const Json &v) { return Crypto::fromBase64(v.asString(), Cr
 bool fail(std::string *why, const std::string &text) { if (why) *why = text; return false; }
 }
 
+void MachineIdentity::wipe()
+{
+    for (std::string *key : {&m_key, &m_next, &m_before}) Secret::wipe(*key);
+}
+
 bool MachineIdentity::load(std::string *why)
 {
     if (m_run.empty()) m_run = Crypto::toHex(Crypto::randomBytes(8));
     const std::string file = m_dir + kFile;
-    if (!Fs::existsAny(file)) { m_key.clear(); return true; }
-    const auto text = Fs::readFile(file, kMaxFile, why);
+    if (!Fs::existsAny(file)) { Secret::wipe(m_key); return true; }
+    auto text = Fs::readFile(file, kMaxFile, why);
     if (!text) return false;
     const Json o = Json::parse(*text).value_or(Json());
+    Secret::wipe(*text);
     if (o["format"].integer() != 1) return fail(why, file + " is damaged: this machine has to join the fleet again");
     m_machine = o["machine"].asString();
     m_realm = o["realm"].asString();
@@ -43,9 +51,7 @@ bool MachineIdentity::load(std::string *why)
 bool MachineIdentity::belongsTo(const std::string &machine)
 {
     if (!joined() || m_machine == machine) return true;
-    m_key.clear();
-    m_next.clear();
-    m_before.clear();
+    wipe();
     return false;
 }
 

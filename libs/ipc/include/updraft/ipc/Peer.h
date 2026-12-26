@@ -18,6 +18,8 @@ struct UPDRAFT_IPC_EXPORT Peer {
     // `handle`: a connected Unix socket's descriptor, or (Windows) the server end of a named pipe.
     static Peer of(std::intptr_t handle);
     // The account's name, by the system; "" when it has none.
+    // Windows: whether who wrote what was read last is that peer. Its process may have ended, and another one have its number.
+    static bool stillWrites(std::intptr_t handle, const Peer &peer);
     static std::string nameOf(const Peer &peer);
     // The name of an account of this computer that is this one and no other; "" for one of a domain, or one that shares its number.
     static std::string localAccount(const Peer &peer);

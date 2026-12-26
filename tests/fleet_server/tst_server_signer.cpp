@@ -1,4 +1,5 @@
 // The fleet server's own account: whom it signs for, what it never signs, and that its key is renewed and replaced without losing its place.
+#include "TestUtil.h"
 #include "SigningBench.h"
 #include "Files.h"
 #include "updraft/base/Fs.h"
@@ -323,7 +324,7 @@ public:
             said = r.output + r.errorOutput;
             return r.exitCode;
         };
-        const std::vector<std::string> server{"--server", b.s->base(), "--token", b.admin}, root{"--root", b.rootFile, "--root-key", at("root.key")};
+        const std::vector<std::string> server{"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin)}, root{"--root", b.rootFile, "--root-key", at("root.key")};
         const auto cert = [&](std::vector<std::string> args, const std::vector<std::vector<std::string>> &more) {
             args.insert(args.begin(), "cert");
             for (const auto &m : more) args.insert(args.end(), m.begin(), m.end());
@@ -331,7 +332,7 @@ public:
         };
         const auto policy = [&](std::vector<std::string> args, const std::string &token) {
             args.insert(args.begin(), "policy");
-            args.insert(args.end(), {"--server", b.s->base() + "/", "--fleet-token", token});
+            args.insert(args.end(), {"--server", b.s->base() + "/", "--fleet-token-file", ::updraft::test::tokenFile(token)});
             return run(args);
         };
         REQUIRE_MESSAGE(cert({"status"}, {server}) == 0, said);
@@ -348,7 +349,7 @@ public:
 
         // Its certificate ends soon, so it has asked again. Carried away, granted, and carried back.
         b.open();
-        const std::vector<std::string> again{"--server", b.s->base(), "--token", b.admin}, carried{"--round", at("round.json"), "--out", at("answer.json")};
+        const std::vector<std::string> again{"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin)}, carried{"--round", at("round.json"), "--out", at("answer.json")};
         REQUIRE_MESSAGE(cert({"status", "--out", at("round.json")}, {again}) == 0, said);
         const std::string before = b.signer()["fingerprint"].asString();
         CHECK_EQ(cert({"renew", "--round", at("round.json")}, {root}), 1);   // nowhere to put it
@@ -399,7 +400,7 @@ public:
             said = r.output + r.errorOutput;
             return r.exitCode;
         };
-        const std::vector<std::string> server{"--server", b.s->base() + "/", "--fleet-token", b.admin}, folder{"--folder", b.updates, "--key", at("pam.key")};
+        const std::vector<std::string> server{"--server", b.s->base() + "/", "--fleet-token-file", ::updraft::test::tokenFile(b.admin)}, folder{"--folder", b.updates, "--key", at("pam.key")};
         const auto file = [&] { return Fs::readFile(b.updates + "/catalog.json", 1 << 20).value_or(""); };
         const auto counts = [&] { return b.now().vouched(DocumentKind::Catalog, Right::kSoftware, file(), Fs::readFile(b.updates + "/catalog.json.sig", 4096).value_or(""), Time::now()); };
         REQUIRE_MESSAGE(run({"category", "browsers", "Browsers"}, server) == 0, said);
@@ -479,8 +480,43 @@ public:
         REQUIRE((!secret_store::FileStore::open(folder, &why) && Text::contains(why, "read by others")));
 #endif
     }
+
+    // Nobody is asked to renew what the server signs, so it does that itself, in time.
+    void itsPolicyDoesNotEnd()
+    {
+        Bench b;
+        b.admit();
+        REQUIRE(b.change(Bench::promote("1.0.0")).status == 200);
+        b.s.reset();
+        std::string why, key;
+        {
+            keys::KeyRing ring(secret_store::FileStore::open(b.keys, &why), b.keys + "/keys.json");
+            key = ring.signingKey().key;
+        }
+        const auto put = [&](int days, const std::string &secret) {
+            Json p = *Json::parse(b.policy().json);
+            const std::string json = p.set("expires", Time::toIso(Time::now() + days * std::chrono::hours(24))).dump(4) + "\n";
+            REQUIRE(Fs::writeFileAtomic(b.updates + "/channels.json", json));
+            REQUIRE(Fs::writeFileAtomic(b.updates + "/channels.json.sig", Signatures::file(DocumentKind::Policy, json, secret)));
+            return json;
+        };
+        const auto left = [&] { return *Time::parseIso((*Json::parse(b.policy().json))["expires"].asString()) - Time::now(); };
+        const std::string near = put(5, key);
+        b.open();
+        REQUIRE(left() > std::chrono::hours(24 * 60));
+        UPDRAFT_COMPARE((*Json::parse(b.policy().json))["products"].dump(), (*Json::parse(near))["products"].dump());
+        UPDRAFT_COMPARE(b.machineSays(), std::string());
+        const std::string renewed = b.policy().json;
+        b.open();
+        UPDRAFT_COMPARE(b.policy().json, renewed);                      // once is enough
+        b.s.reset();
+        const std::string persons = put(5, b.alex);                     // what a person signed is that person's to renew
+        b.open();
+        UPDRAFT_COMPARE(b.policy().json, persons);
+    }
 };
 
+UPDRAFT_CASE(TstServerSigner, itsPolicyDoesNotEnd)
 UPDRAFT_CASE(TstServerSigner, signsForAnAdminAndNobodyElse)
 UPDRAFT_CASE(TstServerSigner, signsOnlyWhatItMadeItself)
 UPDRAFT_CASE(TstServerSigner, aStolenServerCanDoNoMore)

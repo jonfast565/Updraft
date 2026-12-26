@@ -19,7 +19,7 @@ std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::Comma
 {
     const auto fleet = TrustOption::fleet(p, TrustOption::fromServer(server.url), why);
     const auto ring = fleet ? MachinesCommand::ringFor(p, why) : nullptr;
-    const auto list = ring ? FleetCommand::callRaw(server.url, FleetCommand::tokenFor(server.url, server.token), "GET", "/admin/enrolment", {}, why) : std::nullopt;
+    const auto list = ring ? FleetCommand::callRaw(server.url, FleetCommand::tokenFor(server.url, server.tokenFile), "GET", "/admin/enrolment", {}, why) : std::nullopt;
     return list ? std::optional(keys::MachineDesk(*ring, *fleet).read(*list)) : std::nullopt;
 }
 
@@ -27,7 +27,7 @@ std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine &p
 {
     auto s = std::make_shared<SealedCommand>();
     auto joined = enrolled(p, server, why);
-    const auto machines = joined ? FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.token), "GET", "/admin/machines", {}, why) : std::nullopt;
+    const auto machines = joined ? FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.tokenFile), "GET", "/admin/machines", {}, why) : std::nullopt;
     if (!machines) return nullptr;
     s->m_machines = (*machines)["machines"];
     s->m_enrolled = std::move(*joined);

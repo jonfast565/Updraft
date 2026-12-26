@@ -75,7 +75,7 @@ On a Mac, macOS may ask once for each program whether it may read the key anothe
 
 ### The GitHub token
 
-Publishing to GitHub needs a token. It is saved beside the key, one for each GitHub address, and signs nothing: `updraftctl key github [--api URL]` asks for it, unseen; `--forget` removes it. `--token` and `GITHUB_TOKEN` come first.
+Publishing to GitHub needs a token. It is saved beside the key, one for each GitHub address, and signs nothing: `updraftctl key github [--api URL]` asks for it, unseen; `--forget` removes it. `--token-file` and `GITHUB_TOKEN` come first.
 
 ## Two people
 

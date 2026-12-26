@@ -42,9 +42,13 @@ public:
     std::string clearPlatformOverride(const std::string &product, const std::string &platform, const std::string &channel);
 
     static constexpr int kMaxValidDays = 3650;
+    static constexpr int kDefaultValidDays = 90;   // of a new policy: whoever holds updates back can't do so for longer
     // The policy expires `days` after each signing, so every later edit renews it; 0 = it never expires.
     std::string setValidity(int days);
     bool expires() const { return m_root.contains("expires"); }
+
+    // A month before its date, or in the last third of a shorter validity: of any signed document with "expires" and "valid_days".
+    static bool renewalDue(std::string_view json, base::TimePoint now);
 
     // Human-readable notes from the last mutation (e.g. "pin machine:x still targets the recalled version").
     const std::vector<std::string> &warnings() const { return m_warnings; }

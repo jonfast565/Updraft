@@ -10,6 +10,7 @@
 #include "updraft/model/MachineName.h"
 #include "updraft/model/TrustFile.h"
 
+#include <map>
 #include <cstdlib>
 #include <algorithm>
 #include <iostream>
@@ -40,13 +41,13 @@ const char *const kText =
     "       updraftctl fleet settings set (--all | --category role.kiosk | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
     "       updraftctl fleet settings order GROUP ...               the later group wins\n"
     "       updraftctl fleet settings sign [--yes]                  with your own key: what the server may not sign\n"
-    "       each with --server URL and your sign-in (fleet login) or --token T\n";
+    "       each with --server URL and your sign-in (fleet login) or --token-file FILE\n";
 
 CommandLine options()
 {
     CommandLine p("updraftctl fleet", "Machines that join, and their settings");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"key", "file", "Your personal key (or UPDRAFT_SIGNING_KEY; default: the one saved on this computer)", ""})
         .add({"uses", "n", "enrol-code: for how many machines", "1"})
         .add({"days", "n", "enrol-code: how long it can be used, at most 365", "7"})
@@ -135,7 +136,7 @@ int MachinesCommand::run(const std::vector<std::string> &args)
 std::optional<Json> MachinesCommand::call(const std::string &method, const std::string &path, const Json &body, std::string *why) const
 {
     const std::string server = m_p.value("server");
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token")), method, path, body.isNull() ? std::string() : body.dump(), why);
+    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path, body.isNull() ? std::string() : body.dump(), why);
 }
 
 int MachinesCommand::code()
@@ -261,7 +262,7 @@ int MachinesCommand::showMachine(const std::string &given)
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token")), {given}, &why);
+    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token-file")), {given}, &why);
     const auto r = ids ? call("GET", "/admin/machine-settings/machines/" + ids->front(), {}, &why) : std::nullopt;
     if (!r) return fail(why);
     const Json &seen = (*r)["seen"];
@@ -310,7 +311,7 @@ int MachinesCommand::setSettings(const std::vector<std::string> &pairs)
     }
     if (m_p.isSet("machine")) {
         const std::string server = m_p.value("server");
-        const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token")), {m_p.value("machine")}, &why);
+        const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token-file")), {m_p.value("machine")}, &why);
         if (!ids) return fail(why);
         name = ids->front();
     }
@@ -334,12 +335,15 @@ int MachinesCommand::signSettings()
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto r = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token")), "GET", "/admin/machine-settings/waiting", {}, &why);   // signed as it is
+    const auto r = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET", "/admin/machine-settings/waiting", {}, &why);   // signed as it is
     const auto all = r ? MachineDesk::waiting(*r, &why) : std::nullopt;
     if (!all) return fail(why);
     if (all->empty()) { std::cout << "nothing waits\n"; return kOk; }
     std::cout << "You would sign:\n";
-    for (const std::string &line : MachineDesk::describe(*all)) std::cout << "  " << line << "\n";
+    const auto known = call("GET", "/admin/machines", {}, &why);
+    std::map<std::string, std::string> names;
+    if (known) for (const Json &m : (*known)["machines"].array()) names[m["id"].asString()] = m["label"].asString().empty() ? m["hostname"].asString() : m["label"].asString();
+    for (const std::string &line : MachineDesk::describe(*all, [&](const std::string &m) { return names.contains(m) ? names.at(m) : std::string(); })) std::cout << "  " << line << "\n";
     if (!m_p.isSet("yes")) {
         std::cout << "Sign? [y/N] " << std::flush;
         std::string answer;

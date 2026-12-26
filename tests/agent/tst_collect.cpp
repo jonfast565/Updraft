@@ -350,7 +350,7 @@ public:
             f.fleet.tell(f.root, &env);
             p.setProcessEnvironment(env);
             a.insert(a.begin(), "fleet");
-            for (const char *x : {"--server", base.c_str(), "--token", "admin", "--key", keyFile.c_str()}) a.push_back(x);
+            for (const char *x : {"--server", base.c_str(), "--token-file", ::updraft::test::tokenFile("admin").c_str(), "--key", keyFile.c_str()}) a.push_back(x);
             p.start(UPDRAFTCTL_EXE, a);
             test::Wait::waitFor([&] { return p.state() == test::Process::NotRunning; }, 30000);
             return std::pair<int, std::string>(p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError()));

@@ -107,7 +107,7 @@ int LoginCommand::login(Client &c, const std::string &user, bool sso)
     c.signIn.options([&](const SignIn::Options &x) { o = x; c.loop.stop(); });
     c.loop.run();
     if (!o.reached) return c.fail("can't reach the fleet server");
-    if (!o.accounts) return c.fail("this server has no accounts yet (it is older); use --token");
+    if (!o.accounts) return c.fail("this server has no accounts yet (it is older); use --token-file");
     if (sso && o.ssoName.empty()) return c.fail("this server has no company sign-in");
     if (!sso && user.empty()) return c.fail(o.ssoName.empty() ? "say who you are with --user NAME" : "use --user NAME, or --sso to sign in with " + o.ssoName);
     if (!c.world.store.persistent()) return c.fail("this computer has no secret store to keep a session in, and it is not written to a file; use the console, or UPDRAFT_FLEET_TOKEN");

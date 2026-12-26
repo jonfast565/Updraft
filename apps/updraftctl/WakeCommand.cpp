@@ -22,7 +22,7 @@ CommandLine options()
 {
     CommandLine p("updraftctl fleet wake", "Wake machines that are asleep, through one on the same network that is awake");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
         .add({"root", "file", "The fleet's root certificate (or UPDRAFT_ROOT)", ""})
         .add({"trust", "file", "The trust file (or UPDRAFT_TRUST; default: the published one)", ""})
@@ -38,7 +38,7 @@ std::vector<std::string> pushArgs(const CommandLine &p, const WakePlan::Send &s)
 {
     std::vector<std::string> args{"push", "--action", "wake", "--machine", s.sender};
     for (const std::string &mac : s.wake.macs) args.insert(args.end(), {"--mac", mac});
-    for (const char *name : {"server", "token", "key", "root", "trust", "valid-for"})
+    for (const char *name : {"server", "token-file", "key", "root", "trust", "valid-for"})
         if (p.isSet(name)) args.insert(args.end(), {"--" + std::string(name), p.value(name)});
     for (const char *name : {"cosign", "dry-run"})
         if (p.isSet(name)) args.push_back("--" + std::string(name));
@@ -55,7 +55,7 @@ int WakeCommand::run(const std::vector<std::string> &args)
     if (p.helpRequested()) { std::cout << p.helpText(); return kOk; }
     FleetProfile::fill(&p);
     if (!p.isSet("server")) { std::cerr << "error: --server is needed\n"; return kUsage; }
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token"));
+    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
     const auto machines = FleetCommand::machineIds(server, token, p.positional(), &why);
     if (!machines) return fail(why);
     const std::string ids = updraft::base::Text::join(*machines, ",");

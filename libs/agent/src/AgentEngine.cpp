@@ -3064,7 +3064,7 @@ std::string AgentEngine::changeableDir(const ProductConfig &pc) const
     if (!product || product->installedVersion.empty() || pc.self || dir.empty()) return {};
     const std::string record = dir + "/.updraft";
     if (std::error_code ec; !std::filesystem::is_regular_file(base::Fs::path(record + "/setup.upkg"), ec)) return {};
-    const auto text = base::Fs::readFile(record + "/state.json", 1 << 20);
+    const auto text = base::Fs::readRegular(record + "/state.json", 1 << 20);
     const auto state = text ? base::Json::parse(*text) : std::nullopt;
     return state && (*state)["version"].asString() == product->installedVersion ? dir : std::string();
 }

@@ -40,8 +40,10 @@ public:
     void setOpenToUsers(bool open) { m_openToUsers = open; }
     // Who may be connected at all ("" = may), and how many: a peer over a limit, or refused, is hung up on at once.
     using Admission = std::function<std::string(const Peer &peer)>;
-    void setAdmission(Admission a, std::size_t perUser, std::size_t total)
+    // `spareOwners`: administrators and the server's own account are neither counted nor turned away, so nobody can lock them out.
+    void setAdmission(Admission a, std::size_t perUser, std::size_t total, bool spareOwners = false)
     {
+        m_spareOwners = spareOwners;
         m_admit = std::move(a);
         m_perUser = perUser;
         m_total = total;
@@ -57,6 +59,7 @@ private:
         std::intptr_t handle;
         Peer peer;
         LineSplitter lines;
+        bool proven = false;   // Windows: see Peer::stillWrites
         std::string out;
         io::Reactor::Id watch = 0;
     };
@@ -73,6 +76,7 @@ private:
 
     void adopt(std::intptr_t handle);
     bool admits(const Peer &peer) const;
+    bool spared(const Peer &peer) const { return m_spareOwners && peer.known && (peer.admin || peer.sameUser); }
     static void hangUp(std::intptr_t handle);
     void onInput(ConnId id, const std::string &bytes);
     void dispatch(ConnId id, const std::string &line);
@@ -84,6 +88,7 @@ private:
     Authorizer m_authorize;
     PeerLookup m_peerOf = &Peer::of;
     Admission m_admit;
+    bool m_spareOwners = false;
     std::size_t m_perUser = 0, m_total = 0;   // 0 = no limit
     std::intptr_t m_listener = -1;
     io::Reactor::Id m_listenWatch = 0;

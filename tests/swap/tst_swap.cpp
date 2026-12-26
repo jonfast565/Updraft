@@ -36,7 +36,8 @@ std::string hostTarget()
 #endif
 }
 
-// Every file below a world's sys dir; contents with the world's own path made neutral (install records hold paths).
+// Every file below a world's sys dir; contents with the world's own path made neutral (install records hold paths), and so the hash of the log
+// beside it, if it is the right one.
 std::map<std::string, std::string> snapshot(const std::string &dir)
 {
     const std::string world = ::updraft::test::FileInfo(dir).absolutePath();
@@ -44,7 +45,10 @@ std::map<std::string, std::string> snapshot(const std::string &dir)
     ::updraft::test::DirIterator it(dir, ::updraft::test::Dir::Files | ::updraft::test::Dir::Hidden | ::updraft::test::Dir::NoDotAndDotDot, ::updraft::test::DirIterator::Subdirectories);
     while (it.hasNext()) {
         const std::string p = it.next();
-        m.insert_or_assign(::updraft::test::TextOps::mid(p, dir.size()), ::updraft::base::Text::replaceAll(readAll(p), world, "<WORLD>"));
+        std::string text = readAll(p);
+        if (const std::string log = p.ends_with("/.updraft/state.json") ? readAll(p.substr(0, p.rfind('/')) + "/install-log.json") : std::string(); !log.empty())
+            text = ::updraft::base::Text::replaceAll(text, ::updraft::base::Crypto::sha256Hex(log), "<THE LOG'S HASH>");
+        m.insert_or_assign(::updraft::test::TextOps::mid(p, dir.size()), ::updraft::base::Text::replaceAll(text, world, "<WORLD>"));
     }
     return m;
 }

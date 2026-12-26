@@ -197,4 +197,6 @@ std::optional<std::string> Sha256::file(const std::string &path, std::int64_t *s
     return h.finish();
 }
 
+Crypto::KeyPair::~KeyPair() { sodium_memzero(secretKey.data(), secretKey.size()); }
+
 } // namespace updraft::base

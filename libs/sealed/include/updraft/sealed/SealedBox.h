@@ -13,6 +13,7 @@ class UPDRAFT_SEALED_EXPORT SealedBox {
 public:
     struct UPDRAFT_SEALED_EXPORT Keys {
         std::string publicKey, secretKey;
+        ~Keys();   // overwrites the secret one
     };
     // The pair that goes with a publisher's Ed25519 secret key: always the same one, so there is no second key to keep, and
     // not the signing key itself. nullopt when that is not a secret key.

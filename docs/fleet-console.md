@@ -485,7 +485,7 @@ the agent saw after its last snapshot work; "not known" until then. See [vms.md]
 The CLI does the same:
 
 ```
-updraftctl fleet push --server URL --token ADMIN --key KEY --machine ID --action job --op pause --job cmd-1a2b3c4d5e6f7a8b
+updraftctl fleet push --server URL --token-file FILE --key KEY --machine ID --action job --op pause --job cmd-1a2b3c4d5e6f7a8b
 updraftctl fleet push ... --machine ID --action vm --op suspend --vm lab01
 updraftctl fleet push ... --machine ID --action vm --op revert --vm lab01 --snapshot before-2-1-0   # asks for the name
 ```
@@ -613,28 +613,28 @@ replaces the rules with their fixes.
 ## Scripting
 
 ```
-updraftctl fleet login --server URL --user NAME       # or --sso; without it, give --token to each command
-updraftctl fleet machines   --server URL --token ADMIN [--json | --csv]
-updraftctl fleet compliance --server URL --token ADMIN [--json | --csv] [--fail-on-noncompliant]
-updraftctl fleet push --server URL --token ADMIN --key KEY --action install --product P --version V --group lab [--dry-run]
-updraftctl fleet rollout create --server URL --token ADMIN --product P --version V --policy-file channels.json --ring 5% --ring 25%,soak=4h --ring everyone
-updraftctl fleet rollout show ID --token ADMIN          # exit 3 when halted
-updraftctl fleet rollout advance ID --token ADMIN --key KEY [--override REASON]
+updraftctl fleet login --server URL --user NAME       # or --sso; without it, give --token-file to each command
+updraftctl fleet machines   --server URL --token-file FILE [--json | --csv]
+updraftctl fleet compliance --server URL --token-file FILE [--json | --csv] [--fail-on-noncompliant]
+updraftctl fleet push --server URL --token-file FILE --key KEY --action install --product P --version V --group lab [--dry-run]
+updraftctl fleet rollout create --server URL --token-file FILE --product P --version V --policy-file channels.json --ring 5% --ring 25%,soak=4h --ring everyone
+updraftctl fleet rollout show ID --token-file FILE          # exit 3 when halted
+updraftctl fleet rollout advance ID --token-file FILE --key KEY [--override REASON]
 updraftctl fleet rollout recall ID --key KEY            # takes the version back in every ring
 updraftctl fleet push ... --action run-script --script provision.sh --check done:output-contains:READY
 updraftctl fleet push ... --action run-script --script audit.py --wait --group-output   # then the combined results
-updraftctl fleet results  --server URL --token ADMIN COMMAND... [--wait [--timeout 20m]] [--format text|csv|json] [--group] [--out FILE]
-updraftctl fleet results  --token ADMIN --rollout ID [--ring N]          # a staged rollout as a whole
+updraftctl fleet results  --server URL --token-file FILE COMMAND... [--wait [--timeout 20m]] [--format text|csv|json] [--group] [--out FILE]
+updraftctl fleet results  --token-file FILE --rollout ID [--ring N]          # a staged rollout as a whole
 updraftctl fleet scripts languages                                       # the table of script languages
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso --from-file os.iso
 updraftctl fleet push ... --action netboot --profiles profiles.json --machine BOOT_SERVER
 updraftctl fleet push ... --cosign        # leave it waiting for a second person
-updraftctl fleet pending  --server URL --token ADMIN
-updraftctl fleet cosign  ID --server URL --token ADMIN --key KEY
-updraftctl fleet decline ID --server URL --token ADMIN
-updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M --follow
-updraftctl fleet installs --server URL --token ADMIN --machine M
-updraftctl fleet help     --server URL --token ADMIN [--take NUMBER | --close NUMBER]     # who asked for help
+updraftctl fleet pending  --server URL --token-file FILE
+updraftctl fleet cosign  ID --server URL --token-file FILE --key KEY
+updraftctl fleet decline ID --server URL --token-file FILE
+updraftctl fleet output   --server URL --token-file FILE (--command ID | --log ID) --machine M --follow
+updraftctl fleet installs --server URL --token-file FILE --machine M
+updraftctl fleet help     --server URL --token-file FILE [--take NUMBER | --close NUMBER]     # who asked for help
 updraftctl fleet push ... --action local-account --op admin --account anna --for 60    # administrator for an hour
 ```
 

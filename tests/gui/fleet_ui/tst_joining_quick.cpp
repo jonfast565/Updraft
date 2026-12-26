@@ -497,7 +497,7 @@ public:
         UPDRAFT_TRY(b.shown("toSign"), 10000);
         UPDRAFT_COMPARE(b.settings()->signing()->count(), 1);
         const QVariantMap row = b.settings()->signing()->rows()[0];
-        REQUIRE((row["value"] == "/bin/zsh" && row["line"] == "2 machines"));
+        REQUIRE((row["value"] == "/bin/zsh" && row["line"].toString().startsWith("2 machines: ")));
         b.look("sign-settings");
         b.click("no");
         UPDRAFT_COMPARE(b.settings()->waiting(), 2);
@@ -515,7 +515,9 @@ public:
         FleetSettings::Waiting all(1);
         all[0].file.part = SettingsSchema::Part::Protected;
         all[0].file.settings = Json().set("terminal", Json().set("shell", "/bin/sh\u202e -c evil")).set("collect", Json().set("entries", Json().set("logs", Json(Json::Array{"/var/log/a", "/etc/x"}))));
-        const auto rows = MachineSettingsDesk::describe(all);
+        all[0].file.machine = "0123456789abcdef";
+        const auto rows = MachineSettingsDesk::describe(all, [](const std::string &) { return std::string("Hall"); });
+        UPDRAFT_COMPARE(rows.front()["line"].toString(), QString("1 machine: Hall (01234567)"));   // which one: the name is the server's word
         QStringList text;
         for (const auto &r : rows) text << r["value"].toString();
         const QString said = text.join(u'\n');
@@ -633,7 +635,7 @@ public:
         UPDRAFT_TRY(b.shown("toSign"), 10000);
         UPDRAFT_COMPARE(b.settings()->place(), "machine:" + q(kHall));
         const QVariantMap row = b.settings()->signing()->rows()[0];
-        REQUIRE((b.settings()->signing()->count() == 1 && row["value"].toString().contains("cups") && row["line"] == "1 machine"));
+        REQUIRE((b.settings()->signing()->count() == 1 && row["value"].toString().contains("cups") && row["line"].toString().startsWith("1 machine: ")));
         b.look("sign-proposed");
         b.click("yes");
         UPDRAFT_TRY(b.settings()->waiting() == 0, 10000);
@@ -663,7 +665,7 @@ public:
         b.click("yes");
         UPDRAFT_TRY(b.shown("toSign"), 10000);
         const QVariantMap row = b.settings()->signing()->rows()[0];
-        REQUIRE_MESSAGE((row["value"].toString().contains("anna") && row["line"] == "1 machine"), qPrintable(row["value"].toString()));
+        REQUIRE_MESSAGE((row["value"].toString().contains("anna") && row["line"].toString().startsWith("1 machine: ")), qPrintable(row["value"].toString()));
         b.look("accounts-let-sign");
         b.click("yes");
         UPDRAFT_TRY(b.settings()->waiting() == 0, 10000);

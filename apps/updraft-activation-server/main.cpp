@@ -1,7 +1,7 @@
 // updraft-activation-server: answers `Activation` requests from installers. See ActivationServer.h for the API. Links no Qt.
 //
 //   updraft-activation-server --port 8443 --data licenses.json --signing-key signing.key --trust trust.json --root root.pem \
-//                             --admin-token SECRET --tls cert.pem --tls-key key.pem
+//                             --admin-token-file FILE --tls cert.pem --tls-key key.pem
 //
 // signing.key: updraftctl cert request licences --key-out signing.key --out licences.csr, then on the computer with the root:
 // updraftctl cert issue licences.csr --service --may activation
@@ -9,6 +9,7 @@
 // The first line on stdout is "listening on <scheme>://<address>:<port>" (tests start it with --port 0 and read it).
 // SIGINT or SIGTERM stops it cleanly.
 #include "ActivationServer.h"
+#include "updraft/base/SecretPrompt.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/io/Termination.h"
@@ -32,7 +33,7 @@ public:
             .add({"signing-key", "file", "Secret key of a service account with the right `activation`, to sign answers with.", ""})
             .add({"trust", "file", "With --signing-key: the published trust.json that lists the account, with trust.json.sig beside it.", ""})
             .add({"root", "file", "With --signing-key: the root certificate built into the installers.", ""})
-            .add({"admin-token", "token", "Enables the /admin API for requests with this bearer token.", ""})
+            .add({"admin-token-file", "file", "Enables the /admin API for requests with the bearer token in this file (- = standard input).", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});
         return c;
@@ -48,7 +49,11 @@ public:
         o->bindAddress = c.value("bind");
         o->port = std::uint16_t(n);
         o->dataFile = c.value("data");
-        o->adminToken = c.value("admin-token");
+        if (c.isSet("admin-token-file")) {
+            const auto token = updraft::base::SecretPrompt::fromFile(c.value("admin-token-file"), err);
+            if (!token) { *err = "--admin-token-file: " + *err; return false; }
+            o->adminToken = *token;
+        }
         o->tlsCert = c.value("tls");
         o->tlsKey = c.value("tls-key");
         if (c.isSet("signing-key") != c.isSet("trust") || c.isSet("trust") != c.isSet("root")) { *err = "--signing-key, --trust and --root go together"; return false; }
@@ -85,7 +90,7 @@ int main(int argc, char **argv)
     if (!server.start(&why)) { std::cerr << "updraft-activation-server: " << why << '\n'; return 1; }
     std::cout << "listening on " << server.scheme() << "://" << o.bindAddress << ':' << server.port() << std::endl;
     if (o.signingKey.empty()) std::cerr << "warning: answers are not signed (--signing-key); installers with a root certificate built in will refuse them\n";
-    if (o.adminToken.empty()) std::cerr << "note: the /admin API is off (--admin-token)\n";
+    if (o.adminToken.empty()) std::cerr << "note: the /admin API is off (--admin-token-file)\n";
     updraft::io::Termination::wait();
     return 0;
 }

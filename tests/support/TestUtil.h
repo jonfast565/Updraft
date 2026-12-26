@@ -65,4 +65,15 @@ inline std::map<std::string, std::string> snapshot(const std::string &root)
     return s;
 }
 
+// A file that holds `token`, for --token-file: a token is never an argument.
+inline const std::string &tokenFile(const std::string &token)
+{
+    static const TempDir dir;
+    static std::map<std::string, std::string> files;
+    std::string &path = files[token];
+    if (path.empty()) path = dir.path() + "/token-" + std::to_string(files.size());
+    writeFile(path, token + "\n");
+    return path;
+}
+
 } // namespace updraft::test

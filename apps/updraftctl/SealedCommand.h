@@ -14,7 +14,7 @@
 // Scripts, which the fleet server can't read: who can be sent one, and their output opened again.
 class SealedCommand {
 public:
-    struct Server { std::string url, token; };
+    struct Server { std::string url, tokenFile; };
     // Which machines there are and whose keys somebody vouched for. nullptr and *why when that can't be found out.
     static std::shared_ptr<SealedCommand> prepare(const updraft::base::CommandLine &p, const Server &server, std::string *why);
     // Its script sealed to the machines it names, `secretKey`, and with c.cosign whoever may sign it as the second person. Machines that can't
@@ -23,7 +23,7 @@ public:
 
     // Opens answers with --key (or UPDRAFT_SIGNING_KEY) when there is one. nullptr and *why for a key that can't be read.
     static std::shared_ptr<updraft::sealed_script::PageReader> reader(const updraft::base::CommandLine &p, const Server &server, std::string *why);
-    static std::shared_ptr<updraft::sealed_script::PageReader> reader(const updraft::base::CommandLine &p, std::string *why) { return reader(p, {p.value("server"), p.value("token")}, why); }
+    static std::shared_ptr<updraft::sealed_script::PageReader> reader(const updraft::base::CommandLine &p, std::string *why) { return reader(p, {p.value("server"), p.value("token-file")}, why); }
     // The keys of a machine as far as somebody vouched for them; empty: nobody did, or this computer doesn't know the fleet's root.
     static std::vector<std::string> machineKeys(const updraft::base::CommandLine &p, const Server &server, const std::string &machine);
 

@@ -1,4 +1,6 @@
 #include "updraft/base/SecretPrompt.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Secret.h"
 
 #include <iostream>
@@ -90,6 +92,25 @@ std::optional<std::string> SecretPrompt::readNew(const std::string &prompt, std:
     if (!again) return std::nullopt;
     if (Secret::equal(*first, *again)) return first;
     *why = "the two passwords are not the same";
+    return std::nullopt;
+}
+
+std::optional<std::string> SecretPrompt::fromFile(const std::string &path, std::string *why)
+{
+    constexpr std::size_t kMost = 4096;
+    std::string text;
+    if (path == "-") {
+        if (!std::getline(std::cin, text)) { if (why) *why = "there is nothing on standard input"; return std::nullopt; }
+    } else {
+        auto read = Fs::readFile(path, kMost, why);
+        if (!read) return std::nullopt;
+        text = std::move(*read);
+    }
+    std::string secret(Text::trimmed(text));
+    Secret::wipe(text);
+    if (!secret.empty() && secret.size() <= kMost && secret.find_first_of("\r\n") == std::string::npos) return secret;
+    if (why) *why = secret.empty() ? "it is empty" : "it must hold one line";
+    Secret::wipe(secret);
     return std::nullopt;
 }
 

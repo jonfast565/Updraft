@@ -840,7 +840,7 @@ public:
         const std::chrono::hours day{24};
         TestFleet f(now);
         const std::string alex = f.person("alex", {"policy"}, "Alex");
-        f.service("server", {"policy"}, "Berlin");
+        const std::string server = f.service("server", {"policy"}, "Berlin");
         const auto rootEnds = now + 3650 * day;
         UPDRAFT_COMPARE(CertificateKeeper::find(f.trust(), rootEnds, {}, {}, now).size(), 0);
         const std::string json = R"({"serial":1})", sig = Signatures::file(DocumentKind::Policy, json, alex);
@@ -861,6 +861,19 @@ public:
         UPDRAFT_COMPARE(after.size(), 1);
         UPDRAFT_COMPARE(int(after.first().kind), int(CertificateKeeper::Due::Kind::Policy));
         UPDRAFT_COMPARE(int(CertificateKeeper::find(f.trust(), now + 100 * day, {}, {}, now).first().kind), int(CertificateKeeper::Due::Kind::Root));
+
+        // a policy ends by its own date as well, unless the server signs it again by itself
+        const auto ending = [&](const std::string &key, int days, base::TimePoint at) {
+            const std::string text = "{\"serial\":1,\"valid_days\":" + std::to_string(days) + ",\"expires\":\"" + base::Time::toIso(now + days * day) + "\"}";
+            QStringList said;
+            for (const auto &d : CertificateKeeper::find(f.trust(), rootEnds, text, Signatures::file(DocumentKind::Policy, text, key), at)) said << d.text(at);
+            return said;
+        };
+        UPDRAFT_COMPARE(ending(alex, 90, now).size(), 0);
+        REQUIRE_MESSAGE(ending(alex, 90, now + 70 * day).contains("The policy ends in 20 days. Machines then install nothing new. Sign it again: updraftctl policy resign."), qPrintable(ending(alex, 90, now + 70 * day).join('|')));
+        UPDRAFT_COMPARE(ending(alex, 9, now + 5 * day).size(), 0);   // valid for a short time on purpose
+        UPDRAFT_COMPARE(ending(alex, 9, now + 7 * day).size(), 1);
+        UPDRAFT_COMPARE(ending(server, 9, now + 7 * day).size(), 0);
     }
 
     // Nobody's key is needed for it, and this computer's copy is what the server published.

@@ -97,13 +97,13 @@ private:
     static void refuse(const ResponderPtr &s, int status, const std::string &message, Json extra = Json::Object());
     static void done(const ResponderPtr &s, Json body = Json::Object());
     static void settle(const ResponderPtr &s, const std::string &why, Json body = Json::Object());   // "" = done, else 409
-    static updraft::accounts::AccountAdmin::By by(const Request &r, const Caller &c) { return {c.label(), r.peer.address}; }
+    static updraft::accounts::AccountAdmin::By by(const Request &r, const Caller &c) { return {c.label(), r.client.address}; }
     static std::string idIn(const Request &r, std::size_t segment);
     static std::string clientLabel(const Json &body);
 
     bool allowed(const ResponderPtr &s, const Request &r, const updraft::accounts::Endpoint &e, const Caller &c) const;
     bool stillAdmin(const Request &r) const;       // after a worker ran: the session may have ended meanwhile
-    bool safeChannel(const Request &r) const { return m_opt.https || r.peer.loopback; }
+    bool safeChannel(const Request &r) const { return (m_opt.https || r.peer.loopback) && !r.openBefore; }
     bool passwordAllowed(const Account &a) const;   // under company sign-in only
     Caller personFor(const std::string &token) const;
 

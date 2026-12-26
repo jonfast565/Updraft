@@ -278,7 +278,7 @@ public:
         list.push(Json().set("id", "mine").set("title", "Mine").set("fact", "disk.free_gb").set("op", "ge").set("value", 5).set("fix", fix));
         list.push(Json().set("id", "vuln-libssl3t64-debian_13").set("title", "Old").set("fact", "disk.free_gb").set("op", "ge").set("value", 5).set("fix", fix));
         UPDRAFT_COMPARE(api("PUT", "/admin/rules", Json().set("rules", list)).status, 200);
-        const auto [sent, said, wrong] = ctl({"put", rules, "--server", base, "--token", "admin"});
+        const auto [sent, said, wrong] = ctl({"put", rules, "--server", base, "--token-file", ::updraft::test::tokenFile("admin")});
         REQUIRE_MESSAGE(sent == 0, wrong);
         REQUIRE(base::Text::contains(said, "0 rule(s) added, 1 replaced; the server has 2"));
         const Json now = *Json::parse(api("GET", "/admin/rules", {}).body);
@@ -295,7 +295,7 @@ public:
         const Json c = *Json::parse(api("GET", "/admin/compliance", {}).body);
         INFO(c.dump());
         UPDRAFT_COMPARE(c["rules"][1]["fail"].asInt(), std::int64_t(1));
-        UPDRAFT_COMPARE(std::get<0>(ctl({"put", data + "/other.json", "--server", base, "--token", "admin"})), 1);
+        UPDRAFT_COMPARE(std::get<0>(ctl({"put", data + "/other.json", "--server", base, "--token-file", ::updraft::test::tokenFile("admin")})), 1);
     }
 };
 

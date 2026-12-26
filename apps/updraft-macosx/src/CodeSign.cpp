@@ -44,7 +44,8 @@ std::string CodeSign::package(const std::string &file, const std::string &team)
     if (r.end != legacy::RunResult::End::Exited) return "The signature check did not finish";
     if (r.exitCode != 0) return "It is not validly signed";
     // The first certificate is the signer's: "1. Developer ID Installer: Name (TEAM)".
-    const std::size_t at = answer.find("1. "), end = answer.find('\n', at);
+    // Only below that line: the package's own name stands above it.
+    const std::size_t chain = answer.find("Certificate Chain:"), at = chain == std::string::npos ? chain : answer.find("1. ", chain), end = answer.find('\n', at);
     const std::string name = at == std::string::npos ? std::string() : answer.substr(at + 3, end - at - 3);
     return name.starts_with("Developer ID Installer: ") && name.ends_with(" (" + team + ")") ? std::string() : "It is signed by " + (name.empty() ? "somebody unknown" : name) + ", not by team " + team;
 }

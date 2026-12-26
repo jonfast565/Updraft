@@ -1,4 +1,5 @@
 // The real updraftfleetd executable: its command line, the "listening on" line, a request, a clean SIGTERM.
+#include "TestUtil.h"
 #include "Test.h"
 
 #include <csignal>
@@ -28,7 +29,7 @@ public:
     void servesAndStopsOnSigterm()
     {
         ::updraft::test::Process p;
-        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token", "ADMIN"});
+        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token-file", ::updraft::test::tokenFile("ADMIN")});
         REQUIRE(p.waitForStarted());
         UPDRAFT_TRY(p.canReadLine(), 10000);
         const std::string line = ::updraft::base::Text::trimmed(p.readLine());
@@ -87,7 +88,7 @@ public:
             return std::uint16_t(::updraft::test::TextOps::toUInt(::updraft::test::TextOps::mid(line, static_cast<std::int64_t>(line.rfind(':')) + 1)));
         };
         ::updraft::test::Process p;
-        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token=ADMIN", "--desk"});
+        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token-file=" + updraft::test::tokenFile("ADMIN"), "--desk"});
         REQUIRE(p.waitForStarted());
         UPDRAFT_TRY(p.canReadLine(), 10000);
         const std::uint16_t port = portOf(::updraft::base::Text::trimmed(p.readLine()));
@@ -138,7 +139,7 @@ public:
         help.start(std::string(FLEET_SERVER_BIN), {"--help"});
         REQUIRE(help.waitForFinished(10000));
         UPDRAFT_COMPARE(help.exitCode(), 0);
-        REQUIRE(::updraft::base::Text::contains(help.readAllStandardOutput(), "--admin-token <token>"));
+        REQUIRE(::updraft::base::Text::contains(help.readAllStandardOutput(), "--admin-token-file <file>"));
     }
 };
 

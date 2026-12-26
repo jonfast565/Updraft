@@ -20,7 +20,7 @@ public:
     struct UPDRAFT_FLEET_UI_EXPORT Due {
         QString id, what;               // "account:alex", "Alex from IT"; id also says what was told already
         base::TimePoint until{};
-        enum class Kind { Account, Root, Policy } kind = Kind::Account;
+        enum class Kind { Account, Root, Policy, Expiry } kind = Kind::Account;
         bool ended(base::TimePoint now) const { return until <= now; }
         bool urgent(base::TimePoint now) const { return until <= now + AccountCertificate::kUrgent; }
         QString text(base::TimePoint now) const;   // "The certificate of Alex ends in 6 days."
@@ -43,6 +43,7 @@ signals:
     void problem(const QString &why);
 
 private:
+    static std::optional<Due> expiry(const std::string &policy, base::TimePoint now);   // by the date in the policy itself
     void askForMine(base::TimePoint now);
     void leave(const std::string &fingerprint, const std::string &request);
     void renewWithSavedRoot();

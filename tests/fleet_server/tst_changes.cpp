@@ -1,4 +1,5 @@
 // What the server writes down as a change of a machine, and what it doesn't: a value nobody knows, load, or a source that was switched off.
+#include "TestUtil.h"
 #include "../accounts/AccountsServer.h"
 #include "FleetServer.h"
 #include "ForgottenMachines.h"
@@ -234,7 +235,7 @@ public:
         for (const char *bad : {"?limit=0", "?limit=1001", "?before=x", "?machine=%27"}) UPDRAFT_COMPARE(s.call("GET", std::string("/admin/changes") + bad, vera).status, 400);
 
         const auto ctl = [&](std::vector<std::string> args) {
-            args.insert(args.begin(), {"fleet", "changes", "--server", s.base(), "--token", vera});
+            args.insert(args.begin(), {"fleet", "changes", "--server", s.base(), "--token-file", ::updraft::test::tokenFile(vera)});
             test::Process p;
             p.start(UPDRAFTCTL_EXE, args);
             REQUIRE(p.waitForFinished(60000));

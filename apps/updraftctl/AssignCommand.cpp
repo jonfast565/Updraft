@@ -39,7 +39,7 @@ CommandLine options()
 {
     CommandLine p("updraftctl fleet", "Software for machines, and requests for it");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"collection", "id", "add: the packages of this collection, as it is now and later", ""})
         .add({"all", "", "add: all machines", ""})
         .add({"standing", "", "add: also for machines that match later", ""})
@@ -95,7 +95,7 @@ int AssignCommand::run(const std::vector<std::string> &args)
 std::optional<Json> AssignCommand::call(const std::string &method, const std::string &path, const Json &body, std::string *why) const
 {
     const std::string server = m_p.value("server");
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token")), method, path, body.isNull() ? std::string() : body.dump(), why);
+    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path, body.isNull() ? std::string() : body.dump(), why);
 }
 
 bool AssignCommand::agreed(const std::string &question) const
@@ -229,7 +229,7 @@ int AssignCommand::requests() const
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto r = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token")), "GET", kRequests, {}, &why);   // the notes have line breaks
+    const auto r = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET", kRequests, {}, &why);   // the notes have line breaks
     if (!r) return fail(why);
     if ((*r)["requests"].size() == 0) std::cout << "nobody asked for anything\n";
     for (const Json &q : (*r)["requests"].array())

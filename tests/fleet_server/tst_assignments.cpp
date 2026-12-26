@@ -1,4 +1,5 @@
 // Which software is put on which machines: who may say so, whom it reaches, what stops it from reaching too many, and what machines are told.
+#include "TestUtil.h"
 #include "SigningBench.h"
 #include "ChildProcess.h"
 #include "TestCatalogue.h"
@@ -329,7 +330,7 @@ public:
         REQUIRE(files.size() == 1);
         std::string why;
         const auto shown = keys::MachineDesk::waiting(Json().set("files", files), &why);
-        REQUIRE_MESSAGE((shown && keys::MachineDesk::describe(*shown) == std::vector<std::string>{"install fix (1 machine)"}), why);
+        REQUIRE_MESSAGE((shown && keys::MachineDesk::describe(*shown) == std::vector<std::string>{"install fix (1 machine: " + id(1).substr(0, 8) + ")"}), why);
         const std::string text = files[0]["file"].asString();
         const auto sent = b.post("/admin/machine-settings/signed", Json().set("files", Json(Json::Array{Json().set("file", text).set("signature", Signatures::file(DocumentKind::Settings, text, alex))})));
         REQUIRE_MESSAGE(sent.status == 200, sent.text);
@@ -343,7 +344,7 @@ public:
         std::string said;
         const auto run = [&](std::vector<std::string> args) {
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(), {"--server", b.s->base(), "--token", b.admin});
+            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin)});
             test::Process p;
             p.setProcessChannelMode(test::Process::MergedChannels);
             p.start(UPDRAFTCTL_EXE, args);

@@ -7,6 +7,7 @@
 #include <aclapi.h>
 #include <sddl.h>
 
+#include <cstdlib>
 #include <vector>
 #else
 #include <pwd.h>
@@ -81,6 +82,18 @@ std::string Peer::localAccount(const Peer &peer)
     return name.find('\\') == std::string::npos ? name : std::string();
 }
 
+bool Peer::stillWrites(std::intptr_t handle, const Peer &peer)
+{
+    if (!peer.known) return true;   // nothing is given to it anyway
+    if (!ImpersonateNamedPipeClient(reinterpret_cast<HANDLE>(handle))) return false;
+    HANDLE tok = nullptr;
+    const bool open = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &tok) != FALSE;
+    if (!RevertToSelf()) std::abort();   // never go on as somebody else
+    const auto user = open ? tokenInfo(tok, TokenUser) : decltype(tokenInfo(tok, TokenUser)){};
+    if (tok) CloseHandle(tok);
+    return !user.empty() && sidText(reinterpret_cast<const TOKEN_USER *>(user.data())->User.Sid) == peer.user;
+}
+
 // Untested: the pipe's client process -> its token -> user SID and enabled groups.
 Peer Peer::of(std::intptr_t handle)
 {
@@ -114,6 +127,8 @@ Peer Peer::of(std::intptr_t handle)
     return p;
 }
 #else
+bool Peer::stillWrites(std::intptr_t, const Peer &) { return true; }   // the kernel names whoever connected
+
 std::string Peer::nameOf(const Peer &peer)
 {
     if (!peer.known || peer.uid < 0) return {};

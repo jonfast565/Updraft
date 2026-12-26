@@ -18,7 +18,7 @@ using updraft::base::Text;
 
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
-const char *const kText = "usage: updraftctl fleet help --server URL [--token T] [--closed] [--take NUMBER | --close NUMBER] [--json]\n";
+const char *const kText = "usage: updraftctl fleet help --server URL [--token-file FILE] [--closed] [--take NUMBER | --close NUMBER] [--json]\n";
 
 int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
 int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
@@ -43,7 +43,7 @@ int HelpCommand::run(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet help", "Who asked for help at a machine, the newest first. Answer with: updraftctl fleet push message, or allow it with: push local-account --op admin");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"closed", "", "Those that are closed, too", ""})
         .add({"take", "number", "Say that you look after this one", ""})
         .add({"close", "number", "It is done", ""})
@@ -54,7 +54,7 @@ int HelpCommand::run(const std::vector<std::string> &args)
     FleetProfile::fill(&p);
     if (!p.isSet("server")) return bad("--server is needed");
     if (p.isSet("take") && p.isSet("close")) return bad("--take or --close, not both");
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token"));
+    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
     if (p.isSet("take") || p.isSet("close")) {
         const std::string number = p.value(p.isSet("take") ? "take" : "close"), state = p.isSet("take") ? "taken" : "closed";
         std::int64_t id = 0;

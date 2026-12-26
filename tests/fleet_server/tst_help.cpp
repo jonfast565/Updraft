@@ -1,5 +1,6 @@
 // Requests for help from people at the machines: what is stored and what isn't, who may take and close them, what goes back to the machine,
 // and that an alert about one names no word of its note.
+#include "TestUtil.h"
 #include "../accounts/AccountsServer.h"
 #include "AdminTermStore.h"
 #include "AlertDesk.h"
@@ -134,7 +135,7 @@ public:
         REQUIRE(!Text::contains(report("", Json::Array{}).body["help"].dump(), "oscar"));           // the machine hears that, not who
 
         const auto ctl = [&](std::vector<std::string> args) {
-            args.insert(args.begin(), {"fleet", "help", "--server", s.base(), "--token", oscar});
+            args.insert(args.begin(), {"fleet", "help", "--server", s.base(), "--token-file", ::updraft::test::tokenFile(oscar)});
             test::Process p;
             p.start(UPDRAFTCTL_EXE, args);
             REQUIRE(p.waitForFinished(60000));

@@ -29,7 +29,7 @@ constexpr std::int64_t kMaxFile = 64 * 1024 * 1024;
 const char *const kUsageText =
     "usage: updraftctl fleet rules check FILE [--json]\n"
     "       updraftctl fleet rules reference\n"
-    "       updraftctl fleet rules put FILE --server URL --token T        (adds the rules, or replaces those with the same id)\n"
+    "       updraftctl fleet rules put FILE --server URL --token-file FILE        (adds the rules, or replaces those with the same id)\n"
     "       updraftctl fleet rules from-osv PATH ... --ecosystem Debian:13 --package SOURCE[=INSTALLED] ... [--group G] [--unfixed]\n"
     "       updraftctl fleet rules from-osv PATH ... --ecosystem npm --product PACKAGE=PRODUCT ...\n";
 int fail(const std::string &why, int code = kFail) { std::cerr << "error: " << why << "\n"; return code; }
@@ -98,14 +98,14 @@ Json RulesCommand::merged(const Json &theirs, const Json &mine, int *replaced)
 int RulesCommand::put(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet rules put", "Sends rules to the fleet server");
-    p.add({"server", "url", "Fleet server base URL", ""}).add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""}).positionals(1, 1, "FILE");
+    p.add({"server", "url", "Fleet server base URL", ""}).add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""}).positionals(1, 1, "FILE");
     std::string why;
     if (!p.parse(args, &why) || p.helpRequested()) return usage(why);
     FleetProfile::fill(&p);
     if (!p.isSet("server")) return usage(why);
     const auto rules = compiled(p.positional()[0]);
     if (!rules) return kFail;
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token"));
+    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
     // as the server sent it: what is cleaned for a terminal would change the scripts of the rules that stay
     const auto now = FleetCommand::callRaw(server, token, "GET", "/admin/rules", {}, &why);
     if (!now) return fail(why);

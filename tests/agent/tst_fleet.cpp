@@ -1,5 +1,6 @@
 // Fleet reports: agents report each job to updraftfleetd (queued while it is unreachable), admins read the
 // summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
+#include "TestUtil.h"
 #include "AgentFixture.h"
 #include "updraft/base/Time.h"
 #include "CommandQueue.h"
@@ -558,7 +559,7 @@ public:
         REQUIRE_MESSAGE((!mentions(all, f.root) && !mentions(all, ::updraft::test::Dir::homePath()) && !::updraft::base::Text::contains(all, "machine-1")), all.c_str());
 
         // the CLI prints it
-        const auto r = ctl({"fleet", "status", "--server", ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())), "--token", "admin"});
+        const auto r = ctl({"fleet", "status", "--server", ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())), "--token-file", ::updraft::test::tokenFile("admin")});
         REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
     }
 
@@ -1338,8 +1339,8 @@ public:
         REQUIRE(FleetServerTest::start(s, &err));
         const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
         const auto run = [&](std::vector<std::string> a, const std::vector<std::string> &more) { a.insert(a.end(), more.begin(), more.end()); return ctl(a, &f); };
-        const std::vector<std::string> push{"fleet", "push", "--server", base, "--token", "admin", "--key", f.root + "/pub.key", "--all", "--action", "packages"};
-        const std::vector<std::string> create{"fleet", "rollout", "create", "--server", base, "--token", "admin", "--dir", f.root + "/plans"};
+        const std::vector<std::string> push{"fleet", "push", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"), "--key", f.root + "/pub.key", "--all", "--action", "packages"};
+        const std::vector<std::string> create{"fleet", "rollout", "create", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"), "--dir", f.root + "/plans"};
         const std::vector<std::pair<std::vector<std::string>, std::string>> ways = {
             {{"--install", "htop=3.3.0-4", "--install", "tmux"}, "install htop"}, {{"--remove", "htop"}, "remove htop"}, {{"--update", "openssl"}, "upgrade openssl"},
             {{"--upgrade"}, "upgrade"}, {{"--system-update"}, "system-update"}, {{"--refresh"}, "refresh"},
@@ -1375,7 +1376,7 @@ public:
         const std::string base = "http://127.0.0.1:" + std::to_string(s.port()), host(32, 'a');
         const auto queued = [&] { return request("GET", ::updraft::test::Url(base + "/admin/commands"), "admin").body["commands"]; };
         const auto push = [&](std::vector<std::string> more) {
-            std::vector<std::string> a{"fleet", "push", "--server", base, "--token", "admin", "--key", f.root + "/pub.key"};
+            std::vector<std::string> a{"fleet", "push", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"), "--key", f.root + "/pub.key"};
             a.insert(a.end(), more.begin(), more.end());
             return a;
         };
@@ -1489,13 +1490,13 @@ public:
             UPDRAFT_COMPARE(request("POST", ::updraft::test::Url(base + "/v1/report"), {}, "{\"reports\":[" + one + "]}").body["accepted"].asInt(), std::int64_t(1));
         }
 
-        auto r = ctl({"fleet", "status", "--server", base, "--token", "admin"});
+        auto r = ctl({"fleet", "status", "--server", base, "--token-file", ::updraft::test::tokenFile("admin")});
         REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(r.second, "acme-app: 10 machine(s)"), (r.second).c_str());
         REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "2.0.0 ×8") && ::updraft::base::Text::contains(r.second, "1.0.0 ×2")), (r.second).c_str());
         REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "newest 2.0.0: 10 attempt(s), 2 failed (20%)") && ::updraft::base::Text::contains(r.second, "consider pausing")), (r.second).c_str());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(r.second, "2.0.0 download ×2"), (r.second).c_str());
-        r = ctl({"fleet", "status", "--server", base, "--token", "nope"});
+        r = ctl({"fleet", "status", "--server", base, "--token-file", ::updraft::test::tokenFile("nope")});
         REQUIRE((r.first != 0 && ::updraft::base::Text::contains(r.second, "refused the token")));
 
         // policy rollout checks the fleet first and warns (it still writes the policy: the publisher decides)
@@ -1505,7 +1506,7 @@ public:
         const std::string policy = f.root + "/channels.json";
         r = ctl({"policy", "promote", "acme-app", "2.0.0", "--file", policy, "--rollout", "10", "--key", f.root + "/pub.key"}, &f);
         REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
-        r = ctl({"policy", "rollout", "acme-app", "50", "--file", policy, "--key", f.root + "/pub.key", "--fleet-server", base, "--fleet-token", "admin"}, &f);
+        r = ctl({"policy", "rollout", "acme-app", "50", "--file", policy, "--key", f.root + "/pub.key", "--fleet-server", base, "--fleet-token-file", ::updraft::test::tokenFile("admin")}, &f);
         REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
         REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "warning: acme-app newest 2.0.0") && ::updraft::base::Text::contains(r.second, "20%")), (r.second).c_str());
         REQUIRE((::updraft::base::Text::contains(readAll(policy), "\"rollout_pct\": 50") || ::updraft::base::Text::contains(readAll(policy), "\"rollout_pct\":50")));

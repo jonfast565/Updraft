@@ -1,5 +1,6 @@
 // Accounts and second signatures end to end: a real agent against a real in-process fleet server, and against a
 // server that lies. Whether a command ran is read from a file its script writes, never from what anyone reports.
+#include "TestUtil.h"
 #include "AgentFixture.h"
 #include "Joined.h"
 #include "SealedScripts.h"
@@ -659,7 +660,7 @@ public:
                           script = file("script", Shell::append("cli", m.log) + "# \u202e\n");
         const auto fleetAs = [&](std::vector<std::string> args, const test::TestFleet *known) {
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(), {"--server", m.url(), "--token", "admin"});
+            args.insert(args.end(), {"--server", m.url(), "--token-file", ::updraft::test::tokenFile("admin")});
             return ctl(args, m, known);
         };
         const auto fleet = [&](std::vector<std::string> args) { return fleetAs(std::move(args), &m.f.fleet); };
@@ -720,7 +721,7 @@ public:
         const auto file = [&](const std::string &name, const std::string &text) { writeFile(m.f.root + "/" + name, text); return m.f.root + "/" + name; };
         const std::string alex = file("alex.key", base::Crypto::toBase64(m.alex.pair.secretKey)), sam = file("sam.key", base::Crypto::toBase64(m.sam.pair.secretKey)),
                           script = file("script", Shell::append("after", m.log));
-        const std::vector<std::string> at{"--server", m.url(), "--token", "admin"};
+        const std::vector<std::string> at{"--server", m.url(), "--token-file", ::updraft::test::tokenFile("admin")};
         const auto fleet = [&](std::vector<std::string> args) { args.insert(args.begin(), "fleet"); args.insert(args.end(), at.begin(), at.end()); return ctl(args, m, &m.f.fleet); };
         const auto idIn = [](const std::string &text) { const auto i = text.find("cmd-"); return i == std::string::npos ? text : text.substr(i, 20); };
         const auto one = fleet({"push", "--action", "check-now", "--all", "--key", alex});
@@ -743,7 +744,7 @@ public:
         const std::string alex = file("alex.key", base::Crypto::toBase64(m.alex.pair.secretKey)), script = file("script", Shell::append("cli", m.log));
         const auto push = [&](std::vector<std::string> args) {
             args.insert(args.begin(), {"fleet", "push"});
-            args.insert(args.end(), {"--machine", m.me, "--key", alex, "--dry-run", "--server", m.url(), "--token", "admin"});
+            args.insert(args.end(), {"--machine", m.me, "--key", alex, "--dry-run", "--server", m.url(), "--token-file", ::updraft::test::tokenFile("admin")});
             return ctl(args, m, &m.f.fleet);
         };
         const auto refuses = [&](std::vector<std::string> args, const std::string &part) {
@@ -757,7 +758,7 @@ public:
         refuses(timed({"--at", "03:00", "--every", "60"}), "either --at or --every");
         refuses(timed({"--every", "60"}), "--until DATE is needed");
         refuses(timed({"--every", "60", "--until", "2027-01-31", "--on", "mon"}), "go with --at");
-        const auto none = ctl({"fleet", "runs", "--command", "cmd-nope", "--server", m.url(), "--token", "admin"}, m, &m.f.fleet);
+        const auto none = ctl({"fleet", "runs", "--command", "cmd-nope", "--server", m.url(), "--token-file", ::updraft::test::tokenFile("admin")}, m, &m.f.fleet);
         REQUIRE_MESSAGE(none.first != 0, none.second);
     }
 

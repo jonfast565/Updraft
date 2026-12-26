@@ -1,4 +1,5 @@
 // Settings from the fleet: which machine gets which, who has to sign, and what a real agent does with them.
+#include "TestUtil.h"
 #include "SigningBench.h"
 #include "ChildProcess.h"
 #include "updraft/agent/CentralSettings.h"
@@ -326,7 +327,7 @@ public:
         };
         const auto fleet = [&](std::vector<std::string> args, const char *key = "sam") {
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(), {"--server", b.s->base(), "--token", b.admin, "--root", b.rootFile, "--key", dir + "/" + key + ".key"});
+            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile, "--key", dir + "/" + key + ".key"});
             return run(UPDRAFTCTL_EXE, args);
         };
         UPDRAFT_COMPARE(fleet({"enrol-code"}, "alex"), 1);          // may not vouch, so may not make codes that vouch by themselves
@@ -369,7 +370,7 @@ public:
         UPDRAFT_COMPARE(fleet({"settings", "set", "--all", "keep_packages=many"}), 2);
         UPDRAFT_COMPARE(fleet({"settings", "sign", "--yes"}, "alex"), 1);
         REQUIRE_MESSAGE(fleet({"settings", "sign", "--yes"}) == 0, said);
-        REQUIRE(Text::contains(said, "terminal.shell: \"/bin/sh\" (1 machine)"));
+        REQUIRE(Text::contains(said, "terminal.shell: \"/bin/sh\" (1 machine: Lobby (" + id.substr(0, 8) + "))"));
         const bool both = until([&] { const Json m = b.about(id); return m["seen"]["protected"].asInt() > 0 && m["seen"]["everyday"].asInt() > 0 && !m["seen"]["trial"].asBool(); });
         REQUIRE_MESSAGE(both, (agent.readAll() + b.about(id).dump()));
         REQUIRE((fleet({"settings"}) == 0 && Text::contains(said, "scripts.interpreters = [\"sh\",\"bash\"]")));

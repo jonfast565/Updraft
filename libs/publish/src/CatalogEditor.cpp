@@ -58,7 +58,8 @@ std::string CatalogEditor::grant(const std::string &text, const std::string &sig
     p.id = p.name = g->package;
     if (const auto *there = m_catalog.find(p.id)) p = *there;
     const auto before = p.grant.empty() ? std::nullopt : Grant::parse(p.grant, nullptr);
-    if (before && g->number <= before->number) return "the grant for " + p.id + " is not newer than the one that is there";
+    const bool counted = !p.grant.empty() && Catalog::grantOf(p, trust, {}, now, nullptr).has_value();
+    if (before && counted && g->number <= before->number) return "the grant for " + p.id + " is not newer than the one that is there";
     p.grant = text;
     p.grantSignatures = signatures;
     if (!Catalog::grantOf(p, trust, {}, now, &why)) return "the grant for " + p.id + " does not count: " + why;
@@ -141,7 +142,9 @@ std::int64_t CatalogEditor::nextNumber(const std::string &package, base::TimePoi
     const auto *p = m_catalog.find(package);
     const auto before = p ? Grant::parse(p->grant, nullptr) : std::nullopt;
     const std::int64_t clock = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
-    return std::max(clock, before ? before->number + 1 : 1);
+    // A grant nobody signed may carry any number, up to one that nothing can follow: only one a clock could have given counts.
+    constexpr std::int64_t kAhead = 24 * 3600;
+    return std::max(clock, before && before->number <= clock + kAhead ? before->number + 1 : 1);
 }
 
 std::optional<CatalogEditor::Signed> CatalogEditor::finish(std::string_view secretKey, std::string *why, base::TimePoint now)

@@ -67,6 +67,23 @@ public:
         CHECK_EQ(make({describe("app", Json().set("command", "x"))}), "app has an unknown member 'command'");
     }
 
+    // A server could put in a grant nobody signed, with a number nothing can follow. It must not keep a person from withdrawing the real one.
+    void aMadeUpNumberStandsInNobodysWay()
+    {
+        const CatalogEditor kept = editor;   // the cases of a suite share it
+        CHECK_EQ(make({grant("app", pat)}), "");
+        Json there = Json::parse(editor.catalog().dump())->set("serial", 1);
+        Json::Array packages = there["packages"].array();
+        Json signedOne = packages[0]["grant"], one = *Json::parse(signedOne["text"].asString());
+        packages[0].set("grant", signedOne.set("text", one.set("number", std::int64_t(9'000'000'000'000'000)).dump()));
+        const auto made = CatalogEditor::parse(there.set("packages", Json(std::move(packages))).dump());
+        REQUIRE(made);
+        editor = *made;
+        CHECK(editor.nextNumber("app", now) < 9'000'000'000'000);
+        CHECK_EQ(make({grant("app", pat, 0, Grant::Kind::Withdrawn)}), "");
+        editor = kept;
+    }
+
     void allOfItOrNothing()
     {
         CHECK_EQ(make({grant("app", pat)}), "");
@@ -111,5 +128,6 @@ public:
 
 UPDRAFT_CASE(TstCatalogChanges, aPackageIsLetInAndDescribed)
 UPDRAFT_CASE(TstCatalogChanges, onlyAPersonLetsSomethingIn)
+UPDRAFT_CASE(TstCatalogChanges, aMadeUpNumberStandsInNobodysWay)
 UPDRAFT_CASE(TstCatalogChanges, allOfItOrNothing)
 UPDRAFT_CASE(TstCatalogChanges, itIsSignedAndPublished)

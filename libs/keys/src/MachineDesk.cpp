@@ -96,24 +96,40 @@ std::vector<std::string> MachineDesk::software(const Waiting &w)
     return lines;
 }
 
-std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all)
+std::string MachineDesk::list(const std::vector<std::string> &machines, const Names &names)
 {
-    std::map<std::string, int> changes;
+    constexpr std::size_t kNamed = 6;
+    std::vector<std::string> said;
+    for (const std::string &m : machines) {
+        if (said.size() == kNamed) break;
+        const std::string name = names ? names(m) : std::string(), id = m.substr(0, 8);
+        said.push_back(name.empty() || m.starts_with(name) ? id : name + " (" + id + ")");
+    }
+    return base::Text::join(said, ", ") + (machines.size() > kNamed ? " and " + std::to_string(machines.size() - kNamed) + " more" : "");
+}
+
+std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all, const Names &names)
+{
+    std::map<std::string, std::vector<std::string>> changes;
     for (const Waiting &w : all)
         for (const auto &e : SettingsSchema::entries()) {
             if (e.part != w.file.part || e.part == SettingsSchema::Part::Software) continue;
             const Json &now = SettingsSchema::at(w.file.settings, e.path);   // `before` is only the server's word, so what stays is told too
-            if (!now.isNull()) ++changes[std::string(e.path) + ": " + now.dump()];
-            else if (!SettingsSchema::at(w.before, e.path).isNull()) ++changes[std::string(e.path) + ": back to the machine's own"];
+            if (!now.isNull()) changes[std::string(e.path) + ": " + now.dump()].push_back(w.file.machine);
+            else if (!SettingsSchema::at(w.before, e.path).isNull()) changes[std::string(e.path) + ": back to the machine's own"].push_back(w.file.machine);
         }
-    for (const Waiting &w : all) if (w.file.part == SettingsSchema::Part::Software) for (const std::string &line : software(w)) ++changes[line];
+    for (const Waiting &w : all) if (w.file.part == SettingsSchema::Part::Software) for (const std::string &line : software(w)) changes[line].push_back(w.file.machine);
     std::vector<std::string> lines;
-    for (const auto &[what, n] : changes) lines.push_back(what + " (" + std::to_string(n) + (n == 1 ? " machine)" : " machines)"));
+    for (const auto &[what, on] : changes) lines.push_back(what + " (" + std::to_string(on.size()) + (on.size() == 1 ? " machine: " : " machines: ") + list(on, names) + ")");
     return lines;
 }
 
 std::optional<Json> MachineDesk::sign(const std::vector<Waiting> &all, TimePoint now, std::string *why)
 {
+    // A number far ahead of the clock would stand in the way of every later change to that machine.
+    const std::int64_t highest = std::chrono::duration_cast<std::chrono::seconds>((now + kMaxAhead).time_since_epoch()).count();
+    for (const Waiting &w : all)
+        if (w.file.serial > highest) { *why = "the server gave the settings of " + w.file.machine.substr(0, 8) + " a number far ahead of the clock; nothing was signed"; return std::nullopt; }
     Json files = Json::Array{};
     for (const auto part : SettingsSchema::parts()) {
         if (std::none_of(all.begin(), all.end(), [&](const Waiting &w) { return w.file.part == part; })) continue;

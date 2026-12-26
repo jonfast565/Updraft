@@ -76,16 +76,17 @@ people. Nothing trusts it.
 - **Only over https**, or from the server's own machine. Without TLS the server refuses sign-in and sessions from anywhere else.
 - **A new password** keeps a company session a company session: it ends when it would have, and the provider is still asked.
 
-**Behind a reverse proxy.** The server goes by the address of the connection and ignores `X-Forwarded-For`, which anyone can
-write. A proxy on the same machine is loopback, so signing in works, but then the proxy must insist on https itself.
-**All outsiders then share one address in the limits above**: a single stranger who keeps guessing uses up everybody's 20 tries, and
-until they stop, only computers that signed in before still get in. Limit sign-in requests per client address in the proxy
-(`/admin/session` and below). A proxy on another machine must speak https to the fleet server. Serving TLS directly
-(`tls`, `tls_key`) avoids both.
+**Behind a reverse proxy.** Name it: `"trusted_proxies": ["127.0.0.1", "10.1.0.0/16"]` in the server's settings, or `--trusted-proxies LIST`.
+Then the limits above and the record go by the last address in `X-Forwarded-For` that is not one of these proxies; what a client wrote there itself never counts.
+The proxy has to add the address it got the request from (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`).
+
+- Without it the server goes by the address of the connection: **all outsiders share one limit**, and a stranger who keeps guessing keeps everybody on a new device out.
+- The proxy must insist on https. If it also sends `X-Forwarded-Proto`, the server refuses a sign-in that reached the proxy over plain http.
+- A proxy on another machine must speak https to the fleet server. Name only machines of your own: whoever is in the list can say to be anybody.
 
 ## The shared admin token
 
-`--admin-token` also works, for a server without accounts. It can never cause a signature by the server. Whoever uses it shows as "shared admin token" wherever an action
+`--admin-token-file` also works, for a server without accounts. It can never cause a signature by the server. Whoever uses it shows as "shared admin token" wherever an action
 is attributed, and the server recommends accounts when it starts. It can do everything an operator can; accounts and
 settings need a person's admin account, so a leaked token cannot make itself a lasting one. Turn it off on the Accounts page or with
 `updraftfleetd user shared-token off`. The server refuses that while there is no enabled admin with a password. The
@@ -100,7 +101,7 @@ updraftctl fleet whoami --server https://fleet.example.com
 updraftctl fleet logout --server https://fleet.example.com
 ```
 
-After that the other `fleet` commands need no `--token`. An explicit `--token` or `UPDRAFT_FLEET_TOKEN` still wins, and then the
+After that the other `fleet` commands need no `--token-file`. An explicit `--token-file` or `UPDRAFT_FLEET_TOKEN` still wins, and then the
 secret store is not touched.
 
 The console and `updraftctl` keep the session in the macOS Keychain, the Windows Credential Manager or, on Linux, the Secret

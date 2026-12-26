@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/base/Secret.h"
 #include "updraft/keys/KeyRing.h"
 
 #include <string>
@@ -28,6 +29,7 @@ class UPDRAFT_KEYS_EXPORT SigningKey {
 public:
     std::string key;
     std::string error;
+    ~SigningKey() { base::Secret::wipe(key); }   // copies are their holder's
     bool ok() const { return !key.empty(); }
 
     static SigningKey parse(std::string_view base64);

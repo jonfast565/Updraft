@@ -33,7 +33,7 @@ CommandLine options()
 {
     CommandLine p("updraftctl fleet", "Categories of machines, and smart groups");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"name", "text", "save: what people read", ""})
         .add({"machine", "id", "category set, unset: this machine (repeatable)", "", {}, true})
         .add({"tag", "tag", "category set, unset: the machines that have this tag (repeatable)", "", {}, true})
@@ -88,7 +88,7 @@ int SortingCommand::run(const std::vector<std::string> &args)
 std::optional<Json> SortingCommand::call(const std::string &method, const std::string &path, const Json &body, std::string *why) const
 {
     const std::string server = m_p.value("server");
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token")), method, path, body.isNull() ? std::string() : body.dump(), why);
+    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path, body.isNull() ? std::string() : body.dump(), why);
 }
 
 int SortingCommand::edit(const std::string &path, const char *name, const std::function<std::string(Json *)> &edit) const
@@ -167,7 +167,7 @@ int SortingCommand::setValue(const std::string &id, const std::string &value) co
     std::vector<std::string> ids = m_p.values("machine");
     if (ids.empty()) {
         const std::string server = m_p.value("server");
-        const auto r = FleetCommand::find(server, FleetCommand::tokenFor(server, m_p.value("token")), m_p.isSet("where") ? m_p.value("where") : MachineTags::condition(m_p.values("tag")), &why);
+        const auto r = FleetCommand::find(server, FleetCommand::tokenFor(server, m_p.value("token-file")), m_p.isSet("where") ? m_p.value("where") : MachineTags::condition(m_p.values("tag")), &why);
         if (!r) return fail(why);
         for (const Json &m : (*r)["machines"].array()) ids.push_back(m["id"].asString());
         if (ids.empty()) return fail("no machine matches");

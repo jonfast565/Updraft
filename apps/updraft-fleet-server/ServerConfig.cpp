@@ -78,6 +78,14 @@ const std::map<std::string, Setter> &setters()
              o->http.port = std::uint16_t(n);
              return true;
          }},
+        {"trusted_proxies", [](const Json &v, const std::string &, FleetServer::Options *o) {
+             std::vector<std::string> names;
+             for (const Json &n : v.array()) names.push_back(n.asString());
+             std::string why;
+             const auto p = updraft::http::TrustedProxies::parse(names, &why);
+             if (p) o->http.proxies = *p;
+             return v.isArray() && p;
+         }},
         {"live", [](const Json &v, const std::string &, FleetServer::Options *o) {
              std::vector<updraft::live::Transport> offers;
              for (const Json &n : v.array()) {

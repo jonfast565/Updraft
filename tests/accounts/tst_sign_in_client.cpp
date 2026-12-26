@@ -1,5 +1,6 @@
 // Signing in from the client's side (libs/fleet_client) against a real in-process server and the stand-in provider: the
 // steps, renewal on the way to a request, a session that ends, the listener for the browser, and what is remembered.
+#include "TestUtil.h"
 #include "AccountsServer.h"
 #include "ChildProcess.h"
 #include "FakeProvider.h"
@@ -256,7 +257,7 @@ public:
         REQUIRE(hostile.start(&why));
         test::Process p;
         p.setProcessChannelMode(test::Process::MergedChannels);
-        p.start(UPDRAFTCTL_EXE, {"fleet", "machines", "--token", "x", "--server", "http://127.0.0.1:" + std::to_string(hostile.port())});
+        p.start(UPDRAFTCTL_EXE, {"fleet", "machines", "--token-file", ::updraft::test::tokenFile("x"), "--server", "http://127.0.0.1:" + std::to_string(hostile.port())});
         REQUIRE(p.waitForFinished(30000));
         const std::string out = p.readAll();
         REQUIRE_MESSAGE(out.find("[2Jpwned") != std::string::npos, out.c_str());

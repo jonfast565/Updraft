@@ -35,6 +35,7 @@ AgentService::AgentService(AgentConfig config, ServiceIo io)
         if (m_desk) m_desk->announce();
     });
     m_server.setAuthorizer(&AgentService::authorize);
+    m_server.setAdmission({}, kPerUser, kAllUsers, true);
 }
 
 AgentService::~AgentService() = default;

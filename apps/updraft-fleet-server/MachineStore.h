@@ -26,6 +26,7 @@ public:
     static constexpr int kMaxFacts = 80;
     static constexpr int kMaxRules = 200;
     static constexpr int kHistoryPerMetric = 500;
+    static constexpr std::size_t kMostMetrics = 100;   // of one machine, which names them itself
     static constexpr int kDefaultIntervalMinutes = 240;
 
     using Json = updraft::base::Json;

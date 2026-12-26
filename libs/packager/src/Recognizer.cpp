@@ -265,6 +265,7 @@ std::optional<Finding> Recognizer::archive(const std::string &path, int depth, s
     std::error_code ec;
     for (fs::directory_iterator it(Fs::path(inside), ec), end; !ec && it != end; it.increment(ec))
         if (!Archive::isLitter(Fs::utf8(it->path().filename()))) only.push_back(Fs::utf8(it->path()));
+    if (only.size() == 1 && fs::is_symlink(Fs::path(only.front()), ec)) { *why = "it holds nothing but a link"; return std::nullopt; }   // to itself, for one
     auto f = lookAt(only.size() == 1 ? only.front() : inside, depth + 1, why);
     if (!f) return f;
     if (f->in(Kind::Folder)) {

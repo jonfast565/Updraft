@@ -78,6 +78,7 @@ private:
 
     std::string prepare(const Json &body, TimePoint now, Upload *u, std::map<std::string, std::int64_t> *sizes) const;     // "" or why not
     std::string expect(const std::map<std::string, std::int64_t> &sizes);      // makes room for them; the same
+    void forgetAllBut(const std::string &id, const Upload &now);
     void forget(const std::string &id);                                        // with the files no other upload wants
     Answer place(const std::string &id, TimePoint now);
     Json describe(const std::string &product, const std::string &tag, const Json &policy, const updraft::Trust &trust, TimePoint now) const;

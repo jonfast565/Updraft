@@ -1,6 +1,7 @@
 // updraftctl — publisher/developer CLI for the Updraft installer scripts (UDS).
 //   compile | lint | package | inspect | run | uninstall
 #include "AgentCommand.h"
+#include "TokenFile.h"
 #include "CatalogCommand.h"
 #include "CertCommand.h"
 #include "External.h"
@@ -63,9 +64,9 @@ void usage()
              "  agent     status|products|check|pause|resume|history [N]|jobs [N]|install P V|rollback P [V]|cancel J\n"
              "            control a running updraftd; --wait follows install/rollback with a progress bar\n"
              "            approve P [V] [--tonight] | skip P [V]: a release waiting for approval (install_mode ask)\n"
-             "  fleet     status --server URL --token T [--product P] [--channel C] [--json]            machines per version, failures, rollbacks (updraftfleetd)\n"
-             "            machines|compliance --server URL --token T [--json]                           inventory / rule results (compliance --fail-on-noncompliant for CI)\n"
-             "            push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume ...   sign a command and send it through the server\n"
+             "  fleet     status --server URL --token-file FILE [--product P] [--channel C] [--json]            machines per version, failures, rollbacks (updraftfleetd)\n"
+             "            machines|compliance --server URL --token-file FILE [--json]                           inventory / rule results (compliance --fail-on-noncompliant for CI)\n"
+             "            push --server URL --token-file FILE --key FILE --action install|rollback|check-now|pause|resume ...   sign a command and send it through the server\n"
              "  sign-package FILE.upkg --key K [-o FILE.sig]                                             sign a package for installers run by hand (with --root and --trust, or after fleet trust)\n"
              "  sfx       FILE.upkg -o INSTALLER [--stub updraft-setup] [--signature FILE.sig]                                 single-file installer (stub + package; default stub: updraft-setup-static, else updraft-setup)\n"
              "  deb       FILE.upkg -o Name.deb --stub updraft-setup [--arch amd64|arm64] [--set N=V]... [--sections a,b] [--agent-config F]   Debian package that runs the setup silently\n"
@@ -627,5 +628,7 @@ int main(int argc, char **argv)
         usage();
         return kUsage;
     }
+    std::string why;
+    if (!TokenFile::load(args, &why)) { std::cerr << "error: " << why << "\n"; return kUsage; }
     return it->second(std::vector<std::string>(args.begin() + 1, args.end()));
 }

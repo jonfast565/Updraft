@@ -79,6 +79,8 @@ public:
     static constexpr int kMaxChunksPerPage = 200;
 
     bool storeResult(const updraft::base::Json &entry, const std::string &now) const;
+    static constexpr std::int64_t kMostLogs = 2000;
+    bool roomForLog(const std::string &id, const std::string &machine) const;
     bool storeOutput(const updraft::base::Json &entry, const std::string &now) const;
     // nullopt when there is no such command.
     std::optional<updraft::base::Json> machines(const std::string &id) const;

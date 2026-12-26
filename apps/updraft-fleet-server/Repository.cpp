@@ -232,17 +232,20 @@ Repository::Answer Repository::begin(const Json &body, TimePoint now)
     if (const auto there = Fs::readFile(releaseOf(u.product, u.tag) + "/manifest.json", kMaxManifest)) {
         if (*there == u.json) return {200, Json().set("done", true).set("product", u.product).set("version", u.version).set("tag", u.tag).set("ok", true)};
         if (const std::string why = ReleaseJoin::problem(*there, u.json); !why.empty()) return no(409, why);
+        const auto all = sizes;
         std::erase_if(u.files, [&](const auto &f) {   // its files are there and stay
             const bool has = Fs::existsAny(releaseOf(u.product, u.tag) + "/" + f.first);
             if (has) sizes.erase(f.second);
             return has;
         });
+        for (const auto &f : u.files) sizes.try_emplace(f.second, all.at(f.second));   // two names, one content
     }
     if (!m_uploads.count(id) && m_uploads.size() >= kMaxWaiting) return no(429, "Too many uploads are waiting. Finish or give up one of them.");
     if (const std::string why = expect(sizes); !why.empty()) return no(507, why);
-    Upload &mine = m_uploads.try_emplace(id, std::move(u)).first->second;
+    forgetAllBut(id, u);
+    Upload &mine = m_uploads.insert_or_assign(id, std::move(u)).first->second;   // the release may have got files since this was begun
     mine.touched = now;
-    if (std::ranges::all_of(mine.files, [this](const auto &f) { return m_files.at(f.second).ready; })) return place(id, now);
+    if (std::ranges::all_of(mine.files, [this](const auto &f) { const auto it = m_files.find(f.second); return it != m_files.end() && it->second.ready; })) return place(id, now);
     Json list = Json::Array{};
     for (const auto &[name, sha256] : mine.files) {
         const File &f = m_files.at(sha256);
@@ -308,6 +311,19 @@ Repository::Answer Repository::take(const std::string &id, const std::string &n,
     Fs::remove(incoming(sha256));
     f.startOver();
     return no(422, "What arrived of " + name + " is not what was signed. Send it again.");
+}
+
+// The files of an upload that begins again and needs fewer of them.
+void Repository::forgetAllBut(const std::string &id, const Upload &now)
+{
+    const auto before = m_uploads.find(id);
+    if (before == m_uploads.end()) return;
+    for (const auto &[name, sha256] : before->second.files) {
+        const auto other = [&](const auto &u) { return u.first != id && u.second.wants(sha256); };
+        if (now.wants(sha256) || std::ranges::any_of(m_uploads, other)) continue;
+        Fs::remove(incoming(sha256));
+        m_files.erase(sha256);
+    }
 }
 
 void Repository::forget(const std::string &id)

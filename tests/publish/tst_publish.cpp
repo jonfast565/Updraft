@@ -256,6 +256,8 @@ public:
         const base::TimePoint day = *base::Time::parseIso("2026-12-01T00:00:00Z");
         auto ed = PolicyEditor::empty();
         UPDRAFT_COMPARE(ed.promote("app", "stable", "1.0.0"), std::string());
+        UPDRAFT_COMPARE(ed.finish(std::string_view(kp.secretKey), nullptr, day)->expires, std::string("2027-03-01T00:00:00Z"));   // a new policy: 90 days
+        UPDRAFT_COMPARE(ed.setValidity(0), std::string());
         const auto plain = ed.finish(std::string_view(kp.secretKey), nullptr, day);
         REQUIRE((plain && plain->expires.empty() && !::updraft::base::Text::contains(plain->json, "expires")));
         REQUIRE(!ed.setValidity(-1).empty());

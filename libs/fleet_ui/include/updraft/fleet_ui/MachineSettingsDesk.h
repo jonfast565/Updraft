@@ -91,7 +91,7 @@ public:
     RowsModel *signing() { return &m_signing; }
 
     // What a person reads before signing: every part of every value, and nothing in it that could look like something else.
-    static QList<QVariantMap> describe(const FleetSettings::Waiting &all);
+    static QList<QVariantMap> describe(const FleetSettings::Waiting &all, const keys::MachineDesk::Names &names = {});
     static QString valueText(const SettingsSchema::Entry &e, const base::Json &v);  // in one line
 
     Q_INVOKABLE void change();

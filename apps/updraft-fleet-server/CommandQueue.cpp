@@ -239,6 +239,14 @@ Json CommandQueue::signersJson(const std::string &stored)
     return out;
 }
 
+// A machine names the logs of its own installations itself, so only so many of them are kept. A command of this server always has its place.
+bool CommandQueue::roomForLog(const std::string &id, const std::string &machine) const
+{
+    if (m_db.queryRow("SELECT 1 FROM commands WHERE id = ?", {taskOrSelf(id)})) return true;
+    const auto n = m_db.queryRow("SELECT COUNT(DISTINCT command) FROM command_output WHERE machine = ?", {machine});
+    return n && n->integer(0) < kMostLogs;
+}
+
 // One chunk of a script's output. A chunk sent twice (the outbox retries) is kept once; past kMaxOutput nothing more is kept.
 bool CommandQueue::storeOutput(const Json &o, const std::string &now) const
 {
@@ -249,6 +257,7 @@ bool CommandQueue::storeOutput(const Json &o, const std::string &now) const
     if ((stream != "out" && stream != "err" && stream != "file" && stream != "sealed") || !o["data"].isString() || data.size() > kMaxChunk) return false;
     const auto used = m_db.scalar("SELECT COALESCE(SUM(size), 0) FROM command_output WHERE command = ? AND machine = ?", {command, machine});
     const std::int64_t sum = used && std::holds_alternative<std::int64_t>(*used) ? std::get<std::int64_t>(*used) : 0;
+    if (sum == 0 && !roomForLog(command, machine)) return true;
     if (sum + std::int64_t(data.size()) > kMaxOutput) return true;   // taken, not kept: the console shows it as cut short
     return m_db.execute("INSERT INTO command_output(command, machine, seq, stream, data, size, received) VALUES (?,?,?,?,?,?,?) "
                         "ON CONFLICT(command, machine, seq) DO NOTHING",

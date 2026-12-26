@@ -78,7 +78,7 @@ private:
 class Runner {
 public:
     Runner(const CommandLine &p, Collector::Request request, const char *groupOption, std::shared_ptr<sealed_script::PageReader> reader)
-        : m_p(p), m_groupOption(groupOption), m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token"))),
+        : m_p(p), m_groupOption(groupOption), m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token-file"))),
           m_collector([get = m_admin.get(), reader](const std::string &path, Collector::Reply done) {
               get(path, [path, reader, done = std::move(done)](int status, const Json &body) { done(status, reader->read(path, body)); });
           }, std::move(request)) {}
@@ -149,8 +149,8 @@ private:
 };
 
 const char *const kUsageText =
-    "usage: updraftctl fleet results --server URL --token T COMMAND... [--wait [--timeout T]] [--format text|csv|json] [--group] [--out FILE]\n"
-    "       updraftctl fleet results --token T --rollout ID [--ring N] ...     (a staged rollout as a whole, or one ring)\n"
+    "usage: updraftctl fleet results --server URL --token-file FILE COMMAND... [--wait [--timeout T]] [--format text|csv|json] [--group] [--out FILE]\n"
+    "       updraftctl fleet results --token-file FILE --rollout ID [--ring N] ...     (a staged rollout as a whole, or one ring)\n"
     "exit code: 0 all succeeded, 3 some failed, 4 some did not run or never answered, 5 stopped waiting, 1 and 2 as elsewhere\n";
 
 } // namespace
@@ -193,7 +193,7 @@ int ResultsCommand::afterPush(const CommandLine &p, const std::string &command, 
 int ResultsCommand::run(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet results", "What a push came to on every machine");
-    p.add({"server", "url", "Fleet server base URL (a rollout knows its own)", ""}).add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN)", ""})
+    p.add({"server", "url", "Fleet server base URL (a rollout knows its own)", ""}).add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"key", "file", "the signing key that opens the output of an encrypted script (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
         .add({"rollout", "id", "a staged rollout as a whole", ""}).add({"ring", "n", "with --rollout: only this ring (from 1)", ""})
         .add({"dir", "folder", "with --rollout: where the plans are (default: the console's folder)", ""});

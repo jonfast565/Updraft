@@ -18,14 +18,14 @@ using certs::TrustEditor;
 void TrustPlace::add(base::CommandLine *p)
 {
     p->add({"server", "url", "Work with the trust file and the requests on this fleet server; what changes is published there", ""})
-        .add({"token", "token", "Token for --server (default: your sign-in; only an admin can change something)", ""})
+        .add({"token-file", "file", "File with the token for --server, - = standard input (default: your sign-in; only an admin can change something)", ""})
         .add({"round", "file", "Instead of --server: what `cert status --server URL --out FILE` wrote, where the root is kept offline", ""});
 }
 
 std::optional<Json> TrustPlace::ask(const std::string &method, const std::string &path, const std::string &body, std::string *why) const
 {
     const std::string server = m_p.value("server");
-    return FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token")), method, path, body, why);
+    return FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path, body, why);
 }
 
 std::optional<RenewalRound> TrustPlace::read(std::string *why) const

@@ -42,6 +42,17 @@ std::string octal(unsigned mode)
 }
 } // namespace
 
+bool TrustedPath::onlyAdministratorsChange(const std::string &path)
+{
+    std::error_code ec;
+    for (std::filesystem::path at = std::filesystem::canonical(native(path), ec); !ec; at = at.parent_path()) {
+        struct stat st{};
+        if (::stat(at.c_str(), &st) != 0 || st.st_uid != 0 || (st.st_mode & 0022)) return false;
+        if (at == at.root_path()) return true;
+    }
+    return false;
+}
+
 bool TrustedPath::isTrusted(const std::string &path, std::string *why)
 {
     struct stat st{};
@@ -118,6 +129,8 @@ bool trustedOwner(PSID owner)
     return wellKnown(owner, WinLocalSystemSid) || wellKnown(owner, WinBuiltinAdministratorsSid) || (me && EqualSid(owner, me));
 }
 } // namespace
+
+bool TrustedPath::onlyAdministratorsChange(const std::string &) { return true; }
 
 bool TrustedPath::isTrusted(const std::string &path, std::string *why)
 {

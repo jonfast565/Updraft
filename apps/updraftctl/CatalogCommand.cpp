@@ -1,5 +1,6 @@
 #include "CatalogCommand.h"
 
+#include "TokenFile.h"
 #include "Fleet.h"
 #include "TrustOption.h"
 
@@ -85,10 +86,10 @@ private:
         m_to.branch = m_p.value("branch");
         m_to.api = m_p.value("api");
         m_to.kind = m_p.isSet("server") ? Destination::Kind::Server : m_p.isSet("folder") ? Destination::Kind::Folder : Destination::Kind::GitHub;
-        if (m_to.kind == Destination::Kind::Server) m_token = FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token"));
+        if (m_to.kind == Destination::Kind::Server) m_token = FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token-file"));
         if (m_to.kind != Destination::Kind::GitHub) return m_to.problem();
         const char *env = std::getenv("GITHUB_TOKEN");
-        m_token = m_p.isSet("token") ? m_p.value("token") : env && *env ? std::string(env) : keys::KeyRing::shared().githubToken(m_to.api);
+        m_token = m_p.isSet("token-file") ? TokenFile::text(m_p.value("token-file")) : env && *env ? std::string(env) : keys::KeyRing::shared().githubToken(m_to.api);
         return m_to.problem();
     }
 
@@ -226,7 +227,7 @@ private:
     {
         std::string why;
         const Json body = Json().set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor)).set("changes", changes.toJson());
-        const auto r = FleetCommand::call(m_to.server, FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token")), "POST", "/admin/catalog", body.dump(), &why);
+        const auto r = FleetCommand::call(m_to.server, FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token-file")), "POST", "/admin/catalog", body.dump(), &why);
         if (!r) return fail(why);
         std::cout << "catalogue serial " << (*r)["serial"].asInt() << " signed and published by " << m_to.server << "\n";
         return kOk;
@@ -269,9 +270,9 @@ CommandLine options()
 {
     CommandLine p("updraftctl catalog", "The software a fleet offers: catalog.json beside channels.json");
     p.add({"server", "url", "This fleet server signs and publishes, for an admin who is signed in", ""})
-        .add({"fleet-token", "token", "Token for --server (default: your sign-in)", ""})
+        .add({"fleet-token-file", "file", "File (- = standard input) with the token for --server (default: your sign-in)", ""})
         .add({"folder", "dir", "Instead: a folder machines get their updates from", ""})
-        .add({"repo", "owner/repo", "Instead: a GitHub repository", ""}).add({"branch", "name", "With --repo", "main"}).add({"token", "token", "With --repo: GitHub token", ""})
+        .add({"repo", "owner/repo", "Instead: a GitHub repository", ""}).add({"branch", "name", "With --repo", "main"}).add({"token-file", "file", "With --repo: file with a GitHub token, - = standard input (default: $GITHUB_TOKEN, then the saved one)", ""})
         .add({"api", "url", "With --repo: GitHub's address", Destination::kGitHubApi}).add({"message", "text", "With --repo: the commit's message", ""})
         .add({"path", "path", "Where the policy is; the catalogue lies beside it", "channels.json"})
         .add({"key", "file", "The key to sign with (default: the one saved on this computer)", ""})

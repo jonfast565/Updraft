@@ -17,6 +17,8 @@ public:
     // Whole file, at most `maxBytes`.
     static std::optional<std::string> readFile(const std::string &path, std::size_t maxBytes, std::string *err = nullptr);
     // At most the first `n` bytes of a file, however large it is.
+    // The same of a file somebody else may have put there: a pipe or a device in its place is refused instead of waited for.
+    static std::optional<std::string> readRegular(const std::string &path, std::size_t maxBytes, std::string *err = nullptr);
     static std::optional<std::string> readPrefix(const std::string &path, std::size_t n);
     // Writes a sibling temp file, fsyncs it and renames it over `path`, so readers see the old or the new content.
     // The new file keeps the old one's permissions (0600 when there was none).

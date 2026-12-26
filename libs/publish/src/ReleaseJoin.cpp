@@ -28,6 +28,7 @@ base::Result<BuiltManifest> ReleaseJoin::add(const std::string &there, const std
     auto old = Json::parse(there);
     const auto next = Json::parse(built.json);
     if (!old || !next || !Manifest::fromJson(there)) return refused("what is there cannot be read");
+    if (named(*old) != named(*next)) return refused(named(*old) + " is there under this name, not " + named(*next));
     // the very key: nobody signs over what somebody else made
     if (signature != Signatures::file(DocumentKind::Release, there, secretKey)) return refused(named(*old) + " is there already, signed with another key");
     const auto had = systems(*old);

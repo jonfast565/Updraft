@@ -37,6 +37,7 @@ class UPDRAFT_SEALED_EXPORT Handshake {
 public:
     struct UPDRAFT_SEALED_EXPORT KeyPair {   // exported itself: MSVC does not export a nested type with its class
         std::string publicKey, secretKey;
+        ~KeyPair();   // overwrites the secret one
         static KeyPair make();
         static KeyPair of(std::string secretKey);   // of 32 bytes that were worked out elsewhere (libs/legacy)
     };

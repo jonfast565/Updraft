@@ -415,6 +415,32 @@ public:
         UPDRAFT_COMPARE(s.signIn("owner").status, 200);
     }
 
+    // Behind a proxy that is named, whoever guesses is slowed, and nobody else behind it. A header from anybody else counts for nothing.
+    void behindAProxyEachHasTheirOwnLimit()
+    {
+        const auto as = [](AccountsServer &s, const std::string &from, const std::string &password, const std::string &proto = {}) {
+            io::HttpRequest r;
+            r.method = "POST";
+            r.url = s.base() + "/admin/session";
+            r.body = Json().set("user", "owner").set("password", password).set("client", "tests").dump();
+            r.setHeader("Content-Type", "application/json");
+            r.setHeader("X-Forwarded-For", from);
+            if (!proto.empty()) r.setHeader("X-Forwarded-Proto", proto);
+            return test::Fetch::run(r).status;
+        };
+        for (const bool named : {true, false}) {
+            AccountsServer s;
+            if (named) s.options().http.proxies = *http::TrustedProxies::parse({"127.0.0.1"}, nullptr);
+            s.start();
+            s.add("owner", Role::Admin);
+            for (int i = 0; i < 30; ++i) as(s, "203.0.113.9", "guess number " + std::to_string(i));
+            UPDRAFT_COMPARE(as(s, "203.0.113.9", AccountsServer::kPassword), 429);
+            UPDRAFT_COMPARE(as(s, "198.51.100.7, 203.0.113.9", AccountsServer::kPassword), 429);   // what the client wrote itself
+            UPDRAFT_COMPARE(as(s, "198.51.100.7", AccountsServer::kPassword, "https"), named ? 200 : 429);
+            if (named) UPDRAFT_COMPARE(as(s, "198.51.100.7", AccountsServer::kPassword, "http"), 403);   // the way to the proxy was open
+        }
+    }
+
     // Hashing happens off the server's thread: other requests are answered while sign-ins wait.
     void signInsDoNotHoldUpOthers()
     {
@@ -687,6 +713,7 @@ UPDRAFT_CASE(TstAccountsApi, everyPathInTheSourcesIsInTheTable)
 UPDRAFT_CASE(TstAccountsApi, theSharedTokenWorksUntilItIsTurnedOff)
 UPDRAFT_CASE(TstAccountsApi, switchesFailClosed)
 UPDRAFT_CASE(TstAccountsApi, aGuesserIsSlowedAndTheOwnerIsNot)
+UPDRAFT_CASE(TstAccountsApi, behindAProxyEachHasTheirOwnLimit)
 UPDRAFT_CASE(TstAccountsApi, signInsDoNotHoldUpOthers)
 UPDRAFT_CASE(TstAccountsApi, plainHttpIsForThisMachineOnly)
 UPDRAFT_CASE(TstAccountsApi, anExistingDatabaseIsUpgradedInPlace)

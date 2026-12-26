@@ -196,7 +196,7 @@ void ServerSigner::tick(TimePoint now)
 }
 
 // A policy ends with the certificate that signed it, and so does a catalogue. One this server signed with an earlier key of its own, and that
-// still counts, is signed once more with the present one: the same words, the next number.
+// still counts, is signed once more with the present one: the same words, the next number. So is one whose own date is near.
 void ServerSigner::signAgain(const Paper &paper, TimePoint now)
 {
     const updraft::Trust &trust = m_trust.now();
@@ -209,13 +209,14 @@ void ServerSigner::signAgain(const Paper &paper, TimePoint now)
         return std::any_of(signatures->list.begin(), signatures->list.end(), [&](const updraft::Signature &s) { return s.key == KeyFingerprint::of(k.publicKey); });
     };
     const auto all = m_ring->all();
-    if (by(*active) || std::none_of(all.begin(), all.end(), by)) return;   // current, or a person's
+    const bool ending = PolicyEditor::renewalDue(there->json, now);
+    if ((by(*active) && !ending) || std::none_of(all.begin(), all.end(), by)) return;   // current, or a person's
     const auto key = m_ring->signingKey();
     int status = 0;
     const auto done = key.ok() ? paper.make(there->json, Json(Json::Array{Json().set("do", "resign")}), key.key, trust, now, &m_problem, &status) : std::nullopt;
     if (!done) return;
     if (const std::string why = paper.publish(folder(), {done->json, done->signature}, trust).why; !why.empty()) { m_problem = why; return; }
-    m_audit.changed(paper.recordedAs, listed(active->publicKey)->id, Json().set("serial", done->serial).set("changes", "resign (its own key was renewed)"), now);
+    m_audit.changed(paper.recordedAs, listed(active->publicKey)->id, Json().set("serial", done->serial).set("changes", by(*active) ? "resign (it was about to expire)" : "resign (its own key was renewed)"), now);
 }
 
 std::string ServerSigner::waiting() const

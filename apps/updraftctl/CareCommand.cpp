@@ -16,16 +16,16 @@ namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 
 const char *const kText =
-    "usage: updraftctl fleet tag --server URL --token T (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
-    "       updraftctl fleet note --server URL --token T --machine ID --text TEXT   (\"\" removes it)\n"
-    "       updraftctl fleet except --server URL --token T [--rule ID --machine ID ... (--until YYYY-MM-DD --reason TEXT | --end)]   (without --rule: lists them)\n"
-    "       updraftctl fleet forget ID ... --server URL [--token T]   (machines that are gone for good; needs an admin's sign-in)\n";
+    "usage: updraftctl fleet tag --server URL --token-file FILE (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
+    "       updraftctl fleet note --server URL --token-file FILE --machine ID --text TEXT   (\"\" removes it)\n"
+    "       updraftctl fleet except --server URL --token-file FILE [--rule ID --machine ID ... (--until YYYY-MM-DD --reason TEXT | --end)]   (without --rule: lists them)\n"
+    "       updraftctl fleet forget ID ... --server URL [--token-file FILE]   (machines that are gone for good; needs an admin's sign-in)\n";
 
 CommandLine options()
 {
     CommandLine p("updraftctl fleet", "Tags, notes and exceptions from rules on the fleet server, and machines that are gone");
     p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"machine", "id", "The machine (tag, except: repeatable)", "", {}, true})
         .add({"where", "condition", "tag: the machines this condition holds for", ""})
         .add({"tag", "tag", "tag: the machines that have this tag (repeatable)", "", {}, true})
@@ -67,7 +67,7 @@ int CareCommand::run(const std::vector<std::string> &args)
 std::optional<Json> CareCommand::call(const std::string &method, const std::string &path, const Json &body, std::string *why) const
 {
     const std::string server = m_p.value("server");
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token")), method, path, body.isNull() ? std::string() : body.dump(), why);
+    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path, body.isNull() ? std::string() : body.dump(), why);
 }
 
 std::vector<std::string> CareCommand::chosen() const
@@ -76,7 +76,7 @@ std::vector<std::string> CareCommand::chosen() const
     if (where.empty()) return m_p.values("machine");
     std::string why;
     const std::string server = m_p.value("server");
-    const auto r = FleetCommand::find(server, FleetCommand::tokenFor(server, m_p.value("token")), where, &why);
+    const auto r = FleetCommand::find(server, FleetCommand::tokenFor(server, m_p.value("token-file")), where, &why);
     if (!r) { fail(why); return {}; }
     std::vector<std::string> ids;
     for (const Json &m : (*r)["machines"].array()) ids.push_back(m["id"].asString());

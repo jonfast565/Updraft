@@ -1,4 +1,5 @@
 // The fleet server's repository: releases and icons sent to it, stopped and gone on with, and what it never takes.
+#include "TestUtil.h"
 #include "SigningBench.h"
 #include "Fetch.h"
 #include "updraft/base/Process.h"
@@ -7,6 +8,7 @@
 #include "updraft/model/SoftwareIcon.h"
 #include "updraft/packager/Packager.h"
 #include "updraft/pictures/IconFiles.h"
+#include "updraft/publish/ReleaseJoin.h"
 #include "updraft/publish/ReleaseFolder.h"
 #include "updraft/publish/ServerPublisher.h"
 
@@ -105,6 +107,23 @@ public:
         // the same once more changes nothing
         CHECK(b.publisher().release(m, {path}, b.alex));
         CHECK_EQ(b.begin(m).body["done"].asBool(), true);
+    }
+
+    // Two people upload the same release, one of them with one system more. What the first put in place is no longer waited for by the second.
+    void twoUploadsOfOneRelease()
+    {
+        Bench b;
+        const std::string win = b.file("app.msi", 300'000), arm = b.file("app-arm.msi", 1000);
+        const BuiltManifest one = Bench::signedBy(b.alex, {{"windows-x64", win}}), both = Bench::signedBy(b.alex, {{"windows-x64", win}, {"windows-arm64", arm}});
+        CHECK_EQ(b.begin(both).body["files"].size(), 2);
+        REQUIRE(b.publisher().release(one, {win}, b.alex));
+        const auto again = b.begin(both);
+        CHECK_EQ(again.status, 200);
+        CHECK_EQ(again.body["files"].size(), 1);                                  // the other one is there
+        CHECK_EQ(b.put(again.body["id"].asString(), 0, 0, *Fs::readFile(arm, 1 << 20)).status, 200);
+        CHECK_EQ(b.begin(both).body["done"].asBool(), true);
+        CHECK_EQ(b.published("releases/app/v1.0.0/manifest.json"), both.json);
+        CHECK_EQ(b.incoming(), 0);
     }
 
     // Also over a restart of the server, and with a manifest that was made anew.
@@ -311,11 +330,11 @@ public:
         };
         const std::string script = b.file("setup.msi", 5000), spec = b.dir.path() + "/spec.json";
         REQUIRE_MESSAGE(run({"external", "add", script, "--platform", "windows-x64", "--type", "msi", "-o", spec}) == 0, said);
-        const std::vector<std::string> server{"--server", b.s->base(), "--fleet-token", b.admin, "--root", b.rootFile};
+        const std::vector<std::string> server{"--server", b.s->base(), "--fleet-token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile};
         base::Process::Options own;   // this fleet, not the one this computer may know
         own.environment = base::Environment::system();
         b.fleet.tell(b.dir.path() + "/told", &*own.environment);
-        REQUIRE_MESSAGE(run({"release", "create", "--to", "server:" + b.s->base(), "--fleet-token", b.admin, "--key", pamKey, "--product", "notes", "--version", "1.2.0", "--external", spec}, own) == 0, said);
+        REQUIRE_MESSAGE(run({"release", "create", "--to", "server:" + b.s->base(), "--fleet-token-file", ::updraft::test::tokenFile(b.admin), "--key", pamKey, "--product", "notes", "--version", "1.2.0", "--external", spec}, own) == 0, said);
         CHECK(Text::contains(said, "released notes 1.2.0"));
         CHECK_EQ(b.published("releases/notes/v1.2.0/setup.msi").size(), 5000);
 
@@ -361,9 +380,23 @@ public:
         CHECK(!packager::Packager().toServer(found, recipe, {b.s->base(), ""}, pam).ok());
         CHECK(!packager::Packager().toServer(found, recipe, {"http://example.org", "t"}, pam).ok());
     }
+
+    // What is there under a name says itself which release it is: another one is never signed again as this one.
+    void anotherReleaseIsNotJoined()
+    {
+        Bench b;
+        const std::string path = b.file("app.msi", 1000);
+        const BuiltManifest there = Bench::signedBy(b.alex, {{"windows-x64", path}}, "9.0.0"), mine = Bench::signedBy(b.alex, {{"windows-arm64", path}});
+        const auto joined = publish::ReleaseJoin::add(there.json, there.signature, mine, b.alex);
+        REQUIRE(!joined);
+        CHECK_EQ(joined.error().message, "app 9.0.0 is there under this name, not app 1.0.0");
+        CHECK(publish::ReleaseJoin::add(mine.json, mine.signature, Bench::signedBy(b.alex, {{"windows-x64", path}}), b.alex));
+    }
 };
 
+UPDRAFT_CASE(TstRepository, anotherReleaseIsNotJoined)
 UPDRAFT_CASE(TstRepository, aReleaseArrivesInParts)
+UPDRAFT_CASE(TstRepository, twoUploadsOfOneRelease)
 UPDRAFT_CASE(TstRepository, goesOnWhereItStopped)
 UPDRAFT_CASE(TstRepository, onlyWhatWasSigned)
 UPDRAFT_CASE(TstRepository, whoMayDoWhat)

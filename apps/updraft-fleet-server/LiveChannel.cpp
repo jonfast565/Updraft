@@ -100,7 +100,15 @@ std::string LiveChannel::version(const std::string &topic) const
     return m_run + '.' + std::to_string(it == m_versions.end() ? 0 : it->second);
 }
 
-void LiveChannel::bump(const std::string &topic) { ++m_versions[topic]; }
+// Machines name topics too. When there are too many, all begin anew under another run: every console looks once more, and none misses anything.
+void LiveChannel::bump(const std::string &topic)
+{
+    if (m_versions.size() >= kMostTopics) {
+        m_versions.clear();
+        m_run = Crypto::toHex(Crypto::randomBytes(4));
+    }
+    ++m_versions[topic];
+}
 
 void LiveChannel::changed(std::initializer_list<std::string> topics)
 {
@@ -119,10 +127,12 @@ void LiveChannel::queued(const updraft::fleet::Command &c)
     });
 }
 
-void LiveChannel::reported(const Json &report)
+// `machine` proved who it is; what it says about others is left out, as in what is stored.
+void LiveChannel::reported(const std::string &machine, const Json &report)
 {
     for (const Json &entry : report["reports"].array()) {
-        const std::string &machine = entry["machine"].asString(), &command = entry["command"].asString();
+        if (entry["machine"].asString() != machine) continue;
+        const std::string &command = entry["command"].asString();
         const EntryTopics &t = topicsOf(entry["type"].asString());
         for (const char *list : t.lists) bump(list);
         if (FleetFields::machineId(machine)) bump("machine:" + machine);
@@ -130,8 +140,7 @@ void LiveChannel::reported(const Json &report)
         if (t.command && !command.empty() && command.size() <= 64) bump("command:" + command);
     }
     m_hub.changed("console");   // each compares for itself
-    const std::string &machine = report["machine"].asString();
-    if (!FleetFields::machineId(machine)) return;
+    if (report["machine"].asString() != machine || !FleetFields::machineId(machine)) return;
     Json fields = Json::Object{};
     for (const char *f : {"machine", "host_groups", "after", "after_cosigned", "refused", "settings_seen", "help_seen"}) if (!report[f].isNull()) fields.set(f, report[f]);
     m_hub.update("agent", machine, fields);

@@ -1,5 +1,6 @@
 // The fleet server's own record: what goes in (and what never does), paging, the refusal limit, and its export to a
 // webhook (a receiver on 127.0.0.1 only) and to syslog (a stand-in: nothing is written to this machine's log).
+#include "TestUtil.h"
 #include "StoreFixture.h"
 
 #include "AuditExport.h"
@@ -382,7 +383,7 @@ public:
         for (const char *secret : {"TOKEN", "SCRIPT-BODY", "PRINTED-TEXT", "127.0.0.1"}) REQUIRE_MESSAGE(!Text::contains(answer.body, secret), secret);
 
         const auto ctl = [&](std::vector<std::string> args) {
-            args.insert(args.begin(), {"fleet", "audit", "--server", base, "--token", "ADMIN-TOKEN"});
+            args.insert(args.begin(), {"fleet", "audit", "--server", base, "--token-file", ::updraft::test::tokenFile("ADMIN-TOKEN")});
             test::Process p;
             p.start(UPDRAFTCTL_EXE, args);
             REQUIRE(p.waitForFinished(60000));

@@ -25,12 +25,14 @@ public:
 
 private:
     void refuse(int status, const char *message);
+    static constexpr std::size_t kMaxHead = 64 * 1024;
 
     const HttpServer::Options &m_opt;
     const HttpServer::Handler &m_handler;
     ResponderPtr m_responder;
     Peer m_peer;
     std::string m_buf;
+    std::size_t m_searched = 0, m_whole = 0;   // no end of the head before this; with the head there, how long all of it is
     bool m_done = false;
 };
 

@@ -72,6 +72,23 @@ public:
         REQUIRE(m.start(MachineCopy::hashed("12345678123456781234567812345678")).machineId != is);   // a copy of the copy
     }
 
+    // A token in the machine's own file is for its owner's eyes.
+    void aTokenIsNotLeftReadable()
+    {
+#ifndef _WIN32
+        namespace fs = std::filesystem;
+        const auto open = [](Machine &m) { fs::permissions(Fs::path(m.file), fs::perms(0644)); };
+        const auto mode = [](const Machine &m) { return int(fs::status(Fs::path(m.file)).permissions()); };
+        Machine none, some(R"(,"github_token":"made-up")");
+        for (Machine *m : {&none, &some}) { open(*m); m->start(kOne, false); }
+        UPDRAFT_COMPARE(mode(some), 0644);                                        // only looking changes nothing
+        for (Machine *m : {&none, &some}) m->start(kOne);
+        UPDRAFT_COMPARE(mode(none), 0644);
+        UPDRAFT_COMPARE(mode(some), 0600);
+        REQUIRE(std::ranges::any_of(some.said, [](const std::string &s) { return Text::contains(s, "github_token"); }));
+#endif
+    }
+
     // What the original was asked to do is not the copy's; what it has seen stays, so nothing is run a second time.
     void theOriginalsWorkIsDropped()
     {
@@ -166,6 +183,7 @@ public:
 };
 
 UPDRAFT_CASE(TstMachineCopy, aCopyIsANewMachine)
+UPDRAFT_CASE(TstMachineCopy, aTokenIsNotLeftReadable)
 UPDRAFT_CASE(TstMachineCopy, theOriginalsWorkIsDropped)
 UPDRAFT_CASE(TstMachineCopy, theUnknownChangesNothing)
 UPDRAFT_CASE(TstMachineCopy, anOwnersNameWins)

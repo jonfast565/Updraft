@@ -516,6 +516,23 @@ public:
         for (int i = 0; i < 6; ++i) connect();
         m_loop->runUntil([&] { return closed == 15; }, 5000);
         UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(3));       // each user has a share, no more
+
+        // Strangers take every place there is; whoever owns the machine still gets in.
+        clients.clear();
+        m_loop->runUntil([&] { return m_server->clientCount() == 0; }, 5000);
+        int who = 0;
+        bool owner = false;
+        m_server->setPeerLookup([&](std::intptr_t) { ipc::Peer p; p.known = true; p.admin = owner; p.user = owner ? "root" : "user" + std::to_string(++who); return p; });
+        m_server->setAdmission({}, 3, 4, true);
+        closed = 0;
+        for (int i = 0; i < 6; ++i) connect();
+        m_loop->runUntil([&] { return closed == 2; }, 5000);
+        UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(4));
+        owner = true;
+        for (int i = 0; i < 5; ++i) connect();
+        m_loop->runUntil([&] { return m_server->clientCount() == 9; }, 5000);
+        UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(9));
+        m_server->setPeerLookup(&ipc::Peer::of);
         m_server->setAdmission({}, 0, 0);
     }
 

@@ -1,4 +1,5 @@
 // What machines are sorted by: categories with fixed values, smart groups, and what follows from them for a machine.
+#include "TestUtil.h"
 #include "SigningBench.h"
 #include "ChildProcess.h"
 #include "MachineSorting.h"
@@ -217,7 +218,7 @@ public:
         std::string said;
         const auto run = [&](std::vector<std::string> args) {
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(), {"--server", b.s->base(), "--token", b.admin});
+            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin)});
             test::Process p;
             p.setProcessChannelMode(test::Process::MergedChannels);
             p.start(UPDRAFTCTL_EXE, args);

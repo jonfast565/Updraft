@@ -102,7 +102,7 @@ public:
     {
         base::Json answer;
         s.exclusively([&] { answer = s.takeReports(machine, sent); });
-        s.m_live->reported(sent);
+        s.m_live->reported(machine, sent);
         return answer;
     }
 

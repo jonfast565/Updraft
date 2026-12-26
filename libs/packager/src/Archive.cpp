@@ -53,7 +53,7 @@ std::string Archive::unpack(const std::string &file, const std::string &folder, 
     const auto r = Process::run(u.program, u.args, o);
     if (r.cancelled) return "cancelled";
     if (!r.started) return "it cannot be unpacked here: " + u.program + " is missing";
-    if (r.ok()) return strayLink(folder).empty() ? std::string() : "it holds a link that leads out of it: " + strayLink(folder);
+    if (r.ok()) return strayLink(folder).empty() ? std::string() : "it holds a link that leads out of it, or can't be read whole: " + strayLink(folder);
     const std::string said = Text::trimmedUnicode(Text::sanitizeUtf8(r.output));
     return "it cannot be unpacked: it is damaged, or it has a password" + (said.empty() ? std::string() : " (" + Text::rightUtf16(said, 160) + ")");
 }
@@ -87,9 +87,9 @@ std::string Archive::strayLink(const std::string &folder)
         const fs::path to = fs::read_symlink(it->path(), ec);
         const fs::path leads = fs::weakly_canonical(to.is_absolute() ? to : it->path().parent_path() / to, ec);
         const auto [inTop, rest] = std::mismatch(top.begin(), top.end(), leads.begin(), leads.end());
-        if (inTop != top.end()) return Fs::utf8(it->path().filename());
+        if (inTop != top.end() || ec) return Fs::utf8(it->path().filename());
     }
-    return {};
+    return ec ? "a folder that can't be read" : std::string();   // what was not looked at is not safe
 }
 
 } // namespace updraft::packager

@@ -52,6 +52,7 @@ PolicyEditor PolicyEditor::empty()
     PolicyEditor e;
     e.m_root.set("serial", 0);
     e.m_root.set("products", Obj());
+    e.m_root.set("valid_days", kDefaultValidDays);
     return e;
 }
 
@@ -290,6 +291,16 @@ std::string PolicyEditor::setValidity(int days)
     if (days > 0) top["valid_days"] = days;
     m_root = Json(std::move(top));
     return {};
+}
+
+bool PolicyEditor::renewalDue(std::string_view json, base::TimePoint now)
+{
+    constexpr std::chrono::hours kMonth{30 * 24};
+    const Json o = Json::parse(json).value_or(Json());
+    const auto until = base::Time::parseIso(o["expires"].asString());
+    const auto days = o["valid_days"].integer();
+    if (!until) return false;
+    return *until <= now + (days && *days > 0 && *days <= kMaxValidDays ? std::min(kMonth, std::chrono::hours(*days * 24 / 3)) : kMonth);
 }
 
 // The newer keys are only readable by an agent that knows them: "format": 2 says so, so an older one refuses

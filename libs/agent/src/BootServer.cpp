@@ -1,8 +1,10 @@
 #include "updraft/agent/BootServer.h"
 
+#include "updraft/agent/PackageRunner.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/TrustedPath.h"
 #include "updraft/httpserver/HttpServer.h"
 
 #include <algorithm>
@@ -50,12 +52,13 @@ bool hashMatches(const std::string &path, const std::string &sha256)
     return digest && base::Crypto::toHex(*digest) == sha256;
 }
 
-// Where package managers put dnsmasq, when the owner does not name it.
+// Where package managers put dnsmasq, when the owner does not name it. Homebrew's folder belongs to a person, who could put anything there: an
+// agent that runs as root starts it only when the owner of the machine names it.
 std::string findDnsmasq(const std::string &configured)
 {
     if (!configured.empty()) return Fs::existsAny(configured) ? configured : std::string();
-    for (const char *p : {"/opt/homebrew/sbin/dnsmasq", "/usr/local/sbin/dnsmasq", "/usr/sbin/dnsmasq", "/sbin/dnsmasq"})
-        if (Fs::existsAny(p)) return p;
+    for (const char *p : {"/usr/sbin/dnsmasq", "/sbin/dnsmasq", "/usr/local/sbin/dnsmasq", "/opt/homebrew/sbin/dnsmasq"})
+        if (Fs::existsAny(p) && (!PackageRunner::isRoot() || base::TrustedPath::onlyAdministratorsChange(p))) return p;
     return {};
 }
 
@@ -238,7 +241,7 @@ bool BootServer::startHttp()
 bool BootServer::startDnsmasq(const std::string &conf)
 {
     const std::string program = findDnsmasq(m_config.dnsmasq);
-    if (program.empty()) return fail("dnsmasq", "dnsmasq is not installed (or not where netboot.dnsmasq says)");
+    if (program.empty()) return fail("dnsmasq", "dnsmasq is not installed, not where netboot.dnsmasq says, or in a folder other people can change (then name it in netboot.dnsmasq)");
     base::Process::Options test;
     test.timeoutMs = 30000;
     const auto checked = base::Process::run(program, {"--test", "--conf-file=" + conf}, test);
