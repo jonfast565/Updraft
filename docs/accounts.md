@@ -98,6 +98,9 @@ machines are not concerned: each signs with a key of its own ([central-control.m
 A person with a password can make keys that let a program, such as an AI client, use the server's `/mcp` in their name: with ticks for what it may do, and an end date.
 Ending, limits and the switch for all of them: [mcp.md](mcp.md). A key opens nothing but `/mcp`.
 
+With `--mcp-sign-in` a program can also [send people to a page of the server](mcp.md#signing-in-instead-of-a-key), where they sign in with the same accounts, limits and second factor, and allow it. It never sees the password.
+Company accounts can do that too.
+
 ## On the command line
 
 ```
@@ -248,6 +251,19 @@ one. The second-factor requirement per role is about passwords. For company sign
 - Google's list of what ends a refresh token
   ([OAuth 2.0](https://developers.google.com/identity/protocols/oauth2)) does not name a suspended account, so check how fast that
   works before you rely on it.
+
+### A second redirect address for AI clients
+
+Only with [`--mcp-sign-in`](mcp.md#signing-in-instead-of-a-key). That sign-in happens on a page of the server, so the provider sends the browser to `https://<your server>/oauth/company` instead of to the person's computer. **Register that address
+too**, exactly; the server prints it when it starts. `--mcp-sign-in` and `public_url` must be the same address. **None of this was tried with a real provider**; it comes from their documents, as read on 2026-12-26.
+
+- **Microsoft Entra ID**: add it under *Mobile and desktop applications*, beside the loopback one. Entra takes https addresses there
+  ([Redirect URIs](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url)). Under *Web* it would ask for a client secret
+  ([AADSTS7000218](https://learn.microsoft.com/en-us/troubleshoot/entra/entra-id/app-integration/confidential-client-application-authentication-error-aadsts7000218)).
+- **Google Workspace**: a *Desktop app* client takes no https address. Use a client of type *Web application*
+  ([web server apps](https://developers.google.com/identity/protocols/oauth2/web-server)) with its `client_secret`. It compares addresses exactly, so for the console register loopback ones with their ports as well, such as
+  `http://127.0.0.1:8765/callback/<tag>`, and set `"redirect_ports": [8765]`. The server asks Google for a refresh token by itself, so Google shows its consent page each time.
+- **Keycloak, Okta**: add it to the client's redirect addresses.
 
 ### Checks on every sign-in
 
