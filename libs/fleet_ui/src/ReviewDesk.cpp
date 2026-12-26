@@ -47,7 +47,7 @@ void ReviewDesk::open()
     emit read();
 }
 
-QString ReviewDesk::title() const { return m_review ? SignerText::describe(m_review->command()) : QString(); }
+QString ReviewDesk::title() const { return m_review ? ApproverText::describe(m_review->command()) : QString(); }
 
 QString ReviewDesk::first() const
 {
@@ -70,12 +70,12 @@ QVariantList ReviewDesk::texts() const
     return out;
 }
 
-QString ReviewDesk::whyNotDecline() const { return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator"); }
+QString ReviewDesk::whyNotDeny() const { return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator"); }
 
 QString ReviewDesk::whyNot() const
 {
     if (!genuine()) return tr("Nobody should approve this one.");
-    if (const QString role = whyNotDecline(); !role.isEmpty()) return role;
+    if (const QString role = whyNotDeny(); !role.isEmpty()) return role;
     if (!m_key.ready()) return m_review->scriptUnread() ? tr("Choose your key to read the script.") : tr("Choose your approval key.");
     return m_unread;
 }
@@ -83,7 +83,7 @@ QString ReviewDesk::whyNot() const
 void ReviewDesk::approve()
 {
     if (!m_open || !whyNot().isEmpty()) return;
-    const auto key = keys::SigningKey::load(m_key.key());
+    const auto key = keys::ApprovalKey::load(m_key.key());
     const CommandReview::Approval a = key.ok() ? m_review->approve(key.key, base::Time::now()) : CommandReview::Approval{{}, key.error};
     if (a.body.empty()) m_key.offerOther();   // perhaps it gave the first signature
     m_problem = a.body.empty() ? QString::fromStdString(a.error) : m_key.accepted();
@@ -91,9 +91,9 @@ void ReviewDesk::approve()
     decide({PendingWatcher::Decision::Approve, QByteArray::fromStdString(a.body)});
 }
 
-void ReviewDesk::decline()
+void ReviewDesk::deny()
 {
-    if (m_open && whyNotDecline().isEmpty()) decide({PendingWatcher::Decision::Decline, {}});
+    if (m_open && whyNotDeny().isEmpty()) decide({PendingWatcher::Decision::Deny, {}});
 }
 
 void ReviewDesk::decide(const PendingWatcher::Outcome &o)

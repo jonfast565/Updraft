@@ -40,7 +40,7 @@ struct Runner {
         h.now = [this] { return now; };
         h.trust = [this]() -> const Trust & { return trust; };
         h.refusal = [this](const fleet::Script &) { return refuses; };
-        h.start = [this](const fleet::Command &run, const fleet::SignedBy &by) {
+        h.start = [this](const fleet::Command &run, const fleet::ApprovedBy &by) {
             REQUIRE(saved.find(base::Time::toIso(now).substr(0, 13)) != std::string::npos);   // the slot is written down before anything starts
             UPDRAFT_COMPARE(by.describe(), std::string("Alex"));
             ran.push_back(run.id + " " + run.script.body);
@@ -69,8 +69,8 @@ struct Runner {
             c.schedule->rule = fleet::RuleTimes::make(rule, fleet::RuleTimes::dayOf(issued), issued, c.schedule->until);
             UPDRAFT_COMPARE(c.schedule->problem(issued), std::string());
         }
-        fleet::SignedBy by;
-        by.signers.push_back({"alex", {}, {}});
+        fleet::ApprovedBy by;
+        by.approvers.push_back({"alex", {}, {}});
         return tasks->add(c, by);
     }
     void at(minutes after) { now = issued + after; tasks->look(); }
@@ -166,7 +166,7 @@ public:
         r.at(minutes(121));
         UPDRAFT_COMPARE(r.results["cmd-1.20261220T140000Z"], std::string("failed/start"));
     }
-    void aSignerWhoMayNoMoreEndsIt()
+    void anApproverWhoMayNoMoreEndsIt()
     {
         Runner r;
         r.add();
@@ -244,7 +244,7 @@ UPDRAFT_CASE(TstTaskRunner, everySlotRunsOnceAlsoAcrossARestart)
 UPDRAFT_CASE(TstTaskRunner, aScheduleInWordsRunsAtEachOfItsTimes)
 UPDRAFT_CASE(TstTaskRunner, aTaskThatNeverRanIsAFailure)
 UPDRAFT_CASE(TstTaskRunner, itWaitsForItsTurnAndSaysWhyItMayNot)
-UPDRAFT_CASE(TstTaskRunner, aSignerWhoMayNoMoreEndsIt)
+UPDRAFT_CASE(TstTaskRunner, anApproverWhoMayNoMoreEndsIt)
 UPDRAFT_CASE(TstTaskRunner, pausedAndStoppedByHand)
 UPDRAFT_CASE(TstTaskRunner, aDamagedRecordRunsNothing)
 UPDRAFT_CASE(TstTaskRunner, aMessageIsShownOnceSomebodySaysSo)

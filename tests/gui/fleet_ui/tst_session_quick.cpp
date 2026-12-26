@@ -59,7 +59,7 @@ struct World : FleetPeople {
         loop.run();
         Fetch::run("GET", to, "");
     }
-    SignInModel *signing() const { return desk()->signIn(); }
+    SignInModel *approving() const { return desk()->signIn(); }
     void ask(const QUrl &server) const
     {
         core.session()->askToSignIn(server);
@@ -115,7 +115,7 @@ public:
         test::Wait::wait(60);
         w.type("code", "000000");
         w.click("yes");
-        UPDRAFT_TRY(!w.signing()->problem().isEmpty(), 5000);
+        UPDRAFT_TRY(!w.approving()->problem().isEmpty(), 5000);
         REQUIRE(!w.client.connected());
         w.type("code", QString::fromStdString(w.s.code(secret)));
         QTest::keyClick(w.w(), Qt::Key_Return);
@@ -159,12 +159,12 @@ public:
         w.look("session-1-company");
         w.click("company");
         UPDRAFT_TRY(w.opened.size() == 1, 5000);
-        UPDRAFT_COMPARE(w.signing()->step(), int(SignInModel::Browser));
+        UPDRAFT_COMPARE(w.approving()->step(), int(SignInModel::Browser));
         w.look("session-2-waiting");
         const std::string listener = http::Query::parse(w.opened[0].query(QUrl::FullyEncoded).toStdString()).value("redirect_uri");
         UPDRAFT_COMPARE(Fetch::run("GET", listener, "").status, 404);
         w.click("no");
-        UPDRAFT_COMPARE(w.signing()->step(), int(SignInModel::Form));
+        UPDRAFT_COMPARE(w.approving()->step(), int(SignInModel::Form));
         UPDRAFT_COMPARE(Fetch::run("GET", listener, "").status, 0);   // it stopped listening
         w.click("no");
         UPDRAFT_TRY(!QuickLook::item(w.w(), "password"), 5000);
@@ -192,7 +192,7 @@ public:
         REQUIRE(w.told("Needs the operator role. You are signed in as viewer."));
         REQUIRE(!QuickLook::item(w.w(), "steps"));
         int asked = 0;
-        w.core.setAskToSign([&](const SignQuestion &, SignQuestion::Answer) { ++asked; });
+        w.core.setAskToApprove([&](const ApprovalQuestion &, ApprovalQuestion::Answer) { ++asked; });
         w.core.requestControl(ConsoleCore::jobCommand(fleet::JobControl::Op::Stop, "cmd-1", {"0123456789abcdef"}, 0), "Stop it.");
         w.core.openTerminal("0123456789abcdef", "Lobby");
         w.core.openDesktop("0123456789abcdef", "Lobby");
@@ -267,7 +267,7 @@ public:
             w.report(R"({"type":"install_log","machine":"0123456789abcdef","log":"log-1","product":"acme-app","version":"2.0.0","kind":"install","state":"running"},
                 {"type":"telemetry","machine":"0123456789abcdef","platform":"macos-arm64","agent":"1.2.0","facts":{"disk.free_gb":40}})");
             w.ask(w.url());
-            w.signing()->withPassword(w.url().toString(), "alice", AccountsServer::kPassword);   // no key pressed: that would count for a minute
+            w.approving()->withPassword(w.url().toString(), "alice", AccountsServer::kPassword);   // no key pressed: that would count for a minute
             UPDRAFT_TRY_COMPARE(w.desk()->machines()->total(), 1, 10000);
             w.desk()->setPlace(place);
             w.desk()->setMachinesView(view);
@@ -341,7 +341,7 @@ public:
         const auto withToken = [&](const QString &token) {
             w.ask(w.url());
             w.click("link");
-            UPDRAFT_COMPARE(w.signing()->step(), int(SignInModel::Token));
+            UPDRAFT_COMPARE(w.approving()->step(), int(SignInModel::Token));
             w.type("token", token);
             w.click("yes");
         };
@@ -349,7 +349,7 @@ public:
         UPDRAFT_TRY_COMPARE(w.problem(), QString("The server refused the admin token."), 5000);
         w.look("session-4-token");
         UPDRAFT_COMPARE(w.core.session()->label(), QString::fromUtf8("vera · viewer"));   // nothing changed yet
-        w.signing()->back();
+        w.approving()->back();
         w.click("no");
         UPDRAFT_TRY(!QuickLook::item(w.w(), "token") && !QuickLook::item(w.w(), "password"), 5000);
         withToken("shared");

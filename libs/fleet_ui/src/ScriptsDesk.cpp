@@ -29,7 +29,7 @@ ScriptsDesk::ScriptsDesk(ConsoleCore *core, QObject *parent)
     connect(core->client(), &QtFleetClient::machinesChanged, this, &ScriptsDesk::rebuild);   // their names
     connect(core->client(), &QtFleetClient::keysChanged, this, [this](bool given) { m_tried = m_tried || given; forgetScript(); fetchScript(); });
     connect(core->session(), &SessionController::changed, this, &ScriptsDesk::changed);
-    connect(core->pending(), &PendingWatcher::changed, this, &ScriptsDesk::changed);          // who signed
+    connect(core->pending(), &PendingWatcher::changed, this, &ScriptsDesk::changed);          // who approved
 }
 
 // ---- the list -----------------------------------------------------------------------------------------------------
@@ -343,21 +343,21 @@ void ScriptsDesk::fetchScript()
     if (m_command.isEmpty()) return;
     m_core->client()->poll(QStringLiteral("/admin/commands/%1/script").arg(m_command), [this, self = QPointer(this), round = m_scriptRound](int status, const QJsonObject &body) {
         if (!self || round != m_scriptRound) return;
-        if (status == 200) return showScript(body, m_core->signedScripts().find(m_command));
+        if (status == 200) return showScript(body, m_core->approvedScripts().find(m_command));
         const QString message = body.value(u"message").toString();
         m_noScript = !message.isEmpty() ? message : status == 0 ? tr("The fleet server can't be reached.") : tr("The script can't be loaded.");
         emit scriptChanged();
     });
 }
 
-// What this console signed itself is believed over the server's copy.
-void ScriptsDesk::showScript(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere)
+// What this console approved itself is believed over the server's copy.
+void ScriptsDesk::showScript(const QJsonObject &answer, const std::optional<ApprovedScripts::Entry> &approvedHere)
 {
     m_gotScript = true;
-    m_source = ScriptOrigin::of(answer, signedHere);
-    m_whole = signedHere && signedHere->whole ? *signedHere->whole : signedHere ? fleet::Script() : ScriptOrigin::script(answer.value(u"script").toObject());
-    m_language = signedHere ? signedHere->interpreter : QString::fromStdString(m_whole.interpreter);
-    m_body = signedHere ? signedHere->body.toUtf8() : QByteArray::fromStdString(m_whole.body);
+    m_source = ScriptOrigin::of(answer, approvedHere);
+    m_whole = approvedHere && approvedHere->whole ? *approvedHere->whole : approvedHere ? fleet::Script() : ScriptOrigin::script(answer.value(u"script").toObject());
+    m_language = approvedHere ? approvedHere->interpreter : QString::fromStdString(m_whole.interpreter);
+    m_body = approvedHere ? approvedHere->body.toUtf8() : QByteArray::fromStdString(m_whole.body);
     m_settings = m_whole.interpreter.empty() ? QString() : settingsText(m_whole);
     const QString removed = RemovedText::note(answer, tr("The command"));
     m_sealed = m_source == Source::None && answer.contains(u"sealed") ? QStringLiteral("no-key") : QString();

@@ -9,7 +9,7 @@
 namespace updraft::fleet_ui {
 
 // Saves what a machine sent back: with which key it opens, and where the archive goes. For every role: who has no key
-// that signed it can't open it.
+// that approved it can't open it.
 class UPDRAFT_FLEET_UI_EXPORT FilesDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -18,6 +18,7 @@ class UPDRAFT_FLEET_UI_EXPORT FilesDesk : public QObject {
     Q_PROPERTY(QString pathProblem READ pathProblem NOTIFY changed FINAL)
     Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
+    Q_PROPERTY(QString doubt READ doubt NOTIFY changed FINAL)                  // nobody can tell yet that they are from that machine
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)              // why it did not open or could not be saved
     Q_PROPERTY(bool hasPictures READ hasPictures NOTIFY changed FINAL)         // VM screens, to look at without saving
     Q_PROPERTY(QStringList pictures READ pictures NOTIFY changed FINAL)        // the VMs, once they are shown
@@ -34,6 +35,7 @@ public:
     QString pathProblem() const;
     packager_ui::KeyModel *key() { return &m_key; }
     QString whyNot() const;
+    QString doubt() const { return m_files.machineKeys.empty() && !m_files.sealed.isEmpty() ? tr("Nobody has vouched for this machine, so it may not have sent these.") : QString(); }
     QString problem() const { return m_problem; }
     bool hasPictures() const { return m_hasPictures; }
     QStringList pictures() const;

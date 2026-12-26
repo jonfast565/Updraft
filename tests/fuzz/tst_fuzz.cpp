@@ -94,8 +94,8 @@ public:
     void idTokensAreRefusedOnceChanged()
     {
         ::updraft::test::Random rng(2101);
-        for (const auto kind : {test::SigningKey::Kind::Rsa, test::SigningKey::Kind::Ec}) {
-            const test::SigningKey key(kind, "k1");
+        for (const auto kind : {test::ApprovalKey::Kind::Rsa, test::ApprovalKey::Kind::Ec}) {
+            const test::ApprovalKey key(kind, "k1");
             base::Json list = base::Json::Array{};
             list.push(key.jwk());
             std::string why;
@@ -126,7 +126,7 @@ public:
     void keySetsAndDiscoveryParseOrRefuse()
     {
         ::updraft::test::Random rng(2102);
-        const test::SigningKey rsa(test::SigningKey::Kind::Rsa, "r"), ec(test::SigningKey::Kind::Ec, "e");
+        const test::ApprovalKey rsa(test::ApprovalKey::Kind::Rsa, "r"), ec(test::ApprovalKey::Kind::Ec, "e");
         base::Json list = base::Json::Array{};
         list.push(rsa.jwk()).push(ec.jwk());
         const std::string keys = base::Json().set("keys", list).dump();
@@ -419,7 +419,7 @@ public:
         }
     }
 
-    void fleetCommandsAndRulesParseOrRejectCleanly()
+    void fleetCommandsAndRulesParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xF1EE7);
         const auto somebody = ::updraft::test::Operator::everything();
@@ -456,7 +456,7 @@ public:
     }
 
     // A saved rollout plan, mutated: read whole or refused with a reason, and what is read keeps the plan's own rules.
-    void rolloutPlansParseOrRejectCleanly()
+    void rolloutPlansParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x5749E);
         const std::string version = R"({"format":1,"id":"rollout-0123456789abcdef","name":"acme","server":"https://fleet.example.com","revision":3,"created":"2026-12-20T10:00:00Z",
@@ -479,7 +479,7 @@ public:
                 const auto p = rollout::PlanCodec::decode(mutate(rng, seed), &why);
                 if (!p) { ++refused; REQUIRE(!why.empty()); continue; }
                 REQUIRE(p->problem().empty());
-                REQUIRE(p->signedRings.size() <= p->rings.size());
+                REQUIRE(p->approvedRings.size() <= p->rings.size());
                 const std::string again = rollout::PlanCodec::encode(*p);
                 const auto back = rollout::PlanCodec::decode(again, &why);
                 REQUIRE_MESSAGE(back, why.c_str());
@@ -493,7 +493,7 @@ public:
 
     // The server's record as a client reads it, and the query a server reads: taken whole or refused; what is taken is
     // plain text in order, and reads back the same.
-    void auditPagesAndQueriesParseOrRejectCleanly()
+    void auditPagesAndQueriesParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xA0D17);
         const std::string seed = R"({"entries":[{"id":7,"ts":"2026-12-21T12:00:00Z","event":"command-pushed","outcome":"ok","subject":"cmd-1","detail":{"action":"install",
@@ -524,7 +524,7 @@ public:
     }
 
     // A run-script payload, mutated: the codec takes it whole or refuses it, and what it takes encodes back to itself.
-    void runScriptCommandsParseOrRejectCleanly()
+    void runScriptCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x5C21);
         fleet::Command c;
@@ -544,7 +544,7 @@ public:
         }
     }
 
-    void fetchCommandsParseOrRejectCleanly()
+    void fetchCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xF37C);
         fleet::Command c;
@@ -565,7 +565,7 @@ public:
     }
 
     // A rule made from any record parses, and never has a line of the record's own.
-    void vulnerabilityRecordsParseOrRejectCleanly()
+    void vulnerabilityRecordsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x05F);
         const std::string seed = R"({"id":"DSA-1","modified":"2026-12-01T00:00:00Z","affected":[{"package":{"ecosystem":"Debian:13","name":"openssl"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"3.5.1-1"},{"introduced":"3.6~rc1-1"},{"last_affected":"1:3.6-2"}]}],"versions":["3.5.0-1","4-1"]}]})";
@@ -589,7 +589,7 @@ public:
     }
 
     // A search condition is either refused with a place, or one the engine can judge.
-    void searchConditionsParseOrRejectCleanly()
+    void searchConditionsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xF1D);
         const std::string seed = R"((disk.free < 10 GB or not agent.version >= 1.2.0) and os.reboot_pending == "yes" and package.openssl.state exists)";
@@ -603,7 +603,7 @@ public:
         }
     }
 
-    void tagListsParseOrRejectCleanly()
+    void tagListsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x7A65);
         const std::string seed = R"(["lab","build-mac","floor.2","a_b"])";
@@ -616,7 +616,7 @@ public:
         }
     }
 
-    void exceptionsParseOrRejectCleanly()
+    void exceptionsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xE8C);
         const auto now = *base::Time::parseIso("2026-12-22T12:00:00Z");
@@ -630,7 +630,7 @@ public:
         }
     }
 
-    void wakeCommandsParseOrRejectCleanly()
+    void wakeCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x3A4E);
         fleet::Command c;
@@ -682,7 +682,7 @@ public:
         REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(60));
     }
 
-    void messagesAndSchedulesParseOrRejectCleanly()
+    void messagesAndSchedulesParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x7A5C);
         fleet::Command c;
@@ -698,8 +698,8 @@ public:
         c.schedule = s;
         const std::string task = fleet::CommandCodec::encode(c);
         REQUIRE(fleet::CommandCodec::decode(task));
-        fleet::SignedBy by;
-        by.signers.push_back({"alex", {}, {}});
+        fleet::ApprovedBy by;
+        by.approvers.push_back({"alex", {}, {}});
         fleet::TaskBook book;
         REQUIRE(book.add(c, by).empty());
         const std::string kept = book.dump();
@@ -729,7 +729,7 @@ public:
         }
     }
 
-    void collectCommandsAndArchivesParseOrRejectCleanly()
+    void collectCommandsAndArchivesParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xC011);
         fleet::Command c;
@@ -820,7 +820,7 @@ public:
         REQUIRE(!agent::DiskImage::read(R"({"virtual-size":1,"filename":"/i/d","format":"raw","x":)" + deep + "}", "/i/d", "raw", &size).empty());
     }
 
-    void vmCommandsParseOrRejectCleanly()
+    void vmCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x7E55);
         fleet::Command c;
@@ -917,7 +917,7 @@ public:
     }
 
     // A mangled job command still names one op and one command id the codec allows, or is refused.
-    void jobCommandsParseOrRejectCleanly()
+    void jobCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x10B5);
         fleet::Command c;
@@ -941,7 +941,7 @@ public:
         }
     }
 
-    void packagesCommandsParseOrRejectCleanly()
+    void packagesCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0x9AC6);
         fleet::Command c;
@@ -970,7 +970,7 @@ public:
     }
 
     // The files the console's forms open: what is taken is valid field by field, and written it is the same again.
-    void formFilesParseOrRejectCleanly()
+    void formFilesParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xF0F1);
         std::string why;
@@ -1000,7 +1000,7 @@ public:
         }
     }
 
-    void netbootCommandsParseOrRejectCleanly()
+    void netbootCommandsParseOrRefuseCleanly()
     {
         ::updraft::test::Random rng(0xB007);
         fleet::Command c;
@@ -1159,7 +1159,7 @@ public:
         ::updraft::test::Random rng(777);
         ::updraft::test::ElapsedTimer total;
         total.start();
-        int compiled = 0, rejected = 0;
+        int compiled = 0, refused = 0;
         for (const std::string &name : scripts) {
             const std::string seed = readAll(golden.filePath(name));
             REQUIRE(!seed.empty());
@@ -1171,11 +1171,11 @@ public:
                 t.start();
                 const auto r = uds::compileSource(name, mutate(rng, seed), co);
                 REQUIRE_MESSAGE(t.elapsed() < 2000, "compiler took >2s on a small input (algorithmic blow-up?)");
-                if (r.ok()) ++compiled; else { ++rejected; REQUIRE(!r.diagnostics.empty()); }
+                if (r.ok()) ++compiled; else { ++refused; REQUIRE(!r.diagnostics.empty()); }
             }
         }
-        REQUIRE_MESSAGE((rejected > 0 && compiled > 0), (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("compiled %1, rejected %2"), std::to_string(compiled)), std::to_string(rejected))).c_str());
-        ::updraft::test::Log::info("compiler fuzz: %d accepted, %d rejected in %lld ms", compiled, rejected, total.elapsed());
+        REQUIRE_MESSAGE((refused > 0 && compiled > 0), (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("compiled %1, rejected %2"), std::to_string(compiled)), std::to_string(refused))).c_str());
+        ::updraft::test::Log::info("compiler fuzz: %d accepted, %d rejected in %lld ms", compiled, refused, total.elapsed());
         // hostile shapes: deep nesting and huge tokens must be rejected, not overflow the stack
         std::string deep = "Product \"x\"\nName \"x\"\nVersion \"1.0.0\"\n";
         for (int i = 0; i < 5000; ++i) deep += "${If} 1 == 1\n";
@@ -1187,14 +1187,14 @@ public:
 
     // The compiled program (".udsc" in packages and install records): mutated text is either rejected with a reason or
     // read into a program that writes itself back unchanged.
-    void compiledProgramReaderRejectsOrRoundTrips()
+    void compiledProgramReaderRefusesOrRoundTrips()
     {
         const ::updraft::test::Dir golden(UDS_TEST_DATA_DIR "/golden");
         uds::CompileOptions co;
         co.target = *uds::Target::parse("linux-x64");
         co.payloadDir = golden.filePath("payload");
         ::updraft::test::Random rng(4711);
-        int accepted = 0, rejected = 0;
+        int accepted = 0, refused = 0;
         for (const std::string &name : golden.entryList({"*.uds"}, ::updraft::test::Dir::Files)) {
             const auto r = uds::compileFile(golden.filePath(name), co);
             if (name == "errors.uds") continue;
@@ -1204,7 +1204,7 @@ public:
             for (int i = 0; i < 2000; ++i) {
                 std::string why;
                 const auto p = uds::Program::parse(mutate(rng, seed), &why);
-                if (!p) { ++rejected; REQUIRE(!why.empty()); continue; }
+                if (!p) { ++refused; REQUIRE(!why.empty()); continue; }
                 ++accepted;
                 const std::string text = p->dump();
                 const auto again = uds::Program::parse(text, &why);
@@ -1212,7 +1212,7 @@ public:
                 UPDRAFT_COMPARE(again->dump(), text);
             }
         }
-        REQUIRE_MESSAGE((accepted > 0 && rejected > 0), (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("accepted %1, rejected %2"), std::to_string(accepted)), std::to_string(rejected))).c_str());
+        REQUIRE_MESSAGE((accepted > 0 && refused > 0), (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("accepted %1, rejected %2"), std::to_string(accepted)), std::to_string(refused))).c_str());
         // hostile shapes: deep nesting is refused, not a stack overflow
         REQUIRE(!uds::Program::parse(std::string(200000, '[')));
         REQUIRE(!uds::Program::parse("{\"format\":1,\"sections\":[{\"code\":[{\"op\":\"__jf\",\"d\":" + std::string(100000, '[') + "}]}]}"));
@@ -1234,16 +1234,16 @@ public:
         REQUIRE(pkg::Delta::make(std::string(root + "/old"), std::string(root + "/new"), std::string(root + "/d"), 5).ok());
         const std::string delta = readAll(root + "/d");
         ::updraft::test::Random rng(11);
-        int accepted = 0, rejected = 0;
+        int accepted = 0, refused = 0;
         for (int i = 0; i < kBinaryIters; ++i) {
             REQUIRE(writeFile(root + "/m", mutate(rng, delta)));
             const auto r = pkg::Delta::apply(std::string(root + "/old"), std::string(root + "/m"), std::string(root + "/out"));
             if (r.ok()) { ++accepted; UPDRAFT_COMPARE(readAll(root + "/out"), target); ::updraft::test::File::remove(root + "/out"); }
-            else { ++rejected; REQUIRE(!::updraft::test::FileInfo::exists(root + "/out")); }
+            else { ++refused; REQUIRE(!::updraft::test::FileInfo::exists(root + "/out")); }
             REQUIRE(!::updraft::test::FileInfo::exists(root + "/out.part"));
         }
-        REQUIRE(rejected > accepted);
-        ::updraft::test::Log::info() << "delta fuzz: accepted" << accepted << "rejected" << rejected;
+        REQUIRE(refused > accepted);
+        ::updraft::test::Log::info() << "delta fuzz: accepted" << accepted << "rejected" << refused;
     }
 
     void packageReaderNeverEscapesItsDestination()
@@ -1355,25 +1355,25 @@ UPDRAFT_CASE(TstFuzz, disksAreReadWholeOrNotAtAll)
 UPDRAFT_CASE(TstFuzz, accountsAreReadWholeOrNotAtAll)
 UPDRAFT_CASE(TstFuzz, alertSettingsAreReadWholeOrRefused)
 UPDRAFT_CASE(TstFuzz, postureParsersAnswerOrSayUnknown)
-UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, rolloutPlansParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, auditPagesAndQueriesParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, searchConditionsParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, tagListsParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, exceptionsParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, wakeCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, rolloutPlansParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, auditPagesAndQueriesParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, runScriptCommandsParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, fetchCommandsParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, searchConditionsParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, tagListsParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, exceptionsParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, wakeCommandsParseOrRefuseCleanly)
 UPDRAFT_CASE(TstFuzz, dayRulesReadOrSayWhyNot)
-UPDRAFT_CASE(TstFuzz, messagesAndSchedulesParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
-UPDRAFT_CASE(TstFuzz, formFilesParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, messagesAndSchedulesParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRefuseCleanly)
+UPDRAFT_CASE(TstFuzz, formFilesParseOrRefuseCleanly)
 UPDRAFT_CASE(TstFuzz, proxmoxRequestsGiveOnlyMacs)
-UPDRAFT_CASE(TstFuzz, packagesCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, packagesCommandsParseOrRefuseCleanly)
 UPDRAFT_CASE(TstFuzz, imageAnswersAreReadStrictly)
-UPDRAFT_CASE(TstFuzz, vmCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, vmCommandsParseOrRefuseCleanly)
 UPDRAFT_CASE(TstFuzz, packagePoliciesKeepPlainVersions)
 UPDRAFT_CASE(TstFuzz, savedFetchQueuesReadBackCleanly)
 UPDRAFT_CASE(TstFuzz, byteRangesStayInsideTheFile)
@@ -1381,11 +1381,11 @@ UPDRAFT_CASE(TstFuzz, signedDocumentsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, anyChangeToASignedDocumentBreaksTheSignature)
 UPDRAFT_CASE(TstFuzz, agentConfigParserSurvivesMutations)
 UPDRAFT_CASE(TstFuzz, udsCompilerSurvivesMutatedScripts)
-UPDRAFT_CASE(TstFuzz, compiledProgramReaderRejectsOrRoundTrips)
+UPDRAFT_CASE(TstFuzz, compiledProgramReaderRefusesOrRoundTrips)
 UPDRAFT_CASE(TstFuzz, deltaReaderNeverProducesWrongOutput)
 UPDRAFT_CASE(TstFuzz, packageReaderNeverEscapesItsDestination)
 UPDRAFT_CASE(TstFuzz, setupCommandLineParserSurvivesGarbage)
-UPDRAFT_CASE(TstFuzz, jobCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, jobCommandsParseOrRefuseCleanly)
 UPDRAFT_CASE(TstFuzz, adviceIsPlainOrRefused)
 UPDRAFT_CASE(TstFuzz, helpRequestsAreWholeOrRefused)
 UPDRAFT_CASE(TstFuzz, stepBacksAreWholeOrRefused)

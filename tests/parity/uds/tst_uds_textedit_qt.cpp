@@ -459,7 +459,7 @@ public:
             const int at = bad.indexOf("# updraft-model: ");
             const QByteArray line = at < 0 ? QByteArray() : bad.mid(at + 17, bad.indexOf('\n', at) - at - 17);
             updraft::base::Json::ParseOptions lax;
-            lax.rejectDuplicateKeys = false;
+            lax.refuseDuplicateKeys = false;
             if (at >= 0 && !Json::parse(line.toStdString(), nullptr, lax)) UPDRAFT_COMPARE(mine2, none);
             else UPDRAFT_COMPARE(mine2, qt2);
             // paths.d

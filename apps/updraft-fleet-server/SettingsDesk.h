@@ -1,7 +1,7 @@
 #pragma once
 #include "AuditLog.h"
 #include "FleetTrust.h"
-#include "ServerSigner.h"
+#include "ServerApprover.h"
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet/MachineCategories.h"
@@ -25,17 +25,17 @@
 //   GET  /admin/machine-settings/waiting         -> {"files": [{"file", "before"}]}      what this server may not sign: a person's key has to
 //   POST /admin/machine-settings/signed {"files": [{"file", "signature"}]}
 //
-// Only an admin signed in with an account of their own changes a layer (accounts::Access::Signing); that change is what everything signed later comes from, also
+// Only an admin signed in with an account of their own changes a layer (accounts::Access::Approving); that change is what everything signed later comes from, also
 // for machines that join afterwards. Used under the server's lock.
 class SettingsDesk {
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
-    using Answer = ServerSigner::Answer;
+    using Answer = ServerApprover::Answer;
     using Part = updraft::SettingsSchema::Part;
-    static constexpr std::size_t kMostLayers = 5000, kMostSigned = 1000;
+    static constexpr std::size_t kMostLayers = 5000, kMostApproved = 1000;
 
-    SettingsDesk(updraft::db::Database &db, FleetTrust &trust, ServerSigner &signer, AuditLog &audit) : m_db(db), m_trust(trust), m_signer(signer), m_audit(audit) {}
+    SettingsDesk(updraft::db::Database &db, FleetTrust &trust, ServerApprover &approver, AuditLog &audit) : m_db(db), m_trust(trust), m_approver(approver), m_audit(audit) {}
     static bool createTables(updraft::db::Database &db);
 
     // For the answer to a machine's report: [{"file", "signature"}], null = it has what it should have.
@@ -48,7 +48,7 @@ public:
     Answer machine(const std::string &machine) const;
     Answer states() const;
     Answer waiting(TimePoint now) const;
-    Answer takeSigned(const Json &body, const std::string &who, TimePoint now);
+    Answer takeApproved(const Json &body, const std::string &who, TimePoint now);
 
 private:
     struct Layer { std::string scope, name; Json settings; std::string by, at; std::int64_t place = 0; };
@@ -81,6 +81,6 @@ private:
 
     updraft::db::Database &m_db;
     FleetTrust &m_trust;
-    ServerSigner &m_signer;
+    ServerApprover &m_approver;
     AuditLog &m_audit;
 };

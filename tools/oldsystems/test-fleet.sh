@@ -6,8 +6,8 @@
 make_fleet() {
   mkdir -p "$1"
   "$CTL" cert root "Test fleet" --out "$1/root.pem" --key-out "$1/root.key" >/dev/null
-  "$CTL" cert request pat --out "$1/pat.csr" --key-out "$1/pat.key" >/dev/null
-  "$CTL" cert issue "$1/pat.csr" --may release,policy,software,grant --root "$1/root.pem" --root-key "$1/root.key" --trust "$1/trust.json" >/dev/null
+  local print; print=$("$CTL" cert request pat --out "$1/pat.csr" --key-out "$1/pat.key" | grep -oE "[0-9a-f]{64}")
+  "$CTL" cert issue "$1/pat.csr" --fingerprint "$print" --may release,policy,software,grant --root "$1/root.pem" --root-key "$1/root.key" --trust "$1/trust.json" >/dev/null
   export UPDRAFT_ROOT="$1/root.pem" UPDRAFT_TRUST="$1/trust.json"
   KEY="$1/pat.key"; CERT=$(grep -v -- ----- "$1/root.pem" | tr -d '\r\n')
 }

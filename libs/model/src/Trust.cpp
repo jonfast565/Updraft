@@ -155,7 +155,7 @@ Trust::Verdict Trust::nobody(const std::vector<Signature> &signatures, bool bad,
     return {{}, "approved by a key this machine does not trust", "unknown-key"};
 }
 
-Trust::Verdict Trust::signersOf(DocumentKind kind, std::string_view document, const std::vector<Signature> &signatures, base::TimePoint now) const
+Trust::Verdict Trust::approversOf(DocumentKind kind, std::string_view document, const std::vector<Signature> &signatures, base::TimePoint now) const
 {
     if (!m_problem.empty()) return {{}, m_problem, "no-trust-file"};
     if (!m_file) return {{}, "no trust file yet", "no-trust-file"};
@@ -169,9 +169,9 @@ Trust::Verdict Trust::signersOf(DocumentKind kind, std::string_view document, co
                 if (s.verify(kind, document, c.key)) mine = true;   // two certificates of one account are one signer
                 else bad = true;
             }
-        if (mine) v.signers.push_back(&a);
+        if (mine) v.approvers.push_back(&a);
     }
-    return v.signers.empty() ? nobody(signatures, bad, now) : v;
+    return v.approvers.empty() ? nobody(signatures, bad, now) : v;
 }
 
 // What the root vouches for by its hash, now that the certificate it was signed with is gone.
@@ -192,17 +192,17 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
     std::string why;
     const auto signatures = Signatures::parse(sigFile, &why);
     if (!signatures) return why;
-    const Verdict v = signersOf(kind, document, signatures->list, now);
+    const Verdict v = approversOf(kind, document, signatures->list, now);
     if (!v.ok()) return v.error;
     const auto able = [&](const Account *a) { return a->allows(right) && a->covers(machineId) && mayBe(kind, *a); };
     const auto person = [&](const Account *a) { return able(a) && a->kind == Account::Kind::Person; };
-    auto by = std::find_if(v.signers.begin(), v.signers.end(), person);   // where both signed, it is the person's word
-    if (by == v.signers.end()) by = std::find_if(v.signers.begin(), v.signers.end(), able);
-    if (by != v.signers.end()) {
+    auto by = std::find_if(v.approvers.begin(), v.approvers.end(), person);   // where both signed, it is the person's word
+    if (by == v.approvers.end()) by = std::find_if(v.approvers.begin(), v.approvers.end(), able);
+    if (by != v.approvers.end()) {
         if (signer) *signer = (*by)->id;
         return {};
     }
-    const Account &a = *v.signers.front();
+    const Account &a = *v.approvers.front();
     if (!mayBe(kind, a)) return a.name() + " may not approve this: only a person may";
     return a.name() + (a.allows(right) ? " may not approve for this machine" : " may not approve this: it needs the right '" + std::string(right) + "'");
 }
@@ -213,10 +213,10 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
     std::string why;
     const auto signatures = Signatures::parse(sigFile, &why);
     if (!signatures) return why;
-    const Verdict v = signersOf(kind, document, signatures->list, now);
+    const Verdict v = approversOf(kind, document, signatures->list, now);
     if (!v.ok()) return v.error;
-    const bool able = std::any_of(v.signers.begin(), v.signers.end(), [&](const Account *a) { return a->allows(right) && mayBe(kind, *a); });
-    return able ? std::string() : !mayBe(kind, *v.signers.front()) ? v.signers.front()->name() + " may not approve this: only a person may" : v.signers.front()->name() + " may not approve this: it needs the right '" + std::string(right) + "'";
+    const bool able = std::any_of(v.approvers.begin(), v.approvers.end(), [&](const Account *a) { return a->allows(right) && mayBe(kind, *a); });
+    return able ? std::string() : !mayBe(kind, *v.approvers.front()) ? v.approvers.front()->name() + " may not approve this: only a person may" : v.approvers.front()->name() + " may not approve this: it needs the right '" + std::string(right) + "'";
 }
 
 std::string Trust::serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const
@@ -232,7 +232,7 @@ std::string Trust::serverProblem(std::string_view publicKey, std::string_view ma
     return valid ? std::string() : a->name() + "'s certificate has ended or is not valid yet";
 }
 
-std::string Trust::signingProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const
+std::string Trust::approvalProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const
 {
     if (!m_file) return "there is no trust file yet";
     const std::string key = KeyFingerprint::of(publicKey);

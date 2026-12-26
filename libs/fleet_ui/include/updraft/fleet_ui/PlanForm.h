@@ -9,7 +9,7 @@
 
 namespace updraft::fleet_ui {
 
-// Makes a staged rollout, or changes one that has not started: what goes out, and its rings. Nothing is signed or sent
+// Makes a staged rollout, or changes one that has not started: what goes out, and its rings. Nothing is approved or sent
 // here. Each field says what is wrong with it, by the rules the plan file is read with.
 class UPDRAFT_FLEET_UI_EXPORT PlanForm : public QObject {
     Q_OBJECT

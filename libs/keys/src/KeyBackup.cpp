@@ -5,7 +5,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Time.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/sealed/SealedBox.h"
 
 #include <algorithm>
@@ -131,11 +131,11 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string &fi
     if (!list || !(*list)["keys"].isArray()) return fail("The backup is damaged.");
     std::vector<KeyRing::Entry> out;
     for (const Json &j : (*list)["keys"].array()) {
-        const auto key = SigningKey::parse(j["key"].asString());
+        const auto key = ApprovalKey::parse(j["key"].asString());
         const std::string &state = j["state"].asString();
         if (!key.ok() || (state != "active" && state != "retired" && state != "next")) return fail("The backup is damaged.");
         const State s = state == "active" ? State::Active : state == "next" ? State::Next : State::Retired;
-        out.push_back({{SigningKey::publicKeyOf(key.key), s, j["added"].asString()}, key.key});
+        out.push_back({{ApprovalKey::publicKeyOf(key.key), s, j["added"].asString()}, key.key});
     }
     return out;
 }

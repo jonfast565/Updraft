@@ -9,7 +9,7 @@
 
 namespace updraft::fleet_ui {
 
-// "Publishing" in Settings: where signed policies go. Each field is checked by publish::Destination as it is edited. A GitHub token comes in
+// "Publishing" in Settings: where approved policies go. Each field is checked by publish::Destination as it is edited. A GitHub token comes in
 // with save() and goes to the secret store; it is never kept here.
 class UPDRAFT_FLEET_UI_EXPORT PublishingForm : public QObject {
     Q_OBJECT

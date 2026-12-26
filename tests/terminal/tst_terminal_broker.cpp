@@ -21,7 +21,7 @@ using fleet::CommandAction;
 
 namespace {
 
-const fleet::SignedBy kJon{{{"jon", "Jon", std::string(64, '0')}}};
+const fleet::ApprovedBy kJon{{{"jon", "Jon", std::string(64, '0')}}};
 
 struct AgentRig : Rig {
     std::map<std::string, std::string> results;
@@ -59,7 +59,7 @@ struct AgentRig : Rig {
         c.account = "jon";
         return c;
     }
-    std::string answer(const fleet::SignedBy &by = {}) { make(); return broker->start(command(), by); }
+    std::string answer(const fleet::ApprovedBy &by = {}) { make(); return broker->start(command(), by); }
 };
 
 } // namespace

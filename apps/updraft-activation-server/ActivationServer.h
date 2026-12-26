@@ -32,7 +32,7 @@ public:
         std::uint16_t port = 0;           // 0 = any free port
         std::string dataFile;             // "" = in memory only
         // Answers are signed by a service account with the right `activation`; with no key they are not signed.
-        std::string signingKey;           // raw 64-byte Ed25519 secret key
+        std::string approvalKey;           // raw 64-byte Ed25519 secret key
         std::string trustFile;            // trust.json, with its .sig and roots.json beside it. Read for each answer: it is replaced now and then
         std::string rootKey;              // of the certificate the installers know, 32 raw bytes
         std::string adminToken;           // "" = no admin API
@@ -51,7 +51,7 @@ private:
     using ResponderPtr = updraft::http::ResponderPtr;
     using Request = updraft::http::Request;
     using Parts = std::vector<std::string>;
-    enum class Fault { None, Reject, Delay, Drop, Http500, Garbage, BadSignature };
+    enum class Fault { None, Refuse, Delay, Drop, Http500, Garbage, BadSignature };
 
     void handle(const ResponderPtr &s, const Request &r);
     void activate(const ResponderPtr &s, const Request &r, bool applyFault = true);

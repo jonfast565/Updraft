@@ -86,7 +86,7 @@ struct UPDRAFT_LEGACY_EXPORT State {
     std::string kept;                   // what was done about the system's own settings (SystemRecord::dump), "" = nothing
     std::string system;                 // how they stand (SystemReport), "" = none are kept
     struct Commands {                   // signed ones that were taken here (legacy::Commands)
-        fleet::Serials used, usedCosigned;
+        fleet::Serials used, usedByTwo;
         std::vector<std::string> open;           // their results are not known yet
         std::string last;                        // what the last one was, for a person to read
         std::string replacing, replacingWith;    // the open one that replaces this client, and the version it is to be then

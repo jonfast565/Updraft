@@ -61,7 +61,7 @@ void OutputFeed::fetch()
         if (!self || generation != m_generation) return;
         m_inFlight = false;
         const bool doubt = body.value(u"automatic").toBool() || body.value(u"sealed").toString() == u"unproven";
-        if (status == 200 && doubt && !m_judged) return askWhoSigned();
+        if (status == 200 && doubt && !m_judged) return askWhoApproved();
         if (status == 200) return take(body);
         m_final = status == 403;   // the role may not read this
         const QString message = body.value(u"message").toString();
@@ -70,8 +70,8 @@ void OutputFeed::fetch()
     });
 }
 
-// The server calls it automatic, or shows clear text. That is only the reason to look: what was signed, and by whom, decides how it is read.
-void OutputFeed::askWhoSigned()
+// The server calls it automatic, or shows clear text. That is only the reason to look: what was approved, and by whom, decides how it is read.
+void OutputFeed::askWhoApproved()
 {
     m_inFlight = true;
     m_client->poll(QString::fromStdString(PageReader::envelopePath(m_command.toStdString())), [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject &body) {
@@ -97,13 +97,13 @@ void OutputFeed::take(const QJsonObject &page)
         else m_chunks.append(c);
     }
     m_after = page.value(u"next").toInteger(m_after);
+    m_sealed = page.value(u"sealed").toString();   // before the text it is about is drawn
     if (!chunks.isEmpty()) emit grew();
-    if (page.value(u"more").toBool()) return fetch();
+    if (page.value(u"more").toBool()) { emit changed(); return fetch(); }
     m_known = true;
     m_final = page.value(u"final").toBool();
     m_cut = page.value(u"truncated").toBool();
     m_removed = RemovedText::note(page, tr("The output"));
-    m_sealed = page.value(u"sealed").toString();
     emit changed();
 }
 

@@ -202,8 +202,8 @@ void SortingDesk::remove()
         e.question = {tr("Remove “%1”").arg(name), tr("The catalogue without it."), {}, tr("Approve")};
         m_store->submit(std::move(e), done);
     };
-    const bool signs = (kind() == SortingForm::Software || kind() == SortingForm::Collection) && !m_store->byServer();
-    if (signs) return go();                                                       // the question for the key is the question
+    const bool approves = (kind() == SortingForm::Software || kind() == SortingForm::Collection) && !m_store->byServer();
+    if (approves) return go();                                                       // the question for the key is the question
     m_ask({tr("Remove “%1”?").arg(m_name), kind() == SortingForm::Collection ? tr("The packages in it stay.") : kind() == SortingForm::Smart ? tr("The machines in it stay as they are.") : tr("Nothing is in it."), tr("Remove")}, go);
 }
 

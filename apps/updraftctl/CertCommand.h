@@ -40,6 +40,7 @@ private:
     int bad(const std::string &why) const;
     std::vector<std::string> rights(std::string *why) const;
     std::optional<updraft::certs::Renewal> readRequest(std::string *why) const;
+    std::string unproven(const updraft::certs::Renewal &request) const;   // "", or why nobody can know yet whose key it is
     std::optional<updraft::certs::Issuer::Validity> validity(int days, std::string *why) const;
     std::optional<std::string> ownKey(std::string *why) const;
     std::optional<updraft::certs::Issuer> issuer(const std::string &certificate, const std::string &key, std::string *why) const;

@@ -1,6 +1,6 @@
 // "Joining" and "Settings" on the Machines page of the Qt Quick console, against a real in-process fleet server that signs.
 // UPDRAFT_SCREENSHOTS=<dir> saves them in light and dark mode. No picture is taken while a code is shown.
-#include "../../fleet_server/SigningBench.h"
+#include "../../fleet_server/ApprovalBench.h"
 #include "../support/QuickLook.h"
 #include "TestMachines.h"
 #include "RootText.h"
@@ -35,7 +35,7 @@ const std::string kLobby(32, 'a'), kHall(32, 'b');
 QString q(const std::string &s) { return QString::fromStdString(s); }
 
 // Sam, who may let machines in and sign protected settings, at a console signed in as the admin.
-struct Bench : test::SigningBench {
+struct Bench : test::ApprovalBench {
     std::string sam = fleet.person("sam", {"enrol", "protected-settings"}, "Sam");
     QTemporaryDir files;
     secret_store::MemoryStore store;
@@ -528,7 +528,7 @@ public:
     }
 
     // What could run code waits until a person has read and signed it.
-    void aPersonSignsWhatCouldRunCode()
+    void aPersonApprovesWhatCouldRunCode()
     {
         Bench b;
         b.two();
@@ -541,26 +541,26 @@ public:
         REQUIRE(!b.on("yes"));                                                    // the agent takes a whole path only
         b.type("settingText", "/bin/zsh");
         b.click("yes");
-        UPDRAFT_TRY(b.shown("signSettings"), 10000);
-        UPDRAFT_COMPARE(b.text("signSettings"), QString("Approve for 2 machines…"));
-        b.click("signSettings");
-        UPDRAFT_TRY(b.shown("toSign"), 10000);
-        UPDRAFT_COMPARE(b.settings()->signing()->count(), 1);
-        const QVariantMap row = b.settings()->signing()->rows()[0];
+        UPDRAFT_TRY(b.shown("approveSettings"), 10000);
+        UPDRAFT_COMPARE(b.text("approveSettings"), QString("Approve for 2 machines…"));
+        b.click("approveSettings");
+        UPDRAFT_TRY(b.shown("toApprove"), 10000);
+        UPDRAFT_COMPARE(b.settings()->approving()->count(), 1);
+        const QVariantMap row = b.settings()->approving()->rows()[0];
         REQUIRE((row["value"] == "/bin/zsh" && row["line"].toString().startsWith("2 machines: ")));
         b.look("sign-settings");
         b.click("no");
         UPDRAFT_COMPARE(b.settings()->waiting(), 2);
-        b.click("signSettings");
-        UPDRAFT_TRY(b.shown("toSign"), 10000);
+        b.click("approveSettings");
+        UPDRAFT_TRY(b.shown("toApprove"), 10000);
         b.click("yes");
-        UPDRAFT_TRY(!b.shown("signSettings"), 10000);
-        const Json signedOnes = b.report(kHall, "Hall")["settings"];
-        REQUIRE(std::any_of(signedOnes.array().begin(), signedOnes.array().end(), [](const Json &o) { return base::Text::contains(o["file"].asString(), "/bin/zsh"); }));
+        UPDRAFT_TRY(!b.shown("approveSettings"), 10000);
+        const Json approvedOnes = b.report(kHall, "Hall")["settings"];
+        REQUIRE(std::any_of(approvedOnes.array().begin(), approvedOnes.array().end(), [](const Json &o) { return base::Text::contains(o["file"].asString(), "/bin/zsh"); }));
     }
 
     // Nothing in a value may hide from the person who signs it.
-    void whatIsSignedIsReadInFull()
+    void whatIsApprovedIsReadInFull()
     {
         FleetSettings::Waiting all(1);
         all[0].file.part = SettingsSchema::Part::Protected;
@@ -682,10 +682,10 @@ public:
         b.two();
         b.desk()->setPlace(ConsoleDesk::Overview);
         emit b.core.settingWanted(q(kHall), "self_service.services", Json(Json::Array{"cups"}));
-        UPDRAFT_TRY(b.shown("toSign"), 10000);
+        UPDRAFT_TRY(b.shown("toApprove"), 10000);
         UPDRAFT_COMPARE(b.settings()->place(), "machine:" + q(kHall));
-        const QVariantMap row = b.settings()->signing()->rows()[0];
-        REQUIRE((b.settings()->signing()->count() == 1 && row["value"].toString().contains("cups") && row["line"].toString().startsWith("1 machine: ")));
+        const QVariantMap row = b.settings()->approving()->rows()[0];
+        REQUIRE((b.settings()->approving()->count() == 1 && row["value"].toString().contains("cups") && row["line"].toString().startsWith("1 machine: ")));
         b.look("sign-proposed");
         b.click("yes");
         UPDRAFT_TRY(b.settings()->waiting() == 0, 10000);
@@ -694,7 +694,7 @@ public:
     }
 
     // Who may become an administrator without asking is chosen on the machine's accounts, and signed like every setting that gives rights.
-    void whoMayBecomeAdministratorIsSigned()
+    void whoMayBecomeAdministratorIsApproved()
     {
         Bench b;
         b.two();
@@ -713,8 +713,8 @@ public:
         test::Wait::wait(80);
         b.look("accounts-let");
         b.click("yes");
-        UPDRAFT_TRY(b.shown("toSign"), 10000);
-        const QVariantMap row = b.settings()->signing()->rows()[0];
+        UPDRAFT_TRY(b.shown("toApprove"), 10000);
+        const QVariantMap row = b.settings()->approving()->rows()[0];
         REQUIRE_MESSAGE((row["value"].toString().contains("anna") && row["line"].toString().startsWith("1 machine: ")), qPrintable(row["value"].toString()));
         b.look("accounts-let-sign");
         b.click("yes");
@@ -731,10 +731,10 @@ public:
             b.click(QStringLiteral("account-") + account);
             b.click(QStringLiteral("accountAct-") + act);
             if (act == std::string("let")) b.click("yes");
-            UPDRAFT_TRY(b.shown("toSign"), 10000);
-            const QString value = b.settings()->signing()->rows()[0]["value"].toString();
+            UPDRAFT_TRY(b.shown("toApprove"), 10000);
+            const QString value = b.settings()->approving()->rows()[0]["value"].toString();
             b.click("yes");
-            UPDRAFT_TRY(b.settings()->waiting() == 0 && !b.shown("toSign"), 10000);
+            UPDRAFT_TRY(b.settings()->waiting() == 0 && !b.shown("toApprove"), 10000);
             return value;
         };
         QString value = next("bob", "let");
@@ -754,12 +754,12 @@ UPDRAFT_CASE(TstJoiningQuick, aStrangersMachineIsComparedFirst)
 UPDRAFT_CASE(TstJoiningQuick, aCodeNeedsAKeyFirst)
 UPDRAFT_CASE(TstJoiningQuick, aCodeComesWithItsSettingsFile)
 UPDRAFT_CASE(TstJoiningQuick, settingsInLayers)
-UPDRAFT_CASE(TstJoiningQuick, aPersonSignsWhatCouldRunCode)
-UPDRAFT_CASE(TstJoiningQuick, whatIsSignedIsReadInFull)
+UPDRAFT_CASE(TstJoiningQuick, aPersonApprovesWhatCouldRunCode)
+UPDRAFT_CASE(TstJoiningQuick, whatIsApprovedIsReadInFull)
 UPDRAFT_CASE(TstJoiningQuick, withKeysAndInASmallWindow)
 UPDRAFT_CASE(TstJoiningQuick, aViewerIsToldWhy)
 UPDRAFT_CASE(TstJoiningQuick, everySettingHasANameAndAFieldThatFits)
 UPDRAFT_CASE(TstJoiningQuick, theFormAgreesWithTheAgent)
 UPDRAFT_CASE(TstJoiningQuick, aProposedSettingGoesOnToItsSignature)
-UPDRAFT_CASE(TstJoiningQuick, whoMayBecomeAdministratorIsSigned)
+UPDRAFT_CASE(TstJoiningQuick, whoMayBecomeAdministratorIsApproved)
 UPDRAFT_CASE(TstJoiningQuick, howTheSystemsSettingsStand)

@@ -13,5 +13,5 @@ Item {
     }
     Connections { target: sheets.desk; function onCloseWanted(): void { sheets.closeWanted(); } }
     SureSheet { desk: sheets.desk.sure }
-    SignSheet { desk: sheets.desk.signing }
+    ApproveSheet { desk: sheets.desk.approving }
 }

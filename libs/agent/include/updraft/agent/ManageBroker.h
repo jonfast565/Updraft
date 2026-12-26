@@ -29,7 +29,7 @@ public:
 
     // "" when the agent is joining the relay for it, else why not: manage-off, manage-control-off, cosign, relay-host, busy,
     // unsupported or key.
-    std::string start(const fleet::Command &c, const fleet::SignedBy &by);
+    std::string start(const fleet::Command &c, const fleet::ApprovedBy &by);
     bool active() const { return m_session != nullptr; }
 
 private:

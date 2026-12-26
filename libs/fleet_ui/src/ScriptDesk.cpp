@@ -42,7 +42,7 @@ void ScriptDesk::say(const From &from, const QString &text, Tone tone)
     else m_console.notice(text, tone);   // it is not in the editor, or its tab was closed meanwhile
 }
 
-// The request is a copy taken now: what is confirmed is what is signed, whatever is typed meanwhile.
+// The request is a copy taken now: what is confirmed is what is approved, whatever is typed meanwhile.
 void ScriptDesk::run(Seat &seat, bool again)
 {
     if (again && !seat.m_target) return;
@@ -53,7 +53,7 @@ void ScriptDesk::run(Seat &seat, bool again)
     if (again) r->target = *seat.m_target;
     const auto trial = PushPlanner::buildScript(r->script, r->target, QDateTime::currentDateTimeUtc(), nextFloor(), r->validMinutes);
     if (!trial.command) { why = QString::fromStdString(trial.error); m_console.notice(why, Tone::Danger); seat.say(why, Tone::Danger); return; }
-    if (again && atOnce(seat, *r)) { send(seat.m_self, *r, m_console.lastKey(), seat.m_leaveOut); return; }
+    if (again && atOnce(seat, *r)) { send(seat.m_self, *r, m_console.lastKey(), seat.m_to); return; }
     ask(seat.m_self, *r);
 }
 
@@ -88,10 +88,10 @@ void ScriptDesk::answered(const From &from, const ScriptRunRequest &r, const Con
     if (!c.key.none()) m_console.rememberKey(c.key);
     ScriptRunRequest confirmed = r;
     confirmed.schedule = c.schedule;
-    send(from, confirmed, c.key, c.leaveOut);
+    send(from, confirmed, c.key, c.to);
 }
 
-void ScriptDesk::send(const From &from, const ScriptRunRequest &r, const keys::KeyRef &key, bool leaveOut)
+void ScriptDesk::send(const From &from, const ScriptRunRequest &r, const keys::KeyRef &key, const PrivateScripts::To &to)
 {
     auto built = PushPlanner::buildScript(r.script, r.target, QDateTime::currentDateTimeUtc(), nextFloor(), r.validMinutes);
     if (r.schedule) built = fleet::CommandBuilder::scheduled(std::move(built), *r.schedule);
@@ -99,15 +99,15 @@ void ScriptDesk::send(const From &from, const ScriptRunRequest &r, const keys::K
     m_sending = true;
     m_serial = built.command->serial;
     const QString id = QString::fromStdString(built.command->id);
-    m_console.send(*built.command, key, leaveOut, [self = QPointer<ScriptDesk>(this), from, r, id, leaveOut](bool ok, const QString &message) {
+    m_console.send(*built.command, key, to, [self = QPointer<ScriptDesk>(this), from, r, id, to](bool ok, const QString &message) {
         if (!self) return;
         self->m_sending = false;
-        if (ok) self->sent(from, r, id, leaveOut);
+        if (ok) self->sent(from, r, id, to);
         else self->say(from, message, Tone::Danger);
     });
 }
 
-void ScriptDesk::sent(const From &from, const ScriptRunRequest &r, const QString &command, bool leaveOut)
+void ScriptDesk::sent(const From &from, const ScriptRunRequest &r, const QString &command, const PrivateScripts::To &to)
 {
     m_command = command;
     if (m_console.named && r.named) m_console.named(command, r.name);
@@ -116,7 +116,7 @@ void ScriptDesk::sent(const From &from, const ScriptRunRequest &r, const QString
     s->m_command = command;
     s->m_runs.sent(command, r);
     s->m_target = r.target;
-    s->m_leaveOut = leaveOut;
+    s->m_to = to;
     const ScriptReach reach = ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter));
     const QString where = reach.machines() == 1 ? (reach.run + reach.offline + reach.cannot).first() : QStringLiteral("%1 machines").arg(reach.machines());
     s->sent(command, where);

@@ -1,5 +1,6 @@
 #include "CatalogCommand.h"
 
+#include "Question.h"
 #include "TokenFile.h"
 #include "Fleet.h"
 #include "TrustOption.h"
@@ -9,7 +10,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/model/Policy.h"
 #include "updraft/packager/AppPicture.h"
 #include "updraft/pictures/IconFiles.h"
@@ -58,9 +59,12 @@ public:
         if (m_action == "show") { std::cout << (current->json.empty() ? std::string("(no catalogue yet)\n") : current->json); return kOk; }
         std::string why;
         if (!(m_trust = TrustOption::find(m_p, published(there), &why))) return fail(why);
-        if (!current->json.empty() && m_action != "approve-again")
-            if (const std::string bad = m_trust->vouched(DocumentKind::Catalog, Right::kSoftware, current->json, current->signature, base::Time::now()); !bad.empty())
+        const bool mine = m_to.kind != Destination::Kind::Server;   // with a server it is the server that approves, and it looks for itself
+        if (const std::string bad = current->json.empty() ? std::string() : m_trust->vouched(DocumentKind::Catalog, Right::kSoftware, current->json, current->signature, base::Time::now()); !bad.empty()) {
+            if (m_action != "approve-again")
                 return fail("the current catalogue does not verify: " + bad + ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl catalog approve-again");
+            if (why = mine ? Question::unverified("catalogue", bad, current->json, m_p.isSet("yes")) : std::string(); !why.empty()) return fail(why);
+        }
         const auto handler = handlers().find(m_action);
         if (handler == handlers().end()) return usage("unknown catalog action '" + m_action + "'");
         if (why = picture(there); !why.empty()) return fail(why);
@@ -126,12 +130,12 @@ private:
         return {};
     }
 
-    std::string sign(Grant g, const CatalogEditor &e, CatalogChanges *c) const
+    std::string approve(Grant g, const CatalogEditor &e, CatalogChanges *c) const
     {
-        const auto key = keys::SigningKey::find(m_p.value("key"));
+        const auto key = keys::ApprovalKey::find(m_p.value("key"));
         if (!key.ok()) return key.error;
         const auto now = base::Time::now();
-        if (const std::string bad = m_trust->signingProblem(Right::kGrant, keys::SigningKey::publicKeyOf(key.key), now); !bad.empty()) return "machines would refuse a grant approved with this key: " + bad;
+        if (const std::string bad = m_trust->approvalProblem(Right::kGrant, keys::ApprovalKey::publicKeyOf(key.key), now); !bad.empty()) return "machines would refuse a grant approved with this key: " + bad;
         g.package = arg(0);
         g.number = e.nextNumber(g.package, now);
         g.issued = std::chrono::floor<std::chrono::seconds>(now);
@@ -145,7 +149,7 @@ private:
         Grant g;
         std::string why = need(1);
         if (why.empty()) why = grantOf(&g);
-        if (why.empty()) why = sign(std::move(g), e, c);
+        if (why.empty()) why = approve(std::move(g), e, c);
         const Json f = fields();
         if (why.empty() && f.size() > 0) c->add(Json().set("do", "describe").set("package", arg(0)).set("fields", f));
         return why;
@@ -155,7 +159,7 @@ private:
     {
         if (std::string why = need(1); !why.empty()) return why;
         if (!e.catalog().find(arg(0))) return "there is no package " + arg(0);
-        return sign(Grant(), e, c);
+        return approve(Grant(), e, c);
     }
 
     // ---- what is said about it ----
@@ -235,9 +239,9 @@ private:
 
     int save(const publish::PolicyPublisher &there, CatalogEditor &editor) const
     {
-        const auto key = keys::SigningKey::find(m_p.value("key"));
+        const auto key = keys::ApprovalKey::find(m_p.value("key"));
         if (!key.ok()) return fail(key.error);
-        std::string why = m_trust->signingProblem(Right::kSoftware, keys::SigningKey::publicKeyOf(key.key), base::Time::now());
+        std::string why = m_trust->approvalProblem(Right::kSoftware, keys::ApprovalKey::publicKeyOf(key.key), base::Time::now());
         if (!why.empty()) return fail("machines would refuse a catalogue approved with this key: " + why);
         const auto s = editor.finish(key.key, &why);
         if (!s) return fail(why);
@@ -287,6 +291,7 @@ CommandLine options()
         .add({"picture", "file", "Its icon: a PNG, .icns or .ico, or taken from a Mac application or Windows program", ""})
         .add({"tags", "a,b", "Words to find it by", ""}).add({"platforms", "a,b", "Only for these, e.g. windows-x64", ""}).add({"audience", "a,b", "Only for these host groups", ""})
         .add({"listed", "on|off", "People see it (default: on)", ""}).add({"approval", "on|off", "People have to ask for it (default: off)", ""}).add({"removable", "on|off", "People may remove it (default: on)", ""})
+        .add({"yes", "", "approve-again: don't ask when the catalogue does not verify; you have looked through it", ""})
         .add({"parent", "id", "category: it belongs under this one", ""})
         .positionals(1, 4, "show | grant PACKAGE | withdraw PACKAGE | set PACKAGE | remove PACKAGE | category ID NAME | remove-category ID | collection ID NAME [PACKAGE,...] | remove-collection ID | expire DAYS|never | approve-again");
     TrustOption::add(&p);

@@ -8,12 +8,12 @@ namespace updraft::fleet {
 
 using base::Json;
 
-VerifiedCommand CommandDoor::admit(std::string_view envelope, const Trust &trust, const CommandContext &ctx, Serials *single, Serials *cosigned, const Save &save)
+VerifiedCommand CommandDoor::admit(std::string_view envelope, const Trust &trust, const CommandContext &ctx, Serials *single, Serials *byTwoPeople, const Save &save)
 {
     VerifiedCommand v = CommandVerifier::verify(envelope, trust, ctx);
     if (!v.command && !v.spent) return v;
     const Command &c = v.command ? *v.command : *v.spent;
-    Serials &used = c.cosign ? *cosigned : *single;
+    Serials &used = c.needsTwo ? *byTwoPeople : *single;
     const Serials before = used;
     used[c.account] = c.serial;
     if (save(c, v.command.has_value())) return v;
@@ -42,9 +42,9 @@ std::optional<Json> CommandDoor::refusal(const VerifiedCommand &v, const std::st
     return v.refusal(machine, envelope);
 }
 
-void CommandDoor::describe(Json *report, const Serials &single, const Serials &cosigned) const
+void CommandDoor::describe(Json *report, const Serials &single, const Serials &byTwoPeople) const
 {
-    report->set("after", SerialsJson::of(single)).set("after_cosigned", SerialsJson::of(cosigned));
+    report->set("after", SerialsJson::of(single)).set("after_cosigned", SerialsJson::of(byTwoPeople));
     if (m_refused.empty()) return;
     Json refused = Json::Array{};
     for (const auto &[hash, when] : m_refused) refused.push(hash);

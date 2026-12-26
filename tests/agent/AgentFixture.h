@@ -179,7 +179,7 @@ SectionEnd
     std::string topExtra;        // keys of the policy itself, each with its comma
     int policyFormat = 0;          // setPolicy: written as "format" when not 0
     // `tamperSha`: publish a manifest whose hash does not match the uploaded bytes.
-    void publish(const std::string &version, const Published &p, bool tamperSha = false, const std::string &signWith = {})
+    void publish(const std::string &version, const Published &p, bool tamperSha = false, const std::string &approveWith = {})
     {
         const std::string manifest = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(R"({"product":")" + product + std::string(R"(","version":"%1","released":"2026-12-01T10:00:00Z",%6
  "artifacts":[{"platform":"%2","asset":"%3","size":%4,"sha256":"%5"}]})"), {version, host(), p.asset}), std::to_string(p.pkg.size())), {tamperSha ? std::string(64, '0') : p.sha, std::string(allowDowngrade ? std::string(R"("downgrade_allowed":true,)") : std::string())
@@ -189,10 +189,10 @@ SectionEnd
         manifests[version] = manifest;
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
-        gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+        gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(approveWith.empty() ? keys.secretKey : approveWith))));
         mirror(tag, p.asset, p.pkg);
         mirror(tag, "manifest.json", manifest);
-        mirror(tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+        mirror(tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(approveWith.empty() ? keys.secretKey : approveWith))));
     }
 
     // Like publish(), plus a delta from `fromVersion`. `uploaded` are the bytes served for the asset (differs from the
@@ -217,7 +217,7 @@ SectionEnd
         return true;
     }
 
-    void setPolicy(std::int64_t serial, const std::string &stable, const std::string &previous = {}, const std::vector<std::string> &recalled = {}, const std::string &signWith = {})
+    void setPolicy(std::int64_t serial, const std::string &stable, const std::string &previous = {}, const std::vector<std::string> &recalled = {}, const std::string &approveWith = {})
     {
         std::string rec;
         for (const std::string &r : recalled) rec += (rec.empty() ? "" : ",") + ::updraft::base::Text::qtArg(std::string("\"%1\""), r);
@@ -225,11 +225,11 @@ SectionEnd
                               + (forceAfterHours < 0 ? std::string() : ::updraft::base::Text::qtArg(std::string(",\"force_after_hours\":%1"), std::to_string(forceAfterHours))) + channelExtra;
         const std::string policy = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(::updraft::base::Text::qtArg(R"({"serial":%1,%6"products":{")" + product + std::string(R"(":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})"), std::to_string(serial)), {stable, extra, rec}), std::to_string(rolloutPct)), {(policyFormat ? ::updraft::base::Text::qtArg(std::string("\"format\":%1,"), std::to_string(policyFormat)) : std::string()) + topExtra, productExtra.empty() ? std::string() : "," + productExtra});
         gh.setFile("acme", "policy", "channels.json", policy);
-        gh.setFile("acme", "policy", "channels.json.sig", std::string(Signatures::file(DocumentKind::Policy, std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+        gh.setFile("acme", "policy", "channels.json.sig", std::string(Signatures::file(DocumentKind::Policy, std::string_view(policy), std::string_view(approveWith.empty() ? keys.secretKey : approveWith))));
         publishTrust();
         if (!staticRoot.empty()) {
             writeFile(staticRoot + "/channels.json", policy);
-            writeFile(staticRoot + "/channels.json.sig", std::string(Signatures::file(DocumentKind::Policy, std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+            writeFile(staticRoot + "/channels.json.sig", std::string(Signatures::file(DocumentKind::Policy, std::string_view(policy), std::string_view(approveWith.empty() ? keys.secretKey : approveWith))));
         }
     }
 

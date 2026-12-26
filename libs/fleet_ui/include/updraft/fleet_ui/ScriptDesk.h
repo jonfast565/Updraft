@@ -2,7 +2,7 @@
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/ScriptRun.h"
-#include "updraft/fleet_ui/SignedScripts.h"
+#include "updraft/fleet_ui/ApprovedScripts.h"
 #include "updraft/rollout/Plan.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -12,15 +12,15 @@
 
 namespace updraft::fleet_ui {
 
-// Runs what the script editor asks for: confirm once, build the command, hand it to the console's one way of signing and
+// Runs what the script editor asks for: confirm once, build the command, hand it to the console's one way of approving and
 // sending, and follow it. Which key is named here; it is read only there.
 class UPDRAFT_FLEET_UI_EXPORT ScriptDesk : public QObject {
     Q_OBJECT
 public:
-    // What the desk uses of the console. `send` signs and sends every command, so a rule about signatures added there
+    // What the desk uses of the console. `send` approves and sends every command, so a rule about signatures added there
     // (a second person's, say) holds for scripts too.
     struct Console {
-        std::function<void(const fleet::Command &command, const keys::KeyRef &key, bool leaveOut, PushController::Done done)> send;   // leaveOut: machines that can't be sent a script
+        std::function<void(const fleet::Command &command, const keys::KeyRef &key, const PrivateScripts::To &to, PushController::Done done)> send;
         std::function<void(const fleet::BuiltCommand &built, const QString &summary)> control;   // stop: its own signature
         std::function<keys::KeyRef()> lastKey;
         std::function<void(const keys::KeyRef &key)> rememberKey;
@@ -34,7 +34,7 @@ public:
     struct Confirmation {
         enum class Answer { Cancel, Run, Stage } answer = Answer::Cancel;
         keys::KeyRef key;
-        bool leaveOut = false;
+        PrivateScripts::To to = {};
         std::optional<fleet::TaskSchedule> schedule;   // null: now, once
     };
     // The one question before a run, which a window answers. Without one nothing is sent.
@@ -62,7 +62,7 @@ public:
         ScriptRuns m_runs;
         std::optional<PushTarget> m_target;
         QString m_command;
-        bool m_leaveOut = false;                                                          // as it was sent, for running it again
+        PrivateScripts::To m_to;                                                          // as it was sent, for running it again
         std::shared_ptr<Seat> m_self{this, [](Seat *) {}};                                // owns nothing: for who has to know whether it is still open
     };
     // The editor's window, with its open scripts.
@@ -101,8 +101,8 @@ private:
     void say(const From &from, const QString &text, ui_style::Tone tone);
     void ask(const From &from, const ScriptRunRequest &r);
     void answered(const From &from, const ScriptRunRequest &r, const Confirmation &c);
-    void send(const From &from, const ScriptRunRequest &r, const keys::KeyRef &key, bool leaveOut);
-    void sent(const From &from, const ScriptRunRequest &r, const QString &command, bool leaveOut);
+    void send(const From &from, const ScriptRunRequest &r, const keys::KeyRef &key, const PrivateScripts::To &to);
+    void sent(const From &from, const ScriptRunRequest &r, const QString &command, const PrivateScripts::To &to);
     void stage(const From &from, const ScriptRunRequest &r);
     qint64 nextFloor() const;
 

@@ -9,12 +9,12 @@
 
 namespace updraft::fleet_ui {
 
-// Sends an earlier push once more, to everyone it was for or only where it failed. What was sent is taken from its signed
+// Sends an earlier push once more, to everyone it was for or only where it failed. What was sent is taken from its approved
 // bytes, never from the server's description of it; the new command has its own id, serial and signature.
 class UPDRAFT_FLEET_UI_EXPORT PushAgain : public QObject {
     Q_OBJECT
 public:
-    // What it uses of the console, which asks, signs and sends.
+    // What it uses of the console, which asks, approves and sends.
     struct Console {
         std::function<void(const BuiltCommand &built, const QString &summary)> confirm;
         std::function<void(const ScriptRunRequest &r)> script;   // scripts have a confirmation of their own
@@ -36,6 +36,7 @@ public:
     static QString whom(const PushTarget &t, const QJsonArray &machines);   // names each machine: "Lobby, Lab host"
 
 private:
+    static PushTarget among(PushTarget failed, const fleet::Command &sent);
     void fetch(const QString &command, std::function<PushTarget(const fleet::Command &)> target);
     void offer(fleet::Command sent, const PushTarget &target, const QString &from = {});   // from: whose draft it is
     void refused(int status, const QJsonObject &body);

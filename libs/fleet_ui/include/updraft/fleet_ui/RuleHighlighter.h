@@ -19,7 +19,7 @@ struct RuleSpan {
 };
 
 // Colours the rule language from the schema: keywords, the object and field of a path, operators, values and units, and
-// underlines what the strict parser rejects. The parse runs once per document revision, not once per line.
+// underlines what the strict parser refuses. The parse runs once per document revision, not once per line.
 class UPDRAFT_FLEET_UI_EXPORT RuleHighlighter : public QSyntaxHighlighter {
     Q_OBJECT
 public:

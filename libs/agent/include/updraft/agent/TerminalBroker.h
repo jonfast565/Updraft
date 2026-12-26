@@ -4,7 +4,7 @@
 #include "updraft/agent/MachineIdentity.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/sealed/Link.h"
 #include "updraft/terminal/HostSession.h"
@@ -46,7 +46,7 @@ public:
 
     // "" when the agent is joining the relay for it, else why not: terminal-off, cosign, relay-host, busy, unsupported,
     // no-shell or key.
-    std::string start(const fleet::Command &c, const fleet::SignedBy &by);
+    std::string start(const fleet::Command &c, const fleet::ApprovedBy &by);
     bool active() const { return m_session != nullptr; }
 
 private:

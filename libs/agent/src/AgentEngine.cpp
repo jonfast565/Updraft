@@ -89,7 +89,7 @@ public:
         asCommand([&](std::string *) { a.refusal = m_e.uninstall(c.product, c.id, &a.pending); return a.refusal.empty(); });
         return a;
     }
-    void beginSigned(const fleet::SignedBy &by) override { m_e.setCommandSignedBy(by); }
+    void beginSigned(const fleet::ApprovedBy &by) override { m_e.setCommandApprovedBy(by); }
     void beginCommand(const std::string &id) override { m_id = id; }
     std::string scriptRefusal(const fleet::Script &s) const override { return m_e.scriptRefusal(s); }
     bool startScript(const fleet::Command &c) override { return m_e.startScript(c); }
@@ -1502,7 +1502,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
 base::Json AgentEngine::vendorRecord(const std::string &product) const
 {
     base::Json::ParseOptions opt;
-    opt.rejectDuplicateKeys = false;   // as QJsonDocument read it: the last one wins
+    opt.refuseDuplicateKeys = false;   // as QJsonDocument read it: the last one wins
     const auto j = base::Json::parse(m_db.setting("external." + product), nullptr, opt);
     return j && j->isObject() ? *j : base::Json();
 }
@@ -1992,13 +1992,13 @@ base::Json AgentEngine::stateOf(const ProductConfig &pc) const
     return o;
 }
 
-void AgentEngine::queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::SignedBy &by)
+void AgentEngine::queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::ApprovedBy &by)
 {
     base::Json r;
     r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", outcome).set("code", code);
-    if (!by.signers.empty()) {   // fingerprints only: each console has the trust file with the names
+    if (!by.approvers.empty()) {   // fingerprints only: each console has the trust file with the names
         base::Json keys = base::Json::Array{};
-        for (const fleet::Signer &s : by.signers) keys.push(s.fingerprint);
+        for (const fleet::Approver &s : by.approvers) keys.push(s.fingerprint);
         r.set("signers", std::move(keys));
     }
     // nothing more will follow (a script's final result and an install's log end the command's output themselves)
@@ -2035,7 +2035,7 @@ bool AgentEngine::startScript(const fleet::Command &command)
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     o.cancel = &m_scriptCancel;
     o.pause = &m_scriptPause;
-    m_secrecy->begin(command, m_commandSignedBy);
+    m_secrecy->begin(command, m_commandApprovedBy);
     o.chunkBytes = SealedOutput::kChunkBytes;   // the pieces grow when they are sealed, and must fit what the server takes
     o.maxOutput = std::min(o.maxOutput, std::size_t(SealedOutput::kMaxKib) * 1024);
     o.onPaused = [this, id = command.id](bool paused) { m_scheduler->post([this, id, paused] { onScriptPaused(id, paused); }); };
@@ -2289,7 +2289,7 @@ void AgentEngine::startVmRunner()
     m_vms->look();
 }
 
-std::string AgentEngine::startDesk(const fleet::Command &command, const std::string &envelope) { return m_desk ? m_desk->start(command, envelope, m_commandSignedBy) : "desktop-off"; }
+std::string AgentEngine::startDesk(const fleet::Command &command, const std::string &envelope) { return m_desk ? m_desk->start(command, envelope, m_commandApprovedBy) : "desktop-off"; }
 
 void AgentEngine::startDeskBroker()
 {
@@ -2300,7 +2300,7 @@ void AgentEngine::startDeskBroker()
     DeskBroker::Options o{m_config.desktop, m_config.report.url, machineHash(), m_identity.get(), m_config.hostGroups,
                           [this](const std::string &session) { return ticketFor(session); }};
     DeskBroker::Host host;
-    host.trust = [this](const fleet::SignedBy &by) { return m_trust->trustFor(by); };
+    host.trust = [this](const fleet::ApprovedBy &by) { return m_trust->trustFor(by); };
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
     host.log = [this](const std::string &level, const std::string &message) { record(level, {}, message); };
@@ -2323,7 +2323,7 @@ void AgentEngine::reportSession(const std::string &id, const std::string &outcom
     queueRecord(r);
 }
 
-std::string AgentEngine::startTerminal(const fleet::Command &command) { return m_terminal ? m_terminal->start(command, m_commandSignedBy) : "terminal-off"; }
+std::string AgentEngine::startTerminal(const fleet::Command &command) { return m_terminal ? m_terminal->start(command, m_commandApprovedBy) : "terminal-off"; }
 
 void AgentEngine::startTerminalBroker()
 {
@@ -2339,9 +2339,9 @@ void AgentEngine::startTerminalBroker()
     m_terminal = std::make_unique<TerminalBroker>(*m_scheduler, std::move(o), std::move(host));
 }
 
-bool AgentEngine::wantsTwoPeople() const { return m_trust->trust().file() && !m_trust->trust().file()->cosign.empty(); }
+bool AgentEngine::wantsTwoPeople() const { return m_trust->trust().file() && !m_trust->trust().file()->twoPersonActions.empty(); }
 
-std::string AgentEngine::startManage(const fleet::Command &command) { return m_manage ? m_manage->start(command, m_commandSignedBy) : "manage-off"; }
+std::string AgentEngine::startManage(const fleet::Command &command) { return m_manage ? m_manage->start(command, m_commandApprovedBy) : "manage-off"; }
 
 void AgentEngine::startManageBroker()
 {
@@ -2360,7 +2360,7 @@ std::string AgentEngine::startRestart(const fleet::Command &command)
 {
     if (!m_restarts) return "restart-off";
     if (const std::string why = m_restarts->refusal(); !why.empty()) return why;
-    return m_restarts->start(command.id, m_commandSignedBy.describe()) ? "" : "start";
+    return m_restarts->start(command.id, m_commandApprovedBy.describe()) ? "" : "start";
 }
 
 // Work that a restart would leave half done. A download goes on by itself afterwards.
@@ -2376,8 +2376,8 @@ std::string AgentEngine::workInTheWay() const
 std::string AgentEngine::startCollect(const fleet::Command &command)
 {
     if (!m_bundles) return "collect-off";
-    const std::string why = m_bundles->start(command.id, command.collect, m_commandSignedBy.keys());
-    if (why.empty()) record("info", {}, "command " + command.id + ": collecting " + command.collect.describe() + " for " + m_commandSignedBy.describe());
+    const std::string why = m_bundles->start(command.id, command.collect, m_commandApprovedBy.keys());
+    if (why.empty()) record("info", {}, "command " + command.id + ": collecting " + command.collect.describe() + " for " + m_commandApprovedBy.describe());
     return why;
 }
 
@@ -2385,7 +2385,7 @@ std::string AgentEngine::sendWake(const fleet::Command &command)
 {
     const std::string why = m_wakeSender ? m_wakeSender->send(command.wake) : "wake-off";
     record(why.empty() ? "info" : "warn", {}, "command " + command.id + ": wake packets for " + std::to_string(command.wake.macs.size()) + " address(es) "
-        + (why.empty() ? "sent" : "not sent (" + why + ")") + ", asked by " + m_commandSignedBy.describe());
+        + (why.empty() ? "sent" : "not sent (" + why + ")") + ", asked by " + m_commandApprovedBy.describe());
     return why;
 }
 
@@ -2437,7 +2437,7 @@ std::string AgentEngine::scheduleScript(const fleet::Command &command)
 {
     const std::string why = scriptRefusal(command.script);
     if (!why.empty() && why != "busy") return why;
-    return m_tasks ? m_tasks->add(command, m_commandSignedBy) : "start";
+    return m_tasks ? m_tasks->add(command, m_commandApprovedBy) : "start";
 }
 
 void AgentEngine::startTaskRunner()
@@ -2447,10 +2447,10 @@ void AgentEngine::startTaskRunner()
     host.trust = [this]() -> const Trust & { return m_trust->trust(); };
     // an owner who takes no commands any more wants no scripts from earlier ones either
     host.refusal = [this](const fleet::Script &s) { return m_config.report.commands ? scriptRefusal(s) : std::string("commands-off"); };
-    host.start = [this](const fleet::Command &run, const fleet::SignedBy &by) {
-        const fleet::SignedBy current = std::exchange(m_commandSignedBy, by);
+    host.start = [this](const fleet::Command &run, const fleet::ApprovedBy &by) {
+        const fleet::ApprovedBy current = std::exchange(m_commandApprovedBy, by);
         const bool started = startScript(run);
-        m_commandSignedBy = current;
+        m_commandApprovedBy = current;
         return started;
     };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
@@ -2479,15 +2479,15 @@ base::Json AgentEngine::schedules() const
 
 std::string AgentEngine::takeMessage(const fleet::Command &command)
 {
-    return m_messages ? m_messages->add(command.id, m_commandSignedBy.describe(), command.message, command.expires) : "messages-off";
+    return m_messages ? m_messages->add(command.id, m_commandApprovedBy.describe(), command.message, command.expires) : "messages-off";
 }
 
 std::string AgentEngine::changeAccount(const fleet::Command &command)
 {
     if (!m_config.accountsEnabled) return "accounts-off";
     const fleet::AccountChange &c = command.localAccount;
-    const std::string why = c.forATime() ? m_adminTerms->give({c.name, *c.minutes, "command", m_commandSignedBy.describe(), {}}, command.id) : m_adminTerms->change(command.id, c);
-    record(why.empty() ? "info" : "warn", {}, "command " + command.id + ": " + command.localAccount.describe() + ", asked by " + m_commandSignedBy.describe() + (why.empty() ? "" : " (" + why + ")"));
+    const std::string why = c.forATime() ? m_adminTerms->give({c.name, *c.minutes, "command", m_commandApprovedBy.describe(), {}}, command.id) : m_adminTerms->change(command.id, c);
+    record(why.empty() ? "info" : "warn", {}, "command " + command.id + ": " + command.localAccount.describe() + ", asked by " + m_commandApprovedBy.describe() + (why.empty() ? "" : " (" + why + ")"));
     return why;
 }
 
@@ -2737,7 +2737,7 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
         std::string why;
         if (const std::string code = m_secrecy->open(&*v.command, &why); !code.empty()) {
             record("warn", {}, "command " + v.command->id + " (run-script): refused (" + code + ")" + (why.empty() ? "" : ": " + why));
-            queueCommandResult(v.command->id, "refused", code, v.signedBy);
+            queueCommandResult(v.command->id, "refused", code, v.approvedBy);
             m_scheduler->post([this] { flushReports(); });
             continue;
         }
@@ -2745,9 +2745,9 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
         const auto result = CommandExecutor(target).run(v);
         record("info", v.command->product,
             "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + ")" +
-                " approved by " + v.signedBy.describe() + ": " + result.outcome);
-        setCommandSignedBy({});
-        queueCommandResult(v.command->id, result.outcome, result.code, v.signedBy);
+                " approved by " + v.approvedBy.describe() + ": " + result.outcome);
+        setCommandApprovedBy({});
+        queueCommandResult(v.command->id, result.outcome, result.code, v.approvedBy);
         m_scheduler->post([this] { flushReports(); });
     }
 }
@@ -2762,8 +2762,8 @@ void AgentEngine::settleLateInstalls()
     for (const LateInstall &l : now) {
         EngineCommands target(*this, {}, false);
         CommandExecutor::Result r{"refused", "expired"};
-        if (base::Time::now() < l.command.expires) r = CommandExecutor(target).run(fleet::VerifiedCommand{.command = l.command, .signedBy = l.by});
-        setCommandSignedBy({});
+        if (base::Time::now() < l.command.expires) r = CommandExecutor(target).run(fleet::VerifiedCommand{.command = l.command, .approvedBy = l.by});
+        setCommandApprovedBy({});
         record("info", l.command.product, "command " + l.command.id + " (install), after a look at the catalogue: " + r.outcome + (r.code.empty() ? "" : " (" + r.code + ")"));
         queueCommandResult(l.command.id, r.outcome, r.code, l.by);
         m_scheduler->post([this] { flushReports(); });

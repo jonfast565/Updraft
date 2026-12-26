@@ -52,10 +52,10 @@ void SessionWindows::open(CommandAction kind, const QString &machine, const QStr
     quick_style::WindowPlace::bring(*it->second.window);
 }
 
-SignDesk *SessionWindows::signing() const
+ApproveDesk *SessionWindows::approving() const
 {
     for (const auto &[which, o] : m_open)
-        if (o.desk->signsHere()) return o.desk->signing();
+        if (o.desk->approvesHere()) return o.desk->approving();
     return nullptr;
 }
 

@@ -1,5 +1,6 @@
 // /mcp of the fleet server: who gets in, what each access key may do, that every endpoint is a tool or left out on purpose, and what the tools do.
-#include "../fleet_server/SigningBench.h"
+#include "../support/Answered.h"
+#include "../fleet_server/ApprovalBench.h"
 #include "CommandDrafts.h"
 #include "McpAnswer.h"
 #include "McpDoor.h"
@@ -353,9 +354,9 @@ public:
     }
 
     // The server signs for a key only when an admin said so while making it.
-    void theServerSignsForAKeyThatMay()
+    void theServerApprovesForAKeyThatMay()
     {
-        test::SigningBench b;
+        test::ApprovalBench b;
         b.s->options().mcp = true;
         b.admit();
         b.s->options().mcp = true;
@@ -363,12 +364,12 @@ public:
         b.s->stop();
         b.s->start();
         const Client c{*b.s};
-        const auto r = b.change(test::SigningBench::promote("1.0.0"));
+        const auto r = b.change(test::ApprovalBench::promote("1.0.0"));
         REQUIRE_MESSAGE(r.status == 200, r.text);
         const std::string signs = c.key(session, "read private change approve", "signs"), not_ = c.key(session, "read private change", "not");
         const Json policy = c.good(signs, "get_policy");
         UPDRAFT_COMPARE(policy["base"].asString(), b.base());
-        const Json change = Json().set("base", policy["base"]).set("changes", test::SigningBench::promote("1.1.0"));
+        const Json change = Json().set("base", policy["base"]).set("changes", test::ApprovalBench::promote("1.1.0"));
         REQUIRE(!c.call(not_, "change_policy", change).failure.empty());
         UPDRAFT_COMPARE(b.base(), policy["base"].asString());
         const Json done = c.good(signs, "change_policy", change);
@@ -449,10 +450,11 @@ public:
         for (const auto &[file, text] : std::vector<std::pair<const char *, std::string>>{{"pat.key", base::Crypto::toBase64(pat)}, {"kim.key", base::Crypto::toBase64(kim)}, {"root.pem", fleet.root.front().pem()}, {"trust.json", fleet.json()}, {"trust.json.sig", fleet.sig()}})
             REQUIRE(base::Fs::writeFileAtomic(at(file), text, base::Fs::Access::Private, nullptr));
         std::string said;
+        std::string answer;                 // what the person at the terminal types
         const auto run = [&](std::vector<std::string> args) {
             args.insert(args.begin(), {"fleet", "drafts"});
             args.insert(args.end(), {"--server", b.s.base(), "--token-file", ::updraft::test::tokenFile(b.op), "--root", at("root.pem"), "--trust", at("trust.json")});
-            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+            const auto r = test::Answered::run(UPDRAFTCTL_EXE, args, answer);
             said = r.output + r.errorOutput;
             return r.exitCode;
         };
@@ -467,14 +469,17 @@ public:
         const std::string script = draft(R"({"action":"run-script","script":{"interpreter":"sh","body":"echo one\nQueued by nobody\u001b[2J\n"},"all":true})");
         REQUIRE_MESSAGE((run({}) == 0 && has("acme-app") == false && has(install.c_str()) && has("Every machine")), said);
         REQUIRE_MESSAGE((run({"show", script}) == 0 && has("  | Queued by nobody<U+001B>") && said.find('\x1b') == std::string::npos), said);
-        UPDRAFT_COMPARE(run({"approve", install, "--key", at("kim.key"), "--yes"}), 1);      // no right to it
+        UPDRAFT_COMPARE(run({"approve", install, "--key", at("pat.key"), "--yes"}), 2);      // what it says is the server's word: nobody approves it unread
+        UPDRAFT_COMPARE(run({"approve", install, "--key", at("kim.key")}), 1);               // no right to it
         UPDRAFT_COMPARE(run({"approve", install, "--key", at("pat.key")}), 1);               // nobody said yes
         UPDRAFT_COMPARE(state(install), std::string("waiting"));
-        REQUIRE_MESSAGE(run({"approve", install, "--key", at("pat.key"), "--yes"}) == 0, said);
+        answer = "yes\n";
+        UPDRAFT_COMPARE(run({"approve", install, "--key", at("kim.key")}), 1);
+        REQUIRE_MESSAGE(run({"approve", install, "--key", at("pat.key")}) == 0, said);
         const Json commands = b.s.call("GET", "/admin/commands", b.op).body["commands"];
         REQUIRE_MESSAGE((commands.size() == 1 && commands[0]["product"].asString() == "acme-app"), commands.dump());
         UPDRAFT_COMPARE(state(install), std::string("sent"));
-        UPDRAFT_COMPARE(run({"approve", install, "--key", at("pat.key"), "--yes"}), 1);      // once
+        UPDRAFT_COMPARE(run({"approve", install, "--key", at("pat.key")}), 1);               // once
         REQUIRE_MESSAGE(run({"deny", script, "--yes"}) == 0, said);
         UPDRAFT_COMPARE(state(script), std::string("declined"));
         UPDRAFT_COMPARE(run({"approve"}), 2);
@@ -493,7 +498,7 @@ public:
         const auto later = now + std::chrono::days(CommandDrafts::kDays);
         UPDRAFT_COMPARE((*drafts.state(id, later))["state"].asString(), std::string("expired"));
         UPDRAFT_COMPARE(db->queryRow("SELECT payload FROM command_drafts")->text(0), std::string());
-        REQUIRE(!drafts.decline(id, later));
+        REQUIRE(!drafts.deny(id, later));
         REQUIRE(!drafts.state(id, later + std::chrono::days(CommandDrafts::kKeptDays)));
         for (int i = 0; i < CommandDrafts::kMaxWaiting; ++i) REQUIRE(drafts.add(one, "alex", now, &id).empty());
         REQUIRE(!drafts.add(one, "alex", now, &id).empty());
@@ -540,7 +545,7 @@ UPDRAFT_CASE(TstMcpServer, readsTheFleet)
 UPDRAFT_CASE(TstMcpServer, changesOneRuleAtATime)
 UPDRAFT_CASE(TstMcpServer, sortsAndTags)
 UPDRAFT_CASE(TstMcpServer, alertsStayWhereTheyGo)
-UPDRAFT_CASE(TstMcpServer, theServerSignsForAKeyThatMay)
+UPDRAFT_CASE(TstMcpServer, theServerApprovesForAKeyThatMay)
 UPDRAFT_CASE(TstMcpServer, draftsWaitForAPerson)
 UPDRAFT_CASE(TstMcpServer, draftsFromTheCommandLine)
 UPDRAFT_CASE(TstMcpServer, draftsAreForgotten)

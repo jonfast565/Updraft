@@ -9,7 +9,9 @@
 #include "Test.h"
 #include "TestHttpServer.h"
 #include "ThisComputer.h"
+#include "LyingServer.h"
 #include "Vouching.h"
+#include "updraft/base/Text.h"
 #include "updraft/base/Fs.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet_ui/VmCopy.h"
@@ -60,14 +62,14 @@ struct Ring {
     test::TestFleet fleet = test::Operators::fleet({&alex, &sam});
     test::ThisComputer here{fleet};
     std::string key = alex.pair.secretKey, why;
-    Ring() { fleet.account(alex.id()).may.emplace_back(Right::kEnrol); reopen(); }
+    Ring() { fleet.account(alex.id()).may.emplace_back(Right::kEnrol); test::ThisComputer::know(fleet); reopen(); }
     ~Ring() { KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string())); }
     void reopen() { KeyRing::use(std::make_unique<KeyRing>(store, dir.filePath("keys.json").toStdString())); }
     void save() { REQUIRE_MESSAGE(KeyRing::shared().add(key, &why), why); }
     // From now on two people sign these.
-    void cosign(const std::vector<std::string> &actions)
+    void needsTwo(const std::vector<std::string> &actions)
     {
-        fleet.file.cosign = actions;
+        fleet.file.twoPersonActions = actions;
         ++fleet.file.serial;
         REQUIRE(keys::KnownFleet::shared().take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Changed);
     }
@@ -86,6 +88,7 @@ struct World {
     QtFleetClient client;
     ConsoleCore core{&client};
     QStringList asked, said;
+    QString warned;
     KeyRef answer;   // what the person signs with; none: they said no
     QList<notify::Notification> told;
     qint64 serial = 0;   // each command after the one before, as the console counts them
@@ -110,8 +113,9 @@ struct World {
         machine(kId, "Lab host", R"({"vm.lab01":"suspended","vm.lab02":"started"})");
         QObject::connect(&core, &ConsoleCore::notice, &core, [this](const QString &text) { said << text; });
         QObject::connect(&core, &ConsoleCore::notificationRaised, &core, [this](const notify::Notification &n) { told << n; });
-        core.setAskToSign([this](const SignQuestion &q, SignQuestion::Answer yes) {
+        core.setAskToApprove([this](const ApprovalQuestion &q, ApprovalQuestion::Answer yes) {
             asked << q.summary;
+            warned = q.warning;
             if (!answer.none()) yes({answer, {}});
         });
         REQUIRE(client.setServer(QUrl(QString::fromStdString(base())), "admin").isEmpty());
@@ -121,6 +125,13 @@ struct World {
     {
         const std::string at = dir.filePath("updates/trust.json").toStdString();
         REQUIRE((base::Fs::writeFileAtomic(at, f.json()) && base::Fs::writeFileAtomic(at + ".sig", f.sig())));
+    }
+    // Alex says that this is the lab host: before that its name is the server's word, and nothing goes on a click.
+    void vouched(const Ring &r)
+    {
+        test::Vouching::by(r.fleet, r.alex, *server, kId.toStdString(), "Lab host");
+        core.joinDesk()->load();
+        UPDRAFT_TRY_COMPARE(core.joinDesk()->doubt(kId), QString(), 10000);
     }
     void refresh(int machines)
     {
@@ -182,6 +193,7 @@ public:
         Ring ring;
         ring.save();
         World d;
+        d.vouched(ring);
         int n = 0;
         const auto goes = [&](const std::function<void()> &f) {
             d.said.clear();
@@ -228,7 +240,7 @@ public:
         for (const auto &x : {two, group, all, script}) REQUIRE(!ConsoleCore::harmless(x));
 
         // two signatures needed: a person has to see that
-        ring.cosign({"vm"});
+        ring.needsTwo({"vm"});
         d.core.fleetTrust()->refresh();
         d.vm(VmOp::Start, "lab01");
         UPDRAFT_COMPARE(int(d.asked.size()), 7);
@@ -238,12 +250,12 @@ public:
     }
 
     // No window that could ask: then nothing is signed, whatever it was.
-    void nothingIsSignedWhenNobodyCanBeAsked()
+    void nothingIsApprovedWhenNobodyCanBeAsked()
     {
         Ring ring;
         ring.save();
         World d;
-        d.core.setAskToSign({});
+        d.core.setAskToApprove({});
         d.vm(VmOp::Stop, "lab02");
         d.core.controlJobs(JobOp::Stop, {QJsonObject{{"command", "cmd-1"}, {"machine", kId}}, QJsonObject{{"command", "cmd-2"}, {"machine", kId}}});
         d.core.openPush(CommandAction::CheckNow, {}, {kId});
@@ -257,10 +269,38 @@ public:
         REQUIRE(QGuiApplication::topLevelWindows().isEmpty());
     }
 
+    // The name on the button is what the server says. It could be another machine's.
+    void aNameNobodyVouchedForIsAskedAbout()
+    {
+        Ring ring;
+        ring.save();
+        World d;
+        d.core.joinDesk()->load();
+        UPDRAFT_TRY(d.core.joinDesk()->known(), 10000);
+        d.vm(VmOp::Start, "lab01");
+        UPDRAFT_COMPARE(int(d.asked.size()), 1);
+        REQUIRE_MESSAGE((d.warned.contains("Nobody has vouched") && d.warned.contains("Lab host")), qPrintable(d.warned));
+        UPDRAFT_COMPARE(d.sent(), 0);
+        d.vouched(ring);
+        d.vm(VmOp::Start, "lab01");
+        UPDRAFT_TRY(d.sent() == 1, 10000);
+        UPDRAFT_COMPARE(int(d.asked.size()), 1);
+        // the server gives it another name: the person vouched for "Lab host"
+        d.machine(kId, "Payroll", R"({"vm.lab01":"suspended"})");
+        d.refresh(1);
+        d.core.joinDesk()->load();
+        UPDRAFT_TRY(!d.core.joinDesk()->doubt(kId).isEmpty(), 10000);
+        d.vm(VmOp::Start, "lab01");
+        UPDRAFT_COMPARE(int(d.asked.size()), 2);
+        REQUIRE_MESSAGE(d.warned.contains("Payroll"), qPrintable(d.warned));
+        UPDRAFT_COMPARE(d.sent(), 1);
+    }
+
     void withoutAKeyOrWhenItIsRefusedItIsAsked()
     {
         Ring ring;
         World d;
+        d.vouched(ring);
         d.vm(VmOp::Start, "lab01");
         UPDRAFT_COMPARE(int(d.asked.size()), 1);   // none saved
         ring.save();
@@ -315,7 +355,7 @@ public:
         k.use(file);
         k.setRemember(true);
         UPDRAFT_COMPARE(k.accepted(), QString());
-        UPDRAFT_COMPARE(KeyRing::shared().signingKey().key, ring.key);
+        UPDRAFT_COMPARE(KeyRing::shared().approvalKey().key, ring.key);
         REQUIRE(QFile::exists(file));
 
         k.begin();
@@ -325,7 +365,7 @@ public:
         k.use(ring.file("other.key", Crypto::generateKeyPair().secretKey));
         UPDRAFT_COMPARE(k.key().path(), ring.dir.filePath("other.key").toStdString());
         UPDRAFT_COMPARE(k.accepted(), QString());
-        UPDRAFT_COMPARE(KeyRing::shared().signingKey().key, ring.key);
+        UPDRAFT_COMPARE(KeyRing::shared().approvalKey().key, ring.key);
     }
 
     void aSecondClickIsNotASecondCommand()
@@ -333,6 +373,7 @@ public:
         Ring ring;
         ring.save();
         World d;
+        d.vouched(ring);
         d.core.vmOp(kId, VmOp::Resume, {"lab01"}, {});
         d.core.vmOp(kId, VmOp::Resume, {"lab01"}, {});
         d.core.vmOp(kId, VmOp::Suspend, {"lab02"}, {});   // something else goes, with a higher serial than the one still on its way
@@ -347,6 +388,7 @@ public:
         Ring ring;
         ring.save();
         World d;
+        d.vouched(ring);
         const test::Operator other = test::Operator::everything("Somebody");
         fleet::Command c = *ConsoleCore::vmCommand(VmOp::Start, {"lab02"}, kId, 0).command;
         c.serial = fleet::CommandVerifier::highestAllowedSerial(base::Time::now()) - 1000;
@@ -447,6 +489,7 @@ public:
         Ring ring;
         ring.save();
         World d;
+        d.vouched(ring);
         d.core.vmOp(kId, VmOp::Stop, {"lab02"}, {});
         UPDRAFT_COMPARE(d.asked, QStringList{"Stop the VM “lab02” on Lab host."});
         d.core.vmOp(kId, VmOp::Stop, {"lab01", "lab02"}, {});
@@ -549,6 +592,74 @@ public:
         UPDRAFT_COMPARE(d.asked.size(), 2);
     }
 
+    // The server changes its answers under the console's hands: what goes out is what was approved, or nothing.
+    void aServerThatLies()
+    {
+        Ring ring;
+        World d;
+        d.machine(kOther, "Front desk");
+        d.refresh(2);
+        d.vouched(ring);
+        d.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
+        test::LyingServer liar(d.base());
+        REQUIRE(d.client.setServer(QUrl(QString::fromStdString(liar.base())), "admin").isEmpty());
+        UPDRAFT_TRY(d.client.connected(), 10000);
+
+        // Another key under a machine's name: whoever vouched did not vouch for that one
+        d.core.joinDesk()->load();
+        UPDRAFT_TRY(d.core.joinDesk()->known(), 10000);
+        UPDRAFT_TRY_COMPARE(d.core.joinDesk()->doubt(kId), QString(), 10000);
+        liar.about("/admin/enrolment", [](Json &j) {
+            Json all = Json::Array{};
+            for (const Json &m : j["machines"].array()) all.push(Json(m).set("key", Crypto::toBase64(Crypto::generateKeyPair().publicKey)));
+            j.set("machines", std::move(all));
+        });
+        d.core.joinDesk()->load();
+        UPDRAFT_TRY(d.core.joinDesk()->doubt(kId).contains("Nobody has vouched"), 10000);
+
+        // It failed on one machine, and the server names another that the command was never for
+        const auto built = PushPlanner::build(CommandAction::Install, "acme-app", "2.1.0", PushTarget{false, {}, {kId.toStdString()}}, false, QDateTime::currentDateTimeUtc(), d.next());
+        REQUIRE_MESSAGE(built.command, built.error);
+        const std::string id = built.command->id;
+        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status, 200);
+        d.report(R"({"type":"command_result","machine":")" + kId.toStdString() + R"(","command":")" + id + R"(","outcome":"failed","code":"download","final":true})");
+        d.client.refresh();
+        UPDRAFT_TRY(d.client.commands().size() == 1, 10000);
+        const std::string where = "/admin/commands/" + id + "/machines";
+        liar.rewrite(where, [](std::string &body) { body = base::Text::replaceAll(body, kId.toStdString(), kOther.toStdString()); });
+        d.core.pushAgain()->retryFailed(QString::fromStdString(id));
+        UPDRAFT_TRY(liar.asked(where) == 1 && !d.said.isEmpty(), 10000);
+        UPDRAFT_COMPARE(d.sent(), 1);
+        liar.rewrite(where, {});
+        d.asked.clear();
+        d.core.pushAgain()->retryFailed(QString::fromStdString(id));
+        UPDRAFT_TRY(d.sent() == 2, 10000);
+        REQUIRE_MESSAGE(d.asked[0].contains("Lab host"), qPrintable(d.asked[0]));
+
+        // The signed bytes of another command in the place of the one that was asked for
+        const auto other = PushPlanner::build(CommandAction::Restart, {}, {}, PushTarget{false, {}, {kId.toStdString()}}, false, QDateTime::currentDateTimeUtc(), d.next());
+        REQUIRE_MESSAGE(other.command, other.error);
+        const Json envelope = *Json::parse(test::Operators::sign(*other.command, ring.alex));
+        liar.about("/admin/commands/" + id + "/envelope", [&](Json &j) { j.set("envelope", envelope); });
+        d.said.clear();
+        d.asked.clear();
+        d.core.pushAgain()->again(QString::fromStdString(id));
+        UPDRAFT_TRY(d.heard("Not sent again"), 10000);
+        REQUIRE(d.asked.isEmpty());
+
+        // A draft that says something else than when it was read
+        const std::string wanted = Json().set("reason", "why").set("command", Json().set("action", "install").set("product", "acme-app").set("version", "2.1.0").set("machines", Json(Json::Array{kId.toStdString()}))).dump();
+        const auto left = d.call("POST", "/admin/drafts", wanted);
+        REQUIRE_MESSAGE(left.status == 200, left.body);
+        const QString draft = QString::fromStdString((*Json::parse(left.body))["id"].asString());
+        d.core.drafts()->refresh();
+        UPDRAFT_TRY(d.core.drafts()->find(draft) && d.core.drafts()->find(draft)->command, 10000);
+        liar.rewrite("/admin/drafts", [](std::string &body) { body = base::Text::replaceAll(body, "2.1.0", "1.0.0"); });
+        d.core.drafts()->refresh();
+        UPDRAFT_TRY(!d.core.drafts()->find(draft)->command, 10000);
+        REQUIRE(d.core.drafts()->find(draft)->problem.contains("changed"));
+    }
+
     // A script sent again goes through the scripts' own confirmation, with its typed count.
     void aScriptGoesOutAgainThroughItsOwnQuestion()
     {
@@ -571,7 +682,7 @@ public:
     void controlsWaitTooWhenTheyNeedTwo()
     {
         Ring ring;
-        ring.cosign({"job"});
+        ring.needsTwo({"job"});
         World d(&ring.fleet);
         d.core.fleetTrust()->refresh();
         d.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
@@ -581,7 +692,7 @@ public:
         REQUIRE(d.asked.last().contains("Needs two approvals"));
         UPDRAFT_TRY(d.heard("Approved first"), 10000);
         UPDRAFT_TRY_COMPARE(int(d.core.pending()->waiting().size()), 1, 10000);
-        UPDRAFT_COMPARE(SignerText::describe(d.core.pending()->waiting()[0].command()), QString("Job control: stop cmd-1"));
+        UPDRAFT_COMPARE(ApproverText::describe(d.core.pending()->waiting()[0].command()), QString("Job control: stop cmd-1"));
         UPDRAFT_COMPARE(offered, 0);
         UPDRAFT_COMPARE(d.sent(), 0);
         // decided by nobody while no window can show it
@@ -593,15 +704,15 @@ public:
     }
 
     // Whose key it is only the trust file says, and without a root there is none; a stranger's first signature the server keeps out.
-    void whoSignsHasToBeKnown()
+    void whoApprovesHasToBeKnown()
     {
         Ring ring;
-        ring.cosign({"run-script"});
+        ring.needsTwo({"run-script"});
         test::ThisComputer::forget();
         World d(&ring.fleet);
         d.core.fleetTrust()->refresh();
         fleet::Command c = test::Operators::script(d.next(), kId.toStdString());
-        c.cosign = true;
+        c.needsTwo = true;
         d.core.sendCommand(c, KeyRef::file(ring.file("signing.key", ring.key).toStdString()));
         REQUIRE_MESSAGE(d.heard("Choose the root certificate"), qPrintable(d.said.join('|')));
 
@@ -614,13 +725,13 @@ public:
         UPDRAFT_TRY_MESSAGE(why.contains("belongs to no account"), qPrintable(why), 5000);
         c.account = stranger.id();
         const auto letter = test::SealedScripts::of(c, {{kId.toStdString(), Crypto::generateKeyPair().publicKey}}, stranger.pair.secretKey, {ring.alex.pair.publicKey});
-        const Json first = Json().set("envelope", *Json::parse(fleet::CommandSigner::signFirst(letter, stranger.pair.secretKey)));
+        const Json first = Json().set("envelope", *Json::parse(fleet::CommandSigner::approveFirst(letter, stranger.pair.secretKey)));
         REQUIRE(d.call("POST", "/admin/pending", first.dump()).status != 200);
         UPDRAFT_COMPARE(d.sent(), 0);
     }
 
     // The second person sees all of it, and signs only with a key of their own.
-    void theReviewShowsAllOfItAndSignsOnlyWithAnotherKey()
+    void theReviewShowsAllOfItAndApprovesOnlyWithAnotherKey()
     {
         Ring ring;
         World d;
@@ -662,18 +773,18 @@ public:
     }
 
     // Names come from the trust file, by the fingerprints the machine reported; without it, the fingerprint.
-    void resultsSayWhoSigned()
+    void resultsSayWhoApproved()
     {
         const test::Operator alex("Alex from IT", {"run-script"}), sam("Sam", {"run-script"}), stranger("", {"run-script"});
         const Trust trust = test::Operators::trust({&alex, &sam});
-        const auto by = [&](const QJsonArray &signers) { return SignerText::of({{"signers", signers}}, trust); };
+        const auto by = [&](const QJsonArray &approvers) { return ApproverText::of({{"signers", approvers}}, trust); };
         const auto print = [](const test::Operator &o) { return QString::fromStdString(o.fingerprint()); };
         UPDRAFT_COMPARE(by({print(alex), print(sam)}), QString("Alex from IT and Sam"));
         UPDRAFT_COMPARE(by({print(stranger), "<b>Boss</b>"}), "unknown key " + print(stranger).left(16));   // not a fingerprint: dropped
         UPDRAFT_COMPARE(by({}), QString());
-        UPDRAFT_COMPARE(SignerText::refusal("cosign-missing"), QString("second approval missing"));
-        UPDRAFT_COMPARE(SignerText::refusal("unknown-key"), QString("approved by a key the machine does not trust"));
-        UPDRAFT_COMPARE(SignerText::refusal("disk-full"), QString("disk-full"));
+        UPDRAFT_COMPARE(ApproverText::refusal("cosign-missing"), QString("second approval missing"));
+        UPDRAFT_COMPARE(ApproverText::refusal("unknown-key"), QString("approved by a key the machine does not trust"));
+        UPDRAFT_COMPARE(ApproverText::refusal("disk-full"), QString("disk-full"));
     }
 
     // ---- who can read a script ----
@@ -711,19 +822,30 @@ public:
         const KeyRef mine = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
         fleet::Command command = *PushPlanner::buildScript(test::Operators::script(1, a).script, both, QDateTime::currentDateTimeUtc(), 0).command;
         command.account = ring.alex.id();   // PushController::stamp does that before anything is sealed
-        REQUIRE(!scripts.seal(command, mine, true).command);
+        const std::vector<std::string> ids{a};
+        REQUIRE(!scripts.seal(command, mine, {true, ids}).command);
         scripts.setMachines({joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Open)});
-        REQUIRE(!scripts.seal(command, mine, false).command);
-        auto sealed = scripts.seal(command, mine, true);
+        REQUIRE(!scripts.seal(command, mine, {false, ids}).command);
+        auto sealed = scripts.seal(command, mine, {true, ids});
         REQUIRE_MESSAGE(sealed.command, sealed.error);
         REQUIRE((sealed.command->machines == std::vector<std::string>{a} && !sealed.command->allMachines));
         REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, a1.secretKey, nullptr));
         UPDRAFT_COMPARE(SealedLetter::readers(sealed.command->sealedScript), std::size_t(2));
         scripts.setTrust(test::Operators::trust({&ring.alex, &ring.sam}, {"run-script"}));
-        command.cosign = true;
-        sealed = scripts.seal(command, mine, true);
+        command.needsTwo = true;
+        sealed = scripts.seal(command, mine, {true, ids});
         REQUIRE_MESSAGE(sealed.command, sealed.error);
         REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, ring.sam.pair.secretKey, nullptr));
+
+        // the server says who "everyone" is: another machine than those on the screen, and nothing is sealed
+        const auto b1 = Crypto::generateKeyPair();
+        scripts.setMachines({joined(a, Standing::Vouched, "Lab host", a1.publicKey), joined(b, Standing::Vouched, "Front desk", b1.publicKey)});
+        for (const auto &to : {PrivateScripts::To{false, ids}, PrivateScripts::To{true, ids}, PrivateScripts::To{false, {}}}) {
+            sealed = scripts.seal(command, mine, to);
+            REQUIRE_MESSAGE((!sealed.command && sealed.error.find("changed since they were shown") != std::string::npos), sealed.error);
+        }
+        UPDRAFT_COMPARE(scripts.offer(both, false).ids, (std::vector<std::string>{a, b}));
+        REQUIRE(scripts.seal(command, mine, {false, scripts.offer(both, false).ids}).command);
     }
 
     void whoARunReaches()
@@ -898,6 +1020,7 @@ public:
 
 UPDRAFT_CASE(TstConsoleCore, harmlessWorkGoesOnTheClick)
 UPDRAFT_CASE(TstConsoleCore, theRestIsStillAskedAbout)
+UPDRAFT_CASE(TstConsoleCore, aNameNobodyVouchedForIsAskedAbout)
 UPDRAFT_CASE(TstConsoleCore, withoutAKeyOrWhenItIsRefusedItIsAsked)
 UPDRAFT_CASE(TstConsoleCore, aSavedKeyIsUsedWithoutAQuestion)
 UPDRAFT_CASE(TstConsoleCore, aPickedKeyIsRememberedOnlyWhenAccepted)
@@ -909,10 +1032,11 @@ UPDRAFT_CASE(TstConsoleCore, aVmIsCopied)
 UPDRAFT_CASE(TstConsoleCore, severalVmsAndJobsAreOneQuestion)
 UPDRAFT_CASE(TstConsoleCore, oneMachineIsWokenAtOnceAndTwoAreAskedAbout)
 UPDRAFT_CASE(TstConsoleCore, aCommandGoesOutAgain)
+UPDRAFT_CASE(TstConsoleCore, aServerThatLies)
 UPDRAFT_CASE(TstConsoleCore, aScriptGoesOutAgainThroughItsOwnQuestion)
-UPDRAFT_CASE(TstConsoleCore, whoSignsHasToBeKnown)
-UPDRAFT_CASE(TstConsoleCore, theReviewShowsAllOfItAndSignsOnlyWithAnotherKey)
-UPDRAFT_CASE(TstConsoleCore, resultsSayWhoSigned)
+UPDRAFT_CASE(TstConsoleCore, whoApprovesHasToBeKnown)
+UPDRAFT_CASE(TstConsoleCore, theReviewShowsAllOfItAndApprovesOnlyWithAnotherKey)
+UPDRAFT_CASE(TstConsoleCore, resultsSayWhoApproved)
 UPDRAFT_CASE(TstConsoleCore, aScriptIsSealedOnlyToWhomSomebodyVouchedFor)
 UPDRAFT_CASE(TstConsoleCore, whoARunReaches)
 UPDRAFT_CASE(TstConsoleCore, theSameAgainAsksOnlyOnce)
@@ -922,5 +1046,5 @@ UPDRAFT_CASE(TstConsoleCore, theServersRecordIsRead)
 UPDRAFT_CASE(TstConsoleCore, aTableIsSavedForItsOwnerOnly)
 UPDRAFT_CASE(TstConsoleCore, theSharedTokenForgetsNoMachine)
 UPDRAFT_CASE(TstConsoleCore, filesAreRememberedWhileTheyAreThere)
-UPDRAFT_CASE(TstConsoleCore, nothingIsSignedWhenNobodyCanBeAsked)
+UPDRAFT_CASE(TstConsoleCore, nothingIsApprovedWhenNobodyCanBeAsked)
 UPDRAFT_CASE(TstConsoleCore, controlsWaitTooWhenTheyNeedTwo)

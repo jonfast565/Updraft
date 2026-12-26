@@ -133,7 +133,7 @@ void ViewerSession::hello(const std::string &message)
     const auto h = Handshake::decode(message);
     if (!h) return stop("protocol");
     const std::string transcript = fleet::SessionProof::text(m_opt.session, m_opt.keys.publicKey, h->hostKey, m_opt.machineId);
-    if (!fleet::SessionProof::signedBy(h->machineKey, h->signature, transcript)) return stop("not-the-machine");
+    if (!fleet::SessionProof::approvedBy(h->machineKey, h->signature, transcript)) return stop("not-the-machine");
     if (!m_opt.expectedKey.empty() && m_opt.expectedKey != h->machineKey) return stop("key-changed");
     auto keys = Handshake::viewer(m_opt.keys, h->hostKey, transcript);
     if (!keys) return stop("protocol");

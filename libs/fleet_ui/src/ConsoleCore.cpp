@@ -12,7 +12,7 @@
 #include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/ServerReason.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/keys/KnownFleet.h"
@@ -67,7 +67,7 @@ void ConsoleCore::trustChanged()
 
 void ConsoleCore::follow(Publishing *publishing)
 {
-    const auto choose = [this, publishing] { publishing->setServer(m_client->server().toString(), m_serverAccount->signs()); };
+    const auto choose = [this, publishing] { publishing->setServer(m_client->server().toString(), m_serverAccount->approves()); };
     connect(m_serverAccount, &ServerAccount::changed, publishing, choose);
     connect(publishing, &Publishing::trustSeen, m_trust, &FleetTrust::refresh);
     choose();
@@ -76,6 +76,7 @@ void ConsoleCore::follow(Publishing *publishing)
 void ConsoleCore::follow(RolloutPlans *plans)
 {
     plans->setPrivate(m_private);
+    plans->setNames({[this](const std::string &id) { return m_joinDesk->nameOf(QString::fromStdString(id)); }, [this](const std::vector<std::string> &ids) { return m_joinDesk->doubts(ids); }});
     const auto trust = [this, plans] { plans->setTrust(m_trust->trust()); };
     connect(m_trust, &FleetTrust::changed, plans, trust);
     trust();
@@ -119,11 +120,10 @@ void ConsoleCore::onConnection(bool ok, const QString &problem)
 void ConsoleCore::connectDesks()
 {
     ScriptDesk::Console c;
-    c.send = [this](const fleet::Command &command, const keys::KeyRef &key, bool leaveOut, PushController::Done done) {
-        const bool cosign = needsTwo(command.action);
-        const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned({command, {}}) : BuiltCommand{command, {}};
+    c.send = [this](const fleet::Command &command, const keys::KeyRef &key, const PrivateScripts::To &to, PushController::Done done) {
+        const BuiltCommand ready = needsTwo(command.action) ? fleet::CommandBuilder::byTwoPeople({command, {}}) : BuiltCommand{command, {}};
         if (!ready.command) return done(false, QString::fromStdString(ready.error));
-        sendCommand(*ready.command, key, std::move(done), leaveOut);
+        sendCommand(*ready.command, key, std::move(done), to);
     };
     c.privately = m_private;
     c.lastSerial = [this] { return lastSerial(); };
@@ -233,12 +233,12 @@ void ConsoleCore::vmCopies(const QString &machine, const fleet::Vms &copies)
     requestControl(fleet::CommandBuilder::buildVms(copies, t, base::Time::now(), lastSerial(), 60), summary);
 }
 
-// The account that is likely to sign next: of the key used last, else of the saved one. "" when it is not known.
+// The account that is likely to approve next: of the key used last, else of the saved one. "" when it is not known.
 std::string ConsoleCore::account() const
 {
-    const auto last = m_lastKey.none() || m_lastKey.isSaved() ? keys::SigningKey() : keys::SigningKey::load(m_lastKey);
-    const auto saved = keys::KeyRing::shared().signer();
-    const std::string key = last.ok() ? keys::SigningKey::publicKeyOf(last.key) : saved ? saved->publicKey : std::string();
+    const auto last = m_lastKey.none() || m_lastKey.isSaved() ? keys::ApprovalKey() : keys::ApprovalKey::load(m_lastKey);
+    const auto saved = keys::KeyRing::shared().approver();
+    const std::string key = last.ok() ? keys::ApprovalKey::publicKeyOf(last.key) : saved ? saved->publicKey : std::string();
     const auto who = key.empty() ? std::nullopt : keys::KnownFleet::shared().holder(key);
     return who ? who->id : std::string();
 }
@@ -345,20 +345,21 @@ QJsonObject ConsoleCore::machineById(const QString &id) const
     return m.isEmpty() ? QJsonObject{{"id", id}} : m;
 }
 
-void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then)
+// `warning`: what is lost for good. `doubt`: why a machine may not be the one it is called.
+void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, const QString &doubt, std::function<void(const keys::KeyRef &)> then)
 {
     const QString text = needsTwo(action) ? summary + QStringLiteral(" Needs two approvals: it waits for another person.") : summary;
-    askKey({QStringLiteral("Approve and send"), text, warning, QStringLiteral("Approve and send"), !warning.isEmpty()}, std::move(then));
+    askKey({QStringLiteral("Approve and send"), text, warning.isEmpty() || doubt.isEmpty() ? warning + doubt : warning + u' ' + doubt, QStringLiteral("Approve and send"), !warning.isEmpty()}, std::move(then));
 }
 
-void ConsoleCore::askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then)
+void ConsoleCore::askKey(const ApprovalQuestion &question, std::function<void(const keys::KeyRef &)> then)
 {
-    const auto answer = [this, self = QPointer(this), then = std::move(then)](const SignQuestion::Signed &s) {
+    const auto answer = [this, self = QPointer(this), then = std::move(then)](const ApprovalQuestion::Approved &s) {
         if (!self || s.key.none()) return;
         m_lastKey = s.key;
         then(s.key);
     };
-    if (m_askToSign) m_askToSign(question, answer);
+    if (m_askToApprove) m_askToApprove(question, answer);
 }
 
 bool ConsoleCore::harmless(const fleet::Command &c)
@@ -376,7 +377,7 @@ bool ConsoleCore::harmless(const fleet::Command &c)
 bool ConsoleCore::sendsAtOnce(const fleet::Command &c)
 {
     auto &ring = keys::KeyRing::shared();
-    return harmless(c) && !needsTwo(c.action) && ring.signer() && ring.signingKey().ok();
+    return harmless(c) && !needsTwo(c.action) && ring.approver() && ring.approvalKey().ok();
 }
 
 void ConsoleCore::requestPicture(const QString &machine, const QString &vm)
@@ -397,9 +398,9 @@ void ConsoleCore::changeAccount(const QString &machine, const fleet::AccountChan
 }
 
 // With the second signature its action needs, if it does.
-void ConsoleCore::sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done)
+void ConsoleCore::sendApproved(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done)
 {
-    const BuiltCommand ready = built.command && needsTwo(built.command->action) ? fleet::CommandBuilder::cosigned(built) : built;
+    const BuiltCommand ready = built.command && needsTwo(built.command->action) ? fleet::CommandBuilder::byTwoPeople(built) : built;
     if (ready.command) sendCommand(*ready.command, key, std::move(done));
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
@@ -408,8 +409,10 @@ void ConsoleCore::requestControl(const BuiltCommand &built, const QString &summa
 {
     if (!operatorOrSay()) return;
     if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
-    if (!ask && warning.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
-    askWhichKey(built.command->action, summary, warning, [this, built, done = std::move(done)](const keys::KeyRef &key) { sendSigned(built, key, done); });
+    const bool wakes = built.command->action == fleet::CommandAction::Wake;   // what it names is who sends, and any of them may
+    const QString doubt = wakes ? QString() : m_joinDesk->doubts(built.command->machines);
+    if (!ask && warning.isEmpty() && doubt.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
+    askWhichKey(built.command->action, summary, warning, doubt, [this, built, done = std::move(done)](const keys::KeyRef &key) { sendApproved(built, key, done); });
 }
 
 void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs)
@@ -440,14 +443,17 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
     if (!operatorOrSay()) return;
     std::vector<fleet::Command> commands;
     qint64 last = lastSerial();
+    std::vector<std::string> all;
+    for (const QJsonObject &j : jobs)
+        if (std::string id = j.value(u"machine").toString().toStdString(); std::find(all.begin(), all.end(), id) == all.end()) all.push_back(std::move(id));
     for (const auto &[command, on] : machines) {
         BuiltCommand built = jobCommand(op, command, on, last);
-        if (needsTwo(fleet::CommandAction::Job)) built = fleet::CommandBuilder::cosigned(built);
+        if (needsTwo(fleet::CommandAction::Job)) built = fleet::CommandBuilder::byTwoPeople(built);
         if (!built.command) return showNotice(QString::fromStdString(built.error), Tone::Danger);
         last = built.command->serial;
         commands.push_back(*built.command);
     }
-    askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()), {},
+    askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()), {}, m_joinDesk->doubts(all),
                 [this, commands = std::move(commands)](const keys::KeyRef &key) { sendInTurn(commands, key); });
 }
 
@@ -494,13 +500,13 @@ void ConsoleCore::askForKey()
     if (!why.isEmpty()) showNotice(why, Tone::Danger);
 }
 
-void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &key, PushController::Done done, bool leaveOut)
+void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &key, PushController::Done done, const PrivateScripts::To &to)
 {
-    const auto signer = keys::SigningKey::load(key);
+    const auto approver = keys::ApprovalKey::load(key);
     std::string why;
-    const auto stamped = signer.ok() ? PushController::stamp(m_client, given, keys::SigningKey::publicKeyOf(signer.key), &why) : std::nullopt;
+    const auto stamped = approver.ok() ? PushController::stamp(m_client, given, keys::ApprovalKey::publicKeyOf(approver.key), &why) : std::nullopt;
     if (!stamped) {
-        const QString text = QString::fromStdString(signer.ok() ? why : signer.error);
+        const QString text = QString::fromStdString(approver.ok() ? why : approver.error);
         showNotice(text, Tone::Danger);
         if (done) done(false, text);
         return;
@@ -508,20 +514,20 @@ void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &k
     const fleet::Command command = *stamped;
     m_lastSent = std::max<qint64>(m_lastSent, command.serial);
     const bool script = command.action == fleet::CommandAction::RunScript;
-    const BuiltCommand out = script ? m_private->seal(command, key, leaveOut) : BuiltCommand{command, {}};
+    const BuiltCommand out = script ? m_private->seal(command, key, to) : BuiltCommand{command, {}};
     if (!out.command) {   // never in clear instead
         const QString why = QStringLiteral("Not sent. %1").arg(QString::fromStdString(out.error));
         showNotice(why, Tone::Danger);
         if (done) done(false, why);
         return;
     }
-    PushController::send(m_client, *out.command, key, [this, script, id = QString::fromStdString(command.id), command, key, leaveOut, done = std::move(done)](bool ok, const QString &message) {
-        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your command"), [this, command, key, done, leaveOut] { sendCommand(command, key, done, leaveOut); });
-        if (ok && script) m_signedScripts.remember(id, command.script);
+    PushController::send(m_client, *out.command, key, [this, script, id = QString::fromStdString(command.id), command, key, to, done = std::move(done)](bool ok, const QString &message) {
+        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your command"), [this, command, key, done, to] { sendCommand(command, key, done, to); });
+        if (ok && script) m_approvedScripts.remember(id, command.script);
         if (ok) m_drafts->sent(command);
         showNotice(message, ok ? Tone::Success : Tone::Danger);
         if (done) done(ok, message);
-        if (ok && !command.cosign && hasResults(command)) emit answersExpected(id);
+        if (ok && !command.needsTwo && hasResults(command)) emit answersExpected(id);
     });
 }
 
@@ -589,7 +595,7 @@ void ConsoleCore::askHowToWake(const QStringList &ids)
     });
 }
 
-// One signed command for each network, and one question for all of them. Nothing answers a wake packet, so what follows is
+// One approved command for each network, and one question for all of them. Nothing answers a wake packet, so what follows is
 // waiting for the machines to report.
 void ConsoleCore::wake(const fleet::WakePlan &plan)
 {
@@ -606,7 +612,7 @@ void ConsoleCore::wake(const fleet::WakePlan &plan)
         fleet::CommandTarget t;
         t.machines = {s.sender};
         BuiltCommand built = fleet::CommandBuilder::buildWake(s.wake, t, base::Time::now(), last);
-        if (built.command && plan.sends.size() > 1 && needsTwo(fleet::CommandAction::Wake)) built = fleet::CommandBuilder::cosigned(built);
+        if (built.command && plan.sends.size() > 1 && needsTwo(fleet::CommandAction::Wake)) built = fleet::CommandBuilder::byTwoPeople(built);
         if (!built.command) return showNotice(QString::fromStdString(built.error), Tone::Danger);
         last = built.command->serial;
         commands.push_back(*built.command);
@@ -619,7 +625,7 @@ void ConsoleCore::wake(const fleet::WakePlan &plan)
     };
     if (commands.size() == 1) return requestControl({commands.front(), {}}, (lines + missing).join(u' '), {}, done, woken > 1);
     if (woken == 1 && sendsAtOnce(commands.front())) return sendInTurn(std::move(commands), keys::KeyRef::saved(), done);
-    askWhichKey(fleet::CommandAction::Wake, (lines + missing).join(u'\n'), {}, [this, commands = std::move(commands), done](const keys::KeyRef &key) { sendInTurn(commands, key, done); });
+    askWhichKey(fleet::CommandAction::Wake, (lines + missing).join(u'\n'), {}, {}, [this, commands = std::move(commands), done](const keys::KeyRef &key) { sendInTurn(commands, key, done); });
 }
 
 void ConsoleCore::runFix(const QString &rule, const QStringList &machines)

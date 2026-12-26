@@ -106,8 +106,8 @@ public:
         REQUIRE(!b.act(Op::Resume)["on"].toBool());
         UPDRAFT_COMPARE(b.act(Op::Resume, "why"), QString("It is paused on none of them."));
         REQUIRE(QuickLook::click(b.w(), Bench::button(Op::Pause)));
-        UPDRAFT_TRY(QuickLook::item(b.w(), "signSummary"), 5000);
-        UPDRAFT_COMPARE(QuickLook::text(b.w(), "signSummary"), QString::fromUtf8("Pause the schedule “Reports” on 2 machines. It stays paused until you resume it."));
+        UPDRAFT_TRY(QuickLook::item(b.w(), "approveSummary"), 5000);
+        UPDRAFT_COMPARE(QuickLook::text(b.w(), "approveSummary"), QString::fromUtf8("Pause the schedule “Reports” on 2 machines. It stays paused until you resume it."));
         b.look("schedules-3-pause");
         REQUIRE(QuickLook::click(b.w(), "yes"));
         UPDRAFT_TRY_COMPARE(b.sent(), 2, 10000);

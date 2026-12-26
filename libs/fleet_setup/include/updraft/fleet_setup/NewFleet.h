@@ -59,7 +59,6 @@ public:
     const std::string &user() const { return m_user; }
     std::string adopt();                             // "" or why not; undo() then
     void undo();
-    std::string saveRoot(const std::string &file) const;   // a copy of the root's private key, readable only by its owner; "" or why not
 
 private:
     std::string make(const Wanted &w);

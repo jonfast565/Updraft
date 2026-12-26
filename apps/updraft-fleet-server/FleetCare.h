@@ -1,7 +1,7 @@
 #pragma once
 #include "AuditLog.h"
 #include "MachineStore.h"
-#include "MaySign.h"
+#include "MayApprove.h"
 
 #include "updraft/httpserver/HttpServer.h"
 
@@ -30,7 +30,7 @@ public:
         : m_db(db), m_machines(machines), m_audit(audit), m_changed(std::move(changed)), m_changesDays(changesDays) {}
 
     // Who asks. `signs`: they may cause a signature of the server, so they may change the tags that decide who gets which software (Assignments).
-    struct By { std::string name; MaySign signs; };
+    struct By { std::string name; MayApprove approves; };
     // False for a path it does not own.
     bool handle(const ResponderPtr &s, const Request &r, const By &who) const;
     void tick(updraft::base::TimePoint now);   // once a minute: exceptions whose time is up, and now and then the day's counts

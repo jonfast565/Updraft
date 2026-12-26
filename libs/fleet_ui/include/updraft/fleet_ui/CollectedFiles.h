@@ -2,7 +2,7 @@
 #include "updraft/fleet_ui/Export.h"
 
 #include "updraft/bundle/BundleReader.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <QImage>
 #include <QList>
@@ -10,7 +10,7 @@
 
 namespace updraft::fleet_ui {
 
-// What a machine sent back for a collect command, sealed to whoever signed it.
+// What a machine sent back for a collect command, sealed to whoever approved it.
 class UPDRAFT_FLEET_UI_EXPORT CollectedFiles {
 public:
     using Pictures = QList<std::pair<QString, QImage>>;

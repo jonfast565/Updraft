@@ -1,12 +1,12 @@
 #pragma once
 #include "updraft/fleet_ui/AccountForm.h"
 #include "updraft/fleet_ui/SessionsList.h"
-#include "updraft/fleet_ui/SignQuestion.h"
-#include "updraft/fleet_ui/SignersDesk.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/ApproversDesk.h"
 
 namespace updraft::fleet_ui {
 
-// Who may use this fleet server: the accounts, what the server asks of a sign-in, and (signers()) who may sign. A role, "disabled" and the
+// Who may use this fleet server: the accounts, what the server asks of a sign-in, and (approvers()) who may approve. A role, "disabled" and the
 // rules for signing in are only marked by a click; "Apply…" says what it ends before anything happens.
 class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject {
     Q_OBJECT
@@ -40,9 +40,9 @@ class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject {
     Q_PROPERTY(QString company READ company NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel *companyFacts READ companyFacts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AccountForm *form READ form CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::SignersDesk *signers READ signers CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::ApproversDesk *approvers READ approvers CONSTANT FINAL)
 public:
-    enum View { SigningIn, Signing };
+    enum View { SigningIn, Approvals };
     Q_ENUM(View)
     enum State { Shown, Loading, NoMatch, Failed };
     Q_ENUM(State)
@@ -84,7 +84,7 @@ public:
     QString company() const;
     RowsModel *companyFacts() { return &m_companyFacts; }
     AccountForm *form() { return &m_form; }
-    SignersDesk *signers() { return &m_signers; }
+    ApproversDesk *approvers() { return &m_approvers; }
 
     Q_INVOKABLE void retry() { load(); }
     Q_INVOKABLE void create();
@@ -124,7 +124,7 @@ private:
     ConsoleCore *m_core;
     SureQuestion::Ask m_ask;
     AccountForm m_form;
-    SignersDesk m_signers;
+    ApproversDesk m_approvers;
     SessionsList m_sessions;
     RowsModel m_list, m_facts, m_policy, m_companyFacts;
     QJsonArray m_accounts;

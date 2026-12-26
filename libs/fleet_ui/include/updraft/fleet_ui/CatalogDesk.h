@@ -67,12 +67,12 @@ public:
     Q_INVOKABLE void withdraw();
     Q_INVOKABLE void remove();
     Q_INVOKABLE void send();
-    Q_INVOKABLE void resign();
+    Q_INVOKABLE void approveAgain();
     Q_INVOKABLE void retry() { m_store->load(); }
     Q_INVOKABLE void close() { m_shelf.select({}); }
 
 signals:
-    void publishingWanted();                        // where signed files go is chosen in Settings
+    void publishingWanted();                        // where approved files go is chosen in Settings
     void changed();
 
 private:

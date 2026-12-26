@@ -134,7 +134,8 @@ struct ScriptWorld {
     std::string fromHere(const fleet::Command &c)
     {
         bool sent = false;
-        core.sendCommand(c, keys::KeyRef::file(path("publisher.key")), [&sent](bool ok, const QString &why) { REQUIRE_MESSAGE(ok, qPrintable(why)); sent = true; });
+        core.sendCommand(c, keys::KeyRef::file(path("publisher.key")), [&sent](bool ok, const QString &why) { REQUIRE_MESSAGE(ok, qPrintable(why)); sent = true; },
+                         {false, core.privateScripts()->offer({c.allMachines, c.hostGroups, c.machines}, false).ids});
         UPDRAFT_TRY(sent, 10000);
         if (c.action == fleet::CommandAction::RunScript) ran(c);
         return c.id;

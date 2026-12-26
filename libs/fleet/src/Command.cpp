@@ -60,16 +60,16 @@ private:
     }
 };
 
-bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
+bool refuse(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 
 template <typename Valid>
 bool readList(const Json &o, const char *key, Valid valid, std::size_t maxCount, std::vector<std::string> *out, std::string *why)
 {
     if (!o.contains(key)) return true;
     const Json &v = o[key];
-    if (!v.isArray() || v.size() > maxCount) return reject(why, std::string(key) + " must be a short list");
+    if (!v.isArray() || v.size() > maxCount) return refuse(why, std::string(key) + " must be a short list");
     for (const Json &e : v.array()) {
-        if (!e.isString() || !valid(e.asString())) return reject(why, std::string("invalid entry in ") + key);
+        if (!e.isString() || !valid(e.asString())) return refuse(why, std::string("invalid entry in ") + key);
         out->push_back(e.asString());
     }
     return true;
@@ -79,18 +79,18 @@ bool readTimes(const Json &o, Command *c, std::string *why)
 {
     const auto issued = base::Time::parseIso(o["issued"].asString());
     const auto expires = base::Time::parseIso(o["expires"].asString());
-    if (!issued || !expires) return reject(why, "issued and expires must be ISO dates");
+    if (!issued || !expires) return refuse(why, "issued and expires must be ISO dates");
     c->issued = *issued;
     c->expires = *expires;
-    if (c->expires <= c->issued) return reject(why, "expires must be after issued");
+    if (c->expires <= c->issued) return refuse(why, "expires must be after issued");
     return true;
 }
 
 // Only machines that are named have a key in it.
 bool readSealedTargets(const Command &c, std::string *why)
 {
-    if (c.allMachines || !c.hostGroups.empty()) return reject(why, "a sealed script must name its machines");
-    return SealedLetter::readers(c.sealedScript) > c.machines.size() || reject(why, "a sealed script needs a key for each machine and its approver");
+    if (c.allMachines || !c.hostGroups.empty()) return refuse(why, "a sealed script must name its machines");
+    return SealedLetter::readers(c.sealedScript) > c.machines.size() || refuse(why, "a sealed script needs a key for each machine and its approver");
 }
 
 bool readTargets(const Json &o, Command *c, std::string *why)
@@ -101,9 +101,9 @@ bool readTargets(const Json &o, Command *c, std::string *why)
     const bool any = c->allMachines || !c->machines.empty() || !c->hostGroups.empty();
     // a grant is for one viewer and one machine: anything wider could have several machines answer it
     if (c->sessionGrant() && (c->allMachines || !c->hostGroups.empty() || c->machines.size() != 1))
-        return reject(why, CommandCodec::actionName(c->action) + " needs exactly one machine");
+        return refuse(why, CommandCodec::actionName(c->action) + " needs exactly one machine");
     if (!c->sealedScript.empty() && !readSealedTargets(*c, why)) return false;
-    return any || reject(why, "a command needs targets (all, machines or host_groups)");
+    return any || refuse(why, "a command needs targets (all, machines or host_groups)");
 }
 
 bool readLicense(const Json &o, Command *c, std::string *why)
@@ -111,8 +111,8 @@ bool readLicense(const Json &o, Command *c, std::string *why)
     if (!o.contains("accept_license")) return true;
     const Json &v = o["accept_license"];
     c->acceptLicense = v.asString();
-    if (!v.isString() || !Field::line(c->acceptLicense, 120)) return reject(why, "accept_license must be one line of at most 120 characters");
-    if (c->action != CommandAction::Install) return reject(why, "accept_license belongs to install");
+    if (!v.isString() || !Field::line(c->acceptLicense, 120)) return refuse(why, "accept_license must be one line of at most 120 characters");
+    if (c->action != CommandAction::Install) return refuse(why, "accept_license belongs to install");
     return true;
 }
 
@@ -129,21 +129,21 @@ public:
     static bool read(const Json &o, Command *c, std::string *why)
     {
         const bool run = c->action == CommandAction::RunScript;
-        if (!o.contains("script")) return !run || reject(why, "run-script needs a script");
-        if (!run) return reject(why, "script belongs to run-script");
+        if (!o.contains("script")) return !run || refuse(why, "run-script needs a script");
+        if (!run) return refuse(why, "script belongs to run-script");
         const Json &s = o["script"];
         return s.contains("sealed") ? sealed(s, &c->sealedScript, why) : parts(s, &c->script, why);
     }
     static bool sealed(const Json &s, std::string *out, std::string *why)   // nothing in clear beside it: some would read it and others not
     {
         const auto letter = s.size() == 1 ? Crypto::fromBase64Up(s["sealed"].asString(), CommandCodec::kMaxSealedBytes) : std::nullopt;
-        if (!letter || SealedLetter::readers(*letter) == 0) return reject(why, "script.sealed must be a sealed letter, and alone");
+        if (!letter || SealedLetter::readers(*letter) == 0) return refuse(why, "script.sealed must be a sealed letter, and alone");
         *out = *letter;
         return true;
     }
     static bool parts(const Json &s, Script *out, std::string *why)
     {
-        if (!s.isObject()) return reject(why, "script must be an object");
+        if (!s.isObject()) return refuse(why, "script must be an object");
         return interpreter(s, out, why) && body(s, out, why) && args(s["args"], &out->args, "script.args", why) && timeout(s, out, why) && checks(s, out, why);
     }
     static bool absolutePath(std::string_view p)
@@ -160,24 +160,24 @@ private:
     {
         out->interpreter = s["interpreter"].asString();
         const auto &known = Script::interpreters();
-        if (std::find(known.begin(), known.end(), out->interpreter) == known.end()) return reject(why, "unknown script interpreter");
+        if (std::find(known.begin(), known.end(), out->interpreter) == known.end()) return refuse(why, "unknown script interpreter");
         return true;
     }
     static bool body(const Json &s, Script *out, std::string *why)
     {
         out->body = s["body"].asString();
-        if (out->body.empty() || out->body.size() > Script::kMaxBody) return reject(why, "script body must be 1 to 48 KiB");
+        if (out->body.empty() || out->body.size() > Script::kMaxBody) return refuse(why, "script body must be 1 to 48 KiB");
         if (out->body.find('\0') != std::string::npos || base::Text::sanitizeUtf8(out->body) != out->body)
-            return reject(why, "script body must be UTF-8 text");
-        if (const std::string bad = ScriptLanguages::mismatch(out->interpreter, out->body); !bad.empty()) return reject(why, bad);
+            return refuse(why, "script body must be UTF-8 text");
+        if (const std::string bad = ScriptLanguages::mismatch(out->interpreter, out->body); !bad.empty()) return refuse(why, bad);
         return true;
     }
     static bool args(const Json &v, std::vector<std::string> *out, const char *what, std::string *why)
     {
         if (v.isNull()) return true;
-        if (!v.isArray() || v.size() > Script::kMaxArgs) return reject(why, std::string(what) + " must be a list of at most 32");
+        if (!v.isArray() || v.size() > Script::kMaxArgs) return refuse(why, std::string(what) + " must be a list of at most 32");
         for (const Json &e : v.array()) {
-            if (!e.isString() || !Field::line(e.asString(), 1000)) return reject(why, std::string("invalid entry in ") + what);
+            if (!e.isString() || !Field::line(e.asString(), 1000)) return refuse(why, std::string("invalid entry in ") + what);
             out->push_back(e.asString());
         }
         return true;
@@ -186,7 +186,7 @@ private:
     {
         if (!s.contains("timeout_sec")) return true;
         const auto t = s["timeout_sec"].integer();
-        if (!t || *t < 1 || *t > Script::kMaxTimeoutSec) return reject(why, "script.timeout_sec must be 1 to 14400");
+        if (!t || *t < 1 || *t > Script::kMaxTimeoutSec) return refuse(why, "script.timeout_sec must be 1 to 14400");
         out->timeoutSec = int(*t);
         return true;
     }
@@ -194,27 +194,27 @@ private:
     {
         const Json &v = s["checks"];
         if (v.isNull()) return true;
-        if (!v.isArray() || v.size() > Script::kMaxChecks) return reject(why, "script.checks must be a list of at most 16");
+        if (!v.isArray() || v.size() > Script::kMaxChecks) return refuse(why, "script.checks must be a list of at most 16");
         for (const Json &e : v.array()) {
             ScriptCheck k;
             if (!check(e, &k, why)) return false;
             const bool dup = std::any_of(out->checks.begin(), out->checks.end(), [&](const ScriptCheck &x) { return x.name == k.name; });
-            if (dup) return reject(why, "duplicate check name");
+            if (dup) return refuse(why, "duplicate check name");
             out->checks.push_back(std::move(k));
         }
         return true;
     }
     static bool check(const Json &e, ScriptCheck *k, std::string *why)
     {
-        if (!e.isObject()) return reject(why, "a check must be an object");
+        if (!e.isObject()) return refuse(why, "a check must be an object");
         k->name = e["name"].asString();
-        if (!Field::name(k->name, 40)) return reject(why, "invalid check name");
+        if (!Field::name(k->name, 40)) return refuse(why, "invalid check name");
         const auto kind = Script::kindFromName(e["kind"].asString());
-        if (!kind) return reject(why, "unknown check kind");
+        if (!kind) return refuse(why, "unknown check kind");
         k->kind = *kind;
         k->value = e["value"].asString();
-        if (!e["value"].isString() || !checkValue(*k)) return reject(why, "invalid value for check " + k->name);
-        if (e.contains("args") && k->kind != ScriptCheck::Kind::Program) return reject(why, "only a program check takes args");
+        if (!e["value"].isString() || !checkValue(*k)) return refuse(why, "invalid value for check " + k->name);
+        if (e.contains("args") && k->kind != ScriptCheck::Kind::Program) return refuse(why, "only a program check takes args");
         return args(e["args"], &k->args, "check args", why);
     }
     static bool checkValue(const ScriptCheck &k)
@@ -236,19 +236,19 @@ public:
     static bool read(const Json &o, Command *c, std::string *why)
     {
         const bool fetch = c->action == CommandAction::Fetch;
-        if (!o.contains("fetch")) return !fetch || reject(why, "fetch needs a file");
-        if (!fetch) return reject(why, "fetch belongs to the fetch action");
+        if (!o.contains("fetch")) return !fetch || refuse(why, "fetch needs a file");
+        if (!fetch) return refuse(why, "fetch belongs to the fetch action");
         const Json &f = o["fetch"];
-        if (!f.isObject()) return reject(why, "fetch must be an object");
+        if (!f.isObject()) return refuse(why, "fetch must be an object");
         Fetch &out = c->fetch;
         out.name = f["name"].asString();
         out.url = f["url"].asString();
         out.sha256 = f["sha256"].asString();
         const auto size = f["size"].integer();
-        if (!f["name"].isString() || !Fetch::validName(out.name)) return reject(why, "fetch.name must be a plain file name");
-        if (!f["url"].isString() || !Fetch::validUrl(out.url)) return reject(why, "fetch.url must be https (or http to this machine), without credentials");
-        if (!f["sha256"].isString() || out.sha256.size() != 64 || !Field::hex(out.sha256)) return reject(why, "fetch.sha256 must be 64 lower-case hex digits");
-        if (!size || *size < 1 || *size > Fetch::kMaxSize) return reject(why, "fetch.size must be 1 byte to 64 GiB");
+        if (!f["name"].isString() || !Fetch::validName(out.name)) return refuse(why, "fetch.name must be a plain file name");
+        if (!f["url"].isString() || !Fetch::validUrl(out.url)) return refuse(why, "fetch.url must be https (or http to this machine), without credentials");
+        if (!f["sha256"].isString() || out.sha256.size() != 64 || !Field::hex(out.sha256)) return refuse(why, "fetch.sha256 must be 64 lower-case hex digits");
+        if (!size || *size < 1 || *size > Fetch::kMaxSize) return refuse(why, "fetch.size must be 1 byte to 64 GiB");
         out.size = *size;
         return true;
     }
@@ -258,8 +258,8 @@ public:
 bool readNetboot(const Json &o, Command *c, std::string *why)
 {
     const bool netboot = c->action == CommandAction::Netboot;
-    if (!o.contains("netboot")) return !netboot || reject(why, "netboot needs its list of profiles");
-    if (!netboot) return reject(why, "netboot belongs to the netboot action");
+    if (!o.contains("netboot")) return !netboot || refuse(why, "netboot needs its list of profiles");
+    if (!netboot) return refuse(why, "netboot belongs to the netboot action");
     return Netboot::read(o["netboot"], &c->netboot, why);
 }
 
@@ -267,8 +267,8 @@ bool readNetboot(const Json &o, Command *c, std::string *why)
 bool readPackages(const Json &o, Command *c, std::string *why)
 {
     const bool packages = c->action == CommandAction::Packages;
-    if (!o.contains("packages")) return !packages || reject(why, "packages needs an op and its packages");
-    if (!packages) return reject(why, "packages belongs to the packages action");
+    if (!o.contains("packages")) return !packages || refuse(why, "packages needs an op and its packages");
+    if (!packages) return refuse(why, "packages belongs to the packages action");
     return Packages::read(o["packages"], &c->packages, why);
 }
 
@@ -276,8 +276,8 @@ bool readPackages(const Json &o, Command *c, std::string *why)
 bool readVms(const Json &o, Command *c, std::string *why)
 {
     const bool vm = c->action == CommandAction::Vm;
-    if (!o.contains("vms")) return !vm || reject(why, "vm needs its list of virtual machines");
-    if (!vm) return reject(why, "vms belongs to the vm action");
+    if (!o.contains("vms")) return !vm || refuse(why, "vm needs its list of virtual machines");
+    if (!vm) return refuse(why, "vms belongs to the vm action");
     return Vms::read(o["vms"], &c->vms, why);
 }
 
@@ -285,8 +285,8 @@ bool readVms(const Json &o, Command *c, std::string *why)
 bool readCollect(const Json &o, Command *c, std::string *why)
 {
     const bool collect = c->action == CommandAction::Collect;
-    if (!o.contains("collect")) return !collect || reject(why, "collect needs its names and a key");
-    if (!collect) return reject(why, "collect belongs to the collect action");
+    if (!o.contains("collect")) return !collect || refuse(why, "collect needs its names and a key");
+    if (!collect) return refuse(why, "collect belongs to the collect action");
     return Collect::read(o["collect"], &c->collect, why);
 }
 
@@ -294,8 +294,8 @@ bool readCollect(const Json &o, Command *c, std::string *why)
 bool readWake(const Json &o, Command *c, std::string *why)
 {
     const bool wake = c->action == CommandAction::Wake;
-    if (!o.contains("wake")) return !wake || reject(why, "wake needs its hardware addresses");
-    if (!wake) return reject(why, "wake belongs to the wake action");
+    if (!o.contains("wake")) return !wake || refuse(why, "wake needs its hardware addresses");
+    if (!wake) return refuse(why, "wake belongs to the wake action");
     return Wake::read(o["wake"], &c->wake, why);
 }
 
@@ -303,8 +303,8 @@ bool readWake(const Json &o, Command *c, std::string *why)
 bool readMessage(const Json &o, Command *c, std::string *why)
 {
     const bool message = c->action == CommandAction::Message;
-    if (!o.contains("message")) return !message || reject(why, "message needs a title and a text");
-    if (!message) return reject(why, "message belongs to the message action");
+    if (!o.contains("message")) return !message || refuse(why, "message needs a title and a text");
+    if (!message) return refuse(why, "message belongs to the message action");
     return UserMessage::read(o["message"], &c->message, why);
 }
 
@@ -312,8 +312,8 @@ bool readMessage(const Json &o, Command *c, std::string *why)
 bool readLocalAccount(const Json &o, Command *c, std::string *why)
 {
     const bool account = c->action == CommandAction::LocalAccount;
-    if (!o.contains("local_account")) return !account || reject(why, "local-account needs an account and what to do with it");
-    if (!account) return reject(why, "local_account belongs to the local-account action");
+    if (!o.contains("local_account")) return !account || refuse(why, "local-account needs an account and what to do with it");
+    if (!account) return refuse(why, "local_account belongs to the local-account action");
     return AccountChange::read(o["local_account"], &c->localAccount, why);
 }
 
@@ -321,8 +321,8 @@ bool readLocalAccount(const Json &o, Command *c, std::string *why)
 bool readSchedule(const Json &o, Command *c, std::string *why)
 {
     if (!o.contains("schedule")) return true;
-    if (c->action != CommandAction::RunScript) return reject(why, "schedule belongs to run-script");
-    if (c->id.size() > TaskRun::kMaxTaskId) return reject(why, "the id of a scheduled command can have at most 47 characters");
+    if (c->action != CommandAction::RunScript) return refuse(why, "schedule belongs to run-script");
+    if (c->id.size() > TaskRun::kMaxTaskId) return refuse(why, "the id of a scheduled command can have at most 47 characters");
     TaskSchedule s;
     if (!TaskSchedule::read(o["schedule"], c->issued, &s, why)) return false;
     c->schedule = std::move(s);
@@ -333,17 +333,17 @@ bool readSchedule(const Json &o, Command *c, std::string *why)
 bool readJob(const Json &o, Command *c, std::string *why)
 {
     const bool job = c->action == CommandAction::Job;
-    if (!o.contains("job")) return !job || reject(why, "job needs an op and a command");
-    if (!job) return reject(why, "job belongs to the job action");
+    if (!o.contains("job")) return !job || refuse(why, "job needs an op and a command");
+    if (!job) return refuse(why, "job belongs to the job action");
     const Json &j = o["job"];
-    if (!j.isObject()) return reject(why, "job must be an object");
+    if (!j.isObject()) return refuse(why, "job must be an object");
     for (const auto &[key, v] : j.object())
-        if (key != "op" && key != "command") return reject(why, "job: unknown field " + key);
+        if (key != "op" && key != "command") return refuse(why, "job: unknown field " + key);
     const auto op = JobControl::opFromName(j["op"].asString());
-    if (!j["op"].isString() || !op) return reject(why, "job.op must be stop, pause or resume");
+    if (!j["op"].isString() || !op) return refuse(why, "job.op must be stop, pause or resume");
     c->job.op = *op;
     c->job.command = j["command"].asString();
-    if (!j["command"].isString() || !Field::name(c->job.command, 64)) return reject(why, "job.command must be a command id");
+    if (!j["command"].isString() || !Field::name(c->job.command, 64)) return refuse(why, "job.command must be a command id");
     return true;
 }
 
@@ -352,10 +352,10 @@ bool readJob(const Json &o, Command *c, std::string *why)
 bool readDesktop(const Json &o, Command *c, std::string *why)
 {
     const bool desktop = c->action == CommandAction::Desktop, macro = c->action == CommandAction::Macro, terminal = c->action == CommandAction::Terminal, manage = c->action == CommandAction::Manage;
-    if (o.contains("desktop") != desktop) return reject(why, desktop ? "desktop needs its grant" : "desktop belongs to the desktop action");
-    if (o.contains("macro") != macro) return reject(why, macro ? "macro needs its steps" : "macro belongs to the macro action");
-    if (o.contains("terminal") != terminal) return reject(why, terminal ? "terminal needs its grant" : "terminal belongs to the terminal action");
-    if (o.contains("manage") != manage) return reject(why, manage ? "manage needs its grant" : "manage belongs to the manage action");
+    if (o.contains("desktop") != desktop) return refuse(why, desktop ? "desktop needs its grant" : "desktop belongs to the desktop action");
+    if (o.contains("macro") != macro) return refuse(why, macro ? "macro needs its steps" : "macro belongs to the macro action");
+    if (o.contains("terminal") != terminal) return refuse(why, terminal ? "terminal needs its grant" : "terminal belongs to the terminal action");
+    if (o.contains("manage") != manage) return refuse(why, manage ? "manage needs its grant" : "manage belongs to the manage action");
     if (!desktop && !macro && !terminal && !manage) return true;
     if (manage) return ManageGrant::read(o["manage"], &c->manage, why);
     if (terminal) return TerminalGrant::read(o["terminal"], &c->terminal, why);
@@ -387,7 +387,7 @@ Json scriptJson(const Script &s)
 bool readAction(const Json &o, Command *c, std::string *why)
 {
     const auto a = CommandCodec::actionFromName(o["action"].asString());
-    if (!a) return reject(why, "unknown action");
+    if (!a) return refuse(why, "unknown action");
     c->action = *a;
     c->product = o["product"].asString();
     c->version = o["version"].asString();
@@ -395,24 +395,24 @@ bool readAction(const Json &o, Command *c, std::string *why)
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) ||
         !readJob(o, c, why) || !readCollect(o, c, why) || !readWake(o, c, why) || !readMessage(o, c, why) || !readLocalAccount(o, c, why) || !readSchedule(o, c, why) || !readDesktop(o, c, why)) return false;
     // when a machine restarts is its owner's to say
-    if (*a == CommandAction::Restart && c->overrideWindow) return reject(why, "restart cannot override the window");
+    if (*a == CommandAction::Restart && c->overrideWindow) return refuse(why, "restart cannot override the window");
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback || *a == CommandAction::Uninstall;
-    if (needsProduct && !Field::name(c->product, 100)) return reject(why, "install, rollback and uninstall need a product");
-    if (*a == CommandAction::Install && !base::Version::parse(c->version)) return reject(why, "install needs a semantic version");
+    if (needsProduct && !Field::name(c->product, 100)) return refuse(why, "install, rollback and uninstall need a product");
+    if (*a == CommandAction::Install && !base::Version::parse(c->version)) return refuse(why, "install needs a semantic version");
     return true;
 }
 
 bool readHeader(const Json &o, Command *c, std::string *why)
 {
     const auto v = o["v"].integer();
-    if (v != 1 && v != 2) return reject(why, "unsupported command version");
-    c->cosign = v == 2;
+    if (v != 1 && v != 2) return refuse(why, "unsupported command version");
+    c->needsTwo = v == 2;
     c->id = o["id"].asString();
-    if (!CommandCodec::validId(c->id) || !TaskRun::taskOf(c->id).empty()) return reject(why, "invalid command id");
+    if (!CommandCodec::validId(c->id) || !TaskRun::taskOf(c->id).empty()) return refuse(why, "invalid command id");
     c->account = o["account"].asString();
-    if (!Account::validId(c->account)) return reject(why, "invalid account");
+    if (!Account::validId(c->account)) return refuse(why, "invalid account");
     const auto serial = o["serial"].integer();
-    if (!serial || *serial < 1 || *serial > (std::int64_t(1) << 53)) return reject(why, "invalid serial");
+    if (!serial || *serial < 1 || *serial > (std::int64_t(1) << 53)) return refuse(why, "invalid serial");
     c->serial = *serial;
     return true;
 }
@@ -516,7 +516,7 @@ std::optional<CommandAction> CommandCodec::actionFromName(std::string_view name)
 std::string CommandCodec::encode(const Command &c)
 {
     Json o;
-    o.set("v", c.cosign ? 2 : 1).set("id", c.id).set("account", c.account).set("serial", c.serial).set("issued", base::Time::toIso(c.issued)).set("expires", base::Time::toIso(c.expires))
+    o.set("v", c.needsTwo ? 2 : 1).set("id", c.id).set("account", c.account).set("serial", c.serial).set("issued", base::Time::toIso(c.issued)).set("expires", base::Time::toIso(c.expires))
         .set("action", actionName(c.action));
     if (!c.product.empty()) o.set("product", c.product);
     if (!c.version.empty()) o.set("version", c.version);
@@ -545,12 +545,12 @@ std::string CommandCodec::encode(const Command &c)
 
 std::optional<Command> CommandCodec::decode(std::string_view json, std::string *why)
 {
-    if (json.size() > kMaxSealedBytes) { reject(why, "command too large"); return std::nullopt; }
+    if (json.size() > kMaxSealedBytes) { refuse(why, "command too large"); return std::nullopt; }
     const auto o = Json::parse(json);
-    if (!o || !o->isObject()) { reject(why, "command is not a JSON object"); return std::nullopt; }
+    if (!o || !o->isObject()) { refuse(why, "command is not a JSON object"); return std::nullopt; }
     Command c;
     if (!readHeader(*o, &c, why) || !readTimes(*o, &c, why) || !readAction(*o, &c, why) || !readTargets(*o, &c, why)) return std::nullopt;
-    if (json.size() > (c.sealedScript.empty() ? limitFor(c.action) : kMaxSealedBytes)) { reject(why, "command too large"); return std::nullopt; }
+    if (json.size() > (c.sealedScript.empty() ? limitFor(c.action) : kMaxSealedBytes)) { refuse(why, "command too large"); return std::nullopt; }
     return c;
 }
 

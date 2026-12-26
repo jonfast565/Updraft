@@ -1,17 +1,22 @@
 #include "MachinesCommand.h"
+
+#include "NamedMachines.h"
+#include "Question.h"
 #include "Fleet.h"
 #include "FleetProfile.h"
 #include "TrustOption.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/model/MachineName.h"
+#include "updraft/model/ApproverLabel.h"
 #include "updraft/model/SystemReport.h"
 #include "updraft/model/TrustFile.h"
 
 #include <map>
+#include <set>
 #include <cstdlib>
 #include <algorithm>
 #include <iostream>
@@ -25,11 +30,12 @@ using updraft::base::Json;
 using updraft::base::Text;
 using updraft::base::Time;
 using updraft::MachineName;
+using updraft::ApproverLabel;
 using updraft::certs::EnrolledMachine;
 using updraft::keys::KeyRing;
 using updraft::keys::KnownFleet;
 using updraft::keys::MachineDesk;
-using updraft::keys::SigningKey;
+using updraft::keys::ApprovalKey;
 
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
@@ -43,7 +49,7 @@ const char *const kText =
     "       updraftctl fleet settings [ID]                          what the fleet decides, or what one machine gets and why\n"
     "       updraftctl fleet settings set (--all | --category role.kiosk | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
     "       updraftctl fleet settings order GROUP ...               the later group wins\n"
-    "       updraftctl fleet settings approve [--yes]               with your own key: what the server may not approve\n"
+    "       updraftctl fleet settings approve                       with your own key: what the server may not approve\n"
     "       each with --server URL and your sign-in (fleet login) or --token-file FILE\n";
 
 CommandLine options()
@@ -62,7 +68,6 @@ CommandLine options()
         .add({"category", "category.value", "settings set: for the machines with this value", ""})
         .add({"name", "name", "vouch: what the machine is called now, when it was vouched for under another name", ""})
         .add({"group", "name", "settings set: for the machines of this host group", ""})
-        .add({"yes", "", "settings approve: don't ask", ""})
         .positionals(1, 200, "enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
     TrustOption::add(&p);
     return p;
@@ -95,7 +100,7 @@ std::string nameNote(const EnrolledMachine &m, const std::map<std::string, std::
 std::shared_ptr<KeyRing> MachinesCommand::ringFor(const CommandLine &p, std::string *why)
 {
     if (!p.isSet("key") && !std::getenv("UPDRAFT_APPROVAL_KEY")) return std::shared_ptr<KeyRing>(std::shared_ptr<void>(), &KeyRing::shared());
-    const auto given = SigningKey::find(p.value("key"));
+    const auto given = ApprovalKey::find(p.value("key"));
     if (!given.ok()) { *why = given.error; return nullptr; }
     auto ring = std::make_shared<KeyRing>(std::make_shared<updraft::secret_store::MemoryStore>(), std::string());
     return ring->add(given.key, why) ? ring : nullptr;
@@ -243,7 +248,7 @@ int MachinesCommand::settings()
     const std::vector<std::string> more(rest.begin() + 1, rest.end());
     if (rest[0] == "set") return setSettings(more);
     if (rest[0] == "order") return order(more);
-    if (rest[0] == "approve" && more.empty()) return signSettings();
+    if (rest[0] == "approve" && more.empty()) return approveSettings();
     return more.empty() ? showMachine(rest[0]) : bad("unexpected " + more[0]);
 }
 
@@ -335,7 +340,7 @@ int MachinesCommand::order(const std::vector<std::string> &groups)
     return kOk;
 }
 
-int MachinesCommand::signSettings()
+int MachinesCommand::approveSettings()
 {
     std::string why;
     const std::string server = m_p.value("server");
@@ -344,17 +349,18 @@ int MachinesCommand::signSettings()
     if (!all) return fail(why);
     if (all->empty()) { std::cout << "nothing waits\n"; return kOk; }
     std::cout << "You would approve:\n";
-    const auto known = call("GET", "/admin/machines", {}, &why);
-    std::map<std::string, std::string> names;
-    if (known) for (const Json &m : (*known)["machines"].array()) names[m["id"].asString()] = m["label"].asString().empty() ? m["hostname"].asString() : m["label"].asString();
-    for (const std::string &line : MachineDesk::describe(*all, [&](const std::string &m) { return names.contains(m) ? names.at(m) : std::string(); })) std::cout << "  " << line << "\n";
-    if (!m_p.isSet("yes")) {
-        std::cout << "Approve? [y/N] " << std::flush;
-        std::string answer;
-        if (!std::getline(std::cin, answer) || (answer != "y" && answer != "yes")) return fail("not approved");
-    }
+    const NamedMachines known = NamedMachines::read(m_p, {server, m_p.value("token-file")});
+    const auto name = [&](const std::string &m) { return known.name(m); };
+    for (const std::string &line : MachineDesk::describe(*all, name, all->size())) std::cout << "  " << ApproverLabel::revealed(line) << "\n";
+    for (const std::string &line : MachineDesk::rest(*all, name, all->size())) std::cout << ApproverLabel::revealed(line) << "\n";
+    std::set<std::string> told;
+    for (const auto &w : *all)
+        if (const std::string doubt = known.doubt(w.file.machine); !doubt.empty() && told.insert(w.file.machine).second)
+            std::cout << ApproverLabel::revealed(w.file.machine.substr(0, 8) + " is " + name(w.file.machine)) << ": " << doubt << "\n";
+    // What waits is the server's word, and can differ from what it showed a moment ago: no yes before this has been read.
+    if (!Question::yes("Approve them?")) return fail("not approved");
     if (!withKey(&why)) return fail(why);
-    const auto body = m_desk->sign(*all, Time::now(), &why);
+    const auto body = m_desk->approve(*all, Time::now(), &why);
     if (!body || !call("POST", "/admin/machine-settings/signed", *body, &why)) return fail(why);
     std::cout << "approved for " << all->size() << (all->size() == 1 ? " machine\n" : " machines\n");
     return kOk;

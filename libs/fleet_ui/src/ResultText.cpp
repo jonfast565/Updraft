@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/ResultText.h"
 #include "updraft/fleet/Vms.h"
-#include "updraft/fleet_ui/SecondSignature.h"
+#include "updraft/fleet_ui/SecondApproval.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -19,7 +19,7 @@ QString ResultText::outcome(const QJsonObject &m)
                                               {"task-missed", "Never ran"}, {"shown", "Shown"}, {"not-shown", "Not shown"}};
     if (const auto it = own.constFind(code); it != own.constEnd() && outcome != u"refused") return *it;
     if (outcome == u"applied") return m.value(u"exit_code").isDouble() ? QStringLiteral("Passed") : QStringLiteral("Applied");   // a script's checks passed
-    if (outcome == u"refused") return QStringLiteral("Refused (%1)").arg(SignerText::refusal(code));
+    if (outcome == u"refused") return QStringLiteral("Refused (%1)").arg(ApproverText::refusal(code));
     return code.isEmpty() ? QStringLiteral("Failed") : QStringLiteral("Failed (%1)").arg(code);
 }
 

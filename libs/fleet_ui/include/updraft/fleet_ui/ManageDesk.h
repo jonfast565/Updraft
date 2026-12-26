@@ -5,7 +5,7 @@
 
 namespace updraft::fleet_ui {
 
-// The services, the processes and the log of one machine, live, without its window: asked for with a signed manage command, which
+// The services, the processes and the log of one machine, live, without its window: asked for with an approved manage command, which
 // the machine's owner must allow. What stops something asks first.
 class UPDRAFT_FLEET_UI_EXPORT ManageDesk : public SessionDesk {
     Q_OBJECT

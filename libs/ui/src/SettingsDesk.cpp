@@ -400,7 +400,7 @@ void SettingsDesk::applied(const std::string &name, const AgentHelper::Result &r
     m_busy = false;
     for (const auto &a : m_agents) if (a->name == name && r.ok) a->drafts.discard();
     if (r.ok) say(tr("Saved. In force once the current work ends."), int(Tone::Success));
-    else if (r.declined) say(tr("Not saved: an administrator has to allow it."), int(Tone::Warning));
+    else if (r.denied) say(tr("Not saved: an administrator has to allow it."), int(Tone::Warning));
     else if (r.code == kStale) say(tr("Not saved: the settings were changed meanwhile. Look at them and save again."), int(Tone::Warning));
     else say(tr("Not saved: %1").arg(r.output.empty() ? tr("updraftd did not say why.") : q(r.output)), int(Tone::Danger));
     again();

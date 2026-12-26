@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
 
-// What an account may sign, and whether a request is really from who it says.
+// What an account may approve.
 USheet {
     id: sheet
     required property RightsForm form
@@ -16,26 +16,12 @@ USheet {
     verb: form.verb
     ready: form.whyNot === ""
     why: form.whyNot
-    first: form.granting ? same : null
     onSubmitted: form.submit()
-    onClosed: form.close()
     Connections {
         target: sheet.form
         function onAsked(): void { sheet.open(); }
         function onFinished(): void { sheet.close(); }
     }
-    FormField {
-        visible: sheet.form.granting
-        width: parent.width
-        label: qsTr("Fingerprint")
-        Item {
-            width: parent.width
-            height: digits.height
-            USelectable { id: digits; objectName: "grantFingerprint"; width: parent.width - 36; text: sheet.form.fingerprint; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere; Accessible.name: qsTr("Fingerprint: %1").arg(text) }
-            UInfo { anchors { right: parent.right; verticalCenter: digits.verticalCenter } about: qsTr("the fingerprint"); words: qsTr("Ask outside this server, for example by phone. Otherwise the server could substitute its own key.") }
-        }
-    }
-    UCheck { id: same; objectName: "compared"; visible: sheet.form.granting; width: parent.width; text: qsTr("I compared this fingerprint with whoever asked"); on: sheet.form.compared; onClicked: sheet.form.compared = !sheet.form.compared }
     FormField { visible: sheet.form.granting; width: parent.width; label: qsTr("For"); hint: sheet.form.takes; USelect { objectName: "grantFor"; width: parent.width; model: sheet.form.places; currentIndex: sheet.form.place; Accessible.name: qsTr("What the certificate is for"); onActivated: index => sheet.form.place = index } }
     Row {
         visible: sheet.form.granting && sheet.whole

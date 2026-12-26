@@ -72,7 +72,7 @@ public:
     legacy::Computer *ground = nullptr;       // null: no Updraft packages
 
     // What a system may or may not have.
-    bool tellsEnds = true, replacesAll = false, https = false, ownHttps = false, signers = false;
+    bool tellsEnds = true, replacesAll = false, https = false, ownHttps = false, approvers = false;
     std::string signer = "ACME";
     legacy::ProxySettings systemProxies;
     legacy::RunResult installedResult{legacy::RunResult::End::Exited, 0, {}};
@@ -98,7 +98,7 @@ public:
     void working(const std::string &what) override { if (!what.empty()) bar.push_back({what, -1}); }
     void step(const legacy::Step &step) override { steps.push_back(step); }
     void progress(int percent) override { bar.push_back({bar.empty() ? "" : bar.back().first, percent}); }
-    bool checksSigner(const InstallerSpec::Signer &, const std::string &) const override { return signers; }
+    bool checksSigner(const InstallerSpec::Signer &, const std::string &) const override { return approvers; }
     std::string signerProblem(const std::string &, const InstallerSpec::Signer &by) override { return by.subject == signer ? "" : "It is signed by " + signer; }
     legacy::ProxySettings proxies() const override { return systemProxies; }
     legacy::RunResult runInstalled(const legacy::RunRequest &r) override { installedRuns.push_back(r); return installedResult; }
@@ -223,7 +223,7 @@ public:
     }
 
     // What signs from now on; settings() goes on naming the same root.
-    void signWith(const std::string &secret) { m_secret = secret; }
+    void approveWith(const std::string &secret) { m_secret = secret; }
     const base::Crypto::KeyPair &keys() const { return m_keys; }
     legacy::Config config(const base::Json &c) const
     {

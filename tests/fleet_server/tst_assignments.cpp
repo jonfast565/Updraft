@@ -1,6 +1,6 @@
 // Which software is put on which machines: who may say so, whom it reaches, what stops it from reaching too many, and what machines are told.
 #include "TestUtil.h"
-#include "SigningBench.h"
+#include "ApprovalBench.h"
 #include "ChildProcess.h"
 #include "TestCatalogue.h"
 #include "updraft/base/Process.h"
@@ -32,14 +32,14 @@ class TstAssignments {
     static Json json(const std::string &text) { std::string why; const auto j = Json::parse(text, &why); REQUIRE_MESSAGE(j, (why + text)); return *j; }
     static std::string id(int n) { std::string s = std::to_string(n); return std::string(32 - s.size(), 'a') + s; }
 
-    struct Bench : test::SigningBench {
+    struct Bench : test::ApprovalBench {
         TestCatalogue software;
         std::string gina = fleet.person("gina", {"grant"}), publisher = fleet.service("pub", {"software", "policy"});
         base::TimePoint clock = Time::now();
 
-        explicit Bench(bool serverSigns = true)
+        explicit Bench(bool serverApproves = true)
         {
-            if (serverSigns) admit();
+            if (serverApproves) admit();
             publishFleet();
             for (const char *p : {"fix", "tool", "other"}) software.offer(p, TestCatalogue::release("acme/" + std::string(p)), gina, fleet.start);
             software.catalog.collections.push_back({"kit", "The kit", "", {"fix", "tool"}});
@@ -327,7 +327,7 @@ public:
     }
 
     // Where the server may sign nothing, a person does it for it.
-    void aServerThatSignsNothing()
+    void aServerThatApprovesNothing()
     {
         Bench b(false);
         const std::string alex = b.fleet.person("sue", {"software"});
@@ -340,6 +340,11 @@ public:
         std::string why;
         const auto shown = keys::MachineDesk::waiting(Json().set("files", files), &why);
         REQUIRE_MESSAGE((shown && keys::MachineDesk::describe(*shown) == std::vector<std::string>{"install fix (1 machine: " + id(1).substr(0, 8) + ")"}), why);
+        // The server says what was there before, so a removal it hides is said all the same.
+        UPDRAFT_COMPARE(keys::MachineDesk::rest(*shown), std::vector<std::string>{"Software that is not listed is no longer assigned."});
+        auto emptied = *shown;
+        emptied[0].file.settings = Json(Json::Object{});
+        UPDRAFT_COMPARE(keys::MachineDesk::rest(emptied).back(), "Nothing at all is listed for: " + id(1).substr(0, 8) + ".");
         const std::string text = files[0]["file"].asString();
         const auto sent = b.post("/admin/machine-settings/signed", Json().set("files", Json(Json::Array{Json().set("file", text).set("signature", Signatures::file(DocumentKind::Settings, text, alex))})));
         REQUIRE_MESSAGE(sent.status == 200, sent.text);
@@ -379,6 +384,12 @@ public:
         good({"requests"}, "for the drawings");
         good({"requests", "approve", "1"}, "to be installed");
         REQUIRE(b.assigned(id(1), {{"lab"}, {}}) == Ids{"fix", "other", "tool"});
+        TestMachines::report(b.s->server(), id(2), Json().set("reports", Json(Json::Array{Json(one).set("machine", id(2))})).set("machine", id(2)));
+        good({"requests"}, "for the drawings");
+        good({"requests", "deny", std::to_string(b.get("/admin/software-requests").body["requests"][0]["id"].asInt())}, "");
+        good({"requests"}, "nobody asked");
+        const auto got = b.assigned(id(2), {{"lab"}, {}});
+        REQUIRE(std::find(got.begin(), got.end(), "other") == got.end());
     }
 
     // A real agent hears of it over its open line, and says what became of it.
@@ -417,6 +428,6 @@ UPDRAFT_CASE(TstAssignments, itAsksBeforeItReachesMany)
 UPDRAFT_CASE(TstAssignments, whatIsRefused)
 UPDRAFT_CASE(TstAssignments, whoMaySayIt)
 UPDRAFT_CASE(TstAssignments, requestsAreAnswered)
-UPDRAFT_CASE(TstAssignments, aServerThatSignsNothing)
+UPDRAFT_CASE(TstAssignments, aServerThatApprovesNothing)
 UPDRAFT_CASE(TstAssignments, fromTheCommandLine)
 UPDRAFT_CASE(TstAssignments, aRealAgent)

@@ -4,7 +4,7 @@
 #include "updraft/agent/MachineIdentity.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
 #include "updraft/ipc/Protocol.h"
@@ -46,7 +46,7 @@ public:
         std::function<void(const std::string &level, const std::string &message)> log;   // the machine's history
         std::function<void()> changed;                                              // the tray app should ask again
         // What the tray app checks the command with once more: the accounts that signed it, as a trust file.
-        std::function<base::Json(const fleet::SignedBy &by)> trust = [](const fleet::SignedBy &) { return base::Json(base::Json::Object{}); };
+        std::function<base::Json(const fleet::ApprovedBy &by)> trust = [](const fleet::ApprovedBy &) { return base::Json(base::Json::Object{}); };
         std::function<bool()> nobody = [] { return false; };                        // for sure logged in at the screen: then no tray app can be there
         std::function<std::string()> openApp = [] { return std::string("not here"); };   // starts the tray app at the screen; "" or why not
         std::function<std::string(const std::string &pass)> openHelper;              // empty: this agent can't have one
@@ -61,7 +61,7 @@ public:
     // busy, no-tray, no-user, locked, session-unknown, view-unsupported, control-unsupported or no-permission.
     // `envelope`: the signed command as it came; the tray app verifies it once more and acts on nothing else.
     // `by`: who signed it, as this machine verified it.
-    std::string start(const fleet::Command &c, const std::string &envelope = {}, const fleet::SignedBy &by = {});
+    std::string start(const fleet::Command &c, const std::string &envelope = {}, const fleet::ApprovedBy &by = {});
     ipc::Reply handle(const std::string &method, const base::Json &params);
     bool active() const { return m_offer.has_value(); }
 
@@ -70,7 +70,7 @@ private:
     struct UPDRAFT_AGENT_EXPORT Offer {
         fleet::Command command;
         std::string envelope;
-        fleet::SignedBy by;
+        fleet::ApprovedBy by;
         base::Json trust;
         Stage stage = Stage::Offered;
         int minutes = 0;

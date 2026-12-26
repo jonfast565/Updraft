@@ -2,7 +2,7 @@
 // The real fleet server with its port for old systems, and the real client code on a machine that only pretends to run things.
 #include "Operators.h"
 #include "SealedScripts.h"
-#include "SigningBench.h"
+#include "ApprovalBench.h"
 #include "TestCatalogue.h"
 
 #include "../legacy/LegacyFixture.h"
@@ -24,7 +24,7 @@ using base::Json;
 using base::Time;
 using legacy::Cli;
 
-struct OldBench : SigningBench {
+struct OldBench : ApprovalBench {
     std::string sam = fleet.person("sam", {"enrol", "protected-settings"});
     std::string gwen = fleet.person("gwen", {"grant", "software"});
     OldBench()

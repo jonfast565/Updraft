@@ -7,6 +7,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/TrustEditor.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KnownFleet.h"
 
 using namespace updraft;
@@ -127,6 +128,7 @@ public:
         const std::vector<std::string> root{"--root", at("root.pem"), "--root-key", at("root.key"), "--trust", at("trust.json")};
         const auto cert = [&](std::vector<std::string> args) { args.insert(args.begin(), "cert"); args.insert(args.end(), root.begin(), root.end()); return ctl(args); };
         const auto request = [&](const std::string &id, const std::string &name) { return ctl({"cert", "request", id, "--key-out", at(name + ".key"), "--out", at(name + ".csr")}); };
+        const auto print = [&](const std::string &name) { return KeyFingerprint::of(keys::ApprovalKey::publicKeyOf(keys::ApprovalKey::load(keys::KeyRef::file(at(name + ".key"))).key)); };
         const auto promote = [&](const std::string &version, const std::string &key) { return ctl({"policy", "promote", "acme-app", version, "--file", at("channels.json"), "--key", at(key), "--root", at("root.pem")}); };
         const auto verify = [&](const std::string &file) { return ctl({"verify", at(file), "--root", at("root.pem")}); };
 
@@ -135,13 +137,16 @@ public:
         REQUIRE((request("alex", "alex") == 0 && request("sam", "sam") == 0 && request("alex", "alex2") == 0));
         CHECK(!Text::contains(*Fs::readFile(at("alex.csr"), 65536), Text::trimmed(*Fs::readFile(at("alex.key"), 4096))));
         CHECK_EQ(cert({"issue", at("alex.csr"), "--may", "policy,everything"}), 2);
-        REQUIRE_MESSAGE(cert({"issue", at("alex.csr"), "--may", "policy,commands", "--label", "Alex"}) == 0, said);
-        REQUIRE_MESSAGE(cert({"issue", at("sam.csr"), "--may", "command:run-script"}) == 0, said);
+        CHECK_EQ(cert({"issue", at("alex.csr"), "--may", "policy,commands", "--label", "Alex"}), 1);                                     // whose key is it?
+        CHECK((Text::contains(said, "--fingerprint") && !Text::contains(said, print("alex").substr(0, 8)) && !Fs::existsAny(at("trust.json"))));
+        CHECK_EQ(cert({"issue", at("alex.csr"), "--may", "policy,commands", "--label", "Alex", "--fingerprint", print("sam")}), 1);
+        REQUIRE_MESSAGE(cert({"issue", at("alex.csr"), "--may", "policy,commands", "--label", "Alex", "--fingerprint", print("alex").substr(0, 8)}) == 0, said);
+        REQUIRE_MESSAGE(cert({"issue", at("sam.csr"), "--may", "command:run-script", "--fingerprint", print("sam")}) == 0, said);
         REQUIRE(request("bot", "bot") == 0);
-        CHECK_NE(cert({"issue", at("bot.csr"), "--automation", "--may", "command:check-now"}), 0);              // which machines?
-        CHECK_NE(cert({"issue", at("bot.csr"), "--automation", "--may", "command:terminal", "--machine", "0011223344556677"}), 0);
-        CHECK_NE(cert({"issue", at("bot.csr"), "--automation", "--may", "commands", "--machine", "0011223344556677", "--days", "90"}), 0);
-        REQUIRE_MESSAGE(cert({"issue", at("bot.csr"), "--automation", "--may", "commands", "--machine", "0011223344556677"}) == 0, said);
+        CHECK_NE(cert({"issue", at("bot.csr"), "--fingerprint", print("bot"), "--automation", "--may", "command:check-now"}), 0);              // which machines?
+        CHECK_NE(cert({"issue", at("bot.csr"), "--fingerprint", print("bot"), "--automation", "--may", "command:terminal", "--machine", "0011223344556677"}), 0);
+        CHECK_NE(cert({"issue", at("bot.csr"), "--fingerprint", print("bot"), "--automation", "--may", "commands", "--machine", "0011223344556677", "--days", "90"}), 0);
+        REQUIRE_MESSAGE(cert({"issue", at("bot.csr"), "--fingerprint", print("bot"), "--automation", "--may", "commands", "--machine", "0011223344556677"}) == 0, said);
         CHECK_EQ(cert({"allow", "bot", "--may", "command:check-now", "--machine", "0011223344556677", "--machine", "8899aabbccddeeff"}), 0);
         CHECK_EQ(ctl({"cert", "show", at("trust.json")}), 0);
         CHECK_MESSAGE(Text::contains(said, "bot, automation, 2 machine(s)\n    may: command:check-now"), said);
@@ -162,7 +167,8 @@ public:
         CHECK((verify("channels.json") == 1 && promote("2.0.0", "alex.key") == 1));   // and it is not signed over
         REQUIRE(Fs::writeFileAtomic(at("channels.json"), good));
 
-        CHECK_EQ(cert({"renew", at("alex2.csr")}), 0);
+        CHECK_EQ(cert({"renew", at("alex2.csr")}), 1);
+        CHECK_EQ(cert({"renew", at("alex2.csr"), "--fingerprint", print("alex2")}), 0);
         CHECK((verify("channels.json") == 0 && promote("1.0.1", "alex2.key") == 0));
         CHECK_EQ(cert({"revoke", "alex"}), 0);
         CHECK_EQ(verify("channels.json"), 1);

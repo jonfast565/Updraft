@@ -4,7 +4,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 namespace updraft::fleet_ui {
 
@@ -13,7 +13,7 @@ std::optional<fleet::Command> PushController::stamp(QtFleetClient *client, fleet
     const auto &fleet = keys::KnownFleet::shared();
     const Trust trust = fleet.trust();
     if (!trust.file()) { *why = fleet.root() ? "The fleet has no trust file yet." : "Choose the root certificate in Settings first."; return std::nullopt; }
-    *why = fleet::Rights::signingProblem(trust, c.action, fleet::KeyFingerprint::of(publicKey), c.cosign, c.unusuallyLong());
+    *why = fleet::Rights::approvalProblem(trust, c.action, fleet::KeyFingerprint::of(publicKey), c.needsTwo, c.unusuallyLong());
     if (!why->empty()) return std::nullopt;
     c.account = fleet.holder(publicKey)->id;
     const qint64 own = PushPlanner::highestSerial(client->commands(), c.account);
@@ -24,13 +24,13 @@ std::optional<fleet::Command> PushController::stamp(QtFleetClient *client, fleet
 
 void PushController::send(QtFleetClient *client, const fleet::Command &given, const keys::KeyRef &which, Done done)
 {
-    const auto key = keys::SigningKey::load(which);
+    const auto key = keys::ApprovalKey::load(which);
     if (!key.ok()) { done(false, QString::fromStdString(key.error)); return; }
     std::string why;
-    const auto stamped = stamp(client, given, keys::SigningKey::publicKeyOf(key.key), &why);
+    const auto stamped = stamp(client, given, keys::ApprovalKey::publicKeyOf(key.key), &why);
     if (!stamped) { done(false, QString::fromStdString(why)); return; }
     const fleet::Command &command = *stamped;
-    if (command.cosign) { sendFirst(client, command, key.key, std::move(done)); return; }
+    if (command.needsTwo) { sendFirst(client, command, key.key, std::move(done)); return; }
     const QByteArray envelope = QtBytes::fromStd(fleet::CommandSigner::sign(command, key.key));
     if (envelope.isEmpty()) { done(false, QStringLiteral("Couldn't approve the command with that key.")); return; }
     client->request("POST", QStringLiteral("/admin/commands"), envelope, [done, client](int status, const QJsonObject &body) {
@@ -42,7 +42,7 @@ void PushController::send(QtFleetClient *client, const fleet::Command &given, co
 
 void PushController::sendFirst(QtFleetClient *client, const fleet::Command &command, const std::string &secretKey, Done done)
 {
-    const std::string envelope = fleet::CommandSigner::signFirst(command, secretKey);
+    const std::string envelope = fleet::CommandSigner::approveFirst(command, secretKey);
     if (envelope.empty()) { done(false, QStringLiteral("Couldn't approve the command with that key.")); return; }
     const base::Json body = base::Json().set("envelope", base::Json::parse(envelope).value_or(base::Json()));
     client->request("POST", QStringLiteral("/admin/pending"), QByteArray::fromStdString(body.dump()), [done, client](int status, const QJsonObject &answer) {

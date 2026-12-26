@@ -69,7 +69,7 @@ public:
         REQUIRE((mine && mine->trust == DeskTrust::OwnAccount && mine->ask));   // whatever it says
     }
 
-    void onlyTheSignedCommandCounts()
+    void onlyTheApprovedCommandCounts()
     {
         Rig r;
         std::string why;
@@ -126,6 +126,6 @@ public:
 };
 
 UPDRAFT_CASE(TstDeskTrust, onlyTheSystemCanSayNotToAsk)
-UPDRAFT_CASE(TstDeskTrust, onlyTheSignedCommandCounts)
+UPDRAFT_CASE(TstDeskTrust, onlyTheApprovedCommandCounts)
 UPDRAFT_CASE(TstDeskTrust, theNameComesFromTheAccount)
 UPDRAFT_CASE(TstDeskTrust, rootUnderAnotherNameIsNotTheSystem)

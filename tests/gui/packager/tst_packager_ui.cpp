@@ -162,7 +162,7 @@ public:
         UPDRAFT_TRY(readAll(file) != "mine" && !b.desk->busy(), 60000);
     }
 
-    void aReleaseIsSigned()
+    void aReleaseIsApproved()
     {
         Bench b;
         b.open(b.script());
@@ -429,7 +429,7 @@ public:
 UPDRAFT_CASE(TstPackagerUi, aFileFillsItselfIn)
 UPDRAFT_CASE(TstPackagerUi, anInstallerNobodyKnowsNeedsAPerson)
 UPDRAFT_CASE(TstPackagerUi, aPackageIsMadeAndReplacedOnlyWhenAsked)
-UPDRAFT_CASE(TstPackagerUi, aReleaseIsSigned)
+UPDRAFT_CASE(TstPackagerUi, aReleaseIsApproved)
 UPDRAFT_CASE(TstPackagerUi, publishingAsksFirst)
 UPDRAFT_CASE(TstPackagerUi, whatCannotBePackagedSaysWhy)
 UPDRAFT_CASE(TstPackagerUi, aFolderIsDropped)

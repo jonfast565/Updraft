@@ -11,7 +11,7 @@ namespace updraft::fleet {
 using base::Json;
 
 namespace {
-bool reject(std::string *why, const char *text)
+bool refuse(std::string *why, const char *text)
 {
     if (why) *why = text;
     return false;
@@ -48,15 +48,15 @@ std::string Collect::describe() const
 
 bool Collect::read(const Json &o, Collect *out, std::string *why)
 {
-    if (!o.isObject()) return reject(why, "collect must be an object");
+    if (!o.isObject()) return refuse(why, "collect must be an object");
     for (const auto &[key, v] : o.object())
-        if (key != "names" && key != "vms") return reject(why, "collect: unknown field");
+        if (key != "names" && key != "vms") return refuse(why, "collect: unknown field");
     Collect c;
-    if (!readNames(o["names"], &validName, &c.names)) return reject(why, "collect.names: at most 16, each once, of lower-case letters, digits, - and _");
-    if (!readNames(o["vms"], &Vms::validName, &c.vms)) return reject(why, "collect.vms: at most 16 names of VMs, each once");
-    if (c.names.empty() && c.vms.empty()) return reject(why, "collect needs names or vms");
-    if (c.names.size() + c.vms.size() > kMaxNames) return reject(why, "collect: at most 16 names and vms together");
-    if (!c.vms.empty() && std::find(c.names.begin(), c.names.end(), kPictures) != c.names.end()) return reject(why, "collect.names: vm-screens holds the pictures");
+    if (!readNames(o["names"], &validName, &c.names)) return refuse(why, "collect.names: at most 16, each once, of lower-case letters, digits, - and _");
+    if (!readNames(o["vms"], &Vms::validName, &c.vms)) return refuse(why, "collect.vms: at most 16 names of VMs, each once");
+    if (c.names.empty() && c.vms.empty()) return refuse(why, "collect needs names or vms");
+    if (c.names.size() + c.vms.size() > kMaxNames) return refuse(why, "collect: at most 16 names and vms together");
+    if (!c.vms.empty() && std::find(c.names.begin(), c.names.end(), kPictures) != c.names.end()) return refuse(why, "collect.names: vm-screens holds the pictures");
     *out = std::move(c);
     return true;
 }

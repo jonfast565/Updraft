@@ -22,7 +22,7 @@ public:
         bool everybody = true;               // the whole computer's agent: an administrator is asked for
     };
     struct Result {
-        bool ok = false, declined = false;
+        bool ok = false, denied = false;
         int code = -1;
         std::string output;                  // what it said, or why it did not run
     };

@@ -22,10 +22,10 @@ Observation seen(base::TimePoint now, std::vector<int> reach = {10})
     return o;
 }
 
-Plan started(int ringsSigned = 1)
+Plan started(int ringsApproved = 1)
 {
     Plan p = Make::version();
-    for (int i = 0; i < ringsSigned; ++i) p.signedRings.push_back(Make::record(kT0 + hours(10 * i), i * 100));
+    for (int i = 0; i < ringsApproved; ++i) p.approvedRings.push_back(Make::record(kT0 + hours(10 * i), i * 100));
     return p;
 }
 
@@ -38,7 +38,7 @@ public:
         const Verdict v = Judge::evaluate(Make::version(), seen(kT0, {}));
         REQUIRE(v.phase == Phase::Ready);
         UPDRAFT_COMPARE(v.next, 0);
-        REQUIRE(v.canSign());
+        REQUIRE(v.canApprove());
         REQUIRE(!v.canOverride());
         REQUIRE(v.rings[0].state == RingState::State::Next);
         REQUIRE(v.rings[1].state == RingState::State::Planned);
@@ -51,7 +51,7 @@ public:
         Make::answers(&o, 0, Outcome::Failed, 2, kT0 + hours(1));
         Verdict v = Judge::evaluate(p, o);
         REQUIRE(v.phase == Phase::Waiting);   // however long ago it was signed
-        REQUIRE(!v.canSign());
+        REQUIRE(!v.canApprove());
         REQUIRE(v.canOverride());
         UPDRAFT_COMPARE(v.rings[0].waiting, 8);
         REQUIRE(v.reason.find("2 of the 3 results") != std::string::npos);
@@ -135,7 +135,7 @@ public:
         const Verdict v = Judge::evaluate(p, o);
         REQUIRE(v.phase == Phase::Halted);
         UPDRAFT_COMPARE(v.haltedRing, 0);
-        REQUIRE(!v.canSign());
+        REQUIRE(!v.canApprove());
         REQUIRE(!v.rings[0].waitingKnown);
     }
 
@@ -199,9 +199,9 @@ public:
         Make::answers(&o, 0, Outcome::Failed, 2, kT0 + hours(1));
         const Verdict halted = Judge::evaluate(p, o);
         UPDRAFT_COMPARE(halted.failures(), (std::vector<int>{2}));
-        SignedRing next = Make::record(kT0 + hours(2), 100);
+        ApprovedRing next = Make::record(kT0 + hours(2), 100);
         next.override = Override{"known bad disks", "halted", halted.failures()};
-        p.signedRings.push_back(next);
+        p.approvedRings.push_back(next);
         o.reach = {-1, 40};
         REQUIRE(Judge::evaluate(p, o).phase == Phase::Waiting);
         Make::answers(&o, 0, Outcome::Failed, 1, kT0 + hours(3));
@@ -234,36 +234,36 @@ public:
     void aCommandThatNeverArrivedIsTakenOutAfterAGraceTime()
     {
         Plan p = Make::script({Make::ring(50), Make::ring(100)});
-        SignedRing r;
+        ApprovedRing r;
         r.at = kT0;
         r.sends = {{"cmd-a", {Make::id(1)}, false}, {"cmd-b", {Make::id(2)}, false}};
-        p.signedRings.push_back(r);
+        p.approvedRings.push_back(r);
         Observation o = seen(kT0 + minutes(5), {2});
         o.known = {"cmd-a"};
         REQUIRE(Judge::record(&p, o));
-        REQUIRE(p.signedRings[0].sends[0].confirmed);
-        UPDRAFT_COMPARE(p.signedRings[0].sends.size(), std::size_t(2));   // it may still be on its way
+        REQUIRE(p.approvedRings[0].sends[0].confirmed);
+        UPDRAFT_COMPARE(p.approvedRings[0].sends.size(), std::size_t(2));   // it may still be on its way
         o.now = kT0 + minutes(11);
         REQUIRE(Judge::record(&p, o));
         UPDRAFT_COMPARE(p.addressed(), (std::vector<std::string>{Make::id(1)}));
         // all of a ring lost: it is unsigned again, and a halt it had overridden is back
         Plan q = p;
-        SignedRing second;
+        ApprovedRing second;
         second.at = kT0 + hours(1);
         second.sends = {{"cmd-c", {Make::id(3)}, false}};
         second.override = Override{"x", "halted", {0}};
-        q.signedRings.push_back(second);
+        q.approvedRings.push_back(second);
         Judge::forgetSends(&q, {"cmd-c"}, kT0 + hours(1));
-        UPDRAFT_COMPARE(q.signedRings.size(), std::size_t(1));
+        UPDRAFT_COMPARE(q.approvedRings.size(), std::size_t(1));
         REQUIRE(q.halt);
     }
 
     void aRingThatAddsNobodyWaitsForAPerson()
     {
         Plan p = Make::script();
-        SignedRing r;
+        ApprovedRing r;
         r.at = kT0;
-        p.signedRings.push_back(r);
+        p.approvedRings.push_back(r);
         const Verdict v = Judge::evaluate(p, seen(kT0 + hours(99), {0}));
         REQUIRE(v.phase == Phase::Waiting);
         REQUIRE(v.canOverride());
@@ -299,10 +299,10 @@ public:
         const Inventory inv = Make::fleet(400);
         std::set<std::string> all;
         for (int i = 0; i < 3; ++i) {
-            SignedRing r;
+            ApprovedRing r;
             r.sends = {{"cmd-" + std::to_string(i), Members::added(p, i, inv), true}};
             for (const std::string &m : r.sends[0].machines) REQUIRE(all.insert(m).second);
-            p.signedRings.push_back(r);
+            p.approvedRings.push_back(r);
         }
         UPDRAFT_COMPARE(all.size(), std::size_t(400));
         Inventory joined = inv;
@@ -356,7 +356,7 @@ public:
     void reportsBecomeOutcomes()
     {
         Plan p = Make::version();
-        p.signedRings = {Make::record(kT0, 10), Make::record(kT0 + hours(5), 50)};
+        p.approvedRings = {Make::record(kT0, 10), Make::record(kT0 + hours(5), 50)};
         Inventory inv;
         inv.machines = {Make::machine("ok", {}, "2.1.0"), Make::machine("ok2", {}, "2.1.0"), Make::machine("offline", {}, "2.1.0", true), Make::machine("moved", {}, "2.2.0"),
                         Make::machine("health", {}, "2.1.0"), Make::machine("silent", {}, "2.1.0"), Make::machine("old", {}, "2.0.0")};
@@ -396,10 +396,10 @@ public:
     void appliedIsNotHealthyUntilItIsFinal()
     {
         Plan p = Make::script();
-        SignedRing r;
+        ApprovedRing r;
         r.at = kT0;
         r.sends = {{"cmd-a", {"m1", "m2", "m3", "m4", "m5"}, true}};
-        p.signedRings.push_back(r);
+        p.approvedRings.push_back(r);
         Inventory inv;
         for (const char *m : {"m1", "m2", "m3", "m4", "m5", "other"}) inv.machines.push_back(Make::machine(m));
         const auto reply = base::Json::parse(R"({"now":"2026-12-20T16:00:00Z","mark":0,"commands":["cmd-a"],"results":[
@@ -422,11 +422,11 @@ public:
     void plansReadBackAsWritten()
     {
         Plan v = started(2);
-        v.signedRings[1].override = Override{"we looked", "soaking", {1}};
+        v.approvedRings[1].override = Override{"we looked", "soaking", {1}};
         v.halt = Halt{kT0, 1, "Ring 2 failed"};
         v.note(kT0, "Approved");
         Plan c = Make::script({Make::groups({"lab", "qa"}, 0, 0, 1), Make::ring(100)});
-        c.signedRings.push_back({kT0, 0, 0, {{"cmd-1", {"aa", "bb"}, true}}, std::nullopt});
+        c.approvedRings.push_back({kT0, 0, 0, {{"cmd-1", {"aa", "bb"}, true}}, std::nullopt});
         for (const Plan &p : {Make::version(), Make::script(), v, c}) {
             const std::string text = PlanCodec::encode(p);
             std::string why;
@@ -476,7 +476,7 @@ public:
         REQUIRE(!PlanCodec::decode(install, &why));
         // one machine in two commands would run the script twice
         Plan twice = Make::script();
-        twice.signedRings = {{kT0, 0, 0, {{"cmd-1", {"aa"}, true}, {"cmd-2", {"aa"}, true}}, std::nullopt}};
+        twice.approvedRings = {{kT0, 0, 0, {{"cmd-1", {"aa"}, true}, {"cmd-2", {"aa"}, true}}, std::nullopt}};
         REQUIRE(!PlanCodec::decode(PlanCodec::encode(twice), &why));
         REQUIRE(why.find("named twice") != std::string::npos);
     }

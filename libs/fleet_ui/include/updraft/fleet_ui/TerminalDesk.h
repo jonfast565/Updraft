@@ -11,7 +11,7 @@
 
 namespace updraft::fleet_ui {
 
-// A shell on one machine, as its agent's account, without its window: asked for with a signed terminal command, which the
+// A shell on one machine, as its agent's account, without its window: asked for with an approved terminal command, which the
 // machine's owner must allow. Deleting it ends the shell and what runs in it.
 class UPDRAFT_FLEET_UI_EXPORT TerminalDesk : public SessionDesk {
     Q_OBJECT

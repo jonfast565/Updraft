@@ -2,7 +2,7 @@
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
 
 namespace updraft::fleet_ui {
 
@@ -31,7 +31,7 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject {
     Q_PROPERTY(bool hasSchedule READ hasSchedule NOTIFY changed FINAL)               // it runs by itself: the page Schedules has more
     Q_PROPERTY(updraft::fleet_ui::CommandOutput *output READ output CONSTANT FINAL)   // what its machines printed
     Q_PROPERTY(bool hasOutput READ hasOutput NOTIFY changed FINAL)
-    Q_PROPERTY(bool automatic READ automatic NOTIFY changed FINAL)                // no person signed it
+    Q_PROPERTY(bool automatic READ automatic NOTIFY changed FINAL)                // no person approved it
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                   // the role doesn't allow sending
     Q_PROPERTY(updraft::quick_style::RowsModel *waiting READ waiting CONSTANT FINAL) // text, line, tone
     Q_PROPERTY(updraft::quick_style::RowsModel *waitingFacts READ waitingFacts CONSTANT FINAL)
@@ -39,11 +39,11 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject {
     Q_PROPERTY(QString waitingTitle READ waitingTitle NOTIFY changed FINAL)
     Q_PROPERTY(QString waitingLine READ waitingLine NOTIFY changed FINAL)
     Q_PROPERTY(int waitingTone READ waitingTone NOTIFY changed FINAL)
-    Q_PROPERTY(bool drafted READ drafted NOTIFY changed FINAL)                    // the chosen one is a draft: nobody has signed it
+    Q_PROPERTY(bool drafted READ drafted NOTIFY changed FINAL)                    // the chosen one is a draft: nobody has approved it
     Q_PROPERTY(QString draftReason READ draftReason NOTIFY changed FINAL)
     Q_PROPERTY(QString draftCaution READ draftCaution NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList draftTexts READ draftTexts NOTIFY changed FINAL)      // [{name, text}], in full
-    Q_PROPERTY(QString whyNotSign READ whyNotSign NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNotApprove READ whyNotApprove NOTIFY changed FINAL)
     Q_PROPERTY(QString waitingNote READ waitingNote NOTIFY changed FINAL)
 public:
     enum ListState { Shown, Loading, Empty, NoMatch, Failed };
@@ -91,7 +91,7 @@ public:
     QString draftReason() const;
     QString draftCaution() const;
     QVariantList draftTexts() const;
-    QString whyNotSign() const;
+    QString whyNotApprove() const;
     void setAsk(SureQuestion::Ask ask) { m_ask = std::move(ask); }
 
     Q_INVOKABLE void retry() { m_core->client()->refresh(); }
@@ -101,8 +101,8 @@ public:
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void askToRollBack();
     Q_INVOKABLE void review();
-    Q_INVOKABLE void signDraft();
-    Q_INVOKABLE void declineDraft();
+    Q_INVOKABLE void approveDraft();
+    Q_INVOKABLE void denyDraft();
 
 signals:
     void changed();

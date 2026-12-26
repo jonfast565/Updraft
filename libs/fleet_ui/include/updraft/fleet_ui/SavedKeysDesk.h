@@ -1,13 +1,13 @@
 #pragma once
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <functional>
 
 namespace updraft::fleet_ui {
 
-// "Your signing keys" in Settings: which are saved on this computer, whose they are and since when; saving another and removing one.
+// "Your approval keys" in Settings: which are saved on this computer, whose they are and since when; saving another and removing one.
 // It says what is public about a key, never the key: a file is read when it is saved, and not kept while a question is open.
 class UPDRAFT_FLEET_UI_EXPORT SavedKeysDesk : public QObject {
     Q_OBJECT

@@ -112,7 +112,7 @@ std::string SessionProof::text(std::string_view session, std::string_view viewer
     return t;
 }
 
-bool SessionProof::signedBy(std::string_view machineKey, std::string_view signature, std::string_view text)
+bool SessionProof::approvedBy(std::string_view machineKey, std::string_view signature, std::string_view text)
 {
     return Signature{KeyFingerprint::of(machineKey), std::string(signature)}.verify(DocumentKind::Session, text, machineKey);
 }

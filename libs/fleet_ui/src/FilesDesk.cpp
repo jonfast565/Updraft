@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/FilesDesk.h"
-#include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
 
 #include <QDir>
 #include <QFileDialog>
@@ -8,7 +8,7 @@
 
 namespace updraft::fleet_ui {
 
-FilesDesk::FilesDesk(QObject *parent) : QObject(parent)   // the key that signed the command is the one that opens them
+FilesDesk::FilesDesk(QObject *parent) : QObject(parent)   // the key that approved the command is the one that opens them
 {
     m_askPath = [](const QString &now) { return QFileDialog::getSaveFileName(nullptr, tr("Save as"), now, tr("Archives (*.tar)"), nullptr, QFileDialog::DontConfirmOverwrite); };
     connect(&m_key, &packager_ui::KeyModel::changed, this, [this] { say({}); });

@@ -1,6 +1,6 @@
 # Certificates, accounts and the trust file
 
-Who may tell a machine what to do. A machine is set up with one thing, the fleet's **root certificate**; everything else it trusts follows from that.
+Who may tell a machine what to do. What each part is worth to a thief: [stolen.md](stolen.md). A machine is set up with one thing, the fleet's **root certificate**; everything else it trusts follows from that.
 
 | Certificate | Private key is kept | Issued by | Good for |
 |---|---|---|---|
@@ -69,7 +69,7 @@ by the trust file **and** by each machine:
 - **`automation.enabled`** in the machine's settings has to be on. It is off by default, protected (the fleet server can't set it) and can be locked. Otherwise the machine refuses with `automation-off`, for good: turning it on later runs nothing that was refused before.
 - In the mode `people` it loses its rights.
 
-Grant it in the console under **Accounts, Approvals** with the kind *Automation*, or with `updraftctl cert issue bot.csr --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
+Grant it in the console under **Accounts, Approvals** with the kind *Automation*, or with `updraftctl cert issue bot.csr --fingerprint … --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
 
 ### On the fleet server
 
@@ -232,7 +232,7 @@ The rule is `GoingBack` in `libs/model/StepBack.h`, for the agent and the client
 
 `approver: {"account": "server-berlin", "keys": "<folder>"}` in the fleet server's settings, or `--approve-as` and `--approval-keys`. It needs `updates` and `root`. The server makes its private key itself, in that folder.
 The folder has to belong to the server's account, with nobody else able to read it, and may not lie in the update folder. Otherwise the server does not start.
-It approves nothing until the trust file lists its certificate. Until then it prints its key's fingerprint at each start: compare **that** one, not only what a console shows, because a console has it from the network.
+It approves nothing until the trust file lists its certificate. Until then it prints its key's fingerprint at each start: type **that** one where the key is granted. A console asks for it and does not show it before, because it has the request from the network.
 
 - The server never approves a document somebody hands it. It is asked for **changes** (`POST /admin/policy {"base": "<sha256 of the policy they were made for>", "changes": [...]}`), makes them itself
   with the same code `updraftctl policy` uses, numbers, approves and publishes the result in one step. A `base` that is no longer published is refused: look again.
@@ -250,11 +250,11 @@ Every renewal makes a new private key. Certificates last 90 days unless `--days`
 For a person who may run code the console offers **30 days** as well: a stolen key then ends sooner on machines that hear nothing. Renewals stay that short, and are prepared 10 days before the end.
 
 A renewal travels as `{"format": 1, "request": "<PKCS #10, PEM>", "signatures": [...]}`: the request, **signed with the key the account has now** (kind `request`). That is what lets a list of them be granted with
-one click: the relay in between can't put a key of its own into somebody's name. A request without that proof (a new account, a lost key) is granted one at a time, after comparing the key's fingerprint.
+one click: the relay in between can't put a key of its own into somebody's name. A request without that proof (a new account, a lost key) is granted one at a time, and only with the key's fingerprint: at least its first 8 characters, typed as whoever made the key reads them out ([what they are worth](stolen.md#what-the-console-believes)).
 
 - Consoles and servers prepare their own renewal and leave it with the fleet server (`GET|POST /admin/requests`), or it is carried as a file.
 - **Renew all** reads them, checks each proof against the trust file, takes the root once, and makes one new trust file. Rights and scope stay as they are.
-- **Two requests for one account** that both prove themselves: neither is renewed by *Renew all*, because one of them may be a thief's. Compare fingerprints and grant one, or replace the account.
+- **Two requests for one account** that both prove themselves: neither is renewed by *Renew all*, because one of them may be a thief's. Have the owner read out the fingerprint and grant that one, or replace the account.
 - A certificate that has just ended can still prove a renewal, as long as the trust file lists it. One that was dropped can't.
 - The old certificate ends by itself. It counts until then, so nobody has to wait for machines that are off; the next renewal clears it away.
 - Whoever has a new key approves with it from the moment the trust file they know lists it. A machine gets the trust file with the same answer that brings it the command, and reads it first.
@@ -279,12 +279,15 @@ In the console the same is **Root on another computer**: *Save requests…* and 
 
 ### With the root kept on this computer
 
-**Keep it on this computer** in the console's dialog puts the root's key into the system's key store. Renewals that prove themselves are then granted while a console with an admin signed in is open. It is off unless you tick it: the root is then
+**Keep it on this computer for 30 days** in the console's dialog puts the root's key into the system's key store. Renewals that prove themselves are then granted while a console with an admin signed in is open. It is off unless you tick it: the root is then
 no longer offline, and whatever runs in your account can issue anything. It is never part of a key backup, and **Forget** removes it.
+
+After 30 days it is forgotten by itself; until then the Overview says that it is here. The only copy is never forgotten: a fleet founded in the console starts with its root's key on that computer and nowhere else, and the Overview asks for a copy until there is one. Its 30 days begin again if they were over by then.
+**Save a copy…** writes the file and reads it back before it counts. A copy that was made earlier in another way isn't known to the console, so save one there.
 
 ## Replacing a stolen key
 
-- The account is **revoked**, and a new one with **another id** takes its rights, scope and label: `updraftctl cert replace alex new.csr`. A new id, because whoever had the key may have used up the old one's serials.
+- The account is **revoked**, and a new one with **another id** takes its rights, scope and label: `updraftctl cert replace alex new.csr --fingerprint …`. A new id, because whoever had the key may have used up the old one's serials.
 - It counts at once, and nothing that only the old key approved is kept.
 - For the server: **Replace this server's key…** (`POST /admin/signer {"replace": "<new id>"}`) makes the new key there; it is then granted in the old account's place.
 - A machine that can't reach a newer trust file goes on believing the old key until its certificate ends. The console and `updraftctl` name that day when a key is taken away.

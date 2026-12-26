@@ -24,7 +24,7 @@ void seal(const updraft::http::ResponderPtr &s, int status, updraft::base::Json 
 bool OldClients::start(const std::string &bind, int port, const updraft::http::TrustedProxies &proxies, std::string *err)
 {
     if (port < 0) return true;
-    if (!m_signer.on()) { *err = kNeedsSigner; return false; }
+    if (!m_approver.on()) { *err = kNeedsApprover; return false; }
     HttpServer::Options o;
     o.bindAddress = bind;
     o.port = std::uint16_t(port);
@@ -43,7 +43,7 @@ void OldClients::serve(const updraft::http::ResponderPtr &s, const Request &r)
     std::string key;
     {
         const std::lock_guard lock(m_lock);
-        key = m_signer.presentKey(Time::now());
+        key = m_approver.presentKey(Time::now());
     }
     if (key.empty()) return s->sendJson(503, note("no-certificate", "this server has no certificate yet"));
     s->sendJson(200, Json().set("key", Crypto::toBase64(key)), {{"Cache-Control", "no-store"}});
@@ -55,7 +55,7 @@ void OldClients::post(const updraft::http::ResponderPtr &s, const Request &r)
     const auto e = SealedPost::parse(r.body, &why);
     if (!e) return s->sendJson(400, note("malformed", why.c_str()));
     const std::lock_guard lock(m_lock);
-    const auto in = SealedPost::open(*e, m_signer.agree(e->to, e->from), &answerKey);
+    const auto in = SealedPost::open(*e, m_approver.agree(e->to, e->from), &answerKey);
     if (!in) return s->sendJson(400, note("sealed", "this request is not for this server's key"));
 
     // Whoever sealed it is who signed it: nobody passes on what another machine sent to somebody else.

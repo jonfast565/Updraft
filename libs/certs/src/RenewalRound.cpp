@@ -36,11 +36,11 @@ void RenewalRound::addGrants(std::string_view catalog)
 
 Json RenewalRound::toJson() const
 {
-    Json trust = Json().set("file", json).set("signature", signature), asked = Json::Array{}, signedOnes = Json::Array{}, grants = Json::Array{};
+    Json trust = Json().set("file", json).set("signature", signature), asked = Json::Array{}, approvedOnes = Json::Array{}, grants = Json::Array{};
     if (!roots.empty()) trust.set("roots", roots);
     for (const std::string &t : texts) asked.push(t);
-    for (const TrustEditor::Manifest &m : releases) (m.kind == DocumentKind::Grant ? grants : signedOnes).push(Json().set("file", m.json).set("signature", m.signature));
-    return Json().set("format", 1).set("trust", std::move(trust)).set("requests", std::move(asked)).set("releases", std::move(signedOnes)).set("grants", std::move(grants)).set("left_out", leftOut);
+    for (const TrustEditor::Manifest &m : releases) (m.kind == DocumentKind::Grant ? grants : approvedOnes).push(Json().set("file", m.json).set("signature", m.signature));
+    return Json().set("format", 1).set("trust", std::move(trust)).set("requests", std::move(asked)).set("releases", std::move(approvedOnes)).set("grants", std::move(grants)).set("left_out", leftOut);
 }
 
 std::optional<TrustEditor> RenewalRound::edit(Issuer root, const Trust &known, std::string *why) const

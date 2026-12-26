@@ -10,7 +10,7 @@ namespace updraft {
 using base::Crypto;
 using base::Json;
 
-bool RootChain::Step::signedBy(std::string_view publicKey) const
+bool RootChain::Step::approvedBy(std::string_view publicKey) const
 {
     return std::any_of(signatures.begin(), signatures.end(), [&](const Signature &s) { return s.verify(DocumentKind::Root, signedBytes, publicKey); });
 }
@@ -30,7 +30,7 @@ std::optional<RootChain::Step> RootChain::read(const Json &j, std::string *why)
     s.certificate = Crypto::fromBase64Up((*o)["certificate"].asString(), kMaxCertificate).value_or(std::string());
     s.key = Trust::rootKeyIn(s.certificate);
     if (!KeyFingerprint::valid(s.from) || s.key.empty()) return fail("a step names no usable root");
-    if (!s.signedBy(s.key)) return fail("a step is not approved by the new root");
+    if (!s.approvedBy(s.key)) return fail("a step is not approved by the new root");
     return s;
 }
 
@@ -83,7 +83,7 @@ std::vector<const RootChain::Step *> RootChain::after(std::string_view rootKey) 
             if (out.empty()) continue;
             break;
         }
-        if (!s.signedBy(from)) break;
+        if (!s.approvedBy(from)) break;
         out.push_back(&s);
         from = s.key;
     }

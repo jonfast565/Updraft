@@ -12,7 +12,7 @@ namespace updraft::fleet_ui {
 namespace {
 
 // Text the machine sent, safe to read.
-QString clean(const std::string &s) { return QString::fromStdString(fleet::SignerLabel::revealed(s)); }
+QString clean(const std::string &s) { return QString::fromStdString(fleet::ApproverLabel::revealed(s)); }
 
 } // namespace
 

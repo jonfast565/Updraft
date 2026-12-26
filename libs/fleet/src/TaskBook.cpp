@@ -14,7 +14,7 @@ public:
     {
         Json accounts = Json::Array{};
         for (const std::string &a : t.accounts) accounts.push(a);
-        Json o = Json().set("id", t.id).set("accounts", std::move(accounts)).set("cosign", t.cosign).set("issued", base::Time::toIso(t.issued)).set("paused", t.paused);
+        Json o = Json().set("id", t.id).set("accounts", std::move(accounts)).set("cosign", t.needsTwo).set("issued", base::Time::toIso(t.issued)).set("paused", t.paused);
         o.set("script", Script::toJson(t.script)).set("schedule", TaskSchedule::toJson(t.schedule));
         if (t.last) o.set("last", base::Time::toIso(*t.last, true));
         return o;
@@ -23,7 +23,7 @@ public:
     {
         ScheduledTask t;
         t.id = o["id"].asString();
-        t.cosign = o["cosign"].asBool(false);
+        t.needsTwo = o["cosign"].asBool(false);
         t.paused = o["paused"].asBool(false);
         const auto issued = base::Time::parseIso(o["issued"].asString());
         if (!issued || !CommandCodec::validId(t.id) || t.id.size() > TaskRun::kMaxTaskId || o["accounts"].size() == 0) return std::nullopt;
@@ -76,13 +76,13 @@ std::string TaskBook::dump() const
     return Json().set("format", 1).set("tasks", std::move(tasks)).dump();
 }
 
-std::string TaskBook::add(const Command &opened, const SignedBy &by)
+std::string TaskBook::add(const Command &opened, const ApprovedBy &by)
 {
-    if (!opened.schedule || by.signers.empty()) return "no-schedule";
+    if (!opened.schedule || by.approvers.empty()) return "no-schedule";
     remove(opened.id);
     if (m_tasks.size() >= kMost) return "too-many";
-    ScheduledTask t{opened.id, {}, opened.cosign, opened.script, *opened.schedule, opened.issued, {}, false};
-    for (const Signer &s : by.signers) t.accounts.push_back(s.account);
+    ScheduledTask t{opened.id, {}, opened.needsTwo, opened.script, *opened.schedule, opened.issued, {}, false};
+    for (const Approver &s : by.approvers) t.accounts.push_back(s.account);
     m_tasks.push_back(std::move(t));
     return {};
 }
@@ -156,18 +156,18 @@ std::vector<TaskBook::Coming> TaskBook::coming(TimePoint now) const
     return out;
 }
 
-TaskBook::Standing TaskBook::standing(const ScheduledTask &task, const Trust &trust, std::string_view machine, TimePoint now, SignedBy *by)
+TaskBook::Standing TaskBook::standing(const ScheduledTask &task, const Trust &trust, std::string_view machine, TimePoint now, ApprovedBy *by)
 {
-    by->signers.clear();
+    by->approvers.clear();
     if (!trust.file()) return Standing::Wait;
     for (const std::string &id : task.accounts) {
         const Account *a = trust.file()->find(id);
         if (!a || a->kind == Account::Kind::Automation || !Rights::may(*a, CommandAction::RunScript) || !a->covers(machine)) return Standing::Ended;
         const auto c = std::find_if(a->certificates.rbegin(), a->certificates.rend(), [now](const AccountCertificate &one) { return one.valid(now); });
-        if (c != a->certificates.rend()) by->signers.push_back({a->id, a->label, c->fingerprint(), c->key});
+        if (c != a->certificates.rend()) by->approvers.push_back({a->id, a->label, c->fingerprint(), c->key});
     }
-    if (task.accounts.size() < 2 && (task.cosign || Rights::needsTwo(trust, CommandAction::RunScript))) return Standing::Ended;
-    return by->signers.size() == task.accounts.size() ? Standing::Good : Standing::Wait;
+    if (task.accounts.size() < 2 && (task.needsTwo || Rights::needsTwo(trust, CommandAction::RunScript))) return Standing::Ended;
+    return by->approvers.size() == task.accounts.size() ? Standing::Good : Standing::Wait;
 }
 
 } // namespace updraft::fleet

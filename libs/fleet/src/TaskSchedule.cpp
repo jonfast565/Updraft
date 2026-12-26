@@ -21,7 +21,7 @@ constexpr std::array<const char *, 7> kDays{"mon", "tue", "wed", "thu", "fri", "
 constexpr std::pair<TaskSchedule::Kind, const char *> kKinds[] = {
     {TaskSchedule::Kind::Daily, "daily"}, {TaskSchedule::Kind::Every, "every"}, {TaskSchedule::Kind::Once, "once"}, {TaskSchedule::Kind::Rule, "rule"}};
 
-bool reject(std::string *why, std::string text)
+bool refuse(std::string *why, std::string text)
 {
     if (why) *why = std::move(text);
     return false;
@@ -72,7 +72,7 @@ public:
             const bool ok = key == "name" || key == "kind" || (key == "until" && kind != K::Once) || (key == "minutes" && kind == K::Every) ||
                             (key == "days" && kind == K::Daily) || (key == "window_minutes" && kind != K::Every) ||
                             (key == "at" && (kind == K::Daily || kind == K::Once)) || ((key == "rule" || key == "from") && kind == K::Rule);
-            if (!ok) return reject(why, "schedule: " + key + " does not belong there");
+            if (!ok) return refuse(why, "schedule: " + key + " does not belong there");
         }
         return true;
     }
@@ -122,38 +122,38 @@ std::string TaskSchedule::problem(TimePoint issued) const
 
 bool TaskSchedule::read(const Json &o, TimePoint issued, TaskSchedule *out, std::string *why)
 {
-    if (!o.isObject()) return reject(why, "schedule must be an object");
+    if (!o.isObject()) return refuse(why, "schedule must be an object");
     const auto kind = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const auto &k) { return o["kind"].asString() == k.second; });
-    if (kind == std::end(kKinds)) return reject(why, "schedule.kind must be daily, every, once or rule");
+    if (kind == std::end(kKinds)) return refuse(why, "schedule.kind must be daily, every, once or rule");
     TaskSchedule s;
     s.kind = kind->first;
     if (!Reader::known(o, s.kind, why)) return false;
     s.name = o["name"].asString();
     if (s.kind != Kind::Once) {
         const auto until = base::Time::parseIso(o["until"].asString());
-        if (!until) return reject(why, "schedule.until must be an ISO date");
+        if (!until) return refuse(why, "schedule.until must be an ISO date");
         s.until = *until;
     }
-    if (o.contains("window_minutes") && !Reader::number(o["window_minutes"], &s.windowMinutes)) return reject(why, "schedule.window_minutes must be a number of minutes");
-    if (s.kind == Kind::Every && !Reader::number(o["minutes"], &s.everyMinutes)) return reject(why, "schedule.minutes must be a number of minutes");
+    if (o.contains("window_minutes") && !Reader::number(o["window_minutes"], &s.windowMinutes)) return refuse(why, "schedule.window_minutes must be a number of minutes");
+    if (s.kind == Kind::Every && !Reader::number(o["minutes"], &s.everyMinutes)) return refuse(why, "schedule.minutes must be a number of minutes");
     if (s.kind == Kind::Daily) {
         const auto at = Written::minuteOf(o["at"].asString());
-        if (!at) return reject(why, "schedule.at must be a time like 03:00");
+        if (!at) return refuse(why, "schedule.at must be a time like 03:00");
         s.atMinute = *at;
-        if (!Reader::days(o["days"], &s.days)) return reject(why, "schedule.days must be a list of mon, tue, wed, thu, fri, sat and sun, each once");
+        if (!Reader::days(o["days"], &s.days)) return refuse(why, "schedule.days must be a list of mon, tue, wed, thu, fri, sat and sun, each once");
     }
     if (s.kind == Kind::Once) {
         const auto date = Written::date(o["at"].asString());
-        if (!date) return reject(why, "schedule.at must be a local date and time like 2026-12-31T03:00");
+        if (!date) return refuse(why, "schedule.at must be a local date and time like 2026-12-31T03:00");
         s.date = *date;
     }
     if (s.kind == Kind::Rule) {
         const auto from = RuleTimes::readDay(o["from"].asString());
-        if (!from) return reject(why, "schedule.from must be a date like 2026-12-26");
+        if (!from) return refuse(why, "schedule.from must be a date like 2026-12-26");
         s.rule = RuleTimes::make(o["rule"].asString(), *from, issued, s.until);
-        if (s.rule.text() != o["rule"].asString()) return reject(why, "schedule.rule must be text without spaces around it");
+        if (s.rule.text() != o["rule"].asString()) return refuse(why, "schedule.rule must be text without spaces around it");
     }
-    if (std::string bad = s.problem(issued); !bad.empty()) return reject(why, "schedule: " + bad);
+    if (std::string bad = s.problem(issued); !bad.empty()) return refuse(why, "schedule: " + bad);
     *out = std::move(s);
     return true;
 }

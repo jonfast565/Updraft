@@ -154,15 +154,15 @@ public:
         const auto built = CommandBuilder::buildDesktop(grant(DesktopGrant::Scope::Control), machine, now, 0, 10);
         REQUIRE_MESSAGE(built.command, built.error);
         std::string why;
-        Command signedBy = *built.command;
-        signedBy.account = "alex";
-        const std::string wire = CommandCodec::encode(signedBy);
+        Command approvedBy = *built.command;
+        approvedBy.account = "alex";
+        const std::string wire = CommandCodec::encode(approvedBy);
         const auto back = CommandCodec::decode(wire, &why);
         REQUIRE_MESSAGE(back, why);
         UPDRAFT_COMPARE(back->desktop.viewerKey, built.command->desktop.viewerKey);
         REQUIRE(back->desktop.scope == DesktopGrant::Scope::Control);
 
-        Command wide = signedBy;
+        Command wide = approvedBy;
         wide.machines.push_back(std::string(64, 'b'));
         REQUIRE(!CommandCodec::decode(CommandCodec::encode(wide), &why));
         UPDRAFT_COMPARE(why, std::string("desktop needs exactly one machine"));
@@ -189,7 +189,7 @@ public:
         REQUIRE(DesktopGrant::validRelay("ws://127.0.0.1:8445"));
     }
 
-    void macroCommandIsSignedWhole()
+    void macroCommandIsApprovedWhole()
     {
         const auto me = test::Operator::everything();
         std::string why;
@@ -224,12 +224,12 @@ public:
     {
         const auto me = base::Crypto::generateKeyPair(), other = base::Crypto::generateKeyPair();
         const std::string t = SessionProof::text("s", "v", "h", "m"), signature = Signature::make(DocumentKind::Session, t, me.secretKey)->signature;
-        REQUIRE(SessionProof::signedBy(me.publicKey, signature, t));
-        REQUIRE(!SessionProof::signedBy(other.publicKey, signature, t));
+        REQUIRE(SessionProof::approvedBy(me.publicKey, signature, t));
+        REQUIRE(!SessionProof::approvedBy(other.publicKey, signature, t));
         for (const std::string &no : {SessionProof::text("sv", "", "h", "m"), SessionProof::text("s", "v", "h", "n"), SessionProof::text("s", "v", "h", "m", SessionProof::Use::Terminal)})
-            REQUIRE(!SessionProof::signedBy(me.publicKey, signature, no));
-        REQUIRE(!SessionProof::signedBy(me.publicKey, base::Crypto::sign(t, me.secretKey), t));                                          // no word on what it is for
-        REQUIRE(!SessionProof::signedBy(me.publicKey, Signature::make(DocumentKind::Machine, t, me.secretKey)->signature, t));         // a report's signature
+            REQUIRE(!SessionProof::approvedBy(me.publicKey, signature, no));
+        REQUIRE(!SessionProof::approvedBy(me.publicKey, base::Crypto::sign(t, me.secretKey), t));                                          // no word on what it is for
+        REQUIRE(!SessionProof::approvedBy(me.publicKey, Signature::make(DocumentKind::Machine, t, me.secretKey)->signature, t));         // a report's signature
     }
 };
 
@@ -240,6 +240,6 @@ UPDRAFT_CASE(TstMacro, aStepAndTheKeysHeldAreCheckedAlone)
 UPDRAFT_CASE(TstMacro, everyKeyNameReadsBack)
 UPDRAFT_CASE(TstMacro, desktopCommandNamesOneMachine)
 UPDRAFT_CASE(TstMacro, grantFieldsAreChecked)
-UPDRAFT_CASE(TstMacro, macroCommandIsSignedWhole)
+UPDRAFT_CASE(TstMacro, macroCommandIsApprovedWhole)
 UPDRAFT_CASE(TstMacro, ticketsDifferBySideSessionAndKey)
 UPDRAFT_CASE(TstMacro, aMachinesProofIsForOneSession)

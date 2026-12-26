@@ -72,7 +72,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/AnsiText.h src/AnsiText.cpp
           include/updraft/fleet_ui/OutputDocument.h src/OutputDocument.cpp
           include/updraft/fleet_ui/OutputFeed.h src/OutputFeed.cpp
-          include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp
+          include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp include/updraft/fleet_ui/SavedRoot.h src/SavedRoot.cpp
           include/updraft/fleet_ui/PackageForm.h src/PackageForm.cpp
           include/updraft/fleet_ui/PlanForm.h src/PlanForm.cpp
           include/updraft/fleet_ui/PrivateScripts.h src/PrivateScripts.cpp
@@ -112,7 +112,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/ScriptRun.h src/ScriptRun.cpp
           include/updraft/fleet_ui/ScriptSource.h src/ScriptSource.cpp
           include/updraft/fleet_ui/ScriptsDesk.h src/ScriptsDesk.cpp
-          include/updraft/fleet_ui/SecondSignature.h src/SecondSignature.cpp
+          include/updraft/fleet_ui/SecondApproval.h src/SecondApproval.cpp
           include/updraft/fleet_ui/DraftWatcher.h src/DraftWatcher.cpp
           include/updraft/fleet_ui/SecurityFacts.h src/SecurityFacts.cpp
           include/updraft/fleet_ui/SelectorModel.h src/SelectorModel.cpp
@@ -129,13 +129,13 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/SessionWindows.h src/SessionWindows.cpp
           include/updraft/fleet_ui/SessionsList.h src/SessionsList.cpp
           include/updraft/fleet_ui/SettingsDesk.h src/SettingsDesk.cpp
-          include/updraft/fleet_ui/SignDesk.h src/SignDesk.cpp
+          include/updraft/fleet_ui/ApproveDesk.h src/ApproveDesk.cpp
           include/updraft/fleet_ui/SignInModel.h src/SignInModel.cpp
-          include/updraft/fleet_ui/SignQuestion.h
-          include/updraft/fleet_ui/SignedScripts.h src/SignedScripts.cpp
-          include/updraft/fleet_ui/SignerChange.h src/SignerChange.cpp
-          include/updraft/fleet_ui/SignersDesk.h src/SignersDesk.cpp
-          include/updraft/fleet_ui/SigningDesk.h src/SigningDesk.cpp
+          include/updraft/fleet_ui/ApprovalQuestion.h
+          include/updraft/fleet_ui/ApprovedScripts.h src/ApprovedScripts.cpp
+          include/updraft/fleet_ui/ApproverChange.h src/ApproverChange.cpp
+          include/updraft/fleet_ui/ApproversDesk.h src/ApproversDesk.cpp
+          include/updraft/fleet_ui/ApprovalsDesk.h src/ApprovalsDesk.cpp
           include/updraft/fleet_ui/SoftwareDesk.h src/SoftwareDesk.cpp
           include/updraft/fleet_ui/SortingDesk.h src/SortingDesk.cpp
           include/updraft/fleet_ui/SortingForm.h src/SortingForm.cpp

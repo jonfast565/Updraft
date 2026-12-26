@@ -43,8 +43,10 @@ class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject {
     Q_PROPERTY(QString noOffer READ noOffer NOTIFY offered FINAL)
     // a person's signature
     Q_PROPERTY(int waiting READ waiting NOTIFY changed FINAL)                       // machines
-    Q_PROPERTY(QString signText READ signText NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::quick_style::RowsModel *signing READ signing CONSTANT FINAL)   // text, value, line: what would be signed
+    Q_PROPERTY(QString approveText READ approveText NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *approving READ approving CONSTANT FINAL)   // text, value, line: what would be approved
+    Q_PROPERTY(QString approveRest READ approveRest NOTIFY approveWanted FINAL)                 // what goes, because it is not listed
+    Q_PROPERTY(QString approveDoubt READ approveDoubt NOTIFY approveWanted FINAL)               // names in it that nobody vouched for
 public:
     using Place = FleetSettings::Place;
     enum State { Shown, Loading, Failed, NotAllowed };
@@ -92,10 +94,12 @@ public:
     RowsModel *offers() { return &m_offers; }
     QString noOffer() const;
     int waiting() const { return m_source.waitingCount(); }
-    QString signText() const { return waiting() == 1 ? tr("Approve for 1 machine…") : tr("Approve for %1 machines…").arg(waiting()); }
-    RowsModel *signing() { return &m_signing; }
+    QString approveText() const { return waiting() == 1 ? tr("Approve for 1 machine…") : tr("Approve for %1 machines…").arg(waiting()); }
+    RowsModel *approving() { return &m_approving; }
+    QString approveDoubt() const;
+    QString approveRest() const;
 
-    // What a person reads before signing: every part of every value, and nothing in it that could look like something else.
+    // What a person reads before approving: every part of every value, and nothing in it that could look like something else.
     static QList<QVariantMap> describe(const FleetSettings::Waiting &all, const keys::MachineDesk::Names &names = {});
     static QString valueText(const SettingsSchema::Entry &e, const base::Json &v);  // in one line
 
@@ -103,24 +107,24 @@ public:
     Q_INVOKABLE void clear();
     Q_INVOKABLE void move(int by);
     Q_INVOKABLE void offer();                                                       // starts choosing for whom else
-    Q_INVOKABLE void askToSign();
-    Q_INVOKABLE void sign();                                                        // exactly what was shown
-    Q_INVOKABLE void dropSigning();
+    Q_INVOKABLE void askToApprove();
+    Q_INVOKABLE void approve();                                                        // exactly what was shown
+    Q_INVOKABLE void dropApproving();
     Q_INVOKABLE void retry() { m_source.load(); }
 
 signals:
     void changed();
     void offered();
     void offerWanted();
-    void signWanted();
-    void signDone();
+    void approveWanted();
+    void approveDone();
 
 private:
     void offerKnown(const QJsonArray &machines);
     static QString keyOf(const Place &p) { return p.scope + u':' + p.name; }
     static Place placeOf(const QString &key) { return {key.section(u':', 0, 0), key.section(u':', 1)}; }
     QString nameOf(const Place &p) const;
-    QString whyNotSet() const { return m_core->sorting()->whyNotSign(); }           // it steers machines: an admin
+    QString whyNotSet() const { return m_core->sorting()->whyNotApprove(); }           // it steers machines: an admin
     QString roleWhy() const;
     int groupAt() const { return m_place.scope == u"group" ? int(m_source.groups().indexOf(m_place.name)) : -1; }
     const SettingsSchema::Entry *entry() const { return SettingsSchema::find(m_chosen.toStdString()); }
@@ -141,11 +145,11 @@ private:
     ConsoleCore *m_core;
     FleetSettings m_source;
     SettingForm m_form;
-    RowsModel m_places, m_rows, m_offers, m_signing, m_stands;
+    RowsModel m_places, m_rows, m_offers, m_approving, m_stands;
     LiveTimer m_live;
     SureQuestion::Ask m_ask;
     Place m_place;
-    FleetSettings::Waiting m_toSign;
+    FleetSettings::Waiting m_toApprove;
     QString m_search, m_chosen, m_offerSearch;
     int m_offerKind = Groups, m_turn = 0;
     bool m_onlySet = false;

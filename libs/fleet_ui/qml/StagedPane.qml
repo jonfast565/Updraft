@@ -28,7 +28,7 @@ Item {
             Flow {
                 width: parent.width
                 spacing: 8
-                UButton { objectName: "sign"; visible: text !== ""; kind: pane.desk.overrides ? "plain" : "main"; text: pane.desk.sign; enabled: pane.desk.whyNotSign === ""; why: pane.desk.whyNotSign; onClicked: pane.desk.askToSign() }
+                UButton { objectName: "sign"; visible: text !== ""; kind: pane.desk.overrides ? "plain" : "main"; text: pane.desk.approve; enabled: pane.desk.whyNotApprove === ""; why: pane.desk.whyNotApprove; onClicked: pane.desk.askToApprove() }
                 UButton { objectName: "stagedResults"; text: qsTr("Results"); onClicked: pane.desk.showResults() }
                 UButton {
                     id: more
@@ -49,7 +49,7 @@ Item {
                     }
                 }
             }
-            UText { objectName: "whyNotSign"; width: parent.width; visible: pane.desk.sign !== "" && text !== "" && text !== pane.desk.reason; text: pane.desk.whyNotSign; color: Theme.muted; font.pixelSize: Theme.small }
+            UText { objectName: "whyNotApprove"; width: parent.width; visible: pane.desk.approve !== "" && text !== "" && text !== pane.desk.reason; text: pane.desk.whyNotApprove; color: Theme.muted; font.pixelSize: Theme.small }
             Item {
                 id: table
                 readonly property real first: width - 4 * 66

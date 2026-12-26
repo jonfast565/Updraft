@@ -49,7 +49,7 @@ public:
     QString openText(const QString &interpreter, const QByteArray &body, const QString &origin);
     bool saveTo(const QString &path);
 
-    QByteArray body() const;                                               // what is signed
+    QByteArray body() const;                                               // what is approved
     QString interpreter() const { return m_interpreter; }
     void setInterpreter(const QString &interpreter);
     Eol eol() const { return m_eol; }

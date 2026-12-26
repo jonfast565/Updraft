@@ -3,7 +3,7 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RoleGate.h"
-#include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
 #include "updraft/secret_store/SecretStore.h"
 
 #include <QUrl>

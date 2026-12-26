@@ -34,7 +34,7 @@ AgentHelper::Result AgentHelper::run(const Job &job)
         return {r.exitCode == 0, false, r.exitCode, base::Text::trimmed(r.output)};
     }
     const auto r = Elevated::run(job.program, args, false, job.prompt);
-    return {r.ran && r.exitCode == 0, r.declined, r.exitCode, base::Text::trimmed(r.ran ? r.output : r.why)};
+    return {r.ran && r.exitCode == 0, r.denied, r.exitCode, base::Text::trimmed(r.ran ? r.output : r.why)};
 }
 
 std::string AgentHelper::installed()

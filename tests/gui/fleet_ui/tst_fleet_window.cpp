@@ -170,7 +170,7 @@ public:
         REQUIRE(!QuickLook::enabled(world.w(), "newRollout"));
         REQUIRE(!world.desk()->rollouts()->staged()->whyNot().isEmpty());
         REQUIRE(!world.desk()->rollouts()->commands()->whyNot().isEmpty());
-        REQUIRE(!world.desk()->rollouts()->review()->whyNotDecline().isEmpty());
+        REQUIRE(!world.desk()->rollouts()->review()->whyNotDeny().isEmpty());
         REQUIRE(!QuickLook::item(world.w(), "emptyAction"));   // nothing is offered that would be refused
         world.enter("oscar");
         UPDRAFT_TRY(QuickLook::enabled(world.w(), "newRollout"), 5000);
@@ -1333,7 +1333,7 @@ public:
         auto *form = qobject_cast<LocalAccountForm *>(world.desk()->sending()->form());
         REQUIRE((form && form->name() == "bob" && form->timed() && form->sentence() == "Make bob an administrator for 1 hour"));
         UPDRAFT_COMPARE(world.desk()->sending()->target()->target().machines, std::vector<std::string>{id});
-        REQUIRE((form->cautions().size() == 2 && form->cautions()[0].contains("vouched")));
+        REQUIRE((world.desk()->sending()->cautions().size() == 2 && world.desk()->sending()->cautions()[0].contains("vouched")));
         test::Wait::wait(80);
         world.look("console-18-administrators-send");
         form->howLong()->setChosen(int(form->howLong()->names().size()) - 2);

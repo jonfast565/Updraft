@@ -24,7 +24,7 @@ ManageBroker::~ManageBroker()
     m_session.reset();
 }
 
-std::string ManageBroker::start(const fleet::Command &c, const fleet::SignedBy &by)
+std::string ManageBroker::start(const fleet::Command &c, const fleet::ApprovedBy &by)
 {
     const std::string who = by.describe();
     std::string why = refusal(c);

@@ -1,5 +1,5 @@
 #include "updraft/keys/KeyRing.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Crypto.h"
@@ -7,6 +7,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Time.h"
+#include "updraft/model/Signatures.h"
 
 #include <algorithm>
 
@@ -77,6 +78,8 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string *why) const
         const auto pub = Crypto::fromBase64(root, Crypto::kPublicKeyBytes);
         if (!pub) return bad("an entry is damaged");
         index.root = *pub;
+        index.rootSaved = (*o)["root_saved"].asString();
+        index.rootCopied = (*o)["root_copied"].asBool();
     }
     return index;
 }
@@ -87,7 +90,9 @@ bool KeyRing::writeIndex(const Index &index, std::string *why)
     for (const std::string &api : index.github) github.push(api);
     for (const SavedKey &k : index.keys)
         list.push(Json().set("public_key", Crypto::toBase64(k.publicKey)).set("state", name(k.state)).set("added", k.added));
-    const std::string text = Json().set("keys", std::move(list)).set("github", std::move(github)).set("root", index.root.empty() ? std::string() : Crypto::toBase64(index.root)).dump(2) + "\n";
+    Json all = Json().set("keys", std::move(list)).set("github", std::move(github));
+    if (!index.root.empty()) all.set("root", Crypto::toBase64(index.root)).set("root_saved", index.rootSaved).set("root_copied", index.rootCopied);
+    const std::string text = all.dump(2) + "\n";
     if (m_file.empty()) { m_text = text; return true; }
     std::string reason;
     if (Fs::makeDirs(Fs::utf8(Fs::path(m_file).parent_path()), &reason) && Fs::writeFileAtomic(m_file, text, Fs::Access::Private, &reason)) return true;
@@ -101,7 +106,7 @@ std::vector<SavedKey> KeyRing::all(std::string *problem) const
     return readIndex(problem).value_or(Index()).keys;
 }
 
-std::optional<SavedKey> KeyRing::signer() const
+std::optional<SavedKey> KeyRing::approver() const
 {
     for (const SavedKey &k : all()) if (k.state == State::Active) return k;
     return std::nullopt;
@@ -117,19 +122,19 @@ KeyRing::Loaded KeyRing::load(const SavedKey &k)
     auto answer = m_store->read(entry(k.publicKey));
     if (answer.refused) return failed("The saved approval key was refused by " + m_store->describe() + ".", true);
     if (!answer.secret) return failed("The saved approval key is no longer in " + m_store->describe() + ". Save it again.");
-    auto key = SigningKey::parse(*answer.secret);
+    auto key = ApprovalKey::parse(*answer.secret);
     base::Secret::wipe(*answer.secret);
-    if (!key.ok() || SigningKey::publicKeyOf(key.key) != k.publicKey) return failed("The saved approval key is damaged. Save it again.");
+    if (!key.ok() || ApprovalKey::publicKeyOf(key.key) != k.publicKey) return failed("The saved approval key is damaged. Save it again.");
     m_loaded[k.publicKey] = key.key;
     return {key.key, {}};
 }
 
-KeyRing::Loaded KeyRing::signingKey()
+KeyRing::Loaded KeyRing::approvalKey()
 {
     const std::lock_guard lock(m_mutex);
     std::string why;
     if (!readIndex(&why)) return {{}, why};
-    const auto k = signer();
+    const auto k = approver();
     return k ? load(*k) : Loaded{{}, "No approval key is saved on this computer."};
 }
 
@@ -148,7 +153,7 @@ std::vector<std::string> KeyRing::openingKeys(std::string *problem)
 std::string KeyRing::problem() const
 {
     const std::lock_guard lock(m_mutex);
-    const auto k = signer();
+    const auto k = approver();
     const auto it = k ? m_failed.find(k->publicKey) : m_failed.end();
     return it == m_failed.end() ? std::string() : it->second.error;
 }
@@ -166,7 +171,7 @@ void KeyRing::askAgain()
 bool KeyRing::add(const std::string &key, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    const std::string pub = SigningKey::publicKeyOf(key);
+    const std::string pub = ApprovalKey::publicKeyOf(key);
     if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
     auto index = readIndex(why);
     if (!index) return false;
@@ -188,7 +193,7 @@ bool KeyRing::add(const std::string &key, std::string *why)
 
 bool KeyRing::store(const std::string &key, std::string *why)
 {
-    if (m_store->keep(entry(SigningKey::publicKeyOf(key)), Crypto::toBase64(key), "Updraft approval key")) return true;
+    if (m_store->keep(entry(ApprovalKey::publicKeyOf(key)), Crypto::toBase64(key), "Updraft approval key")) return true;
     *why = "The key could not be saved in " + m_store->describe() + ".";
     return false;
 }
@@ -204,7 +209,7 @@ std::optional<SavedKey> KeyRing::next() const
 bool KeyRing::addNext(const std::string &key, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    const std::string pub = SigningKey::publicKeyOf(key);
+    const std::string pub = ApprovalKey::publicKeyOf(key);
     auto index = readIndex(why);
     if (!index) return false;
     if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
@@ -322,12 +327,40 @@ bool KeyRing::removeGithubToken(const std::string &api, std::string *why)
     return writeIndex(*index, why);
 }
 
+bool KeyRing::holds(const std::string &fingerprint) const
+{
+    const auto keys = all();
+    return std::any_of(keys.begin(), keys.end(), [&](const SavedKey &k) { return k.state != State::Retired && KeyFingerprint::of(k.publicKey) == fingerprint; });
+}
+
 // ---- the root ----------------------------------------------------------------------------------------------------------
 
 bool KeyRing::hasRootKey(const std::string &publicKey) const
 {
     const std::lock_guard lock(m_mutex);
-    return !publicKey.empty() && readIndex(nullptr).value_or(Index()).root == publicKey;
+    const auto root = savedRoot();
+    return root && root->publicKey == publicKey && (!root->copied || root->left.count() > 0);
+}
+
+std::optional<base::TimePoint> KeyRing::rootSince(const Index &index) const
+{
+    const auto saved = base::Time::parseIso(index.rootSaved);
+    return saved && *saved <= m_clock() + std::chrono::hours(24) ? saved : std::nullopt;
+}
+
+// Without a date that makes sense nobody knows how long it has been here, nor whether the rest is right: it counts as the only copy.
+std::optional<KeyRing::SavedRoot> KeyRing::rootOf(const Index &index) const
+{
+    if (index.root.empty()) return std::nullopt;
+    const auto saved = rootSince(index);
+    if (!saved) return SavedRoot{index.root, false, {}};
+    return SavedRoot{index.root, index.rootCopied, std::max(std::chrono::seconds(0), std::chrono::ceil<std::chrono::seconds>(*saved + kRootStays - m_clock()))};
+}
+
+std::optional<KeyRing::SavedRoot> KeyRing::savedRoot() const
+{
+    const std::lock_guard lock(m_mutex);
+    return rootOf(readIndex(nullptr).value_or(Index()));
 }
 
 // Read each time and not kept in memory: it is needed four times a year.
@@ -337,32 +370,67 @@ KeyRing::Loaded KeyRing::rootKey(const std::string &publicKey)
     if (!hasRootKey(publicKey)) return {{}, "The root's key is not saved on this computer."};
     auto answer = m_store->read(rootEntry(publicKey));
     if (!answer.secret) return {{}, "The root's key was not given out by " + m_store->describe() + ".", answer.refused};
-    auto key = SigningKey::parse(*answer.secret);
+    auto key = ApprovalKey::parse(*answer.secret);
     base::Secret::wipe(*answer.secret);
-    if (!key.ok() || SigningKey::publicKeyOf(key.key) != publicKey) return {{}, "The saved root key is damaged."};
+    if (!key.ok() || ApprovalKey::publicKeyOf(key.key) != publicKey) return {{}, "The saved root key is damaged."};
     return {key.key, {}};
 }
 
-bool KeyRing::saveRootKey(const std::string &key, std::string *why)
+bool KeyRing::saveRootKey(const std::string &key, bool copied, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    const std::string pub = SigningKey::publicKeyOf(key);
+    const std::string pub = ApprovalKey::publicKeyOf(key);
     if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
     auto index = readIndex(why);
     if (!index) return false;
     if (!index->root.empty() && index->root != pub && !removeRootKey(why)) return false;
     if (!m_store->keep(rootEntry(pub), Crypto::toBase64(key), "Updraft root key")) { *why = "The key could not be saved in " + m_store->describe() + "."; return false; }
+    index->rootCopied = copied || (index->root == pub && index->rootCopied);
     index->root = pub;
+    index->rootSaved = base::Time::toIso(m_clock());
     return writeIndex(*index, why);
 }
 
-bool KeyRing::removeRootKey(std::string *why)
+std::string KeyRing::copyRootTo(const std::string &file)
+{
+    const std::lock_guard lock(m_mutex);
+    std::string why;
+    auto index = readIndex(&why);
+    if (!index) return why;
+    if (index->root.empty()) return "The root's key is not saved on this computer.";
+    auto key = rootKey(index->root);
+    if (!key.ok()) return key.error;
+    std::string text = Crypto::toBase64(key.key) + "\n";
+    const bool written = Fs::writeFileAtomic(file, text, Fs::Access::Private, &why);
+    base::Secret::wipe(text);
+    base::Secret::wipe(key.key);
+    if (!written) return why;
+    auto back = ApprovalKey::load(KeyRef::file(file));
+    const bool same = back.ok() && ApprovalKey::publicKeyOf(back.key) == index->root;
+    base::Secret::wipe(back.key);
+    if (!same) return "The copy can't be read back: " + (back.ok() ? "it holds another key." : back.error);
+    if (rootOf(*index)->left.count() == 0) index->rootSaved = base::Time::toIso(m_clock());   // not gone the moment its first copy is written
+    index->rootCopied = true;
+    return writeIndex(*index, &why) ? std::string() : why;
+}
+
+bool KeyRing::forgetOldRoot(std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    const auto root = savedRoot();
+    return !root || !root->copied || root->left.count() > 0 || removeRootKey(why);
+}
+
+bool KeyRing::removeRootKey(std::string *why, bool theOnlyCopy)
 {
     const std::lock_guard lock(m_mutex);
     auto index = readIndex(why);
     if (!index || index->root.empty()) return bool(index);
+    if (!theOnlyCopy && !rootOf(*index)->copied) { *why = "This may be the only copy of the root key. Save another first, on the Overview page."; return false; }
     if (!m_store->remove(rootEntry(index->root))) { *why = "The key could not be removed from " + m_store->describe() + "."; return false; }
     index->root.clear();
+    index->rootSaved.clear();
+    index->rootCopied = false;
     return writeIndex(*index, why);
 }
 

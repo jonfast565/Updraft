@@ -171,7 +171,7 @@ public:
         UPDRAFT_COMPARE(b.pc.fact("Commands"), std::string("no"));
     }
 
-    void installsWhatSomebodySignedFor()
+    void installsWhatSomebodyApprovedFor()
     {
         Bench b;
         b.release(json(R"({"type":"custom","license":{"name":"Vendor terms","url":"https://example.org/terms"}})"));
@@ -280,7 +280,7 @@ public:
         UPDRAFT_COMPARE(replacedBy("99.0.0"), std::string("failed install"));
     }
 
-    void sendsFilesOnlyTheSignerCanOpen()
+    void sendsFilesOnlyTheApproverCanOpen()
     {
         test::TempDir logs;
         const std::string old = "the first line\n", newest(3 * 1024 * 1024, 'n');
@@ -401,12 +401,12 @@ public:
         Bench b;
         b.prints("ok");
         const std::string lee = b.fleet.person("lee", {"command:run-script"}, "Lee");
-        b.fleet.file.cosign = {"run-script"};
+        b.fleet.file.twoPersonActions = {"run-script"};
         b.publishFleet();
         UPDRAFT_COMPARE(b.after(b.script(kScript)), std::string("refused cosign-missing"));
         REQUIRE(b.pc.m.runs.empty());
         Command c = b.script(kScript);
-        const auto first = b.post("/admin/pending", Json().set("envelope", json(fleet::CommandSigner::signFirst(c, b.kim))));
+        const auto first = b.post("/admin/pending", Json().set("envelope", json(fleet::CommandSigner::approveFirst(c, b.kim))));
         REQUIRE_MESSAGE(first.status == 200, first.text);
         std::string why;
         auto waiting = fleet::CommandReview::openAll(b.s->call("GET", "/admin/pending", b.admin).body, b.now(), Time::now(), nullptr);
@@ -540,11 +540,11 @@ UPDRAFT_CASE(TstOldCommands, runsAScriptNobodyOnTheWayCanRead)
 UPDRAFT_CASE(TstOldCommands, tellsHowAScriptEnded)
 UPDRAFT_CASE(TstOldCommands, aScriptOnItsWayWhileTheKeyChanges)
 UPDRAFT_CASE(TstOldCommands, refusesWhatItMayNotOrCannot)
-UPDRAFT_CASE(TstOldCommands, installsWhatSomebodySignedFor)
+UPDRAFT_CASE(TstOldCommands, installsWhatSomebodyApprovedFor)
 UPDRAFT_CASE(TstOldCommands, installsAndRemovesFromTheCatalogue)
 UPDRAFT_CASE(TstOldCommands, asksTheFleetForSoftware)
 UPDRAFT_CASE(TstOldCommands, pausesGoesBackAndTellsWhoComesAfterIt)
-UPDRAFT_CASE(TstOldCommands, sendsFilesOnlyTheSignerCanOpen)
+UPDRAFT_CASE(TstOldCommands, sendsFilesOnlyTheApproverCanOpen)
 UPDRAFT_CASE(TstOldCommands, neverSendsItsOwnFiles)
 UPDRAFT_CASE(TstOldCommands, neverRunsOneTwice)
 UPDRAFT_CASE(TstOldCommands, opensWhatWasSealedToTheKeyBefore)

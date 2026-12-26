@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/certs/MachineVouch.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/sealed_script/PageReader.h"
@@ -20,7 +20,15 @@ public:
     struct UPDRAFT_FLEET_UI_EXPORT Offer {
         int ready = 0, left = 0;    // left: that can't, and may be left out
         QString problem;            // why it can't be sent as it is, in words
+        std::vector<std::string> ids;   // the ready ones
+        QStringList names;
         QString readers() const;    // who will be able to read it
+    };
+
+    // Whom a script goes to. Which machines a group or "everyone" means is the server's word, and can change while a person reads.
+    struct To {
+        bool leaveOut = false;                              // without those that can't be sent it, instead of not at all
+        std::optional<std::vector<std::string>> seen = {};  // the ids that were shown: with any others it is not sealed
     };
 
     explicit PrivateScripts(QtFleetClient *client, QObject *parent = nullptr);
@@ -30,8 +38,8 @@ public:
     void refresh() { emit listWanted(); }         // before somebody decides by it
 
     Offer offer(const PushTarget &target, bool leaveOut) const;
-    // The command with its script sealed to the machines it means now, the signing key, and whoever may sign it as the second person.
-    BuiltCommand seal(const fleet::Command &command, const keys::KeyRef &which, bool leaveOut);
+    // The command with its script sealed to the machines it means now, the approval key, and whoever may approve it as the second person.
+    BuiltCommand seal(const fleet::Command &command, const keys::KeyRef &which, const To &whom);
     std::optional<fleet::Script> open(const fleet::Command &command);   // with the keys given so far and the saved ones
     QString openWith(const keys::KeyRef &which);  // from now on what is sealed to this key opens; why not, or ""
     bool openWithSaved(QString *why);             // the same with every key saved here, the retired ones too; false when none is

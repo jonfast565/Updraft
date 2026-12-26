@@ -24,7 +24,7 @@ public:
         std::string key;             // the key in it, 32 raw bytes
         std::string signedBytes;     // what was signed
         std::vector<Signature> signatures;
-        bool signedBy(std::string_view publicKey) const;
+        bool approvedBy(std::string_view publicKey) const;
     };
 
     // The whole of it is checked but the old root's signatures: only its fingerprint is in here. "" is a chain without steps.

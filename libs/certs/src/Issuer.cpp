@@ -113,12 +113,12 @@ std::string Issuer::handOver(const Issuer &next, RootChain *chain) const
 {
     if (m_certificate.kind() != Kind::Root || next.m_certificate.kind() != Kind::Root) return "both have to be root certificates";
     const auto &steps = chain->steps();
-    if (!steps.empty() && steps.back().certificate == next.m_certificate.der() && steps.back().signedBy(m_certificate.key())) return {};
+    if (!steps.empty() && steps.back().certificate == next.m_certificate.der() && steps.back().approvedBy(m_certificate.key())) return {};
     if (!steps.empty() && steps.back().key != m_certificate.key()) return "roots.json leads to another root than this one";
     return chain->add(m_secret, next.m_certificate.der(), next.m_secret);
 }
 
-std::string Issuer::signTrust(std::string_view json) const
+std::string Issuer::approveTrust(std::string_view json) const
 {
     return m_certificate.kind() == Kind::Root ? Signatures::file(DocumentKind::Trust, json, m_secret) : std::string();
 }

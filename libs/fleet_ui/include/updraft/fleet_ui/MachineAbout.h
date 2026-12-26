@@ -30,7 +30,7 @@ public:
     QString note() const { return several() || m_machines.isEmpty() ? QString() : m_machines[0].toObject().value(u"note").toString(); }
     bool different() const { return !of(Added).isEmpty() || !of(Removed).isEmpty() || !m_set.isEmpty(); }
     RowsModel *values() { return &m_values; }
-    QString whyNotValues() const { return m_core->sorting()->whyNotSign(); }
+    QString whyNotValues() const { return m_core->sorting()->whyNotApprove(); }
 
     Q_INVOKABLE QStringList suggestions(const QString &typed) const;          // in use elsewhere, and not here
     Q_INVOKABLE QString tagProblem(const QString &typed) const;

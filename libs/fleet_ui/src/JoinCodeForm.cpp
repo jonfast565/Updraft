@@ -27,7 +27,7 @@ QString JoinCodeForm::rangeProblem(const QString &text, int most)
 QString JoinCodeForm::fixedIn() const
 {
     if (!keys::KnownFleet::shared().root()) return QStringLiteral("fleet");
-    return keys::KeyRing::shared().signer() ? QString() : QStringLiteral("keys");
+    return keys::KeyRing::shared().approver() ? QString() : QStringLiteral("keys");
 }
 
 QString JoinCodeForm::missing() const

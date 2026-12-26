@@ -8,13 +8,15 @@
 #include "AssignCommand.h"
 #include "AutomationCommand.h"
 #include "MachinesCommand.h"
+#include "NamedMachines.h"
+#include "Question.h"
 #include "DoctorCommand.h"
 #include "EnrolCommand.h"
 #include "Fleet.h"
 #include "FleetProfile.h"
 #include "BundleCommand.h"
 #include "CertCommand.h"
-#include "Cosign.h"
+#include "SecondApproval.h"
 #include "DraftsCommand.h"
 #include "TrustOption.h"
 #include "HttpSync.h"
@@ -44,7 +46,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Removed.h"
 #include "updraft/fleet_client/ServerText.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <algorithm>
 #include <chrono>
@@ -325,19 +327,19 @@ public:
         const bool guarded = SnapshotFirst::wanted(m_p);
         const auto first = guarded ? SnapshotFirst::from(m_p, *action) : std::nullopt;
         if ((guarded && !first) || !Confirmation::given(vms, m_p.values("confirm"))) return kUsage;
-        const auto key = updraft::keys::SigningKey::find(m_p.value("key"));
+        const auto key = updraft::keys::ApprovalKey::find(m_p.value("key"));
         if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
         std::string why;
-        const bool cosign = m_p.isSet("two-people");
+        const bool needsTwo = m_p.isSet("two-people");
         const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
         const std::string account = trust ? TrustOption::accountOf(*trust, key.key) : std::string();
         updraft::fleet::Command lasts;
         lasts.action = *action;
         lasts.localAccount = account_;
-        if (trust) why = Cosign::pushProblem(*trust, *action, key.key, cosign, lasts.unusuallyLong());
+        if (trust) why = SecondApproval::pushProblem(*trust, *action, key.key, needsTwo, lasts.unusuallyLong());
         // the snapshot is waited for here, which a second person's review could make take hours
-        if (why.empty() && guarded && cosign) why = "--snapshot-first can't be used with --two-people: push the snapshot on its own, then this command";
-        if (why.empty() && guarded) why = Cosign::pushProblem(*trust, CommandAction::Vm, key.key, false);
+        if (why.empty() && guarded && needsTwo) why = "--snapshot-first can't be used with --two-people: push the snapshot on its own, then this command";
+        if (why.empty() && guarded) why = SecondApproval::pushProblem(*trust, CommandAction::Vm, key.key, false);
         const bool script_ = *action == CommandAction::RunScript;
         const Collect collect{m_p.values("entry"), m_p.values("vm")};
         if (!why.empty()) { std::cerr << "error: " << why << "\n"; return kUsage; }
@@ -366,18 +368,19 @@ public:
         const auto build = [&](std::int64_t last) {
             auto b = buildClear(last);
             if (b.command) b.command->account = account;   // before it is sealed: what is sealed is checked whole
-            if (cosign) b = CommandBuilder::cosigned(b);
+            if (needsTwo) b = CommandBuilder::byTwoPeople(b);
             return sealed ? sealed->seal(std::move(b), key.key, *trust, m_p.isSet("leave-out")) : b;
         };
-        const auto waiting = cosign ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt;   // their serials are taken too
-        std::int64_t last = std::max(highestSerial(*existing, account), waiting ? Cosign::highestWaitingSerial(*waiting, account) : 0);
+        const auto waiting = needsTwo ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt;   // their serials are taken too
+        std::int64_t last = std::max(highestSerial(*existing, account), waiting ? SecondApproval::highestWaitingSerial(*waiting, account) : 0);
         auto built = build(last);
+        if (built.command && sealed && !sealed->agreed(target, m_p.isSet("leave-out"))) return fail("not approved");
         if (built.command && first) {   // the push is known to be good before the snapshot is asked for
             if (const int rc = snapshotFirst(*first, key.key, account, &last); rc != kOk) return rc;
             built = build(last);
         }
         if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
-        if (cosign) return pushFirst(built, key.key);
+        if (needsTwo) return pushFirst(built, key.key);
         const std::string envelope = CommandSigner::sign(*built.command, key.key);
         if (envelope.empty()) return fail("could not approve the command with that key");
         if (m_p.isSet("dry-run")) { std::cout << envelope << "\n"; return kOk; }
@@ -392,7 +395,7 @@ public:
         if (first) return afterPush(*first, (*sent)["id"].asString(), *reader);
         if (times) say << "runs " << times->describe() << ", in each machine's own time; see all: updraftctl fleet schedules; how it went: updraftctl fleet runs --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << "\n";
         if (!times && *action != CommandAction::Message && *action != CommandAction::LocalAccount && *action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
-        if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << (updraft::keys::SigningKey::available({}) ? "" : " --key FILE") << " --out FILE.tar\n";
+        if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << (updraft::keys::ApprovalKey::available({}) ? "" : " --key FILE") << " --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
         if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
         return kOk;
@@ -417,10 +420,13 @@ public:
         if (!r) return fail(why);
         for (const Json &m : (*r)["machines"].array()) {
             target->machines.push_back(m["id"].asString());
-            std::cerr << "  " << m["id"].asString() << "  " << (m["label"].asString().empty() ? "-" : m["label"].asString()) << "  " << m["evidence"].asString() << "\n";
+            if (!m["evidence"].asString().empty()) std::cerr << "  " << m["id"].asString() << "  " << (m["label"].asString().empty() ? "-" : m["label"].asString()) << "  " << m["evidence"].asString() << "\n";
         }
         std::cerr << summary(*r) << "\n";
-        return target->machines.empty() ? fail("no machine matches: nothing was approved or sent") : kOk;
+        if (target->machines.empty()) return fail("no machine matches: nothing was approved or sent");
+        std::cerr << "The fleet server says that these match:\n";
+        NamedMachines::read(m_p, {m_p.value("server"), m_p.value("token-file")}).show(target->machines);
+        return Question::yes("Approve it for them?") ? kOk : fail("not approved");
     }
 
     // --where, or --tag as a condition; "" for neither.
@@ -481,13 +487,13 @@ public:
     {
         std::string why;
         const auto a = m_admin.call("GET", "/admin/commands/" + id + "/machines", {}, &why);
-        return a && (*a)["automatic"].asBool() && signedByAutomation(id, reader);
+        return a && (*a)["automatic"].asBool() && approvedByAutomation(id, reader);
     }
-    bool signedByAutomation(const std::string &id, updraft::sealed_script::PageReader &reader) const
+    bool approvedByAutomation(const std::string &id, updraft::sealed_script::PageReader &reader) const
     {
         std::string why;
-        const auto signedAs = m_admin.call("GET", updraft::sealed_script::PageReader::envelopePath(id), {}, &why);
-        return signedAs && reader.automatic(id, *signedAs);
+        const auto approvedAs = m_admin.call("GET", updraft::sealed_script::PageReader::envelopePath(id), {}, &why);
+        return approvedAs && reader.automatic(id, *approvedAs);
     }
 
     // The output as it comes and then the result; kPending when it has not ended after `minutes` (0: no waiting).
@@ -496,6 +502,7 @@ public:
         const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(minutes);
         std::string path = log.empty() ? updraft::sealed_script::PageReader::outputPath(id, automatic) : "/admin/machines/" + machine + "/installs/" + log + "/output";
         std::int64_t after = 0;
+        std::string told;
         for (bool looked = false;;) {
             std::string why;
             auto page = log.empty() ? m_admin.call("GET", path, {}, &why, {{"machine", machine}, {"after", std::to_string(after)}})
@@ -507,14 +514,13 @@ public:
             if (!page) return notKnown(why);
             if (reader && log.empty()) page = ServerText::clean(reader->read(path + "?machine=" + machine + "&after=" + std::to_string(after), std::move(*page)));
             if (reader && (*page)["sealed"].asString() == "unproven" && !std::exchange(looked, true)) {   // clear text: what was signed says how to read it
-                path = updraft::sealed_script::PageReader::outputPath(id, signedByAutomation(id, *reader));
+                path = updraft::sealed_script::PageReader::outputPath(id, approvedByAutomation(id, *reader));
                 continue;
             }
             const bool gone = after == 0 && saidRemoved(*page, "the output was ");
-            for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() != "file" && c["stream"].asString() != "sealed") (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
             const std::string note = (*page)["sealed"].asString();
-            const bool ends = (*page)["final"].asBool() && !(*page)["more"].asBool();
-            if (ends && !note.empty()) std::cerr << "(" << updraft::sealed_script::PageReader::text(note) << ")\n";   // before anything else that ends this
+            if (!note.empty() && note != std::exchange(told, note)) std::cerr << "(" << updraft::sealed_script::PageReader::text(note) << ")\n";   // before the text it is about
+            for (const Json &c : (*page)["chunks"].array()) if (c["stream"].asString() != "file" && c["stream"].asString() != "sealed") (c["stream"].asString() == "err" ? std::cerr : std::cout) << c["data"].asString() << std::flush;
             if (gone && (*page)["final"].asBool() && (*page)["removed"]["unfinished"].asInt() > 0) return kFail;   // it never said how it ended
             after = (*page)["next"].asInt(after);
             if ((*page)["more"].asBool()) continue;
@@ -530,9 +536,9 @@ public:
     {
         return BundleCommand::save(m_p, [this](const std::string &path, std::string *why) { return FleetCommand::call(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")), "GET", path, {}, why); });
     }
-    int pending() const { return withTrust(&Cosign::pending); }
-    int cosign() const { return withTrust(&Cosign::cosign); }
-    int decline() const { return cosigner().decline(); }
+    int pending() const { return withTrust(&SecondApproval::pending); }
+    int approve() const { return withTrust(&SecondApproval::approve); }
+    int deny() const { return secondApprover().deny(); }
 
     int status() const
     {
@@ -658,26 +664,26 @@ private:
         return CommandBuilder::highestSerial(commands["commands"], account, CommandVerifier::highestAllowedSerial(updraft::base::Time::now()));
     }
 
-    Cosign::Call admin() const
+    SecondApproval::Call admin() const
     {
         return [this](const std::string &method, const std::string &path, const std::string &body, std::string *error) { return m_admin.call(method, path, body, error); };
     }
-    // Declining needs no trust file: it signs nothing.
-    int withTrust(int (Cosign::*verb)() const) const
+    // Denying needs no trust file: it signs nothing.
+    int withTrust(int (SecondApproval::*verb)() const) const
     {
         std::string why;
         const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
-        return trust ? (cosigner(*trust).*verb)() : fail(why);
+        return trust ? (secondApprover(*trust).*verb)() : fail(why);
     }
-    Cosign cosigner(updraft::Trust trust = {}) const
+    SecondApproval secondApprover(updraft::Trust trust = {}) const
     {
         const auto &words = m_p.positional();
-        return Cosign(admin(), {words.size() > 1 ? words[1] : std::string(), m_p.value("key"), std::move(trust), m_p.isSet("yes"), m_p.isSet("json")});
+        return SecondApproval(admin(), {words.size() > 1 ? words[1] : std::string(), m_p.value("key"), std::move(trust), m_p.isSet("yes"), m_p.isSet("json")});
     }
     int pushFirst(const updraft::fleet::BuiltCommand &built, const std::string &secretKey) const
     {
         if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
-        return Cosign::pushFirst(admin(), *built.command, secretKey, m_p.isSet("dry-run"));
+        return SecondApproval::pushFirst(admin(), *built.command, secretKey, m_p.isSet("dry-run"));
     }
 
     // --script FILE --interpreter NAME [--arg A]... [--timeout-min N] [--check NAME:KIND:VALUE]...
@@ -1315,13 +1321,18 @@ int FleetCommand::run(const std::vector<std::string> &args)
     using Handler = int (Verbs::*)() const;
     static const std::map<std::string, Handler> kVerbs{
         {"status", &Verbs::status}, {"machines", &Verbs::machines}, {"compliance", &Verbs::compliance}, {"push", &Verbs::push},
-        {"output", &Verbs::output}, {"runs", &Verbs::runs}, {"files", &Verbs::files}, {"installs", &Verbs::installs}, {"audit", &Verbs::audit}, {"pending", &Verbs::pending}, {"approve", &Verbs::cosign}, {"deny", &Verbs::decline}};
+        {"output", &Verbs::output}, {"runs", &Verbs::runs}, {"files", &Verbs::files}, {"installs", &Verbs::installs}, {"audit", &Verbs::audit}, {"pending", &Verbs::pending}, {"approve", &Verbs::approve}, {"deny", &Verbs::deny}};
     const auto verb = kVerbs.find(p.positional()[0]);
     const bool takesId = p.positional()[0] == "approve" || p.positional()[0] == "deny";
     if (p.positional().size() > 1 && !takesId) { std::cerr << kUsageText; return kUsage; }
     FleetProfile::fill(&p);
     if (verb == kVerbs.end() || !p.isSet("server")) { std::cerr << kUsageText; return kUsage; }
-    if (!completeIds(&p, {"machine", "vm-host"}, &why)) return fail(why);
+    const bool push = p.positional()[0] == "push";
+    for (const char *option : {"machine", "vm-host"}) {
+        const auto typed = p.values(option);
+        if (!completeIds(&p, {option}, &why)) return fail(why);
+        if (push && !NamedMachines::meant(p, typed, p.values(option))) return fail("not approved");
+    }
     const Verbs verbs(p);
     return (verbs.*verb->second)();
 }

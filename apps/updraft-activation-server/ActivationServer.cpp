@@ -32,7 +32,7 @@ ActivationServer::~ActivationServer()
 bool ActivationServer::start(std::string *err)
 {
     if (!m_book.load(m_opt.dataFile, err)) return false;
-    if (!m_opt.signingKey.empty() && !CarriedProof::check(DocumentKind::Activation, Right::kActivation, proven("{}", m_opt.signingKey), m_opt.rootKey, err)) {
+    if (!m_opt.approvalKey.empty() && !CarriedProof::check(DocumentKind::Activation, Right::kActivation, proven("{}", m_opt.approvalKey), m_opt.rootKey, err)) {
         *err = "installers would refuse what this key signs: " + *err;
         return false;
     }
@@ -112,7 +112,7 @@ void ActivationServer::grant(const ResponderPtr &s, const Json &req, Fault fault
         reply(s, 200, o, true);
     };
     const auto it = m_book.keys.find(Text::trimmedUnicode(req["key"].asString()));
-    if (fault == Fault::Reject || it == m_book.keys.end() || (!it->second.product.empty() && it->second.product != product))
+    if (fault == Fault::Refuse || it == m_book.keys.end() || (!it->second.product.empty() && it->second.product != product))
         return answer(false, "This license key is not valid.");
     LicenseKey &k = it->second;
     if (k.revoked) return answer(false, "This license key has been revoked.");
@@ -178,7 +178,7 @@ void ActivationServer::admin(const ResponderPtr &s, const Request &r)
 
 void ActivationServer::adminFault(const ResponderPtr &s, const Request &r)
 {
-    static const std::map<std::string, Fault> modes = {{"none", Fault::None}, {"reject", Fault::Reject}, {"delay", Fault::Delay},
+    static const std::map<std::string, Fault> modes = {{"none", Fault::None}, {"reject", Fault::Refuse}, {"delay", Fault::Delay},
                                                         {"drop", Fault::Drop}, {"http500", Fault::Http500}, {"garbage", Fault::Garbage},
                                                         {"badsig", Fault::BadSignature}};
     const auto o = object(r.body);
@@ -258,7 +258,7 @@ void ActivationServer::reply(const ResponderPtr &s, int status, const Json &body
 {
     const std::string raw = body.dump();
     // the body carries the client's nonce, so a signed one is of no use to anybody later
-    replyRaw(s, status, sign && !m_opt.signingKey.empty() ? proven(raw, m_opt.signingKey) : raw, {{"Content-Type", "application/json"}});
+    replyRaw(s, status, sign && !m_opt.approvalKey.empty() ? proven(raw, m_opt.approvalKey) : raw, {{"Content-Type", "application/json"}});
 }
 
 std::string ActivationServer::proven(const std::string &text, const std::string &key) const

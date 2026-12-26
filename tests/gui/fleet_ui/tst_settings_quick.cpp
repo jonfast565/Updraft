@@ -13,7 +13,7 @@
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/fleet_ui/Publishing.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/secret_store/SecretStore.h"
 
@@ -374,7 +374,7 @@ public:
         REQUIRE(QuickLook::click(w.w(), off));
         w.answer("yes");
         UPDRAFT_COMPARE(d->rows()->count(), 1);
-        REQUIRE(!KeyRing::shared().signer());   // the retired one does not step in
+        REQUIRE(!KeyRing::shared().approver());   // the retired one does not step in
         UPDRAFT_COMPARE(d->inUse(), QString("None in use"));
 
         const QString all = everyText(d) + sure->words();
@@ -395,7 +395,7 @@ public:
         c.key("new.key", swapped.secretKey);
         a.yes();
         REQUIRE(d.said().contains("another key in it now"));
-        UPDRAFT_COMPARE(KeyRing::shared().signer()->publicKey, c.alex.pair.publicKey);
+        UPDRAFT_COMPARE(KeyRing::shared().approver()->publicKey, c.alex.pair.publicKey);
         UPDRAFT_COMPARE(d.rows()->count(), 1);
         d.setPick([&] { return c.key("me.key", c.alex.pair.secretKey); });   // the one in use, once more: nothing to ask
         d.add();
@@ -426,7 +426,7 @@ public:
     }
 
     // A new key waits on this computer until the trust file has its certificate, and signs from then on.
-    void aNewKeySignsOnceItHasItsCertificate()
+    void aNewKeyApprovesOnceItHasItsCertificate()
     {
         World w;
         test::ThisComputer::know(w.fleet);
@@ -675,7 +675,7 @@ public:
         QTest::keyClick(w.w(), Qt::Key_Tab);
         UPDRAFT_COMPARE(w.focused(), QString("yes"));
         QTest::keyClick(w.w(), Qt::Key_Return);
-        UPDRAFT_TRY(!KeyRing::shared().signer(), 5000);
+        UPDRAFT_TRY(!KeyRing::shared().approver(), 5000);
         UPDRAFT_TRY(!QuickLook::item(w.w(), "yes"), 5000);
 
         QuickLook::item(w.w(), "sections")->forceActiveFocus(Qt::TabFocusReason);
@@ -766,7 +766,7 @@ UPDRAFT_CASE(TstSettingsQuick, anEndedCertificateSaysSo)
 UPDRAFT_CASE(TstSettingsQuick, keysAreSavedAndRemoved)
 UPDRAFT_CASE(TstSettingsQuick, theFileIsLookedAtAgainAfterTheQuestion)
 UPDRAFT_CASE(TstSettingsQuick, whyNoKeyCanBeSaved)
-UPDRAFT_CASE(TstSettingsQuick, aNewKeySignsOnceItHasItsCertificate)
+UPDRAFT_CASE(TstSettingsQuick, aNewKeyApprovesOnceItHasItsCertificate)
 UPDRAFT_CASE(TstSettingsQuick, fieldsAreCheckedAsTheyAreEdited)
 UPDRAFT_CASE(TstSettingsQuick, policiesGoToAFolder)
 UPDRAFT_CASE(TstSettingsQuick, aTokenStaysSecret)

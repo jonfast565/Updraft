@@ -128,8 +128,8 @@ void NewFleetDesk::make(const QString &password, const QString &again)
         const std::string why = made->serve(w);
         return [this, why] {
             if (!why.empty()) return fail(q(why));
-            m_signing = m_core->client()->newSignIn();
-            if (const std::string bad = m_signing->setServer(m_new->url()); !bad.empty()) return fail(q(bad));
+            m_approving = m_core->client()->newSignIn();
+            if (const std::string bad = m_approving->setServer(m_new->url()); !bad.empty()) return fail(q(bad));
             waitForServer(kTries);
         };
     });
@@ -137,7 +137,7 @@ void NewFleetDesk::make(const QString &password, const QString &again)
 
 void NewFleetDesk::waitForServer(int tries)
 {
-    m_signing->options([this, self = QPointer(this), tries](const SignIn::Options &o) {
+    m_approving->options([this, self = QPointer(this), tries](const SignIn::Options &o) {
         if (!self || m_step != Working) return;
         if (o.reached) return signIn();
         if (tries <= 1) return fail(m_open ? tr("The server started, but can't be reached at %1. Check the name and the certificate.").arg(q(m_new->url())) : tr("The server started, but does not answer."));
@@ -148,7 +148,7 @@ void NewFleetDesk::waitForServer(int tries)
 void NewFleetDesk::signIn()
 {
     say(tr("Signing you in"));
-    m_signing->password(m_new->user(), m_password.toStdString(), {}, [this, self = QPointer(this)](const Answer &a) { if (self && m_step == Working) signedIn(a); });
+    m_approving->password(m_new->user(), m_password.toStdString(), {}, [this, self = QPointer(this)](const Answer &a) { if (self && m_step == Working) signedIn(a); });
 }
 
 // From here on the fleet is there to stay: its keys are saved, and only then this computer changes over to it.
@@ -169,7 +169,7 @@ void NewFleetDesk::signedIn(const Answer &a)
 
 bool NewFleetDesk::secondFactor() const { return m_me->secondFactor(); }
 
-// On the last page, and not required there: without one the server signs nothing for this person. My account takes over, and gives back.
+// On the last page, and not required there: without one the server approves nothing for this person. My account takes over, and gives back.
 void NewFleetDesk::setUpFactor()
 {
     if (m_step != Ready) return;
@@ -191,9 +191,9 @@ void NewFleetDesk::backFromAccount()
 
 void NewFleetDesk::saveCopy()
 {
-    const QString file = m_step == Ready && m_new ? m_pick(tr("Copy of the root key"), true) : QString();
+    const QString file = m_step == Ready ? m_pick(tr("Copy of the root key"), true) : QString();
     if (file.isEmpty()) return;
-    m_copyProblem = q(m_new->saveRoot(file.toStdString()));
+    m_copyProblem = q(keys::KeyRing::shared().copyRootTo(file.toStdString()));
     if (m_copyProblem.isEmpty()) m_copy = file;
     emit changed();
 }

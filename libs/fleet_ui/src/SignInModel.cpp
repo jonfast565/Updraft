@@ -9,7 +9,7 @@ using fleet_client::SignIn;
 using Kind = SignIn::Answer::Kind;
 
 SignInModel::SignInModel(QtFleetClient *client, secret_store::SecretStore *store, Open browser, QObject *parent)
-    : QObject(parent), m_client(client), m_store(store), m_browser(std::move(browser)), m_signing(client->newSignIn()) {}
+    : QObject(parent), m_client(client), m_store(store), m_browser(std::move(browser)), m_approving(client->newSignIn()) {}
 
 SignInModel::~SignInModel() = default;
 
@@ -32,7 +32,7 @@ QStringList SignInModel::servers() const { return Recent::list(QStringLiteral("s
 void SignInModel::close()
 {
     ++m_round;
-    m_signing->cancel();
+    m_approving->cancel();
     m_challenge.clear();
     m_problem.clear();
     setBusy(false);
@@ -60,7 +60,7 @@ void SignInModel::go(Step s)
 
 void SignInModel::back()
 {
-    m_signing->cancel();
+    m_approving->cancel();
     go(Form);
 }
 
@@ -77,7 +77,7 @@ QUrl SignInModel::address(const QString &typed)
 bool SignInModel::use(const QString &server)
 {
     if (server.trimmed().isEmpty()) return say(tr("Enter the server's address.")), false;
-    const std::string why = m_signing->setServer(address(server).toEncoded().toStdString());
+    const std::string why = m_approving->setServer(address(server).toEncoded().toStdString());
     if (!why.empty()) say(QString::fromStdString(why));
     return why.empty();
 }
@@ -87,8 +87,8 @@ void SignInModel::lookAt(const QString &server)
     if (m_busy) return;
     say({});
     if (server.trimmed().isEmpty() || !use(server)) return offer({});
-    m_signing->options([this, asked = m_signing->server(), round = m_round](const SignIn::Options &o) {
-        if (round == m_round && asked == m_signing->server()) offer(o);
+    m_approving->options([this, asked = m_approving->server(), round = m_round](const SignIn::Options &o) {
+        if (round == m_round && asked == m_approving->server()) offer(o);
     });
 }
 
@@ -110,7 +110,7 @@ void SignInModel::withPassword(const QString &server, const QString &user, const
     if (user.trimmed().isEmpty() || password.isEmpty()) return say(tr("Enter your user name and password."));
     setBusy(true);
     const std::string who = user.trimmed().toStdString();
-    m_signing->password(who, password.toStdString(), SavedSession::device(*m_store, m_signing->server(), who), mine(&SignInModel::answered));
+    m_approving->password(who, password.toStdString(), SavedSession::device(*m_store, m_approving->server(), who), mine(&SignInModel::answered));
 }
 
 void SignInModel::withCode(const QString &code)
@@ -118,14 +118,14 @@ void SignInModel::withCode(const QString &code)
     if (m_busy) return;
     if (code.trimmed().isEmpty()) return say(tr("Enter a code."));
     setBusy(true);
-    m_signing->code(m_challenge, code.trimmed().toStdString(), mine(&SignInModel::answered));
+    m_approving->code(m_challenge, code.trimmed().toStdString(), mine(&SignInModel::answered));
 }
 
 void SignInModel::withCompany(const QString &server)
 {
     if (m_busy || !use(server)) return;
     go(Browser);
-    m_signing->sso(m_options, [this](const std::string &url) { return m_browser(QUrl::fromEncoded(QByteArray::fromStdString(url), QUrl::StrictMode)); },
+    m_approving->sso(m_options, [this](const std::string &url) { return m_browser(QUrl::fromEncoded(QByteArray::fromStdString(url), QUrl::StrictMode)); },
                    mine(&SignInModel::answered));
 }
 
@@ -138,17 +138,17 @@ void SignInModel::withToken(const QString &server, const QString &token)
 {
     if (m_busy || !use(server)) return;
     const std::string typed = token.trimmed().toStdString();
-    const std::string used = typed.empty() ? SavedSession::sharedToken(*m_store, m_signing->server()).value_or(std::string()) : typed;
+    const std::string used = typed.empty() ? SavedSession::sharedToken(*m_store, m_approving->server()).value_or(std::string()) : typed;
     if (used.empty()) return say(tr("Enter the admin token."));
     setBusy(true);
-    m_signing->sharedToken(used, mine(&SignInModel::tokenAnswered));
+    m_approving->sharedToken(used, mine(&SignInModel::tokenAnswered));
 }
 
 void SignInModel::tokenAnswered(const Answer &a)
 {
     setBusy(false);
     if (a.kind != Kind::SignedIn) return say(QString::fromStdString(a.message));
-    const QUrl server(QString::fromStdString(m_signing->server()));
+    const QUrl server(QString::fromStdString(m_approving->server()));
     const QByteArray token = QByteArray::fromStdString(a.session.token);
     close();
     emit finished();
@@ -166,8 +166,8 @@ void SignInModel::answered(const Answer &a)
         if (m_step == Browser || a.restart) go(Form);
         return say(QString::fromStdString(a.message));
     }
-    SavedSession::keepDevice(*m_store, m_signing->server(), a.session.user, a.device);
-    const QUrl server(QString::fromStdString(m_signing->server()));
+    SavedSession::keepDevice(*m_store, m_approving->server(), a.session.user, a.device);
+    const QUrl server(QString::fromStdString(m_approving->server()));
     const fleet_client::Session session = a.session;   // `a` is the caller's, and closing may end it
     close();
     emit finished();

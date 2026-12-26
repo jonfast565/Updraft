@@ -1,6 +1,6 @@
 #include "updraft/model/MachineName.h"
 
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 
 namespace updraft {
 
@@ -12,7 +12,7 @@ std::string MachineName::plain(std::string_view text)
         if (!space) line += c;
         else if (!line.empty() && line.back() != ' ') line += ' ';
     }
-    line = SignerLabel::revealed(line);
+    line = ApproverLabel::revealed(line);
     if (line.size() > kMost) {
         std::size_t end = kMost;
         while (end > 0 && (static_cast<unsigned char>(line[end]) & 0xC0) == 0x80) --end;   // not in the middle of a character

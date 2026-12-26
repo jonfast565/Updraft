@@ -1,6 +1,6 @@
 // What machines are sorted by: categories with fixed values, smart groups, and what follows from them for a machine.
 #include "TestUtil.h"
-#include "SigningBench.h"
+#include "ApprovalBench.h"
 #include "ChildProcess.h"
 #include "MachineSorting.h"
 #include "updraft/agent/AgentConfig.h"
@@ -24,8 +24,8 @@ class TstMachineSorting {
     static Json json(const std::string &text) { std::string why; const auto j = Json::parse(text, &why); REQUIRE_MESSAGE(j, (why + text)); return *j; }
     static constexpr const char *kRoles = R"([{"id":"role","name":"Role","values":[{"id":"kiosk","name":"Kiosk"},{"id":"desk","name":"Desk"}]},{"id":"site","name":"Site","values":[{"id":"kiosk","name":"The kiosk"}]}])";
 
-    struct Bench : test::SigningBench {
-        explicit Bench(bool serverSigns = true) { if (serverSigns) admit(); for (const auto &m : {kBerlin, kKiosk}) report(m); }
+    struct Bench : test::ApprovalBench {
+        explicit Bench(bool serverApproves = true) { if (serverApproves) admit(); for (const auto &m : {kBerlin, kKiosk}) report(m); }
         Json report(const std::string &machine, const Json &seen = Json::Object{})
         {
             const Json state = Json().set("type", "telemetry").set("machine", machine).set("platform", "macos-arm64").set("agent", "1.2.0").set("label", "").set("facts", Json().set("disk.free_gb", 5.0));

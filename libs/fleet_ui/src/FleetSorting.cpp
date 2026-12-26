@@ -93,7 +93,7 @@ QStringList FleetSorting::labels(const QStringList &tags) const
     return out;
 }
 
-QString FleetSorting::whyNotSign() const
+QString FleetSorting::whyNotApprove() const
 {
     const auto &s = m_session->session();
     if (!s) return {};

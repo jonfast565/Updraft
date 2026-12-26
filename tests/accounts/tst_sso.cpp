@@ -19,7 +19,7 @@ using accounts::SsoConfig;
 using base::Json;
 using test::AccountsServer;
 using test::FakeProvider;
-using test::SigningKey;
+using test::ApprovalKey;
 
 class TstSso {
     // A server with the stand-in as its provider.
@@ -89,7 +89,7 @@ class TstSso {
 
 public:
     // An admin who came through the company may have the server sign when the provider says that it asked for a second factor.
-    void anAdminOfTheCompanyMaySign()
+    void anAdminOfTheCompanyMayApprove()
     {
         Company c([](SsoConfig &s) { s.groupRoles = {{"staff", Role::Admin}}; });
         UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", c.signIn().body["token"].asString()).status, 409);   // it may ask; this server has no signer
@@ -143,7 +143,7 @@ public:
     void anEcKeyWorksToo()
     {
         Company c;
-        c.idp.key = c.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Ec, "e1");
+        c.idp.key = c.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Ec, "e1");
         const auto in = c.signIn();
         REQUIRE_MESSAGE(in.status == 200, in.text.c_str());
     }
@@ -200,8 +200,8 @@ public:
     void badSignaturesAreRefusedOneByOne()
     {
         struct Case { const char *detail; std::function<std::string(FakeProvider &, const Json &)> mint; };
-        const auto stranger = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k1");
-        const auto ec = std::make_shared<SigningKey>(SigningKey::Kind::Ec, "k1");
+        const auto stranger = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k1");
+        const auto ec = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Ec, "k1");
         const auto header = [](const char *alg) { return Json().set("alg", alg).set("kid", "k1"); };
         const std::vector<Case> cases = {
             {"signature is wrong", [&](FakeProvider &, const Json &j) { return FakeProvider::token(j, *stranger, header("RS256")); }},
@@ -238,12 +238,12 @@ public:
     {
         Company c;
         UPDRAFT_COMPARE(c.signIn().status, 200);
-        c.idp.key = c.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k2");
+        c.idp.key = c.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k2");
         c.idp.keepRefresh = true;
         const auto in = c.signIn();                     // at that very moment
         UPDRAFT_COMPARE(in.status, 200);
         const int fetched = c.idp.keyFetches;
-        c.idp.key = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k3");   // never published
+        c.idp.key = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k3");   // never published
         for (int i = 0; i < 4; ++i) UPDRAFT_COMPARE(c.signIn().status, 503);
         UPDRAFT_COMPARE(int(c.idp.keyFetches), fetched);   // unknown keys do not make the server hammer the provider
         c.s.clock += 61;
@@ -253,9 +253,9 @@ public:
         // Two changes one after the other: whoever is signed in waits a minute and stays.
         c.s.clock += 14 * 60;
         const std::string token = in.body["token"].asString();
-        c.idp.key = c.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k4");
+        c.idp.key = c.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k4");
         UPDRAFT_COMPARE(c.signIn().status, 200);
-        c.idp.key = c.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k5");
+        c.idp.key = c.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k5");
         UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", token).status, 503);
         c.s.clock += 61;
         UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/renew", token).status, 200);
@@ -487,7 +487,7 @@ public:
             UPDRAFT_COMPARE(rotating.s.call("POST", "/admin/session/renew", token).status, 200);
         }
         // The provider took the old one, and then its keys can't be read: the new one is kept, and nothing is confirmed.
-        rotating.idp.key = rotating.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k2");
+        rotating.idp.key = rotating.idp.published = std::make_shared<ApprovalKey>(ApprovalKey::Kind::Rsa, "k2");
         rotating.idp.raw["/keys"] = "junk";
         rotating.s.clock += 15 * 60;
         for (int i = 0; i < 2; ++i) {
@@ -769,7 +769,7 @@ public:
 
     void keySetsAreStrict()
     {
-        const SigningKey rsa(SigningKey::Kind::Rsa, "r"), ec(SigningKey::Kind::Ec, "e"), weak(SigningKey::Kind::Rsa, "w", 1024);
+        const ApprovalKey rsa(ApprovalKey::Kind::Rsa, "r"), ec(ApprovalKey::Kind::Ec, "e"), weak(ApprovalKey::Kind::Rsa, "w", 1024);
         const auto parse = [](std::initializer_list<Json> keys, std::string *why) {
             Json list = Json::Array{};
             for (const Json &k : keys) list.push(k);
@@ -791,7 +791,7 @@ public:
 };
 
 UPDRAFT_CASE(TstSso, signsSomeoneInByIssuerAndSubject)
-UPDRAFT_CASE(TstSso, anAdminOfTheCompanyMaySign)
+UPDRAFT_CASE(TstSso, anAdminOfTheCompanyMayApprove)
 UPDRAFT_CASE(TstSso, anEcKeyWorksToo)
 UPDRAFT_CASE(TstSso, aClientSecretGoesToTheProviderOnly)
 UPDRAFT_CASE(TstSso, badTokensAreRefusedOneByOne)

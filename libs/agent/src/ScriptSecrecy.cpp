@@ -10,7 +10,7 @@ std::string ScriptSecrecy::open(fleet::Command *c, std::string *why) const
     return fleet::SealedScript::openIn(c, [this](std::string_view about, std::string_view letter) { return m_identity.open(about, letter); }, why);
 }
 
-void ScriptSecrecy::begin(const fleet::Command &c, const fleet::SignedBy &by)
+void ScriptSecrecy::begin(const fleet::Command &c, const fleet::ApprovedBy &by)
 {
     m_command = c.id;
     m_readers = by.keys();

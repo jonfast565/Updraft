@@ -8,7 +8,7 @@ PendingRelease PendingRelease::parse(std::string_view stored)
 {
     PendingRelease p;
     base::Json::ParseOptions opt;
-    opt.rejectDuplicateKeys = false;   // as QJsonDocument read it: the last one wins
+    opt.refuseDuplicateKeys = false;   // as QJsonDocument read it: the last one wins
     if (auto j = base::Json::parse(stored, nullptr, opt); j && j->isObject()) p.m_o = std::move(*j);
     return p;
 }

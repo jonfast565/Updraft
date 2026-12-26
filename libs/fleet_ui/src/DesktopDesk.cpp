@@ -12,7 +12,7 @@ using fleet::DesktopGrant;
 
 namespace {
 
-QString clean(const std::string &s) { return QString::fromStdString(fleet::SignerLabel::revealed(s)); }
+QString clean(const std::string &s) { return QString::fromStdString(fleet::ApproverLabel::revealed(s)); }
 QString spaced(const QString &code) { return code.left(3) + QLatin1Char(' ') + code.mid(3); }   // easier to read out
 QString steps(std::size_t n) { return n == 1 ? DesktopDesk::tr("one step") : DesktopDesk::tr("%1 steps").arg(n); }
 

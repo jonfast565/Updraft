@@ -57,7 +57,7 @@ public:
     }
 
     // Signed again by somebody else, it holds back older ones also when the first signer is gone.
-    void theNewSignerOfTheSameOneCounts()
+    void theNewApproverOfTheSameOneCounts()
     {
         World w;
         CHECK_EQ(w.admit(5, "a"), "");
@@ -84,5 +84,5 @@ public:
 
 UPDRAFT_CASE(TstAcceptedDocument, onlyNewerOnes)
 UPDRAFT_CASE(TstAcceptedDocument, whatIsNotKeptIsNotUsed)
-UPDRAFT_CASE(TstAcceptedDocument, theNewSignerOfTheSameOneCounts)
+UPDRAFT_CASE(TstAcceptedDocument, theNewApproverOfTheSameOneCounts)
 UPDRAFT_CASE(TstAcceptedDocument, anOldOrEndedPolicyInstallsNothing)

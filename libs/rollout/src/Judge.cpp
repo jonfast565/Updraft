@@ -53,7 +53,7 @@ std::string Verdict::phaseText() const
 
 std::string Judge::haltNote(const Plan &p)
 {
-    const bool more = p.signedRings.size() < p.rings.size();
+    const bool more = p.approvedRings.size() < p.rings.size();
     const std::string stops = std::string(more ? "The halt stops further rings." : "Every ring is already approved, so there is nothing left to stop.") +
                               " It does not undo the machines already changed, and machines of the approved rings that have not taken the change yet still can. ";
     if (!p.version) return stops + "A command can't be called back; push another one to repair what it did.";
@@ -93,7 +93,7 @@ bool Judge::tripped(const Plan &p, int ring, const RingState &s)
 {
     const GuardRail &g = p.rings[std::size_t(ring)].guard;
     int accepted = 0;
-    for (const SignedRing &r : p.signedRings)
+    for (const ApprovedRing &r : p.approvedRings)
         if (r.override && std::size_t(ring) < r.override->acceptedFailures.size()) accepted = std::max(accepted, r.override->acceptedFailures[std::size_t(ring)]);
     if (s.answers() < g.minResults || s.failed <= accepted) return false;
     return std::int64_t(s.failed) * 100 > std::int64_t(g.maxFailurePercent) * s.answers();
@@ -116,13 +116,13 @@ std::optional<base::TimePoint> Judge::judgedSince(const Plan &p, int ring, const
     const std::size_t need = std::size_t(p.rings[std::size_t(ring)].guard.minResults);
     if (times.size() < need) return std::nullopt;
     std::sort(times.begin(), times.end());
-    return std::max(times[need - 1], p.signedRings[std::size_t(ring)].at);
+    return std::max(times[need - 1], p.approvedRings[std::size_t(ring)].at);
 }
 
 std::string Judge::waitingText(const Plan &p, const Verdict &v)
 {
     const RingState &s = v.rings[std::size_t(v.current)];
-    const SignedRing &r = p.signedRings[std::size_t(v.current)];
+    const ApprovedRing &r = p.approvedRings[std::size_t(v.current)];
     const int need = p.rings[std::size_t(v.current)].guard.minResults;
     const std::string name = p.ringName(v.current);
     if (p.command && r.sends.empty()) return name + " added no machines, so there is nothing to judge it by.";
@@ -161,8 +161,8 @@ Verdict Judge::evaluate(const Plan &p, const Observation &o)
 {
     Verdict v;
     v.rings.resize(p.rings.size());
-    v.current = int(p.signedRings.size()) - 1;
-    v.next = p.signedRings.size() < p.rings.size() ? v.current + 1 : -1;
+    v.current = int(p.approvedRings.size()) - 1;
+    v.next = p.approvedRings.size() < p.rings.size() ? v.current + 1 : -1;
     if (v.next >= 0) v.rings[std::size_t(v.next)].state = State::Next;
     if (v.current < 0) {
         v.reason = "Nothing is approved yet. " + p.ringName(0) + " can be approved.";
@@ -191,7 +191,7 @@ Verdict Judge::evaluate(const Plan &p, const Observation &o)
 bool Judge::settleSends(Plan *p, const Observation &o)
 {
     if (p->version || !p->started()) return false;
-    SignedRing &last = p->signedRings.back();
+    ApprovedRing &last = p->approvedRings.back();
     if (last.sends.empty()) return false;
     bool changed = false;
     for (Send &s : last.sends) {
@@ -210,24 +210,24 @@ bool Judge::settleSends(Plan *p, const Observation &o)
 void Judge::forgetSends(Plan *p, const std::vector<std::string> &commands, base::TimePoint now)
 {
     if (!p->started()) return;
-    SignedRing &last = p->signedRings.back();
-    const int ring = int(p->signedRings.size()) - 1;
+    ApprovedRing &last = p->approvedRings.back();
+    const int ring = int(p->approvedRings.size()) - 1;
     const std::size_t lost = std::erase_if(last.sends, [&](const Send &s) { return std::find(commands.begin(), commands.end(), s.command) != commands.end(); });
     if (lost == 0) return;
     p->note(now, std::to_string(lost) + " command(s) of " + p->ringName(ring) + " did not reach the server; their machines were sent nothing.");
     if (!last.sends.empty()) return;
     const bool overHalt = last.override && last.override->phase == "halted";
-    p->signedRings.pop_back();
+    p->approvedRings.pop_back();
     if (overHalt) p->halt = Halt{now, ring - 1, "The rollout was halted, and the ring approved over that halt did not reach the server."};
 }
 
 bool Judge::forgetRing(Plan *p, std::int64_t policySerial, base::TimePoint now)
 {
-    if (!p->version || !p->started() || p->signedRings.back().policySerial != policySerial) return false;
-    const int ring = int(p->signedRings.size()) - 1;
-    const bool overHalt = p->signedRings.back().override && p->signedRings.back().override->phase == "halted";
+    if (!p->version || !p->started() || p->approvedRings.back().policySerial != policySerial) return false;
+    const int ring = int(p->approvedRings.size()) - 1;
+    const bool overHalt = p->approvedRings.back().override && p->approvedRings.back().override->phase == "halted";
     p->note(now, p->ringName(ring) + " was not published: somebody else changed the policy first.");
-    p->signedRings.pop_back();
+    p->approvedRings.pop_back();
     p->finished.reset();
     if (overHalt) p->halt = Halt{now, ring - 1, "The rollout was halted, and the ring approved over that halt was not published."};
     return true;

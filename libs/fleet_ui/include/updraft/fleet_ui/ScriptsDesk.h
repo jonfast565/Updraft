@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/SignedScripts.h"
+#include "updraft/fleet_ui/ApprovedScripts.h"
 
 namespace updraft::fleet_ui {
 
@@ -26,7 +26,7 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptsDesk : public QObject {
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
     Q_PROPERTY(QString status READ status NOTIFY changed FINAL)
     Q_PROPERTY(int tone READ tone NOTIFY changed FINAL)
-    Q_PROPERTY(QString about READ about NOTIFY changed FINAL)                     // exit code, checks, who signed it
+    Q_PROPERTY(QString about READ about NOTIFY changed FINAL)                     // exit code, checks, who approved it
     Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL)                  // [{op, text, on, why}]: stop, pause, resume
     Q_PROPERTY(QString actsNote READ actsNote NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                   // the role doesn't allow it
@@ -98,7 +98,7 @@ public:
     static QString keyOf(const QJsonObject &job) { return job.value(u"command").toString() + u'/' + job.value(u"machine").toString(); }
     static QString settingsText(const fleet::Script &s);                          // "Bash, arguments: --all, time limit 30 min"
     static QList<QVariantMap> checkRows(const fleet::Script &script, const QJsonObject &job);   // what was not reported is not known, never passed
-    void showScript(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere);
+    void showScript(const QJsonObject &answer, const std::optional<ApprovedScripts::Entry> &approvedHere);
 
     Q_INVOKABLE void pick(const QString &key);                                    // with Shift up to this one, with Ctrl or ⌘ this one too
     Q_INVOKABLE void choose(const QString &key);

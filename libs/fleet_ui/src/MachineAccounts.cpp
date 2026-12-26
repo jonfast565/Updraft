@@ -3,7 +3,7 @@
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/FleetSorting.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/results/RefusalWords.h"
 
@@ -59,9 +59,9 @@ QString MachineAccounts::termLine(const AdminTerm &t)
     if (t.state == AdminTerm::State::Kept) return tr("Administrator rights not taken back: %1").arg(QString::fromStdString(results::RefusalWords::of(t.trouble)));
     const auto until = QDateTime::fromString(QString::fromStdString(t.until), Qt::ISODate);
     const QString when = QLocale().toString(until.toLocalTime(), QLocale::ShortFormat);
-    const QString who = t.how == "ahead" ? tr("allowed beforehand") : tr("allowed by %1").arg(QString::fromStdString(SignerLabel::revealed(t.by)));
+    const QString who = t.how == "ahead" ? tr("allowed beforehand") : tr("allowed by %1").arg(QString::fromStdString(ApproverLabel::revealed(t.by)));
     const QString line = until < QDateTime::currentDateTimeUtc() ? tr("Administrator, was to end %1; the machine has not said so yet").arg(when) : tr("Administrator until %1, %2").arg(when, who);
-    return t.why.empty() ? line : QStringLiteral("%1: %2").arg(line, QString::fromStdString(SignerLabel::revealed(t.why)));
+    return t.why.empty() ? line : QStringLiteral("%1: %2").arg(line, QString::fromStdString(ApproverLabel::revealed(t.why)));
 }
 
 int MachineAccounts::toneOf(const AdminTerm &t) { return int(t.state == AdminTerm::State::Kept ? ui_style::Tone::Danger : ui_style::Tone::Warning); }
@@ -141,7 +141,7 @@ QVariantMap MachineAccounts::aheadAct() const
     const base::Json &all = m_settings.machine();
     const QString note = FleetSettings::noteFor(all, kAhead);
     const AccountReport::Account *a = m_report ? m_report->find(name) : nullptr;
-    QString why = name.empty() ? tr("Choose an account first.") : m_core->sorting()->whyNotSign();
+    QString why = name.empty() ? tr("Choose an account first.") : m_core->sorting()->whyNotApprove();
     if (why.isEmpty() && (m_settings.machineId() != m_machine || !all.isObject())) why = tr("The machine's settings are not known yet.");
     if (why.isEmpty() && note == u"Locked there") why = tr("The machine's owner has locked this setting.");
     if (why.isEmpty() && note == u"Not possible there") why = tr("Not possible there.");
@@ -171,7 +171,7 @@ void MachineAccounts::let()
 void MachineAccounts::choose(const QString &name)
 {
     m_chosen = name;
-    if (m_core->sorting()->whyNotSign().isEmpty()) m_settings.loadMachine(m_machine);
+    if (m_core->sorting()->whyNotApprove().isEmpty()) m_settings.loadMachine(m_machine);
     rebuild();
 }
 

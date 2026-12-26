@@ -11,7 +11,7 @@ using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_alerts(core), m_help(core), m_machines(core), m_joining(core), m_machineSettings(core), m_sending(core), m_rollouts(core), m_activity(core),
-      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_accessKeys(core), m_newFleet(core, &m_me), m_certificates(core->client(), m_accounts.signers()->work()), m_settings(core), m_confirm(core->client()), m_review(core), m_sessions(core)
+      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_accessKeys(core), m_newFleet(core, &m_me), m_certificates(core->client(), m_accounts.approvers()->work()), m_settings(core), m_confirm(core->client()), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -26,12 +26,13 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     core->setAskToSend([this](fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target) {
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
     });
-    core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) {
-        SignDesk *there = m_sessions.signing();   // asked from a session's window; the main one and the editor share theirs
-        (there ? there : &m_signing)->ask(question, std::move(answer));
+    core->setAskToApprove([this](const ApprovalQuestion &question, ApprovalQuestion::Answer answer) {
+        ApproveDesk *there = m_sessions.approving();   // asked from a session's window; the main one and the editor share theirs
+        (there ? there : &m_approving)->ask(question, std::move(answer));
     });
     core->setOpenSession([this](fleet::CommandAction kind, const QString &machine, const QString &name) { m_sessions.open(kind, machine, name); });
     m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    m_savedRoot.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_settings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_accounts.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
@@ -52,7 +53,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_core->openPush(fleet::CommandAction::LocalAccount, {}, {machine});
         auto *form = qobject_cast<LocalAccountForm *>(m_sending.form());
         if (form && m_sending.target()->target().machines == std::vector<std::string>{machine.toStdString()}) form->use(   // not one that was open for others
-            {fleet::AccountChange::Op::Admin, account.toStdString(), minutes}, m_core->joinDesk()->doubt(machine));
+            {fleet::AccountChange::Op::Admin, account.toStdString(), minutes});
     });
     connect(core, &ConsoleCore::settingWanted, this, [this](const QString &machine, const QString &path, const base::Json &value) {
         setPlace(Machines);
@@ -104,7 +105,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     connect(core, &ConsoleCore::answersExpected, this, &ConsoleDesk::offerResults);
     connect(m_machines.detail(), &MachineDetail::ruleWanted, this, &ConsoleDesk::openRule);
     connect(&m_compliance, &ComplianceDesk::machineWanted, this, &ConsoleDesk::openMachine);
-    connect(m_accounts.signers(), &SignersDesk::machineWanted, this, &ConsoleDesk::openMachine);
+    connect(m_accounts.approvers(), &ApproversDesk::machineWanted, this, &ConsoleDesk::openMachine);
     for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed(), m_rollouts.schedules()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
     connect(&m_files, &FilesDesk::saved, core, [core](const QString &path) { core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success); });
     connectCertificates();
@@ -120,14 +121,17 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
 // Certificates that end: asked for again, named on the overview, and renewed by themselves only where a person keeps the root's key.
 void ConsoleDesk::connectCertificates()
 {
-    SigningDesk *signing = m_accounts.signers()->work();
+    ApprovalsDesk *approving = m_accounts.approvers()->work();
     m_certificates.setAdmin([this] { return session()->gate()->may("admin"); });
     m_certificates.setPolicy([this] { return m_publishing ? m_publishing->workingCopy().toStdString() : std::string(); });
     connect(&m_certificates, &CertificateKeeper::notificationRaised, m_core, &ConsoleCore::notificationRaised);
-    connect(&m_certificates, &CertificateKeeper::asked, this, [this, signing] { if (session()->gate()->may("admin")) signing->load(); });
+    connect(&m_certificates, &CertificateKeeper::asked, this, [this, approving] { if (session()->gate()->may("admin")) approving->load(); });
     connect(&m_certificates, &CertificateKeeper::problem, this, [this](const QString &why) { m_core->showNotice(why, Tone::Danger); });
     connect(&m_certificates, &CertificateKeeper::dueChanged, this, &ConsoleDesk::showEnding);
-    connect(signing, &SigningDesk::changed, this, [this, signing] { m_core->serverAccount()->set(signing->signer().value(u"account").toString()); });
+    connect(&m_newFleet, &NewFleetDesk::changed, &m_savedRoot, &SavedRoot::look);
+    connect(&m_certificates, &CertificateKeeper::looked, &m_savedRoot, &SavedRoot::look);
+    connect(m_accounts.approvers()->root(), &RootKeyForm::ringChanged, &m_savedRoot, &SavedRoot::look);
+    connect(approving, &ApprovalsDesk::changed, this, [this, approving] { m_core->serverAccount()->set(approving->approver().value(u"account").toString()); });
     connect(m_core->fleetTrust(), &FleetTrust::changed, this, [this] { m_certificates.look(base::Time::now()); });
     m_certificates.look(base::Time::now());
 }
@@ -149,7 +153,7 @@ QVariantList ConsoleDesk::firstSteps() const
     if (!configured() || m_overview.total() > 0 || !m_joining.whyNotCode().isEmpty()) return {};
     const auto step = [](const char *key, const QString &text, bool done) { return QVariantMap{{QStringLiteral("key"), QLatin1String(key)}, {QStringLiteral("text"), text}, {QStringLiteral("done"), done}}; };
     return {step("fleet", tr("Choose the fleet's root certificate"), keys::KnownFleet::shared().root().has_value()),
-            step("keys", tr("Choose your approval key"), keys::KeyRing::shared().signer().has_value()), step("machine", tr("Add a machine"), false)};
+            step("keys", tr("Choose your approval key"), keys::KeyRing::shared().approver().has_value()), step("machine", tr("Add a machine"), false)};
 }
 
 void ConsoleDesk::takeStep(const QString &key) { key == u"machine" ? addMachine() : openSettings(key); }
@@ -290,7 +294,7 @@ void ConsoleDesk::setPublishing(Publishing *publishing)
 void ConsoleDesk::setRolloutPlans(RolloutPlans *plans)
 {
     plans->setAsk({[this](const rollout::Inventory &inv, const rollout::Plan &draft, PlanForm::Save save) { m_plan.ask(inv, draft, std::move(save)); },
-                   [this](const SignQuestion &question, SignQuestion::Answer answer) { m_signing.ask(question, std::move(answer)); },
+                   [this](const ApprovalQuestion &question, ApprovalQuestion::Answer answer) { m_approving.ask(question, std::move(answer)); },
                    [this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); }});
     connect(plans, &RolloutPlans::notice, m_core, &ConsoleCore::showNotice);
     connect(plans, &RolloutPlans::notificationRaised, m_core, &ConsoleCore::notificationRaised);

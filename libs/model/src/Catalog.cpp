@@ -2,7 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 
 #include <algorithm>
 #include <functional>
@@ -60,7 +60,7 @@ public:
     {
         if (!o.isObject()) return no(what + " is not an object");
         for (const auto &[name, value] : o.object())
-            if (std::find(names.begin(), names.end(), name) == names.end()) return no(what + " has an unknown member '" + SignerLabel::revealed(name.substr(0, 40)) + "'");
+            if (std::find(names.begin(), names.end(), name) == names.end()) return no(what + " has an unknown member '" + ApproverLabel::revealed(name.substr(0, 40)) + "'");
         return true;
     }
 
@@ -99,7 +99,7 @@ public:
     {
         if (!o.contains(key)) return true;
         const std::string &s = o[key].asString();
-        const bool ok = !s.empty() && Text::utf16Length(s) <= max && SignerLabel::revealed(s) == s && (lines || s.find_first_of("\n\t") == std::string::npos);
+        const bool ok = !s.empty() && Text::utf16Length(s) <= max && ApproverLabel::revealed(s) == s && (lines || s.find_first_of("\n\t") == std::string::npos);
         if (!ok) return no(what + ": " + key + " must be " + (lines ? "text" : "one line") + " of at most " + std::to_string(max) + " characters, with no control or invisible ones");
         *out = s;
         return true;
@@ -115,7 +115,7 @@ public:
     bool name(const Json &o, const std::string &what, std::string *out)
     {
         *out = o["name"].asString();
-        return SignerLabel::valid(*out) || no(what + ": name must be one line of 1 to 60 characters, with no control or invisible ones");
+        return ApproverLabel::valid(*out) || no(what + ": name must be one line of 1 to 60 characters, with no control or invisible ones");
     }
 
     // ---- a grant ----
@@ -141,7 +141,7 @@ public:
         if (o.contains("repo") && !validRepo(g->repo)) return no("repo must be owner/name");
         if (!o.contains("vendor")) return true;
         Grant::Vendor v;
-        const auto licence = [](std::string_view s) { return !s.empty() && Text::utf16Length(s) <= 120 && SignerLabel::revealed(s) == s && s.find_first_of("\n\t") == std::string_view::npos; };
+        const auto licence = [](std::string_view s) { return !s.empty() && Text::utf16Length(s) <= 120 && ApproverLabel::revealed(s) == s && s.find_first_of("\n\t") == std::string_view::npos; };
         if (!only(o["vendor"], "vendor", {"hosts", "licenses"}) || !list(o["vendor"], "hosts", "vendor", Grant::kMaxHosts, Grant::validHost, &v.hosts)
             || !list(o["vendor"], "licenses", "vendor", Grant::kMaxLicenses, licence, &v.licenses)) return false;
         g->vendor = std::move(v);

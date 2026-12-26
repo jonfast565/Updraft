@@ -14,7 +14,7 @@ using base::Text;
 
 namespace {
 
-bool reject(std::string *why, const std::string &message)
+bool refuse(std::string *why, const std::string &message)
 {
     if (why) *why = message;
     return false;
@@ -56,18 +56,18 @@ bool isHeader(const std::string &path)
 std::optional<CommandReview> CommandReview::open(std::string_view envelope, const Trust &trust, base::TimePoint now, std::string *why)
 {
     const auto env = CommandEnvelope::parse(envelope);
-    if (!env || env->signatures.size() != 1) { reject(why, "not a command waiting for a second approval"); return std::nullopt; }
+    if (!env || env->signatures.size() != 1) { refuse(why, "not a command waiting for a second approval"); return std::nullopt; }
     const auto c = CommandCodec::decode(env->payload, why);
     if (!c) return std::nullopt;
-    if (!c->cosign) { reject(why, "the command is not made for two approvals"); return std::nullopt; }
+    if (!c->needsTwo) { refuse(why, "the command is not made for two approvals"); return std::nullopt; }
     CommandReview r;
     r.m_payload = env->payload;
     r.m_json = Json::parse(env->payload).value_or(Json());
     r.m_command = *c;
     r.m_trust = trust;
-    r.m_signer = Signer::of(trust, env->signatures.front().key);
-    const Trust::Verdict who = trust.signersOf(DocumentKind::Command, env->payload, env->signatures, now);
-    const bool own = who.ok() && who.signers.front()->id == c->account;
+    r.m_approver = Approver::of(trust, env->signatures.front().key);
+    const Trust::Verdict who = trust.approversOf(DocumentKind::Command, env->payload, env->signatures, now);
+    const bool own = who.ok() && who.approvers.front()->id == c->account;
     r.m_first = own ? First::Verified : who.ok() || who.code == "bad-signature" ? First::BadSignature : First::Unknown;
     r.m_doubt = who.error;
     return r;
@@ -89,11 +89,11 @@ std::vector<CommandReview> CommandReview::openAll(const Json &answer, const Trus
 std::string CommandReview::firstText() const
 {
     switch (m_first) {
-    case First::Verified: return m_signer.name();
-    case First::Unknown: return m_signer.name() + ": " + m_doubt;
+    case First::Verified: return m_approver.name();
+    case First::Unknown: return m_approver.name() + ": " + m_doubt;
     case First::BadSignature: break;
     }
-    return "bad signature (it claims " + m_signer.name() + ")";
+    return "bad signature (it claims " + m_approver.name() + ")";
 }
 
 std::string CommandReview::targetsText(const Command &c)
@@ -112,7 +112,7 @@ std::vector<CommandReview::Fact> CommandReview::content(const Command &c, const 
         if (isHeader(path)) return;
         if (path == kSealed) return out.push_back({"script", "encrypted: your key opens it"}), void();
         const std::string text = v.isString() ? v.asString() : v.dump();
-        out.push_back({SignerLabel::revealed(path), Leaves::isLong(path, v) ? std::to_string(text.size()) + " bytes, shown in full below" : SignerLabel::revealed(text)});
+        out.push_back({ApproverLabel::revealed(path), Leaves::isLong(path, v) ? std::to_string(text.size()) + " bytes, shown in full below" : ApproverLabel::revealed(text)});
     });
     return out;
 }
@@ -134,7 +134,7 @@ std::vector<CommandReview::Fact> CommandReview::longTexts(const Json &payload)
 {
     std::vector<Fact> out;
     Leaves::walk(payload, {}, [&](const std::string &path, const Json &v) {
-        if (!isHeader(path) && path != kSealed && Leaves::isLong(path, v)) out.push_back({SignerLabel::revealed(path), SignerLabel::revealed(v.asString())});
+        if (!isHeader(path) && path != kSealed && Leaves::isLong(path, v)) out.push_back({ApproverLabel::revealed(path), ApproverLabel::revealed(v.asString())});
     });
     return out;
 }
@@ -151,7 +151,7 @@ std::string CommandReview::problem(base::TimePoint now) const
     if (now >= m_command.expires) return "It has expired: push it again.";
     if (m_first == First::BadSignature) return "The first signature is not genuine: decline it.";
     if (m_first == First::Unknown) return "Nobody in the trust file vouches for it (" + m_doubt + "): deny it.";
-    if (!Rights::may(*m_trust.file()->find(m_command.account), m_command)) return m_signer.name() + " may not approve " + CommandCodec::actionName(m_command.action) + ": machines would refuse it.";
+    if (!Rights::may(*m_trust.file()->find(m_command.account), m_command)) return m_approver.name() + " may not approve " + CommandCodec::actionName(m_command.action) + ": machines would refuse it.";
     // the codec reads past fields it does not know; the first signer could hide something from the second that way
     if (CommandCodec::encode(m_command) != m_payload) return "The approved bytes hold something this version cannot show. Update this program, or deny it.";
     return {};

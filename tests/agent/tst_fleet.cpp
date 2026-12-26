@@ -155,7 +155,7 @@ updraft::fleet::Command installCommand(std::int64_t serial, const std::string &v
     return request("GET", base.resolved(::updraft::test::Url("/admin/commands/" + id + "/machines")), "admin").body["machines"][0];
 }
 
-updraft::fleet::Command signedFor(std::int64_t serial, const std::string &machine, updraft::fleet::CommandAction action)
+updraft::fleet::Command approvedFor(std::int64_t serial, const std::string &machine, updraft::fleet::CommandAction action)
 {
     updraft::fleet::Command c;
     c.id = "cmd-" + std::to_string(serial);
@@ -169,7 +169,7 @@ updraft::fleet::Command signedFor(std::int64_t serial, const std::string &machin
 
 updraft::fleet::Command jobCommand(std::int64_t serial, const std::string &machine, updraft::fleet::JobControl::Op op, const std::string &target)
 {
-    auto c = signedFor(serial, machine, updraft::fleet::CommandAction::Job);
+    auto c = approvedFor(serial, machine, updraft::fleet::CommandAction::Job);
     c.job = {op, target};
     return c;
 }
@@ -563,7 +563,7 @@ public:
         REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
     }
 
-    void theServerRejectsMalformedSnapshots()
+    void theServerRefusesMalformedSnapshots()
     {
         FleetServer s(serverOptions());
         std::string err;
@@ -904,7 +904,7 @@ public:
         cfg.report.commands = true;
         const std::string me = machineHashOf(cfg);
         const auto send = [&](std::int64_t serial, const char *name) {
-            auto c = signedFor(serial, me, fleet::CommandAction::LocalAccount);
+            auto c = approvedFor(serial, me, fleet::CommandAction::LocalAccount);
             c.localAccount = {fleet::AccountChange::Op::Lock, name};
             UPDRAFT_COMPARE(request("POST", ::updraft::test::Url(base + "/admin/commands"), "admin", f.sign(c)).status, 200);
         };
@@ -971,7 +971,7 @@ public:
         UPDRAFT_COMPARE(s.desk().sessions(), std::size_t(2));
     }
 
-    void signedCommandsReachTheAgentAndOnlyValidOnesRun()
+    void approvedCommandsReachTheAgentAndOnlyValidOnesRun()
     {
         FleetServer s(serverOptions());
         std::string err, why;
@@ -1037,7 +1037,7 @@ public:
 
     // Signed job commands, relayed and verified like any other, pause, resume and stop a script the fleet started; the
     // script's own result says paused, then started, then ends cancelled.
-    void signedJobCommandsPauseResumeAndStopAScript()
+    void approvedJobCommandsPauseResumeAndStopAScript()
     {
 #ifdef _WIN32
         const struct { std::string interpreter, body; } kLoop{"powershell", "for ($i = 0; $i -lt 1200; $i++) { \"tick $i\"; Start-Sleep -Milliseconds 100 }\n"};
@@ -1056,7 +1056,7 @@ public:
         REQUIRE(runUntilIdle(e));
         using Op = updraft::fleet::JobControl::Op;
 
-        auto run = signedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
+        auto run = approvedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
         run.script.interpreter = kLoop.interpreter;
         run.script.body = kLoop.body;   // a tick every 0.1 s for two minutes
         run.script.timeoutSec = 600;
@@ -1104,7 +1104,7 @@ public:
 
     // The same for a fetch: paused, the transfer stops; resumed, it goes on (a Range request) and the file is still
     // checked; a second fetch, stopped, ends cancelled.
-    void signedJobCommandsPauseResumeAndStopAFetch()
+    void approvedJobCommandsPauseResumeAndStopAFetch()
     {
         CommandRig r;
         REQUIRE(r.init());
@@ -1122,7 +1122,7 @@ public:
         REQUIRE(runUntilIdle(e));
         using Op = updraft::fleet::JobControl::Op;
         const auto fetchOf = [&](const std::string &name) {
-            auto c = signedFor(0, r.me, updraft::fleet::CommandAction::Fetch);
+            auto c = approvedFor(0, r.me, updraft::fleet::CommandAction::Fetch);
             c.fetch = {name, host.baseUrl().toString() + "os.iso", ::updraft::base::Crypto::sha256Hex(image), std::int64_t(image.size())};
             return c;
         };
@@ -1206,11 +1206,11 @@ public:
         std::string err;
         REQUIRE_MESSAGE(e.start(&err), err);
         REQUIRE(runUntilIdle(e));
-        auto run = signedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
+        auto run = approvedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
         run.script.interpreter = "sh";
         run.script.body = "true\n";
         const std::string script = r.send(run);
-        auto c = signedFor(0, r.me, updraft::fleet::CommandAction::Install);
+        auto c = approvedFor(0, r.me, updraft::fleet::CommandAction::Install);
         c.product = "never-heard";
         c.version = "1.0.0";
         const std::string in = r.send(c);
@@ -1232,7 +1232,7 @@ public:
         REQUIRE_MESSAGE(e.start(&err), err);
         REQUIRE(runUntilIdle(e));
         r.f.offer("acme-app", Fixture::release(), [](auto &p) { p.approval = true; });   // signed by somebody who may: that is the approval
-        auto c = signedFor(0, r.me, updraft::fleet::CommandAction::Install);
+        auto c = approvedFor(0, r.me, updraft::fleet::CommandAction::Install);
         c.product = "acme-app";
         c.version = "1.0.0";
         const std::string in = r.send(c);
@@ -1514,8 +1514,8 @@ public:
 };
 
 UPDRAFT_CASE(TstFleet, installGateOrder)
-UPDRAFT_CASE(TstFleet, signedJobCommandsPauseResumeAndStopAScript)
-UPDRAFT_CASE(TstFleet, signedJobCommandsPauseResumeAndStopAFetch)
+UPDRAFT_CASE(TstFleet, approvedJobCommandsPauseResumeAndStopAScript)
+UPDRAFT_CASE(TstFleet, approvedJobCommandsPauseResumeAndStopAFetch)
 UPDRAFT_CASE(TstFleet, aQueuedInstallReportsPausedAndQueuedAgain)
 UPDRAFT_CASE(TstFleet, commandQueueRowsKeepTheirFormat)
 UPDRAFT_CASE(TstFleet, machineStoreRowsKeepTheirFormat)
@@ -1526,7 +1526,7 @@ UPDRAFT_CASE(TstFleet, serverChecksTokensAndInput)
 UPDRAFT_CASE(TstFleet, summaryCountsVersionsFailuresAndQuietMachines)
 UPDRAFT_CASE(TstFleet, agentReportsEveryJob)
 UPDRAFT_CASE(TstFleet, machineStateReachesTheFleetView)
-UPDRAFT_CASE(TstFleet, theServerRejectsMalformedSnapshots)
+UPDRAFT_CASE(TstFleet, theServerRefusesMalformedSnapshots)
 UPDRAFT_CASE(TstFleet, softwareReports)
 UPDRAFT_CASE(TstFleet, reportsWaitWhileTheServerIsDown)
 UPDRAFT_CASE(TstFleet, consoleApiStoresTelemetryAndEvaluatesRules)
@@ -1535,7 +1535,7 @@ UPDRAFT_CASE(TstFleet, agentSendsPostureOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, agentSendsDisksOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, agentTellsAndChangesAccountsOnlyWhenAllowed)
 UPDRAFT_CASE(TstFleet, desktopCommandsHoldAPlaceOnlyOnceQueued)
-UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
+UPDRAFT_CASE(TstFleet, approvedCommandsReachTheAgentAndOnlyValidOnesRun)
 UPDRAFT_CASE(TstFleet, aSignedInstallRightAfterPublishing)
 UPDRAFT_CASE(TstFleet, anUnreadableSerialRefusesCommands)
 UPDRAFT_CASE(TstFleet, commandsAreIgnoredWhenTheAgentDidNotOptIn)

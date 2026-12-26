@@ -9,8 +9,8 @@
 
 namespace updraft::fleet_ui {
 
-// Sending a signed command, in three steps: what it does, who it is for, and a review. It gathers and checks; the core
-// signs and sends. Nobody is chosen to start with, and a step that can't be left says why.
+// Sending an approved command, in three steps: what it does, who it is for, and a review. It gathers and checks; the core
+// approves and sends. Nobody is chosen to start with, and a step that can't be left says why.
 class UPDRAFT_FLEET_UI_EXPORT SendDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -37,7 +37,7 @@ class UPDRAFT_FLEET_UI_EXPORT SendDesk : public QObject {
     Q_PROPERTY(bool secondNeeded READ secondNeeded NOTIFY changed FINAL)               // the fleet asks for it: no choice
     Q_PROPERTY(bool showResults READ showResults WRITE setShowResults NOTIFY changed FINAL)
     Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
-    Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)                      // why signing did not work
+    Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)                      // why approving did not work
 public:
     enum Step { What, For, Review };
     Q_ENUM(Step)
@@ -64,7 +64,7 @@ public:
     QVariantList refusals() const;
     QString sentence() const { return m_form->sentence(); }
     QString about() const;
-    QStringList cautions() const { return m_form->cautions(); }
+    QStringList cautions() const;
     QStringList losses() const { return m_form->losses(); }
     bool understood() const { return m_understood; }
     void setUnderstood(bool on);
@@ -84,7 +84,7 @@ public:
     QString verb() const;
     QString problem() const { return m_problem; }
 
-    Q_INVOKABLE void next();                                                           // the next step, or signs and sends
+    Q_INVOKABLE void next();                                                           // the next step, or approves and sends
     Q_INVOKABLE void back();
     Q_INVOKABLE void goTo(int step);                                                   // an earlier one, or as far as nothing is missing
     Q_INVOKABLE void close();
@@ -102,7 +102,7 @@ private:
     void know(const QJsonArray &machines);
     bool leaves(int step) const { return whyNotLeave(step).isEmpty(); }
     QString whyNotLeave(int step) const;
-    QString whyNotSign() const;
+    QString whyNotApprove() const;
     PushPlan plan() const;
     BuiltCommand build() const;
     void send();

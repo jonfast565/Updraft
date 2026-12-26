@@ -28,7 +28,7 @@
 //                                                     refused names envelopes it will not take
 //   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, started, ...}],
 //                                                         action, subject, version, sent, expires, expired, targets}
-//                                                         "automatic": true here and with output: no person signed it (AutomationSigner.h opens the output)
+//                                                         "automatic": true here and with output: no person signed it (AutomationApprover.h opens the output)
 //   GET  /admin/commands/<id>/output?machine=hex&after=N
 //                                                     -> {"chunks":[{seq, stream, data}], "next":N, "final":bool}
 //   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
@@ -72,7 +72,7 @@ public:
     std::string store(const updraft::fleet::CommandEnvelope &envelope, updraft::base::TimePoint now) const;
     // What an agent says it has already taken or refused, from its report.
     struct Seen {
-        updraft::fleet::Serials after, afterCosigned;   // the highest serial it accepted of each account; apart for two signatures
+        updraft::fleet::Serials after, afterByTwo;   // the highest serial it accepted of each account; apart for two signatures
         std::set<std::string> refused;                  // SHA-256 of envelopes it has refused
         static Seen of(const updraft::base::Json &report);
     };
@@ -106,8 +106,8 @@ public:
     static std::optional<updraft::fleet::Command> open(std::string_view envelope, std::string *why);
     std::string commandOf(const updraft::base::Json &result) const;   // its id, or the one with its payload_sha256
     static std::string taskOrSelf(const std::string &id);   // the command that a run of a scheduled script belongs to
-    static updraft::db::Value signersOf(const updraft::base::Json &result);
-    static updraft::base::Json signersJson(const std::string &stored);
+    static updraft::db::Value approversOf(const updraft::base::Json &result);
+    static updraft::base::Json approversJson(const std::string &stored);
     static std::string subject(const updraft::fleet::Command &c);   // the product column: product, fetch file or netboot host names
     static bool validResult(const std::string &machine, const std::string &command, const std::string &outcome, const std::string &code);
     static bool allOf(const std::string &s, std::size_t min, std::size_t max, bool (*ok)(char));

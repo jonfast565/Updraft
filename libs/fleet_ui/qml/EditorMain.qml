@@ -48,5 +48,5 @@ T.ApplicationWindow {
     RunSheet { desk: win.fleet.review; here: win.fleet.inEditor }
     SureSheet { desk: win.fleet.sure; here: win.fleet.inEditor }
     ConfirmSheet { desk: win.fleet.confirm; here: win.fleet.inEditor }
-    SignSheet { desk: win.fleet.signing; here: win.fleet.inEditor }
+    ApproveSheet { desk: win.fleet.approving; here: win.fleet.inEditor }
 }

@@ -26,8 +26,8 @@ private:
     bool confirmed(const std::string &question) const;
     int list() const;
     int show(const std::string &id) const;
-    int sign(const std::string &id) const;
-    int decline(const std::string &id) const;
+    int approve(const std::string &id) const;
+    int deny(const std::string &id) const;
 
     const updraft::base::CommandLine &m_p;
     std::string m_server, m_token;

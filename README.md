@@ -182,7 +182,7 @@ sandbox exactly (the test suite fails each op in turn and compares full director
 # once: the fleet's root (its key belongs offline), and a certificate for each person who approves (docs/approval-keys.md)
 updraftctl cert root "Acme"
 updraftctl cert request alex            # on Alex's computer; the key goes into its key store, so every --key below can be left out
-updraftctl cert issue alex.csr --may policy,release,commands --label "Alex" --root root.pem --root-key root.key --trust trust.json
+updraftctl cert issue alex.csr --fingerprint 1a2b3c4d --may policy,release,commands --label "Alex" --root root.pem --root-key root.key --trust trust.json
 # publish trust.json and trust.json.sig beside channels.json; then say which fleet this computer works for
 updraftctl fleet trust root.pem
 # per release: approve a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN, or saved once: updraftctl key github)
@@ -675,6 +675,7 @@ updraftctl fleet rollout show ID --token-file FILE [--json]              # what 
 updraftctl fleet rollout advance ID --token-file FILE --key KEY [--override REASON] [--dry-run]   # approves ONE ring: the next
 updraftctl fleet rollout recall ID --key KEY                         # approves the version's recall and takes the plan's pins out
 updraftctl fleet push --server URL --token-file FILE --key KEY --action install --product P --version V --group lab [--dry-run]
+# asks first where the machines are the server's word: --tag, --where, a script to a group or everyone, a name nobody vouched for
 updraftctl fleet push ... --action run-script --script provision.sh [--interpreter NAME] [--arg A] [--timeout-min 30] \
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
 updraftctl fleet push ... --action run-script --script report.sh --when "every weekday at 09:00 and 17:00" [--from DATE] --until DATE   # prints the next runs first
@@ -871,8 +872,8 @@ Two flags, both off by default:
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
 
 ## Not verified / not done (be skeptical of these)
-- **Second approvals** are tested end to end on macOS with throwaway keys (`tst_signers`, `tst_cosign`,
-  `tst_fuzz_cosign`, `tst_console_core`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
+- **Second approvals** are tested end to end on macOS with throwaway keys (`tst_approvers`, `tst_two_people`,
+  `tst_fuzz_two_people`, `tst_console_core`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
   by hand. The suites also pass on Windows and Linux. There is no hardware key support.
 - **Pausing a script on Windows** (a job object, then `NtSuspendProcess` on each of its processes) and stopping its whole
   process tree are covered by the suites on Windows 11 arm64. `vmrun suspend` and UTM's `suspend … with saving` are

@@ -7,11 +7,11 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/AccountChange.h"
 #include "updraft/model/HelpRequest.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 
 #include <iostream>
 
-using updraft::SignerLabel;
+using updraft::ApproverLabel;
 using updraft::base::CommandLine;
 using updraft::base::Json;
 using updraft::base::Text;
@@ -24,7 +24,7 @@ int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText
 int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
 
 // What somebody wrote elsewhere, line by line: a terminal must not act on it.
-void line(const std::string &text) { std::cout << SignerLabel::revealed(Text::replaceAll(text, "\n", " ")) << "\n"; }
+void line(const std::string &text) { std::cout << ApproverLabel::revealed(Text::replaceAll(text, "\n", " ")) << "\n"; }
 
 void print(const Json &r)
 {

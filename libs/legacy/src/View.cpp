@@ -140,7 +140,7 @@ View::Software View::about(const ProductStatus &s)
 
 std::string View::whyNot(const SoftwareStatus &s)
 {
-    if (s.install == "approval" && s.declined) return "An administrator denied it. You can ask again.";
+    if (s.install == "approval" && s.denied) return "An administrator denied it. You can ask again.";
     if (s.install == "approval") return s.request == "asked" ? "Requested. An administrator decides." : s.request.empty() ? "An administrator decides." : "It needs an administrator's approval, and asking is turned off on this computer.";
     if (!s.install.empty() && s.install != "installed") return SoftwareOffer::text(s.install);
     return s.installed.empty() || s.remove.empty() ? std::string() : SoftwareOffer::text(s.remove);

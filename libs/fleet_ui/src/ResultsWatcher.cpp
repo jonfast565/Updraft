@@ -14,7 +14,7 @@ results::Collector::Get ResultsWatcher::requests(QtFleetClient *client)
     };
 }
 
-results::Collector::Automatic ResultsWatcher::whoSigned(QtFleetClient *client)
+results::Collector::Automatic ResultsWatcher::whoApproved(QtFleetClient *client)
 {
     return [client = QPointer<QtFleetClient>(client)](const std::string &command, const base::Json &envelope) { return client && client->automatic(command, envelope); };
 }
@@ -54,7 +54,7 @@ void ResultsWatcher::watchRollout(Plan plan)
 
 void ResultsWatcher::begin(results::Collector::Request r)
 {
-    m_collector = std::make_unique<results::Collector>(requests(m_client), std::move(r), whoSigned(m_client));
+    m_collector = std::make_unique<results::Collector>(requests(m_client), std::move(r), whoApproved(m_client));
     const auto show = [this] { m_sink->setReport(m_collector->report(), m_collector->texts(), QString::fromStdString(m_collector->problem())); };
     m_collector->onChanged = show;
     m_collector->onRound = [this, show] {

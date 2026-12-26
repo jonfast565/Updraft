@@ -37,14 +37,14 @@ std::string TrustKeeper::etag() const { return m_db.setting(kEtag); }
 void TrustKeeper::setEtag(const std::string &etag) { m_db.setSetting(kEtag, etag); }
 std::string TrustKeeper::seen() const { return m_db.setting(kSeen); }
 
-Json TrustKeeper::trustFor(const fleet::SignedBy &by) const
+Json TrustKeeper::trustFor(const fleet::ApprovedBy &by) const
 {
     if (!m_trust.file()) return Json();
     TrustFile some;
     some.serial = m_trust.file()->serial;
     some.issued = m_trust.file()->issued;
-    some.cosign = m_trust.file()->cosign;
-    for (const fleet::Signer &s : by.signers) {
+    some.twoPersonActions = m_trust.file()->twoPersonActions;
+    for (const fleet::Approver &s : by.approvers) {
         const Account *a = m_trust.file()->find(s.account);
         if (!a) continue;
         some.accounts.push_back(*a);

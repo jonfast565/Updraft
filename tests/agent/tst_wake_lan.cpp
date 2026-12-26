@@ -220,7 +220,7 @@ public:
         REQUIRE(!w.mine().contains("network"));
     }
 
-    void aSignedCommandReachesTheWire()
+    void anApprovedCommandReachesTheWire()
     {
         Fleet w;
         w.init();
@@ -251,4 +251,4 @@ UPDRAFT_CASE(TstWakeLan, thePacketArrivesAsTheStandardSays)
 UPDRAFT_CASE(TstWakeLan, itSendsOnlySoMuchAndOnlyWhereItIs)
 UPDRAFT_CASE(TstWakeLan, theOwnerTurnsItOn)
 UPDRAFT_CASE(TstWakeLan, nothingIsReportedOrSentUntilTheOwnerAgrees)
-UPDRAFT_CASE(TstWakeLan, aSignedCommandReachesTheWire)
+UPDRAFT_CASE(TstWakeLan, anApprovedCommandReachesTheWire)

@@ -5,6 +5,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/certs/ReadOut.h"
 #include "updraft/certs/RenewalRound.h"
 #include "updraft/certs/TrustEditor.h"
 
@@ -18,6 +19,22 @@ using Kind = Certificate::Kind;
 
 class TstCerts {
 public:
+    void whatIsReadOut()
+    {
+        using certs::ReadOut;
+        using Says = ReadOut::Says;
+        const std::string whole = KeyFingerprint::of(Crypto::generateKeyPair().publicKey), first = whole.substr(0, 8);
+        const auto says = [&](std::string_view typed) { return ReadOut::compare(typed, whole); };
+        std::string late = whole.substr(0, 9);
+        late[8] = late[8] == '0' ? '1' : '0';
+        CHECK((says(first) == Says::Same && says(whole) == Says::Same && says("  " + base::Text::upperUnicode(first.substr(0, 4)) + " " + first.substr(4) + "\n") == Says::Same));
+        CHECK((says("") == Says::Nothing && says("  ") == Says::Nothing && says(whole.substr(0, 7)) == Says::TooShort && says(whole + "0") == Says::TooLong));
+        CHECK((says(late) == Says::Other && says(whole.substr(1, 8)) == Says::Other && says("not a hex") == Says::NoDigits));
+        CHECK((ReadOut::compare(first, "") == Says::Other && ReadOut::compare("", "") == Says::Nothing && ReadOut::compare(first, first) == Says::Other));
+        CHECK((ReadOut::problem(Says::Same).empty() && !ReadOut::problem(Says::Nothing).empty() && !ReadOut::problem(Says::Other).empty()));
+        CHECK((ReadOut::tail(whole) == whole.substr(58) && ReadOut::tail("ab") == "ab"));
+    }
+
     void aRequestProvesItsKey()
     {
         const auto pair = Crypto::generateKeyPair();
@@ -255,6 +272,7 @@ public:
 
 };
 
+UPDRAFT_CASE(TstCerts, whatIsReadOut)
 UPDRAFT_CASE(TstCerts, aRequestProvesItsKey)
 UPDRAFT_CASE(TstCerts, whoMayIssueWhat)
 UPDRAFT_CASE(TstCerts, theOpensslToolAgrees)

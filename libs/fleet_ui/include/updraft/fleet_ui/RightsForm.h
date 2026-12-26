@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/SignerChange.h"
+#include "updraft/fleet_ui/ApproverChange.h"
 #include "updraft/fleet_ui/TargetModel.h"
 
 #include <functional>
@@ -8,23 +8,21 @@
 
 namespace updraft::fleet_ui {
 
-// What an account may sign: for one that is new, or in place of one whose key was stolen, or to change it later. A request's fingerprint
-// has to be compared with whoever made it first.
+// What an account may approve: for one that is new, or in place of one whose key was stolen, or to change it later. Whose key a
+// request is for is settled where the root's key is asked for (RootKeyForm).
 class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by SignersDesk")
+    QML_UNCREATABLE("made by ApproversDesk")
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
     Q_PROPERTY(bool granting READ granting NOTIFY changed FINAL)          // a request, not an account that is there
     Q_PROPERTY(QString account READ account NOTIFY changed FINAL)
-    Q_PROPERTY(QString fingerprint READ fingerprint NOTIFY changed FINAL)
-    Q_PROPERTY(bool compared READ compared WRITE setCompared NOTIFY changed FINAL)
     Q_PROPERTY(QStringList places READ places NOTIFY changed FINAL)       // the first is a new account
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY changed FINAL)
     Q_PROPERTY(QString takes READ takes NOTIFY changed FINAL)             // "" or whose rights it gets
     Q_PROPERTY(QStringList kinds READ kinds CONSTANT FINAL)
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
-    Q_PROPERTY(bool automation READ automation NOTIFY changed FINAL)      // it signs without a person, for the machines ticked
+    Q_PROPERTY(bool automation READ automation NOTIFY changed FINAL)      // it approves without a person, for the machines ticked
     Q_PROPERTY(updraft::fleet_ui::TargetModel *machines READ machines CONSTANT FINAL)
     Q_PROPERTY(QString doubt READ doubt NOTIFY changed FINAL)             // ticked machines whose names nobody vouched for, and those that lead to others
     Q_PROPERTY(QString label READ label WRITE setLabel NOTIFY changed FINAL)
@@ -42,9 +40,6 @@ public:
     QString title() const;
     bool granting() const { return m_request.has_value(); }
     QString account() const { return m_request ? QString::fromStdString(m_request->account()) : QString::fromStdString(m_account.name()); }
-    QString fingerprint() const { return m_request ? SignerChange::fingerprint(m_request->fingerprint()) : QString(); }
-    bool compared() const { return m_compared; }
-    void setCompared(bool on) { m_compared = on; emit changed(); }
     QStringList places() const;
     int place() const { return m_place; }
     void setPlace(int at);
@@ -65,13 +60,12 @@ public:
 
     Q_INVOKABLE void toggle(const QString &right);
     Q_INVOKABLE void submit();
-    Q_INVOKABLE void close();
 
 signals:
     void changed();
     void asked();
     void finished();
-    void wanted(const updraft::fleet_ui::SignerChange &change);            // to be signed with the root's key
+    void wanted(const updraft::fleet_ui::ApproverChange &change);            // to be approved with the root's key
 
 private:
     void open();
@@ -96,7 +90,6 @@ private:
     std::function<QString(const QString &)> m_doubt;
     QString m_label;
     int m_place = 0;
-    bool m_compared = false;
 };
 
 } // namespace updraft::fleet_ui

@@ -27,7 +27,7 @@ struct Fleet {
         REQUIRE((Fs::writeFileAtomic(path("updates/trust.json"), fleet.json()) && Fs::writeFileAtomic(path("updates/trust.json.sig"), fleet.sig())));
         s.options().updates.folder = path("updates");
         s.options().rootFile = path("root.pem");
-        s.options().signer = {"server-berlin", path("signer")};
+        s.options().approver = {"server-berlin", path("signer")};
         s.options().repository.on = true;
     }
 };
@@ -80,11 +80,11 @@ struct World : Fleet, FleetPeople {
         UPDRAFT_TRY_COMPARE(int(store()->state()), int(CatalogStore::Ready), 10000);
         UPDRAFT_TRY_COMPARE(catalog()->shelf()->state() == SoftwareShelf::Loading, false, 5000);
     }
-    void sign() const
+    void approve() const
     {
-        UPDRAFT_TRY(QuickLook::item(w(), "signSheet") || !desk()->signing()->title().isEmpty(), 5000);
-        UPDRAFT_COMPARE(desk()->signing()->whyNot(), QString());
-        desk()->signing()->sign();
+        UPDRAFT_TRY(QuickLook::item(w(), "approveSheet") || !desk()->approving()->title().isEmpty(), 5000);
+        UPDRAFT_COMPARE(desk()->approving()->whyNot(), QString());
+        desk()->approving()->approve();
     }
     void offer(const QString &id, const QVariantMap &more = {}) const
     {
@@ -93,7 +93,7 @@ struct World : Fleet, FleetPeople {
         for (auto it = more.cbegin(); it != more.cend(); ++it) f->set(it.key(), it.value());
         UPDRAFT_COMPARE(f->whyNot(), QString());
         f->save();
-        sign();
+        approve();
         UPDRAFT_TRY_MESSAGE(store()->catalog().find(id.toStdString()), qPrintable(f->refused()), 10000);
     }
     const Catalog::Package &package(const char *id) const

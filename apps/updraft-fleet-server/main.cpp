@@ -80,7 +80,7 @@ public:
         if (c.isSet("port") && !port(c.value("port"), o, err)) return false;
         const std::pair<const char *, std::string *> overrides[] = {
             {"bind", &o->http.bindAddress}, {"tls", &o->http.tlsCert}, {"tls-key", &o->http.tlsKey}, {"data", &o->dataFile},
-            {"db-url", &o->dbUrl}, {"root", &o->rootFile}, {"approve-as", &o->signer.account}, {"approval-keys", &o->signer.keys},
+            {"db-url", &o->dbUrl}, {"root", &o->rootFile}, {"approve-as", &o->approver.account}, {"approval-keys", &o->approver.keys},
             {"automate-as", &o->automation.account}, {"automate-keys", &o->automation.keys}};
         for (const auto &[name, field] : overrides)
             if (c.isSet(name)) *field = c.value(name);

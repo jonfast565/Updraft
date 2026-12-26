@@ -219,7 +219,7 @@ public:
         REQUIRE(r.call("deskSign", key).failed());       // once
         const std::string transcript = fleet::SessionProof::text(std::string(32, '1'), std::string(32, 'v'), hostKey, std::string(64, 'a'));
         UPDRAFT_COMPARE(*base::Crypto::fromBase64(signedReply.result["machine_key"].asString(), 32), r.machine.publicKey);
-        REQUIRE(fleet::SessionProof::signedBy(r.machine.publicKey, *base::Crypto::fromBase64(signedReply.result["signature"].asString(), 64), transcript));
+        REQUIRE(fleet::SessionProof::approvedBy(r.machine.publicKey, *base::Crypto::fromBase64(signedReply.result["signature"].asString(), 64), transcript));
         UPDRAFT_COMPARE(signedReply.result["ticket"].asString(), "pass-" + std::string(32, '1'));
 
         REQUIRE(!r.call("deskStarted", Json::Object()).failed());
@@ -438,7 +438,7 @@ public:
     }
 
     // It opens a locked machine, so a server's own signature is not enough.
-    void aPersonSignsThatSetting()
+    void aPersonApprovesThatSetting()
     {
         const Json fleet = *Json::parse(R"({"desktop":{"unattended":true}})");
         REQUIRE(!SettingsSchema::problem(fleet, SettingsSchema::Part::Everyday).empty());
@@ -490,5 +490,5 @@ UPDRAFT_CASE(TstDeskBroker, withoutAnybodyThere)
 UPDRAFT_CASE(TstDeskBroker, theAppShowsWhoIsThere)
 UPDRAFT_CASE(TstDeskBroker, onlyWhereItCanAndMay)
 UPDRAFT_CASE(TstDeskBroker, ctrlAltDelIsForWhoeverControls)
-UPDRAFT_CASE(TstDeskBroker, aPersonSignsThatSetting)
+UPDRAFT_CASE(TstDeskBroker, aPersonApprovesThatSetting)
 UPDRAFT_CASE(TstDeskBroker, configAndExecutor)

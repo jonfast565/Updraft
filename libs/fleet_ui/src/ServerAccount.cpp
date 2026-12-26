@@ -24,7 +24,7 @@ void ServerAccount::set(const QString &account)
     emit changed();
 }
 
-bool ServerAccount::signs() const
+bool ServerAccount::approves() const
 {
     if (m_account.isEmpty()) return false;
     const auto &file = m_trust->trust().file();

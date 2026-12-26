@@ -34,13 +34,13 @@ public:
         UPDRAFT_COMPARE(o.adminToken, std::string("A"));
     }
 
-    void readsWhatItSignsAs()
+    void readsWhatItApprovesAs()
     {
         FleetServer::Options o;
         std::string why;
         REQUIRE_MESSAGE(ServerConfig::parse(R"({"approver":{"account":"server-berlin","keys":"signer"}})", "/srv/fleet", &o, &why), why.c_str());
-        UPDRAFT_COMPARE(o.signer.account, std::string("server-berlin"));
-        UPDRAFT_COMPARE(o.signer.keys, std::string("/srv/fleet/signer"));
+        UPDRAFT_COMPARE(o.approver.account, std::string("server-berlin"));
+        UPDRAFT_COMPARE(o.approver.keys, std::string("/srv/fleet/signer"));
         for (const char *bad : {R"({"approver":"server-berlin"})", R"({"approver":{"account":"server-berlin"}})", R"({"approver":{"account":1,"keys":"k"}})", R"({"approver":{"account":"a","keys":"k","may":["release"]}})"}) {
             FleetServer::Options fresh;
             REQUIRE_MESSAGE(!ServerConfig::parse(bad, "/d", &fresh, &why), bad);
@@ -112,7 +112,7 @@ public:
 };
 
 UPDRAFT_CASE(TstServerConfig, readsEveryKeyAndResolvesPathsBesideTheFile)
-UPDRAFT_CASE(TstServerConfig, readsWhatItSignsAs)
+UPDRAFT_CASE(TstServerConfig, readsWhatItApprovesAs)
 UPDRAFT_CASE(TstServerConfig, readsTheHousekeepingKeys)
 UPDRAFT_CASE(TstServerConfig, refusesTheWholeFileWithAReason)
 UPDRAFT_CASE(TstServerConfig, firstConfigIsPrivateWithFreshTokensAndIsKept)

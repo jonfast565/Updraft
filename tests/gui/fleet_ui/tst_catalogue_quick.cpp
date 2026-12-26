@@ -71,7 +71,7 @@ public:
         UPDRAFT_COMPARE(f->whyNot(), QString());
         UPDRAFT_COMPARE(f->verb(), QString("Approve…"));
         f->save();
-        w.sign();
+        w.approve();
         UPDRAFT_TRY_MESSAGE(w.store()->catalog().find("notes"), qPrintable(f->refused()), 10000);
         const auto &p = w.package("notes");
         UPDRAFT_COMPARE(p.name, std::string("Notes"));
@@ -126,7 +126,7 @@ public:
         UPDRAFT_TRY(!f->grants(), 1000);
 
         w.catalog()->withdraw();                                          // this is a grant again
-        w.sign();
+        w.approve();
         UPDRAFT_TRY(w.catalog()->withdrawn(), 10000);
         UPDRAFT_COMPARE(w.catalog()->whyNotSend(), QString("It is withdrawn."));
         w.look("catalogue-06-withdrawn");
@@ -151,7 +151,7 @@ public:
             for (const char *m : managers) f->set(m, id);
             f->set("brew", last);
             f->save();
-            w.sign();
+            w.approve();
             UPDRAFT_TRY_MESSAGE(w.store()->catalog().find(id), qPrintable(f->refused()), 10000);
             w.catalog()->shelf()->select(id);
         };
@@ -179,7 +179,7 @@ public:
         UPDRAFT_COMPARE(w.catalog()->form()->values().value("id").toString(), QString("viewer"));
         w.catalog()->form()->set("name", "The viewer");
         w.catalog()->form()->save();
-        w.sign();
+        w.approve();
         UPDRAFT_TRY(w.software()->offered(), 10000);
         UPDRAFT_COMPARE(w.software()->view(), int(SoftwareDesk::Catalogue));
         w.software()->setView(SoftwareDesk::Installed);
@@ -230,7 +230,7 @@ public:
     }
 
     // With a folder instead of a server that signs, a person's key signs all of it.
-    void withoutAServerThatSigns()
+    void withoutAServerThatApproves()
     {
         World w;
         w.publishing.setDestination({});                     // chosen by a person: the server's own signing does not change it
@@ -260,7 +260,7 @@ public:
         // somebody else publishes meanwhile: theirs is not written over
         REQUIRE(Fs::writeFileAtomic(w.path("site/catalog.json"), *json + "\n"));
         w.catalog()->form()->save();
-        w.sign();
+        w.approve();
         UPDRAFT_TRY(!w.catalog()->form()->refused().isEmpty(), 10000);
         UPDRAFT_COMPARE(*Fs::readFile(w.path("site/catalog.json"), 1 << 20), *json + "\n");
         UPDRAFT_TRY(!w.store()->doubt().isEmpty(), 10000);                // what is there now has no signature that fits
@@ -388,7 +388,7 @@ UPDRAFT_CASE(TstCatalogueQuick, aSystemPackageIsSentByItsName)
 UPDRAFT_CASE(TstCatalogueQuick, whatIsInstalledCanBeOffered)
 UPDRAFT_CASE(TstCatalogueQuick, bothViewsAndTheFilters)
 UPDRAFT_CASE(TstCatalogueQuick, whoMayNotIsTold)
-UPDRAFT_CASE(TstCatalogueQuick, withoutAServerThatSigns)
+UPDRAFT_CASE(TstCatalogueQuick, withoutAServerThatApproves)
 UPDRAFT_CASE(TstCatalogueQuick, softwareIsSorted)
 UPDRAFT_CASE(TstCatalogueQuick, machinesAreSorted)
 UPDRAFT_CASE(TstCatalogueQuick, smartGroupsAreMade)

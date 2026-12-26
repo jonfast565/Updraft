@@ -317,15 +317,15 @@ public:
             return *fleet::CommandEnvelope::parse(first);
         };
         const auto env = push("cmd-two", 1);
-        const auto cosign = [&](const Operator &by, const std::string &payload) {
+        const auto approve = [&](const Operator &by, const std::string &payload) {
             const auto s = fleet::CommandSigner::signPayload(payload, by.pair.secretKey);
             return call("/admin/pending/cmd-two/cosign", Json().set("key", s->key).set("signature", base::Crypto::toBase64(s->signature)));
         };
         // junk never takes the second person's place
-        for (const Operator *by : {&alex, &kim, &stranger}) UPDRAFT_COMPARE(cosign(*by, env.payload), 400);
-        UPDRAFT_COMPARE(cosign(sam, env.payload + " "), 400);
-        UPDRAFT_COMPARE(cosign(sam, env.payload), 200);
-        UPDRAFT_COMPARE(cosign(sam, env.payload), 400);
+        for (const Operator *by : {&alex, &kim, &stranger}) UPDRAFT_COMPARE(approve(*by, env.payload), 400);
+        UPDRAFT_COMPARE(approve(sam, env.payload + " "), 400);
+        UPDRAFT_COMPARE(approve(sam, env.payload), 200);
+        UPDRAFT_COMPARE(approve(sam, env.payload), 400);
         for (const Operator *by : {&kim, &stranger}) UPDRAFT_COMPARE(call("/admin/pending", Json().set("envelope", *Json::parse(waiting(*by, "cmd-bad", 9)))), 400);
         push("cmd-no", 2);
         UPDRAFT_COMPARE(call("/admin/pending/cmd-no/decline", Json().set("x", 1)), 200);

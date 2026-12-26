@@ -29,7 +29,7 @@ public:
     // `signing`: seconds this computer needed for its last signature. Every request of a session has one, and the viewer takes 12 seconds of silence for the end.
     Desk(Host &host, const Config::Desktop &config, const State &state, std::string machine, std::int64_t signing = 0)
         : m_host(host), m_config(config), m_state(state), m_machine(std::move(machine)), m_signing(signing) {}
-    End run(const fleet::Command &command, const fleet::SignedBy &by, const std::string &ticket, const Relay &relay);
+    End run(const fleet::Command &command, const fleet::ApprovedBy &by, const std::string &ticket, const Relay &relay);
 
     // This computer's key pair for one session. No random number of an old system is good enough for one, so it is worked out from the
     // computer's own secret and what only this session has. `counter`: of the last request, so not even a computer that was put back to an
@@ -42,7 +42,7 @@ private:
     static constexpr std::uint64_t kLost = 12000;          // without an answer from the relay
     static constexpr std::int64_t kTooSlow = 8;            // seconds for a signature
     std::string refusal(const fleet::Command &c) const;
-    std::string asked(const fleet::Command &c, const fleet::SignedBy &by);   // the person here: "" = they allowed it
+    std::string asked(const fleet::Command &c, const fleet::ApprovedBy &by);   // the person here: "" = they allowed it
     static std::string what(const fleet::Command &c);
     void serve(DeskSession &session, DeskLink &link, const Screen::Banner &banner);
 

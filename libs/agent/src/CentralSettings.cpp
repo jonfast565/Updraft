@@ -88,9 +88,9 @@ bool CentralSettings::take(const Json &files, const Trust &trust, const std::str
     return false;
 }
 
-bool CentralSettings::declined(const std::string &package) const
+bool CentralSettings::denied(const std::string &package) const
 {
-    const auto all = m_keeper.declined();
+    const auto all = m_keeper.denied();
     return std::find(all.begin(), all.end(), package) != all.end();
 }
 

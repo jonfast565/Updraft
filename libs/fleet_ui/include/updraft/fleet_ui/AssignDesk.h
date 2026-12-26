@@ -3,7 +3,7 @@
 
 namespace updraft::fleet_ui {
 
-// What people at machines asked for, and which software is put on which machines: a list, and the chosen one in detail. The fleet server signs
+// What people at machines asked for, and which software is put on which machines: a list, and the chosen one in detail. The fleet server approves
 // what follows, so whoever changes something here is an admin.
 class UPDRAFT_FLEET_UI_EXPORT AssignDesk : public QObject {
     Q_OBJECT
@@ -58,7 +58,7 @@ public:
     QString rowSearch() const { return m_rowSearch; }
     void setRowSearch(const QString &s);
     int rowsInAll() const { return int(m_detail[u"rows"].toArray().size()); }
-    QString whyNot() const { return m_core->sorting()->whyNotSign(); }
+    QString whyNot() const { return m_core->sorting()->whyNotApprove(); }
 
     Q_INVOKABLE void create(const QString &package = {}) { m_form.begin(package); }
     Q_INVOKABLE void answer(bool approve);                                        // the chosen request

@@ -2,7 +2,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandEnvelope.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 
 #include <map>
 
@@ -11,10 +11,10 @@ namespace updraft::fleet {
 // The operator's side: signs the exact payload bytes. Everything returns empty on a bad key. The command names the account whose key it is.
 class UPDRAFT_FLEET_EXPORT CommandSigner {
 public:
-    // A command one account signs. Refuses one that needs two (c.cosign).
+    // A command one account signs. Refuses one that needs two (c.needsTwo).
     static std::string sign(const Command &c, std::string_view secretKey);
     // The first signature of a command that needs two; the envelope is not complete until another account signs the same bytes.
-    static std::string signFirst(Command c, std::string_view secretKey);
+    static std::string approveFirst(Command c, std::string_view secretKey);
     static std::optional<Signature> signPayload(std::string_view payload, std::string_view secretKey);
     static std::string publicKeyOf(std::string_view secretKey);   // 32 raw bytes
 
@@ -37,21 +37,21 @@ struct UPDRAFT_FLEET_EXPORT CommandContext {
     std::string machineId;
     std::vector<std::string> hostGroups;
     base::TimePoint now{};
-    Serials serials, cosignedSerials;     // already accepted here; commands two people signed are counted apart
+    Serials serials, serialsOfTwo;     // already accepted here; commands two people signed are counted apart
     bool automation = false;              // automation.enabled: its owner takes commands that automation signed
 };
 
 struct UPDRAFT_FLEET_EXPORT VerifiedCommand {
     std::optional<Command> command;
     std::optional<Command> spent;       // refused for good although it was signed well: its serial counts as used
-    SignedBy signedBy;                // the accounts that signed and may sign this action
+    ApprovedBy approvedBy;                // the accounts that signed and may sign this action
     std::string error;                // set when command is empty
     bool notForThisMachine = false;   // valid and signed, but someone else's: ignore quietly, do not record its serial
     // A refusal the operators should hear about: unknown-key, bad-signature, certificate-ended, clock-wrong, no-trust-file, not-allowed,
     // cosign-missing, serial-ahead, automation-off. "" for the ones that are only logged (expired, already seen, malformed...).
     std::string code;
     std::string refusedId;            // the command's id, when at least one account vouches for the payload
-    std::vector<Signer> refusedKeys;  // the keys a refused envelope names; not proof that they signed
+    std::vector<Approver> refusedKeys;  // the keys a refused envelope names; not proof that they signed
     // What the machine reports about a refusal; null for one that is only logged.
     base::Json refusal(const std::string &machine, std::string_view envelope) const;
 };
@@ -83,7 +83,7 @@ public:
     static Kind kind(std::string_view envelope, std::string_view id, const Trust &trust);
 
 private:
-    static std::optional<Command> signedCommand(const Account &a, const CommandEnvelope &e, const Signature &s, const Trust &trust);
+    static std::optional<Command> approvedCommand(const Account &a, const CommandEnvelope &e, const Signature &s, const Trust &trust);
 };
 
 } // namespace updraft::fleet

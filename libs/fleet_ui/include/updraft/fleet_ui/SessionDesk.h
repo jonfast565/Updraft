@@ -3,7 +3,7 @@
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/SessionPeer.h"
-#include "updraft/fleet_ui/SignDesk.h"
+#include "updraft/fleet_ui/ApproveDesk.h"
 #include "updraft/packager_ui/KeyModel.h"
 #include "updraft/sealed/Channel.h"
 #include "updraft/sealed/Link.h"
@@ -16,7 +16,7 @@
 namespace updraft::fleet_ui {
 
 // A live session on one machine without its window: its screen, or a terminal. This part holds the form that asks for it,
-// asks with a signed command, joins the machine at the fleet server's relay, and has the operator compare the machine's
+// asks with an approved command, joins the machine at the fleet server's relay, and has the operator compare the machine's
 // key when nobody has vouched for it.
 class UPDRAFT_FLEET_UI_EXPORT SessionDesk : public QObject {
     Q_OBJECT
@@ -42,7 +42,7 @@ class UPDRAFT_FLEET_UI_EXPORT SessionDesk : public QObject {
     Q_PROPERTY(QString hint READ hint NOTIFY changed FINAL)              // the line at the bottom
     Q_PROPERTY(bool capturing READ capturing WRITE setCapturing NOTIFY changed FINAL)   // the keyboard goes to the machine; the view says so
     Q_PROPERTY(QString endWords READ endWords CONSTANT FINAL)            // what is lost by closing the window
-    Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::ApproveDesk *approving READ approving CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SureDesk *sure READ sure CONSTANT FINAL)
 public:
     ~SessionDesk() override;
@@ -71,10 +71,10 @@ public:
     QString hint() const { return m_hint; }
     bool capturing() const { return m_capturing; }
     void setCapturing(bool on);
-    SignDesk *signing() { return &m_signing; }
+    ApproveDesk *approving() { return &m_approving; }
     SureDesk *sure() { return &m_sure; }
     void lookedAt();                                        // its window came to the front
-    bool signsHere() const { return m_signsHere; }          // the question about a key that is being asked now belongs in this window
+    bool approvesHere() const { return m_approvesHere; }          // the question about a key that is being asked now belongs in this window
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void compared(bool same);                   // the operator's word on a key that is not known
@@ -119,7 +119,7 @@ protected:
     int turn() const { return m_turn; }
     void newTurn() { ++m_turn; }                            // what the old session still says is not heard
     QSettings *settings() const { return m_settings; }
-    void requestHere(const fleet::BuiltCommand &built, const QString &summary, PushController::Done done);   // through the signing review, in this window
+    void requestHere(const fleet::BuiltCommand &built, const QString &summary, PushController::Done done);   // through the approving review, in this window
 
     ConsoleCore *m_core;
     QString m_machine, m_name;
@@ -127,7 +127,7 @@ protected:
 
 private:
     static constexpr int kMaxWait = 24 * 60;
-    QString whyNotSign() const;                             // why the machines would refuse it from this key
+    QString whyNotApprove() const;                             // why the machines would refuse it from this key
     void recognise(const std::string &relay);
     void askFor(const std::string &relay, const std::string &knownKey);
     void join(const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &knownKey, const std::string &ticket);
@@ -139,12 +139,12 @@ private:
     Words m_words;
     SessionPeer m_peer;
     packager_ui::KeyModel m_key;
-    SignDesk m_signing;
+    ApproveDesk m_approving;
     SureDesk m_sure;
     int m_asksEnd = 0;   // the number of the question whether to end it
-    keys::KeyRef m_signer;                                  // of the session asked for
+    keys::KeyRef m_approver;                                  // of the session asked for
     QString m_minutes, m_wait, m_problem, m_verifyText, m_hint, m_command;
-    bool m_asking = false, m_inSession = false, m_verifying = false, m_verified = false, m_capturing = false, m_leaving = false, m_signsHere = false;
+    bool m_asking = false, m_inSession = false, m_verifying = false, m_verified = false, m_capturing = false, m_leaving = false, m_approvesHere = false;
     int m_turn = 0;
 };
 

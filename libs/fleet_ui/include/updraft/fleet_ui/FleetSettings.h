@@ -57,7 +57,7 @@ public:
     static QString stateOf(const base::Json &machine);          // "In force", "On their way", "Not kept: ..."
 
     void loadWaiting(std::function<void(const Waiting &all, const QString &why)> done);
-    void sign(const Waiting &all);
+    void approve(const Waiting &all);
 
 signals:
     void changed();

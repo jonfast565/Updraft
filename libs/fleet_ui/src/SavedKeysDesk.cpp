@@ -1,10 +1,10 @@
 #include "updraft/fleet_ui/SavedKeysDesk.h"
 
 #include "updraft/base/Time.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 #include "updraft/fleet_ui/FleetDesk.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <QFileDialog>
 
@@ -13,7 +13,7 @@ namespace updraft::fleet_ui {
 using fleet::KeyFingerprint;
 using keys::KeyRing;
 using keys::SavedKey;
-using keys::SigningKey;
+using keys::ApprovalKey;
 using keys::State;
 using ui_style::Tone;
 
@@ -70,9 +70,9 @@ void SavedKeysDesk::refresh()
 QString SavedKeysDesk::inUse() const
 {
     if (!m_trouble.isEmpty()) return tr("Can't be read");
-    const auto signer = KeyRing::shared().signer();
-    if (!signer) return m_rows.count() > 0 ? tr("None in use") : tr("None saved");
-    const QString who = holderOf(signer->publicKey);
+    const auto approver = KeyRing::shared().approver();
+    if (!approver) return m_rows.count() > 0 ? tr("None in use") : tr("None saved");
+    const QString who = holderOf(approver->publicKey);
     return who.isEmpty() ? tr("No certificate yet") : who;
 }
 
@@ -83,17 +83,17 @@ void SavedKeysDesk::say(const QString &text, Tone tone)
     emit changed();
 }
 
-// Without a certificate for it nothing that a new key signs counts, so taking another by mistake would stop every command.
+// Without a certificate for it nothing that a new key approves counts, so taking another by mistake would stop every command.
 void SavedKeysDesk::add()
 {
     if (!m_whyNotAdd.isEmpty()) return;
     const QString file = m_pick();
     if (file.isEmpty()) return;
-    const auto key = SigningKey::load(keys::KeyRef::file(file.toStdString()));
+    const auto key = ApprovalKey::load(keys::KeyRef::file(file.toStdString()));
     if (!key.ok()) return say(q(key.error));
     say({});
-    const std::string pub = SigningKey::publicKeyOf(key.key);
-    const auto now = KeyRing::shared().signer();
+    const std::string pub = ApprovalKey::publicKeyOf(key.key);
+    const auto now = KeyRing::shared().approver();
     if (!now || now->publicKey == pub) return save(file, pub);
     if (!m_ask) return;
     m_ask({tr("Replace the key?"),
@@ -105,9 +105,9 @@ void SavedKeysDesk::add()
 
 void SavedKeysDesk::save(const QString &file, const std::string &publicKey)
 {
-    const auto key = SigningKey::load(keys::KeyRef::file(file.toStdString()));
+    const auto key = ApprovalKey::load(keys::KeyRef::file(file.toStdString()));
     if (!key.ok()) return say(q(key.error));
-    if (SigningKey::publicKeyOf(key.key) != publicKey) return say(tr("The file has another key in it now. Nothing was saved."));
+    if (ApprovalKey::publicKeyOf(key.key) != publicKey) return say(tr("The file has another key in it now. Nothing was saved."));
     std::string why;
     if (!KeyRing::shared().add(key.key, &why)) return say(q(why));
     refresh();

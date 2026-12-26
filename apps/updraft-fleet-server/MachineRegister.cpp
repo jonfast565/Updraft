@@ -123,7 +123,7 @@ bool MachineRegister::use(const std::string &code, TimePoint now) const
 
 std::string MachineRegister::certify(Row *r, TimePoint now)
 {
-    const auto made = m_signer.certifyMachine(r->machine, r->key, {now, now + kLasts}, now);
+    const auto made = m_approver.certifyMachine(r->machine, r->key, {now, now + kLasts}, now);
     if (made) r->certificate = Crypto::toBase64(made->der());
     return made ? r->certificate : std::string();
 }
@@ -190,11 +190,11 @@ MachineRegister::Answer MachineRegister::renew(const std::string &machine, const
 std::string MachineRegister::freshCertificate(const std::string &machine, TimePoint now)
 {
     auto r = row(machine);
-    const auto until = m_signer.machinesUntil(now);   // no certificate outlasts the server's own
+    const auto until = m_approver.machinesUntil(now);   // no certificate outlasts the server's own
     if (!r || !until) return {};
     const auto der = Crypto::fromBase64Up(r->certificate, kMaxCertificate);
     const auto has = der ? Certificate::parse(*der, nullptr) : std::nullopt;
-    const bool good = has && m_signer.issued(*has, now) && std::min(*until, now + kLasts) < has->until() + std::chrono::hours(24 * 7);
+    const bool good = has && m_approver.issued(*has, now) && std::min(*until, now + kLasts) < has->until() + std::chrono::hours(24 * 7);
     if (good || certify(&*r, now).empty() || !save(*r)) return {};
     return r->certificate;
 }

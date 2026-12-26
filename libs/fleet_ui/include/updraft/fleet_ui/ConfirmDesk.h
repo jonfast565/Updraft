@@ -6,7 +6,7 @@
 
 namespace updraft::fleet_ui {
 
-// The server signs only for somebody who showed a second factor lately. This asks for the code when a request was refused for want of one;
+// The server approves only for somebody who showed a second factor lately. This asks for the code when a request was refused for want of one;
 // the client then sends that request again (QtFleetClient::setConfirm). Requests that are refused meanwhile wait for the same code.
 class UPDRAFT_FLEET_UI_EXPORT ConfirmDesk : public QObject {
     Q_OBJECT

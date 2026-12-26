@@ -24,7 +24,7 @@ public:
         std::function<bool()> check;
         std::function<bool(bool)> pause;
         std::function<Outcome(const fleet::Command &)> install, rollBack, uninstall;   // outcome "": known after the next start, code = the client's version by then
-        std::function<Outcome(const fleet::Command &, const fleet::SignedBy &, std::string *said)> desktop;   // `said`: for whoever asked
+        std::function<Outcome(const fleet::Command &, const fleet::ApprovedBy &, std::string *said)> desktop;   // `said`: for whoever asked
     };
 
     Commands(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, std::string folder, Save save)
@@ -41,7 +41,7 @@ public:
     std::vector<base::Json> &output() { return m_output; }
 
 private:
-    struct Waiting { fleet::Command command; fleet::SignedBy by; };
+    struct Waiting { fleet::Command command; fleet::ApprovedBy by; };
     Outcome obey(Waiting &w, const Updates &updates, base::Json *result);
     Outcome script(const Waiting &w, base::Json *result);
     Outcome schedule(const Waiting &w);

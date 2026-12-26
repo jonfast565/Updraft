@@ -80,9 +80,9 @@ struct UPDRAFT_FLEET_EXPORT JobControl {
 };
 
 // What a publisher asks a set of agents to do. It reaches agents through the (untrusted) fleet server, so it is always
-// carried inside a SignedCommand and verified before anything in it is believed.
+// carried inside a ApprovedCommand and verified before anything in it is believed.
 struct UPDRAFT_FLEET_EXPORT Command {
-    bool cosign = false;                   // two people must sign it: "v":2 on the wire, so the signed bytes say so and older agents refuse it
+    bool needsTwo = false;                   // two people must sign it: "v":2 on the wire, so the signed bytes say so and older agents refuse it
     std::string id;                        // unique, for the audit log and idempotence
     std::string account;                   // who asks for it (model::Account): one of the signatures has to be theirs
     std::int64_t serial = 0;               // strictly increasing for that account, counted apart for cosign; agents refuse one they have already seen

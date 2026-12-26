@@ -37,7 +37,7 @@ How it works now: [central-control.md](central-control.md#going-back-to-an-older
 
 ### 2. A second factor for what the server signs (built)
 How it works now: [accounts.md](accounts.md#a-fresh-code-for-what-the-server-approves).
-- `Access::Signing` needs an account with a second factor, confirmed in the last 15 minutes (`AccountsApi::allowed`, `maySign`). The console asks for the code in place and goes on with what was asked.
+- `Access::Approving` needs an account with a second factor, confirmed in the last 15 minutes (`AccountsApi::allowed`, `mayApprove`). The console asks for the code in place and goes on with what was asked.
 - Company sign-in: the provider has to confirm it (`require_second_factor`). Otherwise the server says that signing is off for these accounts.
 - Its review found that a password alone could make recovery codes, and so a second factor. That and the ways around it by demoting, linking and the settings are closed.
 - Access keys with `approve` stay as they are: an admin ticked that. Making one, and granting `approve` over OAuth, needs the fresh code.
@@ -60,20 +60,20 @@ No end date for the trust file: certificates already end, and a second date woul
 - `RightsForm` warns, by name, about machines that host virtual machines or run the fleet server.
 - Two automation accounts can't be used to get around it: the limit counts the machines of all of them together.
 
-### 5. What the server says is listed, and tested
+### 5. What the server says is listed, and tested (built)
 The three problems found last were of one kind: our own programs believed an unsigned answer.
-- One table, `fleet::ServerWord`: each endpoint the console and `updraftctl` read, with what proves its answer (signature, machine's signature, vouch) or that it is only shown. A test fails for an endpoint without a line, as for `McpTools`.
+- One table, `accounts::ServerWord`: each endpoint the console and `updraftctl` read, with what proves its answer (signature, machine's signature, vouch) or that it is only shown. A test fails for an endpoint without a line, as for `McpTools`.
 - `tst_stolen_server` gets a server that lies: it swaps ids, names, actions, marks and outputs. The real `updraftctl` and the console's models run against it. None may show it as proven, or sign something other than what the person saw.
-- One page in `docs/`: what a thief gets with the server, an admin's session, an access key, automation's key, a person's key, a machine, the root.
-- `CLAUDE.md`: a new kind of account, or a new exception to who may sign, is the owner's decision.
+- One page, [who has what](stolen.md): what a thief gets with the server, an admin's session, an access key, automation's key, a person's key, a machine, the root.
+- `CLAUDE.md`: a new kind of account, or a new exception to who may approve, is the owner's decision.
 
-### 6. The safe way is the easy one
+### 6. The safe way is the easy one (built)
 - **Fingerprints:** a request without proof is granted only after typing the first eight characters as read on the other computer. The form doesn't show the fingerprint before that; `updraftctl cert issue` takes it as an option and refuses without.
 - **A saved root key** is forgotten after 30 days, with a notice on the Overview page while it is there.
-- Setting up a fleet ends with saving the root's key somewhere else, and checks that the copy can be read.
+- Setting up a fleet ends with saving the root's key somewhere else, and checks that the copy can be read. Without a copy the saved key is not forgotten, because the fleet could never be changed again: the notice asks for a copy instead.
 
-### 7. Somebody else looks at it
-Before production: a review by somebody outside the project of `libs/certs`, `libs/model/Trust*`, `CommandVerifier`, `ScriptSealer`, `PageReader` and the two signers. The page from step 5 and the tests from step 1 and 5 are what they start from.
+### 7. Somebody else looks at it (prepared)
+Before production: a review by somebody outside the project of `libs/certs`, `libs/model/Trust*`, `CommandVerifier`, `ScriptSealer`, `PageReader` and the two approvers. [What a reviewer needs to start](outside-review.md) lists the claims, the code, the tests and what is known.
 Finding and paying them is up to the owner.
 
 ## Order on a real fleet
@@ -81,7 +81,7 @@ Steps 1 and 4 change what machines accept. Update agents and the clients for old
 
 ## Checks
 - **Step 1:** `tst_stolen_server`: lowered channel, pin, recall, remove and install again; each refused, and each allowed with a person's `step-back`. One that has ended, is for another product, or is signed by a service account counts for nothing. Fuzz test for its parser.
-- **Step 2:** `tst_accounts_api`: every `Signing` endpoint without a factor, with an old and with a fresh confirmation, and with company sign-in.
+- **Step 2:** `tst_accounts_api`: every `Approving` endpoint without a factor, with an old and with a fresh confirmation, and with company sign-in.
 - **Step 3:** a machine behind for a day alerts once, and stops when it has caught up.
 - **Step 4:** 50 and 51 machines, in one account and in two; `tests/legacy` too.
 - **Step 5 and 6:** the lying server above; a wrong fingerprint grants nothing.

@@ -39,7 +39,7 @@ bool SetupCommand::make(const std::string &config, const First &first, std::stri
     FleetServer::Options o;
     if (!ServerConfig::load(config, &o, why)) return false;
     if (FleetServer::sqliteFile(o).empty() && o.dbUrl.empty()) { *why = "a server without a database keeps no accounts"; return false; }
-    if (!o.signer.on()) { *why = "the config has no approver"; return false; }
+    if (!o.approver.on()) { *why = "the config has no approver"; return false; }
     o.accounts.events = EventLog::write;
     FleetServer server(o);
     if (!server.start(why)) return false;
@@ -48,7 +48,7 @@ bool SetupCommand::make(const std::string &config, const First &first, std::stri
         if (!store.all().empty()) { *why = "this server has accounts already"; return; }
         AccountAdmin admin(store, EventLog::write);
         *why = admin.create({first.user, first.name, first.passwordHash, updraft::accounts::Role::Admin, false}, {"set-up", ""});
-        if (why->empty()) *request = server.signerRequest();
+        if (why->empty()) *request = server.approverRequest();
     });
     if (why->empty() && request->empty()) *why = "the server's key has a certificate already";
     return why->empty();

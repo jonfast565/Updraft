@@ -17,7 +17,7 @@ const OpName kOps[] = {{Packages::Op::Install, "install"}, {Packages::Op::Remove
                        {Packages::Op::Upgrade, "upgrade"}, {Packages::Op::SystemUpdate, "system-update"},
                        {Packages::Op::HoldUpdates, "hold-updates"}, {Packages::Op::ReleaseUpdates, "release-updates"}};
 
-bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
+bool refuse(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 
 bool alnum(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); }
 
@@ -90,26 +90,26 @@ Json Packages::toJson(const Packages &p)
 
 bool Packages::read(const Json &o, Packages *out, std::string *why)
 {
-    if (!o.isObject()) return reject(why, "packages must be an object");
+    if (!o.isObject()) return refuse(why, "packages must be an object");
     const auto op = opFromName(o["op"].asString());
-    if (!o["op"].isString() || !op) return reject(why, "packages.op must be install, remove, refresh, upgrade, system-update, hold-updates or release-updates");
+    if (!o["op"].isString() || !op) return refuse(why, "packages.op must be install, remove, refresh, upgrade, system-update, hold-updates or release-updates");
     const Json &list = o["packages"];
-    if (!list.isArray() || list.size() > kMaxPackages) return reject(why, "packages.packages must list at most 64 packages");
-    if (needsNames(*op) && list.array().empty()) return reject(why, "name the packages to " + opName(*op));
-    if (!takesNames(*op) && !list.array().empty()) return reject(why, opName(*op) + " takes no packages");
+    if (!list.isArray() || list.size() > kMaxPackages) return refuse(why, "packages.packages must list at most 64 packages");
+    if (needsNames(*op) && list.array().empty()) return refuse(why, "name the packages to " + opName(*op));
+    if (!takesNames(*op) && !list.array().empty()) return refuse(why, opName(*op) + " takes no packages");
     Packages p;
     p.op = *op;
     p.until = o["until"].asString();
-    if (*op != Op::HoldUpdates && o.contains("until")) return reject(why, opName(*op) + " takes no end date");
-    if (*op == Op::HoldUpdates && (!o["until"].isString() || !validDay(p.until))) return reject(why, "hold-updates needs the day it ends, YYYY-MM-DD");
+    if (*op != Op::HoldUpdates && o.contains("until")) return refuse(why, opName(*op) + " takes no end date");
+    if (*op == Op::HoldUpdates && (!o["until"].isString() || !validDay(p.until))) return refuse(why, "hold-updates needs the day it ends, YYYY-MM-DD");
     std::set<std::string> seen;
     for (const Json &e : list.array()) {
         PackageRef r{e["name"].asString(), e["version"].asString()};
-        if (!e.isObject() || !e["name"].isString() || !validName(r.name)) return reject(why, "a package name must be a letter or digit, then letters, digits and + . _ -, not ending in -");
-        if (takesKbs(*op) && !validKb(r.name)) return reject(why, r.name + ": " + opName(*op) + " takes KB numbers such as KB5127648");
-        if (e.contains("version") && (!e["version"].isString() || !validVersion(r.version))) return reject(why, r.name + ": the version must be plain text (letters, digits, + . _ - : ~)");
-        if (*op != Op::Install && !r.version.empty()) return reject(why, r.name + ": " + opName(*op) + " takes no version");
-        if (!seen.insert(r.name).second) return reject(why, "packages names " + r.name + " twice");
+        if (!e.isObject() || !e["name"].isString() || !validName(r.name)) return refuse(why, "a package name must be a letter or digit, then letters, digits and + . _ -, not ending in -");
+        if (takesKbs(*op) && !validKb(r.name)) return refuse(why, r.name + ": " + opName(*op) + " takes KB numbers such as KB5127648");
+        if (e.contains("version") && (!e["version"].isString() || !validVersion(r.version))) return refuse(why, r.name + ": the version must be plain text (letters, digits, + . _ - : ~)");
+        if (*op != Op::Install && !r.version.empty()) return refuse(why, r.name + ": " + opName(*op) + " takes no version");
+        if (!seen.insert(r.name).second) return refuse(why, "packages names " + r.name + " twice");
         p.packages.push_back(std::move(r));
     }
     *out = std::move(p);

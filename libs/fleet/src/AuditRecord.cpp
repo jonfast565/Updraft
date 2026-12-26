@@ -151,7 +151,12 @@ std::string excepted(const AuditEntry &e)
 std::string policy(const AuditEntry &e) { return "serial " + std::to_string(e.detail["serial"].asInt()) + ": " + e.detail["changes"].asString(); }
 std::string release(const AuditEntry &e) { return e.subject + (e.detail.contains("files") ? ", " + count(e.detail["files"].asInt(), "new file") : ""); }
 std::string listed(const AuditEntry &e) { return count(e.detail["accounts"].asInt(), "account"); }
-std::string key(const AuditEntry &e) { return "key " + e.detail["key"].asString().substr(0, 16); }
+// Not its beginning: that is what whoever grants the key has to be read out (certs::ReadOut).
+std::string key(const AuditEntry &e)
+{
+    const std::string &whole = e.detail["key"].asString();
+    return "key ending in " + whole.substr(whole.size() - std::min<std::size_t>(whole.size(), 6));
+}
 
 // About one machine, whose id is the entry's subject.
 std::string machineOf(const AuditEntry &e)
@@ -174,7 +179,7 @@ std::string settingsOf(const AuditEntry &e)
     return (e.subject == "fleet" ? "all machines" : e.subject + " " + name.substr(0, 40)) + ": " + names(e.detail["settings"]);
 }
 
-std::string signedFor(const AuditEntry &e) { return count(e.detail["machines"].asInt(), "machine"); }
+std::string approvedFor(const AuditEntry &e) { return count(e.detail["machines"].asInt(), "machine"); }
 
 std::string assigned(const AuditEntry &e)
 {
@@ -230,7 +235,7 @@ constexpr EventText kEvents[] = {
     {"machine-copied", "Two machines with one key", machineOf}, {"machine-vouched", "Machine vouched for", machineOf},
     {"machine-access", "Machine's access changed", machineOf},
     {"enrol-code-made", "Enrolment code made", codeOf},  {"enrol-code-removed", "Enrolment code removed", codeOf},
-    {"machine-settings-changed", "Machine settings changed", settingsOf}, {"machine-settings-signed", "Machine settings approved", signedFor},
+    {"machine-settings-changed", "Machine settings changed", settingsOf}, {"machine-settings-signed", "Machine settings approved", approvedFor},
     {"machine-categories-changed", "Machine categories changed", nothing}, {"machine-categories-set", "Machine's categories set", sorted},
     {"smart-groups-changed", "Smart groups changed", nothing},
     {"software-assigned", "Software assigned", assigned}, {"assignment-ended", "Assignment ended", assigned},

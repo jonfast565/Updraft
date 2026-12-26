@@ -2,14 +2,14 @@
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <functional>
 #include <optional>
 
 namespace updraft::fleet_ui {
 
-// Signs a command with this person's own key and hands the envelope to the fleet server. The server never sees the key.
+// Approves a command with this person's own key and hands the envelope to the fleet server. The server never sees the key.
 class UPDRAFT_FLEET_UI_EXPORT PushController {
 public:
     using Done = std::function<void(bool ok, const QString &message)>;
@@ -18,7 +18,7 @@ public:
     static void send(QtFleetClient *client, const fleet::Command &command, const keys::KeyRef &which, Done done);
 
 private:
-    // command.cosign: the first signature, left on the server for the second person.
+    // command.needsTwo: the first signature, left on the server for the second person.
     static void sendFirst(QtFleetClient *client, const fleet::Command &command, const std::string &secretKey, Done done);
 };
 

@@ -214,7 +214,7 @@ Json SettingsDesk::forMachine(const std::string &machine, const std::vector<std:
         if (d == Due::Nothing) continue;
         if (d == Due::Sign) {
             const SettingsFile f = fresh(machine, part, want, held, now);
-            const auto signature = m_signer.signSettings(f, now);
+            const auto signature = m_approver.approveSettings(f, now);
             if (!signature) continue;                                                      // it waits for a person
             held = File{f.serial, f.dump(), *signature, want};
             if (!save(machine, part, *held)) continue;
@@ -231,7 +231,7 @@ std::string SettingsDesk::waitsFor(const std::string &machine, const std::vector
     for (const Part part : kParts) {
         const Json want = all.wanted(machine, groups, part);
         const Due d = due(machine, part, want, file(machine, part), seen, now);
-        if (d == Due::Send || (d == Due::Sign && m_signer.settingsProblem(part, machine, now).empty())) news += column(part) + want.dump();
+        if (d == Due::Send || (d == Due::Sign && m_approver.settingsProblem(part, machine, now).empty())) news += column(part) + want.dump();
     }
     return news.empty() ? news : Crypto::sha256Hex(news).substr(0, 16);
 }
@@ -292,16 +292,16 @@ SettingsDesk::Answer SettingsDesk::waiting(TimePoint now) const
         for (const Part part : kParts) {
             const Json want = all.wanted(k.machine, k.groups, part);
             const auto held = file(k.machine, part);
-            if (out.size() >= kMostSigned || due(k.machine, part, want, held, k.seen, now) != Due::Sign || m_signer.settingsProblem(part, k.machine, now).empty()) continue;
+            if (out.size() >= kMostApproved || due(k.machine, part, want, held, k.seen, now) != Due::Sign || m_approver.settingsProblem(part, k.machine, now).empty()) continue;
             out.push(Json().set("file", fresh(k.machine, part, want, held, now).dump()).set("before", held ? held->settings : Json(Json::Object{})));
         }
     return {200, Json().set("files", std::move(out)).set("ok", true)};
 }
 
-SettingsDesk::Answer SettingsDesk::takeSigned(const Json &body, const std::string &who, TimePoint now)
+SettingsDesk::Answer SettingsDesk::takeApproved(const Json &body, const std::string &who, TimePoint now)
 {
     const Json &files = body["files"];
-    if (!files.isArray() || files.size() == 0 || files.size() > kMostSigned) return {400, note("expected {\"files\": [{\"file\", \"signature\"}]}")};
+    if (!files.isArray() || files.size() == 0 || files.size() > kMostApproved) return {400, note("expected {\"files\": [{\"file\", \"signature\"}]}")};
     const Plan all = plan();
     std::vector<std::pair<SettingsFile, File>> good;
     for (const Json &one : files.array()) {
@@ -316,7 +316,7 @@ SettingsDesk::Answer SettingsDesk::takeSigned(const Json &body, const std::strin
             return {409, note("The settings have changed. Review them again.")};
         File file{f->serial, text, signature, f->settings};
         if (why = m_trust.now().verify(updraft::DocumentKind::Settings, SettingsFile::rightFor(f->part), text, signature, f->machine, now); !why.empty()) {
-            m_audit.signingRefused(why, now);
+            m_audit.approvalRefused(why, now);
             return {403, note("No machine would take that: " + why)};
         }
         good.emplace_back(*f, std::move(file));

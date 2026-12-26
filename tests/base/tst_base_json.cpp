@@ -36,7 +36,7 @@ public:
         REQUIRE(j["n"][std::size_t(0)].isNull());
         UPDRAFT_COMPARE(Json(1e30).asInt(5), std::int64_t(5));
     }
-    void rejectsMalformed()
+    void refusesMalformed()
     {
         for (const char *s : {"", " ", "{", "[1,]", "{\"a\":1,}", "{'a':1}", "{\"a\" 1}", "[1 2]", "01", "1.", ".5", "-", "+1", "1e", "0x10", "NaN",
                               "Infinity", "tru", "nul", "\"abc", "\"a\nb\"", "\"\\x\"", "\"\\u12\"", "\"\\ud800\"", "\"\\udc00\"", "\"\\ud800\\u0041\"",
@@ -74,7 +74,7 @@ public:
         REQUIRE(!parse(R"({"a":1,"a":2})", &err));
         REQUIRE(err.find("duplicate") != std::string::npos);
         Json::ParseOptions lax;
-        lax.rejectDuplicateKeys = false;
+        lax.refuseDuplicateKeys = false;
         UPDRAFT_COMPARE((*Json::parse(R"({"a":1,"a":2})", nullptr, lax))["a"].asInt(), std::int64_t(2));
     }
     void dumpIsCompactSortedAndStable()
@@ -116,7 +116,7 @@ public:
 
 UPDRAFT_CASE(TstBaseJson, parsesEveryType)
 UPDRAFT_CASE(TstBaseJson, absentOrWrongTypeIsHarmless)
-UPDRAFT_CASE(TstBaseJson, rejectsMalformed)
+UPDRAFT_CASE(TstBaseJson, refusesMalformed)
 UPDRAFT_CASE(TstBaseJson, errorNamesTheOffset)
 UPDRAFT_CASE(TstBaseJson, unicodeAndEscapes)
 UPDRAFT_CASE(TstBaseJson, depthIsBounded)

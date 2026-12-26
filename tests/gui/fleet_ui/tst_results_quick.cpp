@@ -301,10 +301,10 @@ public:
         const std::string ids[2] = {ScriptWorld::kMac, ScriptWorld::kPc};
         for (int ring = 0; ring < 2; ++ring) {
             cmds[ring] = w.quietly(w.script("sh", "echo hi\n", ids[ring]));
-            rollout::SignedRing s;
+            rollout::ApprovedRing s;
             s.at = base::Time::now();
             s.sends = {{cmds[ring], {ids[ring]}, true}};
-            p.signedRings.push_back(s);
+            p.approvedRings.push_back(s);
         }
         std::string why;
         REQUIRE_MESSAGE(publish::PlanStore(w.path("plans")).save(&p, &why), why);

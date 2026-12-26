@@ -18,7 +18,7 @@ class UPDRAFT_FLEET_UI_EXPORT CommandOutput : public QObject {
     Q_PROPERTY(QString heading READ heading NOTIFY changed FINAL)                     // over them, when they are runs
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::OutputFeed *feed READ feed CONSTANT FINAL)
-    Q_PROPERTY(QString about READ about NOTIFY changed FINAL)                         // of the chosen one: exit code, checks, signers
+    Q_PROPERTY(QString about READ about NOTIFY changed FINAL)                         // of the chosen one: exit code, checks, approvers
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)                         // in place of the machines
     Q_PROPERTY(QString words READ words NOTIFY changed FINAL)

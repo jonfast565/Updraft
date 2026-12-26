@@ -19,7 +19,7 @@ public:
     void setSettings(QSettings *settings) { m_settings = settings; }     // instead of the application's
     void keepIn(QSettings *places) { m_places = places; }                // where they were; outlives this
     void open(fleet::CommandAction kind, const QString &machine, const QString &name);   // or bring up the one there is
-    SignDesk *signing() const;                                           // of the window that asks about a key just now
+    ApproveDesk *approving() const;                                           // of the window that asks about a key just now
     QQuickWindow *window(fleet::CommandAction kind, const QString &machine) const;
     SessionDesk *desk(fleet::CommandAction kind, const QString &machine) const;
 

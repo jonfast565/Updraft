@@ -134,7 +134,7 @@ void Collector::outcomes()
     for (const auto &[id, answer] : m_sources.commands) if (m_isAutomatic && answer["automatic"].asBool(false)) m_marked.insert(id);
     m_sources = {};
     const bool wanted = !m_failed && !m_refused && m_request.output;
-    if (wanted) for (const std::string &id : m_marked) if (!m_automatic.count(id)) askWhoSigned(id);
+    if (wanted) for (const std::string &id : m_marked) if (!m_automatic.count(id)) askWhoApproved(id);
     m_then = [this, wanted] {
         if (wanted && !m_refused) outputs();
         m_then = [this] { over(); };
@@ -144,7 +144,7 @@ void Collector::outcomes()
 }
 
 // The server's mark is only the reason to look. Without an answer nothing is decided, and the next round asks again.
-void Collector::askWhoSigned(const std::string &command)
+void Collector::askWhoApproved(const std::string &command)
 {
     ask("/admin/commands/" + escape(command) + "/envelope", [this, command](int status, const Json &b) {
         if (status == 200 || status == 404) m_automatic[command] = status == 200 && m_isAutomatic(command, b);
@@ -259,8 +259,8 @@ void Collector::finished(const std::shared_ptr<Fetch> &f, bool ok, bool truncate
     r.text = m_wanted[f->row];
     const bool nothing = r.out.empty() && r.err.empty();
     const bool byServer = f->sealed.starts_with("server");
-    const bool doubt = f->sealed == "unproven" || f->sealed == "forged";   // whatever else the server says of it
-    r.part = f->sealed == "unproven" && (removed || truncated);
+    const bool doubt = f->sealed == "unproven" || f->sealed == "forged" || f->sealed == "unchecked";   // whatever else the server says of it
+    r.part = doubt && f->sealed != "forged" && (removed || truncated);
     if (doubt) r.text = sealedText(f->sealed, nothing, truncated);
     else if (removed) r.text = nothing ? Row::Text::Removed : byServer ? Row::Text::ServerPart : Row::Text::Incomplete;
     else if (!f->sealed.empty()) r.text = sealedText(f->sealed, nothing, truncated);

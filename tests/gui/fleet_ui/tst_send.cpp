@@ -49,7 +49,7 @@ struct World {
     ConsoleCore core{&client};
     SendDesk desk{&core};
 
-    explicit World(int machines = 2, const std::vector<std::string> &cosign = {}) : fleet(Operators::fleet({&alex, &sam}, cosign))
+    explicit World(int machines = 2, const std::vector<std::string> &needsTwo = {}) : fleet(Operators::fleet({&alex, &sam}, needsTwo))
     {
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         QString err;
@@ -270,7 +270,7 @@ public:
         REQUIRE(!f.earlier());                   // there is nothing to turn back from
     }
 
-    void itIsSignedAndArrives()
+    void itIsApprovedAndArrives()
     {
         World w;
         w.install("2.0.0", World::only(kLab));
@@ -477,7 +477,7 @@ UPDRAFT_CASE(TstSend, eachStepSaysWhatItNeeds)
 UPDRAFT_CASE(TstSend, aMessageIsCheckedAndArrives)
 UPDRAFT_CASE(TstSend, timesAreCheckedAsTheyAreTyped)
 UPDRAFT_CASE(TstSend, daysInWordsAreShownAsTheyAreTyped)
-UPDRAFT_CASE(TstSend, itIsSignedAndArrives)
+UPDRAFT_CASE(TstSend, itIsApprovedAndArrives)
 UPDRAFT_CASE(TstSend, whatIsLostHasToBeAgreedTo)
 UPDRAFT_CASE(TstSend, aProductIsRemovedOnlyWhenThatIsAgreedTo)
 UPDRAFT_CASE(TstSend, aWideReachIsCounted)

@@ -30,7 +30,7 @@ public:
     explicit Packager(Host host = {}) : m_host(std::move(host)) {}
 
     Made build(const Finding &found, const Recipe &recipe, const std::string &folder, bool replace = false) const;
-    // Signs with `key`, an Ed25519 secret key (keys::SigningKey); nothing of it is kept.
+    // Signs with `key`, an Ed25519 secret key (keys::ApprovalKey); nothing of it is kept.
     Made release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &key, const std::string &notes = {}) const;
 
     // The same into the update folder of a fleet server. Stopped or cancelled, the next try goes on where it was. `folder` stays "".

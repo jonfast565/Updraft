@@ -25,6 +25,7 @@ RunReview::RunReview(ConsoleCore *core, QObject *parent) : QObject(parent), m_co
     connect(&m_key, &packager_ui::KeyModel::changed, this, [this] { m_problem.clear(); emit changed(); });
     connect(&m_times, &TimesForm::changed, this, &RunReview::changed);
     connect(core->privateScripts(), &PrivateScripts::changed, this, &RunReview::look);
+    connect(core->client(), &QtFleetClient::machinesChanged, this, &RunReview::look);
 }
 
 void RunReview::ask(const ScriptDesk::Question &question, Answer answer)
@@ -47,6 +48,7 @@ void RunReview::look()
 {
     if (!m_answer) return;
     const PushTarget &to = m_question.request.target;
+    m_question.reach = ScriptReach::of(m_core->client()->machines(), to, q(m_question.request.script.interpreter));
     m_missed = m_core->privateScripts()->offer(to, false).problem;
     m_offer = m_core->privateScripts()->offer(to, m_leaveOut);
     emit changed();
@@ -82,7 +84,7 @@ QVariantList RunReview::facts() const
     for (const std::string &g : r.target.groups) groups << q(g);
     if (r.target.all) add(tr("On"), tr("Every machine"));
     if (!groups.isEmpty()) add(tr("Host groups"), groups.join(QStringLiteral(", ")));
-    QStringList names = m_question.reach.run + m_question.reach.offline;
+    QStringList names = m_offer.names;      // whom it is encrypted for, as the server lists them now
     const qsizetype more = names.size() - 8;
     if (more > 0) names = names.mid(0, 8) << tr("and %1 more").arg(more);
     if (!names.isEmpty()) add(tr("Machines"), names.join(QStringLiteral(", ")));
@@ -140,12 +142,12 @@ void RunReview::run()
         m_problem = why;
         return emit changed();
     }
-    finish({ScriptDesk::Confirmation::Answer::Run, key, m_leaveOut && canLeaveOut(), m_times.schedule()});
+    finish({ScriptDesk::Confirmation::Answer::Run, key, {m_leaveOut && canLeaveOut(), m_offer.ids}, m_times.schedule()});
 }
 
 void RunReview::stage()
 {
-    if (m_answer && canStage()) finish({ScriptDesk::Confirmation::Answer::Stage, {}, false, {}});
+    if (m_answer && canStage()) finish({ScriptDesk::Confirmation::Answer::Stage, {}, {}, {}});
 }
 
 void RunReview::finish(const ScriptDesk::Confirmation &c)

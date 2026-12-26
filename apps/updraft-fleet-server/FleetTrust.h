@@ -23,7 +23,7 @@ public:
     const updraft::Trust &now();   // reads the file again: somebody may have published a newer one
 
     // Whose signatures these are; its error when nobody counts, or one of them is not genuine.
-    updraft::Trust::Verdict signersOf(const updraft::fleet::CommandEnvelope &e, updraft::base::TimePoint now);
+    updraft::Trust::Verdict approversOf(const updraft::fleet::CommandEnvelope &e, updraft::base::TimePoint now);
     const std::string &problem() const { return m_problem; }   // why the file in the folder is not used, "" = it is, or there is none
 
 private:

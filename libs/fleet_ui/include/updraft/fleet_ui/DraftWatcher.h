@@ -5,6 +5,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QJsonObject>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -24,8 +25,8 @@ public:
     const std::vector<Draft> &waiting() const { return m_waiting; }
     const Draft *find(const QString &id) const;
     void refresh();
-    void decline(const QString &id);
-    void signing(const QString &id);                    // somebody signs this one now
+    void deny(const QString &id);
+    void approving(const QString &id);                    // somebody approves this one now
     void sent(const fleet::Command &c);                 // a command went out: when it is what that draft asked for, the draft is settled
 
 signals:
@@ -34,13 +35,15 @@ signals:
 
 private:
     static Draft read(const QJsonObject &o);
+    std::vector<Draft> taken(const QJsonArray &drafts);
     static std::string asks(fleet::Command c);          // what it does, without who, when and where
     void settle(const QString &id, const QString &verb, const QJsonObject &body, const QString &done);
 
     QtFleetClient *m_client;
     quint64 m_watch = 0;
     std::vector<Draft> m_waiting;
-    QString m_signing;
+    std::map<QString, QByteArray> m_first;              // digests of the waiting ones as they were first shown here
+    QString m_approving;
     std::string m_asks;
 };
 

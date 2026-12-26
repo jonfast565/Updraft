@@ -185,7 +185,7 @@ FunctionEnd
         REQUIRE(!compile("!macro M a\nDetailPrint \"x\"\n").ok()); // no !macroend
     }
 
-    void reservedDefineRejected() { REQUIRE(!compile("!define If 1\n").ok()); }
+    void reservedDefineRefused() { REQUIRE(!compile("!define If 1\n").ok()); }
 
     void preprocessorErrors_data()
     {
@@ -315,7 +315,7 @@ Var /GLOBAL B
     }
 
     // ---------- platform handling and folding ----------
-    void platformOpRejected()
+    void platformOpRefused()
     {
         const std::string s = "Function f\nChmod \"x\" 0755\nFunctionEnd\n";
         REQUIRE(compile(s, "linux-x64").ok());
@@ -652,12 +652,12 @@ UPDRAFT_CASE(TstUdsCompile, includeErrorsCarryChain)
 UPDRAFT_CASE(TstUdsCompile, includeEscapesRootRefused)
 UPDRAFT_CASE(TstUdsCompile, includeCycle)
 UPDRAFT_CASE(TstUdsCompile, macros)
-UPDRAFT_CASE(TstUdsCompile, reservedDefineRejected)
+UPDRAFT_CASE(TstUdsCompile, reservedDefineRefused)
 UPDRAFT_DATA_CASE(TstUdsCompile, preprocessorErrors)
 UPDRAFT_CASE(TstUdsCompile, header)
 UPDRAFT_DATA_CASE(TstUdsCompile, semanticErrors)
 UPDRAFT_CASE(TstUdsCompile, diagnosticsHaveLocation)
-UPDRAFT_CASE(TstUdsCompile, platformOpRejected)
+UPDRAFT_CASE(TstUdsCompile, platformOpRefused)
 UPDRAFT_CASE(TstUdsCompile, constantFoldingRemovesDeadBranches)
 UPDRAFT_CASE(TstUdsCompile, dynamicBranchesLowerToJumps)
 UPDRAFT_CASE(TstUdsCompile, loopsAndLabelsLower)

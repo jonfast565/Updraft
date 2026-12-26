@@ -3,7 +3,7 @@
 #include "updraft/base/Result.h"
 #include "updraft/model/Trust.h"
 #include "updraft/publish/Export.h"
-#include "updraft/publish/RingSigner.h"
+#include "updraft/publish/RingApproval.h"
 #include "updraft/publish/ServerPublisher.h"
 
 #include <optional>

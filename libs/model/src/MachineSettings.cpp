@@ -46,13 +46,13 @@ std::optional<SettingsFile> SettingsFile::open(std::string_view json, std::strin
 {
     // Whether anyone who may sign settings did, before a word of it is read; then whether they may set this part.
     std::string first;
-    bool signedByOne = false;
+    bool approvedByOne = false;
     for (const Part p : SettingsSchema::parts()) {
         const std::string bad = trust.verify(DocumentKind::Settings, rightFor(p), json, sigFile, machine, now);
-        if (bad.empty()) signedByOne = true;
+        if (bad.empty()) approvedByOne = true;
         else if (first.empty()) first = bad;
     }
-    if (!signedByOne) { if (why) *why = first; return std::nullopt; }
+    if (!approvedByOne) { if (why) *why = first; return std::nullopt; }
     auto f = parse(json, why);
     if (!f) return std::nullopt;
     const std::string bad = trust.verify(DocumentKind::Settings, rightFor(f->part), json, sigFile, machine, now);
@@ -128,7 +128,7 @@ AssignedSoftware::Items SettingsKeeper::assigned(const std::vector<std::string> 
     return AssignedSoftware::parse(it->second.settings["assigned"], nullptr).value_or(AssignedSoftware::Items{});
 }
 
-std::vector<std::string> SettingsKeeper::declined() const
+std::vector<std::string> SettingsKeeper::denied() const
 {
     std::vector<std::string> all;
     if (const auto it = m_now.find(Part::Software); it != m_now.end()) for (const Json &p : it->second.settings["declined"].array()) all.push_back(p.asString());

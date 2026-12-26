@@ -32,7 +32,7 @@ Role KeyScopes::least(KeyScope s) { return s == KeyScope::Read ? Role::Viewer : 
 std::optional<KeyScope> KeyScopes::of(const Endpoint &e)
 {
     if (e.access < Access::Viewer) return std::nullopt;           // signing in, and a person's own account
-    if (e.access == Access::Signing) return KeyScope::Sign;
+    if (e.access == Access::Approving) return KeyScope::Sign;
     if (e.access == Access::Automatic) return KeyScope::Run;
     const bool asks = e.method == "GET" || e.pattern == "/admin/assignments/preview";
     if (!asks) return KeyScope::Change;

@@ -140,7 +140,7 @@ public:
         REQUIRE_MESSAGE((why.find("schedule") != std::string::npos && why.find("maintenance_window") == std::string::npos), why.c_str());
     }
 
-    void parseRejects_data()
+    void parseRefuses_data()
     {
         ::updraft::test::Rows::column("json");
         ::updraft::test::Rows::newRow("no serial") << static_cast<std::string>(std::string(R"({"products":{}})"));
@@ -148,7 +148,7 @@ public:
         ::updraft::test::Rows::newRow("bad force_after_hours") << static_cast<std::string>(std::string(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","force_after_hours":-5}}}}})"));
         ::updraft::test::Rows::newRow("bad pct") << static_cast<std::string>(std::string(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","rollout_pct":101}}}}})"));
     }
-    void parseRejects()
+    void parseRefuses()
     {
         UPDRAFT_FETCH(std::string, json);
         REQUIRE(!P(json));
@@ -315,7 +315,7 @@ public:
 UPDRAFT_CASE(TstPolicy, parse)
 UPDRAFT_CASE(TstPolicy, scheduleKeysParseAndTheFormatGateRefusesNewerPolicies)
 UPDRAFT_CASE(TstPolicy, installScheduleAllowsAndFindsTheNextMoment)
-UPDRAFT_DATA_CASE(TstPolicy, parseRejects)
+UPDRAFT_DATA_CASE(TstPolicy, parseRefuses)
 UPDRAFT_DATA_CASE(TstPolicy, resolveTable)
 UPDRAFT_CASE(TstPolicy, rolloutBucketIsStableAndSpread)
 UPDRAFT_CASE(TstPolicy, stagedRolloutRespectsBucket)

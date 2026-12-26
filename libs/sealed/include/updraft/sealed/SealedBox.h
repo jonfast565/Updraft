@@ -17,7 +17,7 @@ public:
     };
     // The pair that goes with a publisher's Ed25519 secret key: always the same one, so there is no second key to keep, and
     // not the signing key itself. nullopt when that is not a secret key.
-    static std::optional<Keys> keysFor(std::string_view signingKey);
+    static std::optional<Keys> keysFor(std::string_view approvalKey);
     static std::string seal(std::string_view publicKey, std::string_view plain);          // "" on error
     static std::optional<std::string> open(const Keys &keys, std::string_view sealed);
 };

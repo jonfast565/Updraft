@@ -151,7 +151,7 @@ public:
         UPDRAFT_COMPARE(body->error().kind, Kind::TooLarge);
     }
 
-    void fetchAssetRejectsForeignHost()
+    void fetchAssetRefusesForeignHost()
     {
         ReleaseAsset a;
         a.apiUrl = "https://evil.example/asset";
@@ -240,7 +240,7 @@ UPDRAFT_CASE(TstGitHub, etagRevalidation)
 UPDRAFT_CASE(TstGitHub, fetchAssetStripsAuthOnCrossOriginRedirect)
 UPDRAFT_CASE(TstGitHub, redirectPolicyAndUnframedSizeCap)
 UPDRAFT_CASE(TstGitHub, fetchAssetSizeCap)
-UPDRAFT_CASE(TstGitHub, fetchAssetRejectsForeignHost)
+UPDRAFT_CASE(TstGitHub, fetchAssetRefusesForeignHost)
 UPDRAFT_CASE(TstGitHub, assetRequestNeverCarriesTokenToForeignHost)
 UPDRAFT_CASE(TstGitHub, fetchFileWithEtag)
 UPDRAFT_CASE(TstGitHub, rateLimited)

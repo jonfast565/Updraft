@@ -21,7 +21,7 @@ using fleet::CommandAction;
 
 namespace {
 
-const fleet::SignedBy kJon{{{"jon", "Jon", std::string(64, '0')}}};
+const fleet::ApprovedBy kJon{{{"jon", "Jon", std::string(64, '0')}}};
 
 struct AgentRig : Rig {
     test::TempDir home;

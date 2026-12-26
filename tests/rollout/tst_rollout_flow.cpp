@@ -1,5 +1,6 @@
 // Signing rings: what goes into the policy and the commands, what is refused, the saved plans, and two whole rollouts
 // against an in-process fleet server, driven with updraftctl and with machines that check signatures as agents do.
+#include "../support/Answered.h"
 #include "TestUtil.h"
 #include "RolloutFixture.h"
 
@@ -15,7 +16,7 @@
 #include "updraft/model/Policy.h"
 #include "updraft/publish/PlanStore.h"
 #include "updraft/publish/PolicyEditor.h"
-#include "updraft/publish/RingSigner.h"
+#include "updraft/publish/RingApproval.h"
 
 #include "ChildProcess.h"
 #include "Fetch.h"
@@ -38,10 +39,10 @@ struct Publisher {
     base::Crypto::KeyPair &keys = pat.pair;
     test::TestFleet fleet = fleetOf(pat);
     Trust trust = fleet.trust();
-    static test::TestFleet fleetOf(const test::Operator &p, const std::vector<std::string> &cosign = {})
+    static test::TestFleet fleetOf(const test::Operator &p, const std::vector<std::string> &needsTwo = {})
     {
         const test::Operator other = test::Operator::everything("Sam");
-        auto f = test::Operators::fleet({&p, &other}, cosign);
+        auto f = test::Operators::fleet({&p, &other}, needsTwo);
         for (const char *right : {Right::kPolicy, Right::kEnrol}) f.account(p.id()).may.emplace_back(right);
         return f;
     }
@@ -54,9 +55,9 @@ struct Publisher {
         REQUIRE(s);
         return {s->json, s->signature};
     }
-    RingSigner::Request request(const std::string &reason = {}) const
+    RingApproval::Request request(const std::string &reason = {}) const
     {
-        RingSigner::Request r{keys.secretKey, reason, 0, base::Time::now(), trust};
+        RingApproval::Request r{keys.secretKey, reason, 0, base::Time::now(), trust};
         r.seal = [this](fleet::Command c) { return fleet::BuiltCommand{test::SealedScripts::unread(c, keys.secretKey), {}}; };
         return r;
     }
@@ -66,10 +67,10 @@ struct Publisher {
 Observation passed(const Plan &p)
 {
     Observation o;
-    o.mark = 1000 + std::int64_t(p.signedRings.size());
-    o.now = kT0 + hours(100 * (1 + int(p.signedRings.size())));
-    o.reach.assign(p.signedRings.size(), 10);
-    for (int i = 0; i < int(p.signedRings.size()); ++i) Make::answers(&o, i, Outcome::Healthy, 5, p.signedRings[std::size_t(i)].at + minutes(5));
+    o.mark = 1000 + std::int64_t(p.approvedRings.size());
+    o.now = kT0 + hours(100 * (1 + int(p.approvedRings.size())));
+    o.reach.assign(p.approvedRings.size(), 10);
+    for (int i = 0; i < int(p.approvedRings.size()); ++i) Make::answers(&o, i, Outcome::Healthy, 5, p.approvedRings[std::size_t(i)].at + minutes(5));
     return o;
 }
 
@@ -154,7 +155,7 @@ public:
         UPDRAFT_COMPARE(post(Json().set("reports", std::move(list)))["accepted"].asInt(), std::int64_t(1));
     }
     // updraftctl, while the server goes on in this process
-    std::pair<int, std::string> ctl(std::vector<std::string> args, const std::string &dir) const
+    std::pair<int, std::string> ctl(std::vector<std::string> args, const std::string &dir, bool yes = false) const
     {
         args.insert(args.begin(), {"fleet", "rollout"});
         args.insert(args.end(), {"--dir", dir, "--token-file", ::updraft::test::tokenFile("admin")});
@@ -162,7 +163,8 @@ public:
         base::Environment env = base::Environment::system();
         m_pub.fleet.tell(dir.substr(0, dir.rfind('/')), &env);
         p.setProcessEnvironment(env);
-        p.start(UPDRAFTCTL_EXE, args);
+        const test::Answered::Call c = yes ? test::Answered::yes(UPDRAFTCTL_EXE, args) : test::Answered::Call{UPDRAFTCTL_EXE, args};
+        p.start(c.program, c.args);
         REQUIRE(p.waitForFinished(60000));
         return {p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError())};
     }
@@ -199,14 +201,14 @@ std::string createdId(const std::string &out)
 
 class TstRolloutFlow {
 public:
-    void versionRingsAreEditsOfTheSignedPolicy()
+    void versionRingsAreEditsOfTheApprovedPolicy()
     {
         const Publisher pub;
         Plan p = Make::version({Make::groups({"lab"}), Make::ring(5), Make::ring(100)});
         const Inventory inv = Make::fleet(200);
         std::optional<PolicyFile> file = pub.policy();
 
-        RingResult r = RingSigner::sign(p, passed(p), inv, file, pub.request());
+        RingResult r = RingApproval::approve(p, passed(p), inv, file, pub.request());
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         REQUIRE(r.envelopes.empty());
         REQUIRE(pub.trust.verifyPolicy(r.policy->json, r.policy->signature, "0", base::Time::now()).empty());
@@ -215,46 +217,46 @@ public:
         UPDRAFT_COMPARE(stable(now).version.toString(), std::string("2.1.0"));
         UPDRAFT_COMPARE(stable(now).previous->toString(), std::string("2.0.0"));
         UPDRAFT_COMPARE(now.products["acme-app"].pins.at("host-group:lab").toString(), std::string("2.1.0"));
-        UPDRAFT_COMPARE(r.plan.signedRings[0].policySerial, now.serial);
+        UPDRAFT_COMPARE(r.plan.approvedRings[0].policySerial, now.serial);
 
-        r = RingSigner::sign(r.plan, passed(r.plan), inv, r.policy, pub.request());
+        r = RingApproval::approve(r.plan, passed(r.plan), inv, r.policy, pub.request());
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         now = parsed(*r.policy);
         UPDRAFT_COMPARE(stable(now).rolloutPct, 5);
         UPDRAFT_COMPARE(now.products["acme-app"].pins.size(), std::size_t(1));
 
-        r = RingSigner::sign(r.plan, passed(r.plan), inv, r.policy, pub.request());
+        r = RingApproval::approve(r.plan, passed(r.plan), inv, r.policy, pub.request());
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         now = parsed(*r.policy);
         UPDRAFT_COMPARE(stable(now).rolloutPct, 100);
         REQUIRE(now.products["acme-app"].pins.empty());   // a pin left behind would hold back the next version
-        REQUIRE(!RingSigner::sign(r.plan, passed(r.plan), inv, r.policy, pub.request()).ok());   // no ring left
+        REQUIRE(!RingApproval::approve(r.plan, passed(r.plan), inv, r.policy, pub.request()).ok());   // no ring left
     }
 
     // The gate is in the signer, whatever a button or a flag says.
-    void nothingIsSignedThatTheStateMachineDoesNotAllow()
+    void nothingIsApprovedThatTheStateMachineDoesNotAllow()
     {
         const Publisher pub;
         const Inventory inv = Make::fleet(200);
         const auto file = std::optional<PolicyFile>(pub.policy());
-        const Plan one = RingSigner::sign(Make::version(), passed(Make::version()), inv, file, pub.request()).plan;
-        const std::optional<PolicyFile> after = RingSigner::sign(Make::version(), passed(Make::version()), inv, file, pub.request()).policy;
+        const Plan one = RingApproval::approve(Make::version(), passed(Make::version()), inv, file, pub.request()).plan;
+        const std::optional<PolicyFile> after = RingApproval::approve(Make::version(), passed(Make::version()), inv, file, pub.request()).policy;
         Observation soaking = passed(one);
-        soaking.now = one.signedRings[0].at + minutes(30);
-        REQUIRE(!RingSigner::sign(one, soaking, inv, after, pub.request()).ok());
-        REQUIRE(!RingSigner::sign(one, soaking, inv, after, pub.request("  \n ")).ok());   // a blank reason is no reason
+        soaking.now = one.approvedRings[0].at + minutes(30);
+        REQUIRE(!RingApproval::approve(one, soaking, inv, after, pub.request()).ok());
+        REQUIRE(!RingApproval::approve(one, soaking, inv, after, pub.request("  \n ")).ok());   // a blank reason is no reason
         Observation bad = passed(one);
-        Make::answers(&bad, 0, Outcome::Failed, 5, one.signedRings[0].at + minutes(6));
+        Make::answers(&bad, 0, Outcome::Failed, 5, one.approvedRings[0].at + minutes(6));
         Plan halted = one;
         REQUIRE(Judge::record(&halted, bad));
-        const RingResult refused = RingSigner::sign(halted, bad, inv, after, pub.request());
+        const RingResult refused = RingApproval::approve(halted, bad, inv, after, pub.request());
         REQUIRE(!refused.ok());
         REQUIRE(!refused.policy);
         REQUIRE(refused.error.find("override") != std::string::npos);
-        const RingResult r = RingSigner::sign(halted, bad, inv, after, pub.request("Bad disks, not the update"));
+        const RingResult r = RingApproval::approve(halted, bad, inv, after, pub.request("Bad disks, not the update"));
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         REQUIRE(!r.plan.halt);
-        const Override &o = *r.plan.signedRings[1].override;
+        const Override &o = *r.plan.approvedRings[1].override;
         UPDRAFT_COMPARE(o.reason, std::string("Bad disks, not the update"));
         UPDRAFT_COMPARE(o.phase, std::string("halted"));
         UPDRAFT_COMPARE(o.acceptedFailures, (std::vector<int>{5}));
@@ -267,7 +269,7 @@ public:
         const Inventory inv = Make::fleet(200);
         const Plan p = Make::version();
         const auto why = [&](const Plan &plan, const PolicyFile &f, const Publisher &key) {
-            const RingResult r = RingSigner::sign(plan, passed(plan), inv, f, key.request());
+            const RingResult r = RingApproval::approve(plan, passed(plan), inv, f, key.request());
             REQUIRE(!r.ok());
             REQUIRE(!r.policy);
             return r.error;
@@ -281,10 +283,10 @@ public:
         REQUIRE(why(p, pub.policy("2.0.5", 10), pub).find("still at 10%") != std::string::npos);
         REQUIRE(why(Make::version({Make::groups({"lab"}), Make::ring(100)}), pub.policy("2.0.0", 100, {{"host-group:lab", "1.9.0"}}), pub).find("pins host group lab") != std::string::npos);
 
-        const RingResult one = RingSigner::sign(p, passed(p), inv, pub.policy(), pub.request());
+        const RingResult one = RingApproval::approve(p, passed(p), inv, pub.policy(), pub.request());
         REQUIRE(one.ok());
         std::string bad;
-        const auto recalled = RingSigner::recall(*one.policy, one.plan, pub.keys.secretKey, pub.trust, &bad);
+        const auto recalled = RingApproval::recall(*one.policy, one.plan, pub.keys.secretKey, pub.trust, &bad);
         REQUIRE_MESSAGE(recalled, bad.c_str());
         UPDRAFT_COMPARE(stable(parsed(*recalled)).version.toString(), std::string("2.0.0"));
         REQUIRE(why(one.plan, *recalled, pub).find("recalled") != std::string::npos);
@@ -299,7 +301,7 @@ public:
     {
         const Publisher pub;
         const Plan p = Make::version({Make::groups({"lab"}), Make::ring(100)});
-        const RingResult one = RingSigner::sign(p, passed(p), Make::fleet(50), pub.policy(), pub.request());
+        const RingResult one = RingApproval::approve(p, passed(p), Make::fleet(50), pub.policy(), pub.request());
         REQUIRE_MESSAGE(one.ok(), one.error.c_str());
         ResolveContext c;
         c.product = "acme-app";
@@ -309,7 +311,7 @@ public:
         REQUIRE(parsed(*one.policy).resolve(c).action == Resolution::Action::Upgrade);
         c.installed = base::Version(2, 1, 0);
         std::string why;
-        const auto back = RingSigner::recall(*one.policy, one.plan, pub.keys.secretKey, pub.trust, &why);
+        const auto back = RingApproval::recall(*one.policy, one.plan, pub.keys.secretKey, pub.trust, &why);
         REQUIRE_MESSAGE(back, why.c_str());
         const Resolution r = parsed(*back).resolve(c);
         REQUIRE_MESSAGE(r.action == Resolution::Action::Downgrade, r.reason.c_str());
@@ -317,9 +319,9 @@ public:
         // The person's word for it is in there, for when a server signs the policy after them.
         const auto after = parsed(*back);
         REQUIRE(GoingBack(pub.trust, after, "", "raw-1", base::Time::now()).allowed(ResolveContext{"acme-app"}, "2.1.0", "2.0.0", {}));
-        REQUIRE(RingSigner::recallOf(*back, one.plan).empty());
-        REQUIRE(!RingSigner::recall(*one.policy, one.plan, base::Crypto::generateKeyPair().secretKey, pub.trust, &why));
-        REQUIRE(!RingSigner::recall(*one.policy, Make::script(), pub.keys.secretKey, pub.trust, &why));
+        REQUIRE(RingApproval::recallOf(*back, one.plan).empty());
+        REQUIRE(!RingApproval::recall(*one.policy, one.plan, base::Crypto::generateKeyPair().secretKey, pub.trust, &why));
+        REQUIRE(!RingApproval::recall(*one.policy, Make::script(), pub.keys.secretKey, pub.trust, &why));
     }
 
     // A pin reaches every channel and platform, but the last ring only its own channel: such machines would go back.
@@ -329,20 +331,20 @@ public:
         const Plan p = Make::version({Make::groups({"lab"}), Make::ring(100)});
         Inventory inv = Make::fleet(50);
         inv.machines[0].products["acme-app"].channel = "beta";   // in lab
-        RingResult r = RingSigner::sign(p, passed(p), inv, pub.policy(), pub.request());
+        RingResult r = RingApproval::approve(p, passed(p), inv, pub.policy(), pub.request());
         REQUIRE(!r.ok());
         REQUIRE(r.error.find("follow another channel") != std::string::npos);
-        REQUIRE(RingSigner::propose(p, passed(p), inv, pub.policy()).problem == r.error);
+        REQUIRE(RingApproval::propose(p, passed(p), inv, pub.policy()).problem == r.error);
         inv.machines[0].groups = {"office"};   // not in the plan's group: not its business
-        REQUIRE(RingSigner::sign(p, passed(p), inv, pub.policy(), pub.request()).ok());
+        REQUIRE(RingApproval::approve(p, passed(p), inv, pub.policy(), pub.request()).ok());
         auto e = PolicyEditor::parse(pub.policy().json);
         REQUIRE(e->setPlatformOverride("acme-app", "linux-x64", "stable", "2.0.0").empty());
         const auto s = e->finish(pub.keys.secretKey, nullptr);
-        r = RingSigner::sign(p, passed(p), inv, PolicyFile{s->json, s->signature}, pub.request());
+        r = RingApproval::approve(p, passed(p), inv, PolicyFile{s->json, s->signature}, pub.request());
         REQUIRE(!r.ok());
         REQUIRE(r.error.find("platform override") != std::string::npos);
         const Plan byShare = Make::version();   // percentages leave such machines alone from first to last
-        REQUIRE(RingSigner::sign(byShare, passed(byShare), inv, PolicyFile{s->json, s->signature}, pub.request()).ok());
+        REQUIRE(RingApproval::approve(byShare, passed(byShare), inv, PolicyFile{s->json, s->signature}, pub.request()).ok());
     }
 
     void commandRingsNameTheMachinesInBatches()
@@ -350,14 +352,20 @@ public:
         const Publisher pub;
         Plan p = Make::script({Make::ring(50), Make::ring(100)});
         const Inventory inv = Make::fleet(1000);
-        RingSigner::Request req = pub.request();
+        RingApproval::Request req = pub.request();
         req.lastSerial = std::chrono::duration_cast<std::chrono::seconds>(req.localNow.time_since_epoch()).count() + 100;   // somebody was faster
-        const RingResult one = RingSigner::sign(p, passed(p), inv, std::nullopt, req);
+        // The list of machines is the server's word: with another one than was shown, or none, nothing is approved.
+        RingResult one = RingApproval::approve(p, passed(p), inv, std::nullopt, req);
+        REQUIRE_MESSAGE((!one.ok() && one.envelopes.empty() && one.error.find("changed since they were shown") != std::string::npos), one.error.c_str());
+        req.seen = RingApproval::propose(p, passed(p), Make::fleet(999), std::nullopt).machines;
+        REQUIRE(!RingApproval::approve(p, passed(p), inv, std::nullopt, req).ok());
+        req.seen = RingApproval::propose(p, passed(p), inv, std::nullopt).machines;
+        one = RingApproval::approve(p, passed(p), inv, std::nullopt, req);
         REQUIRE_MESSAGE(one.ok(), one.error.c_str());
         REQUIRE(one.envelopes.size() >= 2);   // about 500 machines, 200 to a command
         std::int64_t serial = req.lastSerial;
         for (std::size_t i = 0; i < one.envelopes.size(); ++i) {
-            const Send &s = one.plan.signedRings[0].sends[i];
+            const Send &s = one.plan.approvedRings[0].sends[i];
             const auto v = fleet::CommandVerifier::verify(one.envelopes[i], pub.trust, {s.machines[0], {}, base::Time::now(), {{pub.pat.id(), serial}}, {}});
             REQUIRE_MESSAGE(v.command, v.error.c_str());
             UPDRAFT_COMPARE(v.command->id, s.command);
@@ -366,7 +374,8 @@ public:
             REQUIRE(!s.confirmed);
             serial = v.command->serial;
         }
-        const RingResult two = RingSigner::sign(one.plan, passed(one.plan), inv, std::nullopt, req);
+        req.seen = RingApproval::propose(one.plan, passed(one.plan), inv, std::nullopt).machines;
+        const RingResult two = RingApproval::approve(one.plan, passed(one.plan), inv, std::nullopt, req);
         REQUIRE(two.ok());
         std::vector<std::string> all = two.plan.addressed();
         std::sort(all.begin(), all.end());
@@ -380,10 +389,12 @@ public:
         Publisher pub;
         const Plan p = Make::script({Make::ring(50), Make::ring(100)});
         const Inventory inv = Make::fleet(20);
-        const auto with = [&](std::vector<std::string> actions, const std::vector<std::string> &cosign) {
+        const auto with = [&](std::vector<std::string> actions, const std::vector<std::string> &needsTwo) {
             pub.pat.actions = std::move(actions);
-            pub.trust = Publisher::fleetOf(pub.pat, cosign).trust();
-            return RingSigner::sign(p, passed(p), inv, std::nullopt, pub.request());
+            pub.trust = Publisher::fleetOf(pub.pat, needsTwo).trust();
+            RingApproval::Request r = pub.request();
+            r.seen = RingApproval::propose(p, passed(p), inv, std::nullopt).machines;
+            return RingApproval::approve(p, passed(p), inv, std::nullopt, r);
         };
         REQUIRE(with({"run-script"}, {}).ok());
         const RingResult two = with({"run-script"}, {"run-script"});
@@ -524,13 +535,15 @@ public:
         const std::string id = createdId(out.second);
         REQUIRE(base::Fs::writeFileAtomic(script, "echo changed\n"));   // the plan carries the script it was made with
         REQUIRE(fleet.pollCommands().empty());
-        out = ctl({"advance", id, "--key", key});
+        out = ctl({"advance", id, "--key", key});      // nobody answers
+        REQUIRE_MESSAGE((out.first == 1 && out.second.find("not approved") != std::string::npos && fleet.pollCommands().empty()), out.second);
+        out = fleet.ctl({"advance", id, "--key", key}, plans, true);
         REQUIRE_MESSAGE(out.first == 0, out.second.c_str());
         std::vector<std::string> ran = fleet.pollCommands();
         UPDRAFT_COMPARE(ran.size(), std::size_t(3));
         REQUIRE(fleet.pollCommands().empty());
         fleet.add(1);   // joins between the rings: the next one takes it along
-        out = ctl({"advance", id, "--key", key});
+        out = fleet.ctl({"advance", id, "--key", key}, plans, true);
         REQUIRE_MESSAGE(out.first == 0, out.second.c_str());
         const std::vector<std::string> rest = fleet.pollCommands();
         UPDRAFT_COMPARE(rest.size(), std::size_t(13));
@@ -618,8 +631,8 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstRolloutFlow, versionRingsAreEditsOfTheSignedPolicy)
-UPDRAFT_CASE(TstRolloutFlow, nothingIsSignedThatTheStateMachineDoesNotAllow)
+UPDRAFT_CASE(TstRolloutFlow, versionRingsAreEditsOfTheApprovedPolicy)
+UPDRAFT_CASE(TstRolloutFlow, nothingIsApprovedThatTheStateMachineDoesNotAllow)
 UPDRAFT_CASE(TstRolloutFlow, aPolicySomebodyElseChangedIsLeftAlone)
 UPDRAFT_CASE(TstRolloutFlow, aRecallBringsThePinnedMachinesBackToo)
 UPDRAFT_CASE(TstRolloutFlow, groupsThatWouldLoseTheVersionAgainAreRefused)

@@ -23,7 +23,7 @@ const HypervisorName kHypervisors[] = {{BootProfile::Hypervisor::None, "none", {
                                        {BootProfile::Hypervisor::Vmware, "vmware", {"open-vm-tools"}},
                                        {BootProfile::Hypervisor::Qemu, "qemu", {"qemu-guest-agent", "spice-vdagent"}}};
 
-bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
+bool refuse(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 
 bool lowerHex(std::string_view s, std::size_t n)
 {
@@ -36,9 +36,9 @@ class ProfileReader {
 public:
     static bool read(const Json &p, const std::string &at, bool typed, BootProfile *out, std::string *why)
     {
-        if (!p.isObject()) return reject(why, at + "must be an object");
+        if (!p.isObject()) return refuse(why, at + "must be an object");
         const auto kind = Netboot::kindFromName(p["kind"].asString());
-        if (!kind) return reject(why, at + "kind must be ubuntu, debian, rhel, windows or proxmox");
+        if (!kind) return refuse(why, at + "kind must be ubuntu, debian, rhel, windows or proxmox");
         out->kind = *kind;
         out->mac = p["mac"].asString();
         out->hostname = p["hostname"].asString();
@@ -53,11 +53,11 @@ private:
     static bool keys(const Json &p, const BootProfile &b, const std::string &at, std::string *why)
     {
         for (const char *key : {"bcd", "boot_sdi", "boot_wim", "drivers", "tools"})
-            if (!b.windows() && p.contains(key)) return reject(why, at + key + " is for windows only");
+            if (!b.windows() && p.contains(key)) return refuse(why, at + key + " is for windows only");
         for (const char *key : {"kernel", "initrd", "iso", "cmdline"})
-            if (b.windows() && p.contains(key)) return reject(why, at + key + " is not used by windows (it boots bcd, boot_sdi and boot_wim)");
-        if (!b.needsIso() && p.contains("iso")) return reject(why, at + "iso is for ubuntu and proxmox only");
-        return !p.contains("cmdline") || p["cmdline"].isString() || reject(why, at + "cmdline must be text");
+            if (b.windows() && p.contains(key)) return refuse(why, at + key + " is not used by windows (it boots bcd, boot_sdi and boot_wim)");
+        if (!b.needsIso() && p.contains("iso")) return refuse(why, at + "iso is for ubuntu and proxmox only");
+        return !p.contains("cmdline") || p["cmdline"].isString() || refuse(why, at + "cmdline must be text");
     }
 
     static FileRef file(const Json &f) { return {f["name"].asString(), f["sha256"].asString()}; }
@@ -66,7 +66,7 @@ private:
     {
         for (const auto &slot : Netboot::files(out->kind)) {
             FileRef &f = out->*slot.file = file(p[slot.key]);
-            if (p.contains(slot.key) && f.empty()) return reject(why, at + slot.key + " must name a file and its sha256");
+            if (p.contains(slot.key) && f.empty()) return refuse(why, at + slot.key + " must name a file and its sha256");
         }
         return true;
     }
@@ -74,7 +74,7 @@ private:
     static bool readDrivers(const Json &p, const std::string &at, BootProfile *out, std::string *why)
     {
         if (!p.contains("drivers")) return true;
-        if (!p["drivers"].isArray()) return reject(why, at + "drivers must list files");
+        if (!p["drivers"].isArray()) return refuse(why, at + "drivers must list files");
         for (const Json &d : p["drivers"].array()) out->drivers.push_back(file(d));
         return true;
     }
@@ -84,11 +84,11 @@ private:
     {
         const auto arch = Netboot::archFromName(p.contains("arch") ? p["arch"].asString() : "amd64");
         const auto hv = GuestTools::hypervisorFromName(p.contains("hypervisor") ? p["hypervisor"].asString() : "none");
-        if (!arch) return reject(why, at + "arch must be amd64 or arm64");
-        if (!hv) return reject(why, at + "hypervisor must be none, vmware or qemu");
+        if (!arch) return refuse(why, at + "arch must be amd64 or arm64");
+        if (!hv) return refuse(why, at + "hypervisor must be none, vmware or qemu");
         out->arch = *arch;
         out->hypervisor = *hv;
-        if (p.contains("guest_tools") && !p["guest_tools"].isBool()) return reject(why, at + "guest_tools must be true or false");
+        if (p.contains("guest_tools") && !p["guest_tools"].isBool()) return refuse(why, at + "guest_tools must be true or false");
         out->guestTools = p["guest_tools"].asBool(*hv != BootProfile::Hypervisor::None);
         return true;
     }
@@ -348,7 +348,7 @@ FieldProblems Netboot::check(const Netboot &n, std::size_t index)
 
 bool Netboot::read(const Json &profiles, Netboot *out, std::string *why, bool typed)
 {
-    if (!profiles.isArray() || profiles.size() > kMaxProfiles) return reject(why, "netboot must list at most 64 profiles");
+    if (!profiles.isArray() || profiles.size() > kMaxProfiles) return refuse(why, "netboot must list at most 64 profiles");
     const auto at = [](std::size_t i) { return "profile " + std::to_string(i + 1) + ": "; };
     Netboot n;
     for (const Json &p : profiles.array()) {
@@ -357,7 +357,7 @@ bool Netboot::read(const Json &profiles, Netboot *out, std::string *why, bool ty
         n.profiles.push_back(std::move(b));
     }
     for (std::size_t i = 0; i < n.profiles.size(); ++i)
-        if (const FieldProblems wrong = check(n, i); !wrong.empty()) return reject(why, at(i) + wrong[0].field.substr(0, wrong[0].field.find('.')) + " " + wrong[0].text);
+        if (const FieldProblems wrong = check(n, i); !wrong.empty()) return refuse(why, at(i) + wrong[0].field.substr(0, wrong[0].field.find('.')) + " " + wrong[0].text);
     *out = std::move(n);
     return true;
 }

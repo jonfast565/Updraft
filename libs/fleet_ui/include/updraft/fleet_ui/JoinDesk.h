@@ -14,7 +14,7 @@
 namespace updraft::fleet_ui {
 
 // Which machines are in the fleet, and the codes they join with. What the server says of a machine's key is checked here with this
-// person's keys and the trust file (keys::MachineDesk); vouching is signed on this computer.
+// person's keys and the trust file (keys::MachineDesk); vouching is approved on this computer.
 class UPDRAFT_FLEET_UI_EXPORT JoinDesk : public QObject {
     Q_OBJECT
 public:
@@ -37,6 +37,7 @@ public:
     QString nameOf(const QString &id) const;               // as in the machines list, or the start of its id
     std::string reported(const QString &id) const;         // what it is called as far as the server says, "" = it tells no name
     QString doubt(const QString &id) const;                // why a machine may not be the one it is called; "" = somebody vouched for its name
+    QString doubts(const std::vector<std::string> &ids) const;   // the same for several: the first three, and how many more
     bool renamed(const Machine &m) const;                  // somebody vouched for it under another name, or before it had one
     QUrl server() const { return m_client->server(); }
 

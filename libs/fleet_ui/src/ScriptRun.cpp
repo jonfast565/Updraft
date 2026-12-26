@@ -87,7 +87,7 @@ QString ScriptReach::text(const QString &language) const
 
 QString ScriptRuns::key(const ScriptRunRequest &r, const QString &machine)
 {
-    fleet::Command c;   // everything that decides what the script does, as it is signed; the rest of the command is left at its defaults
+    fleet::Command c;   // everything that decides what the script does, as it is approved; the rest of the command is left at its defaults
     c.action = fleet::CommandAction::RunScript;
     c.script = r.script;
     return machine + u'/' + ScriptText::fingerprint(QByteArray::fromStdString(fleet::CommandCodec::encode(c)));

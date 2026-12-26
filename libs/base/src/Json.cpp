@@ -271,7 +271,7 @@ private:
             skipSpace();
             auto v = value(depth + 1);
             if (!v) return std::nullopt;
-            if (m_opt.rejectDuplicateKeys && members.contains(*key)) return fail("duplicate key");
+            if (m_opt.refuseDuplicateKeys && members.contains(*key)) return fail("duplicate key");
             members[*key] = std::move(*v);
             skipSpace();
             if (eat('}')) return Json(std::move(members));

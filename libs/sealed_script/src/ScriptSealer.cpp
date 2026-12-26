@@ -1,7 +1,7 @@
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet/Signers.h"
+#include "updraft/fleet/Approvers.h"
 
 #include <algorithm>
 
@@ -42,7 +42,7 @@ std::optional<Script> ScriptSealer::open(const fleet::Command &c, std::string_vi
     return fleet::SealedScript::open(c, [mySecret](std::string_view about, std::string_view letter) { return SealedLetter::open(mySecret, about, letter); }, why);
 }
 
-std::vector<std::string> ScriptSealer::signers(const Trust &trust, base::TimePoint now)
+std::vector<std::string> ScriptSealer::approvers(const Trust &trust, base::TimePoint now)
 {
     std::vector<std::string> keys;
     if (!trust.file()) return keys;

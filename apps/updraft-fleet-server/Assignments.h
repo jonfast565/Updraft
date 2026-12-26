@@ -1,7 +1,7 @@
 #pragma once
 #include "AuditLog.h"
 #include "MachineStore.h"
-#include "ServerSigner.h"
+#include "ServerApprover.h"
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet/MachineSelector.h"
@@ -29,13 +29,13 @@
 //
 // An assignment is sent once to the machines that match now, or stands: then machines that match later get it too, and it can be required. The
 // machine hears of it in the part `software` of its signed settings (AssignedSoftware, SettingsDesk); no command is signed for it. So only an admin
-// makes one (accounts::Access::Signing), and what decides about a standing one (tags, smart groups) is theirs as well
+// makes one (accounts::Access::Approving), and what decides about a standing one (tags, smart groups) is theirs as well
 // (steering()). Used under the server's lock.
 class Assignments {
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
-    using Answer = ServerSigner::Answer;
+    using Answer = ServerApprover::Answer;
     static constexpr std::size_t kMax = 500, kMostRows = 2000;
     static constexpr std::size_t kFewMachines = 3;            // a standing one takes in so many a day without asking, or a fifth of the fleet
     static constexpr int kKeptDays = 30;                      // one that was sent once is listed for so long, and an answer to a request is told

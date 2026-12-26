@@ -1,5 +1,6 @@
 // Looking after a fleet: finding machines by a condition, on SQLite and (UPDRAFT_TEST_PG_URL) PostgreSQL, through the
 // admin API and with updraftctl.
+#include "../support/Answered.h"
 #include "TestUtil.h"
 #include "StoreFixture.h"
 #include "../accounts/AccountsServer.h"
@@ -70,12 +71,13 @@ struct Api {
         REQUIRE_MESSAGE(a.status == 200, a.body.c_str());
     }
     struct Ran { int code = -1; std::string out, err; };
-    Ran ctl(std::vector<std::string> args) const
+    Ran ctl(std::vector<std::string> args, bool yes = false) const
     {
         args.insert(args.begin(), "fleet");
         args.insert(args.end(), {"--server", base, "--token-file", ::updraft::test::tokenFile("ADMIN-TOKEN")});
         test::Process p;
-        p.start(UPDRAFTCTL_EXE, args);
+        const test::Answered::Call c = yes ? test::Answered::yes(UPDRAFTCTL_EXE, args) : test::Answered::Call{UPDRAFTCTL_EXE, args};
+        p.start(c.program, c.args);
         REQUIRE(p.waitForFinished(60000));
         return {p.exitCode(), p.readAllStandardOutput(), p.readAllStandardError()};
     }
@@ -113,7 +115,7 @@ struct AgeingApi {
 };
 
 // Somebody who may sign every command, as options for updraftctl.
-std::vector<std::string> signedBySomebody(const std::string &folder, std::vector<std::string> args)
+std::vector<std::string> approvedBySomebody(const std::string &folder, std::vector<std::string> args)
 {
     const auto me = test::Operator::everything();
     const auto fleet = test::Operators::fleet({&me});
@@ -185,9 +187,9 @@ public:
         REQUIRE_MESSAGE(Text::contains(bad.err, "column "), bad.err.c_str());
 
         test::TempDir dir;
-        auto push = signedBySomebody(dir.path(), {"push", "--action", "check-now"});
+        auto push = approvedBySomebody(dir.path(), {"push", "--action", "check-now"});
         push.push_back("--where");
-        const auto with = [&](std::initializer_list<std::string> more) { auto a = push; a.insert(a.end(), more); return api.ctl(a); };
+        const auto with = [&](std::initializer_list<std::string> more) { auto a = push; a.insert(a.end(), more); return api.ctl(a, true); };
         const auto none = with({"disk.free < 1 GB"});
         UPDRAFT_COMPARE(none.code, 1);
         REQUIRE_MESSAGE(Text::contains(none.err, "nothing was approved or sent"), none.err.c_str());
@@ -364,18 +366,18 @@ public:
         w.api.report(wakeReport(Store::kMachine, "office", {"a4:83:e7:01:02:03"}, false));
         w.api.report(wakeReport(Store::kOther, "office", {}, true));
         w.lastSeenDaysAgo(Store::kMachine, 30);
-        const auto dry = w.api.ctl(signedBySomebody(w.dir.path(), {"wake", Store::kMachine, "--dry-run"}));
+        const auto dry = w.api.ctl(approvedBySomebody(w.dir.path(), {"wake", Store::kMachine, "--dry-run"}));
         REQUIRE_MESSAGE(dry.code == 0, dry.err.c_str());
         const std::string payload = base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
         REQUIRE_MESSAGE((Text::contains(payload, Store::kOther) && Text::contains(payload, "a4:83:e7:01:02:03") && !Text::contains(payload, Store::kMachine)), payload.c_str());
 
-        const auto sent = w.api.ctl(signedBySomebody(w.dir.path(), {"wake", Store::kMachine}));
+        const auto sent = w.api.ctl(approvedBySomebody(w.dir.path(), {"wake", Store::kMachine}));
         REQUIRE_MESSAGE(sent.code == 0, sent.err.c_str());
         const std::string listed = w.api.call("GET", "/admin/commands").body, audit = w.api.call("GET", "/admin/audit?after=0&limit=500").body;
         REQUIRE_MESSAGE(Text::contains(listed, "1 address"), listed.c_str());
         REQUIRE((!Text::contains(listed, "a4:83:e7") && !Text::contains(audit, "a4:83:e7")));   // viewers read the first, the second is kept long
 
-        const auto awake = w.api.ctl(signedBySomebody(w.dir.path(), {"wake", Store::kOther}));
+        const auto awake = w.api.ctl(approvedBySomebody(w.dir.path(), {"wake", Store::kOther}));
         UPDRAFT_COMPARE(awake.code, 1);
         REQUIRE_MESSAGE(Text::contains(awake.err, "Always on is online"), awake.err.c_str());
         UPDRAFT_COMPARE(w.api.call("GET", "/admin/wake").status, 400);
@@ -717,7 +719,7 @@ public:
         UPDRAFT_COMPARE(api.call("GET", "/admin/commands/" + script.id + "/envelope", {}, "wrong").status, 401);
     }
 
-    void onlyOperatorsReadASignedCommand()
+    void onlyOperatorsReadAnApprovedCommand()
     {
         using accounts::Access;
         REQUIRE(accounts::EndpointTable::find("GET", "/admin/commands/cmd-1/envelope").endpoint->access == Access::Operator);
@@ -808,7 +810,9 @@ public:
         const auto listed = api.ctl({"machines", "--tag", "lab"});
         REQUIRE_MESSAGE((Text::contains(listed.out, "Low") && Text::contains(listed.out, "#lab") && !Text::contains(listed.out, "Roomy")), listed.out.c_str());
         test::TempDir dir;
-        const auto dry = api.ctl(signedBySomebody(dir.path(), {"push", "--action", "check-now", "--tag", "lab", "--dry-run"}));
+        const auto nobody = api.ctl(approvedBySomebody(dir.path(), {"push", "--action", "check-now", "--tag", "lab"}));   // who has the tag is the server's word
+        REQUIRE_MESSAGE((nobody.code == 1 && Text::contains(nobody.err, "nobody vouched for this name") && Text::contains(nobody.err, "not approved")), nobody.err);
+        const auto dry = api.ctl(approvedBySomebody(dir.path(), {"push", "--action", "check-now", "--tag", "lab", "--dry-run"}), true);
         REQUIRE_MESSAGE(dry.code == 0, dry.err.c_str());
         const std::string payload = base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
         REQUIRE_MESSAGE((Text::contains(payload, Store::kMachine) && !Text::contains(payload, "lab")), payload.c_str());   // names, never the tag
@@ -881,7 +885,7 @@ UPDRAFT_CASE(TstFleetCare, aForgottenMachineLeavesNothingButItsReports)
 UPDRAFT_CASE(TstFleetCare, onlyAnAdminForgetsAndOnlyWhatIsOffline)
 UPDRAFT_CASE(TstFleetCare, initWritesAConfigWithEverythingOff)
 UPDRAFT_CASE(TstFleetCare, doctorSaysWhyAMachineDoesNotAnswer)
-UPDRAFT_CASE(TstFleetCare, onlyOperatorsReadASignedCommand)
+UPDRAFT_CASE(TstFleetCare, onlyOperatorsReadAnApprovedCommand)
 UPDRAFT_CASE(TstFleetCare, metricsHoldTotalsAndNothingAboutAMachine)
 UPDRAFT_CASE(TstFleetCare, theMetricsTokenIsItsOwn)
 UPDRAFT_CASE(TstFleetCare, metricsCountOnEachDatabase)

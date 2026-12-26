@@ -10,7 +10,7 @@
 namespace updraft::fleet_ui {
 
 // One tab of the script editor without its window: the script, who to run it on, what can be said about it and what came
-// of it. It signs and sends nothing itself, it only asks ScriptDesk.
+// of it. It approves and sends nothing itself, it only asks ScriptDesk.
 class UPDRAFT_FLEET_UI_EXPORT ScriptEditorDesk : public QObject, public ScriptDesk::Seat {
     Q_OBJECT
     QML_ELEMENT
@@ -67,7 +67,7 @@ public:
     TargetModel *target() { return &m_target; }
     int selection() const { return int(m_selection.size()); }
     QString reach() const;
-    QString missed() const;                              // whether to leave them out is asked before it is signed
+    QString missed() const;                              // whether to leave them out is asked before it is approved
 
     QString arguments() const { return m_arguments; }
     void setArguments(const QString &text);

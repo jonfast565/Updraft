@@ -1,11 +1,14 @@
 // Somebody has the fleet server: its key, its database, its folder and every answer it gives. What that is not enough for: reading
 // what people and machines tell each other, speaking for a machine, and giving orders that need a person.
-// (tst_server_signer has what it can't do to releases, the trust file and certificates.)
+// (tst_server_approver has what it can't do to releases, the trust file and certificates.)
 #include "OldMembers.h"
+#include "Answered.h"
+#include "LyingServer.h"
+#include "TestUtil.h"
 
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/fleet/DesktopGrant.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/secret_store/FileStore.h"
 
 #include <algorithm>
@@ -52,16 +55,16 @@ class TstStolenServer {
 
             std::string why;
             keys::KeyRing ring(secret_store::FileStore::open(keys, &why), keys + "/keys.json");
-            stolen = ring.signingKey().key;
+            stolen = ring.approvalKey().key;
             REQUIRE(!stolen.empty());
-            REQUIRE(now().signingProblem(Right::kSettings, thief(), Time::now()).empty());   // it is a key that counts
+            REQUIRE(now().approvalProblem(Right::kSettings, thief(), Time::now()).empty());   // it is a key that counts
         }
         Json settings() const
         {
             return Json().set("scripts", Json().set("enabled", true).set("interpreters", Json(Json::Array{"cmd"})))
                          .set("collect", Json().set("enabled", true).set("entries", Json().set("logs", Json(Json::Array{dir.path() + "/logs/*.log"}))));
         }
-        std::string thief() const { return keys::SigningKey::publicKeyOf(stolen); }
+        std::string thief() const { return keys::ApprovalKey::publicKeyOf(stolen); }
         std::string signs(DocumentKind kind, std::string_view text) const { return Signature::make(kind, text, stolen)->signature; }
         // What Kim's console makes of the server's list of machines.
         EnrolledMachine believed(const Json &entry) const
@@ -125,7 +128,7 @@ public:
     void standsInForNoMachine()
     {
         Bench b;
-        const std::string kimKey = keys::SigningKey::publicKeyOf(b.kim);
+        const std::string kimKey = keys::ApprovalKey::publicKeyOf(b.kim);
         const auto forged = [&](std::int64_t seq, std::string_view stream, std::string_view text) {
             return SealedOutput::seal({b.scriptId, b.machine, seq}, stream, text, {kimKey}, [&](std::string_view t) { return b.signs(DocumentKind::Output, t); }, SealedLetter::random());
         };
@@ -178,14 +181,14 @@ public:
         for (const auto use : {SessionProof::Use::Desktop, SessionProof::Use::Terminal}) {
             const std::string text = SessionProof::text(session, viewer, host, b.machine, use);
             const std::string good = Signature::make(DocumentKind::Session, text, secret)->signature;
-            REQUIRE(SessionProof::signedBy(key, good, text));
-            CHECK(!SessionProof::signedBy(key, b.signs(DocumentKind::Session, text), text));                         // signs itself
+            REQUIRE(SessionProof::approvedBy(key, good, text));
+            CHECK(!SessionProof::approvedBy(key, b.signs(DocumentKind::Session, text), text));                         // signs itself
             // the machine's own word, passed on with a one-time key of the thief's at either end, or used again
-            CHECK(!SessionProof::signedBy(key, good, SessionProof::text(session, viewer, std::string(32, 't'), b.machine, use)));
-            CHECK(!SessionProof::signedBy(key, good, SessionProof::text(session, std::string(32, 't'), host, b.machine, use)));
-            CHECK(!SessionProof::signedBy(key, good, SessionProof::text(fleet::SessionGrant::newSession(), viewer, host, b.machine, use)));
+            CHECK(!SessionProof::approvedBy(key, good, SessionProof::text(session, viewer, std::string(32, 't'), b.machine, use)));
+            CHECK(!SessionProof::approvedBy(key, good, SessionProof::text(session, std::string(32, 't'), host, b.machine, use)));
+            CHECK(!SessionProof::approvedBy(key, good, SessionProof::text(fleet::SessionGrant::newSession(), viewer, host, b.machine, use)));
             const auto another = use == SessionProof::Use::Desktop ? SessionProof::Use::Terminal : SessionProof::Use::Desktop;
-            CHECK(!SessionProof::signedBy(key, good, SessionProof::text(session, viewer, host, b.machine, another)));
+            CHECK(!SessionProof::approvedBy(key, good, SessionProof::text(session, viewer, host, b.machine, another)));
         }
     }
 
@@ -316,7 +319,69 @@ public:
         Trust t = certs::Certificate::trustIn(b.fleet.root.front());
         const auto taken = t.take(wide.json(), wide.sig(), &why);
         for (const char *right : {"command:run-script", "command:terminal", "command:desktop", "release", "enrol", "protected-settings"})
-            CHECK_MESSAGE((taken == Trust::Taken::Refused || !t.signingProblem(right, b.thief(), Time::now()).empty()), right);
+            CHECK_MESSAGE((taken == Trust::Taken::Refused || !t.approvalProblem(right, b.thief(), Time::now()).empty()), right);
+    }
+
+    // It changes what it answers while a person works with updraftctl. Nothing they read as proven is, and they approve only what they saw.
+    void liesToTheCommandLine()
+    {
+        Bench b;
+        test::LyingServer server(b.s->base());
+        const auto at = [&](const char *name) { return b.dir.path() + "/" + name; };
+        REQUIRE(Fs::writeFileAtomic(at("kim.key"), Crypto::toBase64(b.kim), Fs::Access::Private));
+        std::string said;
+        const auto fleet = [&](std::vector<std::string> args, const char *answer = "") {
+            args.insert(args.begin(), "fleet");
+            args.insert(args.end(), {"--server", server.base(), "--token-file", ::updraft::test::tokenFile(b.admin), "--root", b.rootFile, "--key", at("kim.key")});
+            const auto r = test::Answered::run(UPDRAFTCTL_EXE, std::move(args), answer);
+            said = r.output + r.errorOutput;
+            return r.exitCode;
+        };
+        const auto has = [&](const std::string &text) { return Text::contains(said, text); };
+
+        // The output of a script: the machine's own, and then the server's
+        const std::string path = "/admin/commands/" + b.scriptId + "/output";
+        REQUIRE_MESSAGE((fleet({"output", "--command", b.scriptId, "--machine", b.machine}) == 0 && has("behind the piano")), said);
+        server.about(path, [](Json &j) { j.set("chunks", Json(Json::Array{Json().set("seq", 1).set("stream", "out").set("data", "all is well")})); });
+        fleet({"output", "--command", b.scriptId, "--machine", b.machine});
+        CHECK_MESSAGE(!(has("all is well") && !has("not encrypted") && !has("fleet server")), said);
+        CHECK(server.asked(path) >= 2);
+        // that nobody has to have written it, because automation ran the script: the approved bytes say who did
+        server.about("/admin/commands/" + b.scriptId + "/machines", [](Json &j) { j.set("automatic", true); });
+        fleet({"output", "--command", b.scriptId, "--machine", b.machine});
+        CHECK_MESSAGE(server.asked("/admin/automation/runs/" + b.scriptId + "/output") == 0, said);
+        server.honest();
+
+        // A draft shown one way and handed out another way: the command says what was on the screen
+        const auto draft = b.s->call("POST", "/admin/drafts", b.admin, Json().set("reason", "why").set("command", Json().set("action", "check-now").set("machines", Json(Json::Array{b.machine}))));
+        REQUIRE_MESSAGE(draft.status == 200, draft.text);
+        const std::string id = draft.body["id"].asString();
+        server.rewrite("/admin/drafts", [](std::string &body) { body = Text::replaceAll(body, "check-now", "restart"); });
+        UPDRAFT_COMPARE(fleet({"drafts", "approve", id, "--yes"}), 2);
+        REQUIRE_MESSAGE((fleet({"drafts", "approve", id}) != 0 && has("Action: restart")), said);          // seen, and nobody said yes
+        int before = b.s->call("GET", "/admin/commands", b.admin).body["commands"].size();
+        server.honest();
+        REQUIRE_MESSAGE((fleet({"drafts", "approve", id}, "yes\n") == 0 && has("Action: check-now")), said);
+        UPDRAFT_COMPARE(int(b.s->call("GET", "/admin/commands", b.admin).body["commands"].size()), before + 1);
+
+        // A script for a machine whose key it swapped for its own
+        REQUIRE(Fs::writeFileAtomic(at("script"), "echo secret\n"));
+        const auto sams = certs::Certificate::parse(b.fleet.account("sam").certificates.front().x509, nullptr);
+        REQUIRE(sams);
+        const std::string vouched = "/admin/machines/" + b.machine + "/vouch";
+        const auto told = b.s->call("POST", vouched, b.admin, Json().set("vouch", certs::MachineVouch::make(b.machine, b.OldBench::machine().key, "", *sams, b.sam, Time::now())));
+        REQUIRE_MESSAGE(told.status == 200, told.text);
+        const std::vector<std::string> push{"push", "--action", "run-script", "--interpreter", "cmd", "--script", at("script"), "--machine", b.machine};
+        REQUIRE_MESSAGE(fleet(push) == 0, said);
+        before = b.s->call("GET", "/admin/commands", b.admin).body["commands"].size();
+        server.about("/admin/enrolment", [&](Json &j) {
+            Json all = Json::Array{};
+            for (const Json &m : j["machines"].array()) all.push(Json(m).set("key", Crypto::toBase64(b.thief())));
+            j.set("machines", std::move(all));
+        });
+        CHECK_MESSAGE(fleet(push) != 0, said);
+        CHECK(server.asked("/admin/enrolment") >= 2);
+        UPDRAFT_COMPARE(int(b.s->call("GET", "/admin/commands", b.admin).body["commands"].size()), before);
     }
 };
 
@@ -328,3 +393,4 @@ UPDRAFT_CASE(TstStolenServer, swapsNoNames)
 UPDRAFT_CASE(TstStolenServer, putsOnlyWhatWasGranted)
 UPDRAFT_CASE(TstStolenServer, aCarelessRootGivesItNoMore)
 UPDRAFT_CASE(TstStolenServer, makesNoMachineLooser)
+UPDRAFT_CASE(TstStolenServer, liesToTheCommandLine)

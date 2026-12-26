@@ -17,8 +17,8 @@ class TstCommandDoor {
     struct World {
         VerifiedCommand admit(const std::string &envelope)
         {
-            return CommandDoor::admit(envelope, trust, {kMe, {}, now, single, cosigned, automation}, &single, &cosigned, [this](const Command &c, bool runs) {
-                if (!full && runs) kept.push_back(c.id), savedSerial = (c.cosign ? cosigned : single).at(c.account);
+            return CommandDoor::admit(envelope, trust, {kMe, {}, now, single, byTwoPeople, automation}, &single, &byTwoPeople, [this](const Command &c, bool runs) {
+                if (!full && runs) kept.push_back(c.id), savedSerial = (c.needsTwo ? byTwoPeople : single).at(c.account);
                 return !full;
             });
         }
@@ -27,7 +27,7 @@ class TstCommandDoor {
         Operator alex{"Alex", {"run-script"}}, sam{"Sam", {"run-script"}}, stranger{"Stranger", {"run-script"}};
         Trust trust = Operators::trust({&alex, &sam});
         base::TimePoint now = base::Time::now();
-        Serials single, cosigned;
+        Serials single, byTwoPeople;
         CommandDoor door;
         std::vector<std::string> kept;
         std::int64_t savedSerial = 0;
@@ -45,7 +45,7 @@ public:
         CHECK(!w.admit(Operators::sign(Operators::script(4, kMe), w.alex)).command);
         CHECK(w.admit(Operators::sign(Operators::script(4, kMe), w.sam)).command);        // everybody counts their own
         CHECK(w.admit(Operators::envelope(Operators::script(3, kMe), {&w.alex, &w.sam})).command);
-        CHECK_EQ(w.cosigned.at(w.alex.id()), 3);
+        CHECK_EQ(w.byTwoPeople.at(w.alex.id()), 3);
         CHECK_EQ(w.single.at(w.alex.id()), 5);
         CHECK_EQ(w.kept.size(), 3u);
     }
@@ -109,7 +109,7 @@ public:
         w.now += std::chrono::minutes(61);
         CHECK(w.refused(junk(100)));
         Json report = Json(Json::Object{});
-        w.door.describe(&report, w.single, w.cosigned);
+        w.door.describe(&report, w.single, w.byTwoPeople);
         CHECK_EQ(report["refused"].size(), CommandDoor::kMaxRefusals);
         CHECK_EQ(report["after"][w.alex.id()].asInt(), 5);
         CHECK(report["after_cosigned"].isObject());

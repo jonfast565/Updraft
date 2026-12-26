@@ -14,6 +14,7 @@
 #include "updraft/fleet_ui/MyAccountDesk.h"
 #include "updraft/fleet_ui/NewFleetDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
+#include "updraft/fleet_ui/SavedRoot.h"
 #include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
 #include "updraft/fleet_ui/RunReview.h"
@@ -22,7 +23,7 @@
 #include "updraft/fleet_ui/HelpBoard.h"
 #include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/SettingsDesk.h"
-#include "updraft/fleet_ui/SignDesk.h"
+#include "updraft/fleet_ui/ApproveDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/fleet_ui/SoftwareDesk.h"
 #include "updraft/packager_ui/PackagerDesk.h"
@@ -37,6 +38,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     QML_UNCREATABLE("made by FleetWindow")
     Q_PROPERTY(updraft::fleet_ui::SignInModel *signIn READ signIn CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::OverviewModel *overview READ overview CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SavedRoot *savedRoot READ savedRoot CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AlertsDesk *alerts READ alerts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::HelpBoard *help READ help CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachinesDesk *machines READ machines CONSTANT FINAL)
@@ -58,10 +60,10 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SettingsDesk *settings READ settings CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::FilesDesk *files READ files CONSTANT FINAL)      // what a machine sent back
     Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
+    Q_PROPERTY(updraft::fleet_ui::ApproveDesk *approving READ approving CONSTANT FINAL)   // the one question before a key approves
     Q_PROPERTY(updraft::fleet_ui::ConfirmDesk *confirm READ confirm CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SureDesk *sure READ sure CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RunReview *review READ review CONSTANT FINAL)    // the one before a script is signed
+    Q_PROPERTY(updraft::fleet_ui::RunReview *review READ review CONSTANT FINAL)    // the one before a script is approved
     Q_PROPERTY(bool inEditor READ inEditor NOTIFY inEditorChanged FINAL)           // the script editor is used: it asks the questions
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(QString signInWords READ signInWords NOTIFY placeChanged FINAL)     // on a page that has nothing to show yet
@@ -88,6 +90,7 @@ public:
     ConsoleCore *core() const { return m_core; }
     SignInModel *signIn() { return &m_signIn; }
     OverviewModel *overview() { return &m_overview; }
+    SavedRoot *savedRoot() { return &m_savedRoot; }
     AlertsDesk *alerts() { return &m_alerts; }
     HelpBoard *help() { return &m_help; }
     MachinesDesk *machines() { return &m_machines; }
@@ -109,7 +112,7 @@ public:
     bool adding() const { return m_place == Software && m_adding; }
     void setAdding(bool on);
     PlanForm *plan() { return &m_plan; }
-    SignDesk *signing() { return &m_signing; }
+    ApproveDesk *approving() { return &m_approving; }
     ConfirmDesk *confirm() { return &m_confirm; }
     SureDesk *sure() { return &m_sure; }
     SessionWindows *sessions() { return &m_sessions; }                  // terminals and screens, in windows of their own
@@ -186,6 +189,7 @@ private:
     ConsoleCore *m_core;
     SignInModel m_signIn;
     OverviewModel m_overview;
+    SavedRoot m_savedRoot;
     AlertsDesk m_alerts;
     HelpBoard m_help;
     MachinesDesk m_machines;
@@ -207,7 +211,7 @@ private:
     QPointer<Publishing> m_publishing;
     SettingsDesk m_settings;
     PlanForm m_plan;
-    SignDesk m_signing;
+    ApproveDesk m_approving;
     SureDesk m_sure;
     ConfirmDesk m_confirm;
     RunReview m_review;

@@ -52,7 +52,7 @@ public:
         { Session s(m, u); REQUIRE(s.install()); id = s.engine.machineId(); }
 
         const auto next = base::Crypto::generateKeyPair();
-        u.signWith(next.secretKey);
+        u.approveWith(next.secretKey);
         u.policy(2, UpdateFolder::channel("2.0.0"));
         u.release("2.0.0");
         { Session s(m, u); REQUIRE((!s.check() && contains(s.why, "does not trust"))); }
@@ -86,7 +86,7 @@ public:
 
         // with the old key again: refused, and why the file beside it was not used is said too
         UpdateFolder::put(u.root() + "/trust.json", "nonsense");
-        u.signWith({});
+        u.approveWith({});
         u.policy(4);
         { Session s(m, u); REQUIRE((!s.check() && contains(s.why, "trust.json"))); }
     }
@@ -106,12 +106,12 @@ public:
         // the root signs trust files only
         UpdateFolder other;
         FakeMachine n;
-        other.signWith(other.fleet.rootPair.secretKey);
+        other.approveWith(other.fleet.rootPair.secretKey);
         other.policy(1);
         REQUIRE(!Session(n, other).check());
-        other.signWith({});
+        other.approveWith({});
         other.policy(1);
-        other.signWith(other.fleet.rootPair.secretKey);
+        other.approveWith(other.fleet.rootPair.secretKey);
         other.release("1.0.0");
         REQUIRE(contains(refusedAs(n, other, other.settings()), "does not trust"));
     }

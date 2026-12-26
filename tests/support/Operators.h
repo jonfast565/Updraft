@@ -35,15 +35,15 @@ struct Operator {
 
 class Operators {
 public:
-    static TestFleet fleet(const std::vector<const Operator *> &people, const std::vector<std::string> &cosign = {}, base::TimePoint now = base::Time::now(), std::chrono::hours lasts = 90 * TestFleet::kDay)
+    static TestFleet fleet(const std::vector<const Operator *> &people, const std::vector<std::string> &needsTwo = {}, base::TimePoint now = base::Time::now(), std::chrono::hours lasts = 90 * TestFleet::kDay)
     {
         TestFleet f(now);
         f.lasts = lasts;
         for (const Operator *p : people) f.enter(p->id(), Account::Kind::Person, p->rights(), p->label, p->pair);
-        f.file.cosign = cosign;
+        f.file.twoPersonActions = needsTwo;
         return f;
     }
-    static Trust trust(const std::vector<const Operator *> &people, const std::vector<std::string> &cosign = {}, base::TimePoint now = base::Time::now()) { return fleet(people, cosign, now).trust(); }
+    static Trust trust(const std::vector<const Operator *> &people, const std::vector<std::string> &needsTwo = {}, base::TimePoint now = base::Time::now()) { return fleet(people, needsTwo, now).trust(); }
 
     static std::string sign(fleet::Command c, const Operator &by)
     {
@@ -53,7 +53,7 @@ public:
     // The envelope with these signatures, each by `by` over the payload, in this order. The command is the first one's unless it says so.
     static std::string envelope(fleet::Command c, const std::vector<const Operator *> &by)
     {
-        c.cosign = true;
+        c.needsTwo = true;
         if (c.account.empty()) c.account = by.front()->id();
         return envelopeOf(fleet::CommandCodec::encode(c), by);
     }

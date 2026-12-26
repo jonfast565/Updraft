@@ -8,7 +8,7 @@ namespace updraft::fleet {
 using base::Json;
 
 namespace {
-bool reject(std::string *why, const std::string &reason)
+bool refuse(std::string *why, const std::string &reason)
 {
     if (why) *why = reason;
     return false;
@@ -31,12 +31,12 @@ bool RuleException::validReason(std::string_view text)
 
 bool RuleException::read(const Json &body, base::TimePoint now, RuleException *out, std::string *why)
 {
-    if (!body.isObject() || body.object().size() != 2 || !body["reason"].isString() || !body["until"].isString()) return reject(why, "expected {\"reason\": \"...\", \"until\": \"YYYY-MM-DD\"}");
+    if (!body.isObject() || body.object().size() != 2 || !body["reason"].isString() || !body["until"].isString()) return refuse(why, "expected {\"reason\": \"...\", \"until\": \"YYYY-MM-DD\"}");
     const std::string &reason = body["reason"].asString(), &until = body["until"].asString();
-    if (!validReason(reason)) return reject(why, "an exception needs a reason of at most " + std::to_string(kMaxReasonChars) + " characters, on one line");
-    if (!dayStart(until)) return reject(why, "until must be a day like 2027-03-01");
-    if (until < day(now)) return reject(why, "until is in the past");
-    if (until > day(now + std::chrono::hours(24 * kMaxDays))) return reject(why, "an exception lasts a year at most");
+    if (!validReason(reason)) return refuse(why, "an exception needs a reason of at most " + std::to_string(kMaxReasonChars) + " characters, on one line");
+    if (!dayStart(until)) return refuse(why, "until must be a day like 2027-03-01");
+    if (until < day(now)) return refuse(why, "until is in the past");
+    if (until > day(now + std::chrono::hours(24 * kMaxDays))) return refuse(why, "an exception lasts a year at most");
     out->reason = base::Text::trimmed(reason);
     out->until = until;
     return true;

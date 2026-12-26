@@ -283,7 +283,7 @@ QString SortingForm::whyNot(ConsoleCore *core, const CatalogStore *store, Kind k
 {
     if (kind == Software || kind == Collection) return store->whyNot();
     if (!core->sorting()->known()) return core->sorting()->problem().isEmpty() ? tr("The categories are not loaded.") : core->sorting()->problem();
-    if (kind == Machines) return core->sorting()->whyNotSign();
+    if (kind == Machines) return core->sorting()->whyNotApprove();
     return core->session()->gate()->may("operator") ? QString() : core->session()->gate()->why("operator");
 }
 

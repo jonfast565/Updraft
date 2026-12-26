@@ -20,10 +20,10 @@ constexpr std::string_view kPurpose = "updraft sealed box v1";
 
 SealedBox::Keys::~Keys() { sodium_memzero(secretKey.data(), secretKey.size()); }
 
-std::optional<SealedBox::Keys> SealedBox::keysFor(std::string_view signingKey)
+std::optional<SealedBox::Keys> SealedBox::keysFor(std::string_view approvalKey)
 {
-    if (!sodiumReady() || signingKey.size() != base::Crypto::kSecretKeyBytes) return std::nullopt;
-    std::string seed = base::Crypto::hmacSha256(kPurpose, signingKey);
+    if (!sodiumReady() || approvalKey.size() != base::Crypto::kSecretKeyBytes) return std::nullopt;
+    std::string seed = base::Crypto::hmacSha256(kPurpose, approvalKey);
     if (seed.size() != crypto_box_SEEDBYTES) return std::nullopt;
     Keys k{std::string(crypto_box_PUBLICKEYBYTES, '\0'), std::string(crypto_box_SECRETKEYBYTES, '\0')};
     crypto_box_seed_keypair(u(k.publicKey), u(k.secretKey), u(seed));

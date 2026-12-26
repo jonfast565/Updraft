@@ -70,7 +70,7 @@ struct Whole {
         h.chunk = [](const std::string &, const agent::ScriptChunk &) {};
         h.log = [this](const std::string &, const std::string &m) { history += m + "\n"; };
         h.changed = [this] { if (socket) socket->announce(); };
-        h.trust = [this](const fleet::SignedBy &) { return *Json::parse(test::Operators::fleet({&alex}).json()); };
+        h.trust = [this](const fleet::ApprovedBy &) { return *Json::parse(test::Operators::fleet({&alex}).json()); };
         h.openHelper = [this](const std::string &pass) { return start(pass); };
         h.lockScreen = [this] { ++locks; };
         broker = std::make_unique<DeskBroker>(test::TestLoop::loop(), std::move(o), std::move(h));

@@ -12,7 +12,7 @@
 #include "updraft/publish/PolicyChanges.h"
 #include "updraft/base/Fs.h"
 #include "updraft/keys/KeyBackup.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include "FuzzSupport.h"
 
@@ -28,7 +28,7 @@ public:
         f.person("alex", {"release", "command:run-script"}, "Alex from IT");
         f.person("sam", {"command:run-script"});
         f.service("server", {"policy", "software"});
-        f.file.cosign = {"run-script"};
+        f.file.twoPersonActions = {"run-script"};
         f.file.revoked = {"eve"};
         f.file.keptReleases = {std::string(64, 'a')};
         const std::string good = f.json(), sig = f.sig();
@@ -99,7 +99,7 @@ public:
             r.texts.push_back(text);
             r.requests.push_back(*certs::Renewal::parse(text, nullptr));
         }
-        const std::string good = r.toJson().dump(), wanted = keys::SigningKey::publicKeyOf(next);
+        const std::string good = r.toJson().dump(), wanted = keys::ApprovalKey::publicKeyOf(next);
         const Trust known = f.trust();
         const auto from = f.start;
         int renewed = 0;

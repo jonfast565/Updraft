@@ -1,7 +1,7 @@
 #pragma once
 #include "AuditLog.h"
 #include "ProofLedger.h"
-#include "ServerSigner.h"
+#include "ServerApprover.h"
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
 #include "updraft/httpserver/HttpServer.h"
@@ -26,11 +26,11 @@ class MachineRegister {
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
-    using Answer = ServerSigner::Answer;
+    using Answer = ServerApprover::Answer;
     static constexpr int kMostUses = 10000, kMostCodes = 500;
     static constexpr std::chrono::hours kLongestCode{366 * 24}, kLasts{90 * 24};
 
-    MachineRegister(updraft::db::Database &db, ServerSigner &signer, AuditLog &audit) : m_db(db), m_signer(signer), m_audit(audit) {}
+    MachineRegister(updraft::db::Database &db, ServerApprover &approver, AuditLog &audit) : m_db(db), m_approver(approver), m_audit(audit) {}
     static bool createTables(updraft::db::Database &db);
     bool open(std::string *err);                           // makes the tables too
 
@@ -68,7 +68,7 @@ private:
     std::string certify(Row *r, TimePoint now);
 
     updraft::db::Database &m_db;
-    ServerSigner &m_signer;
+    ServerApprover &m_approver;
     AuditLog &m_audit;
     std::string m_realm;
 };

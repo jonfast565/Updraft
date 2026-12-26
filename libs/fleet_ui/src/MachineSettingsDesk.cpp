@@ -22,7 +22,7 @@ namespace {
 QString q(const std::string &s) { return QString::fromStdString(s); }
 QString machines(int n) { return n == 1 ? MachineSettingsDesk::tr("1 machine") : MachineSettingsDesk::tr("%1 machines").arg(n); }
 
-// A signed value, part by part. Characters that don't show or turn the line around are named instead of drawn.
+// An approved value, part by part. Characters that don't show or turn the line around are named instead of drawn.
 class Plain {
 public:
     static QString text(const std::string &s)
@@ -68,7 +68,7 @@ private:
 } // namespace
 
 MachineSettingsDesk::MachineSettingsDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_source(core->client()), m_places({"group", "text", "line"}), m_rows({"group", "text", "value", "from", "note", "own", "byPerson"}), m_offers({"text", "line"}), m_signing({"text", "value", "line"}), m_stands({"text", "line", "tone", "machine"}), m_live(core->client())
+    : QObject(parent), m_core(core), m_source(core->client()), m_places({"group", "text", "line"}), m_rows({"group", "text", "value", "from", "note", "own", "byPerson"}), m_offers({"text", "line"}), m_approving({"text", "value", "line"}), m_stands({"text", "line", "tone", "machine"}), m_live(core->client())
 {
     connect(&m_source, &FleetSettings::changed, this, &MachineSettingsDesk::loaded);
     connect(&m_source, &FleetSettings::changed, &m_live, &LiveTimer::answered);
@@ -111,7 +111,7 @@ void MachineSettingsDesk::setShown(bool shown)
 void MachineSettingsDesk::empty()
 {
     m_form.close();
-    dropSigning();
+    dropApproving();
     m_place = {};
     m_search.clear();
     m_chosen.clear();
@@ -199,7 +199,7 @@ void MachineSettingsDesk::propose(const QString &machine, const QString &path, c
     if (!e || !whyNotSet().isEmpty()) return;
     m_source.set(m_place, path, value, [this, e](const QString &why) {
         if (!why.isEmpty()) return m_core->showNotice(why, Tone::Danger);
-        if (e->part == Part::Protected) askToSign();
+        if (e->part == Part::Protected) askToApprove();
         else m_core->showNotice(tr("Saved. The machine gets it with its next report."), Tone::Success);
     });
 }
@@ -503,32 +503,46 @@ QList<QVariantMap> MachineSettingsDesk::describe(const FleetSettings::Waiting &a
     return rows;
 }
 
-void MachineSettingsDesk::askToSign()
+void MachineSettingsDesk::askToApprove()
 {
     if (!roleWhy().isEmpty()) return;
     m_source.loadWaiting([this, turn = ++m_turn](const FleetSettings::Waiting &all, const QString &why) {
         if (turn != m_turn) return;
         if (!why.isEmpty()) return m_core->showNotice(why, Tone::Danger);
         if (all.empty()) { m_core->showNotice(tr("Nothing waits for approval."), Tone::Neutral); return m_source.load(); }
-        m_toSign = all;
-        m_signing.put(describe(all, [this](const std::string &m) { return m_core->joinDesk()->nameOf(q(m)).toStdString(); }));
-        emit signWanted();
+        m_toApprove = all;
+        m_approving.put(describe(all, [this](const std::string &m) { return m_core->joinDesk()->nameOf(q(m)).toStdString(); }));
+        emit approveWanted();
     });
 }
 
-void MachineSettingsDesk::sign()
+QString MachineSettingsDesk::approveDoubt() const
 {
-    const FleetSettings::Waiting all = m_toSign;
-    dropSigning();
-    if (!all.empty() && roleWhy().isEmpty()) m_source.sign(all);
+    std::vector<std::string> ids;
+    for (const auto &w : m_toApprove) if (std::find(ids.begin(), ids.end(), w.file.machine) == ids.end()) ids.push_back(w.file.machine);
+    return m_core->joinDesk()->doubts(ids);
 }
 
-void MachineSettingsDesk::dropSigning()
+QString MachineSettingsDesk::approveRest() const
+{
+    QStringList out;
+    for (const std::string &line : keys::MachineDesk::rest(m_toApprove, [this](const std::string &m) { return m_core->joinDesk()->nameOf(q(m)).toStdString(); })) out << Plain::text(line);
+    return out.join(u'\n');
+}
+
+void MachineSettingsDesk::approve()
+{
+    const FleetSettings::Waiting all = m_toApprove;
+    dropApproving();
+    if (!all.empty() && roleWhy().isEmpty()) m_source.approve(all);
+}
+
+void MachineSettingsDesk::dropApproving()
 {
     ++m_turn;
-    m_toSign.clear();
-    m_signing.put({});
-    emit signDone();
+    m_toApprove.clear();
+    m_approving.put({});
+    emit approveDone();
 }
 
 } // namespace updraft::fleet_ui

@@ -16,7 +16,7 @@ enum class Access {
     Viewer,
     Operator,
     Admin,          // of accounts and the server, and what can't be undone: a person's admin account, never the shared token
-    Signing,        // as Admin, with a second factor shown lately: what makes the server sign, or changes who may
+    Approving,        // as Admin, with a second factor shown lately: what makes the server sign, or changes who may
     Automatic,      // only a program, with an access key that an admin made for that: a command nobody signs. A person signs their own
 };
 

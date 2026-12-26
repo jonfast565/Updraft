@@ -7,7 +7,7 @@ namespace updraft::fleet {
 using base::Json;
 
 namespace {
-bool reject(std::string *why, const char *text)
+bool refuse(std::string *why, const char *text)
 {
     if (why) *why = text;
     return false;
@@ -32,14 +32,14 @@ bool Wake::validNetwork(std::string_view name)
 
 bool Wake::read(const Json &o, Wake *out, std::string *why)
 {
-    if (!o.isObject() || o.object().size() != 1 || !o["macs"].isArray()) return reject(why, "wake must be {\"macs\": [...]} and nothing else");
+    if (!o.isObject() || o.object().size() != 1 || !o["macs"].isArray()) return refuse(why, "wake must be {\"macs\": [...]} and nothing else");
     Wake w;
     for (const Json &m : o["macs"].array()) {
-        if (!m.isString() || !validMac(m.asString())) return reject(why, "wake.macs: each must be a hardware address like 0a:1b:2c:3d:4e:5f");
-        if (std::find(w.macs.begin(), w.macs.end(), m.asString()) != w.macs.end()) return reject(why, "wake.macs: each address once");
+        if (!m.isString() || !validMac(m.asString())) return refuse(why, "wake.macs: each must be a hardware address like 0a:1b:2c:3d:4e:5f");
+        if (std::find(w.macs.begin(), w.macs.end(), m.asString()) != w.macs.end()) return refuse(why, "wake.macs: each address once");
         w.macs.push_back(m.asString());
     }
-    if (w.macs.empty() || w.macs.size() > kMaxAddresses) return reject(why, "wake.macs needs 1 to 50 hardware addresses");
+    if (w.macs.empty() || w.macs.size() > kMaxAddresses) return refuse(why, "wake.macs needs 1 to 50 hardware addresses");
     *out = std::move(w);
     return true;
 }

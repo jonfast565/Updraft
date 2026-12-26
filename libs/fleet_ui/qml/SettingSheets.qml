@@ -4,7 +4,7 @@ import QtQuick.Templates as T
 import Updraft.Settings
 import Updraft.Style
 
-// What Settings asks: one value, for whom else, and what a person is about to sign.
+// What Settings asks: one value, for whom else, and what a person is about to approve.
 Item {
     id: sheets
     required property MachineSettingsDesk desk
@@ -44,31 +44,33 @@ Item {
         }
     }
     USheet {
-        id: sign
-        objectName: "signSettingsSheet"
+        id: approve
+        objectName: "approveSettingsSheet"
         title: qsTr("Approve settings")
         words: qsTr("These can make a machine run a program, get software from somewhere else or give somebody administrator rights. Check them first.")
         width: Math.min(600, sheets.most)
         stays: true
         verb: qsTr("Approve")
         first: lines
-        onSubmitted: sheets.desk.sign()
-        onClosed: sheets.desk.dropSigning()
+        onSubmitted: sheets.desk.approve()
+        onClosed: sheets.desk.dropApproving()
         Connections {
             target: sheets.desk
-            function onSignWanted(): void { sign.open(); }
-            function onSignDone(): void { sign.close(); }
+            function onApproveWanted(): void { approve.open(); }
+            function onApproveDone(): void { approve.close(); }
         }
+        UText { objectName: "approveRest"; width: parent.width; visible: text !== ""; text: sheets.desk.approveRest }
+        UText { objectName: "approveDoubt"; width: parent.width; visible: text !== ""; text: sheets.desk.approveDoubt; color: Theme.tones[4] }
         ListView {
             id: lines
-            objectName: "toSign"
+            objectName: "toApprove"
             width: parent.width
             height: Math.min(contentHeight, sheets.tall - 30)
             clip: true
             activeFocusOnTab: true
             keyNavigationEnabled: true
             boundsBehavior: Flickable.StopAtBounds
-            model: sheets.desk.signing
+            model: sheets.desk.approving
             Accessible.role: Accessible.List
             Accessible.name: qsTr("What you would approve")
             T.ScrollBar.vertical: UScroll {}

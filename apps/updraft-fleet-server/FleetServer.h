@@ -24,8 +24,8 @@
 #include "Repository.h"
 #include "Retention.h"
 #include "LiveChannel.h"
-#include "ServerSigner.h"
-#include "AutomationSigner.h"
+#include "ServerApprover.h"
+#include "AutomationApprover.h"
 #include "TrustDesk.h"
 #include "TrustWatch.h"
 #include "UpdateFolder.h"
@@ -67,7 +67,7 @@ namespace updraft::test { class TestMachines; }
 //   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in place of
 //                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
 //   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST /admin/pending/<id>/cosign|decline
-//   This server's own signatures: ServerSigner.h, and commands without a person: AutomationSigner.h. Requests for certificates and the trust file: TrustDesk.h
+//   This server's own signatures: ServerApprover.h, and commands without a person: AutomationApprover.h. Requests for certificates and the trust file: TrustDesk.h
 //   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk or --desk-port)
 //   GET  /updates/...   -> a file of the signed update folder (UpdateFolder.h, --updates); no token
 //   POST /mcp           the admin API as tools for AI clients (McpDoor.h, --mcp)
@@ -81,8 +81,8 @@ class FleetServer {
 public:
     struct Options {
         updraft::http::HttpServer::Options http;
-        ServerSigner::Options signer;   // off: this server signs nothing
-        AutomationSigner::Options automation;   // off: no command goes out that a person did not sign
+        ServerApprover::Options approver;   // off: this server signs nothing
+        AutomationApprover::Options automation;   // off: no command goes out that a person did not sign
         std::string dataFile;      // "" = in memory (ignored when dbUrl is set)
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
         std::string adminToken;    // "" = no admin API
@@ -120,7 +120,7 @@ public:
     void exclusively(const std::function<void()> &f);
     AccountsApi &accounts() { return *m_accounts; }   // after start(), inside exclusively()
     AlertDesk &alerts() { return *m_alerts; }          // the same
-    std::string signerRequest() const { return m_signer->waiting(); }   // the same; "" = its key has its certificate
+    std::string approverRequest() const { return m_approver->waiting(); }   // the same; "" = its key has its certificate
 
 private:
     using Json = updraft::base::Json;
@@ -131,8 +131,8 @@ private:
     Json takeReports(const std::string &machine, const Json &sent);   // of a machine that proved who it is; the answer
     void handle(const ResponderPtr &s, const Request &r);
     bool handleMachine(const ResponderPtr &s, const Request &r);
-    ServerSigner::Answer answerMachine(const Request &r);   // joining, renewing and reports, however they came
-    ServerSigner::Answer takeReport(const Request &r, const std::string &machine);
+    ServerApprover::Answer answerMachine(const Request &r);   // joining, renewing and reports, however they came
+    ServerApprover::Answer takeReport(const Request &r, const std::string &machine);
     void handleLive(const ResponderPtr &s, const Request &r, const std::string &machine);
     void wake(std::string_view envelope);   // tells the agents a command was queued
     void handleFleet(const ResponderPtr &s, const Request &r);
@@ -191,8 +191,8 @@ private:
     std::unique_ptr<Housekeeper> m_housekeeper;
     UpdateFolder m_updates;
     FleetTrust m_trust;
-    std::unique_ptr<ServerSigner> m_signer;
-    std::unique_ptr<AutomationSigner> m_automation;
+    std::unique_ptr<ServerApprover> m_approver;
+    std::unique_ptr<AutomationApprover> m_automation;
     std::unique_ptr<TrustDesk> m_trustDesk;
     std::unique_ptr<Repository> m_repository;
     std::unique_ptr<MachineRegister> m_register;

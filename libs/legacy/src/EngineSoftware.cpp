@@ -177,8 +177,8 @@ SoftwareOffer::Facts Engine::offerFacts(const std::string &id, std::string *vers
     f.vendors = m_config.external.enabled;
     f.requests = m_config.report.requests && hasFleet();
     const SettingsKeeper fleet = SettingsKeeper::parse(m_state.settings);
-    const auto declined = fleet.declined();
-    f.declined = std::find(declined.begin(), declined.end(), id) != declined.end();
+    const auto denied = fleet.denied();
+    f.denied = std::find(denied.begin(), denied.end(), id) != denied.end();
     const auto items = fleet.assigned(m_config.locks);
     const auto item = items.find(id);
     f.required = item != items.end() && item->second.required;
@@ -243,7 +243,7 @@ SoftwareStatus Engine::softwareOf(const std::string &id) const
     s.install = offer.install();
     s.remove = offer.remove(true);
     s.request = offer.request();
-    s.declined = f.asked && f.declined;
+    s.denied = f.asked && f.denied;
     return s;
 }
 

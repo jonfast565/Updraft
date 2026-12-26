@@ -118,7 +118,7 @@ void ViewerLine::hello(const std::string &message)
     const auto h = Handshake::decode(message);
     if (!h) return end("protocol");
     const std::string t = SessionProof::text(m_opt.session, m_opt.keys.publicKey, h->hostKey, m_opt.machineId, m_opt.use);
-    if (!SessionProof::signedBy(h->machineKey, h->signature, t)) return end("not-the-machine");
+    if (!SessionProof::approvedBy(h->machineKey, h->signature, t)) return end("not-the-machine");
     const bool known = h->machineKey == m_opt.expectedKey;
     if (!known && !m_opt.expectedKey.empty()) return end("key-changed");
     auto keys = Handshake::viewer(m_opt.keys, h->hostKey, t);

@@ -11,7 +11,7 @@ using base::Json;
 using publish::CatalogChanges;
 using publish::CatalogEditor;
 using publish::PolicyPublisher;
-using keys::SigningKey;
+using keys::ApprovalKey;
 
 namespace { QString q(const std::string &s) { return QString::fromStdString(s); } }
 
@@ -115,7 +115,7 @@ QString CatalogStore::whyNot() const
     if (state() == Nowhere) return tr("Choose where approved files go in Settings, Publishing.");
     if (state() != Ready) return tr("The catalogue is not loaded.");
     if (m_busy) return tr("Another change is being saved.");
-    return byServer() ? m_core->sorting()->whyNotSign() : m_core->session()->session() && !m_core->session()->gate()->may("operator") ? m_core->session()->gate()->why("operator") : QString();
+    return byServer() ? m_core->sorting()->whyNotApprove() : m_core->session()->session() && !m_core->session()->gate()->may("operator") ? m_core->session()->gate()->why("operator") : QString();
 }
 
 // ---- pictures
@@ -136,11 +136,11 @@ void CatalogStore::submit(Edit edit, Done done)
     if (const QString why = whyNot(); !why.isEmpty()) return done(why);
     if (const QString why = doubt(); !why.isEmpty()) return done(tr("%1 Approve it again first.").arg(why));
     if (!asksForKey(edit)) return begin(std::move(edit), {}, std::move(done));
-    const SignQuestion question = edit.question;
+    const ApprovalQuestion question = edit.question;
     m_core->askKey(question, [self = QPointer(this), edit = std::move(edit), done = std::move(done)](const keys::KeyRef &key) { if (self) self->begin(edit, key, done); });
 }
 
-void CatalogStore::resign(Done done)
+void CatalogStore::approveAgain(Done done)
 {
     if (const QString why = whyNot(); !why.isEmpty()) return done(why);
     CatalogChanges changes;
@@ -158,10 +158,10 @@ void CatalogStore::finish(const QString &why, const Done &done)
     done(why);
 }
 
-std::string CatalogStore::sign(Grant g, const std::string &key, Json *change) const
+std::string CatalogStore::approve(Grant g, const std::string &key, Json *change) const
 {
     const auto now = base::Time::now();
-    if (const std::string bad = m_core->fleetTrust()->trust().signingProblem(Right::kGrant, SigningKey::publicKeyOf(key), now); !bad.empty()) return "machines would refuse a grant approved with this key: " + bad;
+    if (const std::string bad = m_core->fleetTrust()->trust().approvalProblem(Right::kGrant, ApprovalKey::publicKeyOf(key), now); !bad.empty()) return "machines would refuse a grant approved with this key: " + bad;
     g.number = m_editor.nextNumber(g.package, now);
     g.issued = std::chrono::floor<std::chrono::seconds>(now);
     const std::string text = g.dump();
@@ -174,12 +174,12 @@ void CatalogStore::begin(Edit edit, const keys::KeyRef &ref, Done done)
     if (m_busy) return done(tr("Another change is being saved."));
     m_busy = true;
     emit changed();
-    const auto key = ref.none() ? SigningKey() : SigningKey::load(ref);
+    const auto key = ref.none() ? ApprovalKey() : ApprovalKey::load(ref);
     if (!ref.none() && !key.ok()) return finish(q(key.error), done);
     CatalogChanges changes;
     if (edit.grant) {
         Json change;
-        if (const std::string why = sign(*edit.grant, key.key, &change); !why.empty()) return finish(q(why), done);
+        if (const std::string why = approve(*edit.grant, key.key, &change); !why.empty()) return finish(q(why), done);
         changes.add(std::move(change));
     }
     const Json rest = edit.changes.toJson();
@@ -198,7 +198,7 @@ void CatalogStore::begin(Edit edit, const keys::KeyRef &ref, Done done)
     });
 }
 
-// Tried here first, whoever signs it: the reason then comes at once.
+// Tried here first, whoever approves it: the reason then comes at once.
 void CatalogStore::make(CatalogChanges changes, const std::string &key, Done done)
 {
     CatalogEditor next = m_editor;
@@ -221,7 +221,7 @@ void CatalogStore::askServer(const CatalogChanges &changes, Done done)
 void CatalogStore::publish(CatalogEditor editor, const std::string &key, Done done)
 {
     const Trust &trust = m_core->fleetTrust()->trust();
-    std::string why = trust.signingProblem(Right::kSoftware, SigningKey::publicKeyOf(key), base::Time::now());
+    std::string why = trust.approvalProblem(Right::kSoftware, ApprovalKey::publicKeyOf(key), base::Time::now());
     if (!why.empty()) return finish(tr("Machines would refuse a catalogue approved with this key: %1.").arg(q(why)), done);
     const auto made = editor.finish(key, &why);
     if (!made) return finish(q(why), done);

@@ -1,12 +1,12 @@
 #pragma once
 #include "updraft/fleet_ui/FleetTrust.h"
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
 #include "updraft/ui_style/Theme.h"
 
 namespace updraft::fleet_ui {
 
-// "Fleet" in Settings: the root certificate a person chose for this computer, and who may sign by the newest trust file it signed. What is
+// "Fleet" in Settings: the root certificate a person chose for this computer, and who may approve by the newest trust file it approved. What is
 // shown is what keys::KnownFleet checked, never what a server only says.
 class UPDRAFT_FLEET_UI_EXPORT FleetDesk : public QObject {
     Q_OBJECT

@@ -3,7 +3,7 @@
 #include "ScriptWorld.h"
 #include "updraft/bundle/BundleMaker.h"
 #include "updraft/fleet_ui/JobControls.h"
-#include "updraft/fleet_ui/SignedScripts.h"
+#include "updraft/fleet_ui/ApprovedScripts.h"
 
 #include <QBuffer>
 
@@ -83,7 +83,7 @@ public:
 
         // the server's copy is never believed over what this console signed
         const O tampered{{"script", O{{"interpreter", "bash"}, {"body", "rm -rf /\n"}}}};
-        d->showScript(tampered, SignedScripts::Entry{"bash", QString::fromStdString(kBash)});
+        d->showScript(tampered, ApprovedScripts::Entry{"bash", QString::fromStdString(kBash)});
         REQUIRE(d->source().contains("differs"));
         REQUIRE(d->script().contains("CACHE"));
         const O gone{{"removed", O{{"at", "2026-12-21T12:00:00Z"}, {"reason", "age"}, {"days", 60}}}, {"script", QJsonValue()}};
@@ -169,10 +169,10 @@ public:
         UPDRAFT_COMPARE(d->name(), QString("3 jobs"));
         w.look("scripts-5-several");
         REQUIRE(QuickLook::click(w.w(), "scriptAct" + QString::number(int(Op::Stop))));
-        UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 5000);
-        REQUIRE(QuickLook::text(w.w(), "signSummary").contains("Build Mac"));
+        UPDRAFT_TRY(QuickLook::item(w.w(), "approveSummary"), 5000);
+        REQUIRE(QuickLook::text(w.w(), "approveSummary").contains("Build Mac"));
         REQUIRE(QuickLook::click(w.w(), "no"));
-        UPDRAFT_TRY(!QuickLook::item(w.w(), "signSummary"), 5000);
+        UPDRAFT_TRY(!QuickLook::item(w.w(), "approveSummary"), 5000);
         UPDRAFT_COMPARE(w.sent(), 3);          // nothing was signed
 
         // a poll keeps what is chosen; Shift chooses up to a row, a box one more
@@ -284,7 +284,7 @@ public:
         REQUIRE(!w.desk()->inEditor());                      // asked here: no editor opens for it
         REQUIRE(!w.made->editor()->made());
         UPDRAFT_COMPARE(r->fingerprint(), code_edit::ScriptText::fingerprint(QByteArray::fromStdString(kBash)));
-        UPDRAFT_COMPARE(r->facts().last().toMap()["value"].toString(), QString("Build Mac"));
+        UPDRAFT_COMPARE(r->facts().last().toMap()["value"].toString(), QString("Build Mac, Front desk"));   // everyone it is encrypted for
         REQUIRE((!r->counts() && !r->leaveOut()));
         w.look("scripts-9-again");
         QTest::keyClick(w.w(), Qt::Key_Return);
@@ -299,7 +299,7 @@ public:
         UPDRAFT_TRY_COMPARE(w.sent(), 2, 10000);
         REQUIRE(!w.made->editor()->made());
         UPDRAFT_TRY((w.client.refresh(), commands->list()->count() == 2), 10000);
-        const auto again = w.core.signedScripts().find(w.core.scriptDesk()->lastCommand());
+        const auto again = w.core.approvedScripts().find(w.core.scriptDesk()->lastCommand());
         REQUIRE((again && again->whole));
         UPDRAFT_COMPARE(again->whole->body, kBash);
         UPDRAFT_COMPARE(again->whole->args, c.script.args);
@@ -307,7 +307,7 @@ public:
 
     // Scheduled in the review, then seen as a task and its runs, paused and stopped.
     // A draft of an AI client: read in full, sealed and signed by a person, and then it doesn't wait any more.
-    void aDraftedScriptIsSignedOnce()
+    void aDraftedScriptIsApprovedOnce()
     {
         ScriptWorld w;
         const Json draft = Json().set("command", *Json::parse(R"({"action":"run-script","script":{"interpreter":"sh","body":"echo drafted"},"machines":[")" + std::string(ScriptWorld::kMac) + R"("]})")).set("reason", "To see");
@@ -321,7 +321,7 @@ public:
         w.client.refresh();
         UPDRAFT_TRY_COMPARE(d->waiting()->count(), 1, 10000);
         d->chooseWaiting(QString::fromStdString(id));
-        REQUIRE(QuickLook::click(w.w(), "signDraft"));
+        REQUIRE(QuickLook::click(w.w(), "approveDraft"));
         const auto shown = [&w] { const QObject *s = w.w()->findChild<QObject *>("runSheet"); return s && s->property("opened").toBool(); };
         UPDRAFT_TRY(shown() && QuickLook::enabled(w.w(), "yes"), 10000);
         REQUIRE(QuickLook::click(w.w(), "yes"));
@@ -358,8 +358,8 @@ public:
         UPDRAFT_TRY_COMPARE(w.sent(), 1, 10000);
         UPDRAFT_TRY(!w.core.scriptDesk()->lastCommand().isEmpty(), 10000);
         const std::string task = w.core.scriptDesk()->lastCommand().toStdString();
-        const auto signedHere = w.core.signedScripts().find(QString::fromStdString(task));
-        REQUIRE(signedHere);
+        const auto approvedHere = w.core.approvedScripts().find(QString::fromStdString(task));
+        REQUIRE(approvedHere);
 
         const auto say = [&](const std::string &id, const char *outcome, const char *code) { w.report(ScriptWorld::entry("command_result", id, ScriptWorld::kMac).set("outcome", outcome).set("code", code).set("final", true)); };
         say(task, "applied", "scheduled");
@@ -449,6 +449,11 @@ public:
         f->key()->use(QString::fromStdString(w.path("publisher.key")));
         f->showPictures();
         REQUIRE((f->pictures().isEmpty() && f->problem().contains("no picture")));
+        const QByteArray sealed = QByteArray::fromStdString(files);
+        f->ask({QString::fromStdString(id), ScriptWorld::kMac, sealed, {}}, true);   // whose key it is, nobody said
+        UPDRAFT_TRY(QuickLook::text(w.w(), "filesDoubt").contains("may not have sent these"), 5000);
+        f->ask({QString::fromStdString(id), ScriptWorld::kMac, sealed, {w.stranger.publicKey}}, true);
+        UPDRAFT_COMPARE(f->doubt(), QString());
     }
 };
 
@@ -458,6 +463,6 @@ UPDRAFT_CASE(TstScriptsQuick, jobsAreStoppedAndPausedTogether)
 UPDRAFT_CASE(TstScriptsQuick, aFailedFetchSaysHowOldTheListIs)
 UPDRAFT_CASE(TstScriptsQuick, aCommandsOutputIsOnTheRolloutsPage)
 UPDRAFT_CASE(TstScriptsQuick, aScriptIsSentAgainOnlyThroughItsReview)
-UPDRAFT_CASE(TstScriptsQuick, aDraftedScriptIsSignedOnce)
+UPDRAFT_CASE(TstScriptsQuick, aDraftedScriptIsApprovedOnce)
 UPDRAFT_CASE(TstScriptsQuick, aScriptGetsTimesOfItsOwn)
 UPDRAFT_CASE(TstScriptsQuick, collectedFilesAreSavedAndPicturesShown)

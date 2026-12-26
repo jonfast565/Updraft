@@ -8,16 +8,18 @@ On macOS and Linux the console does all of this at once: [**Set up a fleet…**]
 ```
 updraftctl cert root "Acme"                                    # root.pem and root.key. Keep root.key offline, with a copy
 updraftctl cert request alex                                   # on Alex's computer: a key in its key store, and alex.csr
-updraftctl cert issue alex.csr --may policy,release,commands --label "Alex from IT" \
+updraftctl cert issue alex.csr --fingerprint 1a2b3c4d --may policy,release,commands --label "Alex from IT" \
     --root root.pem --root-key root.key --trust trust.json     # writes trust.json and trust.json.sig
 ```
 
 - Publish `trust.json` and `trust.json.sig` beside `channels.json`. **Without them a machine does nothing it is told.**
 - Machines get `root.pem` and nothing else: `updraftctl fleet init --root root.pem` puts it into `agent.json` as `root_certificate`. The fleet server takes it as `--root root.pem`.
 - Tell each console which fleet it works for: **Settings, Fleet, Choose root certificate…**, or `updraftctl fleet trust root.pem`. Take the file from a person, never from the server. The accounts then come from the server by themselves.
-- **To let the fleet server approve versions and rollouts**, start it with `--updates DIR --root root.pem --approve-as server-berlin --approval-keys DIR2`. It makes a key, leaves a request and prints the key's fingerprint when it starts. Compare that with the one shown, then grant it in the console (**Accounts, Approvals, Grant…**) or with
-  `updraftctl cert issue FINGERPRINT --service --may policy,settings,software --server URL …`. Then nobody needs a key for those; a signed-in admin is enough.
-- A build system is a service: `cert issue build.csr --service --may release`. Give it its key in `UPDRAFT_APPROVAL_KEY`.
+- **To let the fleet server approve versions and rollouts**, start it with `--updates DIR --root root.pem --approve-as server-berlin --approval-keys DIR2`. It makes a key, leaves a request and prints the key's fingerprint when it starts. Read it there, then grant the key in the console (**Accounts, Approvals, Grant…**), which asks for at least its first 8 characters, or with
+  `updraftctl cert issue server-berlin --fingerprint 1a2b3c4d --service --may policy,settings,software --server URL …`. Then nobody needs a key for those; a signed-in admin is enough.
+- **A key that nothing proves** is granted only with its fingerprint: `cert issue`, `cert replace` and a renewal without proof take `--fingerprint`, at least the first 8 characters. Have whoever made the key read them out, by phone for example: `cert request` and `updraftctl key show` print them.
+  What waits on a server is shown without them, because a server that was broken into would show its own key's. A key made on this computer needs none.
+- A build system is a service: `cert issue build.csr --fingerprint … --service --may release`. Give it its key in `UPDRAFT_APPROVAL_KEY`.
 
 Rights are `policy`, `release`, and one for each command, such as `command:run-script`; `commands` stands for all of today's. An action added later is nobody's until somebody grants it. `--machine ID` limits an account to some machines.
 `--automation` instead makes an account that approves without a person: [what it can and can't do](central-control.md#automation).
@@ -29,7 +31,7 @@ updraftctl cert show trust.json            # who may do what, and until when
 updraftctl cert allow alex --may ...       # change it
 updraftctl cert status --server URL        # and which requests wait there
 updraftctl cert renew --server URL         # all that prove themselves: about four times a year
-updraftctl cert renew alex.csr             # one, from a file
+updraftctl cert renew alex.csr             # one, from a file; without proof it takes --fingerprint, too
 updraftctl cert drop alex FINGERPRINT      # end the first, once everything is approved with the second
 updraftctl cert revoke sam                 # end an account at once, for good
 updraftctl cert replace alex new.csr       # its key was stolen: another account in its place
@@ -129,8 +131,8 @@ A result says who approved, by fingerprint; the console puts the names from the 
 
 ## When a key is lost or stolen
 
-- **Lost:** make a new one with `cert request`, then `cert renew alex.csr` and `cert drop` the old one. It has no proof, so compare the fingerprint. The last certificate of an account can't be dropped.
-- **Stolen:** make a new one under another id, then `cert replace alex new.csr`, and publish at once. The old id can't be used again.
+- **Lost:** make a new one with `cert request`, then `cert renew alex.csr --fingerprint …` and `cert drop` the old one. It has no proof, so its owner reads out the fingerprint. The last certificate of an account can't be dropped.
+- **Stolen:** make a new one under another id, then `cert replace alex new.csr --fingerprint …`, and publish at once. The old id can't be used again.
 - **Stolen, as well:** machines that can't reach the update source go on believing it until they can, or until its certificate ends. So deny what waits, change the admin token if it was on the same computer, and look through the results for that key's fingerprint.
 - **The root's key lost:** nothing new can be trusted once the present certificates end. Keep the copy.
 - **The root's key stolen:** whoever has it can issue anything. Machines have to be set up again with a new root. `cert change-root` is for a root that is getting old, not for a stolen one: whoever has it could approve the change too.

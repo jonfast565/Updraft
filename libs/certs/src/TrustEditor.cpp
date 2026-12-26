@@ -150,7 +150,7 @@ std::string TrustEditor::reach(const std::string &id, std::vector<std::string> m
 std::string TrustEditor::twoPeople(std::vector<std::string> actions)
 {
     TrustFile next = m_file;
-    next.cosign = std::move(actions);
+    next.twoPersonActions = std::move(actions);
     return change(std::move(next));
 }
 
@@ -163,7 +163,7 @@ std::string TrustEditor::keep(DocumentKind kind, const std::string &sha256)
     return change(std::move(next));
 }
 
-bool TrustEditor::signedBy(const Account &a, const Manifest &m)
+bool TrustEditor::approvedBy(const Account &a, const Manifest &m)
 {
     const auto signatures = a.allows(m.kind == DocumentKind::Grant ? Right::kGrant : Right::kRelease) ? Signatures::parse(m.signature, nullptr) : std::nullopt;
     if (!signatures) return false;
@@ -179,7 +179,7 @@ int TrustEditor::keepReleasesOf(const std::string &id, const std::vector<Manifes
     const Account *there = find(id);
     if (!there) return 0;
     const Account a = *there;   // keep() puts another file in the place of this one
-    for (const Manifest &m : releases) if (signedBy(a, m) && !keep(m.kind, base::Crypto::sha256Hex(m.json)).empty()) break;
+    for (const Manifest &m : releases) if (approvedBy(a, m) && !keep(m.kind, base::Crypto::sha256Hex(m.json)).empty()) break;
     return int(count() - before);
 }
 
@@ -187,7 +187,7 @@ int TrustEditor::forgetReleasesOf(const std::string &id, const std::vector<Manif
 {
     int gone = 0;
     const Account *a = m_file.find(id);
-    for (const Manifest &m : releases) if (a && signedBy(*a, m)) gone += int(std::erase(m.kind == DocumentKind::Grant ? m_file.keptGrants : m_file.keptReleases, base::Crypto::sha256Hex(m.json)));
+    for (const Manifest &m : releases) if (a && approvedBy(*a, m)) gone += int(std::erase(m.kind == DocumentKind::Grant ? m_file.keptGrants : m_file.keptReleases, base::Crypto::sha256Hex(m.json)));
     return gone;
 }
 
@@ -214,7 +214,7 @@ std::optional<TrustEditor::Signed> TrustEditor::finish(base::TimePoint now, std:
     ++next.serial;
     next.issued = std::chrono::floor<std::chrono::seconds>(now) - kClockLeeway;
     Signed out{next.dump(), {}};
-    out.signature = m_root.signTrust(out.json);
+    out.signature = m_root.approveTrust(out.json);
     // What is handed out is what a machine takes.
     const Certificate &c = m_root.certificate();
     Trust machine(c.key(), Certificate::checkedBy(c));

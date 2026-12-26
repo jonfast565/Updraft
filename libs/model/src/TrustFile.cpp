@@ -1,7 +1,7 @@
 #include "updraft/model/TrustFile.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/model/SignerLabel.h"
+#include "updraft/model/ApproverLabel.h"
 #include "updraft/model/Signatures.h"
 
 #include <algorithm>
@@ -45,7 +45,7 @@ public:
         for (const Json &a : o["accounts"].array())
             if (Account one; account(a, &one)) f->accounts.push_back(std::move(one));
             else return false;
-        return words(o, "require_cosign", 64, isWord, &f->cosign) && words(o, "revoked", TrustFile::kMaxRevoked, Account::validId, &f->revoked) && kept(o, f);
+        return words(o, "require_cosign", 64, isWord, &f->twoPersonActions) && words(o, "revoked", TrustFile::kMaxRevoked, Account::validId, &f->revoked) && kept(o, f);
     }
 
 private:
@@ -55,7 +55,7 @@ private:
     {
         if (!o.isObject()) return no(what + " is not an object");
         for (const auto &[name, value] : o.object())
-            if (!has(names, name)) return no(what + " has an unknown member '" + SignerLabel::revealed(name.substr(0, 40)) + "'");
+            if (!has(names, name)) return no(what + " has an unknown member '" + ApproverLabel::revealed(name.substr(0, 40)) + "'");
         return true;
     }
 
@@ -97,7 +97,7 @@ private:
         if (!known) return no(a->id + ": kind must be service, person or automation");
         a->kind = *known;
         a->label = o["label"].asString();
-        if (o.contains("label") && !SignerLabel::valid(a->label)) return no(a->id + ": label must be one line of 1 to 60 characters, with no control, invisible or text-direction characters");
+        if (o.contains("label") && !ApproverLabel::valid(a->label)) return no(a->id + ": label must be one line of 1 to 60 characters, with no control, invisible or text-direction characters");
         if (!o.contains("may") || !words(o, "may", Account::kMaxRights, Right::wellFormed, &a->may)) return no(a->id + ": may is not valid");
         return scope(o["machines"], a) && certificates(o["certificates"], a);
     }
@@ -150,7 +150,7 @@ std::string together(const TrustFile &f)
     for (const Account &a : f.accounts) {
         if (!ids.insert(a.id).second) return a.id + " is listed twice";
         if (has(f.revoked, a.id)) return a.id + " was revoked: its id can't be used again";
-        if (!labels.insert(SignerLabel::folded(a.name())).second) return a.id + ": its name looks the same as another account's";
+        if (!labels.insert(ApproverLabel::folded(a.name())).second) return a.id + ": its name looks the same as another account's";
         for (const AccountCertificate &c : a.certificates)
             if (!keys.insert(c.key).second) return a.id + ": a key is listed twice";
         const std::string rights = rightsProblem(a);
@@ -270,7 +270,7 @@ std::string TrustFile::dump() const
     Json all = Json::Array{};
     for (const Account &a : accounts) all.push(accountJson(a));
     Json o = Json().set("format", 1).set("serial", serial).set("issued", Time::toIso(issued)).set("accounts", std::move(all));
-    if (!cosign.empty()) o.set("require_cosign", strings(cosign));
+    if (!twoPersonActions.empty()) o.set("require_cosign", strings(twoPersonActions));
     if (!revoked.empty()) o.set("revoked", strings(revoked));
     Json kept = Json::Object{};
     if (!keptReleases.empty()) kept.set("release", strings(keptReleases));
@@ -288,7 +288,7 @@ std::string TrustFile::problem() const
 std::vector<std::string> TrustFile::warnings(base::TimePoint now) const
 {
     std::vector<std::string> out;
-    for (const std::string &action : cosign) {
+    for (const std::string &action : twoPersonActions) {
         const auto able = std::count_if(accounts.begin(), accounts.end(), [&](const Account &a) { return a.kind == Account::Kind::Person && a.allows(Right::forCommand(action)); });
         if (able < 2) out.push_back(action + " needs two people, and " + std::to_string(able) + " may approve it");
         for (const Account &a : accounts) if (a.kind == Account::Kind::Automation && a.allows(Right::forCommand(action))) out.push_back(action + " needs two people, so " + a.name() + " can't approve it");
@@ -329,7 +329,7 @@ const Account *TrustFile::holder(std::string_view fingerprint) const
     return nullptr;
 }
 
-bool TrustFile::needsTwo(std::string_view action) const { return has(cosign, action); }
+bool TrustFile::needsTwo(std::string_view action) const { return has(twoPersonActions, action); }
 bool TrustFile::keepsRelease(std::string_view sha256) const { return has(keptReleases, sha256); }
 bool TrustFile::keepsGrant(std::string_view sha256) const { return has(keptGrants, sha256); }
 

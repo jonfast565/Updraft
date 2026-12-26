@@ -129,25 +129,25 @@ public:
     }
 
 private:
-    bool reject(const std::string &where, const std::string &why)
+    bool refuse(const std::string &where, const std::string &why)
     {
         m_error = m_name + where + ": " + why;
         return false;
     }
     bool keys(const Json &po)
     {
-        if (!po.isObject()) return reject("", "must be an object");
+        if (!po.isObject()) return refuse("", "must be an object");
         for (const auto &[key, v] : po.object())
             if (key != "channels" && key != "pins" && key != "platform_overrides")
-                return reject("", "'" + key + "' is not read for a package product (only channels, pins and platform_overrides: no rollout, recall or schedule)");
+                return refuse("", "'" + key + "' is not read for a package product (only channels, pins and platform_overrides: no rollout, recall or schedule)");
         return true;
     }
     bool versions(const Json &o, const std::string &where, std::map<std::string, std::string> *out)
     {
-        if (!o.isNull() && !o.isObject()) return reject(where, "must be an object");
+        if (!o.isNull() && !o.isObject()) return refuse(where, "must be an object");
         for (const auto &[channel, v] : o.object()) {
             if (!v.isString() || !PackagePolicy::validVersion(v.asString()))
-                return reject(where + "/" + channel, "a package channel names one version string or \"latest\"");
+                return refuse(where + "/" + channel, "a package channel names one version string or \"latest\"");
             out->emplace(channel, v.asString());
         }
         return true;
@@ -155,8 +155,8 @@ private:
     bool pins(const Json &o, PackagePolicy *pp)
     {
         for (const auto &[name, v] : o.object()) {
-            if (!Parse::startsWith(name, "machine:") && !Parse::startsWith(name, "host-group:")) return reject("", "pin '" + name + "' must be machine:<id> or host-group:<name>");
-            if (!v.isString() || !PackagePolicy::validVersion(v.asString()) || v.asString() == "latest") return reject("", "invalid pin '" + name + "'");
+            if (!Parse::startsWith(name, "machine:") && !Parse::startsWith(name, "host-group:")) return refuse("", "pin '" + name + "' must be machine:<id> or host-group:<name>");
+            if (!v.isString() || !PackagePolicy::validVersion(v.asString()) || v.asString() == "latest") return refuse("", "invalid pin '" + name + "'");
             pp->pins.emplace(name, v.asString());
         }
         return true;

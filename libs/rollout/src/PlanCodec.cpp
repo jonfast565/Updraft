@@ -30,7 +30,7 @@ public:
         if (!whole(o, "revision", 0, kMaxInt, &p->revision) || !time(o, "created", &p->created)) return false;
         if (!change(o["change"], p) || !rings(o["rings"], p)) return false;
         if (const std::string bad = p->problem(); !bad.empty()) return fail(bad);
-        return signedRings(o["signed"], p) && halt(o["halt"], p) && finished(o, p) && events(o["events"], p);
+        return approvedRings(o["signed"], p) && halt(o["halt"], p) && finished(o, p) && events(o["events"], p);
     }
 
 private:
@@ -136,29 +136,29 @@ private:
         return true;
     }
 
-    bool signedRings(const Json &v, Plan *p)
+    bool approvedRings(const Json &v, Plan *p)
     {
         if (!v.isArray() || v.size() > p->rings.size()) return fail("signed: expected a list no longer than the rings");
         std::set<std::string> machines, commands;
         for (std::size_t i = 0; i < v.size(); ++i) {
-            SignedRing r;
+            ApprovedRing r;
             const Json &o = v[i];
             if (!keys(o, "signed", {"at", "mark", "policy_serial", "sends", "override"}) || !time(o, "at", &r.at)) return false;
             if (p->version ? !versionRecord(o, *p, &r) : !commandRecord(o, &r, &machines, &commands)) return false;
             if (o.contains("override") && !overrideRecord(o["override"], i, &r)) return false;
-            p->signedRings.push_back(std::move(r));
+            p->approvedRings.push_back(std::move(r));
         }
         return commands.size() <= std::size_t(Plan::kMaxSends) || fail("signed: too many commands");
     }
-    bool versionRecord(const Json &o, const Plan &p, SignedRing *r)
+    bool versionRecord(const Json &o, const Plan &p, ApprovedRing *r)
     {
         if (o.contains("sends")) return fail("signed: a version rollout sends no commands");
         if (!whole(o, "mark", 0, kMaxInt, &r->mark) || !whole(o, "policy_serial", 1, kMaxInt, &r->policySerial)) return false;
-        const bool ordered = p.signedRings.empty() || p.signedRings.back().policySerial < r->policySerial;
+        const bool ordered = p.approvedRings.empty() || p.approvedRings.back().policySerial < r->policySerial;
         return ordered || fail("signed: policy serials must rise");
     }
     // A machine is in one ring and one command only: naming it twice would run the script twice.
-    bool commandRecord(const Json &o, SignedRing *r, std::set<std::string> *machines, std::set<std::string> *commands)
+    bool commandRecord(const Json &o, ApprovedRing *r, std::set<std::string> *machines, std::set<std::string> *commands)
     {
         if (o.contains("mark") || o.contains("policy_serial")) return fail("signed: a command rollout edits no policy");
         if (!o["sends"].isArray()) return fail("sends: expected a list");
@@ -178,7 +178,7 @@ private:
     {
         return s.size() <= 64 && std::all_of(s.begin(), s.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.'; });
     }
-    bool overrideRecord(const Json &o, std::size_t ring, SignedRing *r)
+    bool overrideRecord(const Json &o, std::size_t ring, ApprovedRing *r)
     {
         Override v;
         if (ring == 0) return fail("override: the first ring has nothing to override");
@@ -200,7 +200,7 @@ private:
         if (o.isNull()) return true;
         Halt h;
         if (!keys(o, "halt", {"at", "ring", "reason"}) || !time(o, "at", &h.at) || !text(o, "reason", 2000, &h.reason)) return false;
-        if (!whole(o, "ring", 1, Plan::kMaxRings, &h.ring) || h.ring > int(p->signedRings.size())) return fail("halt: that ring was never approved");
+        if (!whole(o, "ring", 1, Plan::kMaxRings, &h.ring) || h.ring > int(p->approvedRings.size())) return fail("halt: that ring was never approved");
         --h.ring;   // counted from 1 in the file, as people do
         p->halt = std::move(h);
         return true;
@@ -210,7 +210,7 @@ private:
         if (!o.contains("finished")) return true;
         base::TimePoint t;
         if (!time(o, "finished", &t)) return false;
-        if (p->signedRings.size() != p->rings.size() || p->halt) return fail("finished: rings are still open");
+        if (p->approvedRings.size() != p->rings.size() || p->halt) return fail("finished: rings are still open");
         p->finished = t;
         return true;
     }
@@ -256,7 +256,7 @@ public:
         else o.set("host_groups", list(r.target.groups));
         return o.set("soak_minutes", r.soakMinutes).set("max_failure_percent", r.guard.maxFailurePercent).set("min_results", r.guard.minResults);
     }
-    static Json record(const SignedRing &r, bool version)
+    static Json record(const ApprovedRing &r, bool version)
     {
         Json o;
         o.set("at", Time::toIso(r.at));
@@ -269,7 +269,7 @@ public:
     }
 
 private:
-    static Json sends(const SignedRing &r)
+    static Json sends(const ApprovedRing &r)
     {
         Json a = Json::Array{};
         for (const Send &s : r.sends) a.push(Json().set("command", s.command).set("machines", list(s.machines)).set("confirmed", s.confirmed));
@@ -328,7 +328,7 @@ std::string PlanCodec::encode(const Plan &p)
 {
     Json rings = Json::Array{}, records = Json::Array{}, events = Json::Array{};
     for (const Ring &r : p.rings) rings.push(Writer::ring(r));
-    for (const SignedRing &r : p.signedRings) records.push(Writer::record(r, p.version.has_value()));
+    for (const ApprovedRing &r : p.approvedRings) records.push(Writer::record(r, p.version.has_value()));
     for (const Event &e : p.events) events.push(Json().set("at", Time::toIso(e.at)).set("text", e.text));
     Json o;
     o.set("format", kFormat).set("id", p.id).set("name", p.name).set("server", p.server).set("revision", p.revision).set("created", Time::toIso(p.created))

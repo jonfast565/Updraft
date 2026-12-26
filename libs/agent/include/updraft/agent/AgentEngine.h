@@ -192,8 +192,8 @@ public:
     // Who signed the fleet command being started, while it is being started: what a prompt or notice names.
     std::string machineHash() const;                                        // what reports call this machine
     const Trust &trust() const { return m_trust->trust(); }
-    const fleet::SignedBy &commandSignedBy() const { return m_commandSignedBy; }
-    void setCommandSignedBy(const fleet::SignedBy &by) { m_commandSignedBy = by; }
+    const fleet::ApprovedBy &commandApprovedBy() const { return m_commandApprovedBy; }
+    void setCommandApprovedBy(const fleet::ApprovedBy &by) { m_commandApprovedBy = by; }
     void setCommandLogId(const std::string &id) { m_commandLogId = id; }
     bool launchInstaller(const std::string &product, const std::string &version, std::string *err);
     bool skip(const std::string &product, const std::string &version, std::string *err);
@@ -503,7 +503,7 @@ private:
     void handleCommands(const base::Json &envelopes);
     base::Json::Object commandFields() const;       // what this machine tells the server so it knows which commands to send
     void startWakeLine();
-    void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::SignedBy &by = {});
+    void queueCommandResult(const std::string &commandId, const std::string &outcome, const std::string &code, const fleet::ApprovedBy &by = {});
     void onScriptChunk(const std::string &commandId, const ScriptChunk &chunk);
     void jobLine(Job &j, const std::string &line, bool error = false);   // the UI's jobLog event, and the streamed install log
     void beginInstallLog(Job &j);
@@ -632,13 +632,13 @@ private:
     std::vector<std::string> m_packageDirs;
     struct LateInstall {
         fleet::Command command;
-        fleet::SignedBy by;
+        fleet::ApprovedBy by;
         bool nextCheck = false;                // it came during a check, which may have looked too early
     };
     std::vector<LateInstall> m_late;           // signed installs of something not known here yet; a restart loses them, and they are sent again
     AcceptedSerials m_policySerials{Right::kPolicy};
     std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
-    fleet::SignedBy m_commandSignedBy;
+    fleet::ApprovedBy m_commandApprovedBy;
     std::unique_ptr<TerminalBroker> m_terminal;
     std::unique_ptr<ManageBroker> m_manage;
     Restarter m_restarter;

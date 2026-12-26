@@ -50,11 +50,35 @@ Item {
         Rectangle { visible: note.visible; width: parent.width; height: 1; color: Theme.line }
         ToneNote { id: note; objectName: "certificatesEnding"; x: Theme.pad; y: 7; width: parent.width - 2 * x; text: pane.facts.warnings; tone: pane.facts.warningTone }
     }
+    Item {
+        id: rootKept
+        anchors.top: ending.bottom
+        width: parent.width
+        height: kept.text === "" ? 0 : lines.height + 14
+        visible: kept.text !== ""
+        readonly property SavedRoot root: pane.desk.savedRoot
+        Rectangle { width: parent.width; height: 1; color: Theme.line }
+        Column {
+            id: lines
+            x: Theme.pad
+            y: 7
+            width: parent.width - 2 * x
+            spacing: 4
+            Item {
+                width: parent.width
+                height: Math.max(kept.height, act.height)
+                ToneNote { id: kept; objectName: "rootKept"; anchors.verticalCenter: parent.verticalCenter; width: parent.width - act.width - why.width - 16; text: rootKept.root.text; tone: rootKept.root.tone }
+                UButton { id: act; objectName: "rootKeptAct"; anchors { right: why.left; rightMargin: 4 } text: rootKept.root.copied ? qsTr("Forget now…") : qsTr("Save a copy…"); Accessible.name: rootKept.root.copied ? qsTr("Forget the saved root key now") : qsTr("Save a copy of the root key"); onClicked: rootKept.root.copied ? rootKept.root.forget() : rootKept.root.saveCopy() }
+                UInfo { id: why; anchors { right: parent.right; verticalCenter: act.verticalCenter } about: qsTr("the saved root key"); words: qsTr("Whoever gets into this computer controls the whole fleet with it. It is forgotten after 30 days, but never while there is no copy: without it nobody could be added or renewed. Keep the copy on a drive that is not always connected.") }
+            }
+            ToneNote { objectName: "rootKeptProblem"; width: parent.width; text: rootKept.root.problem; tone: 5 }
+        }
+    }
     UListRow {
         id: software
         key: "software"
         objectName: "softwareWaiting"
-        anchors.top: ending.bottom
+        anchors.top: rootKept.bottom
         width: parent.width
         height: visible ? implicitHeight : 0
         visible: text !== ""

@@ -50,5 +50,6 @@ USheet {
         Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("The screen of %1").arg(sheet.desk.pictures[sheet.desk.picture] ?? "")
     }
+    UText { objectName: "filesDoubt"; width: parent.width; visible: text !== ""; text: sheet.desk.doubt; color: Theme.tones[4] }
     UText { objectName: "filesProblem"; width: parent.width; visible: text !== ""; text: sheet.desk.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
 }

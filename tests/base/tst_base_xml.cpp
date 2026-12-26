@@ -46,7 +46,7 @@ public:
         REQUIRE(!Xml::write({"a", {{"v", "\t\n\r"}}, "\t\n\u00e9\U0010FFFF", {}}, &error).empty());
     }
 
-    void readRejectsBrokenDocuments()
+    void readRefusesBrokenDocuments()
     {
         XmlElement e;
         std::string error;
@@ -63,4 +63,4 @@ public:
 };
 
 UPDRAFT_CASE(TstBaseXml, refusesWhatXmlCannotCarry)
-UPDRAFT_CASE(TstBaseXml, readRejectsBrokenDocuments)
+UPDRAFT_CASE(TstBaseXml, readRefusesBrokenDocuments)

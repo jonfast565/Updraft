@@ -198,7 +198,7 @@ public:
 
     // The unsigned parts (index.json, the files themselves) can be tampered with: that only ever ends in a failed
     // verification, never in installing something else or fetching from elsewhere.
-    void tamperedFilesOnTheHostAreRejected()
+    void tamperedFilesOnTheHostAreRefused()
     {
         Fixture f;
         REQUIRE(f.init());
@@ -331,7 +331,7 @@ UPDRAFT_CASE(TstSource, staticHostScopesCredentialsAndAssets)
 UPDRAFT_CASE(TstSource, configNeedsAnHttpsSource)
 UPDRAFT_CASE(TstSource, agentUpdatesFromAStaticHost)
 UPDRAFT_CASE(TstSource, agentUpdatesFromTheFleetServer)
-UPDRAFT_CASE(TstSource, tamperedFilesOnTheHostAreRejected)
+UPDRAFT_CASE(TstSource, tamperedFilesOnTheHostAreRefused)
 UPDRAFT_CASE(TstSource, credentialsStayOnTheUpdateServer)
 UPDRAFT_CASE(TstSource, publisherAndAgentAgreeOnTheLayout)
 UPDRAFT_CASE(TstSource, agentUpdatesFromAFileMirror)

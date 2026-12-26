@@ -6,7 +6,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/fleet_setup/NewFleet.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 using namespace updraft;
 using base::Fs;
@@ -36,13 +36,13 @@ struct TstNewFleet {
         REQUIRE_MESSAGE(why.empty(), why);
         REQUIRE(base::TrustedPath::isPrivate(r.folder));
         REQUIRE(!Fs::existsAny(r.folder + "/first.json"));
-        REQUIRE((!r.ring.signer() && !r.known.root()));          // nothing else has changed yet
+        REQUIRE((!r.ring.approver() && !r.known.root()));          // nothing else has changed yet
         const std::string config = *Fs::readFile(r.folder + "/server.json", 1 << 16);
         REQUIRE((config.find("admin_token") == std::string::npos && config.find("a few good words") == std::string::npos));
 
         UPDRAFT_COMPARE(r.fleet.adopt(), std::string());
         UPDRAFT_COMPARE(r.known.root()->name(), std::string("Example Ltd"));
-        const auto me = r.known.holder(r.ring.signer()->publicKey);
+        const auto me = r.known.holder(r.ring.approver()->publicKey);
         REQUIRE(me);
         UPDRAFT_COMPARE(me->id, std::string("alex"));
         REQUIRE((me->allows(Right::kGrant) && me->allows("command:terminal")));
@@ -51,11 +51,12 @@ struct TstNewFleet {
         REQUIRE((server && server->kind == Account::Kind::Service && server->allows(Right::kPolicy) && !server->allows(Right::kGrant)));
         REQUIRE(r.ring.hasRootKey(r.known.root()->key()));
 
+        REQUIRE(!r.ring.savedRoot()->copied);                    // it stays until there is another copy
         const std::string copy = r.dir.path() + "/root.key";
-        UPDRAFT_COMPARE(r.fleet.saveRoot(copy), std::string());
+        UPDRAFT_COMPARE(r.ring.copyRootTo(copy), std::string());
         REQUIRE(base::TrustedPath::isPrivate(copy));
-        const auto key = keys::SigningKey::load(keys::KeyRef::file(copy));
-        REQUIRE((key.ok() && keys::SigningKey::publicKeyOf(key.key) == r.known.root()->key()));
+        const auto key = keys::ApprovalKey::load(keys::KeyRef::file(copy));
+        REQUIRE((key.ok() && keys::ApprovalKey::publicKeyOf(key.key) == r.known.root()->key()));
         r.fleet.undo();                                          // too late: nothing is taken away
         REQUIRE((r.server->running() && Fs::existsAny(r.folder)));
         NewFleet again{{FLEET_SERVER_EXE, r.folder, std::make_shared<ServerProcess>(), base::PasswordHash::cheapest()}, r.ring, r.known};
@@ -86,7 +87,7 @@ struct TstNewFleet {
         full.store->full = true;
         REQUIRE(!full.fleet.adopt().empty());
         full.fleet.undo();
-        REQUIRE((!Fs::existsAny(full.folder) && !full.server->running() && !full.known.root() && !full.ring.signer()));
+        REQUIRE((!Fs::existsAny(full.folder) && !full.server->running() && !full.known.root() && !full.ring.approver()));
     }
 
     void saysWhatIsWrongBefore()

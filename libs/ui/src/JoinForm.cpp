@@ -136,7 +136,7 @@ void JoinForm::send()
     AgentHelper::start(m_run, std::move(job), [self = QPointer(this)](const AgentHelper::Result &r) {
         if (!self) return;
         self->m_busy = false;
-        self->m_refused = r.ok || r.declined ? QString() : r.output.empty() ? tr("It did not work. The agent's own record says why.") : QString::fromStdString(r.output);
+        self->m_refused = r.ok || r.denied ? QString() : r.output.empty() ? tr("It did not work. The agent's own record says why.") : QString::fromStdString(r.output);
         if (r.ok) self->m_code.clear();
         emit self->changed();
         if (r.ok) emit self->joined(r.output.empty() ? tr("This computer has joined.") : QString::fromStdString(r.output));

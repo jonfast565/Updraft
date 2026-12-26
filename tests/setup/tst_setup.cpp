@@ -212,7 +212,7 @@ public:
         UPDRAFT_COMPARE(updraft::base::Process::windowsCommandLine({"plain", "a b", "", "say \"hi\"", "C:\\a b\\", "C:\\x\\y"}), std::string("plain \"a b\" \"\" \"say \\\"hi\\\"\" \"C:\\a b\\\\\" C:\\x\\y"));
     }
 
-    void installerTrailerWithAHugeSizeIsRejected()
+    void installerTrailerWithAHugeSizeIsRefused()
     {
         const std::string exe = root + "/bad-trailer.bin";
         ::updraft::test::File f(exe);
@@ -228,7 +228,7 @@ public:
         REQUIRE_MESSAGE(::updraft::base::Text::contains(std::string(r.error().message), "corrupt"), r.error().message.c_str());
     }
 
-    void rejectsMissingPackage()
+    void refusesMissingPackage()
     {
         SetupOptions o;
         o.package = root + "/missing.upkg";
@@ -354,7 +354,7 @@ public:
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not signature-checked"), (out).c_str());   // no key anywhere: said, not silent
     }
 
-    void packagesSignedUnderARoot()
+    void packagesApprovedUnderARoot()
     {
         ::updraft::test::File in(upkg);
         REQUIRE(in.open(::updraft::test::File::ReadOnly));
@@ -403,8 +403,8 @@ UPDRAFT_CASE(TstSetup, sessionInstallsRecordsAndUninstalls)
 UPDRAFT_CASE(TstSetup, dryRunChangesNothing)
 UPDRAFT_CASE(TstSetup, packageHashIsCheckedOnAPrivateCopy)
 UPDRAFT_CASE(TstSetup, elevatedRelaunchKeepsArgumentsIntact)
-UPDRAFT_CASE(TstSetup, installerTrailerWithAHugeSizeIsRejected)
-UPDRAFT_CASE(TstSetup, rejectsMissingPackage)
+UPDRAFT_CASE(TstSetup, installerTrailerWithAHugeSizeIsRefused)
+UPDRAFT_CASE(TstSetup, refusesMissingPackage)
 #ifdef UPDRAFT_SETUP_EXE   // the wizard app (built only with Qt Widgets)
 UPDRAFT_CASE(TstSetup, silentCliInstallsAndUninstalls)
 #ifdef UPDRAFT_SETUP_STATIC_EXE
@@ -413,5 +413,5 @@ UPDRAFT_CASE(TstSetup, staticStubIsSelfContained)
 UPDRAFT_CASE(TstSetup, signedWindowsInstallerStillFindsItsPackage)
 UPDRAFT_CASE(TstSetup, signCommandRunsAfterTheAppendAndMustNotDamageIt)
 UPDRAFT_CASE(TstSetup, singleFileInstaller)
-UPDRAFT_CASE(TstSetup, packagesSignedUnderARoot)
+UPDRAFT_CASE(TstSetup, packagesApprovedUnderARoot)
 #endif

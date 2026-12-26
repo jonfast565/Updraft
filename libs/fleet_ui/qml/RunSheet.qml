@@ -4,7 +4,7 @@ import QtQuick.Templates as T
 import Updraft.Packager
 import Updraft.Style
 
-// The one question before a script is signed: exactly what will run, where, and with which key.
+// The one question before a script is approved: exactly what will run, where, and with which key.
 USheet {
     id: sheet
     required property RunReview desk

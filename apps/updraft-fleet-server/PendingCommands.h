@@ -26,8 +26,8 @@ public:
     bool createTables(std::string *err) const;
     // Empty on success (and *id set), otherwise the reason.
     std::string add(const updraft::base::Json &body, updraft::base::TimePoint now, std::string *id) const;
-    std::string cosign(const std::string &id, const updraft::base::Json &body, updraft::base::TimePoint now) const;
-    bool decline(const std::string &id) const;   // false when it is not waiting
+    std::string approve(const std::string &id, const updraft::base::Json &body, updraft::base::TimePoint now) const;
+    bool deny(const std::string &id) const;   // false when it is not waiting
     std::string envelope(const std::string &id) const;   // as stored, for the server's record; "" when it is not waiting
     updraft::base::Json list(updraft::base::TimePoint now) const;
 

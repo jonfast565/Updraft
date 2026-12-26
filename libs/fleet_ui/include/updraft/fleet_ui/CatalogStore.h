@@ -9,8 +9,8 @@
 
 namespace updraft::fleet_ui {
 
-// The software catalogue where the fleet publishes it: read, and changed. A fleet server that signs is asked for a change; anywhere else a
-// person's key signs the whole of it. A grant, which lets a package onto machines, always needs a person's key.
+// The software catalogue where the fleet publishes it: read, and changed. A fleet server that approves is asked for a change; anywhere else a
+// person's key approves the whole of it. A grant, which lets a package onto machines, always needs a person's key.
 class UPDRAFT_FLEET_UI_EXPORT CatalogStore : public QObject {
     Q_OBJECT
 public:
@@ -21,7 +21,7 @@ public:
         std::optional<Grant> grant;                                        // comes first; its number and time are filled in
         std::string pictured;                                              // the package that `icon` is for
         std::optional<pictures::IconFiles> icon;
-        SignQuestion question;                                             // put only when a key is needed
+        ApprovalQuestion question;                                             // put only when a key is needed
     };
     explicit CatalogStore(ConsoleCore *core, QObject *parent = nullptr);
     void setPublishing(Publishing *publishing);                            // has to outlive this
@@ -39,7 +39,7 @@ public:
     QString whyNot() const;                                                // this person can't change it now
     bool asksForKey(const Edit &e) const { return e.grant || !byServer(); }
     void submit(Edit edit, Done done);
-    void resign(Done done);                                                // looked through, and good again
+    void approveAgain(Done done);                                                // looked through, and good again
     quick_style::PictureShelf *pictures() const { return m_pictures; }
 
 signals:
@@ -51,7 +51,7 @@ private:
     std::string token(const std::string &saved) const;
     void took(const base::Result<File> &catalog, const base::Result<File> &policy);
     void begin(Edit edit, const keys::KeyRef &ref, Done done);
-    std::string sign(Grant g, const std::string &key, base::Json *change) const;
+    std::string approve(Grant g, const std::string &key, base::Json *change) const;
     void make(publish::CatalogChanges changes, const std::string &key, Done done);
     void askServer(const publish::CatalogChanges &changes, Done done);
     void publish(publish::CatalogEditor editor, const std::string &key, Done done);

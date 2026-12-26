@@ -30,7 +30,7 @@ struct UPDRAFT_ROLLOUT_EXPORT Verdict {
     std::chrono::seconds left{0};   // while soaking
     std::vector<RingState> rings;   // one per ring of the plan
 
-    bool canSign() const { return phase == Phase::Ready && next >= 0; }
+    bool canApprove() const { return phase == Phase::Ready && next >= 0; }
     bool canOverride() const { return next > 0 && (phase == Phase::Halted || phase == Phase::Waiting || phase == Phase::Soaking); }
     std::vector<int> failures() const;   // per signed ring: what an override would accept
     std::string phaseName() const;       // "ready", "waiting", "soaking", "halted", "done"

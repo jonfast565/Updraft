@@ -66,13 +66,13 @@ struct Shop {
         cfg.selfRestartCommand = cfg.selfStopCommand = {CMAKE_COMMAND_PATH, "-E", "true"};
     }
     // What the fleet puts on this machine from its next start on, as a report's answer would have brought it.
-    void assign(const std::string &assigned, const std::string &declined = "[]")
+    void assign(const std::string &assigned, const std::string &denied = "[]")
     {
         cfg.stateDir = f.state;
         fs::create_directories(f.state);
         cfg.own = Json().set("policy_repo", "acme/policy").set("root_certificate", updraft::base::Crypto::toBase64(cfg.rootCertificate)).set("products", Json::Array{}).dump();
         const std::string machine = Fixture::machineHash(cfg);
-        const Json what = Json().set("assigned", *Json::parse(assigned)).set("declined", *Json::parse(declined));
+        const Json what = Json().set("assigned", *Json::parse(assigned)).set("declined", *Json::parse(denied));
         const std::string text = updraft::SettingsFile{updraft::SettingsSchema::Part::Software, ++serial, machine, f.fleet.start, what}.dump();
         std::string why, said;
         updraft::Trust trust = updraft::certs::Certificate::trustIn(f.fleet.root.front());
@@ -637,7 +637,7 @@ public:
         CHECK_EQ(s.installed(), "1.0.0");
     }
 
-    void aDeclinedRequest()
+    void aDeniedRequest()
     {
         Shop s;
         s.stock();
@@ -833,7 +833,7 @@ UPDRAFT_CASE(TstPortal, systemPackages)
 UPDRAFT_CASE(TstPortal, asking)
 UPDRAFT_CASE(TstPortal, theFleetPutsItHere)
 UPDRAFT_CASE(TstPortal, assignedButNotNow)
-UPDRAFT_CASE(TstPortal, aDeclinedRequest)
+UPDRAFT_CASE(TstPortal, aDeniedRequest)
 UPDRAFT_CASE(TstPortal, theSocket)
 UPDRAFT_CASE(TstPortal, thePictures)
 UPDRAFT_CASE(TstPortal, theClient)

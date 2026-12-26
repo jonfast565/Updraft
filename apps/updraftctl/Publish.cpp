@@ -1,4 +1,5 @@
 #include "Publish.h"
+#include "Question.h"
 #include "TokenFile.h"
 #include "TrustOption.h"
 #include "External.h"
@@ -29,7 +30,7 @@
 #include "updraft/publish/ReleaseFolder.h"
 #include "updraft/publish/ServerPublisher.h"
 #include "updraft/publish/WayBack.h"
-#include "updraft/keys/SigningKey.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -94,7 +95,7 @@ bool parse(CommandLine &p, const std::vector<std::string> &args, int *code)
 
 std::optional<std::string> secretKey(const CommandLine &p)
 {
-    const auto r = keys::SigningKey::find(p.value("key"));
+    const auto r = keys::ApprovalKey::find(p.value("key"));
     if (!r.ok()) { std::cerr << "error: " << r.error << "\n"; return std::nullopt; }
     return r.key;
 }
@@ -303,9 +304,11 @@ public:
         // the server looks for itself, but not at what a person signs here
         if ((!m_byServer || m_action == "step-back") && !(m_trust = TrustOption::find(m_p, published(), &why))) return fail(why);
         // What somebody changed without a signature that counts is never signed over; `approve-again` is for a signer who has gone since.
-        if (!m_byServer && !cur->empty() && m_action != "approve-again")
-            if (const std::string bad = m_trust->vouched(DocumentKind::Policy, Right::kPolicy, *cur, signature(), base::Time::now()); !bad.empty())
+        if (const std::string bad = m_byServer || cur->empty() ? std::string() : m_trust->vouched(DocumentKind::Policy, Right::kPolicy, *cur, signature(), base::Time::now()); !bad.empty()) {
+            if (m_action != "approve-again")
                 return fail("the current policy does not verify: " + bad + ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl policy approve-again");
+            if (why = Question::unverified("policy", bad, *cur, m_p.isSet("yes")); !why.empty()) return fail(why);
+        }
         warnFromFleet();
         const auto handler = handlers().find(m_action);
         if (handler == handlers().end()) return usage("unknown policy action '" + m_action + "'");
@@ -463,7 +466,7 @@ private:
     {
         if (to.empty()) return;
         PolicyChanges words;
-        const auto key = keys::SigningKey::find(m_p.value("key"));
+        const auto key = keys::ApprovalKey::find(m_p.value("key"));
         std::string why = key.ok() ? publish::WayBack::allow(arg(0), arg(1), to, key.key, *m_trust, base::Time::now(), &words) : key.error;
         if (why.empty()) why = words.apply(editor);
         if (!why.empty()) std::cerr << "warning: machines go back only while this policy is the one they have: " << why << "\n";
@@ -472,7 +475,7 @@ private:
     // The key signs without being asked for; the versions come from the server, so a person looks at those. "" or why machines stay.
     std::string letBack(const std::vector<std::string> &to, const std::string &said, PolicyChanges *changes)
     {
-        const auto key = keys::SigningKey::find(m_p.value("key"));
+        const auto key = keys::ApprovalKey::find(m_p.value("key"));
         std::string why = key.error;
         if (!key.ok() || !(m_trust = TrustOption::find(m_p, published(), &why))) return why;
         if (!m_p.isSet("yes") && to != std::vector<std::string>{m_p.value("to")}) {
@@ -496,7 +499,7 @@ private:
         if (std::string m = need(3); !m.empty()) return m;
         std::int64_t days = StepBack::kMaxDays;
         if (m_p.isSet("for-days") && (!base::Text::toInt64(m_p.value("for-days"), &days) || days < 1 || days > StepBack::kMaxDays)) return "--for-days takes 1 to " + std::to_string(StepBack::kMaxDays);
-        const auto key = keys::SigningKey::find(m_p.value("key"));
+        const auto key = keys::ApprovalKey::find(m_p.value("key"));
         return key.ok() ? publish::WayBack::allow(arg(0), arg(1), {arg(2)}, key.key, *m_trust, base::Time::now(), c, int(days)) : key.error;
     }
 
@@ -518,7 +521,7 @@ private:
     {
         const auto key = secretKey(m_p);
         if (!key) return kUsage;
-        std::string why = m_trust->signingProblem(Right::kPolicy, keys::SigningKey::publicKeyOf(*key), base::Time::now());
+        std::string why = m_trust->approvalProblem(Right::kPolicy, keys::ApprovalKey::publicKeyOf(*key), base::Time::now());
         if (!why.empty()) return fail("machines would refuse a policy approved with this key: " + why);
         const auto s = editor.finish(*key, &why);
         if (!s) return fail(why);
@@ -555,7 +558,7 @@ CommandLine policyOptions()
         .add({"channel", "name", "Channel (default: stable)", ""})
         .add({"rollout", "pct", "Rollout percent 0..100", ""})
         .add({"to", "version", "Fallback version for `recall`", ""})
-        .add({"yes", "", "recall with --server: don't ask before approving that machines go back", ""})
+        .add({"yes", "", "don't ask: recall with --server, before machines may go back; approve-again, when the policy does not verify and you have looked through it", ""})
         .add({"for-days", "n", "step-back: how long machines may still go back, 1 to 90 days (default 90)", ""})
         .add({"platform", "id", "Platform id for `override`", ""})
         .add({"message", "text", "Commit message for --push", ""})
@@ -586,7 +589,7 @@ int releaseSigner(const CommandLine &p, const std::string &key)
     const std::string to = p.value("to"), folder = to.starts_with("dir:") ? to.substr(4) : std::string();
     const auto trust = TrustOption::find(p, folder.empty() ? TrustOption::Fetch() : TrustOption::beside(folder + "/channels.json"), &why);
     if (!trust) return fail(why);
-    why = trust->signingProblem(Right::kRelease, keys::SigningKey::publicKeyOf(key), base::Time::now());
+    why = trust->approvalProblem(Right::kRelease, keys::ApprovalKey::publicKeyOf(key), base::Time::now());
     return why.empty() ? kOk : fail("machines would refuse a release approved with this key: " + why);
 }
 
@@ -647,7 +650,7 @@ int PublishCommands::release(const std::vector<std::string> &args)
     return release.toGitHub(in.notesMarkdown);
 }
 
-int PublishCommands::signPackage(const std::vector<std::string> &args)
+int PublishCommands::approvePackage(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl approve-package", "Approve a package for installers that know your fleet's root certificate");
     TrustOption::add(&p);

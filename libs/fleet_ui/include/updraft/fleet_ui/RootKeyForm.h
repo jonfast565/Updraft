@@ -1,17 +1,19 @@
 #pragma once
-#include "updraft/fleet_ui/SignerChange.h"
+#include "updraft/certs/ReadOut.h"
+#include "updraft/fleet_ui/ApproverChange.h"
 
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
 namespace updraft::fleet_ui {
 
-// Asks for the root's key for one change to the trust file, with what will be signed in plain words. The key is held only while it is
+// Asks for the root's key for one change to the trust file, with what will be approved in plain words, and for the fingerprint of a key that
+// nothing proves: it is typed as its owner reads it out, and shown only once that fits. The key is held only while it is
 // handed to whoever asked, unless a person chooses to keep it in this computer's key store.
 class UPDRAFT_FLEET_UI_EXPORT RootKeyForm : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by SignersDesk")
+    QML_UNCREATABLE("made by ApproversDesk")
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
     Q_PROPERTY(QString summary READ summary NOTIFY changed FINAL)
     Q_PROPERTY(QString warning READ warning NOTIFY changed FINAL)
@@ -24,6 +26,10 @@ class UPDRAFT_FLEET_UI_EXPORT RootKeyForm : public QObject {
     Q_PROPERTY(bool keep READ keep WRITE setKeep NOTIFY changed FINAL)
     Q_PROPERTY(bool lasting READ lasting NOTIFY changed FINAL)          // how long the certificate lasts can be chosen
     Q_PROPERTY(bool shorter READ shorter WRITE setShorter NOTIFY changed FINAL)
+    Q_PROPERTY(bool asksPrint READ asksPrint NOTIFY changed FINAL)
+    Q_PROPERTY(QString print READ print WRITE setPrint NOTIFY changed FINAL)       // as read out
+    Q_PROPERTY(QString printProblem READ printProblem NOTIFY changed FINAL)
+    Q_PROPERTY(QString wholePrint READ wholePrint NOTIFY changed FINAL)            // "" until it fits: to compare the rest
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
 public:
@@ -31,7 +37,7 @@ public:
     using Pick = std::function<QString()>;                              // the file a person chose, or ""
     explicit RootKeyForm(QObject *parent = nullptr);
     void setPick(Pick pick) { m_pick = std::move(pick); }
-    void ask(const SignerChange &what, Answer answer);                  // `answer` runs once, only for yes
+    void ask(const ApproverChange &what, Answer answer);                  // `answer` runs once, only for yes
 
     QString title() const { return m_what.title; }
     QString summary() const { return m_what.summary; }
@@ -47,27 +53,35 @@ public:
     bool lasting() const { return bool(m_what.lasting); }
     bool shorter() const { return m_what.shorter; }
     void setShorter(bool on) { m_what.shorter = on; emit changed(); }
-    QString whyNot() const { return saved() || !m_file.isEmpty() ? QString() : tr("Choose the root's key."); }
+    bool asksPrint() const { return !m_what.readOut.empty(); }
+    QString print() const { return m_print; }
+    void setPrint(const QString &text) { m_print = text; emit changed(); }
+    QString printProblem() const;
+    QString wholePrint() const;
+    QString whyNot() const;
     QString problem() const { return m_problem; }
 
     Q_INVOKABLE void choose();
     Q_INVOKABLE void use(const QString &file);
     Q_INVOKABLE void forget();                                          // the saved one
-    Q_INVOKABLE void sign();
+    Q_INVOKABLE void approve();
     Q_INVOKABLE void close();                                           // without
 
 signals:
     void changed();
     void asked();
     void finished();
+    void ringChanged();                                                 // the root's key is kept here now, or no longer
 
 private:
     std::string load(std::string *why) const;
     void say(const QString &problem);
-    SignerChange m_what;
+    bool fits() const { return !asksPrint() || says() == certs::ReadOut::Says::Same; }
+    certs::ReadOut::Says says() const { return certs::ReadOut::compare(m_print.toStdString(), m_what.readOut); }
+    ApproverChange m_what;
     Answer m_answer;
     Pick m_pick;
-    QString m_file, m_problem;
+    QString m_file, m_problem, m_print;
     bool m_keep = false;
 };
 

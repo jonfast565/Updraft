@@ -2,9 +2,10 @@
 # Usage: cmake -DUPDRAFTCTL=<exe> -DEXAMPLE=<examples/hello-app> -DWORK=<dir> -P smoke_updraftctl.cmake
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/sb/home")
+file(WRITE "${WORK}/nobody" "")   # what a question gets for an answer; without it a child would wait at the caller's terminal
 
 function(ctl expect_rc)
-  execute_process(COMMAND "${UPDRAFTCTL}" ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE errout ENCODING UTF-8)
+  execute_process(COMMAND "${UPDRAFTCTL}" ${ARGN} INPUT_FILE "${WORK}/nobody" RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE errout ENCODING UTF-8)
   if(NOT rc EQUAL ${expect_rc})
     message(FATAL_ERROR "updraftctl ${ARGN}\nexpected exit ${expect_rc}, got ${rc}\n${out}\n${errout}")
   endif()
@@ -45,8 +46,15 @@ endif()
 # package signatures for installers run by hand
 ctl(0 cert root "Smoke" --out "${WORK}/root.pem" --key-out "${WORK}/root.key")
 ctl(0 cert request builds --out "${WORK}/builds.csr" --key-out "${WORK}/pub.key")
+# whoever made a key reads out its fingerprint, and whoever has the root types it
+function(read_out into)
+  string(REGEX MATCH "this fingerprint: ([0-9a-f]+)" _ "${CTL_OUT}")
+  string(SUBSTRING "${CMAKE_MATCH_1}" 0 8 first)
+  set(${into} --fingerprint "${first}" PARENT_SCOPE)
+endfunction()
+read_out(builds_key)
 set(fleet --root "${WORK}/root.pem" --trust "${WORK}/trust.json")
-ctl(0 cert issue "${WORK}/builds.csr" --service --may policy ${fleet} --root-key "${WORK}/root.key")
+ctl(0 cert issue "${WORK}/builds.csr" ${builds_key} --service --may policy ${fleet} --root-key "${WORK}/root.key")
 ctl(1 approve-package "${WORK}/hello.upkg" --key "${WORK}/pub.key" ${fleet})   # that account publishes no releases
 ctl(0 cert allow builds --may release ${fleet} --root-key "${WORK}/root.key")
 ctl(0 approve-package "${WORK}/hello.upkg" --key "${WORK}/pub.key" ${fleet})
@@ -60,14 +68,20 @@ ctl(1 approve-package "${WORK}/missing.upkg" --key "${WORK}/pub.key" ${fleet})
 # a policy whose approver was revoked: no edit goes on top of it until somebody looked through it and approves it again
 set(policy --file "${WORK}/channels.json" ${fleet})
 ctl(0 cert request kim --out "${WORK}/kim.csr" --key-out "${WORK}/kim.key")
-ctl(0 cert issue "${WORK}/kim.csr" --may policy ${fleet} --root-key "${WORK}/root.key")
+read_out(kim_key)
+ctl(0 cert issue "${WORK}/kim.csr" ${kim_key} --may policy ${fleet} --root-key "${WORK}/root.key")
 ctl(0 cert request alex --out "${WORK}/alex.csr" --key-out "${WORK}/alex.key")
-ctl(0 cert issue "${WORK}/alex.csr" --may policy ${fleet} --root-key "${WORK}/root.key")
+read_out(alex_key)
+ctl(0 cert issue "${WORK}/alex.csr" ${alex_key} --may policy ${fleet} --root-key "${WORK}/root.key")
 ctl(0 policy expire 30 ${policy} --key "${WORK}/kim.key")
 ctl(0 cert revoke kim ${fleet} --root-key "${WORK}/root.key")
 ctl(1 policy expire 20 ${policy} --key "${WORK}/alex.key")
 expect_contains("${CTL_ERR}" "policy approve-again" "what to do about a revoked approver")
-ctl(0 policy approve-again ${policy} --key "${WORK}/alex.key")
+ctl(1 policy approve-again ${policy} --key "${WORK}/alex.key")   # nobody answers
+expect_contains("${CTL_OUT}" "\"expires\"" "what would be approved is shown")
+expect_contains("${CTL_OUT}" "does not verify" "and why it is asked")
+ctl(0 policy approve-again ${policy} --key "${WORK}/alex.key" --yes)
+ctl(0 policy approve-again ${policy} --key "${WORK}/alex.key")   # it verifies: nothing to ask
 ctl(0 policy expire 20 ${policy} --key "${WORK}/alex.key")
 
 set(common --sandbox "${WORK}/sb" --instdir "${WORK}/sb/inst")

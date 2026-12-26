@@ -18,7 +18,7 @@ QString message(const QJsonObject &body) { return body.value(u"message").toStrin
 }
 
 AccountsDesk::AccountsDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_form(core->client()), m_signers(core), m_sessions(core->client()), m_list({"group", "text", "line", "tone"}), m_facts({"name", "value"}),
+    : QObject(parent), m_core(core), m_form(core->client()), m_approvers(core), m_sessions(core->client()), m_list({"group", "text", "line", "tone"}), m_facts({"name", "value"}),
       m_policy({"text", "ticked", "marked", "whyNot"}), m_companyFacts({"name", "value"}), m_chosen(kRules)
 {
     connect(&m_form, &AccountForm::saved, this, [this](const QString &user) {
@@ -48,7 +48,7 @@ void AccountsDesk::empty()
     m_chosen = kRules;
     m_view = SigningIn;
     m_form.close();
-    m_signers.empty();
+    m_approvers.empty();
     show();
     emit emptied();
 }
@@ -69,7 +69,7 @@ void AccountsDesk::load()
         m_policyProblem = status == 200 ? QString() : ServerReason::text(status, message(body));
         show();
     });
-    m_signers.load();
+    m_approvers.load();
 }
 
 void AccountsDesk::setView(int view)
