@@ -128,6 +128,7 @@ void Collector::outcomes()
         }
         changed();
     }
+    for (const Json &c : m_sources.list.array()) if (c["automatic"].isObject()) m_automatic.insert(c["id"].asString());
     m_sources = {};
     if (!m_failed && !m_refused && m_request.output) outputs();
     m_then = [this] {
@@ -145,7 +146,7 @@ void Collector::outputs()
         if (m_got.count(keyOf(r))) continue;
         if (r.command.empty()) { if (r.settled) findLog(i); continue; }
         if (r.text != Row::Text::Fetching) continue;
-        auto f = std::make_shared<Fetch>(i, keyOf(r), "/admin/commands/" + escape(r.command) + "/output?machine=" + escape(r.machine) + "&after=", *m_texts);
+        auto f = std::make_shared<Fetch>(i, keyOf(r), (m_automatic.count(r.command) ? "/admin/automation/runs/" : "/admin/commands/") + escape(r.command) + "/output?machine=" + escape(r.machine) + "&after=", *m_texts);
         page(f);
     }
 }

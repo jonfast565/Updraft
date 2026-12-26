@@ -69,6 +69,7 @@ private:
     Sources m_sources;
     struct Got { Row::Text text; std::string out, err; };
     std::map<std::size_t, Row::Text> m_wanted;         // rows whose output is on its way, and what it will count as
+    std::set<std::string> m_automatic;                 // commands no person signed: the server opens what they wrote
     std::map<std::string, Got> m_got;                  // "command/machine" -> its output
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };

@@ -440,15 +440,25 @@ public:
         std::string why;
         const auto reader = SealedCommand::reader(m_p, &why);
         if (!reader) { std::cerr << "error: " << why << "\n"; return kUsage; }
-        const int rc = follow(id, log, machines[0], m_p.isSet("follow") ? kForever : 0, reader.get());
+        const int rc = follow(id, log, machines[0], m_p.isSet("follow") ? kForever : 0, reader.get(), !id.empty() && automatic(id));
         return rc == kPending ? kFail : rc;
     }
 
+    // No person signed it, so no key here opens what it wrote; the server does.
+    bool automatic(const std::string &id) const
+    {
+        std::string why;
+        const auto all = m_admin.call("GET", "/admin/commands", {}, &why);
+        if (!all) return false;
+        const auto &list = (*all)["commands"].array();
+        return std::any_of(list.begin(), list.end(), [&](const Json &c) { return c["id"].asString() == id && c["automatic"].isObject(); });
+    }
+
     // The output as it comes and then the result; kPending when it has not ended after `minutes` (0: no waiting).
-    int follow(const std::string &id, const std::string &log, const std::string &machine, int minutes, updraft::sealed_script::PageReader *reader = nullptr) const
+    int follow(const std::string &id, const std::string &log, const std::string &machine, int minutes, updraft::sealed_script::PageReader *reader = nullptr, bool automatic = false) const
     {
         const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(minutes);
-        const std::string path = log.empty() ? "/admin/commands/" + id + "/output" : "/admin/machines/" + machine + "/installs/" + log + "/output";
+        const std::string path = log.empty() ? (automatic ? "/admin/automation/runs/" : "/admin/commands/") + id + "/output" : "/admin/machines/" + machine + "/installs/" + log + "/output";
         std::int64_t after = 0;
         for (;;) {
             std::string why;

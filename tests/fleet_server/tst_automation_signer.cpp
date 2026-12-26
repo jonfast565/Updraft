@@ -130,6 +130,14 @@ public:
         UPDRAFT_COMPARE(after.value["chunks"].size(), std::size_t(0));
         UPDRAFT_COMPARE(after.value["sealed"].asString(), std::string("opened"));
 
+        // So does whoever reads it with updraftctl: with the output alone, and among all results.
+        for (const std::vector<std::string> &ask : {std::vector<std::string>{"fleet", "output", "--command", id, "--machine", b.machine}, {"fleet", "results", id}}) {
+            std::vector<std::string> args = ask;
+            args.insert(args.end(), {"--server", b.s->base(), "--token-file", ::updraft::test::tokenFile(b.admin)});
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+            REQUIRE_MESSAGE(Text::contains(r.output, "all quiet"), (r.output + r.errorOutput));
+        }
+
         // Everybody sees that no person signed it, and those who may read scripts see who asked, why, and what ran.
         const Json listed = b.s->call("GET", "/admin/commands", b.admin).body["commands"][0];
         UPDRAFT_COMPARE(listed["automatic"]["reason"].asString(), std::string("to see what is there"));
