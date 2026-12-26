@@ -25,7 +25,9 @@ const Renewal *find(const RenewalRound &round, const std::string &fingerprint)
     const auto it = std::find_if(round.requests.begin(), round.requests.end(), [&](const Renewal &r) { return r.fingerprint() == fingerprint; });
     return it == round.requests.end() ? nullptr : &*it;
 }
+Renewal::State standing(const RenewalRound &round, const Renewal &request, const TrustFile &file) { return Renewal::states(round.requests, file)[std::size_t(&request - round.requests.data())]; }
 constexpr const char *kGone = "that request is no longer there";
+constexpr const char *kOther = "something changed since: the request no longer proves itself, or another key waits under the same name. Look at it again";
 }
 
 // ---- the changes
@@ -72,10 +74,11 @@ ApproverChange ApproverChange::renew(const Renewal &request, const Account &acco
 {
     const QString id = q(request.account()), key = QStringLiteral("key ending in %1").arg(q(certs::ReadOut::tail(request.fingerprint())));
     const bool proven = checked && !certs::ReadOut::needed(state);
-    const auto edit = [fingerprint = request.fingerprint(), kind = account.kind](bool shorter) -> ApprovalsDesk::Edit {
+    const auto edit = [fingerprint = request.fingerprint(), kind = account.kind, proven](bool shorter) -> ApprovalsDesk::Edit {
         return [=](TrustEditor &e, const RenewalRound &round) -> std::string {
             const Renewal *one = find(round, fingerprint);
             if (!one) return kGone;
+            if (proven && certs::ReadOut::needed(standing(round, *one, e.file()))) return kOther;   // nobody was asked for its fingerprint
             e.keepReleasesOf(one->account(), round.releases);
             const auto lasts = ApprovalsDesk::validity(kind, shorter);
             return one->provenBy(e.file()) ? e.renew(*one, lasts) : e.renew(one->request(), lasts);

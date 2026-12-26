@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/ApprovalQuestion.h"
 #include "updraft/fleet_ui/Export.h"
 
 #include <QObject>
@@ -22,6 +23,7 @@ public:
     using Pick = std::function<QString()>;                               // the file a person chose, or ""
     explicit SavedRoot(QObject *parent = nullptr);
     void setPick(Pick pick) { m_pick = std::move(pick); }
+    void setAsk(SureQuestion::Ask ask) { m_ask = std::move(ask); }
     void look();                                                         // forgets the key when its time is up
 
     QString text() const { return m_text; }
@@ -38,6 +40,7 @@ signals:
 private:
     void show(const std::string &problem);
     Pick m_pick;
+    SureQuestion::Ask m_ask;
     QString m_text, m_problem;
     bool m_copied = false;
 };

@@ -5,22 +5,22 @@ What a reviewer needs to start, and what we would like to know. Everything in [S
 ## What Updraft claims
 
 1. **A machine does only what a key it can trace to its root allows.** The fleet server carries documents, and machines believe none of its words.
-2. **A stolen server** can't run a script, open a screen, take a machine back to an older version, change who is trusted, or put its own key into somebody's name. [Who has what](stolen.md) says what it can do.
+2. **A stolen server** can't run a script, open a screen, take a machine back to an older version, change who is trusted, or put its own key into somebody's name. The exception is [automation](central-control.md#automation): where the machine's owner turned it on and an account was granted, the server can run the few actions it was granted, scripts among them, on at most 50 machines. [Who has what](stolen.md) says what it can do.
 3. **What a person approves is what they were shown.** No answer of the server can change what goes out after the person read it.
-4. **What scripts say and print** is read by machines and people whose keys are in the trust file, and by nobody else, the server included.
+4. **What scripts say and print** is read by machines and people whose keys are in the trust file, and by nobody else, the server included. The exception is again automation: the server reads what it ran itself.
 5. **A revoked key** counts for nothing on a machine that has the newest trust file. One that never gets it trusts the key until the certificate ends.
 
 Something that breaks one of these is what we are looking for. So is a claim that sounds stronger than the code is.
 
 ## What to read
 
-About 4,000 lines, in this order. The formats are in [central-control.md](central-control.md) and [encrypted-scripts.md](encrypted-scripts.md).
+About 3,600 lines, in this order. The formats are in [central-control.md](central-control.md) and [encrypted-scripts.md](encrypted-scripts.md).
 
 | Part | Where | Ask of it |
 |---|---|---|
 | Certificates and requests | `libs/certs` | Does anything count that the root did not issue? Can a request get into another name? |
 | The trust file | `libs/model/src/Trust.cpp`, `TrustFile.cpp`, `Signatures.cpp`; the agent's `libs/agent/src/TrustKeeper.cpp` | Rolling back, changing the root, revoked ids, two parsers that read the same bytes differently |
-| Commands | `CommandVerifier` and `CommandSigner` in `libs/fleet`, `Approvers.cpp`, `Rights.cpp` | Replays, targets, expiry, a second approval that is not from a second person |
+| Commands | `CommandVerifier` and `CommandSigner` in `libs/fleet`, `Approvers.cpp` (with `Rights`) | Replays, targets, expiry, a second approval that is not from a second person |
 | Going back | `libs/model/src/StepBack.cpp` | Any way to an older version that does not go through it |
 | Encrypted scripts and output | `libs/sealed_script` (`ScriptSealer`, `PageReader`), `libs/model/src/SealedOutput.cpp` | Whom it is encrypted for, and what a changed page can make a person believe |
 | What the server may approve | `ServerApprover`, `AutomationApprover`, `OwnKey` in `apps/updraft-fleet-server` | Getting them to approve something else than what was asked for |

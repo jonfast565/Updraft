@@ -282,7 +282,7 @@ In the console the same is **Root on another computer**: *Save requests…* and 
 **Keep it on this computer for 30 days** in the console's dialog puts the root's key into the system's key store. Renewals that prove themselves are then granted while a console with an admin signed in is open. It is off unless you tick it: the root is then
 no longer offline, and whatever runs in your account can issue anything. It is never part of a key backup, and **Forget** removes it.
 
-After 30 days it is forgotten by itself; until then the Overview says that it is here. The only copy is never forgotten: a fleet founded in the console starts with its root's key on that computer and nowhere else, and the Overview asks for a copy until there is one.
+After 30 days it is forgotten by itself; until then the Overview says that it is here. The only copy is never forgotten: a fleet founded in the console starts with its root's key on that computer and nowhere else, and the Overview asks for a copy until there is one. Its 30 days begin again if they were over by then.
 **Save a copy…** writes the file and reads it back before it counts. A copy that was made earlier in another way isn't known to the console, so save one there.
 
 ## Replacing a stolen key

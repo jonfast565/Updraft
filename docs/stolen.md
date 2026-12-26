@@ -30,7 +30,7 @@ A stolen server can answer anything. So every answer is one of these, and the li
 - **Machine names.** Before something goes to a machine whose name nobody vouched for, the question says so. Vouch for it under Joining, and it goes without.
 - **Which machines.** Who is in a group or has a tag is the server's word. A ring of commands and a script go only to the machines that were shown; when the list has changed since, nothing is approved. Settings say that whatever is not listed is taken away.
 
-**What eight characters are worth.** They stop a server that puts any key of its own there. They don't stop somebody who first tries some four billion keys until one begins the same way, which takes hours to days on ordinary computers. So the whole fingerprint is shown once the first characters fit: compare the rest, or have more read out. All that is typed is compared.
+**What eight characters are worth.** They stop a server that puts any key of its own there. They don't stop somebody who first tries some four billion keys until one begins the same way, which takes hours to days on ordinary computers. So the console shows the whole fingerprint once the first characters fit: compare the rest before you grant the key. `updraftctl` goes ahead at once, so give it the whole one where much depends on it. All that is typed is compared.
 
 What stays: a stolen server chooses what a host group holds, unless the machine locks its groups. So a command to a group, other than a script, reaches whoever the server puts there. Name the machines where that matters.
 

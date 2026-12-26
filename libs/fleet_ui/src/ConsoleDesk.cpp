@@ -32,6 +32,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     });
     core->setOpenSession([this](fleet::CommandAction kind, const QString &machine, const QString &name) { m_sessions.open(kind, machine, name); });
     m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    m_savedRoot.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_settings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_accounts.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });

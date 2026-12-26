@@ -4,7 +4,7 @@
 //                             --admin-token-file FILE --tls cert.pem --tls-key key.pem
 //
 // approval.key: updraftctl cert request licences --key-out approval.key --out licences.csr, then on the computer with the root:
-// updraftctl cert issue licences.csr --service --may activation
+// updraftctl cert issue licences.csr --fingerprint ... --service --may activation
 //
 // The first line on stdout is "listening on <scheme>://<address>:<port>" (tests start it with --port 0 and read it).
 // SIGINT or SIGTERM stops it cleanly.

@@ -327,7 +327,10 @@ public:
         const std::string copy = t.dir.filePath("copy.key");
         UPDRAFT_COMPARE(later(1)->copyRootTo(copy), std::string());
         REQUIRE((base::TrustedPath::isPrivate(copy) && keys::ApprovalKey::load(keys::KeyRef::file(copy)).key == root));
-        REQUIRE((later(1)->savedRoot()->copied && later(1)->removeRootKey(&t.why)));
+        REQUIRE((later(1)->savedRoot()->copied && !later(31)->hasRootKey(pub) && later(1)->removeRootKey(&t.why)));
+        REQUIRE(later(0)->saveRootKey(root, false, &t.why));                        // first copied when its time was up long ago
+        UPDRAFT_COMPARE(later(40)->copyRootTo(copy), std::string());
+        REQUIRE((later(40)->forgetOldRoot(&t.why) && later(69)->hasRootKey(pub) && !later(71)->hasRootKey(pub)));
     }
 
     // Without a date that makes sense it stays, and has to be copied; the approval keys beside it work.

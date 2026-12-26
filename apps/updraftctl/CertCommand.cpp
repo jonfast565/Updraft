@@ -54,6 +54,7 @@ const char *const kText =
     "Those that change the trust file take --root root.pem --root-key root.key, and one of --server URL, --trust trust.json, --round FILE --out FILE.\n"
     "Where a request is asked for, its account does too, if the request waits on the server. For a key that nothing proves, issue, replace and\n"
     "renew take --fingerprint: at least the first 8 characters, as whoever made the key reads them out, not as a server shows them.\n"
+    "All that is given is compared, so give the whole one where much depends on it.\n"
     "RIGHT is policy, release, command:run-script, ... or commands for every command.\n";
 
 CommandLine options()
@@ -229,7 +230,7 @@ std::string CertCommand::unproven(const Renewal &request) const
     const auto says = ReadOut::compare(m_p.value("fingerprint"), request.fingerprint());
     if (says == ReadOut::Says::Nothing) return "nothing proves that this key is of " + request.account() + ": have whoever made it read out its fingerprint, and add --fingerprint with at least the first " + std::to_string(ReadOut::kLeast) + " characters";
     if (says != ReadOut::Says::Same) return ReadOut::problem(says);
-    m_w.out << "the fingerprint fits. All of it, to compare the rest: " << request.fingerprint() << "\n";
+    m_w.out << "the fingerprint fits as far as it was given. All of it: " << request.fingerprint() << "\n";
     return {};
 }
 

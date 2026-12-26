@@ -253,7 +253,7 @@ QString ApproversDesk::whyNot() const
 QString ApproversDesk::listedKey(const QJsonObject &account) const
 {
     const std::string key = account.value(u"fingerprint").toString().toStdString();
-    return m_work.file() && m_work.file()->holder(key) ? ApproverChange::fingerprint(key) : QString();
+    return m_doubt.isEmpty() && m_work.file() && m_work.file()->holder(key) ? ApproverChange::fingerprint(key) : QString();
 }
 
 QString ApproversDesk::serverKey() const

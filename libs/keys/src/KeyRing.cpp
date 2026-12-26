@@ -409,7 +409,7 @@ std::string KeyRing::copyRootTo(const std::string &file)
     const bool same = back.ok() && ApprovalKey::publicKeyOf(back.key) == index->root;
     base::Secret::wipe(back.key);
     if (!same) return "The copy can't be read back: " + (back.ok() ? "it holds another key." : back.error);
-    if (!rootSince(*index)) index->rootSaved = base::Time::toIso(m_clock());   // its days are counted from now
+    if (rootOf(*index)->left.count() == 0) index->rootSaved = base::Time::toIso(m_clock());   // not gone the moment its first copy is written
     index->rootCopied = true;
     return writeIndex(*index, &why) ? std::string() : why;
 }

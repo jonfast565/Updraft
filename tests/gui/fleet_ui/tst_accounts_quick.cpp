@@ -1350,6 +1350,29 @@ public:
         UPDRAFT_COMPARE(b.known().find("alex")->certificates.size(), std::size_t(1));
     }
 
+    // It proved itself when the question came up, and the list is read again before it is granted.
+    void aRivalThatComesInBetweenStopsIt()
+    {
+        TrustFolder t(20);
+        std::string why;
+        certs::RenewalRound round;
+        round.json = t.fleet.json();
+        round.signature = t.fleet.sig();
+        const auto add = [&](const std::string &secret) { round.requests.push_back(*Renewal::parse(Renewal::make("alex", secret, t.alex.secretKey), &why)); };
+        add(t.alexNext.secretKey);
+        const TrustFile file = *t.fleet.trust().file();
+        const auto change = ApproverChange::renew(round.requests[0], *file.find("alex"), Renewal::states(round.requests, file)[0], true);
+        REQUIRE(change.readOut.empty());
+        const auto edited = [&] {
+            auto e = round.edit(*certs::Issuer::with(t.fleet.root.front(), t.fleet.rootPair.secretKey, &why), t.fleet.trust(), &why);
+            REQUIRE_MESSAGE(e, why);
+            return change.edit(*e, round);
+        };
+        UPDRAFT_COMPARE(edited(), std::string());
+        add(Crypto::generateKeyPair().secretKey);
+        REQUIRE(base::Text::contains(edited(), "another key waits"));
+    }
+
     // A key made on this computer: whoever sits here is its owner.
     void anOwnKeyNeedsNoReadingOut()
     {
@@ -1388,15 +1411,17 @@ public:
         UPDRAFT_TRY(QuickLook::item(b.w(), "rootKeptAct"), 5000);
         REQUIRE((!root->copied() && root->text().contains("only known copy") && KeyRing::shared().hasRootKey(b.fleet.rootPair.publicKey)));
         b.look("overview-root-only-copy");
-        root->forget();
-        REQUIRE((!root->problem().isEmpty() && KeyRing::shared().savedRoot()));
-        now -= std::chrono::hours(24) * 30;
+        REQUIRE(!KeyRing::shared().removeRootKey(&why));
         const QString copy = QString::fromStdString(b.at("copy.key"));
         root->setPick([&] { return copy; });
         b.click("rootKeptAct");
-        REQUIRE((root->copied() && root->problem().isEmpty() && root->text().contains("20 more days")));
+        REQUIRE((root->copied() && root->problem().isEmpty() && root->text().contains("30 more days")));
         b.look("overview-root-saved");
-        now += std::chrono::hours(24) * 21;
+        b.click("rootKeptAct");
+        REQUIRE(b.sure().contains("copy"));
+        b.say("no");
+        REQUIRE(KeyRing::shared().savedRoot());
+        now += std::chrono::hours(24) * 31;
         b.desk()->certificates()->look(base::Time::now());
         REQUIRE((root->text().isEmpty() && !KeyRing::shared().savedRoot()));
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
@@ -1782,6 +1807,7 @@ UPDRAFT_CASE(TstAccountsQuick, whatEndsWithinAWeekIsUrgent)
 UPDRAFT_CASE(TstAccountsQuick, whatIsNotProvenIsSaidToBeSo)
 UPDRAFT_CASE(TstAccountsQuick, aListThisComputerCannotCheckSaysSo)
 UPDRAFT_CASE(TstAccountsQuick, aProvenRivalIsReadOutToo)
+UPDRAFT_CASE(TstAccountsQuick, aRivalThatComesInBetweenStopsIt)
 UPDRAFT_CASE(TstAccountsQuick, anOwnKeyNeedsNoReadingOut)
 UPDRAFT_CASE(TstAccountsQuick, theOverviewSaysThatTheRootIsHere)
 UPDRAFT_CASE(TstAccountsQuick, theRootCanStayOnAnotherComputer)
