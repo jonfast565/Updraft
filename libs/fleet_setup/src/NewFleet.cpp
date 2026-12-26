@@ -73,6 +73,7 @@ std::string NewFleet::whyNot() const
     if (!m_ring.lasting()) return "This computer has no store for keys that lasts.";
     const auto root = m_known.root();
     if (root && m_ring.hasRootKey(root->key())) return "This computer keeps the root key of " + root->name() + ". It would be lost.";
+    if (const auto saved = m_ring.savedRoot(); saved && !saved->copied) return "This computer has the only copy of another fleet's root key. It would be lost.";
     return {};
 }
 
@@ -220,10 +221,10 @@ std::string NewFleet::adopt()
 {
     std::string why;
     if (!m_started) return "There is no server yet.";
-    if (!m_ring.saveRootKey(m_root.secretKey, &why)) return why;
+    if (!m_ring.saveRootKey(m_root.secretKey, false, &why)) return why;
     if (!m_ring.add(m_person.secretKey, &why)) {
         std::string ignored;
-        m_ring.removeRootKey(&ignored);
+        m_ring.removeRootKey(&ignored, true);
         return why;
     }
     m_adopted = true;   // the keys are safe: from here on nothing is taken away any more
@@ -238,12 +239,6 @@ void NewFleet::undo()
     m_started = false;
     Fs::removeTree(m_place.folder);
     m_certificate.reset();
-}
-
-std::string NewFleet::saveRoot(const std::string &file) const
-{
-    std::string why;
-    return Fs::writeFileAtomic(file, Crypto::toBase64(m_root.secretKey) + "\n", Fs::Access::Private, &why) ? std::string() : why;
 }
 
 } // namespace updraft::fleet_setup

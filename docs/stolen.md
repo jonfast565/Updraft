@@ -16,7 +16,7 @@ What somebody can do who gets hold of one part of a fleet, and what to do then. 
 
 - **The server.** Revoke its account with the root's key: `updraftctl cert revoke ID`, and automation's, too. Until machines have the new trust file, the console's Overview names those that don't. Set up a new server with new keys.
 - **A session or an access key.** End it under Accounts. A changed password ends them all.
-- **A person's key.** [Replace it](central-control.md#replacing-a-stolen-key): `updraftctl cert replace alex new.csr` ends the account and gives its rights to a new one.
+- **A person's key.** [Replace it](central-control.md#replacing-a-stolen-key): `updraftctl cert replace alex new.csr --fingerprint …` ends the account and gives its rights to a new one.
 - **A machine.** Shut it out under Joining. It keeps what it was told; change the secrets that were in its scripts.
 - **The root's key.** Set up every machine again with a new root. `cert change-root` is for a root that is only being replaced: whoever has the old key could do the same. That is why this key belongs offline.
 
@@ -25,9 +25,12 @@ What somebody can do who gets hold of one part of a fleet, and what to do then. 
 A stolen server can answer anything. So every answer is one of these, and the list in `libs/accounts/src/ServerWord.cpp` says which for each address:
 
 - **Proven.** The console and `updraftctl` check the approval, the machine's key or the vouch. A changed answer is refused, or marked.
+- **Read out.** Nothing can prove a new key. So whoever grants one types its fingerprint as the key's owner reads it out, and neither the console nor `updraftctl` shows it before that fits.
 - **Only shown.** Nothing is approved because of it that a person hasn't read. What they read is what they approve, so `updraftctl fleet drafts approve` and `settings approve` always ask.
 - **Machine names.** Before something goes to a machine whose name nobody vouched for, the question says so. Vouch for it under Joining, and it goes without.
 - **Which machines.** Who is in a group or has a tag is the server's word. A ring of commands and a script go only to the machines that were shown; when the list has changed since, nothing is approved. Settings say that whatever is not listed is taken away.
+
+**What eight characters are worth.** They stop a server that puts any key of its own there. They don't stop somebody who first tries some four billion keys until one begins the same way, which takes hours to days on ordinary computers. So the whole fingerprint is shown once the first characters fit: compare the rest, or have more read out. All that is typed is compared.
 
 What stays: a stolen server chooses what a host group holds, unless the machine locks its groups. So a command to a group, other than a script, reaches whoever the server puts there. Name the machines where that matters.
 

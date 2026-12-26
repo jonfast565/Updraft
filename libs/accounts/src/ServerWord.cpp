@@ -45,7 +45,7 @@ std::span<const ServerWord::Line> ServerWord::all()
         {"DELETE", "/admin/enrolment/codes/*", Proof::Receipt, kDone},
         {"POST", "/admin/machines/*/vouch", Proof::Receipt, kDone},
         {"POST", "/admin/machines/*/access", Proof::Receipt, kDone},
-        {"GET", "/admin/requests", Proof::Machine, "Renewal::provenBy: proven by the key it replaces; one without that proof is compared by its fingerprint"},
+        {"GET", "/admin/requests", Proof::Machine, "Renewal::provenBy: proven by the key it replaces; one without that proof takes its fingerprint, as its owner reads it out (certs::ReadOut)"},
         {"POST", "/admin/requests", Proof::Receipt, kDone},
         {"DELETE", "/admin/requests/*", Proof::Receipt, kDone},
         {"POST", "/admin/signer", Proof::Receipt, kDone},

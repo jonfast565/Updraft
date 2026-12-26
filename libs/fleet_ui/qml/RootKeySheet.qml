@@ -15,7 +15,7 @@ USheet {
     verb: form.verb
     ready: form.whyNot === ""
     why: form.whyNot
-    first: form.saved ? null : pick
+    first: form.asksPrint ? readOut : form.saved ? null : pick
     onSubmitted: form.approve()
     onClosed: form.close()
     Connections {
@@ -43,13 +43,31 @@ USheet {
         }
     }
     FormField {
+        visible: sheet.form.asksPrint
+        width: parent.width
+        label: qsTr("Fingerprint, as its owner reads it out")
+        problem: sheet.form.printProblem
+        Item {
+            width: parent.width
+            height: readOut.height
+            UField { id: readOut; objectName: "readOut"; width: parent.width - 36; text: sheet.form.print; placeholderText: qsTr("At least the first 8 characters"); font.family: Theme.mono; wrong: sheet.form.printProblem !== ""; Accessible.name: qsTr("Fingerprint, as its owner reads it out"); onTextEdited: sheet.form.print = text }
+            UInfo { anchors { right: parent.right; verticalCenter: readOut.verticalCenter } about: qsTr("the fingerprint"); words: qsTr("Ask whoever made the key, outside this server, for example by phone. The server passed the request on and could have put its own key there. A fleet server prints its fingerprint when it starts, and updraftctl key show prints a person's.") }
+        }
+    }
+    FormField {
+        visible: sheet.form.wholePrint !== ""
+        width: parent.width
+        label: qsTr("It fits. The whole fingerprint, to compare the rest")
+        USelectable { objectName: "wholePrint"; width: parent.width; text: sheet.form.wholePrint; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere; Accessible.name: qsTr("Fingerprint: %1").arg(text) }
+    }
+    FormField {
         width: parent.width
         label: qsTr("Root key")
         problem: sheet.form.problem
         Item {
             width: parent.width
             height: Theme.control
-            UText { objectName: "rootFile"; width: parent.width - pick.width - tell.width - 12; height: Theme.control; verticalAlignment: Text.AlignVCenter; elide: Text.ElideMiddle; wrapMode: Text.NoWrap; text: sheet.form.saved ? qsTr("Saved on this computer") : sheet.form.file !== "" ? sheet.form.file : qsTr("None chosen"); color: sheet.form.whyNot === "" ? Theme.ink : Theme.muted }
+            UText { objectName: "rootFile"; width: parent.width - pick.width - tell.width - 12; height: Theme.control; verticalAlignment: Text.AlignVCenter; elide: Text.ElideMiddle; wrapMode: Text.NoWrap; text: sheet.form.saved ? qsTr("Saved on this computer") : sheet.form.file !== "" ? sheet.form.file : qsTr("None chosen"); color: sheet.form.saved || sheet.form.file !== "" ? Theme.ink : Theme.muted }
             UButton {
                 id: pick
                 objectName: sheet.form.saved ? "forgetRoot" : "chooseRoot"
@@ -76,7 +94,7 @@ USheet {
         visible: sheet.form.mayKeep
         width: parent.width
         height: keep.height
-        UCheck { id: keep; objectName: "keepRoot"; width: parent.width - 32; text: qsTr("Keep it on this computer"); on: sheet.form.keep; onClicked: sheet.form.keep = !sheet.form.keep }
+        UCheck { id: keep; objectName: "keepRoot"; width: parent.width - 32; text: qsTr("Keep it on this computer for 30 days"); on: sheet.form.keep; onClicked: sheet.form.keep = !sheet.form.keep }
         UInfo { anchors { right: parent.right; verticalCenter: keep.verticalCenter } about: qsTr("keeping the root key"); words: qsTr("Certificates then renew automatically while this console is open. But anyone who gets into this computer's key store controls the whole fleet.") }
     }
 }

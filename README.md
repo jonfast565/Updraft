@@ -182,7 +182,7 @@ sandbox exactly (the test suite fails each op in turn and compares full director
 # once: the fleet's root (its key belongs offline), and a certificate for each person who approves (docs/approval-keys.md)
 updraftctl cert root "Acme"
 updraftctl cert request alex            # on Alex's computer; the key goes into its key store, so every --key below can be left out
-updraftctl cert issue alex.csr --may policy,release,commands --label "Alex" --root root.pem --root-key root.key --trust trust.json
+updraftctl cert issue alex.csr --fingerprint 1a2b3c4d --may policy,release,commands --label "Alex" --root root.pem --root-key root.key --trust trust.json
 # publish trust.json and trust.json.sig beside channels.json; then say which fleet this computer works for
 updraftctl fleet trust root.pem
 # per release: approve a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN, or saved once: updraftctl key github)

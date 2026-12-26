@@ -128,6 +128,7 @@ signals:
     void machineWanted(const QString &id);
 
 private:
+    QString listedKey(const QJsonObject &account) const;
     void show();
     void look();                                                               // for what is chosen
     void check();

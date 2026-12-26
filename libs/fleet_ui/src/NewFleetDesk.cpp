@@ -191,9 +191,9 @@ void NewFleetDesk::backFromAccount()
 
 void NewFleetDesk::saveCopy()
 {
-    const QString file = m_step == Ready && m_new ? m_pick(tr("Copy of the root key"), true) : QString();
+    const QString file = m_step == Ready ? m_pick(tr("Copy of the root key"), true) : QString();
     if (file.isEmpty()) return;
-    m_copyProblem = q(m_new->saveRoot(file.toStdString()));
+    m_copyProblem = q(keys::KeyRing::shared().copyRootTo(file.toStdString()));
     if (m_copyProblem.isEmpty()) m_copy = file;
     emit changed();
 }

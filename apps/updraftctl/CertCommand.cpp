@@ -4,6 +4,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/certs/ReadOut.h"
 #include "updraft/fleet/Approvers.h"
 #include "updraft/fleet/ApprovalMode.h"
 #include "updraft/fleet/TrustReach.h"
@@ -23,6 +24,7 @@ using base::Text;
 using base::Time;
 using certs::Certificate;
 using certs::Issuer;
+using certs::ReadOut;
 using certs::Renewal;
 using certs::TrustEditor;
 using keys::KeyRing;
@@ -50,7 +52,8 @@ const char *const kText =
     "       updraftctl cert publish FILE --server URL                              what came back from the computer with the root\n"
     "       updraftctl cert show FILE                                              a certificate, a request or a trust file\n"
     "Those that change the trust file take --root root.pem --root-key root.key, and one of --server URL, --trust trust.json, --round FILE --out FILE.\n"
-    "Where a request is asked for, its key's fingerprint does too, if the request waits on the server.\n"
+    "Where a request is asked for, its account does too, if the request waits on the server. For a key that nothing proves, issue, replace and\n"
+    "renew take --fingerprint: at least the first 8 characters, as whoever made the key reads them out, not as a server shows them.\n"
     "RIGHT is policy, release, command:run-script, ... or commands for every command.\n";
 
 CommandLine options()
@@ -68,6 +71,7 @@ CommandLine options()
         .add({"service", "", "issue: a service, such as a build system, not a person", ""})
         .add({"automation", "", "issue: a key that approves commands without a person, for the machines given and at most 30 days", ""})
         .add({"machine", "id", "issue, allow: only this machine (repeatable; issue without it: every machine)", "", {}, true})
+        .add({"fingerprint", "text", "issue, replace, renew: of the key, as whoever made it reads it out", ""})
         .add({"days", "n", "root, issue, renew: how long it lasts (default: 3650 for the root, 30 for automation, else 90)", ""})
         .positionals(1, 3, "root|request|status|issue|renew|replace|drop|revoke|allow|mode|two-people|change-root|publish|show [...]");
     return p;
@@ -172,7 +176,7 @@ int CertCommand::request() const
     if ((!leaves || m_p.isSet("out")) && !Fs::writeFileAtomic(out, text, Fs::Access::KeepOrShared, &why)) return fail(why);
     const std::string fingerprint = KeyFingerprint::of(ApprovalKey::publicKeyOf(*key));
     m_w.out << (leaves ? "left a request with " + m_p.value("server") : "wrote " + out) << " for key " << KeyFingerprint::shortForm(fingerprint) << ". It holds no secret" << (leaves ? "\n" : ": give it to whoever has the root\n")
-            << (proof.empty() ? "whoever has the root compares the key with you first: " + fingerprint + "\n" : "")
+            << (proof.empty() ? "whoever has the root asks you for this fingerprint: " + fingerprint + "\n" : "")
             << "the private key is in " << (m_p.isSet("key-out") ? m_p.value("key-out") : KeyRing::shared().where()) << "\n";
     return kOk;
 }
@@ -198,19 +202,35 @@ std::vector<std::string> CertCommand::rights(std::string *why) const
     return out;
 }
 
-// A file, or the fingerprint of one that waits at the place this works with.
+// A file, or the account of one that waits at the place this works with.
 std::optional<Renewal> CertCommand::readRequest(std::string *why) const
 {
     const std::string what = word(m_p.positional()[0] == "replace" ? 2 : 1);
-    if (what.empty()) { *why = "name the request: its file, or its key's fingerprint"; return std::nullopt; }
+    if (what.empty()) { *why = "name the request: its file, or its account"; return std::nullopt; }
     if (Fs::existsAny(what)) {
         const auto text = Fs::readFile(what, Renewal::kMaxBytes, why);
         return text ? Renewal::parse(*text, why) : std::nullopt;
     }
-    const auto r = what.size() >= 16 && !m_p.isSet("trust") ? m_place.read(why) : std::nullopt;
-    if (r) for (const Renewal &one : r->requests) if (one.fingerprint().starts_with(what)) return one;
-    if (why->empty()) *why = "there is no request " + what;
+    const auto r = !m_p.isSet("trust") ? m_place.read(why) : std::nullopt;
+    if (!r) { if (why->empty()) *why = "there is no request " + what; return std::nullopt; }
+    std::vector<Renewal> those;
+    for (const Renewal &one : r->requests) if (one.account() == what) those.push_back(one);
+    if (those.size() > 1) std::erase_if(those, [&](const Renewal &one) { return ReadOut::compare(m_p.value("fingerprint"), one.fingerprint()) != ReadOut::Says::Same; });
+    if (those.size() == 1) return those.front();
+    *why = std::none_of(r->requests.begin(), r->requests.end(), [&](const Renewal &one) { return one.account() == what; }) ? "no request of " + what + " waits"
+         : "more than one key waits as " + what + ", and one may be a thief's: say which with --fingerprint, as its owner reads it out";
     return std::nullopt;
+}
+
+// The server could have put a key of its own there, and a file is only as good as the way it came.
+std::string CertCommand::unproven(const Renewal &request) const
+{
+    if (KeyRing::shared().holds(request.fingerprint())) return {};   // made on this computer
+    const auto says = ReadOut::compare(m_p.value("fingerprint"), request.fingerprint());
+    if (says == ReadOut::Says::Nothing) return "nothing proves that this key is of " + request.account() + ": have whoever made it read out its fingerprint, and add --fingerprint with at least the first " + std::to_string(ReadOut::kLeast) + " characters";
+    if (says != ReadOut::Says::Same) return ReadOut::problem(says);
+    m_w.out << "the fingerprint fits. All of it, to compare the rest: " << request.fingerprint() << "\n";
+    return {};
 }
 
 std::optional<Issuer> CertCommand::issuer(const std::string &certificate, const std::string &keyFile, std::string *why) const
@@ -265,6 +285,7 @@ int CertCommand::issue() const
     const auto kind = m_p.isSet("service") ? Account::Kind::Service : m_p.isSet("automation") ? Account::Kind::Automation : Account::Kind::Person;
     const auto v = validity(daysOf(kind), &why);
     if (!request || may.empty() || !v) return bad(why);
+    if (why = unproven(*request); !why.empty()) return fail(why);
     auto e = editor(&why);
     if (!e) return fail(why);
     const TrustEditor::Entry who{kind, m_p.value("label"), may, m_p.values("machine")};
@@ -283,7 +304,9 @@ int CertCommand::renewOne() const
     const auto v = validity(there ? daysOf(*there) : kDays, &why);
     if (!v) return bad(why);
     const int kept = e->keepReleasesOf(request->account(), m_from.releases);
-    // Naming it is what a person does after comparing the fingerprint; with a proof it would not have been necessary.
+    std::vector<Renewal> waiting{*request};                       // and what waits beside it: another key in its name is a rival
+    for (const Renewal &r : m_from.requests) if (r.fingerprint() != request->fingerprint()) waiting.push_back(r);
+    if (ReadOut::needed(Renewal::states(waiting, e->file()).front())) if (why = unproven(*request); !why.empty()) return fail(why);
     if (why = request->provenBy(e->file()) ? e->renew(*request, *v) : e->renew(request->request(), *v); !why.empty()) return fail(why);
     return save(*e, request->account() + " has a new certificate, until " + day(v->until) + ". The one before counts until it ends or you drop it" + (kept ? "; " + std::to_string(kept) + " release(s) stay good after that" : ""));
 }
@@ -310,6 +333,7 @@ int CertCommand::replace() const
     if (!request) return bad(why);
     auto e = editor(&why);
     if (!e) return fail(why);
+    if (why = unproven(*request); !why.empty()) return fail(why);
     const Account *old = e->file().find(word(1));
     const auto v = validity(old ? daysOf(*old) : kDays, &why);
     if (!v) return bad(why);
@@ -382,10 +406,10 @@ int CertCommand::status() const
     if (file) print(*file, m_w.out);
     else m_w.out << "no trust file yet\n";
     if (file && m_place.onServer()) printReach(file->serial);
-    static const std::map<Renewal::State, std::string> kSay{{Renewal::State::Ready, "proven, `cert renew` takes it"}, {Renewal::State::Granted, "granted"}, {Renewal::State::Alone, "proven, of automation: `cert renew` with its key, if it is still needed"}, {Renewal::State::NewAccount, "a new account: compare the key, then `cert issue`"},
-                                                            {Renewal::State::NoProof, "NOT proven: compare the key, then `cert renew` with it"}, {Renewal::State::Rival, "ANOTHER KEY is asked for in the same name: find out whose it is"}};
+    static const std::map<Renewal::State, std::string> kSay{{Renewal::State::Ready, "proven, `cert renew` takes it"}, {Renewal::State::Granted, "granted"}, {Renewal::State::Alone, "proven, of automation: `cert renew` with its key, if it is still needed"}, {Renewal::State::NewAccount, "a new account: have its owner read out the fingerprint, then `cert issue` with --fingerprint"},
+                                                            {Renewal::State::NoProof, "NOT proven: have its owner read out the fingerprint, then `cert renew` with --fingerprint"}, {Renewal::State::Rival, "ANOTHER KEY is asked for in the same name, and one may be a thief's: have its owner read out the fingerprint, then `cert renew` or `cert issue` with --fingerprint"}};
     const auto states = Renewal::states(r->requests, file.value_or(TrustFile()));
-    for (std::size_t i = 0; i < states.size(); ++i) m_w.out << "  waits: " << r->requests[i].account() << ", key " << r->requests[i].fingerprint() << "\n    " << kSay.at(states[i]) << "\n";
+    for (std::size_t i = 0; i < states.size(); ++i) m_w.out << "  waits: " << r->requests[i].account() << ", key ending in " << ReadOut::tail(r->requests[i].fingerprint()) << "\n    " << kSay.at(states[i]) << "\n";
     return kOk;
 }
 
@@ -480,7 +504,7 @@ int CertCommand::show() const
         return kOk;
     }
     if (const auto r = Renewal::parse(*text, nullptr)) {
-        m_w.out << "request of " << r->account() << " for key " << r->fingerprint() << (r->hasProof() ? ", approved with a key it has" : "") << "\n";
+        m_w.out << "request of " << r->account() << " for a key ending in " << ReadOut::tail(r->fingerprint()) << (r->hasProof() ? ", approved with a key it has" : "") << "\n";
         return kOk;
     }
     const auto c = Certificate::parsePem(*text, &why);

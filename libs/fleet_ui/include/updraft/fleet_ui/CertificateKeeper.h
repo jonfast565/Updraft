@@ -37,6 +37,7 @@ public:
     static QList<Due> find(const Trust &trust, base::TimePoint rootUntil, const std::string &policy, const std::string &signature, base::TimePoint now);
 
 signals:
+    void looked();                   // before anything is renewed with a root that is kept here
     void dueChanged();
     void asked();                    // the server has a new request of this person
     void notificationRaised(const updraft::notify::Notification &n);

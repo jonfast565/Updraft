@@ -8,8 +8,8 @@
 
 namespace updraft::fleet_ui {
 
-// What an account may approve: for one that is new, or in place of one whose key was stolen, or to change it later. A request's fingerprint
-// has to be compared with whoever made it first.
+// What an account may approve: for one that is new, or in place of one whose key was stolen, or to change it later. Whose key a
+// request is for is settled where the root's key is asked for (RootKeyForm).
 class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -17,8 +17,6 @@ class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
     Q_PROPERTY(bool granting READ granting NOTIFY changed FINAL)          // a request, not an account that is there
     Q_PROPERTY(QString account READ account NOTIFY changed FINAL)
-    Q_PROPERTY(QString fingerprint READ fingerprint NOTIFY changed FINAL)
-    Q_PROPERTY(bool compared READ compared WRITE setCompared NOTIFY changed FINAL)
     Q_PROPERTY(QStringList places READ places NOTIFY changed FINAL)       // the first is a new account
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY changed FINAL)
     Q_PROPERTY(QString takes READ takes NOTIFY changed FINAL)             // "" or whose rights it gets
@@ -42,9 +40,6 @@ public:
     QString title() const;
     bool granting() const { return m_request.has_value(); }
     QString account() const { return m_request ? QString::fromStdString(m_request->account()) : QString::fromStdString(m_account.name()); }
-    QString fingerprint() const { return m_request ? ApproverChange::fingerprint(m_request->fingerprint()) : QString(); }
-    bool compared() const { return m_compared; }
-    void setCompared(bool on) { m_compared = on; emit changed(); }
     QStringList places() const;
     int place() const { return m_place; }
     void setPlace(int at);
@@ -65,7 +60,6 @@ public:
 
     Q_INVOKABLE void toggle(const QString &right);
     Q_INVOKABLE void submit();
-    Q_INVOKABLE void close();
 
 signals:
     void changed();
@@ -96,7 +90,6 @@ private:
     std::function<QString(const QString &)> m_doubt;
     QString m_label;
     int m_place = 0;
-    bool m_compared = false;
 };
 
 } // namespace updraft::fleet_ui

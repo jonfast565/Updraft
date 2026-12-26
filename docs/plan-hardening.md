@@ -67,13 +67,13 @@ The three problems found last were of one kind: our own programs believed an uns
 - One page, [who has what](stolen.md): what a thief gets with the server, an admin's session, an access key, automation's key, a person's key, a machine, the root.
 - `CLAUDE.md`: a new kind of account, or a new exception to who may approve, is the owner's decision.
 
-### 6. The safe way is the easy one
+### 6. The safe way is the easy one (built)
 - **Fingerprints:** a request without proof is granted only after typing the first eight characters as read on the other computer. The form doesn't show the fingerprint before that; `updraftctl cert issue` takes it as an option and refuses without.
 - **A saved root key** is forgotten after 30 days, with a notice on the Overview page while it is there.
-- Setting up a fleet ends with saving the root's key somewhere else, and checks that the copy can be read.
+- Setting up a fleet ends with saving the root's key somewhere else, and checks that the copy can be read. Without a copy the saved key is not forgotten, because the fleet could never be changed again: the notice asks for a copy instead.
 
-### 7. Somebody else looks at it
-Before production: a review by somebody outside the project of `libs/certs`, `libs/model/Trust*`, `CommandVerifier`, `ScriptSealer`, `PageReader` and the two signers. The page from step 5 and the tests from step 1 and 5 are what they start from.
+### 7. Somebody else looks at it (prepared)
+Before production: a review by somebody outside the project of `libs/certs`, `libs/model/Trust*`, `CommandVerifier`, `ScriptSealer`, `PageReader` and the two approvers. [What a reviewer needs to start](outside-review.md) lists the claims, the code, the tests and what is known.
 Finding and paying them is up to the owner.
 
 ## Order on a real fleet
@@ -81,7 +81,7 @@ Steps 1 and 4 change what machines accept. Update agents and the clients for old
 
 ## Checks
 - **Step 1:** `tst_stolen_server`: lowered channel, pin, recall, remove and install again; each refused, and each allowed with a person's `step-back`. One that has ended, is for another product, or is signed by a service account counts for nothing. Fuzz test for its parser.
-- **Step 2:** `tst_accounts_api`: every `Signing` endpoint without a factor, with an old and with a fresh confirmation, and with company sign-in.
+- **Step 2:** `tst_accounts_api`: every `Approving` endpoint without a factor, with an old and with a fresh confirmation, and with company sign-in.
 - **Step 3:** a machine behind for a day alerts once, and stops when it has caught up.
 - **Step 4:** 50 and 51 machines, in one account and in two; `tests/legacy` too.
 - **Step 5 and 6:** the lying server above; a wrong fingerprint grants nothing.

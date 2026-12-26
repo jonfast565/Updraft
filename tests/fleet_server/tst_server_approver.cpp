@@ -401,10 +401,19 @@ public:
         };
         REQUIRE_MESSAGE(cert({"status"}, {server}) == 0, said);
         const std::string key = b.round().requests[0].fingerprint();
-        REQUIRE((Text::contains(said, "waits: server-berlin") && Text::contains(said, key) && Text::contains(said, "new account")));
+        REQUIRE((Text::contains(said, "waits: server-berlin") && !Text::contains(said, key.substr(0, 8)) && Text::contains(said, "new account")));
         CHECK_EQ(cert({"renew"}, {server, root}), 0);
         CHECK(Text::contains(said, "needs a review first"));
-        REQUIRE_MESSAGE(cert({"issue", key.substr(0, 16), "--service", "--may", "policy,settings,software", "--days", "20"}, {server, root}) == 0, said);
+        const std::vector<std::string> issue{"issue", "server-berlin", "--service", "--may", "policy,settings,software", "--days", "20"};
+        CHECK_EQ(cert(issue, {server, root}), 1);
+        CHECK((Text::contains(said, "--fingerprint") && !Text::contains(said, key.substr(0, 8))));
+        std::string late = key.substr(0, 9);
+        late[8] = late[8] == '0' ? '1' : '0';
+        for (const std::string &wrong : {std::string("0123456789abcdef"), key.substr(0, 7), late}) {
+            CHECK_EQ(cert(issue, {{"--fingerprint", wrong}, server, root}), 1);
+            CHECK((!Text::contains(said, key.substr(0, 8)) && b.round().requests.size() == 1));
+        }
+        REQUIRE_MESSAGE(cert({"issue", "server-berlin", "--fingerprint", key.substr(0, 8), "--service", "--may", "policy,settings,software", "--days", "20"}, {server, root}) == 0, said);
         REQUIRE_MESSAGE(policy({"promote", "app", "1.0.0", "--rollout", "5"}, b.admin) == 0, said);
         CHECK(Text::contains(said, "approved and published by"));
         CHECK_EQ(b.machineSays(), std::string());

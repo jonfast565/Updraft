@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
+#include "updraft/certs/ReadOut.h"
 #include "updraft/fleet/Approvers.h"
 #include "updraft/qt_convert/QtTime.h"
 
@@ -61,14 +62,16 @@ ApproverChange ApproverChange::grant(const Renewal &request, const std::string &
     };
     c.shorter = replaced && replaced->isShort();
     c.edit = edit(c.shorter);
+    c.readOut = request.fingerprint();
     if (next.kind == Account::Kind::Person && next.runsCode()) c.lasting = edit;
     return c;
 }
 
-// Without a proof, or with a rival, it takes a person who compared.
-ApproverChange ApproverChange::renew(const Renewal &request, const Account &account, bool proven)
+// Without a proof, or with a rival, it takes the fingerprint as its owner reads it out.
+ApproverChange ApproverChange::renew(const Renewal &request, const Account &account, Renewal::State state, bool checked)
 {
-    const QString id = q(request.account());
+    const QString id = q(request.account()), key = QStringLiteral("key ending in %1").arg(q(certs::ReadOut::tail(request.fingerprint())));
+    const bool proven = checked && !certs::ReadOut::needed(state);
     const auto edit = [fingerprint = request.fingerprint(), kind = account.kind](bool shorter) -> ApprovalsDesk::Edit {
         return [=](TrustEditor &e, const RenewalRound &round) -> std::string {
             const Renewal *one = find(round, fingerprint);
@@ -78,11 +81,12 @@ ApproverChange ApproverChange::renew(const Renewal &request, const Account &acco
             return one->provenBy(e.file()) ? e.renew(*one, lasts) : e.renew(one->request(), lasts);
         };
     };
-    ApproverChange c{QStringLiteral("Renew %1").arg(id), QStringLiteral("A new certificate for %1, key %2").arg(id, q(request.fingerprint())),
-                   proven ? QString() : QStringLiteral("This request does not prove that it comes from %1. Compare the fingerprint with them, by phone for example.").arg(id), QStringLiteral("Renew"),
-                   QStringLiteral("%1 has a new certificate.").arg(id), edit(account.isShort()), false, {}, account.isShort()};
+    ApproverChange c{QStringLiteral("Renew %1").arg(id), QStringLiteral("A new certificate for %1, %2.").arg(id, key),
+                     proven ? QString() : state == Renewal::State::Rival ? QStringLiteral("Another key waits under the name %1, too. One may be a thief's.").arg(id) : QStringLiteral("This request does not prove that it comes from %1.").arg(id),
+                     QStringLiteral("Renew"), QStringLiteral("%1 has a new certificate.").arg(id), edit(account.isShort()), false, {}, account.isShort()};
     if (account.kind == Account::Kind::Person && account.runsCode()) c.lasting = edit;
-    else c.summary = QStringLiteral("%1 more days for %2, key %3").arg(Account::lasts(account.kind).count() / 24).arg(id, q(request.fingerprint()));
+    else c.summary = QStringLiteral("%1 more days for %2, %3.").arg(Account::lasts(account.kind).count() / 24).arg(id, key);
+    if (!proven) c.readOut = request.fingerprint();
     return c;
 }
 

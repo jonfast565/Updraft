@@ -84,7 +84,6 @@ void RightsForm::open()
 {
     m_label.clear();
     m_place = 0;
-    m_compared = false;
     QJsonArray all = m_known;                            // with those it has and the server doesn't list: nothing is approved or dropped unseen
     for (const std::string &id : m_account.machines)
         if (std::none_of(m_known.begin(), m_known.end(), [&](const QJsonValue &m) { return m[u"id"].toString() == q(id); })) all.append(QJsonObject{{"id", q(id)}});
@@ -181,7 +180,6 @@ QString RightsForm::rightsProblem() const
 
 QString RightsForm::whyNot() const
 {
-    if (granting() && !m_compared) return tr("Compare the fingerprint first.");
     if (granting() && !replaced() && m_may.empty()) return tr("Tick what it may do.");
     if (automation() && m_machines.ticked() == 0) return tr("Tick its machines.");
     if (const QString many = tooMany(); !many.isEmpty()) return many;
@@ -215,12 +213,6 @@ void RightsForm::submit()
     if (automation()) change = ApproverChange::automation(std::move(change), m_machines.text(), doubt());
     emit finished();
     emit wanted(change);
-}
-
-void RightsForm::close()
-{
-    m_compared = false;
-    emit changed();
 }
 
 } // namespace updraft::fleet_ui

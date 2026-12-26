@@ -151,7 +151,12 @@ std::string excepted(const AuditEntry &e)
 std::string policy(const AuditEntry &e) { return "serial " + std::to_string(e.detail["serial"].asInt()) + ": " + e.detail["changes"].asString(); }
 std::string release(const AuditEntry &e) { return e.subject + (e.detail.contains("files") ? ", " + count(e.detail["files"].asInt(), "new file") : ""); }
 std::string listed(const AuditEntry &e) { return count(e.detail["accounts"].asInt(), "account"); }
-std::string key(const AuditEntry &e) { return "key " + e.detail["key"].asString().substr(0, 16); }
+// Not its beginning: that is what whoever grants the key has to be read out (certs::ReadOut).
+std::string key(const AuditEntry &e)
+{
+    const std::string &whole = e.detail["key"].asString();
+    return "key ending in " + whole.substr(whole.size() - std::min<std::size_t>(whole.size(), 6));
+}
 
 // About one machine, whose id is the entry's subject.
 std::string machineOf(const AuditEntry &e)

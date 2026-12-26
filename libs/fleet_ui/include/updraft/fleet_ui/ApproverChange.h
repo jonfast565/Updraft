@@ -14,12 +14,13 @@ struct UPDRAFT_FLEET_UI_EXPORT ApproverChange {
     // For a new certificate of a person who runs code: how long it lasts is chosen where the root's key is asked for. It makes the edit then.
     std::function<ApprovalsDesk::Edit(bool shorter)> lasting;
     bool shorter = false;            // what is suggested
+    std::string readOut;             // the fingerprint of a key nothing proves: approved only when it was typed as read out (certs::ReadOut)
 
     static ApproverChange renewAll(const ApprovalsDesk &desk);
-    // `instead`: the account it takes the place of, "" = a new one. The request goes along by its fingerprint: only the key a person compared gets in.
+    // `instead`: the account it takes the place of, "" = a new one. The request goes along by its fingerprint: only the key a person was read out gets in.
     static ApproverChange grant(const certs::Renewal &request, const std::string &instead, const certs::TrustEditor::Entry &who, const Account *old = nullptr);   // `old`: that account
     static ApproverChange automation(ApproverChange change, const QString &machines, const QString &doubt);   // says what it means that nobody approves
-    static ApproverChange renew(const certs::Renewal &request, const Account &account, bool proven);      // the next certificate of an account that is there
+    static ApproverChange renew(const certs::Renewal &request, const Account &account, certs::Renewal::State state, bool checked);   // the next certificate of an account that is there; `checked`: the list is vouched for
     static ApproverChange rights(const Account &account, const std::vector<std::string> &may, const std::optional<std::vector<std::string>> &machines = {});   // none = they stay as they are when it is approved
     // Who does not hear of a revocation goes on trusting the key until its certificate ends: "" when it has.
     static QString atTheLatest(const Account &account, base::TimePoint now);

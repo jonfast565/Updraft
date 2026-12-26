@@ -51,8 +51,9 @@ struct TstNewFleet {
         REQUIRE((server && server->kind == Account::Kind::Service && server->allows(Right::kPolicy) && !server->allows(Right::kGrant)));
         REQUIRE(r.ring.hasRootKey(r.known.root()->key()));
 
+        REQUIRE(!r.ring.savedRoot()->copied);                    // it stays until there is another copy
         const std::string copy = r.dir.path() + "/root.key";
-        UPDRAFT_COMPARE(r.fleet.saveRoot(copy), std::string());
+        UPDRAFT_COMPARE(r.ring.copyRootTo(copy), std::string());
         REQUIRE(base::TrustedPath::isPrivate(copy));
         const auto key = keys::ApprovalKey::load(keys::KeyRef::file(copy));
         REQUIRE((key.ok() && keys::ApprovalKey::publicKeyOf(key.key) == r.known.root()->key()));

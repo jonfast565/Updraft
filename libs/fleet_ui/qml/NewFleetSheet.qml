@@ -114,13 +114,13 @@ USheet {
     ToneNote {
         objectName: "rootAdvice"
         width: parent.width
-        text: !sheet.there ? "" : sheet.desk.copy !== "" ? qsTr("Copied to %1. Keep it somewhere that is not always connected.").arg(sheet.desk.copy) : qsTr("The fleet's root key is only on this computer. Without it nobody can be added or renewed, so keep a copy elsewhere.")
+        text: !sheet.there ? "" : sheet.desk.copy !== "" ? qsTr("Copied to %1 and read back. Keep it somewhere that is not always connected: this computer forgets the key after 30 days.").arg(sheet.desk.copy) : qsTr("The fleet's root key is only on this computer. Without it nobody can be added or renewed, so keep a copy elsewhere.")
         tone: sheet.desk.copy !== "" ? 2 : 4
     }
     Row {
         visible: sheet.there
         spacing: 4
-        UButton { id: copy; objectName: "copyRoot"; text: qsTr("Save a copy…"); Accessible.name: qsTr("Save a copy of the root key"); onClicked: sheet.desk.saveCopy() }
+        UButton { id: copy; objectName: "copyRoot"; kind: sheet.desk.copy === "" ? "main" : ""; text: qsTr("Save a copy…"); Accessible.name: qsTr("Save a copy of the root key"); onClicked: sheet.desk.saveCopy() }
         UInfo { about: qsTr("the root key"); words: qsTr("It decides who may approve for the fleet. Whoever has it decides everything, so the copy belongs on a medium in a safe place.") }
     }
     Row {
@@ -138,7 +138,7 @@ USheet {
             anchors.right: parent.right
             spacing: 8
             UButton { objectName: "newFleetClose"; text: qsTr("Close"); onClicked: sheet.close() }
-            UButton { objectName: "firstMachine"; kind: "main"; text: qsTr("Add a machine…"); onClicked: sheet.desk.addMachine() }
+            UButton { objectName: "firstMachine"; kind: sheet.desk.copy === "" ? "" : "main"; text: qsTr("Add a machine…"); onClicked: sheet.desk.addMachine() }
         }
     }
 }

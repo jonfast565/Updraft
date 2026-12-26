@@ -2,6 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/certs/ReadOut.h"
 #include "updraft/fleet_ui/FleetTrust.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/PushAgain.h"
@@ -49,7 +50,6 @@ void ApproversDesk::empty()
     m_search.clear();
     m_mode.reset();
     m_chosen = kFleet;
-    m_rights.close();
     m_root.close();
     m_work.forget();
 }
@@ -163,7 +163,8 @@ void ApproversDesk::put(const QList<QPair<QString, QString>> &facts)
     m_facts.put(rows);
 }
 
-void ApproversDesk::putRequest() { put({{tr("Account"), q(m_request->account())}, {tr("Fingerprint"), ApproverChange::fingerprint(m_request->fingerprint())}}); }
+// Not the fingerprint: it has to come from whoever made the key.
+void ApproversDesk::putRequest() { put({{tr("Account"), q(m_request->account())}, {tr("Key ends in"), q(certs::ReadOut::tail(m_request->fingerprint()))}}); }
 
 void ApproversDesk::putReach()
 {
@@ -228,16 +229,16 @@ QString ApproversDesk::advice() const
 {
     if (kind() == Reach) return m_reach.late.empty() ? QString() : tr("They still trust keys that were revoked since, until the certificates end.");
     if (!m_request) return {};
-    if (proven(requestState()) && !m_doubt.isEmpty()) return tr("The server says so. Compare the fingerprint with whoever asked.");
+    if (proven(requestState()) && !m_doubt.isEmpty()) return tr("The server says so. Have whoever asked read out the fingerprint.");
     switch (requestState()) {
     case Renewal::State::Ready: return tr("Approved with the key the account has now.");
     case Renewal::State::Alone: return tr("Approved with the key it has now. Renew it only if it is still needed.");
     case Renewal::State::Granted: return tr("Its certificate is listed.");
-    case Renewal::State::Rival: return tr("One may use a stolen key. Compare the fingerprint with whoever asked, by phone for example.");
+    case Renewal::State::Rival: return tr("One may use a stolen key. Have whoever asked read out the fingerprint, by phone for example.");
     case Renewal::State::NewAccount:
     case Renewal::State::NoProof: break;
     }
-    return tr("Nothing proves who asked. Compare the fingerprint with them, by phone for example.");
+    return tr("Nothing proves who asked. Have them read out the fingerprint, by phone for example.");
 }
 
 // ---- what can be done, and why not
@@ -248,16 +249,21 @@ QString ApproversDesk::whyNot() const
     return KnownFleet::shared().root() ? QString() : tr("Choose the root certificate in Settings first.");
 }
 
+// While it still waits, whoever runs the server reads it out.
+QString ApproversDesk::listedKey(const QJsonObject &account) const
+{
+    const std::string key = account.value(u"fingerprint").toString().toStdString();
+    return m_work.file() && m_work.file()->holder(key) ? ApproverChange::fingerprint(key) : QString();
+}
+
 QString ApproversDesk::serverKey() const
 {
-    const std::string key = m_work.approver().value(u"fingerprint").toString().toStdString();
-    return key.empty() ? QString() : ApproverChange::fingerprint(key);
+    return listedKey(m_work.approver());
 }
 
 QString ApproversDesk::automationKey() const
 {
-    const std::string key = m_work.automation().value(u"fingerprint").toString().toStdString();
-    return key.empty() ? QString() : ApproverChange::fingerprint(key);
+    return listedKey(m_work.automation());
 }
 
 QString ApproversDesk::whyNotResume() const { return m_core->session()->gate()->may("admin") ? QString() : m_core->session()->gate()->why("admin"); }
@@ -332,7 +338,7 @@ void ApproversDesk::grant()
         if (wants == a.value(u"fingerprint").toString() || wants == a.value(u"next")[u"fingerprint"].toString()) m_rights.setKind(int(Account::Kind::Automation));   // as anything else it approves nothing
         return;
     }
-    ask(ApproverChange::renew(*m_request, *there, m_doubt.isEmpty() && m_request->provenBy(file) != nullptr));
+    ask(ApproverChange::renew(*m_request, *there, requestState(), m_doubt.isEmpty()));
 }
 
 void ApproversDesk::turnDown() { if (m_request) m_work.withdraw(m_request->fingerprint()); }

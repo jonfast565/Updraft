@@ -8,9 +8,11 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/TrustedPath.h"
 #include "updraft/fleet/Approvers.h"
 #include "updraft/keys/KeyBackup.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/model/Signatures.h"
 
 #include <algorithm>
 #include <sstream>
@@ -273,7 +275,7 @@ public:
         const std::string root = Crypto::generateKeyPair().secretKey, pub = Bench::pub(root);
         const auto r = t.ring();
         REQUIRE((r->add(t.a, &t.why) && !r->hasRootKey(pub)));
-        REQUIRE_MESSAGE(r->saveRootKey(root, &t.why), t.why);
+        REQUIRE_MESSAGE(r->saveRootKey(root, true, &t.why), t.why);
         const auto again = t.ring();
         t.store->reads = 0;
         REQUIRE((again->hasRootKey(pub) && !again->hasRootKey(Bench::pub(t.b))));
@@ -295,8 +297,61 @@ public:
         REQUIRE((!t.ring()->hasRootKey(pub) && !t.ring()->rootKey(pub).ok()));
         UPDRAFT_COMPARE(t.ring()->approvalKey().key, t.a);
         t.store->full = true;
-        REQUIRE(!t.ring()->saveRootKey(root, &t.why));
+        REQUIRE(!t.ring()->saveRootKey(root, true, &t.why));
         REQUIRE(!t.ring()->hasRootKey(pub));
+    }
+
+    // Forgotten after 30 days, but never the only copy: a fleet without its root key can't be changed any more.
+    void theRootsKeyIsForgottenAgain()
+    {
+        Bench t;
+        const std::string root = Crypto::generateKeyPair().secretKey, pub = Bench::pub(root);
+        const std::chrono::hours day{24};
+        const auto start = base::Time::now();
+        const auto later = [&](int days) { auto r = t.ring(); r->setClock([=] { return start + days * day; }); return r; };
+        REQUIRE((t.ring()->add(t.a, &t.why) && later(0)->saveRootKey(root, true, &t.why)));
+        REQUIRE((later(29)->forgetOldRoot(&t.why) && later(29)->rootKey(pub).key == root));
+        REQUIRE((!later(31)->hasRootKey(pub) && !later(31)->rootKey(pub).ok()));   // before anybody took it away
+        t.store->stuck = true;
+        REQUIRE((!later(31)->forgetOldRoot(&t.why) && !t.why.empty()));
+        REQUIRE((later(31)->savedRoot() && !later(31)->hasRootKey(pub)));           // still there, and not handed out
+        t.store->stuck = false;
+        REQUIRE((later(31)->forgetOldRoot(&t.why) && !later(31)->savedRoot() && later(31)->approvalKey().key == t.a));
+
+        REQUIRE(later(0)->saveRootKey(root, false, &t.why));
+        REQUIRE((later(31)->forgetOldRoot(&t.why) && later(31)->rootKey(pub).key == root));
+        REQUIRE(!later(1)->removeRootKey(&t.why));
+        REQUIRE(!later(1)->saveRootKey(t.b, true, &t.why));                         // another fleet's would take its place
+        REQUIRE(!later(1)->copyRootTo(t.dir.filePath("no/such/folder/root.key")).empty());
+        REQUIRE(!later(1)->savedRoot()->copied);
+        const std::string copy = t.dir.filePath("copy.key");
+        UPDRAFT_COMPARE(later(1)->copyRootTo(copy), std::string());
+        REQUIRE((base::TrustedPath::isPrivate(copy) && keys::ApprovalKey::load(keys::KeyRef::file(copy)).key == root));
+        REQUIRE((later(1)->savedRoot()->copied && later(1)->removeRootKey(&t.why)));
+    }
+
+    // Without a date that makes sense it stays, and has to be copied; the approval keys beside it work.
+    void aRootWithoutADate()
+    {
+        for (const char *date : {"", "soon", "2999-01-01T00:00:00Z"}) {
+            Bench t;
+            const std::string root = Crypto::generateKeyPair().secretKey, pub = Bench::pub(root);
+            REQUIRE((t.ring()->add(t.a, &t.why) && t.ring()->saveRootKey(root, true, &t.why)));
+            auto index = *base::Json::parse(*Fs::readFile(t.file, 1 << 16));
+            REQUIRE(Fs::writeFileAtomic(t.file, index.set("root_saved", date).dump()));
+            const auto r = t.ring();
+            REQUIRE((r->approvalKey().key == t.a && r->savedRoot() && !r->savedRoot()->copied && r->hasRootKey(pub)));
+            UPDRAFT_COMPARE(r->copyRootTo(t.dir.filePath("copy")), std::string());
+            REQUIRE((r->savedRoot()->copied && r->savedRoot()->left > std::chrono::hours(29 * 24)));
+        }
+    }
+
+    void whoseKeyItIs()
+    {
+        Bench t;
+        const auto r = t.ring();
+        REQUIRE((r->add(t.a, &t.why) && r->holds(KeyFingerprint::of(Bench::pub(t.a))) && !r->holds(KeyFingerprint::of(Bench::pub(t.b))) && !r->holds("")));
+        REQUIRE((r->add(t.b, &t.why) && !r->holds(KeyFingerprint::of(Bench::pub(t.a)))));   // a retired one may be anybody's by now
     }
 
     void theBackup()
@@ -341,4 +396,7 @@ UPDRAFT_CASE(TstKeys, aBackupFromTheCommandLine)
 UPDRAFT_CASE(TstKeys, theNextKey)
 UPDRAFT_CASE(TstKeys, theRecoveryCode)
 UPDRAFT_CASE(TstKeys, theRootsKeyIsApart)
+UPDRAFT_CASE(TstKeys, theRootsKeyIsForgottenAgain)
+UPDRAFT_CASE(TstKeys, aRootWithoutADate)
+UPDRAFT_CASE(TstKeys, whoseKeyItIs)
 UPDRAFT_CASE(TstKeys, theBackup)

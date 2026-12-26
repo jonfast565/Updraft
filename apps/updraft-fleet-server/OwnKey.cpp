@@ -56,8 +56,8 @@ bool OwnKey::start(const Options &o, TimePoint now, std::string *err)
 std::string OwnKey::toCompare(const std::string &request)
 {
     const auto r = Renewal::parse(request, nullptr);
-    if (!r || r->hasProof()) return {};
-    return "note: " + r->account() + " waits for its certificate. Whoever grants it compares this fingerprint: " + r->fingerprint() + "\n";
+    if (!r) return {};
+    return "note: " + r->account() + " waits for its certificate. Whoever grants it may need this fingerprint: " + r->fingerprint() + "\n";
 }
 
 OwnKey::Names OwnKey::names() const

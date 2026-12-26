@@ -211,7 +211,7 @@ unreachable server or a refusal adds a warning to the uninstall, which still suc
 **Server.** `apps/updraft-activation-server` is a working server for this protocol (one executable). It approves with a service account of its own:
 ```
 updraftctl cert request licences --key-out signing.key --out licences.csr      # on the server
-updraftctl cert issue licences.csr --service --may activation ...              # where the root is
+updraftctl cert issue licences.csr --fingerprint … --service --may activation ...              # where the root is
 updraft-activation-server --port 8443 --data licenses.json --approval-key signing.key --trust trust.json --root root.pem --admin-token-file FILE [--tls cert.pem --tls-key key.pem]
 ```
 `--trust` is the published trust file, with `trust.json.sig` and `roots.json` beside it; it is read again for each answer, so replace it when a new one is published.

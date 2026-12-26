@@ -7,6 +7,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Time.h"
+#include "updraft/model/Signatures.h"
 
 #include <algorithm>
 
@@ -77,6 +78,8 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string *why) const
         const auto pub = Crypto::fromBase64(root, Crypto::kPublicKeyBytes);
         if (!pub) return bad("an entry is damaged");
         index.root = *pub;
+        index.rootSaved = (*o)["root_saved"].asString();
+        index.rootCopied = (*o)["root_copied"].asBool();
     }
     return index;
 }
@@ -87,7 +90,9 @@ bool KeyRing::writeIndex(const Index &index, std::string *why)
     for (const std::string &api : index.github) github.push(api);
     for (const SavedKey &k : index.keys)
         list.push(Json().set("public_key", Crypto::toBase64(k.publicKey)).set("state", name(k.state)).set("added", k.added));
-    const std::string text = Json().set("keys", std::move(list)).set("github", std::move(github)).set("root", index.root.empty() ? std::string() : Crypto::toBase64(index.root)).dump(2) + "\n";
+    Json all = Json().set("keys", std::move(list)).set("github", std::move(github));
+    if (!index.root.empty()) all.set("root", Crypto::toBase64(index.root)).set("root_saved", index.rootSaved).set("root_copied", index.rootCopied);
+    const std::string text = all.dump(2) + "\n";
     if (m_file.empty()) { m_text = text; return true; }
     std::string reason;
     if (Fs::makeDirs(Fs::utf8(Fs::path(m_file).parent_path()), &reason) && Fs::writeFileAtomic(m_file, text, Fs::Access::Private, &reason)) return true;
@@ -322,12 +327,40 @@ bool KeyRing::removeGithubToken(const std::string &api, std::string *why)
     return writeIndex(*index, why);
 }
 
+bool KeyRing::holds(const std::string &fingerprint) const
+{
+    const auto keys = all();
+    return std::any_of(keys.begin(), keys.end(), [&](const SavedKey &k) { return k.state != State::Retired && KeyFingerprint::of(k.publicKey) == fingerprint; });
+}
+
 // ---- the root ----------------------------------------------------------------------------------------------------------
 
 bool KeyRing::hasRootKey(const std::string &publicKey) const
 {
     const std::lock_guard lock(m_mutex);
-    return !publicKey.empty() && readIndex(nullptr).value_or(Index()).root == publicKey;
+    const auto root = savedRoot();
+    return root && root->publicKey == publicKey && (!root->copied || root->left.count() > 0);
+}
+
+std::optional<base::TimePoint> KeyRing::rootSince(const Index &index) const
+{
+    const auto saved = base::Time::parseIso(index.rootSaved);
+    return saved && *saved <= m_clock() + std::chrono::hours(24) ? saved : std::nullopt;
+}
+
+// Without a date that makes sense nobody knows how long it has been here, nor whether the rest is right: it counts as the only copy.
+std::optional<KeyRing::SavedRoot> KeyRing::rootOf(const Index &index) const
+{
+    if (index.root.empty()) return std::nullopt;
+    const auto saved = rootSince(index);
+    if (!saved) return SavedRoot{index.root, false, {}};
+    return SavedRoot{index.root, index.rootCopied, std::max(std::chrono::seconds(0), std::chrono::ceil<std::chrono::seconds>(*saved + kRootStays - m_clock()))};
+}
+
+std::optional<KeyRing::SavedRoot> KeyRing::savedRoot() const
+{
+    const std::lock_guard lock(m_mutex);
+    return rootOf(readIndex(nullptr).value_or(Index()));
 }
 
 // Read each time and not kept in memory: it is needed four times a year.
@@ -343,7 +376,7 @@ KeyRing::Loaded KeyRing::rootKey(const std::string &publicKey)
     return {key.key, {}};
 }
 
-bool KeyRing::saveRootKey(const std::string &key, std::string *why)
+bool KeyRing::saveRootKey(const std::string &key, bool copied, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
     const std::string pub = ApprovalKey::publicKeyOf(key);
@@ -352,17 +385,52 @@ bool KeyRing::saveRootKey(const std::string &key, std::string *why)
     if (!index) return false;
     if (!index->root.empty() && index->root != pub && !removeRootKey(why)) return false;
     if (!m_store->keep(rootEntry(pub), Crypto::toBase64(key), "Updraft root key")) { *why = "The key could not be saved in " + m_store->describe() + "."; return false; }
+    index->rootCopied = copied || (index->root == pub && index->rootCopied);
     index->root = pub;
+    index->rootSaved = base::Time::toIso(m_clock());
     return writeIndex(*index, why);
 }
 
-bool KeyRing::removeRootKey(std::string *why)
+std::string KeyRing::copyRootTo(const std::string &file)
+{
+    const std::lock_guard lock(m_mutex);
+    std::string why;
+    auto index = readIndex(&why);
+    if (!index) return why;
+    if (index->root.empty()) return "The root's key is not saved on this computer.";
+    auto key = rootKey(index->root);
+    if (!key.ok()) return key.error;
+    std::string text = Crypto::toBase64(key.key) + "\n";
+    const bool written = Fs::writeFileAtomic(file, text, Fs::Access::Private, &why);
+    base::Secret::wipe(text);
+    base::Secret::wipe(key.key);
+    if (!written) return why;
+    auto back = ApprovalKey::load(KeyRef::file(file));
+    const bool same = back.ok() && ApprovalKey::publicKeyOf(back.key) == index->root;
+    base::Secret::wipe(back.key);
+    if (!same) return "The copy can't be read back: " + (back.ok() ? "it holds another key." : back.error);
+    if (!rootSince(*index)) index->rootSaved = base::Time::toIso(m_clock());   // its days are counted from now
+    index->rootCopied = true;
+    return writeIndex(*index, &why) ? std::string() : why;
+}
+
+bool KeyRing::forgetOldRoot(std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    const auto root = savedRoot();
+    return !root || !root->copied || root->left.count() > 0 || removeRootKey(why);
+}
+
+bool KeyRing::removeRootKey(std::string *why, bool theOnlyCopy)
 {
     const std::lock_guard lock(m_mutex);
     auto index = readIndex(why);
     if (!index || index->root.empty()) return bool(index);
+    if (!theOnlyCopy && !rootOf(*index)->copied) { *why = "This may be the only copy of the root key. Save another first, on the Overview page."; return false; }
     if (!m_store->remove(rootEntry(index->root))) { *why = "The key could not be removed from " + m_store->describe() + "."; return false; }
     index->root.clear();
+    index->rootSaved.clear();
+    index->rootCopied = false;
     return writeIndex(*index, why);
 }
 

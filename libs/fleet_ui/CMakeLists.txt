@@ -72,7 +72,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/AnsiText.h src/AnsiText.cpp
           include/updraft/fleet_ui/OutputDocument.h src/OutputDocument.cpp
           include/updraft/fleet_ui/OutputFeed.h src/OutputFeed.cpp
-          include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp
+          include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp include/updraft/fleet_ui/SavedRoot.h src/SavedRoot.cpp
           include/updraft/fleet_ui/PackageForm.h src/PackageForm.cpp
           include/updraft/fleet_ui/PlanForm.h src/PlanForm.cpp
           include/updraft/fleet_ui/PrivateScripts.h src/PrivateScripts.cpp

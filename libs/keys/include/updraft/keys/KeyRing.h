@@ -1,7 +1,10 @@
 #pragma once
+#include "updraft/base/Time.h"
 #include "updraft/keys/Export.h"
 #include "updraft/secret_store/SecretStore.h"
 
+#include <chrono>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -74,27 +77,40 @@ public:
     bool removeGithubToken(const std::string &api, std::string *why);
     std::vector<std::string> githubApis() const;
 
+    // Whether the key with that fingerprint is one this computer approves with or waits to: its owner sits here.
+    bool holds(const std::string &fingerprint) const;
+
     // The fleet's root key, for whoever chose to keep it here rather than offline. By the root's public key; one at a time. It is never among
-    // the keys above: it approves trust files only.
+    // the keys above: it approves trust files only. It stays 30 days, and the only copy there is stays until there is another: a fleet
+    // without its root key can't be changed any more.
+    static constexpr std::chrono::hours kRootStays{30 * 24};
+    struct SavedRoot { std::string publicKey; bool copied = false; std::chrono::seconds left{}; };   // left: 0 when its time is up, or not known
+    std::optional<SavedRoot> savedRoot() const;                  // whichever root's it is, also one that is no longer handed out
     bool hasRootKey(const std::string &publicKey) const;         // without asking the system for it
     Loaded rootKey(const std::string &publicKey);
-    bool saveRootKey(const std::string &key, std::string *why);
-    bool removeRootKey(std::string *why);
+    bool saveRootKey(const std::string &key, bool copied, std::string *why);   // copied: there is another, such as the file it came from
+    std::string copyRootTo(const std::string &file);             // and reads it back; "" or why not
+    bool removeRootKey(std::string *why, bool theOnlyCopy = false);   // the only copy goes only when that is said
+    bool forgetOldRoot(std::string *why);                        // once its time is up. False: the store kept it
+    void setClock(std::function<base::TimePoint()> clock) { m_clock = std::move(clock); }
 
     static const char *name(State state);
 
 private:
-    struct Index { std::vector<SavedKey> keys; std::vector<std::string> github; std::string root; };
+    struct Index { std::vector<SavedKey> keys; std::vector<std::string> github; std::string root, rootSaved; bool rootCopied = false; };
     std::optional<Index> readIndex(std::string *why) const;
     bool writeIndex(const Index &index, std::string *why);
     Loaded load(const SavedKey &k);
     bool store(const std::string &key, std::string *why);
+    std::optional<base::TimePoint> rootSince(const Index &index) const;   // none: missing, damaged or in the future
+    std::optional<SavedRoot> rootOf(const Index &index) const;
     static std::string entry(const std::string &publicKey);
     static std::string rootEntry(const std::string &publicKey) { return "root " + entry(publicKey); }
     static std::string githubEntry(const std::string &api) { return "github token " + api; }
 
     mutable std::recursive_mutex m_mutex;
     std::shared_ptr<secret_store::SecretStore> m_store;
+    std::function<base::TimePoint()> m_clock = base::Time::now;
     std::string m_file, m_text;   // m_text: the index when there is no file
     std::map<std::string, std::string> m_loaded;   // by public key
     std::map<std::string, Loaded> m_failed;

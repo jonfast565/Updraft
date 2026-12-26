@@ -14,6 +14,7 @@
 #include "updraft/fleet_ui/MyAccountDesk.h"
 #include "updraft/fleet_ui/NewFleetDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
+#include "updraft/fleet_ui/SavedRoot.h"
 #include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
 #include "updraft/fleet_ui/RunReview.h"
@@ -37,6 +38,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     QML_UNCREATABLE("made by FleetWindow")
     Q_PROPERTY(updraft::fleet_ui::SignInModel *signIn READ signIn CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::OverviewModel *overview READ overview CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SavedRoot *savedRoot READ savedRoot CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AlertsDesk *alerts READ alerts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::HelpBoard *help READ help CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachinesDesk *machines READ machines CONSTANT FINAL)
@@ -88,6 +90,7 @@ public:
     ConsoleCore *core() const { return m_core; }
     SignInModel *signIn() { return &m_signIn; }
     OverviewModel *overview() { return &m_overview; }
+    SavedRoot *savedRoot() { return &m_savedRoot; }
     AlertsDesk *alerts() { return &m_alerts; }
     HelpBoard *help() { return &m_help; }
     MachinesDesk *machines() { return &m_machines; }
@@ -186,6 +189,7 @@ private:
     ConsoleCore *m_core;
     SignInModel m_signIn;
     OverviewModel m_overview;
+    SavedRoot m_savedRoot;
     AlertsDesk m_alerts;
     HelpBoard m_help;
     MachinesDesk m_machines;

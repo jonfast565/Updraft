@@ -78,6 +78,7 @@ QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust &trust, TimePo
 
 void CertificateKeeper::look(TimePoint now)
 {
+    emit looked();
     const auto root = KnownFleet::shared().root();
     const std::string at = m_policy ? m_policy() : std::string();
     const auto policy = at.empty() ? std::nullopt : publish::PolicyFile::read(at, nullptr);

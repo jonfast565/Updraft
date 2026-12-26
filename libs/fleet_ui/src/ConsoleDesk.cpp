@@ -127,6 +127,9 @@ void ConsoleDesk::connectCertificates()
     connect(&m_certificates, &CertificateKeeper::asked, this, [this, approving] { if (session()->gate()->may("admin")) approving->load(); });
     connect(&m_certificates, &CertificateKeeper::problem, this, [this](const QString &why) { m_core->showNotice(why, Tone::Danger); });
     connect(&m_certificates, &CertificateKeeper::dueChanged, this, &ConsoleDesk::showEnding);
+    connect(&m_newFleet, &NewFleetDesk::changed, &m_savedRoot, &SavedRoot::look);
+    connect(&m_certificates, &CertificateKeeper::looked, &m_savedRoot, &SavedRoot::look);
+    connect(m_accounts.approvers()->root(), &RootKeyForm::ringChanged, &m_savedRoot, &SavedRoot::look);
     connect(approving, &ApprovalsDesk::changed, this, [this, approving] { m_core->serverAccount()->set(approving->approver().value(u"account").toString()); });
     connect(m_core->fleetTrust(), &FleetTrust::changed, this, [this] { m_certificates.look(base::Time::now()); });
     m_certificates.look(base::Time::now());
