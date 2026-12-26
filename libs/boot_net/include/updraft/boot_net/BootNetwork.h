@@ -13,6 +13,7 @@ struct UPDRAFT_BOOT_NET_EXPORT BootFile {
     std::string name;     // a bare file name
     std::string sha256;   // lower-case hex
     bool empty() const { return name.empty() && sha256.empty(); }
+    bool operator==(const BootFile &) const = default;
     static bool validName(std::string_view name);
     static bool read(const base::Json &o, BootFile *out);   // absent is fine and empty
 };
@@ -43,6 +44,7 @@ struct UPDRAFT_BOOT_NET_EXPORT BootNetwork {
     BootFile ipxeBios, ipxeEfi;                     // undionly.kpxe and ipxe.efi (one at least for dnsmasq)
     BootFile ipxeArm64;                             // ipxe.efi for arm64 UEFI (DHCP client arch 11), and for arm64 boot disks
 
+    bool operator==(const BootNetwork &) const = default;
     std::string baseUrl() const;                    // http://serve_as:port
     // Everything is checked; the first problem is returned as a reason naming the key, with `prefix` before it ("netboot.").
     static bool read(const base::Json &o, const std::string &prefix, BootNetwork *out, std::string *why);

@@ -417,6 +417,8 @@ updraft_add_test(tst_posture SOURCES agent/tst_posture.cpp LIBS Updraft::agent u
 updraft_add_test(tst_script_runner SOURCES agent/tst_script_runner.cpp LIBS Updraft::agent)
 updraft_add_test(tst_file_fetcher SOURCES agent/tst_file_fetcher.cpp LIBS Updraft::agent Updraft::io_curl updraft_testsupport)
 updraft_add_test(tst_netboot SOURCES agent/tst_netboot.cpp LIBS Updraft::agent updraft_testsupport)
+updraft_add_test(tst_boot_net SOURCES boot_net/tst_boot_net.cpp LIBS Updraft::boot_net updraft_testsupport)
+updraft_add_test(tst_fuzz_boot_net SOURCES fuzz/tst_fuzz_boot_net.cpp LIBS Updraft::boot_net)
 updraft_add_test(tst_os_packages SOURCES agent/tst_os_packages.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_vms SOURCES agent/tst_vms.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_vm_hosts SOURCES agent/tst_vm_hosts.cpp LIBS Updraft::agent updraft_testsupport)

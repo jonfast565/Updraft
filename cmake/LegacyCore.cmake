@@ -88,7 +88,7 @@ target_include_directories(legacy_zlib PUBLIC "${UPDRAFT_ROOT}/libs/legacy/cross
 target_compile_definitions(legacy_zlib PUBLIC Z_SOLO)   # no memory functions or files of its own
 
 set(_core "")
-foreach(_f IN ITEMS Json Version Text TextCodec Time LocalTime Url Redirect Crypto)
+foreach(_f IN ITEMS Json Version Text TextCase TextCodec Time LocalTime Url Redirect Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedSoftware Catalog CatalogKeeper EnrolCode InstallGate InstallPermit InstallSchedule MachineKey MachineName ComputerDetails DiskReport FleetAdvice HelpRequest MachineSettings Manifest Policy PolicyTarget Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel SoftwareIcon SoftwareOffer Trust TrustFile UndoRule)

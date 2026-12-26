@@ -1,6 +1,9 @@
 #include "updraft/base/CommandLine.h"
 
+#include "updraft/base/Text.h"
+
 #include <algorithm>
+#include <iostream>
 
 namespace updraft::base {
 
@@ -142,6 +145,15 @@ std::string CommandLine::helpText() const
         out += "  " + l + std::string(width + 4 - l.size(), ' ') + o.help + "\n";
     }
     return out;
+}
+
+bool CommandLine::confirmed(const std::string &question)
+{
+    std::cout << question << " [y/N] " << std::flush;
+    std::string answer;
+    if (!std::getline(std::cin, answer)) return false;
+    answer = Text::lower(Text::trimmed(answer));
+    return answer == "y" || answer == "yes";
 }
 
 } // namespace updraft::base

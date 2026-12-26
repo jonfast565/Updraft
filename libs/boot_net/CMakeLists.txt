@@ -3,5 +3,5 @@
 updraft_add_library(boot_net STATIC_TWIN
   SOURCES include/updraft/boot_net/Ipv4.h src/Ipv4.cpp include/updraft/boot_net/BootNetwork.h src/BootNetwork.cpp
           include/updraft/boot_net/DnsmasqConfig.h src/DnsmasqConfig.cpp include/updraft/boot_net/DnsmasqRunner.h src/DnsmasqRunner.cpp
-          include/updraft/boot_net/DnsmasqProgram.h src/DnsmasqProgram.cpp
+          include/updraft/boot_net/MachO.h src/MachO.cpp include/updraft/boot_net/DnsmasqProgram.h src/DnsmasqProgram.cpp
   PUBLIC_LIBS Updraft::base)

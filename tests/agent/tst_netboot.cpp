@@ -672,6 +672,38 @@ public:
         REQUIRE(!NetbootConfig::read(*base::Json::parse(R"({"enabled":true,"dhcp":"proxy","interface":"en0","address":"192.168.1.77"})"), "/s", &c, &why));   // no iPXE file
     }
 
+    // dnsmasq that keeps stopping is given up, and tried again later; HTTP goes on all the while.
+    void aDnsmasqGivenUpIsTriedAgain()
+    {
+#ifndef _WIN32
+        test::TempDir dir;
+        const std::string program = dir.filePath("dnsmasq"), good = dir.filePath("good");
+        REQUIRE(base::Fs::writeFileAtomic(program, "#!/bin/sh\ncase \"$1\" in --test) exit 0;; esac\n[ -e '" + good + "' ] && exec sleep 60\nexit 3\n"));
+        REQUIRE(test::File::setPermissions(program, test::Perm::permissionsFromMode(0755)));
+        REQUIRE(base::Fs::writeFileAtomic(dir.filePath("ipxe.efi"), "loader"));
+        NetbootConfig c;
+        c.enabled = true;
+        c.interfaceName = base::Fs::existsAny("/sys/class/net/lo") ? "lo" : "lo0";
+        c.address = c.serveAs = "127.0.0.1";
+        c.httpPort = 0;
+        c.dnsmasq = program;
+        c.workDir = dir.filePath("work");
+        c.ipxeEfi = {"ipxe.efi", base::Crypto::sha256Hex("loader")};
+        BootServer::Options o;
+        o.downloadsDir = dir.path();
+        o.dnsmasqPause = std::chrono::milliseconds(20);
+        o.retry = std::chrono::milliseconds(200);
+        BootServer server(test::TestLoop::loop(), c, o, {});
+        UPDRAFT_COMPARE(server.start(), std::string());
+        const auto port = server.port();
+        REQUIRE(test::Wait::waitFor([&] { return server.problem() == "dnsmasq"; }, 10000));
+        UPDRAFT_COMPARE(server.port(), port);
+        REQUIRE(base::Fs::writeFileAtomic(good, ""));
+        REQUIRE(test::Wait::waitFor([&] { return server.problem().empty(); }, 10000));
+        UPDRAFT_COMPARE(server.port(), port);
+#endif
+    }
+
     void theOwnersWindowsSourceIsChecked()
     {
         const std::string pin = R"({"name":"wimboot.arm64","sha256":")" + std::string(64, 'a') + R"("})";
@@ -882,6 +914,7 @@ UPDRAFT_CASE(TstNetboot, guestToolsAndTheAgentComeWithTheInstall)
 UPDRAFT_CASE(TstNetboot, aBootDiskChainsToTheBootServer)
 UPDRAFT_CASE(TstNetboot, proxmoxInstallsOnce)
 UPDRAFT_CASE(TstNetboot, proxyLeavesAddressesToTheRouter)
+UPDRAFT_CASE(TstNetboot, aDnsmasqGivenUpIsTriedAgain)
 UPDRAFT_CASE(TstNetboot, theOwnersWindowsSourceIsChecked)
 UPDRAFT_CASE(TstNetboot, windowsMsiAgentInstallsThroughMsiexec)
 UPDRAFT_CASE(TstNetboot, windowsBootsWinPeOnceAndRunsSetup)

@@ -4,6 +4,7 @@
 #include "updraft/boot_net/DnsmasqProgram.h"
 #include "updraft/boot_net/Export.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -27,6 +28,8 @@ public:
         std::string workDir;       // dnsmasq's config, hosts file, leases and TFTP root: world-readable, since dnsmasq drops root
         std::string filesDir;      // where the network's iPXE files are; each must still match its hash
         std::string program;       // named by the owner; "" = looked for
+        DnsmasqProgram programs = {};
+        std::chrono::milliseconds pause = std::chrono::seconds(2);   // before it is started again, longer each time
     };
     // Called on a thread of the runner's own.
     struct Events {

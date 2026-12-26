@@ -9,6 +9,7 @@
 #include "updraft/io/Timer.h"
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -41,6 +42,8 @@ public:
         base::AppPaths::Scope scope = base::AppPaths::Scope::System;
         std::string downloadsDir;
         std::size_t maxOutput = 1024 * 1024;
+        std::chrono::milliseconds retry = std::chrono::minutes(1);
+        std::chrono::milliseconds dnsmasqPause = std::chrono::seconds(2);
         bool runDnsmasq = true;   // false in tests: the routes and the plan without a DHCP server
     };
 
@@ -49,7 +52,6 @@ public:
     BootServer(const BootServer &) = delete;
     BootServer &operator=(const BootServer &) = delete;
 
-    static constexpr int kRetrySec = 60;
     // Starts serving; "" or why not: unsupported (Windows), needs-system, interface, dnsmasq, file (an iPXE pin), port, io.
     // All but the first two are tried again every minute (the lab bridge may come up after the agent).
     std::string start();

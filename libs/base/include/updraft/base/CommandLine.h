@@ -37,6 +37,8 @@ public:
     std::vector<std::string> values(std::string_view name) const;   // every given value, in order
     void set(const std::string &name, const std::vector<std::string> &values);   // after parse(): what the program worked out, in place of what was given
     const std::vector<std::string> &positional() const { return m_positional; }
+    // Asks on the terminal; only "y" or "yes" is one. Nothing to read from is a no.
+    static bool confirmed(const std::string &question);
 
 private:
     const Option *find(std::string_view name) const;

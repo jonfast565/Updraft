@@ -76,7 +76,7 @@ bool BootServer::fail(const std::string &code, const std::string &detail)
 std::string BootServer::start()
 {
     if (setUp()) return {};
-    if (retryable(m_problem)) m_retry.start(std::chrono::seconds(kRetrySec));
+    if (retryable(m_problem)) m_retry.start(m_opt.retry);
     return m_problem;
 }
 
@@ -89,16 +89,18 @@ void BootServer::retry()
     if (m_host.log) m_host.log("info", "boot server: started after an earlier problem");
 }
 
-// The checks, the files dnsmasq reads, the HTTP server, then dnsmasq; on a problem nothing is left running.
+// The checks, the files dnsmasq reads, the HTTP server, then dnsmasq; on a problem nothing is left running that this started. HTTP that
+// runs already stays, so that a machine in the middle of a download keeps it while dnsmasq is tried again.
 bool BootServer::setUp()
 {
-    const bool dhcp = m_config.runsDnsmasq() && m_opt.runDnsmasq;
+    const bool dhcp = m_config.runsDnsmasq() && m_opt.runDnsmasq, serving = m_http != nullptr;
     m_dnsmasq = makeRunner();
-    if (checkHost() && passed(m_dnsmasq->prepare(hosts())) && startHttp() && (!dhcp || passed(m_dnsmasq->run()))) {
+    if (checkHost() && passed(m_dnsmasq->prepare(hosts())) && (serving || startHttp()) && (!dhcp || passed(m_dnsmasq->run()))) {
         if (dhcp && m_host.log) m_host.log("info", "boot server: dnsmasq on " + m_config.interfaceName + ", files on " + m_config.baseUrl());
+        if (const std::string w = boot_net::DnsmasqProgram().warning(m_config.dnsmasq); dhcp && !w.empty() && m_host.log) m_host.log("warn", "boot server: " + w + " (sudo updraftd protect-dnsmasq)");
         return true;
     }
-    m_http.reset();
+    if (!serving) m_http.reset();
     m_dnsmasq.reset();
     return false;
 }
@@ -108,8 +110,8 @@ std::unique_ptr<boot_net::DnsmasqRunner> BootServer::makeRunner()
     const auto post = [this, alive = m_alive](std::function<void()> what) { m_scheduler.post([alive, what = std::move(what)] { if (*alive) what(); }); };
     boot_net::DnsmasqRunner::Events events;
     events.lease = [this, post](const boot_net::DhcpLease &l) { post([this, l] { onLease(l); }); };
-    events.gaveUp = [this, post](const boot_net::Problem &p) { post([this, p] { passed(p); }); };
-    return std::make_unique<boot_net::DnsmasqRunner>(boot_net::DnsmasqRunner::Options{m_config, m_config.workDir, m_opt.downloadsDir, m_config.dnsmasq}, std::move(events));
+    events.gaveUp = [this, post](const boot_net::Problem &p) { post([this, p] { passed(p); m_retry.start(m_opt.retry); }); };
+    return std::make_unique<boot_net::DnsmasqRunner>(boot_net::DnsmasqRunner::Options{m_config, m_config.workDir, m_opt.downloadsDir, m_config.dnsmasq, {}, m_opt.dnsmasqPause}, std::move(events));
 }
 
 std::vector<boot_net::BootHost> BootServer::hosts() const

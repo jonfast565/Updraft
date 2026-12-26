@@ -25,8 +25,8 @@ namespace fs = std::filesystem;
 class DnsmasqRunner::Supervisor {
 public:
     using Clock = std::chrono::steady_clock;
-    Supervisor(std::string program, std::string conf, std::function<void(std::string)> onLine, std::function<void(std::string)> onGiveUp)
-        : m_program(std::move(program)), m_conf(std::move(conf)), m_onLine(std::move(onLine)), m_onGiveUp(std::move(onGiveUp)) {}
+    Supervisor(std::string program, std::string conf, std::chrono::milliseconds pause, std::function<void(std::string)> onLine, std::function<void(std::string)> onGiveUp)
+        : m_program(std::move(program)), m_conf(std::move(conf)), m_pause(pause), m_onLine(std::move(onLine)), m_onGiveUp(std::move(onGiveUp)) {}
     ~Supervisor()
     {
         m_stop = true;
@@ -50,7 +50,7 @@ private:
             stops.push_back(Clock::now());
             std::erase_if(stops, [](Clock::time_point t) { return Clock::now() - t > std::chrono::minutes(5); });
             if (stops.size() >= 5) return m_onGiveUp("dnsmasq stopped five times in five minutes: " + outcome);
-            for (int i = 0; i < 20 * int(stops.size()) && !m_stop; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            for (int i = 0; i < 20 * int(stops.size()) && !m_stop; ++i) std::this_thread::sleep_for(m_pause / 20);
         }
     }
 
@@ -74,6 +74,7 @@ private:
     }
 
     std::string m_program, m_conf;
+    std::chrono::milliseconds m_pause;
     std::function<void(std::string)> m_onLine, m_onGiveUp;
     std::atomic<bool> m_stop{false};
     std::atomic<std::int64_t> m_pid{0};
@@ -120,13 +121,13 @@ Problem DnsmasqRunner::copyLoaders(const std::string &tftp) const
 
 Problem DnsmasqRunner::run()
 {
-    const std::string program = DnsmasqProgram::find(m_o.program);
-    if (program.empty()) return {"dnsmasq", "dnsmasq is not installed, not where netboot.dnsmasq says, or in a folder other people can change (then name it in netboot.dnsmasq)"};
+    const std::string program = m_o.programs.find(m_o.program);
+    if (program.empty()) return {"dnsmasq", "dnsmasq is not installed, not where netboot.dnsmasq says, or root may not run it because other people can change it (sudo updraftd protect-dnsmasq)"};
     base::Process::Options test;
     test.timeoutMs = 30000;
     const auto checked = base::Process::run(program, {"--test", "--conf-file=" + configPath()}, test);
     if (!checked.ok()) return {"dnsmasq", "dnsmasq refused its config: " + checked.output + checked.error};
-    m_supervisor = std::make_unique<Supervisor>(program, configPath(),
+    m_supervisor = std::make_unique<Supervisor>(program, configPath(), m_o.pause,
         [this](const std::string &line) { if (const auto lease = DnsmasqConfig::leaseFromLog(line); lease && m_events.lease) m_events.lease(*lease); },
         [this](const std::string &why) { if (m_events.gaveUp) m_events.gaveUp({"dnsmasq", why}); });
     m_supervisor->start();
