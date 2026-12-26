@@ -103,7 +103,7 @@ Trials with Keycloak and as root on Debian (2026-12-25) showed four more, fixed 
 | Medium | Renewing or replacing a certificate while keeping the releases signed with the old one went on reading an account in memory that had been given up. With several releases it can crash, or leave some of them without a valid signature. | The account is copied first (`tst_certs`, now also under AddressSanitizer). |
 | Low | For up to a minute after the provider had changed its signing key nobody could sign in, and renewals in that minute ended sessions. | The new keys are fetched at once, once a minute at most; until then a session waits (`tst_sso::theProvidersKeysMayChange`). |
 | Low | Who was refused, or lost access, kept an open sign-in at the provider. | The server revokes it (`tst_sso::whoIsNotLetInLeavesNothingOpenAtTheProvider`). |
-| Info | A fuzz test read memory that was gone. | Test only. |
+| Info | Two tests looped over a part of a JSON value that was gone already. | Only tests did, but it is an easy slip: such a part is now a copy (`tst_base_json::partsOfATemporaryLiveOn`). |
 
 **Not read:** the code only Windows runs, the backends for screens, the glue to zlib, many models of windows, and `libs/io`.
 

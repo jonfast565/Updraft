@@ -88,6 +88,18 @@ public:
         UPDRAFT_COMPARE(Json(std::nan("")).dump(), std::string("null"));
         UPDRAFT_COMPARE(*parse(j.dump(2).c_str()), j);
     }
+    // Compared after the statement, when the value it came from is gone.
+    void partsOfATemporaryLiveOn()
+    {
+        const auto make = [] { return *Json::parse(R"({"list":["a long enough text to be on the heap","b"],"in":{"name":"another text that is on the heap"}})"); };
+        std::string all;
+        for (const Json &one : make()["list"].array()) all += one.asString() + ",";
+        for (const auto &[key, value] : make()["in"].object()) all += key + "=" + value.asString();
+        const std::string &name = make()["in"]["name"].asString();
+        UPDRAFT_COMPARE(all + name, std::string("a long enough text to be on the heap,b,name=another text that is on the heapanother text that is on the heap"));
+        UPDRAFT_COMPARE(Json().array().size() + Json(1).object().size() + Json(1).asString().size(), std::size_t(0));
+    }
+
     void building()
     {
         Json j;
@@ -110,4 +122,5 @@ UPDRAFT_CASE(TstBaseJson, unicodeAndEscapes)
 UPDRAFT_CASE(TstBaseJson, depthIsBounded)
 UPDRAFT_CASE(TstBaseJson, duplicateKeys)
 UPDRAFT_CASE(TstBaseJson, dumpIsCompactSortedAndStable)
+UPDRAFT_CASE(TstBaseJson, partsOfATemporaryLiveOn)
 UPDRAFT_CASE(TstBaseJson, building)

@@ -79,13 +79,19 @@ public:
     double asNumber(double def = 0) const { return isNumber() ? std::get<double>(m_v) : def; }
     std::int64_t asInt(std::int64_t def = 0) const;   // the number truncated; def when not a number or out of range
     std::optional<std::int64_t> integer() const;      // a number with an integral value in range, else nullopt
-    const std::string &asString() const;              // empty when not a string
-    const Array &array() const;                       // empty when not an array
-    const Object &object() const;                     // empty when not an object
+    const std::string &asString() const &;            // empty when not a string
+    const Array &array() const &;                     // empty when not an array
+    const Object &object() const &;                   // empty when not an object
+    // Of a value that is gone after the statement: its own copy, so that `for (... : make().array())` is right too.
+    std::string asString() &&;
+    Array array() &&;
+    Object object() &&;
 
     // Object member (null when absent or not an object) and array element (null when out of range).
-    const Json &operator[](std::string_view key) const;
-    const Json &operator[](std::size_t index) const;
+    const Json &operator[](std::string_view key) const &;
+    const Json &operator[](std::size_t index) const &;
+    Json operator[](std::string_view key) &&;
+    Json operator[](std::size_t index) &&;
     bool contains(std::string_view key) const { return isObject() && object().contains(key); }
     std::size_t size() const;                         // elements of an array, members of an object, else 0
 

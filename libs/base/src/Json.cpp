@@ -433,17 +433,22 @@ std::optional<std::int64_t> Json::integer() const
     return static_cast<std::int64_t>(d);
 }
 
-const std::string &Json::asString() const { return isString() ? std::get<std::string>(m_v) : kEmptyString; }
-const Json::Array &Json::array() const { return isArray() ? std::get<Array>(m_v) : kEmptyArray; }
-const Json::Object &Json::object() const { return isObject() ? std::get<Object>(m_v) : kEmptyObject; }
+const std::string &Json::asString() const & { return isString() ? std::get<std::string>(m_v) : kEmptyString; }
+const Json::Array &Json::array() const & { return isArray() ? std::get<Array>(m_v) : kEmptyArray; }
+const Json::Object &Json::object() const & { return isObject() ? std::get<Object>(m_v) : kEmptyObject; }
+std::string Json::asString() && { return isString() ? std::move(std::get<std::string>(m_v)) : std::string(); }
+Json::Array Json::array() && { return isArray() ? std::move(std::get<Array>(m_v)) : Array(); }
+Json::Object Json::object() && { return isObject() ? std::move(std::get<Object>(m_v)) : Object(); }
 
-const Json &Json::operator[](std::string_view key) const
+const Json &Json::operator[](std::string_view key) const &
 {
     const Json *v = isObject() ? object().find(key) : nullptr;
     return v ? *v : kNull;
 }
 
-const Json &Json::operator[](std::size_t index) const { return isArray() && index < array().size() ? array()[index] : kNull; }
+Json Json::operator[](std::string_view key) && { return std::as_const(*this)[key]; }
+Json Json::operator[](std::size_t index) && { return std::as_const(*this)[index]; }
+const Json &Json::operator[](std::size_t index) const & { return isArray() && index < array().size() ? array()[index] : kNull; }
 
 std::size_t Json::size() const { return isArray() ? array().size() : (isObject() ? object().size() : 0); }
 
