@@ -120,7 +120,7 @@ USheet {
     Row {
         visible: sheet.there
         spacing: 4
-        UButton { id: copy; objectName: "copyRoot"; kind: sheet.desk.copy === "" ? "main" : ""; text: qsTr("Save a copy…"); Accessible.name: qsTr("Save a copy of the root key"); onClicked: sheet.desk.saveCopy() }
+        UButton { id: copy; objectName: "copyRoot"; kind: sheet.desk.copy === "" ? "main" : "plain"; text: qsTr("Save a copy…"); Accessible.name: qsTr("Save a copy of the root key"); onClicked: sheet.desk.saveCopy() }
         UInfo { about: qsTr("the root key"); words: qsTr("It decides who may approve for the fleet. Whoever has it decides everything, so the copy belongs on a medium in a safe place.") }
     }
     Row {
@@ -138,7 +138,7 @@ USheet {
             anchors.right: parent.right
             spacing: 8
             UButton { objectName: "newFleetClose"; text: qsTr("Close"); onClicked: sheet.close() }
-            UButton { objectName: "firstMachine"; kind: sheet.desk.copy === "" ? "" : "main"; text: qsTr("Add a machine…"); onClicked: sheet.desk.addMachine() }
+            UButton { objectName: "firstMachine"; kind: sheet.desk.copy === "" ? "plain" : "main"; text: qsTr("Add a machine…"); onClicked: sheet.desk.addMachine() }
         }
     }
 }
