@@ -8,6 +8,7 @@ Flickable {
     required property AgentDesk desk
     signal colorsAsked
     Binding { target: view.desk.health; property: "shown"; value: view.visible }
+    Binding { target: view.desk.scripts; property: "shown"; value: view.visible }
     contentHeight: column.height + Theme.pad
     boundsBehavior: Flickable.StopAtBounds
     clip: true
@@ -74,6 +75,11 @@ Flickable {
             id: facts
             model: view.desk.facts
             UFact { required property var modelData; width: column.width; name: modelData.label; value: modelData.value }
+        }
+        GroupHeading { objectName: "schedules"; visible: view.desk.scripts.rows.count > 0; text: qsTr("Scheduled scripts") }
+        Repeater {
+            model: view.desk.scripts.rows
+            UFact { required name; required property string next; objectName: "scheduled"; width: column.width; value: next }
         }
         GroupHeading { text: qsTr("Notifications") }
         USwitch { objectName: "mute"; x: Theme.pad; width: parent.width - 2 * Theme.pad; text: qsTr("Mute all"); checked: view.desk.muted; onToggled: view.desk.muted = checked }

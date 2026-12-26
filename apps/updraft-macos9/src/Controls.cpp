@@ -34,6 +34,20 @@ void Controls::ring(ControlHandle button, bool there)
     SetControlData(button, kWholeControl, kDefaultTag, sizeof is, &is);
 }
 
+// The names may have any character, and AppendMenu gives some of them a meaning.
+void Controls::list(MenuHandle menu, const std::vector<std::string> &names, int chosen)
+{
+    while (CountMItems(menu) > int(names.size())) DeleteMenuItem(menu, CountMItems(menu));
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const short item = short(i + 1);
+        Str255 name;
+        MacFile::pstring(names[i], name);
+        if (CountMItems(menu) < item) AppendMenu(menu, "\px");
+        SetMenuItemText(menu, item, name);
+        CheckItem(menu, item, int(i) == chosen);
+    }
+}
+
 void Controls::press(ControlHandle button)
 {
     long ended = 0;

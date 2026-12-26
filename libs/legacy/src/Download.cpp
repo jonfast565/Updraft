@@ -71,7 +71,7 @@ bool Download::tunnel(Host &host, Stream &proxy, const Address &file, const Prox
     }
     const std::string code = head.compare(0, 7, "HTTP/1.") == 0 && head.size() > 12 ? head.substr(9, 3) : std::string();
     if (code == "200") return true;
-    *why = code == "407" ? "it asks for a name and password: set proxy to http://name:password@server:port in config.jsn" : "it does not let this computer through (" + code + ")";
+    *why = code == "407" ? "it asks for a name and password: Settings, Network, Proxy" : "it does not let this computer through (" + code + ")";
     return false;
 }
 
@@ -147,7 +147,7 @@ std::optional<std::int64_t> Download::length(std::string_view head, std::string 
     if (status.size() < 12 || status.compare(0, 7, "HTTP/1.") != 0 || status[8] != ' ') return fail("not an answer this client understands");
     const std::string code = status.substr(9, 3);
     if (code == "404") return fail(std::string(kMissing));
-    if (code == "407") return fail("the proxy asks for a name and password: set proxy to http://name:password@server:port in config.jsn");
+    if (code == "407") return fail("the proxy asks for a name and password: Settings, Network, Proxy");
     if (code[0] == '3') return fail("it sends the client elsewhere (" + code + "): put the final address in source.url");
     if (code != "200" || (status.size() > 12 && status[12] != ' ')) return fail("it answered " + code);
     std::int64_t length = -1;

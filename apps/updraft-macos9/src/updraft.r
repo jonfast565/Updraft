@@ -34,7 +34,7 @@ resource 'MENU' (128) {
 
 /* Ask for Help opens the menu 136, which main.cpp fills. */
 resource 'MENU' (129) {
-	129, textMenuProc, 0x7FFFFF77, enabled, "File",
+	129, textMenuProc, 0x7FFFFD77, enabled, "File",
 	{
 		"Check Now", noIcon, "K", noMark, plain;
 		"Update Now", noIcon, "U", noMark, plain;
@@ -43,6 +43,8 @@ resource 'MENU' (129) {
 		"Find\$C9", noIcon, "F", noMark, plain;
 		"End Program\$C9", noIcon, "E", noMark, plain;
 		"Ask for Help", noIcon, "\$1B", "\$88", plain;
+		"-", noIcon, noKey, noMark, plain;
+		"Settings\$C9", noIcon, ";", noMark, plain;
 		"-", noIcon, noKey, noMark, plain;
 		"Quit", noIcon, "Q", noMark, plain;
 	}
@@ -137,7 +139,7 @@ resource 'DITL' (130) {
 };
 
 resource 'WIND' (128) {
-	{ 42, 20, 466, 620 }, noGrowDocProc, invisible, goAway, 0, "Updraft", centerMainScreen
+	{ 42, 20, 444, 620 }, noGrowDocProc, invisible, goAway, 0, "Updraft", centerMainScreen
 };
 
 resource 'vers' (1) { 0x00, 0x10, release, 0x00, verUS, "0.1.0", "Updraft 0.1.0" };

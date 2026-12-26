@@ -11,6 +11,7 @@
 @interface Controller : NSObject {
     updraft::legacy::Contents *m_contents;
     updraft::macosx::ClientTask *m_client;
+    std::string *m_folder;
     NSWindow *m_window;
     MainView *m_view;
     updraft::macosx::MacPrograms *m_programs;
@@ -20,6 +21,7 @@
 - (updraft::legacy::Contents *)contents;
 - (std::string)file:(const std::string &)name;   // of the client's folder
 - (void)about:(id)sender;
+- (void)settings:(id)sender;
 - (void)check:(id)sender;
 - (void)updateAll:(id)sender;
 - (void)pause:(id)sender;       // or resumes

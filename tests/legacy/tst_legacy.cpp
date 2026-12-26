@@ -674,7 +674,7 @@ public:
         Session blocked(m, u, off);
         REQUIRE(blocked.check());
         UPDRAFT_COMPARE(blocked.status().state, std::string("Blocked"));
-        REQUIRE(contains(blocked.status().advice, "config.jsn"));   // the owner's own choice, not the publisher's mistake
+        REQUIRE(contains(blocked.status().advice, "in the settings"));   // the owner's own choice, not the publisher's mistake
         std::vector<legacy::ProductStatus> two{blocked.status(), blocked.status()};
         two[1].kind = K::Ready;
         two[1].canInstall = true;
@@ -748,8 +748,10 @@ public:
         noted.software[1].notes = "Faster";
         Contents withNotes;
         withNotes.show(noted);
-        withNotes.seek(Tab::Updates, "nothing has this");
-        REQUIRE(withNotes.hasNotes());   // also while the list shows others: the window keeps its form
+        withNotes.select(0);
+        REQUIRE(!withNotes.hasNotes());   // it goes by the selected product
+        withNotes.select(1);
+        REQUIRE(withNotes.hasNotes());
         REQUIRE(c.can(Action::Check));
         REQUIRE(!c.can(Action::Install));
         REQUIRE(c.selected().empty());

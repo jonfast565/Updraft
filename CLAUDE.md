@@ -8,7 +8,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - `libs/*`: static/shared libraries made with `updraft_add_library()` (`cmake/UpdraftLibrary.cmake`; generates
   `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Backend libraries (`base`, `model`, `fleet`, `package`, ...) are
   standard C++20 and never mention Qt (`tests/qt_free_lint.cmake` checks). Qt lives only in the GUI libraries, `ui_style` (theme,
-  icons, tray), `quick_style` (the Qt Quick look: QML module `Updraft.Style`), `ui` (agent window + tray, QML module `Updraft.Agent`), `fleet_ui` (the console, QML module `Updraft.Fleet`), `packager_ui` (the packager, an app and a console pane),
+  icons, tray), `quick_style` (the Qt Quick look: QML module `Updraft.Style`), `ui` (agent window + tray, QML module `Updraft.Agent`), `settings_ui` (the form for a machine's settings, QML module `Updraft.Settings`: agent and console share it), `fleet_ui` (the console, QML module `Updraft.Fleet`), `packager_ui` (the packager, an app and a console pane),
   `software_ui` (software as icons or a list with search and filters: agent and console share it), `code_edit` (the text editor for scripts, QML module `Updraft.Code`), `ide_ui` (the script IDE, an app and a console window) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
   `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
   `fleet_ui::QtFleetClient` bridge them to signals.
@@ -29,8 +29,9 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - `libs/certs` (OpenSSL) issues and checks certificates; `libs/model/Trust` (agent: `TrustKeeper`) says whose signature counts for what: ask it, never compare keys yourself (`docs/central-control.md`).
   The root is configured on each machine and chosen by a person in the console and `updraftctl` (`keys::KnownFleet`), never taken from the server. It signs the trust file and nothing else.
 - Machines prove themselves with a key of their own (`model/MachineKey`, server: `MachineRegister`, agent: `Enrolment`); who a machine is comes from the signature, never from the body.
-  What the fleet may set on a machine is in `model/SettingsSchema` and nowhere else: a setting that can run code or name a program, path, host or source is `Protected`, and `locks`, trust and the server's address never get in. A new agent setting gets a line there or a reason not to,
-  and a name in `fleet_ui/SettingName`.
+  What the fleet may set on a machine is in `model/SettingsSchema` and nowhere else: a setting that can run code or name a program, path, host or source is `Protected`, and `locks`, trust and the server's address never get in. A new agent setting gets a line there or a reason not to.
+- `libs/settings`: what people see and change of a machine's settings, for the agent's window, the console and the old clients. What only the machine's own file has is in `LocalSettings`, never in `SettingsSchema`. A new setting needs an entry in one of the two, a name in `SettingWords`
+  and its value in force (`SettingValues`; old clients: `legacy::OwnFile`); tests check. `OwnSettings::apply` is the only thing that changes a machine's file for a window: the window never writes it and never runs elevated, and no secret goes into a view, an argument, a log or the history.
 - `fleet::Rights` is the one table of actions, their rights and who may hold them: a new command needs a line there. Tests make a fleet with `tests/support/TestFleet.h`; keys and certificates are never checked in.
 - Alerts of the fleet server (`docs/alerts.md`): `AlertDesk` decides, `AlertSender` tells (`libs/mail`, `Webhook`), `fleet::AlertSettings` checks each field for server and console. A limit is a compliance rule, never a second language.
 - Self-service (`docs/self-service.md`): `agent::SelfService` answers whoever sits at the machine over `PortalEndpoint`. Who that is comes from `ipc::Peer`, never from the window, and what the agent does there with its own rights has a `Protected` setting.
@@ -44,7 +45,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - `apps/*`: thin `main.cpp` + CMake per executable.
 - There is more than one agent: `updraftd` (`libs/agent`), and the clients for old systems on `libs/legacy`: `apps/updraft9x` (two programs: Windows 3.1 to Me, and NT 3.1 to 8.1),
   `apps/updraft-macos9` (System 6 to Mac OS 9, for 68K and PowerPC) and `apps/updraft-macosx`. **A change to one is ported to the others as far as they can take it**, in the same piece of work:
-  put it in code they share (`libs/model`, `libs/legacy`) where that works, with a test in `tests/legacy`. What can't be ported (they have no
+  put it in code they share (`libs/model`, `libs/legacy`) where that works, with a test in `tests/legacy`. Their windows have the same pages in the same order (`ui::AgentDesk`, `legacy::Contents`); a page with nothing to show stays and says why. What can't be ported (they have no
   sessions, and of the commands only those in `legacy::Commands::obey`) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
   Their TLS, random numbers and signature checks (`libs/legacy/cross`, `legacy::RandomPool`) are for connections and vendors' installers only: never make a key with them. A computer's own key is worked out (`legacy::Membership`), and `check_no_keys.py` fails the build when a program could make one by chance.
 - `tests/*`: one doctest suite per area (`tests/support/Test.h`), registered with `updraft_add_test()` in `tests/CMakeLists.txt`,

@@ -102,7 +102,7 @@ public:
         const DWORD code = status();
         if (code == 200) return true;
         *why = code == 404 ? "it does not have that file"
-             : code == 407 ? "the proxy asks for a name and password: set proxy to http://name:password@server:port in config.jsn"
+             : code == 407 ? "the proxy asks for a name and password: Settings, Network, Proxy"
              : code / 100 == 3 ? "it sends the client elsewhere (" + std::to_string(code) + "): put the final address in source.url"
              : "it answered " + std::to_string(code);
         return false;

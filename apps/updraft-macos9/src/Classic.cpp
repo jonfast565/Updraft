@@ -23,7 +23,7 @@ using namespace platinum;
 namespace {
 
 constexpr short kGeneva = 3, kChicago = 0, kTabHeight = 22, kTabGap = 24;
-constexpr short kScrollBar = 16, kThumb = 129, kDisabled = 255;
+constexpr short kSystemCheckBox = 1, kScrollBar = 16, kThumb = 129, kDisabled = 255;
 enum : short { kDraw = 0, kTest = 1, kRegions = 2, kRegion = 10, kThumbRegion = 11 };   // what a control's own code is asked
 
 // Leaves the port as it was.
@@ -114,7 +114,7 @@ ControlHandle Classic::make(WindowPtr window, const Rect &place, const unsigned 
 {
     leadToDefine();
     const short own = kind == kLargeTabs ? kOwnKind : kind == kTitledGroupBox ? kOwnKind + 1 : kind == kStaticText ? kOwnKind + 2 : kOwnKind + 3;
-    const short system = kind == kPushButton ? 0 : kind == kLiveScrollBar ? kScrollBar : own;
+    const short system = kind == kPushButton ? 0 : kind == kCheckBox ? kSystemCheckBox : kind == kLiveScrollBar ? kScrollBar : own;
     Rect r = place;
     const ControlHandle c = NewControl(window, &r, title, true, value, 0, most, system, reference);
     Part part;
@@ -254,14 +254,33 @@ long Classic::DrawThemeListBoxFrame(const Rect *box, unsigned long)
     return noErr;
 }
 
-long Classic::DrawThemeButton(const Rect *box, unsigned short, const ButtonLook *, const ButtonLook *, UniversalProcPtr, UniversalProcPtr, unsigned long)
+long Classic::DrawThemeButton(const Rect *box, unsigned short kind, const ButtonLook *look, const ButtonLook *, UniversalProcPtr, UniversalProcPtr, unsigned long)
 {
+    if (kind == kPopUpButton) return drawPopUp(*box, look->state == kActive), noErr;
     Rect r = *box;
     EraseRect(&r);
     MoveTo(r.left, short(r.bottom - 1));
     LineTo(short(r.right - 1), short(r.bottom - 1));
     LineTo(short(r.right - 1), r.top);
     return noErr;
+}
+
+// A box with a shadow and a triangle, as System 7 has them; one that rests has no triangle.
+void Classic::drawPopUp(const Rect &box, bool can)
+{
+    Rect r = box;
+    --r.right;
+    --r.bottom;
+    PenNormal();
+    EraseRect(&r);
+    FrameRect(&r);
+    MoveTo(short(r.left + 3), r.bottom);
+    LineTo(r.right, r.bottom);
+    LineTo(r.right, short(r.top + 3));
+    for (short i = 0; can && i < 6; ++i) {
+        MoveTo(short(r.right - 20 + i), short(r.top + 7 + i));
+        LineTo(short(r.right - 10 - i), short(r.top + 7 + i));
+    }
 }
 
 long Classic::UseThemeFont(unsigned short, short)
@@ -395,6 +414,44 @@ pascal Boolean alertKeys(DialogPtr dialog, EventRecord *e, short *item)
 }
 } // namespace
 
+short Classic::height(const unsigned char *text, const Rect &at)
+{
+    Rect r = at;
+    const TEHandle lines = TENew(&r, &r);
+    if (!lines) return short(at.bottom - at.top);
+    TESetText(reinterpret_cast<char *>(const_cast<unsigned char *>(text)) + 1, text[0], lines);
+    TECalText(lines);
+    const short high = short(text[0] == 0 ? 0 : (**lines).nLines * (**lines).lineHeight);
+    TEDispose(lines);
+    return high;
+}
+
+// The dialog is as high as its two texts need.
+void Classic::fit(DialogPtr dialog, const unsigned char *title, const unsigned char *text)
+{
+    enum : short { kYes = 1, kNo = 2, kTitle = 3, kText = 4, kIcon = 5 };
+    const Port port(dialog);
+    const auto at = [dialog](short number) { short what; Handle none; Rect r; GetDialogItem(dialog, number, &what, &none, &r); return r; };
+    const auto place = [dialog](short number, const Rect &to) { short what; Handle thing; Rect r; GetDialogItem(dialog, number, &what, &thing, &r); SetDialogItem(dialog, number, what, thing, &to); };
+    Rect head = at(kTitle), body = at(kText);
+    head.bottom = short(head.top + height(title, head));
+    place(kTitle, head);
+    const short high = height(text, body);
+    body.top = short(head.bottom + 6);
+    body.bottom = short(body.top + high);
+    place(kText, body);
+    const Rect yes = at(kYes);
+    const short up = short(yes.top - (std::max(body.bottom, at(kIcon).bottom) + 12));
+    for (const short number : {kYes, kNo}) {
+        Rect r = at(number);
+        OffsetRect(&r, 0, short(-up));
+        place(number, r);
+        ControlHandle c = nullptr;
+        if (GetDialogItemAsControl(dialog, number, &c) == noErr && c) MoveControl(c, r.left, r.top);
+    }
+    SizeWindow(dialog, dialog->portRect.right, short(dialog->portRect.bottom - up), true);
+}
+
 OSErr Classic::StandardAlert(short kind, const unsigned char *error, const unsigned char *explanation, const void *options, short *hit)
 {
     enum : short { kYes = 1, kNo = 2, kTitle = 3, kText = 4, kIcon = 5 };
@@ -412,6 +469,7 @@ OSErr Classic::StandardAlert(short kind, const unsigned char *error, const unsig
     Handle none = nullptr;
     GetDialogItem(dialog, kIcon, &what, &none, &r);
     if (const Handle icon = GetIcon(kind)) SetDialogItem(dialog, kIcon, what, icon, &r);
+    fit(dialog, error, explanation);
     s_asked = buttons ? buttons->filter : nullptr;
     s_onReturn = buttons ? buttons->standard : short(kYes);
     s_onEscape = buttons && buttons->no ? short(kNo) : short(kYes);

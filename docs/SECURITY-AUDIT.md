@@ -194,6 +194,17 @@ How it works: [central-control.md](central-control.md#machines).
   **What is left:** *Vouch for N that joined with your codes* takes the names the server shows at that moment, because the code proves a key and not a name. Other commands (install, restart, collect) and scripts for a group or for everyone don't ask about names; groups are the server's word, too.
 - **Open points.** Reports, updates and settings don't need vouching; scripts do, and a session asks for a comparison without it. The machine's key is a file that only the agent's account can read; root on that machine can copy it.
 
+### Settings in the agent's window
+How it works: [central-control.md](central-control.md#at-the-computer).
+
+- **Looking needs no right, changing does.** `SettingsEndpoint` answers whoever sits at the screen, only with what the settings are, never with a token or password, and it changes nothing. What it shows tells a person at the screen the names of hosts and paths in the file; that was decided so.
+- **The window never runs with more rights.** At Save it starts the `updraftd` beside it, and only one that nobody but administrators can change, through the system's own question for an administrator. That program does one thing (`settings-apply`).
+- **What the window hands over is untrusted.** It goes through a private file that is deleted afterwards; its SHA-256 is an argument, so another file put in its place is refused. It is read once, limited to 256 KB and checked as strictly as `agent.json`,
+  alone and with the fleet's settings over it, and refused when the file has changed meanwhile. No value is in an argument, a log or the history: only names (`tst_own_settings`, `tst_agent_settings`, `tst_fuzz_settings`).
+- **An administrator can undo what the fleet set.** They could before, with an editor. The console shows the setting as locked.
+- **The root certificate** can't be typed or changed as a setting, only by joining, where a person compares the fingerprint. Nothing that only the machine's file has got into `SettingsSchema`.
+- **Old systems.** `settings.jsn` has no passwords. While Save runs, `settings.new` may have one: private on NT to 8.1 and Mac OS X, readable for anybody at the computer on Windows 3.1 to Me and Mac OS 9, as `config.jsn` is there.
+
 ## Scripts and install logs (design review, not an audit of the code)
 - **Widened trust.** `run-script` lets a signed command run arbitrary code as the agent's user. The body is inside the signed payload, so
   the relay cannot alter it, but a leaked key with that right becomes remote code execution on every machine that enabled scripts.

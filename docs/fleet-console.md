@@ -334,7 +334,7 @@ On **Rollouts > Commands** a script with a schedule shows its latest five runs, 
 
 ![The latest runs](screenshots/schedules-6-runs-light.png)
 
-On the machine, the Updraft window has **Schedules** while there are any: their names and when each runs next, or that it is paused. The script and its output are not shown there, and nothing can be changed.
+On the machine, the Updraft window lists them under **This computer**: their names and when each runs next, or that it is paused. The script and its output are not shown there, and nothing can be changed.
 Whoever may see the updates there may see this. With an agent for the whole computer that is an administrator, and on Windows everybody who signs in: give a script a name that tells nothing private.
 
 A schedule can't be changed in place: stop it, and use **Send again…** for a new one.

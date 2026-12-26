@@ -2,6 +2,7 @@
 
 #include "MainView.h"
 #include "Question.h"
+#include "SettingsPanel.h"
 #include "ShelfView.h"
 #include "updraft/base/Time.h"
 
@@ -16,7 +17,8 @@ using Action = updraft::legacy::Contents::Action;
     self = [super init];
     m_contents = new Contents;
     m_programs = new updraft::macosx::MacPrograms;
-    m_client = new ClientTask([folder fileSystemRepresentation]);
+    m_folder = new std::string([folder fileSystemRepresentation]);
+    m_client = new ClientTask(*m_folder);
     m_view = [[MainView alloc] initWithController:self];
     m_window = [[NSWindow alloc] initWithContentRect:[m_view frame] styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask
                                              backing:NSBackingStoreBuffered defer:NO];
@@ -38,6 +40,7 @@ using Action = updraft::legacy::Contents::Action;
     [m_window release];
     [m_view release];
     delete m_client;
+    delete m_folder;
     delete m_programs;
     delete m_contents;
     [super dealloc];
@@ -173,6 +176,15 @@ using Action = updraft::legacy::Contents::Action;
 {
     (void)sender;
     [NSApp orderFrontStandardAboutPanelWithOptions:[NSDictionary dictionaryWithObject:@"" forKey:@"Version"]];
+}
+
+- (void)settings:(id)sender
+{
+    (void)sender;
+    SettingsPanel *panel = [[SettingsPanel alloc] initWithFolder:*m_folder];
+    [panel run];
+    [panel release];
+    if (!m_contents->isBusy()) [self reload];   // saving them checks as well
 }
 
 - (void)check:(id)sender { (void)sender; [self start:Action::Check]; }

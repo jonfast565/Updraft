@@ -1091,7 +1091,7 @@ void Engine::describe(ProductStatus &s, const Product &product, const ProductSta
     if (s.skipped) return say(K::Skipped, "Skipped", "Skipped until there is a version after " + s.available);
     if (offer.kind == Offer::Kind::Waiting) return say(K::Waiting, "Waiting", offer.reason);
     if (offer.kind == Offer::Kind::Refused)
-        return say(K::Blocked, "Blocked", offer.reason, offer.settings ? "This computer's administrator can change that in config.jsn." : "Tell whoever publishes it.");
+        return say(K::Blocked, "Blocked", offer.reason, offer.settings ? "This computer's administrator can change that in the settings." : "Tell whoever publishes it.");
     if (same && p.last.result == R::Failed) return say(K::Failed, "Failed", "Failed: " + p.last.message, "Try again, or tell whoever publishes it.");
     if (same && p.last.result == R::Opened) return say(K::Waiting, "Opened", p.last.message);
     if (s.restart) return say(K::Restart, "Restart", "Restart to finish", "Restart this computer.");

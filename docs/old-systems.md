@@ -141,7 +141,9 @@ updraftctl fleet enrol-code --old                                               
 updraftctl fleet init --old --server http://192.0.2.10:8081 --code CODE --product fix -o config.jsn      # or the console: Machines, Joining, New code…, Old system
 ```
 
-Put `config.jsn` beside the program. At its next check the client joins, and takes the code out of the file. The port also hands out the updates.
+In the window: **Settings… › Join a Fleet…** and choose that file; it asks first, and names the server and the root certificate. Joining another fleet keeps the products, the history and what this computer installed.
+
+Or put `config.jsn` beside the program. At its next check the client joins, and takes the code out of the file. The port also hands out the updates.
 
 - **It is not TLS, but nobody can read or change it:** each request is encrypted for the server and signed by the machine ([how](central-control.md#machines)). An onlooker sees that this computer talks to the server, and when.
 - It reports at each check: what is installed, what is ready, how installs ended, and with `"telemetry": true` a few facts (system version, which client). With `"identify": true` it sends its name too.
@@ -300,6 +302,14 @@ What [people can do at their own computer](self-service.md), with the same setti
 
 `config.jsn` beside the program (Mac OS X: `/Library/Application Support/Updraft`), with the agent's key names. An unknown or unsupported key is an error.
 
+**In the window:** *File, Settings…* (Mac OS X: *Preferences…*) lists every setting with its value and where it comes from: *Default*, *This computer*, *Fleet* or *Kept here*. The chosen one has a check box, a list or a line below it; products, times and the like open as a list of their own.
+**Keep Own Value** locks a setting that the fleet made, **Give Back to Fleet** undoes that; the first list, at the top, also shows only those. Each value is checked while it is typed, and nothing changes before **Save**.
+
+- Everyone may look. A password only shows as *Set*.
+- To change something takes an administrator on NT to 8.1 and Mac OS X, which asks for the password at Save. Windows 3.1 to Me and Mac OS 9 [can't tell people apart](#limits): there anybody can.
+- The window reads `settings.jsn`, which the client writes beside `status.ini` after each run, without passwords. A client that never ran shows no values yet.
+- The program that is saved to is the client itself: `settings FILE SHA256` and `join FILE SHA256` take what the window wrote, check it as strictly as `config.jsn`, and either take all of it or nothing (exit code 6). They are for the window, not for typing.
+
 ```json
 {
   "root_certificate": "<the fleet's root certificate: base64, in one line>",
@@ -346,12 +356,12 @@ product. The Product menu has the rest: in the next window, later, skip, channel
 
 | System | Made of | Keys |
 |---|---|---|
-| Windows | a dialog with menu bar, list view, tabs and status bar; built to keep the Windows 95 look on XP to 8.1 (not tried there) | F5 checks, Ctrl+I installs, Ctrl+U updates, Ctrl+Tab changes the tab, Tab and Alt+letter as in any dialog |
+| Windows | a dialog with menu bar, list view and tabs; built to keep the Windows 95 look on XP to 8.1 (not tried there) | F5 checks, Ctrl+I installs, Ctrl+U updates, Ctrl+Tab changes the tab, Tab and Alt+letter as in any dialog |
 | Mac OS 8, 9 | Platinum controls of the Appearance Manager; the list's rows are drawn, since it has no control for them. Where there is no Appearance Manager, in System 6 and 7 and in the 68K build, the same controls drawn by Updraft, in black and white if the Mac has no Color QuickDraw | Command-K, -I, -U; arrows choose, left and right change the tab, Return updates |
 | Mac OS X | a header with logo, name and last check above Aqua controls, drawn by whichever version it runs on (seen only on a new Mac so far) | Command-K, -I, -U, and Full Keyboard Access |
 
-**The bars.** The upper one is the package: downloading or copying, checking, installing. It shows how far it is, except while a vendor's installer or script runs or a disk image is copied: those never say, so it only
-shows that work goes on. The lower one is there when several packages are installed one after the other, with "2 of 5" in words.
+**The bars** lie where the last check is said, so that the window keeps its size. The first one is the package: downloading or copying, checking, installing. It shows how far it is, except while a vendor's installer or script runs or a disk image is copied: those never say, so it only
+shows that work goes on. The second one is there when several packages are installed one after the other, with "2 of 5" in words.
 
 Windows' and Mac OS X's controls name themselves to screen readers; this is not tried with one.
 
@@ -449,9 +459,10 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/
 - `make_ne`: the 16-bit program for Windows 3.1, its header, entry and imports. `testinput.exe` tries the real one on Windows 95: what it must refuse, the corners of the screen, and that a client that dies leaves nothing pressed. `run.sh` runs it.
 - `tests/legacy/m68k`: the 68K client's own multiplications against plain ones and the examples of RFC 8032 and 7748, on an emulated 68000. The 68K build runs it where `qemu-system-m68k` is installed, and says so where not.
 - `tst_legacy_network`: HTTP and gopher against a made-up server that lies, stops or never ends. `tst_update_folder`: the fleet server's side, and the client installing from it.
-- `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too. `BUILD=win31-test RUN=run31` tries a client built with `-DUPDRAFT_TEST_WIN31=ON`, which does on Windows 95 what it would do on 3.1. `ONLY=shelf` runs just the tab Get Software, `ONLY=self-service` ends programs and asks for help.
+- `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too. `BUILD=win31-test RUN=run31` tries a client built with `-DUPDRAFT_TEST_WIN31=ON`, which does on Windows 95 what it would do on 3.1. `ONLY=shelf` runs just the tab Get Software, `ONLY=self-service` ends programs and asks for help, `ONLY=settings` changes, saves and discards settings.
 - `apps/updraft-macos9/test/shelf.sh CD DISK` and `apps/updraft-macosx/test/shelf.sh`: the tab Get Software, with pictures of each step. `VIA=pmu` gives the emulated Mac a mouse that `mac9.py` can move; `shelf.sh` has the steps that end a program and ask for help.
 - `apps/updraft-macosx/test/self-service.sh`: the same on Mac OS X.
+- `apps/updraft-macos9/test/settings.sh CD DISK` and `apps/updraft-macosx/test/settings.sh`: the settings in their window, changed and saved. `tst_legacy_settings`: what those windows show, the shown file, saving and joining.
 - `tst_legacy_self_service`: health, advice, help and programs with a made-up computer.
 - `apps/updraft-macos9/test/make-disk.sh DISK`: a disk with the client and test updates; `tools/oldsystems/mac9.py` operates an emulated Mac. `URL=` makes the client get them from a server; QEMU's `sungem` network card works with 9.2. `BUILD=macos68k` takes the 68K client; one built with `-DUPDRAFT_TEST_SYSTEM6=ON` does on a newer Mac what it would do on System 6. `BIG=` puts a large file into a package, to watch the bars. The Mac starts from an install CD, read-only:
   `qemu-system-ppc -M mac99,via=pmu-adb -m 512 -display none -drive file=CD.toast,format=raw,media=cdrom,readonly=on -drive file=DISK,format=raw,media=disk -boot d -monitor unix:MON,server,nowait`.

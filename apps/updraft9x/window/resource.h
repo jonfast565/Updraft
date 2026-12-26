@@ -5,6 +5,7 @@
 #define IDD_MAIN 4
 #define IDD_ASK 5
 #define IDR_TRAY 6
+#define IDD_SETTINGS 7
 
 // Menu commands; the buttons that do the same have the same number.
 #define IDM_CHECK 101
@@ -39,6 +40,7 @@
 #define IDM_BY_PUBLISHER 130
 #define IDM_BY_STATE 131
 #define IDM_SHOW_ALL 132
+#define IDM_SETTINGS 133
 #define IDM_SUBJECT 140        // and the next ones: in the order of HelpRequest::subjects()
 
 #define IDC_LIST 201
@@ -65,3 +67,16 @@
 #define IDC_FILTER_STATE 224
 #define IDC_FILTER_PUBLISHER 225
 #define IDC_ACT 226             // of the tabs This Computer and Programs
+#define IDC_PLACE 227
+#define IDC_VIEW 230            // to IDC_SAID: the settings
+#define IDC_WHERE 231
+#define IDC_SETTINGS 232
+#define IDC_LABEL 233
+#define IDC_CHECK 234
+#define IDC_CHOICE 235
+#define IDC_TYPED 236
+#define IDC_SECRET 237
+#define IDC_DO 238              // and the next two
+#define IDC_SAID 241
+#define IDC_JOIN 242
+#define IDC_DISCARD 243

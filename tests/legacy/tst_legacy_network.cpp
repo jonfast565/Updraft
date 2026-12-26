@@ -222,7 +222,7 @@ public:
         Setup x("http://server:81/updates");
         x.m.system = legacy::ProxySettings::fromWindows("ftp=other:21;http=proxy:3128", "*.local");
         x.server.change = [](const std::string &) { return std::string("HTTP/1.0 407 Proxy Authentication Required\r\n\r\n"); };
-        REQUIRE(contains(x.install(), "http://name:password@server:port"));
+        REQUIRE(contains(x.install(), "Settings, Network, Proxy"));
         UPDRAFT_COMPARE(x.server.last, std::string("proxy:3128"));
         UPDRAFT_COMPARE(x.server.asked[0].substr(0, 65), std::string("GET http://server:81/updates/channels.json HTTP/1.0\r\nHost: server").substr(0, 65));
         REQUIRE(!contains(x.server.asked[0], "Proxy-Authorization"));

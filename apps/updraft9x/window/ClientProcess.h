@@ -17,6 +17,7 @@ public:
     bool ended(unsigned long *code);        // true once, when it has ended
     bool mayWork() const;                   // this person can change its folder, or it can keep nothing
     std::string file(const char *name) const;   // a small file of its folder; "" = not there
+    static std::string read(const std::string &path);
 
 private:
     void close();

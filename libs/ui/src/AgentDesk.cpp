@@ -18,6 +18,7 @@ AgentDesk::AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *
 {
     connect(&m_software, &SoftwareDesk::changed, this, &AgentDesk::changed);
     connect(&m_software, &SoftwareDesk::said, this, [this](const QString &text, bool bad) { say({QStringLiteral("software"), text, bad ? Tone::Danger : Tone::Success}); });
+    connect(&m_programs, &ProgramsDesk::changed, this, &AgentDesk::changed);
     connect(&m_updates, &UpdatesModel::refreshed, this, &AgentDesk::refresh);
     connect(agent, &QtAgentClient::computerChanged, this, &AgentDesk::changed);
     connect(agent, &QtAgentClient::workAnswered, this, &AgentDesk::answered);
@@ -60,6 +61,18 @@ QString AgentDesk::off() const
 {
     if (managed()) return tr("Only an administrator can.");
     return online() ? QString() : tr("The updater is not running.");
+}
+
+// The agent runs, and the line for whoever sits here is closed: the settings say so.
+QString AgentDesk::softwareOff() const
+{
+    return online() && !m_software.online() ? tr("An administrator has not switched this on.") : m_software.failure();
+}
+
+QString AgentDesk::programsOff() const
+{
+    if (m_programs.offered()) return {};
+    return online() || m_software.online() ? tr("An administrator has not switched this on.") : tr("The updater is not running.");
 }
 
 void AgentDesk::refresh()

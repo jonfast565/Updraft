@@ -12,7 +12,7 @@ class UPDRAFT_UI_EXPORT ScriptsAhead : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("made by AgentDesk")
     Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // name, next
-    Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY shownChanged FINAL)   // the page is open
+    Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY shownChanged FINAL)   // somebody looks at them
 public:
     explicit ScriptsAhead(QtAgentClient *agent, QObject *parent = nullptr);
     quick_style::RowsModel *rows() { return &m_rows; }

@@ -64,6 +64,7 @@ still untested (see "Not verified" below).
 | `libs/setup` / `libs/setup_ui` | install/uninstall session (std C++) / the setup wizard in Qt Quick (QML module `Updraft.Setup`, on the controls of `libs/quick_style`): its pages, checks and texts are C++ models |
 | `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap), the server the agent runs on `io::Reactor` (broadcast events, peer credentials) the blocking client `updraftctl agent` uses and `AsyncClient`, the non-blocking client the agent window uses (std C++) |
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
+| `libs/settings`, `libs/settings_ui` | the settings of a machine as people see them (names, forms, checks, where a value comes from) and the one writer of its own file (std C++; agent and old clients share it) / the form for them in Qt Quick (QML module `Updraft.Settings`), shared by the agent's window and the console |
 | `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / the Qt Quick window (QML module `Updraft.Agent`, on the controls of `libs/quick_style`), tray controller and `QtAgentClient`, the client's signals and QJson for them |
 | `libs/software_ui` | software to browse, as icons or as a list, with search and filters (QML module `Updraft.Software`): the agent's "Get software", and the console's catalogue |
 | `libs/ui_style` | shared GUI look: line icons and brand mark drawn with QPainter (no Qt Svg), tone colours, notifications and the tray |
@@ -256,6 +257,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `qemu`, `proxmox`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `hold_input`, `unattended`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `manage` (`enabled`, `control`, `max_minutes`: services, processes and the log; see [docs/manage.md](docs/manage.md)), `log` (`level`: `error`, `warning` or `info`; what the agent writes down besides what was done to the machine), `accounts` (`enabled`; see [docs/local-accounts.md](docs/local-accounts.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
+All of these can be changed in the agent's window, too: **Settings**, with a control for each and a list of what is [kept from the fleet](docs/central-control.md#at-the-computer).
 A machine that has joined a fleet gets most of these from the console. `locks` names those that stay as this file says, singly or by group (`"locks": ["scripts", "terminal.shell"]`, `"*"` for all).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 

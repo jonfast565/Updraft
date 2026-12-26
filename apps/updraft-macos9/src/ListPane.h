@@ -14,6 +14,7 @@ public:
 
     void place(const Rect &frame);
     void fill(const std::vector<legacy::Contents::Column> &columns, std::vector<legacy::Contents::Row> rows, int chosen, bool choose);   // choose false: only to read; chosen -1: nothing yet
+    void change(std::vector<legacy::Contents::Row> rows, int chosen);   // as many as before: it stays where it is, as far as the chosen one shows
     void pictures(std::function<void(int row, Point at, bool chosen)> draw) { m_picture = std::move(draw); }   // a small one before each name
     void show(bool visible) { m_bar.show(visible); }
     int heading(Point at) const;                      // the column whose heading is there, -1 = none

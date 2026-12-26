@@ -168,6 +168,7 @@ and laid over its `agent.json`.
 `SettingsSchema` in `libs/model` is the only list; a test looks at each entry. Switching scripts on does not run any: each script still needs a person's key.
 
 - **`locks`** in `agent.json` keep single settings or groups of them as that file says: `["scripts", "terminal.shell"]`, or `["*"]`. The console shows them as locked.
+  The agent's window does the same with **Keep own value** and **Give back to the fleet**: [at the computer](#at-the-computer).
 - **On trial.** An agent restarts itself with new settings when nothing is running. If it then doesn't reach its server, after three starts or half an hour, it goes back to the ones before and says so.
   The same ones are tried twice at most.
 - The software part counts at once: no restart and no trial. The lock for it is `assigned`.
@@ -176,6 +177,21 @@ and laid over its `agent.json`.
 - The server tells each machine its own `categories` this way, so it knows which software is for it. Nobody can set that one, and an operator can't change values with tags.
 
 `updraftctl fleet settings`, `settings set`, `settings order`, `settings sign`; on the server `GET|PUT /admin/machine-categories`, `POST …/values`, `GET|PUT /admin/smart-groups`, `GET|PUT /admin/machine-settings`, `/machines/<id>`, `/waiting` and `POST …/signed`.
+
+### At the computer
+
+**Settings** in the agent's window shows every setting with its control, and where the value comes from: *Default*, *This computer*, *Fleet* or *Kept here*. Nobody has to open `agent.json`. The clients for old systems have [the same](old-systems.md#settings) in their own controls.
+
+- **Anyone at the screen may look**, changing takes an administrator, asked once for each Save. Tokens and passwords only show as *Set*.
+- **Keep own value** takes a setting over from the fleet (it goes into `locks`), **Give back to the fleet** undoes it. The filter *Kept here* lists them. One setting given back out of a locked group leaves the others locked.
+- With more than one agent on the computer, a choice at the top says whose settings these are.
+- **Join a fleet…** takes the server, the root certificate's file and the code. It shows the certificate's fingerprint to compare.
+- Settings count once the agent has nothing running. If it can't start with them, the file from before comes back and the page says why. While the agent is stopped, the window can't show its settings.
+- `root_certificate`, `state_dir`, `scope`, `ipc_name` and the like show without a control, with the reason.
+
+![Settings](screenshots/agent-settings-light.png) ![Kept here](screenshots/agent-settings-kept-light.png)
+
+`LocalSettings` in `libs/settings` lists what only a machine's own file has, and which keys no window shows, each with its reason. `tst_own_settings` checks that nothing the parsers read is missing.
 
 ## How much needs a person
 

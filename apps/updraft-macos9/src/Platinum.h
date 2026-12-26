@@ -8,7 +8,7 @@
 namespace updraft::macos9::platinum {
 
 // Kinds of controls, for NewControl
-enum : short { kProgressBar = 80, kLargeTabs = 128, kTitledGroupBox = 160, kStaticText = 288, kPushButton = 368, kLiveScrollBar = 386 };
+enum : short { kProgressBar = 80, kLargeTabs = 128, kTitledGroupBox = 160, kStaticText = 288, kPushButton = 368, kCheckBox = 369, kLiveScrollBar = 386 };
 enum : short { kWholeControl = 0, kButtonPart = 10, kUpPart = 20, kDownPart = 21, kPageUpPart = 22, kPageDownPart = 23 };
 // What SetControlData sets
 enum : OSType { kFontTag = 'font', kTextTag = 'text', kDefaultTag = 'dflt', kIndeterminateTag = 'inde', kTabTag = 'tabi', kTabRectTag = 'rect' };
@@ -19,7 +19,7 @@ struct TabInfo { short version, icon; Str255 name; };
 
 struct ButtonLook { unsigned long state; unsigned short value, adornment; };
 enum : unsigned long { kInactive = 0, kActive = 1 };
-enum : unsigned short { kBevelButton = 8 };
+enum : unsigned short { kPopUpButton = 5, kBevelButton = 8 };
 enum : short { kDialogBackground = 1, kInactiveDialogBackground = 2 };
 enum : unsigned short { kSmallFont = 1, kViewsFont = 3 };
 enum : short { kSystemScript = -1 };

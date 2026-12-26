@@ -2,6 +2,8 @@
 // signed, and StuffIt archives. A damaged one is refused or read as a valid one; it never crashes and never comes back half read.
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Download.h"
+#include "updraft/legacy/OwnFile.h"
+#include "updraft/legacy/SettingsBook.h"
 #include "updraft/legacy/State.h"
 
 #include "RootText.h"
@@ -24,6 +26,39 @@ const std::string kRecord = R"({"format":1,"policies":{"format":1,"last":"pat","
 
 class TstFuzzLegacy {
 public:
+    // What the settings window reads, and any way somebody clicks and types through it. What it would save is an edit the client can read.
+    void settingsWindow()
+    {
+        using Book = legacy::SettingsBook;
+        test::Random rng(0x5B00);
+        const std::string shown = R"({"fleet":true,"https":true,"paths":"classic","settings":{"version":"v","rows":[{"path":"install_mode","source":"fleet","value":"ask","fleet":"ask"},{"path":"products","source":"here","value":[{"name":"fix","channel":"beta"}]},
+            {"path":"proxy","source":"here","value":{"kind":"http","host":"gate","port":8080,"user":"a","password":{"kept":true}}},{"path":"scripts.interpreters","source":"kept","value":["cmd"]},{"path":"install_schedule","source":"default"},{"path":"undo_window_hours","source":"default","value":72}]}})";
+        Book whole(legacy::Charset::Name::Windows1252);
+        whole.read(shown);
+        REQUIRE(whole.lines().size() > 3);
+        const auto any = [&rng](std::size_t below) { return int(rng.bounded(int(below) + 1)); };
+        std::string why;
+        for (int i = 0; i < kTextIters / 6; ++i) {
+            Book b(legacy::Charset::Name::MacRoman);
+            b.read(i % 4 == 0 ? shown : mutate(rng, shown));
+            for (int step = 0; step < 12; ++step) {
+                b.choose(any(b.lines().size()) - 1);
+                const auto f = b.field();
+                if (f.control == Book::Control::Check) b.check(!f.on);
+                if (f.control == Book::Control::Choice && !f.choices.empty()) b.pick(any(f.choices.size() - 1));
+                if (f.control == Book::Control::Text) b.type(mutate(rng, "10.0.0.1:80, mon"));
+                b.about();
+                auto all = b.buttons();
+                REQUIRE(all.size() <= std::size_t(Book::kMostButtons));
+                if (step % 5 == 4) all = b.foot();
+                const int n = any(all.size());
+                if (n < int(all.size()) && all[std::size_t(n)].can && all[std::size_t(n)].what != Book::Do::Save && all[std::size_t(n)].what != Book::Do::Join && all[std::size_t(n)].what != Book::Do::Choose) b.press(all[std::size_t(n)].what);
+            }
+            if (b.waiting() > 0) REQUIRE_MESSAGE(settings::SettingsEdit::parse(b.changes(), &why), why);
+            b.joining(mutate(rng, kSettings));
+        }
+    }
+
     void settings()
     {
         const legacy::Paths paths(legacy::Paths::Style::Windows);
@@ -137,6 +172,7 @@ private:
 };
 
 UPDRAFT_CASE(TstFuzzLegacy, settings)
+UPDRAFT_CASE(TstFuzzLegacy, settingsWindow)
 UPDRAFT_CASE(TstFuzzLegacy, answers)
 UPDRAFT_CASE(TstFuzzLegacy, record)
 UPDRAFT_CASE(TstFuzzLegacy, packedBytes)

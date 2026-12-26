@@ -1,6 +1,6 @@
 /* DRIVE.EXE step...: a person at Windows 95, for the tests of the window. ID is a control's number in window/resource.h.
    wait:MS   press:ID (a button, with the mouse)   key:CODE,ID (a virtual key, as in 40 for down)   shot:FILE.BMP (the whole
-   screen)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   write:CLASS,TEXT (into another program's editor, not saved)   there:CLASS (whether that program runs)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
+   screen)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   write:CLASS,TEXT (into another program's editor, not saved)   there:CLASS (whether that program runs)   dialog (from here on in the one that is open)   window (in the main one again)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +15,28 @@ static HWND updraft(void)
         Sleep(100);
     }
     return NULL;
+}
+
+/* The open question: of the program's dialogs, the only one that is not waiting for another. */
+struct Search { DWORD process; HWND found; };
+static BOOL CALLBACK isAsked(HWND w, LPARAM l)
+{
+    struct Search *s = (struct Search *)l;
+    char kind[32] = "";
+    DWORD process = 0;
+    GetWindowThreadProcessId(w, &process);
+    GetClassNameA(w, kind, sizeof kind);
+    if (process != s->process || strcmp(kind, "#32770") || !IsWindowVisible(w) || !IsWindowEnabled(w)) return TRUE;
+    s->found = w;
+    return FALSE;
+}
+static HWND asked(HWND main)
+{
+    struct Search s = {0, NULL};
+    GetWindowThreadProcessId(main, &s.process);
+    EnumWindows(isAsked, (LPARAM)&s);
+    if (!s.found) puts("no question");
+    return s.found;
 }
 
 static int shot(const char *file)
@@ -47,12 +69,14 @@ static int shot(const char *file)
 
 int main(int argc, char **argv)
 {
-    HWND w = updraft();
+    HWND main = updraft(), w = main;
     int i, x, y;
     if (!w) { puts("no window"); return 1; }
     for (i = 1; i < argc; ++i) {
         const char *a = argv[i], *v = strchr(a, ':') ? strchr(a, ':') + 1 : "";
         if (!strncmp(a, "wait:", 5)) Sleep(atoi(v));
+        else if (!strcmp(a, "dialog")) { w = GetLastActivePopup(main); if (w == main) puts("no dialog"); }
+        else if (!strcmp(a, "window")) w = main;
         else if (!strncmp(a, "key:", 4) && sscanf(v, "%d,%d", &x, &y) == 2) {
             HWND to = GetDlgItem(w, y);
             PostMessageA(to, WM_KEYDOWN, x, 0); PostMessageA(to, WM_KEYUP, x, 0); Sleep(500);
@@ -80,8 +104,8 @@ int main(int argc, char **argv)
         }
         else if (!strncmp(a, "text:", 5)) { SendMessageA(GetDlgItem(w, atoi(v)), WM_SETTEXT, 0, (LPARAM)(strchr(v, ',') ? strchr(v, ',') + 1 : "")); Sleep(500); }
         else if (!strncmp(a, "pick:", 5)) { SendMessageA(GetDlgItem(w, atoi(v)), CB_SETCURSEL, atoi(strchr(v, ',') + 1), 0); SendMessageA(w, WM_COMMAND, MAKEWPARAM(atoi(v), CBN_SELCHANGE), (LPARAM)GetDlgItem(w, atoi(v))); Sleep(500); }
-        else if (!strcmp(a, "yes")) { PostMessageA(GetLastActivePopup(w), WM_COMMAND, IDOK, 0); Sleep(500); }
-        else if (!strcmp(a, "no")) { PostMessageA(GetLastActivePopup(w), WM_COMMAND, IDCANCEL, 0); Sleep(500); }
+        else if (!strcmp(a, "yes")) { PostMessageA(asked(main), WM_COMMAND, IDOK, 0); Sleep(500); }
+        else if (!strcmp(a, "no")) { PostMessageA(asked(main), WM_COMMAND, IDCANCEL, 0); Sleep(500); }
         else if (!strcmp(a, "close")) PostMessageA(w, WM_CLOSE, 0, 0);
         else printf("what is %s?\n", a);
     }

@@ -32,12 +32,12 @@ public:
     // An agent that answers with what it was given.
     class Agent {
     public:
-        Agent() : m_name("updraft-looks-" + std::to_string(QCoreApplication::applicationPid())),
+        explicit Agent(bool people = true) : m_name("updraft-looks-" + std::to_string(QCoreApplication::applicationPid())),
                   m_server(m_reactor, [this](const std::string &m, const base::Json &) { return answer(m); }), m_people(m_reactor, [this](const std::string &m, const base::Json &p) { asked << QString::fromStdString(m + ' ' + p["name"].asString()); last = p; return refusals.count(m) ? ipc::Reply::fail(refusals[m]) : answer(m); })
         {
             std::string err;
             REQUIRE_MESSAGE(m_server.listen(m_name, false, &err), err);
-            REQUIRE_MESSAGE(m_people.listen(ipc::Client::portalName(m_name), false, &err), err);
+            if (people) REQUIRE_MESSAGE(m_people.listen(ipc::Client::portalName(m_name), false, &err), err);
         }
         QString name() const { return QString::fromStdString(m_name); }
         ipc::Server &server() { return m_server; }
@@ -235,13 +235,13 @@ public:
         win.show();
         agent.start();
         UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
-        const QString place = "place" + QString::number(int(ui::AgentDesk::Scripts));
-        REQUIRE(!QuickLook::item(win.window(), place));                    // no place for what there is none of
+        win.showPlace(ui::AgentDesk::Computer);
+        QuickLook::settle();
+        REQUIRE(!QuickLook::item(win.window(), "schedules"));              // no heading for what there is none of
         const QDateTime soon = QDateTime::currentDateTime().addDays(1);
         service.answers["schedules"] = R"({"schedules":[{"id":"cmd-1","name":"Clean <b>up</b>","next":")" + soon.toUTC().toString(Qt::ISODate).toStdString() + R"("},{"id":"cmd-2","name":"Monthly report"}]})";
         service.server().broadcast("schedulesChanged", base::Json(base::Json::Object{}));
-        UPDRAFT_TRY(QuickLook::item(win.window(), place), 5000);
-        REQUIRE(QuickLook::click(win.window(), place));
+        UPDRAFT_TRY(QuickLook::item(win.window(), "schedules"), 5000);
         const auto &rows = win.desk()->scripts()->rows()->rows();
         UPDRAFT_COMPARE(rows[0]["name"].toString(), QString("Clean <b>up</b>"));
         UPDRAFT_COMPARE(rows[0]["next"].toString(), "Next: " + ui::Moments::ahead(soon));
@@ -250,7 +250,40 @@ public:
         QuickLook::snapBoth(win.window(), "scheduled-scripts");
         service.answers["schedules"] = R"({"schedules":[]})";
         service.server().broadcast("schedulesChanged", base::Json(base::Json::Object{}));
-        UPDRAFT_TRY(QuickLook::item(win.window(), "noSchedules"), 5000);
+        UPDRAFT_TRY(!QuickLook::item(win.window(), "schedules"), 5000);
+    }
+
+    // Every page is always there, in the order of the old clients' tabs; one with nothing to show says why.
+    void pagesOfEveryAgent()
+    {
+        Agent service(false);                                             // no software to choose and no self-service: the agent opens no line for them
+        QSettings settings(m_dir.filePath("e.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({service.name()});
+        ui::TrayController tray(&agent, &settings);
+        ui::AgentWindow win(&agent, tray.notifier());
+        win.show();
+        QuickLook::settle();
+        const int places[] = {ui::AgentDesk::Updates, ui::AgentDesk::Software, ui::AgentDesk::History, ui::AgentDesk::Computer, ui::AgentDesk::Programs, ui::AgentDesk::Settings};
+        qreal last = -1;
+        for (const int place : places) {
+            const QQuickItem *item = QuickLook::item(win.window(), "place" + QString::number(place));
+            REQUIRE(item);
+            REQUIRE(item->y() > last);
+            last = item->y();
+        }
+        REQUIRE(QuickLook::click(win.window(), "place4"));
+        UPDRAFT_COMPARE(win.desk()->programsOff(), QString("The updater is not running."));
+        REQUIRE(QuickLook::item(win.window(), "programsOff"));
+        agent.start();
+        UPDRAFT_TRY(win.desk()->online(), 5000);
+        UPDRAFT_COMPARE(win.desk()->programsOff(), QString("An administrator has not switched this on."));
+        UPDRAFT_COMPARE(win.desk()->softwareOff(), win.desk()->programsOff());
+        QuickLook::snapBoth(win.window(), "26-programs-off");
+        REQUIRE(QuickLook::click(win.window(), "place3"));
+        win.desk()->software()->start();
+        UPDRAFT_TRY(QuickLook::item(win.window(), "softwareFailed"), 5000);
+        UPDRAFT_COMPARE(QuickLook::unnamed(win.window()), QString());
+        QuickLook::snapBoth(win.window(), "27-software-off");
     }
 
     void onesOwnPrograms()
@@ -585,6 +618,7 @@ UPDRAFT_CASE(TstAgentLooks, coloursAreChosenAndKept)
 UPDRAFT_CASE(TstAgentLooks, film)
 UPDRAFT_CASE(TstAgentLooks, thisComputersHealth)
 UPDRAFT_CASE(TstAgentLooks, scriptsThatAreScheduled)
+UPDRAFT_CASE(TstAgentLooks, pagesOfEveryAgent)
 UPDRAFT_CASE(TstAgentLooks, onesOwnPrograms)
 UPDRAFT_CASE(TstAgentLooks, askingForHelp)
 UPDRAFT_CASE(TstAgentLooks, administratorForATime)

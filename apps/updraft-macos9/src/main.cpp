@@ -1,12 +1,14 @@
 // Updraft for System 6 to Mac OS 9: the window and the engine in one application, because there is no command line. Settings, records
 // and private copies are in the application's folder. It checks when it opens; in the Startup Items folder that is once a day
 // or so, and what the settings call automatic is installed then.
+#include "Controls.h"
 #include "Mac9Host.h"
 #include "MacFile.h"
 #include "MacInput.h"
 #include "MacSystem.h"
 #include "MainWindow.h"
 #include "NoRandom.h"
+#include "SettingsWindow.h"
 
 #include <cxxabi.h>
 #include <exception>
@@ -47,8 +49,8 @@ public:
         SetMenuBar(GetNewMBar(kMenuBar));
         AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
         for (short i = 0; i < legacy::Shelf::kFilters; ++i) InsertMenu(NewMenu(short(kFilterMenu + i), "\p"), kInsertBelowOthers);
-        InsertMenu(NewMenu(kSubjects, "\p"), kInsertBelowOthers);
-        list(GetMenuHandle(kSubjects), withDots(legacy::Contents::subjects()), -1);
+        for (const short id : {short(kSubjects), macos9::SettingsWindow::kChoices}) InsertMenu(NewMenu(id, "\p"), kInsertBelowOthers);
+        macos9::Controls::list(GetMenuHandle(kSubjects), withDots(legacy::Contents::subjects()), -1);
         DrawMenuBar();
         if (!macos9::MacSystem::before7()) AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(&Application::quitAsked), 0, false);
     }
@@ -76,7 +78,7 @@ public:
 private:
     static constexpr short kInsertBelowOthers = -1;   // Apple's kInsertHierarchicalMenu
     using Action = macos9::MainWindow::Action;
-    enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kProductMenu = 130, kHistoryMenu = 131, kSoftwareMenu = 132, kPauseItem = 3, kFindItem = 5, kHelpItem = 7, kQuitItem = 9, kSubjects = macos9::MainWindow::kSubjects, kFilters = 3, kCopyItem = 5,
+    enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kProductMenu = 130, kHistoryMenu = 131, kSoftwareMenu = 132, kPauseItem = 3, kFindItem = 5, kHelpItem = 7, kSettingsItem = 9, kQuitItem = 11, kSubjects = macos9::MainWindow::kSubjects, kFilters = 3, kCopyItem = 5,
            kIconsItem = 5, kListItem = 6, kShowAllItem = 11, kFilterMenu = 133 };   // kFilterMenu and the next two: in the order of legacy::Shelf::By
     static constexpr struct { short menu, item; Action action; } kItems[] = {
         {kFileMenu, 1, Action::Check}, {kFileMenu, 2, Action::UpdateAll}, {kFileMenu, 6, Action::End}, {kFileMenu, kHelpItem, Action::Help}, {kProductMenu, 1, Action::Install}, {kProductMenu, 2, Action::NextWindow},
@@ -172,20 +174,6 @@ private:
         m_window.key(c);
     }
 
-    // The names may have any character, and AppendMenu gives some of them a meaning.
-    static void list(MenuHandle menu, const std::vector<std::string> &names, int chosen)
-    {
-        while (CountMItems(menu) > int(names.size())) DeleteMenuItem(menu, CountMItems(menu));
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            const short item = short(i + 1);
-            Str255 name;
-            macos9::MacFile::pstring(names[i], name);
-            if (CountMItems(menu) < item) AppendMenu(menu, "\px");
-            SetMenuItemText(menu, item, name);
-            CheckItem(menu, item, int(i) == chosen);
-        }
-    }
-
     static std::vector<std::string> withDots(std::vector<std::string> names)
     {
         for (std::string &n : names) n += "\xC9";
@@ -195,7 +183,7 @@ private:
     void listChoices() const
     {
         const legacy::Shelf &shelf = m_window.contents().shelf();
-        for (int i = 0; i < legacy::Shelf::kFilters; ++i) list(GetMenuHandle(short(kFilterMenu + i)), shelf.choices(legacy::Shelf::By(i)), shelf.filter(legacy::Shelf::By(i)));
+        for (int i = 0; i < legacy::Shelf::kFilters; ++i) macos9::Controls::list(GetMenuHandle(short(kFilterMenu + i)), shelf.choices(legacy::Shelf::By(i)), shelf.filter(legacy::Shelf::By(i)));
         CheckItem(GetMenuHandle(kSoftwareMenu), kIconsItem, shelf.icons());
         CheckItem(GetMenuHandle(kSoftwareMenu), kListItem, !shelf.icons());
     }
@@ -205,6 +193,7 @@ private:
         listChoices();
         const auto rest = [](MenuHandle menu, short item, bool can) { can ? EnableItem(menu, item) : DisableItem(menu, item); };
         for (const auto &i : kItems) rest(GetMenuHandle(i.menu), i.item, m_window.can(i.action));
+        rest(GetMenuHandle(kFileMenu), kSettingsItem, !m_window.contents().isBusy());
         CheckItem(GetMenuHandle(kFileMenu), kPauseItem, m_window.contents().isPaused());
         for (short i = 1; i <= kFilters; ++i) CheckItem(GetMenuHandle(kHistoryMenu), i, int(m_window.contents().filter()) == i - 1);
         rest(GetMenuHandle(kHistoryMenu), kCopyItem, m_window.canCopy());
@@ -223,6 +212,7 @@ private:
         if (menu == kFileMenu && item == kPauseItem) m_window.act(m_window.contents().isPaused() ? Action::Resume : Action::Pause);
         if (menu == kSoftwareMenu && (item == kIconsItem || item == kListItem)) m_window.shelf().icons(item == kIconsItem);
         if (menu == kFileMenu && item == kFindItem) m_window.find();
+        if (menu == kFileMenu && item == kSettingsItem) m_window.settings();
         if (menu == kSoftwareMenu && item == kShowAllItem) m_window.shelf().showAll();
         if (menu >= kFilterMenu && menu < kFilterMenu + legacy::Shelf::kFilters && item > 0) m_window.shelf().filter(legacy::Shelf::By(menu - kFilterMenu), item - 1);
         if (menu == kHistoryMenu && item == kCopyItem) m_window.copy();

@@ -3,6 +3,7 @@
 #include "Controls.h"
 #include "MacFile.h"
 #include "MacSystem.h"
+#include "SettingsWindow.h"
 #include "updraft/base/Text.h"
 
 #include <Icons.h>
@@ -21,8 +22,8 @@ constexpr Rect kTabsAt = {12, 12, 356, 588}, kWhatAt = {49, 28, 65, 464}, kFindA
 constexpr Rect kIconAt = {230, 42, 262, 74}, kTextAt = {230, 88, 274, 452}, kNotesAt = {278, 88, 336, 558}, kInstallAt = {230, 462, 250, 558};
 constexpr Rect kShortListAt = {70, 28, 272, 572}, kShortWholeAt = {50, 28, 272, 572}, kAboutAt = {280, 28, 344, 572}, kAboutIconAt = {302, 42, 334, 74}, kSaidAt = {300, 88, 341, 446}, kActAt = {308, 452, 328, 558};
 constexpr unsigned long kLookAgain = 3 * 60, kLookSoon = 40;   // ticks
-constexpr Rect kStatusAt = {366, 14, 380, 366}, kPlaceAt = {382, 14, 396, 366}, kProgressAt = {384, 14, 396, 366}, kAllAt = {400, 14, 412, 366};
-constexpr Rect kCheckAt = {376, 382, 396, 478}, kUpdateAt = {376, 490, 396, 586};
+constexpr Rect kStatusAt = {364, 14, 378, 366}, kPlaceAt = {380, 14, 394, 366}, kProgressAt = {381, 14, 393, 184}, kAllAt = {381, 196, 393, 366};
+constexpr Rect kCheckAt = {369, 382, 389, 478}, kUpdateAt = {369, 490, 389, 586};
 
 short iconOf(View::Tone tone)   // the system's own: 0 stop, 1 note, 2 caution
 {
@@ -41,7 +42,7 @@ WindowPtr newWindow(ControlHandle *root)
 } // namespace
 
 MainWindow::MainWindow(legacy::Cli &cli, legacy::Host &host, const std::string &folder)
-    : m_cli(cli), m_now([&host] { return host.now(); }), m_contents(host.listsPrograms()), m_window(newWindow(&m_root)), m_tabs(Controls::add(m_window, {kLargeTabs, 0, short(m_contents.tabs())}, kTabsAt, "", nullptr)),
+    : m_cli(cli), m_host(host), m_folder(folder), m_now([&host] { return host.now(); }), m_contents(host.listsPrograms()), m_window(newWindow(&m_root)), m_tabs(Controls::add(m_window, {kLargeTabs, 0, short(m_contents.tabs())}, kTabsAt, "", nullptr)),
       m_what(Controls::add(m_window, {kStaticText, 0, 1, true}, kWhatAt, "", m_tabs)), m_find(Controls::add(m_window, {kPushButton}, kFindAt, "Find\xC9", m_tabs)),
       m_group(Controls::add(m_window, {kTitledGroupBox}, kGroupAt, "", m_tabs)), m_text(Controls::add(m_window, {kStaticText, 0, 1, true}, kTextAt, "", m_group)),
       m_about(Controls::add(m_window, {kTitledGroupBox}, kAboutAt, "", m_tabs)), m_said(Controls::add(m_window, {kStaticText, 0, 1, true}, kSaidAt, "", m_about)), m_act(Controls::add(m_window, {kPushButton}, kActAt, "", m_about)),
@@ -77,12 +78,9 @@ void MainWindow::openTab(int tab)
 {
     m_tab = Tab(tab);
     SetControlValue(m_tabs, short(tab + 1));
-    SetControlVisibility(m_group, m_tab == Tab::Updates, false);
-    SetControlVisibility(m_about, hasAct(), false);
     if (m_tab == Tab::Programs) look();
     const bool seeks = m_tab != Tab::Software && Contents::canSeek(m_tab);   // the shelf has its own
     for (const ControlHandle c : {m_what, m_find}) SetControlVisibility(c, seeks, false);
-    m_list.place(m_tab == Tab::Updates ? kListAt : hasAct() ? (seeks ? kShortListAt : kShortWholeAt) : seeks ? kLongListAt : kWholeAt);
     m_list.show(m_tab != Tab::Software);
     m_shelf.show(m_tab == Tab::Software);
     Controls::ring(m_buttons[0].control, m_tab != Tab::Software);   // Return does what belongs to the tab
@@ -92,8 +90,18 @@ void MainWindow::openTab(int tab)
     redraw();
 }
 
+// Below the list, a product with notes has more room than the short text that the other tabs have there, too.
+void MainWindow::arrange()
+{
+    const bool seeks = Contents::canSeek(m_tab), notes = m_tab == Tab::Updates && !isBrief();
+    SetControlVisibility(m_group, notes, false);
+    SetControlVisibility(m_about, isBrief(), false);
+    if (m_tab != Tab::Software) m_list.place(notes ? kListAt : isBrief() ? (seeks ? kShortListAt : kShortWholeAt) : seeks ? kLongListAt : kWholeAt);
+}
+
 void MainWindow::showList()
 {
+    arrange();
     if (m_tab == Tab::Software) return;
     if (Contents::canSeek(m_tab)) Controls::text(m_what, ShelfPane::what(m_contents, m_tab));
     const auto rows = m_contents.rows(m_tab);
@@ -107,7 +115,7 @@ void MainWindow::showList()
 
 void MainWindow::showDetail()
 {
-    if (hasAct()) {
+    if (isBrief()) {
         const Contents::Detail about = m_contents.detail(m_tab);
         Controls::title(m_about, about.title);
         return Controls::text(m_said, about.text);
@@ -126,7 +134,7 @@ void MainWindow::showState()
     SetControlVisibility(m_progress, m_contents.isBusy(), false);
     SetControlVisibility(m_all, m_contents.isBusy() && m_contents.bars().several(), false);
     for (const Button &b : m_buttons) Controls::enable(b.control, m_contents.can(b.action));
-    if (hasAct()) {
+    if (isBrief()) {
         const Contents::Button act = m_contents.mainButton(m_tab);
         Controls::title(m_act, base::Text::replaceAll(act.title, "...", "\xC9"));
         SetControlVisibility(m_act, !act.title.empty(), false);
@@ -152,17 +160,17 @@ void MainWindow::update()
     UpdateControls(m_window, m_window->visRgn);
     drawOver();
     m_tab == Tab::Software ? m_shelf.draw(m_active) : m_list.draw(m_active);
-    if (m_tab == Tab::Updates) {
+    if (m_tab == Tab::Updates && !isBrief()) {
         drawIcon();
         m_notes.draw(m_active);
     }
-    if (hasAct()) drawIcon();
+    if (isBrief()) drawIcon();
     EndUpdate(m_window);
 }
 
 void MainWindow::drawIcon() const
 {
-    const Rect &at = hasAct() ? kAboutIconAt : kIconAt;
+    const Rect &at = isBrief() ? kAboutIconAt : kIconAt;
     const short number = iconOf(m_contents.detail(m_tab).tone);
     if (!MacSystem::color() || MacSystem::before7()) {
         const Handle plain = GetIcon(number);
@@ -304,6 +312,21 @@ void MainWindow::askForHelp(int subject)
     act(Action::Help);
 }
 
+void MainWindow::settings()
+{
+    if (m_contents.isBusy()) return;
+    SettingsWindow::run(m_cli, m_host, m_folder, [this](EventRecord &e) {
+        if (e.what == updateEvt) update();
+        if (e.what == activateEvt) activate(e.modifiers & activeFlag);
+    });
+    m_contents.show(m_cli.view());   // saving them checks as well
+    m_shelf.read();
+    showList();
+    showDetail();
+    showState();
+    redraw();
+}
+
 void MainWindow::subjects()
 {
     Point at = {kActAt.top, kActAt.left};
@@ -322,10 +345,12 @@ void MainWindow::selected(int row)
 {
     const bool programs = m_tab == Tab::Programs;
     if ((m_tab != Tab::Updates && !programs) || row < 0 || row == (programs ? m_contents.running().row() : m_contents.row())) return;
+    const bool brief = isBrief();
     programs ? m_contents.running().choose(row) : m_contents.select(row);
+    if (isBrief() != brief) arrange();
     showDetail();
     showState();
-    redraw(programs ? kAboutAt : kGroupAt);
+    redraw(isBrief() != brief ? m_window->portRect : brief ? kAboutAt : kGroupAt);
 }
 
 void MainWindow::click(const EventRecord &event)
@@ -349,7 +374,7 @@ void MainWindow::click(const EventRecord &event)
     const short pressed = HandleControlClick(control, at, short(event.modifiers), nullptr);
     if (control == m_tabs && GetControlValue(m_tabs) != int(m_tab) + 1) return openTab(GetControlValue(m_tabs) - 1);
     if (control == m_find && pressed == kButtonPart) return find();
-    if (control == m_act && pressed == kButtonPart) return m_tab == Tab::Programs ? endProgram() : subjects();
+    if (control == m_act && pressed == kButtonPart) return m_tab == Tab::Updates ? act(Action::Install) : m_tab == Tab::Programs ? endProgram() : subjects();
     for (const Button &b : m_buttons)
         if (b.control == control && pressed == kButtonPart) return act(b.action);
 }

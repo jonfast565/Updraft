@@ -3,6 +3,7 @@
 #include "AskDialog.h"
 #include "Look.h"
 #include "NtSystem.h"
+#include "SettingsDialog.h"
 #include "SystemDll.h"
 #include "resource.h"
 #include "updraft/base/Time.h"
@@ -133,11 +134,6 @@ void MainWindow::setUp()
     Look::sink(item(IDC_NOTES));
     Look::sink(item(IDC_SEEK));
     send(IDC_SEEK, EM_LIMITTEXT, 60);
-    RECT inside;
-    GetClientRect(m_window, &inside);
-    int parts[] = {inside.right * 11 / 20, -1};
-    send(IDC_STATUS, WM_SIZE);   // to the bottom
-    send(IDC_STATUS, SB_SETPARTS, 2, reinterpret_cast<LPARAM>(parts));
     for (int i = 0; i < Contents::kTabs; ++i) {
         TCITEMA tab = {};
         tab.mask = TCIF_TEXT;
@@ -149,7 +145,7 @@ void MainWindow::setUp()
     m_taskbar = RegisterWindowMessageA("TaskbarCreated");
     m_tray.add(m_window, kTrayMessage, LoadIconA(m_program, MAKEINTRESOURCEA(IDI_UPDRAFT)));
     m_shelf.setUp(m_window);
-    for (const int id : {IDC_DETAIL, IDC_TONE, IDC_TEXT, IDC_ACT}) m_home[id] = place(id);
+    for (const int id : {IDC_DETAIL, IDC_TONE, IDC_TEXT, IDC_ACT, IDM_INSTALL}) m_home[id] = place(id);
     const HMENU help = GetSubMenu(GetMenu(m_window), GetMenuItemCount(GetMenu(m_window)) - 1);
     m_subjects = GetSubMenu(help, 0);
     DeleteMenu(m_subjects, 0, MF_BYPOSITION);
@@ -227,6 +223,7 @@ void MainWindow::command(int id, int what)
     if (id == IDM_EXIT) DestroyWindow(m_window);
     if (id == IDM_NEXT_TAB) openTab((int(m_tab) + 1) % Contents::kTabs);
     if (id == IDM_LAST_TAB) openTab((int(m_tab) + Contents::kTabs - 1) % Contents::kTabs);
+    if (id == IDM_SETTINGS) settings();
     if (id == IDM_ABOUT) about();
     if (id == IDCANCEL) close();   // Close and Escape
 }
@@ -273,12 +270,8 @@ void MainWindow::openTab(int tab)
     const HWND before = GetFocus();   // hidden, it would lose the focus to any button
     send(IDC_TABS, TCM_SETCURSEL, WPARAM(tab));
     const bool seeks = Contents::canSeek(m_tab);
-    placeDetail();
-    const RECT rows = place(IDC_LIST), detail = place(IDC_DETAIL);
-    const int top = place(seeks ? IDC_SHELF : IDC_SEEK).top;
-    const int gap = 6, bottom = m_tab == Tab::Updates || hasButton() ? detail.top - gap : detail.bottom;
     m_filling = true;
-    MoveWindow(item(IDC_LIST), rows.left, top, rows.right - rows.left, bottom - top, TRUE);
+    arrange();
     addColumns();
     SetDlgItemTextA(m_window, IDC_SEEK, m_contents.sought(m_tab).c_str());
     m_filling = false;
@@ -296,11 +289,20 @@ void MainWindow::openTab(int tab)
     setEnter();
 }
 
-void MainWindow::placeDetail()
+// What is said about a product takes the room for notes only when it has some. The rest is the list's, whose rows stay where they are.
+void MainWindow::arrange()
 {
-    const RECT notes = place(IDC_NOTES);
-    const int down = hasButton() ? notes.bottom - notes.top : 0;   // there are none on those tabs
-    for (const auto &[id, r] : m_home) MoveWindow(item(id), r.left, r.top + down, r.right - r.left, r.bottom - r.top - (id == IDC_DETAIL ? down : 0), TRUE);
+    const RECT notes = place(IDC_NOTES), rows = place(IDC_LIST);
+    if (m_tab == Tab::Software) return;
+    const int down = hasButton() || (m_tab == Tab::Updates && !m_contents.hasNotes()) ? notes.bottom - notes.top : 0;
+    if (place(IDC_TEXT).top != m_home[IDC_TEXT].top + down)
+        for (const auto &[id, r] : m_home) MoveWindow(item(id), r.left, r.top + down, r.right - r.left, r.bottom - r.top - (id == IDC_DETAIL ? down : 0), TRUE);
+    const RECT detail = place(IDC_DETAIL);
+    const int gap = 6, top = place(Contents::canSeek(m_tab) ? IDC_SHELF : IDC_SEEK).top, bottom = m_tab == Tab::Updates || hasButton() ? detail.top - gap : detail.bottom;
+    if (rows.top == top && rows.bottom == bottom) return;
+    MoveWindow(item(IDC_LIST), rows.left, top, rows.right - rows.left, bottom - top, TRUE);
+    const LRESULT chosen = send(IDC_LIST, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED);
+    if (chosen >= 0) send(IDC_LIST, LVM_ENSUREVISIBLE, WPARAM(chosen), FALSE);
 }
 
 void MainWindow::look()
@@ -413,6 +415,7 @@ bool MainWindow::changeRows(const std::vector<Contents::Row> &rows)
 
 void MainWindow::showDetail()
 {
+    arrange();
     if (m_tab == Tab::Software) m_shelf.showChosen();
     const Contents::Detail detail = m_contents.detail(m_tab == Tab::Software ? Tab::Updates : m_tab);
     text(IDC_DETAIL, base::Text::replaceAll(detail.title, "&", "&&"));
@@ -426,8 +429,9 @@ void MainWindow::showState()
 {
     if (m_tab == Tab::Software) m_shelf.showChosen();
     const std::string status = m_contents.status(), place = m_contents.place();
-    send(IDC_STATUS, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status.c_str()));
-    send(IDC_STATUS, SB_SETTEXTA, 1, reinterpret_cast<LPARAM>(place.c_str()));
+    text(IDC_STATUS, status);
+    text(IDC_PLACE, place);
+    show(IDC_PLACE, !m_contents.isBusy());   // the bars lie there
     show(IDC_PROGRESS, m_contents.isBusy());
     show(IDC_PROGRESS_ALL, m_contents.isBusy() && m_contents.bars().several());
     m_tray.say(status);
@@ -486,7 +490,7 @@ void MainWindow::showProgress()
 {
     if (m_contents.readProgress(m_client.file("progress.ini"))) {
         const std::string status = m_contents.status();
-        send(IDC_STATUS, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status.c_str()));
+        text(IDC_STATUS, status);
         m_tray.say(status);
     }
     const legacy::Bars &bars = m_contents.bars();
@@ -510,6 +514,12 @@ void MainWindow::watch()
     const int ready = m_contents.ready();
     if (ready > m_ready && !IsWindowVisible(m_window)) m_tray.balloon(ready == 1 ? "An update is ready" : std::to_string(ready) + " updates are ready");
     m_ready = ready;
+}
+
+void MainWindow::settings()
+{
+    SettingsDialog::open(m_window, m_program, m_folder);
+    if (!m_contents.isBusy()) reload();   // saving them checks as well
 }
 
 void MainWindow::about() const

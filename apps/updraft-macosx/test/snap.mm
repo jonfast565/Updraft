@@ -3,11 +3,14 @@
 //   tab:N (0 to 4)   row:N (of the products, or of the software when that is open)   press (what Return presses) and wait for the client
 //   press:SECONDS (the same, only so long)   press:Title (a button by its name)   icons   list   sort:N   all   seek:TEXT
 //   find:TEXT (in the open tab: updates or history)   return (the key, in that field)
+//   settings:FOLDER (opens the settings of that client; what follows with "set-" is done there)   set-names: (says them)   set-view:N   set-row:N   set-pick:N   set-check:0|1
+//   set-type:TEXT   set-press:Title   set-shot:OUT.png
 //   filter:N,CHOICE (0 category, 1 state, 2 publisher)   type:TEXT and key:NUMBER (to the software)   shot:OUT.png (one more picture)
 // It says what is chosen after every step. Nothing opens on the screen, and the view is not remembered.
 // For this Mac only: the controls look as they do here today, not as on the Mac OS X the program is for.
 #include "../window/Controller.h"
 #include "../window/MainView.h"
+#include "../window/SettingsPanel.h"
 #include "../window/ShelfView.h"
 #include "NoRandom.h"
 
@@ -124,13 +127,46 @@ public:
         else if (what == "filter") [shelf choose:std::atoi(with.substr(with.find(',') + 1).c_str()) of:number];
         else if (what == "type") for (const char c : with) [shelf type:[MainView string:std::string(1, c)]];
         else if (what == "key") [shelf type:[NSString stringWithFormat:@"%C", (unichar)number]];
-        else if (what == "shot") draw(with);
+        else if (what == "shot") draw(with, m_view);
+        else if (what == "settings") {
+            m_settings = [[SettingsPanel alloc] initWithFolder:with];
+            [[m_settings panel] setFrameOrigin:NSMakePoint(-9000, -9000)];
+            [[m_settings panel] orderBack:nil];
+        } else if (what.rfind("set-", 0) == 0) return m_settings && set(what.substr(4), with, number);
         else return false;
+        return true;
+    }
+
+    bool set(const std::string &what, const std::string &with, int number)
+    {
+        auto *book = [m_settings book];
+        NSView *view = [[m_settings panel] contentView];
+        if (what == "view") book->setView(number);
+        else if (what == "row") book->choose(number);
+        else if (what == "names") { for (const auto &l : book->lines()) std::printf("name: %s\n", l.name.c_str()); }
+        else if (what == "pick") book->pick(number);
+        else if (what == "check") book->check(number != 0);
+        else if (what == "type") book->type([MainView bytes:[MainView string:with]]);
+        else if (what == "shot") return draw(with, view), true;
+        else if (what == "press") {
+            NSButton *b = button(view, [MainView string:with]);
+            if (!b || ![b isEnabled]) return false;
+            [b performClick:nil];
+            while ([m_settings isSaving]) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        } else return false;
+        [m_settings show];
         return true;
     }
 
     void say(const std::string &step) const
     {
+        if (step.rfind("set", 0) == 0) {
+            const auto *book = [m_settings book];
+            const auto lines = book->lines();
+            const int n = book->chosen();
+            std::printf("%s: %s, %d lines, %s, %d not saved, %s\n", step.c_str(), book->title().c_str(), int(lines.size()), n < 0 ? "none chosen" : (lines[std::size_t(n)].name + " = " + lines[std::size_t(n)].value + " (" + lines[std::size_t(n)].from + ")").c_str(), book->waiting(), book->about().c_str());
+            return;
+        }
         const auto &software = [m_controller contents]->shelf();
         if (step.rfind("program", 0) == 0 || step == "end" || step.rfind("wait", 0) == 0) {
             const auto *p = [m_controller contents]->running().chosen();
@@ -144,11 +180,11 @@ public:
         std::printf("%s: %d shown, %s\n", step.c_str(), software.count(), software.chosen() ? software.chosen()->name.c_str() : "none chosen");
     }
 
-    void draw(const std::string &to)
+    void draw(const std::string &to, NSView *view)
     {
         [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
-        NSBitmapImageRep *picture = [m_view bitmapImageRepForCachingDisplayInRect:[m_view bounds]];
-        [m_view cacheDisplayInRect:[m_view bounds] toBitmapImageRep:picture];
+        NSBitmapImageRep *picture = [view bitmapImageRepForCachingDisplayInRect:[view bounds]];
+        [view cacheDisplayInRect:[view bounds] toBitmapImageRep:picture];
         [[picture representationUsingType:NSPNGFileType properties:[NSDictionary dictionary]] writeToFile:[NSString stringWithUTF8String:to.c_str()] atomically:YES];
     }
 
@@ -187,6 +223,7 @@ private:
 
     Controller *m_controller;
     MainView *m_view;
+    SettingsPanel *m_settings = nil;
 };
 
 int main(int argc, char **argv)
@@ -207,7 +244,7 @@ int main(int argc, char **argv)
         if (!snap.step(argv[i])) result = 3;
         snap.say(argv[i]);
     }
-    snap.draw(argv[2]);
+    snap.draw(argv[2], [controller view]);
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"SoftwareView"];
     [controller release];
     [pool release];

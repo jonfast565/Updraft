@@ -16,6 +16,7 @@ private:
     AskDialog(Action action, const legacy::Contents::Question &question) : m_action(action), m_question(question) {}
     static INT_PTR CALLBACK received(HWND window, UINT message, WPARAM w, LPARAM l);
     bool setUp();
+    void fit() const;
     std::string typed() const;
     std::string check() const;   // shows why the text cannot be used
     HWND m_window = nullptr;

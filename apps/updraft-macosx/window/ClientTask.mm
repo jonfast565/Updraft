@@ -52,6 +52,7 @@ ClientTask::End ClientTask::finish(std::string *error)
         return said.find("-128") != std::string::npos ? End::Cancelled : End::Failed;   // -128: "User canceled"
     }
     if (m_asked) code = std::atoi(text([m_task standardOutput]).c_str());
+    m_code = code;
     return code == kBusy ? End::Busy : End::Done;
 }
 

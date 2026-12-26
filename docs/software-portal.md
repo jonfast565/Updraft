@@ -79,7 +79,7 @@ The folder is handed out **without a sign-in**: don't put secrets in packages, n
 
 Anyone there may install, remove and ask without an administrator's password, as only granted software can be chosen. The machine-wide agent offers that on a socket of its own, which can do nothing else.
 
-- **In the window** it is "Get software": icons or a list (remembered), search, the category beside it, and under **Filters** state, publisher and tag. All of them go together with the search. The page is there when the catalogue offers this machine something.
+- **In the window** it is "Get software": icons or a list (remembered), search, the category beside it, and under **Filters** state, publisher and tag. All of them go together with the search. The page is always there, as in the old clients, and says why when it has nothing to show.
 - **A collection** shows what is in it and installs all of it with one button, which says how many first.
 - **The description** may use a little Markdown (headings, lists, bold, links); it is never read as HTML. A click on the website opens the browser.
 - The window works for an ordinary user who can only reach the agent's portal socket. Then it shows the software and nothing else.

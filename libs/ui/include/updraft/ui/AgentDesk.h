@@ -19,7 +19,7 @@
 
 namespace updraft::ui {
 
-// Everything the agent's window shows, without the window: how the agent is, its three pages, and one message at a time.
+// Everything the agent's window shows, without the window: how the agent is, its pages (the same as the tabs of the clients for old systems, legacy::Contents), and one message at a time.
 class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -41,6 +41,8 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_PROPERTY(QString offTitle READ offTitle NOTIFY changed FINAL)  // where its pages would be: why there is nothing
     Q_PROPERTY(QString offText READ offText NOTIFY changed FINAL)
     Q_PROPERTY(QString off READ off NOTIFY changed FINAL)            // the same in few words, beside a control
+    Q_PROPERTY(QString softwareOff READ softwareOff NOTIFY changed FINAL)   // why there is no software to choose
+    Q_PROPERTY(QString programsOff READ programsOff NOTIFY changed FINAL)   // why there are no programs, "" when there are
     Q_PROPERTY(bool loading READ loading NOTIFY changed FINAL)       // connected, and nothing heard yet
     Q_PROPERTY(bool checking READ checking NOTIFY changed FINAL)
     Q_PROPERTY(bool paused READ paused NOTIFY changed FINAL)
@@ -53,7 +55,7 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_PROPERTY(QVariantList notifications READ notifications NOTIFY notificationsChanged FINAL)   // [{id, title, hint, on}]
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY notificationsChanged FINAL)
 public:
-    enum Place { Updates, History, Computer, Software, Programs, Scripts, Settings };
+    enum Place { Updates, History, Computer, Software, Programs, Settings };
     Q_ENUM(Place)
     AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *parent = nullptr);
 
@@ -75,6 +77,8 @@ public:
     QString offTitle() const;
     QString offText() const;
     QString off() const;
+    QString softwareOff() const;
+    QString programsOff() const;
     bool loading() const { return online() && m_agent->status().isEmpty(); }
     bool checking() const { return m_agent->status().value(u"checking").toBool(); }
     bool paused() const { return m_agent->status().value(u"paused").toBool(); }

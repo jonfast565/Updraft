@@ -28,6 +28,7 @@ public:
     const legacy::Contents &contents() const { return m_contents; }
     bool can(Action action) const { return m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs); }
     void askForHelp(int subject);
+    void settings();                                // their window, until it is closed
     void idle();                                    // looks again at the programs while their tab is open
     void step(const legacy::Step &step) { m_contents.bars().step(step); }
     void progress(int percent);                     // of what it is doing
@@ -47,7 +48,8 @@ private:
     void addTabs();
     void openTab(int tab);
     void selected(int row);
-    bool hasAct() const { return m_tab == Tab::Computer || m_tab == Tab::Programs; }   // the tabs with a button of their own below the list
+    bool isBrief() const { return m_tab == Tab::Computer || m_tab == Tab::Programs || (m_tab == Tab::Updates && !m_contents.hasNotes()); }   // a text and a button below the list, no notes
+    void arrange();
     void look();
     void endProgram();
     void subjects();                                // the menu of them, at the button
@@ -61,6 +63,8 @@ private:
     void drawIcon() const;
 
     legacy::Cli &m_cli;
+    legacy::Host &m_host;
+    std::string m_folder;
     Question::Clock m_now;
     legacy::Contents m_contents;
     Tab m_tab = Tab::Updates;

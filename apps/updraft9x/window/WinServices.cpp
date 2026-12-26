@@ -4,6 +4,8 @@
 
 #include <winsvc.h>
 
+#include <algorithm>
+
 namespace updraft::win9x {
 
 namespace {
@@ -21,12 +23,13 @@ struct Calls {
     decltype(::ControlService) *tell = nullptr;
     decltype(::StartServiceA) *start = nullptr;
     decltype(::CloseServiceHandle) *close = nullptr;
+    decltype(::EnumServicesStatusA) *list = nullptr;
 
 private:
     bool load()
     {
         const auto find = [](auto *&f, const char *name) { return SystemDll::find(f, "advapi32.dll", name); };
-        return find(manager, "OpenSCManagerA") && find(open, "OpenServiceA") && find(ask, "QueryServiceStatus") && find(tell, "ControlService") && find(start, "StartServiceA") && find(close, "CloseServiceHandle");
+        return find(manager, "OpenSCManagerA") && find(open, "OpenServiceA") && find(ask, "QueryServiceStatus") && find(tell, "ControlService") && find(start, "StartServiceA") && find(close, "CloseServiceHandle") && find(list, "EnumServicesStatusA");
     }
 };
 
@@ -82,6 +85,24 @@ std::string reason(DWORD error)
 }
 
 } // namespace
+
+std::vector<std::string> WinServices::names()
+{
+    constexpr DWORD kPart = 32 * 1024;   // NT 3.x and XP take no more than 64 KB at once
+    std::vector<std::string> out;
+    const Calls *c = Calls::get();
+    const SC_HANDLE manager = c ? c->manager(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE) : nullptr;
+    std::vector<ENUM_SERVICE_STATUSA> part(kPart / sizeof(ENUM_SERVICE_STATUSA));
+    DWORD needed = 0, count = 0, next = 0;
+    for (bool more = manager != nullptr; more;) {
+        const bool all = c->list(manager, SERVICE_WIN32, SERVICE_STATE_ALL, part.data(), kPart, &needed, &count, &next);
+        more = !all && GetLastError() == ERROR_MORE_DATA && count > 0;
+        for (DWORD i = 0; (all || more) && i < count; ++i) out.emplace_back(part[i].lpServiceName);
+    }
+    if (manager) c->close(manager);
+    std::sort(out.begin(), out.end());
+    return out;
+}
 
 legacy::Program WinServices::about(const std::string &name)
 {

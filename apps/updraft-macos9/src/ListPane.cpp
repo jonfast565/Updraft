@@ -15,8 +15,12 @@ ListPane::ListPane(WindowPtr window, ControlHandle inside) : m_bar(window, insid
 
 void ListPane::place(const Rect &frame)
 {
+    if (EqualRect(&m_frame, &frame)) return;
     m_frame = frame;
     m_bar.place(frame);
+    const int at = m_bar.value();
+    m_bar.range(int(m_rows.size()), visible());
+    m_bar.scrollTo(m_chosen < 0 ? at : std::clamp(at, std::max(0, m_chosen - visible() + 1), m_chosen));
 }
 
 void ListPane::fill(const std::vector<legacy::Contents::Column> &columns, std::vector<legacy::Contents::Row> rows, int chosen, bool choose)
@@ -27,6 +31,13 @@ void ListPane::fill(const std::vector<legacy::Contents::Column> &columns, std::v
     m_choose = choose;
     m_bar.range(int(m_rows.size()), visible());
     if (chosen >= visible()) m_bar.scrollTo(chosen - visible() + 1);
+}
+
+void ListPane::change(std::vector<legacy::Contents::Row> rows, int chosen)
+{
+    m_rows = std::move(rows);
+    m_chosen = chosen;
+    if (chosen >= 0) m_bar.scrollTo(std::clamp(m_bar.value(), std::max(0, chosen - visible() + 1), chosen));
 }
 
 void ListPane::draw(bool active) const

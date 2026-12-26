@@ -66,6 +66,8 @@ using Action = updraft::legacy::Contents::Action;
     NSMenu *program = [self add:@"Updraft" to:bar], *file = [self add:@"File" to:bar], *edit = [self add:@"Edit" to:bar], *product = [self add:@"Product" to:bar], *software = [self add:@"Software" to:bar], *history = [self add:@"History" to:bar], *window = [self add:@"Window" to:bar], *help = [self add:@"Help" to:bar];
     [[program addItemWithTitle:@"About Updraft" action:@selector(about:) keyEquivalent:@""] setTarget:target];
     [program addItem:[NSMenuItem separatorItem]];
+    [[program addItemWithTitle:@"Preferences..." action:@selector(settings:) keyEquivalent:@","] setTarget:target];
+    [program addItem:[NSMenuItem separatorItem]];
     [program addItemWithTitle:@"Hide Updraft" action:@selector(hide:) keyEquivalent:@"h"];
     [[program addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"] setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
     [program addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];

@@ -88,6 +88,27 @@ cp "$BUILD/Updraft.exe" "$OUT/care/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT
 } > "$OUT/care/GO.BAT"
 if [ "${ONLY:-}" = self-service ]; then exec "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/care" 240; fi
 
+# The settings in their window: every control, a change that is saved, one that can't be, a list with parts, and what is thrown away. ONLY=settings runs just that one.
+mkdir -p "$OUT/set/APP"; publish set good "$SETUP"
+settings set good
+cp "$BUILD/Updraft.exe" "$OUT/set/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/set/DRIVE.EXE"
+{
+  printf 'APP\\UPDRAFT.EXE\r\n'
+  # 230 is the view (0 all, 1 changed here, 6 updates), 232 the list, 234 a box to tick, 235 a choice, 238 to 240 the buttons beside it
+  printf 'DRIVE.EXE wait:12000 menu:133 wait:1500 dialog shot:1ALL.BMP pick:230,6 pick:235,0 shot:2CHOICE.BMP pick:230,0 key:35,232 key:38,232 key:38,232 press:234 shot:3TICKED.BMP press:1 wait:15000 shot:4SAVED.BMP > DRIVE1.TXT\r\n'
+  printf 'copy APP\\config.jsn CONFIG.TXT\r\ncopy APP\\settings.jsn SHOWN.TXT\r\n'
+  printf 'DRIVE.EXE dialog pick:230,1 shot:5HERE.BMP pick:230,6 key:35,232 key:38,232 press:238 shot:6OPEN.BMP press:239 shot:7NEW.BMP text:236,word shot:8TYPED.BMP press:1 shot:9LIST.BMP press:1 shot:10BACK.BMP press:2 wait:800 shot:11ASK.BMP yes wait:5000 shot:12MAIN.BMP dialog > DRIVE2.TXT\r\ncopy APP\\config.jsn AFTER.TXT\r\n'
+} > "$OUT/set/GO.BAT"
+expect() {   # machine file text
+  if grep -qF -- "$3" "$OUT/$1/result/$2"* 2>/dev/null; then echo "ok    $3"; else echo "FAIL  $1/$2 has no: $3"; failed=1; fi
+}
+set_ok() {   # 'no dialog': after the answer the settings are closed
+  expect set DRIVE2.TXT 'no dialog'; expect set CONFIG.TXT '"install_mode": "auto"'; expect set CONFIG.TXT '"enabled": true'
+  expect set SHOWN.TXT '"path":"install_mode"'; expect set CONFIG.TXT 'notallowed'
+  if cmp -s "$OUT/set/result/CONFIG.TXT" "$OUT/set/result/AFTER.TXT"; then echo "ok    what was thrown away is not saved"; else echo "FAIL  the discarded product was saved"; failed=1; fi
+}
+if [ "${ONLY:-}" = settings ]; then failed=0; "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/set" 240 || failed=1; set_ok; exit $failed; fi
+
 publish quick good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT' --arg 'say "hi"'
 cp "$OUT/quick/UPDATES/channels.json" "$OUT/files/older.json"; cp "$OUT/quick/UPDATES/channels.json.sig" "$OUT/files/older.json.sig"
 publish quick restart "$SETUP" --arg /CODE=3010 --reboot-code 3010
@@ -233,13 +254,12 @@ fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/find" 240 & H=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/care" 240 & I=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/package" 240 & E=$!
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/set" 240 & J=$!
 [ -z "$SELF" ] || { "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/self" 240 & F=$!; }
-failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; wait $G || failed=1; wait $H || failed=1; wait $I || failed=1; [ -z "$SELF" ] || wait $F || failed=1
+failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; wait $G || failed=1; wait $H || failed=1; wait $I || failed=1; wait $J || failed=1; [ -z "$SELF" ] || wait $F || failed=1
 [ -z "$SERVER" ] || wait $D || failed=1
 
-expect() {   # machine file text
-  if grep -qF -- "$3" "$OUT/$1/result/$2"* 2>/dev/null; then echo "ok    $3"; else echo "FAIL  $1/$2 has no: $3"; failed=1; fi
-}
+set_ok
 expect care DRIVE1.TXT 'SciCalc is gone'                  # asked
 expect care DRIVE2.TXT 'Notepad runs'                     # asked, and it wanted to save first
 expect care DRIVE2.TXT 'Notepad is gone'                  # forced

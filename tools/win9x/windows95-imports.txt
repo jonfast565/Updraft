@@ -181,6 +181,7 @@ USER32.DLL DestroyWindow
 USER32.DLL DialogBoxParamA
 USER32.DLL DispatchMessageA
 USER32.DLL DrawIcon
+USER32.DLL DrawTextA
 USER32.DLL EmptyClipboard
 USER32.DLL EnableMenuItem
 USER32.DLL EnableWindow
@@ -201,6 +202,7 @@ USER32.DLL GetMenu
 USER32.DLL GetMenuItemCount
 USER32.DLL GetMessageA
 USER32.DLL GetMessagePos
+USER32.DLL GetParent
 USER32.DLL GetSubMenu
 USER32.DLL GetSysColor
 USER32.DLL GetSystemMetrics

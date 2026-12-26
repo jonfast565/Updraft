@@ -44,6 +44,6 @@ fi
 mac key:meta_l-q wait:12 shot:"$FOLDER/result/closed.png"
 kill -9 "$PID"; wait "$PID" 2>/dev/null || true; PID=
 hmount "$WORK/disk.img" >/dev/null
-for f in config.jsn state.jsn; do hcopy -r ":Client:$f" "$FOLDER/result/$f" 2>/dev/null || true; done
+for f in config.jsn state.jsn settings.jsn settings.new; do hcopy -r ":Client:$f" "$FOLDER/result/$f" 2>/dev/null || true; done
 hcopy -r :Proof "$FOLDER/result/Proof" 2>/dev/null || true
 hls -l :Client; humount

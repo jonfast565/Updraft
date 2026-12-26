@@ -54,6 +54,9 @@ private:
     static void drawTabs(const Part &part, const Rect &all);
     static void drawText(const std::string &text, const Rect &in, bool small);
     static void drawRing(const Part &part);
+    static short height(const unsigned char *text, const Rect &at);
+    static void fit(DialogPtr dialog, const unsigned char *title, const unsigned char *text);
+    static void drawPopUp(const Rect &box, bool can);
     static short tabAt(const Part &part, Point at);
     static void leadToDefine();
 

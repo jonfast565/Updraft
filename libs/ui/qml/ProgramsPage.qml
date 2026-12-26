@@ -6,6 +6,7 @@ import Updraft.Style
 FocusScope {
     id: view
     required property ProgramsDesk desk
+    required property string off                // why there is nothing to show
     readonly property int number: 86
     function find(): void { search.forceActiveFocus(Qt.ShortcutFocusReason); }
     Binding { target: view.desk; property: "shown"; value: view.visible }
@@ -77,8 +78,16 @@ FocusScope {
         action: view.desk.state === ProgramsDesk.NoMatch ? qsTr("Clear the search") : ""
         onTriggered: view.desk.search = ""
     }
+    UEmpty {
+        objectName: "programsOff"
+        anchors { top: head.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
+        visible: view.off !== ""
+        glyph: UIcon.Activity
+        title: view.off
+    }
     Column {
         id: foot
+        visible: view.off === ""
         anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
         spacing: 6
         bottomPadding: 10

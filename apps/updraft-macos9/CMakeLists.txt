@@ -28,7 +28,7 @@ add_application(Updraft CREATOR "UpDr" FILES
   src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
   src/ShelfPane.cpp src/ShelfPane.h src/IconPane.cpp src/IconPane.h src/IconPainter.cpp src/IconPainter.h src/Ink.cpp src/Ink.h src/Controls.cpp src/Controls.h
   src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Platinum.cpp src/Platinum.h src/Classic.cpp src/Classic.h src/MacSystem.cpp src/MacSystem.h src/Mixed.h src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacArchive.h src/MacScript.cpp src/MacScript.h
-  src/MacPrograms.cpp src/MacPrograms.h src/InFront.cpp src/InFront.h src/Mac9Screen.cpp src/Mac9Screen.h src/MacInput.cpp src/MacInput.h src/ShareBanner.cpp src/ShareBanner.h src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h ${_resources} src/icons.r)
+  src/MacPrograms.cpp src/MacPrograms.h src/InFront.cpp src/InFront.h src/Mac9Screen.cpp src/Mac9Screen.h src/MacInput.cpp src/MacInput.h src/ShareBanner.cpp src/ShareBanner.h src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h src/LinePane.cpp src/LinePane.h src/SettingsWindow.cpp src/SettingsWindow.h ${_resources} src/icons.r)
 if(_resources MATCHES "68k")   # it includes the other, which Retro68's rule does not see
   add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/updraft68k.r.rsrc.bin" APPEND DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/updraft.r")
 endif()

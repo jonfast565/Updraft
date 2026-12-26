@@ -25,7 +25,7 @@ private:
     using Action = legacy::Contents::Action;
     using Tab = legacy::Contents::Tab;
 
-    explicit MainWindow(std::string folder) : m_client(folder), m_shelf(m_contents, m_client, folder) {}
+    explicit MainWindow(std::string folder) : m_client(folder), m_folder(folder), m_shelf(m_contents, m_client, folder) {}
     bool create(HINSTANCE program);
     static INT_PTR CALLBACK received(HWND window, UINT message, WPARAM w, LPARAM l);
     bool handle(UINT message, WPARAM w, LPARAM l);
@@ -48,7 +48,7 @@ private:
     void addColumns();
     void addRows();
     bool changeRows(const std::vector<legacy::Contents::Row> &rows);   // the same number: only what is new, so that nothing flickers
-    void placeDetail();       // what is said below the list: more of it on the first tab
+    void arrange();           // the list, and below it what is said
     void look();              // at the programs that run now
     void endProgram();
     void askForHelp(int subject);
@@ -57,12 +57,13 @@ private:
     void text(int id, const std::string &text) const;   // when it is another
     void showDetail();        // about the selected product or package
     void showProgress();
-    void showState();         // the status bar, the progress bar and which buttons rest
+    void showState();         // the status, the progress bars and which buttons rest
     void reload();            // status.ini
 
     void start(Action action, const std::string &answer = {});
     void watch();             // the client's end
     void about() const;
+    void settings();
     void say(const std::string &what, UINT icon) const { MessageBoxA(m_window, what.c_str(), "Updraft", MB_OK | icon); }
 
     HWND item(int id) const { return GetDlgItem(m_window, id); }
@@ -73,6 +74,7 @@ private:
     HWND m_window = nullptr;
     HINSTANCE m_program = nullptr;
     ClientProcess m_client;
+    std::string m_folder;
     Tray m_tray;
     HMENU m_trayMenu = nullptr;
     UINT m_taskbar = 0;                  // the message of a taskbar that started again

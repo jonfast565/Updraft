@@ -42,7 +42,7 @@ public:
 
     std::vector<Row> rows(Tab tab) const;
     Detail detail(Tab tab = Tab::Updates) const;   // the selected product or package, or why the last thing it did came to nothing
-    bool hasNotes() const;                         // of any product: without them the window needs no room for some
+    bool hasNotes() const { return !detail().notes.empty(); }   // the selected product: without them the list has their room
     struct Button { Action action; std::string title; };   // no title: there is nothing to press
     Button mainButton(Tab tab) const;
     Shelf &shelf() { return m_shelf; }

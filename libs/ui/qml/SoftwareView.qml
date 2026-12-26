@@ -30,7 +30,7 @@ Item {
         emptyTitle: qsTr("Nothing is offered yet")
         emptyText: qsTr("Your administrator chooses what shows here.")
         emptyAction: qsTr("Check again")
-        failedText: view.software.failure
+        failedText: view.desk.softwareOff
         onEmptyTriggered: view.software.check()
         onRetried: view.software.retry()
         onOpened: key => view.software.openPackage(key)

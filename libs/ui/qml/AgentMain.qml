@@ -29,12 +29,11 @@ T.ApplicationWindow {
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
     Shortcut { sequences: [StandardKey.Quit]; enabled: Qt.platform.os !== "osx"; onActivated: win.quitAsked() }
     Shortcut { sequence: "Ctrl+1"; onActivated: win.desk.place = AgentDesk.Updates }
-    Shortcut { sequence: "Ctrl+2"; onActivated: win.desk.place = AgentDesk.History }
-    Shortcut { sequence: "Ctrl+3"; onActivated: win.desk.place = AgentDesk.Computer }
-    Shortcut { sequence: "Ctrl+4"; enabled: win.desk.software.offered; onActivated: win.desk.place = AgentDesk.Software }
-    Shortcut { sequence: "Ctrl+5"; enabled: win.desk.programs.offered; onActivated: win.desk.place = AgentDesk.Programs }
-    Shortcut { sequence: "Ctrl+6"; enabled: win.desk.scripts.rows.count > 0; onActivated: win.desk.place = AgentDesk.Scripts }
-    Shortcut { sequences: [StandardKey.Preferences, "Ctrl+7"]; onActivated: win.desk.place = AgentDesk.Settings }
+    Shortcut { sequence: "Ctrl+2"; onActivated: win.desk.place = AgentDesk.Software }
+    Shortcut { sequence: "Ctrl+3"; onActivated: win.desk.place = AgentDesk.History }
+    Shortcut { sequence: "Ctrl+4"; onActivated: win.desk.place = AgentDesk.Computer }
+    Shortcut { sequence: "Ctrl+5"; onActivated: win.desk.place = AgentDesk.Programs }
+    Shortcut { sequences: [StandardKey.Preferences, "Ctrl+6"]; onActivated: win.desk.place = AgentDesk.Settings }
     Shortcut { sequences: [StandardKey.Find]; onActivated: win.find() }
 
     Workspace {
@@ -59,8 +58,7 @@ T.ApplicationWindow {
                 anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
                 ProductDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.Updates; desk: win.desk }
                 SoftwareView { id: software; anchors.fill: parent; visible: win.desk.place === AgentDesk.Software; desk: win.desk }
-                ProgramsPage { id: programs; anchors.fill: parent; visible: win.desk.place === AgentDesk.Programs; desk: win.desk.programs }
-                SchedulesPage { anchors.fill: parent; visible: win.desk.place === AgentDesk.Scripts; desk: win.desk }
+                ProgramsPage { id: programs; anchors.fill: parent; visible: win.desk.place === AgentDesk.Programs; desk: win.desk.programs; off: win.desk.programsOff }
                 SettingsPage { id: settings; anchors.fill: parent; visible: win.desk.place === AgentDesk.Settings; desk: win.desk.settings }
                 HistoryDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.History; history: win.desk.history }
                 ComputerPage { anchors.fill: parent; visible: win.desk.place === AgentDesk.Computer; desk: win.desk; onColorsAsked: colors.open() }

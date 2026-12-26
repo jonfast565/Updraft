@@ -14,7 +14,7 @@ What people can do at their own computer without fleet rights: see how it is, en
 {"self_service": {"help": true, "services": ["cups.service"], "admin": {"anna": 60}}, "accounts": {"enabled": true}}
 ```
 
-`"locks": ["self_service"]` keeps them as the machine's own file says. Only the person at the machine's screen reaches any of this, not somebody signed in from elsewhere.
+An administrator changes them in the agent's window under [Settings](central-control.md#at-the-computer). `"locks": ["self_service"]` keeps them as the machine's own file says. Only the person at the machine's screen reaches any of this, not somebody signed in from elsewhere.
 
 ## How the computer is
 

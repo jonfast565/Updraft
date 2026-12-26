@@ -8,6 +8,10 @@ using updraft::legacy::View;
 using Action = updraft::legacy::Contents::Action;
 using Tab = updraft::legacy::Contents::Tab;
 
+namespace {
+constexpr CGFloat kDetail = 154, kAbout = 76;   // how high the text below a list is: with notes, and without
+}
+
 @implementation MainView
 
 + (NSString *)string:(const std::string &)text
@@ -118,7 +122,26 @@ using Tab = updraft::legacy::Contents::Tab;
     [m_notes setEditable:NO];
     [m_notes setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
     [m_notes accessibilitySetOverrideValue:@"Release notes" forAttribute:NSAccessibilityDescriptionAttribute];
-    [self scroll:m_notes frame:notes in:inside];
+    NSView *scroll = [self scroll:m_notes frame:notes in:inside];
+    for (NSView *v : {(NSView *)m_icon, (NSView *)m_text, (NSView *)m_install, scroll}) [v setAutoresizingMask:NSViewMinYMargin];   // the box may be lower
+}
+
+// Without notes, what is said needs less room, and the list has the rest.
+- (void)arrange
+{
+    const CGFloat gap = 10;
+    NSRect said = [m_detail frame];
+    said.size.height = [m_controller contents]->hasNotes() ? kDetail : kAbout;
+    if (NSEqualRects(said, [m_detail frame])) return;
+    [m_detail setFrame:said];
+    NSScrollView *list = [m_tables[int(Tab::Updates)] enclosingScrollView];
+    NSRect rows = [list frame];
+    const CGFloat top = NSMaxY(rows);
+    rows.origin.y = NSMaxY(said) + gap;
+    rows.size.height = top - rows.origin.y;
+    [list setFrame:rows];
+    [[list superview] setNeedsDisplay:YES];
+    if ([m_tables[int(Tab::Updates)] selectedRow] >= 0) [m_tables[int(Tab::Updates)] scrollRowToVisible:[m_tables[int(Tab::Updates)] selectedRow]];
 }
 
 - (void)addAbout:(int)tab frame:(NSRect)frame in:(NSView *)view
@@ -138,7 +161,7 @@ using Tab = updraft::legacy::Contents::Tab;
     m_tabs = [[[NSTabView alloc] initWithFrame:NSMakeRect(13, 58, 574, 358)] autorelease];
     [self addSubview:m_tabs];
     const NSRect all = [m_tabs contentRect];
-    const CGFloat gap = 10, width = all.size.width - 2 * gap, detail = 154, about = 76;
+    const CGFloat gap = 10, width = all.size.width - 2 * gap, detail = kDetail, about = kAbout;
     const NSRect inside = NSMakeRect(0, 0, all.size.width, all.size.height);
     for (int i = 0; i < Contents::kTabs; ++i) {
         const bool software = i == int(Tab::Software);
@@ -247,6 +270,7 @@ using Tab = updraft::legacy::Contents::Tab;
 
 - (void)showDetail
 {
+    [self arrange];
     const Contents::Detail detail = [m_controller contents]->detail();
     [self show:detail box:m_detail icon:m_icon text:m_text];
     [m_notes setString:[MainView string:detail.notes]];

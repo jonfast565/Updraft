@@ -46,11 +46,13 @@ void ClientProcess::close()
     m_process = nullptr;
 }
 
-std::string ClientProcess::file(const char *name) const
+std::string ClientProcess::file(const char *name) const { return read(m_folder + "\\" + name); }
+
+std::string ClientProcess::read(const std::string &path)
 {
     constexpr std::size_t kMost = 2 * 1024 * 1024;
     std::string out;
-    std::FILE *f = std::fopen((m_folder + "\\" + name).c_str(), "rb");
+    std::FILE *f = std::fopen(path.c_str(), "rb");
     if (!f) return out;
     char part[4096];
     for (std::size_t n; out.size() < kMost && (n = std::fread(part, 1, sizeof part, f)) > 0;) out.append(part, n);
