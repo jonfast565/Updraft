@@ -834,18 +834,20 @@ public:
     // A machine names its logs and its values itself: it gets so many of them and no more.
     void oneMachineCantFillTheServer()
     {
-        const Store s("sqlite::memory:");
-        for (int round = 0; round < 3; ++round) {
-            Json facts = Json::Object{};
-            for (int i = 0; i < 60; ++i) facts.set("made.up." + std::to_string(round * 60 + i), i);
-            s.report(Json().set("type", "telemetry").set("machine", Store::kMachine).set("platform", "macos-arm64").set("agent", "1.0.0").set("label", "").set("facts", facts), 3 - round);
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            for (int round = 0; round < 3; ++round) {
+                Json facts = Json::Object{};
+                for (int i = 0; i < 60; ++i) facts.set("made.up." + std::to_string(round * 60 + i), i);
+                s.report(Json().set("type", "telemetry").set("machine", Store::kMachine).set("platform", "macos-arm64").set("agent", "1.0.0").set("label", "").set("facts", facts), 3 - round);
+            }
+            UPDRAFT_COMPARE(s.count("SELECT COUNT(DISTINCT metric) FROM telemetry_history"), std::int64_t(100));
+            const auto id = [](int i) { const std::string n = std::to_string(i); return std::string(32 - n.size(), '0') + n; };
+            for (int i = 0; i < 2100; ++i) s.output(id(i), 1, "x", 1);
+            UPDRAFT_COMPARE(s.count("SELECT COUNT(DISTINCT command) FROM command_output"), std::int64_t(2000));
+            s.output(id(5), 2, "more", 1);                 // those that are there go on
+            UPDRAFT_COMPARE(s.count("SELECT COUNT(*) FROM command_output"), std::int64_t(2001));
         }
-        UPDRAFT_COMPARE(s.count("SELECT COUNT(DISTINCT metric) FROM telemetry_history"), std::int64_t(100));
-        const auto id = [](int i) { const std::string n = std::to_string(i); return std::string(32 - n.size(), '0') + n; };
-        for (int i = 0; i < 2100; ++i) s.output(id(i), 1, "x", 1);
-        UPDRAFT_COMPARE(s.count("SELECT COUNT(DISTINCT command) FROM command_output"), std::int64_t(2000));
-        s.output(id(5), 2, "more", 1);                 // those that are there go on
-        UPDRAFT_COMPARE(s.count("SELECT COUNT(*) FROM command_output"), std::int64_t(2001));
     }
 };
 
