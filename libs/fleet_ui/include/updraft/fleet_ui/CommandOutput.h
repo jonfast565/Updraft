@@ -27,6 +27,7 @@ public:
     Q_ENUM(State)
     static constexpr int kPollMs = 3000;
     explicit CommandOutput(ConsoleCore *core, QObject *parent = nullptr);
+    static constexpr int kMostResults = 200;                                          // the server sends no more (CommandQueue::kMaxJobs)
     static constexpr int kRuns = 5;                                                   // of a schedule, on all of their machines
     void watch(const QString &command, bool scheduled = false);                       // "" stops
     QString command() const { return m_command; }
@@ -37,7 +38,7 @@ public:
     static QString aboutText(const QJsonObject &result, const Trust &trust);
 
     RowsModel *machines() { return &m_machines; }
-    QString heading() const { return m_runs.isEmpty() ? QString() : tr("Latest runs"); }
+    QString heading() const;
     QString chosen() const { return m_chosen; }
     void choose(const QString &key);
     OutputFeed *feed() { return &m_feed; }
@@ -65,9 +66,9 @@ private:
     LiveTimer m_timer;
     OutputFeed m_feed;
     RowsModel m_machines;
-    QString m_command, m_chosen, m_problem, m_removed;
+    QString m_command, m_chosen, m_problem, m_runsProblem, m_removed;
     QJsonArray m_results, m_runs;
-    bool m_known = false, m_scheduled = false, m_runsKnown = false;
+    bool m_known = false, m_scheduled = false, m_runsKnown = false, m_cut = false;
     int m_generation = 0;
 };
 

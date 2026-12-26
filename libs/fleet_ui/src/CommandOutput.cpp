@@ -53,7 +53,7 @@ QString CommandOutput::aboutText(const QJsonObject &r, const Trust &trust)
 
 void CommandOutput::watch(const QString &command, bool scheduled)
 {
-    if (command == m_command) return;
+    if (command == m_command && scheduled == m_scheduled) return;
     ++m_generation;
     m_command = command;
     m_scheduled = scheduled;
@@ -61,6 +61,7 @@ void CommandOutput::watch(const QString &command, bool scheduled)
     m_chosen.clear();
     m_runs = {};
     m_problem.clear();
+    m_runsProblem.clear();
     m_removed.clear();
     m_results = {};
     m_feed.show({}, {});
@@ -102,15 +103,18 @@ QString CommandOutput::problemOf(int status, const QJsonObject &body)
 // The newest come first. Machines in other time zones run at other moments, so a run is one start, on however many machines.
 void CommandOutput::takeRuns(int status, const QJsonObject &body)
 {
-    m_runsKnown = true;
+    m_runsProblem = problemOf(status, body);
+    m_runsKnown = status == 200;
     m_runs = {};
+    const QJsonArray all = m_runsKnown ? body.value(u"runs").toArray() : QJsonArray();
     QSet<QString> starts;
-    for (const QJsonValue &r : status == 200 ? body.value(u"runs").toArray() : QJsonArray()) {
+    for (const QJsonValue &r : all) {
         const QString id = r[u"command"].toString();
         if (!starts.contains(id) && starts.size() == kRuns) continue;
         starts.insert(id);
         m_runs.append(r);
     }
+    m_cut = all.size() >= kMostResults && m_runs.size() == all.size();
     rebuild();
 }
 
@@ -151,12 +155,13 @@ void CommandOutput::choose(const QString &key)
     emit changed();
 }
 
+QString CommandOutput::heading() const { return m_runs.isEmpty() ? QString() : m_cut ? tr("Latest %1 results").arg(m_runs.size()) : tr("Latest runs"); }
 QString CommandOutput::about() const { return aboutText(result(), m_core->fleetTrust()->trust()); }
 
 int CommandOutput::state() const
 {
     if (m_machines.count() > 0) return Shown;
-    if (!m_problem.isEmpty()) return Failed;
+    if (!m_problem.isEmpty() || !m_runsProblem.isEmpty()) return Failed;
     return m_known && (!m_scheduled || m_runsKnown) ? Empty : Loading;
 }
 
@@ -170,6 +175,6 @@ QString CommandOutput::title() const
     }
 }
 
-QString CommandOutput::words() const { return state() == Failed ? m_problem : state() == Empty ? m_removed.isEmpty() ? tr("Machines answer with their next report.") : m_removed : QString(); }
+QString CommandOutput::words() const { return state() == Failed ? m_problem.isEmpty() ? m_runsProblem : m_problem : state() == Empty ? m_removed.isEmpty() ? tr("Machines answer with their next report.") : m_removed : QString(); }
 
 } // namespace updraft::fleet_ui

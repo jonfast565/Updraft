@@ -173,8 +173,20 @@ public:
         const auto &rows = out->machines()->rows();
         const auto failed = std::find_if(rows.begin(), rows.end(), [](const QVariantMap &r) { return r["line"].toString() == "Failed (exit)"; });
         REQUIRE(failed != rows.end());
-        out->choose((*failed)["key"].toString());
+        const QString one = (*failed)["key"].toString();
+        out->choose(one);
         UPDRAFT_TRY_COMPARE(out->feed()->text(), QString("run 1\n"), 10000);
+
+        // runs that can't be asked for are no runs that never were: it says so, and the chosen one stays chosen
+        test::TestMachines::hideSchedule(b.server, id, true);
+        out->retry();
+        UPDRAFT_TRY_COMPARE(out->state(), int(CommandOutput::Failed), 10000);
+        REQUIRE(!out->words().isEmpty());
+        test::TestMachines::hideSchedule(b.server, id, false);
+        out->retry();
+        UPDRAFT_TRY_COMPARE(out->machines()->count(), 6, 10000);
+        UPDRAFT_COMPARE(out->chosen(), one);
+        UPDRAFT_COMPARE(out->feed()->text(), QString("run 1\n"));
         REQUIRE(QuickLook::click(b.w(), "showSchedule"));
         UPDRAFT_COMPARE(b.desk()->rollouts()->view(), int(RolloutsDesk::Schedules));
         UPDRAFT_COMPARE(b.d->chosen(), QString::fromStdString(id));
