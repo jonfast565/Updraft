@@ -97,6 +97,7 @@ const std::map<std::string, Setter> &setters()
              return v.isArray();
          }},
         {"mcp", [](const Json &v, const std::string &, FleetServer::Options *o) { o->mcp = v.asBool(); return v.isBool(); }},
+        {"mcp_sign_in", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->mcpSignIn); }},
         {"desk", [](const Json &v, const std::string &, FleetServer::Options *o) { o->desk.on = v.asBool(); return v.isBool(); }},
         {"desk_port", [](const Json &v, const std::string &, FleetServer::Options *o) {
              return port(v, &o->desk.port);

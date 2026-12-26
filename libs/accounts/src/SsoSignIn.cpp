@@ -34,11 +34,12 @@ SsoSignIn::SsoSignIn(SsoConfig config, OidcProvider::Fetch fetch, AccountStore &
 }
 
 // A S256 challenge, and a redirect to this very machine, made for this server.
-std::string SsoSignIn::checkStart(const Json &body) const
+std::string SsoSignIn::checkStart(const Json &body, Way way) const
 {
     const auto challenge = base::Base64Url::decode(body["challenge"].asString(), 32);
     if (!challenge || challenge->size() != 32) return "expected a PKCE S256 challenge";
     const std::string &redirect = body["redirect_uri"].asString();
+    if (way == Way::Page) return redirect == config().pageRedirect() ? std::string() : "that is not this server's page";
     const auto u = base::Url::parse(redirect);
     const std::string here = u ? "http://127.0.0.1:" + std::to_string(u->port()) : std::string();
     const bool local = u && u->port() >= 1024 && u->port() <= 65535 && redirect.starts_with(here + "/callback") && redirect.find_first_of("?#") == std::string::npos;
@@ -48,17 +49,17 @@ std::string SsoSignIn::checkStart(const Json &body) const
     return ports.empty() || std::find(ports.begin(), ports.end(), u->port()) != ports.end() ? std::string() : "that redirect port is not one the owner allows";
 }
 
-void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done)
+void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done, Way way)
 {
-    if (const std::string why = checkStart(attempt.body); !why.empty()) return done({Outcome::BadRequest, why, {}, {}});
+    if (const std::string why = checkStart(attempt.body, way); !why.empty()) return done({Outcome::BadRequest, why, {}, {}});
     const std::string site = attempt.site.empty() ? attempt.network : attempt.site;
     if (!m_limits.take(attempt.network, kStarts) || !m_limits.take("site " + site, kSiteStarts)) return done({Outcome::TooMany, "Too many tries. Wait a moment and try again.", {}, {}});
     const std::string state = base::Base64Url::encode(base::Crypto::randomBytes(32));
     const Pending p{base::Base64Url::encode(base::Crypto::randomBytes(32)), attempt.body["challenge"].asString(), attempt.body["redirect_uri"].asString(), attempt.network, site,
                     m_now() + kPendingLife, 0};
-    const bool taken = m_queue.post({attempt.network, site}, [this, state, p, done] {
+    const bool taken = m_queue.post({attempt.network, site}, [this, state, p, done, way] {
         std::string why;
-        const auto url = m_provider.authorizeUrl({state, p.nonce, p.challenge, p.redirect}, &why);
+        const auto url = m_provider.authorizeUrl({state, p.nonce, p.challenge, p.redirect, way == Way::Page}, &why);
         m_exclusive([&] {
             if (!url) return done({Outcome::Unavailable, config().name + " sign-in is not available: " + why + ".", {}, {}});
             m_pending.keep(AccountStore::hashOf(state), p, m_now());

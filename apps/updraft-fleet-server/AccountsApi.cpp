@@ -46,6 +46,7 @@ AccountsApi::AccountsApi(updraft::db::Database &db, Options o, SignInMethod::Exc
           return std::move(o);
       }()),
       m_store(db), m_keys(db), m_admin(m_store, m_opt.events, m_opt.now), m_guard(m_opt.clock), m_logLimits(m_opt.clock),
+      m_clients({m_store, m_admin, [this] { return m_sso.get(); }, [this](const Account &a) { return passwordAllowed(a); }, [this](const Account &a) { return owedBy(a); }, m_opt.now}),
       m_password(std::make_unique<PasswordSignIn>(m_store, m_guard, exclusive, m_opt.now, m_opt.passwordCost))
 {
     if (m_opt.sso) m_sso = std::make_unique<SsoSignIn>(*m_opt.sso, m_opt.fetch, m_store, m_admin, exclusive, m_opt.now, m_opt.clock);
@@ -157,9 +158,21 @@ Caller AccountsApi::whoIs(const Request &r) const
     return safeChannel(r) ? personFor(bearer(r)) : Caller{};
 }
 
-// Accounts that sign in through the company have none: a key would go on after the company let somebody go.
+// Accounts that sign in through the company have no keys: one would go on after the company let somebody go. They can connect a program, as then the
+// company is asked again.
 Caller AccountsApi::program(const Request &r) const
 {
+    if (bearer(r).starts_with(ClientGrantStore::kAccess)) {
+        const auto held = safeChannel(r) ? m_clients.holder(bearer(r)) : std::nullopt;
+        if (!held) return {};
+        Caller c;
+        c.kind = Caller::Kind::Program;
+        c.client = true;
+        c.account = held->second;
+        c.key = {held->first.id, held->first.account, held->first.name, held->first.scopes, held->first.created, held->first.lastUsed, held->first.expires};
+        c.owes = held->first.method == "password" ? owedBy(c.account) : std::string();
+        return c;
+    }
     const auto key = safeChannel(r) && m_admin.accessKeysOn() ? m_keys.bySecret(bearer(r)) : std::nullopt;
     const std::int64_t now = m_opt.now();
     if (!key || now >= key->expires) return {};
@@ -215,11 +228,12 @@ bool AccountsApi::admit(const ResponderPtr &s, const Request &r, const Caller &c
 std::string AccountsApi::programProblem(const Endpoint &e, const Caller &c)
 {
     const auto needs = KeyScopes::of(e);
-    if (!needs || handlers().contains(std::string(e.method) + " " + std::string(e.pattern))) return "Only a person can do this, not an access key.";
-    if (!c.owes.empty()) return "The owner of this access key has to sign in and settle something first.";
-    if (!c.key.may(*needs)) return std::string("This access key was not made for that: it needs '") + KeyScopes::name(*needs) + "'.";
+    const std::string what = c.client ? "connection" : "access key";
+    if (!needs || handlers().contains(std::string(e.method) + " " + std::string(e.pattern))) return "Only a person can do this, not an access key or a connected program.";
+    if (!c.owes.empty()) return "The owner of this " + what + " has to sign in and settle something first.";
+    if (!c.key.may(*needs)) return "This " + what + " was not made for that: it needs '" + KeyScopes::name(*needs) + "'.";
     const Role role = e.access == Access::Viewer ? Role::Viewer : e.access == Access::Operator ? Role::Operator : Role::Admin;
-    return Roles::covers(c.role(), role) ? std::string() : std::string("This needs the ") + Roles::name(role) + " role; the owner of this access key is " + Roles::name(c.role()) + ".";
+    return Roles::covers(c.role(), role) ? std::string() : std::string("This needs the ") + Roles::name(role) + " role; the owner of this " + what + " is " + Roles::name(c.role()) + ".";
 }
 
 bool AccountsApi::programAllowed(const ResponderPtr &s, const Request &r, const Endpoint &e, const Caller &c) const
@@ -475,14 +489,52 @@ void AccountsApi::whoAmI(const ResponderPtr &s, const Request &, const Caller &c
 void AccountsApi::signOut(const ResponderPtr &s, const Request &r, const Caller &c)
 {
     if (c.kind == Caller::Kind::SharedToken) return refuse(s, 403, "The shared admin token has no session to end.");
-    m_store.endSession(c.account.id, c.session.id);
+    closeSession(bearer(r), r.client.network);
     m_admin.record("sign-out", by(r, c), c.account.name, c.session.method);
     Json out;
-    if (c.session.method != "sso" || !m_sso) return done(s, std::move(out));
-    if (const std::string url = m_sso->signOutUrl(); !url.empty()) out.set("sign_out_url", url);
-    const auto sealed = updraft::base::Crypto::fromBase64Up(c.session.refresh, 32 * 1024);
-    if (const auto refresh = sealed ? Secret::open(*sealed, Secret::deriveKey(bearer(r), kRefreshPurpose), c.account.id) : std::nullopt) m_sso->revoke(*refresh, r.client.network);
+    const std::string url = c.session.method == "sso" && m_sso ? m_sso->signOutUrl() : std::string();
+    if (!url.empty()) out.set("sign_out_url", url);
     done(s, std::move(out));
+}
+
+std::string AccountsApi::providerToken(const Session &session, const std::string &token)
+{
+    const auto sealed = updraft::base::Crypto::fromBase64Up(session.refresh, 32 * 1024);
+    return sealed ? Secret::open(*sealed, Secret::deriveKey(token, kRefreshPurpose), session.account).value_or(std::string()) : std::string();
+}
+
+void AccountsApi::closeSession(const std::string &token, const std::string &network)
+{
+    const auto session = m_store.sessionByToken(token);
+    if (!session) return;
+    m_store.endSession(session->account, session->id);
+    const std::string refresh = session->method == "sso" && m_sso ? providerToken(*session, token) : std::string();
+    if (!refresh.empty()) m_sso->revoke(refresh, network);
+}
+
+// ---- connecting a program ----
+
+void AccountsApi::startCompany(const Request &r, const std::string &challenge, std::function<void(SsoSignIn::Started)> done)
+{
+    m_sso->start({Json().set("challenge", challenge).set("redirect_uri", m_sso->config().pageRedirect()), r.client.network, r.client.address, r.client.site}, std::move(done), SsoSignIn::Way::Page);
+}
+
+std::string AccountsApi::connectProblem(const std::string &token) const
+{
+    const Caller c = personFor(token);
+    if (c.kind != Caller::Kind::Person || !c.owes.empty()) return "This sign-in is over. Start again in the program.";
+    if (!m_admin.accessKeysOn()) return "An admin has turned off access for programs.";
+    if (c.session.method == "password" && !c.account.issuer.empty()) return "This account signs in through the company. Start again in the program, and use that.";
+    return {};
+}
+
+ClientGrants::Allowed AccountsApi::connect(const std::string &token, const ClientGrants::Asked &asked, const std::string &address)
+{
+    if (std::string why = connectProblem(token); !why.empty()) return {{}, std::move(why)};
+    const Caller c = personFor(token);
+    const auto allowed = m_clients.allow(c.account, c.session, c.session.method == "sso" ? providerToken(c.session, token) : std::string(), asked, address);
+    if (!allowed.code.empty()) m_store.endSession(c.account.id, c.session.id);
+    return allowed;
 }
 
 // The provider is asked with the refresh token, which only the session's own token opens: a copy of the database cannot.
@@ -540,10 +592,30 @@ void AccountsApi::accessKeys(const ResponderPtr &s, const Request &, const Calle
         const auto owner = m_store.byId(k.account);
         Json scopes = Json::Array{};
         for (const KeyScope scope : k.scopes) scopes.push(KeyScopes::name(scope));
-        list.push(Json().set("id", k.id).set("name", k.name).set("user", owner ? owner->name : std::string()).set("mine", k.account == c.account.id).set("scopes", std::move(scopes))
+        list.push(Json().set("id", k.id).set("name", k.name).set("client", "").set("user", owner ? owner->name : std::string()).set("mine", k.account == c.account.id).set("scopes", std::move(scopes))
                       .set("created", iso(k.created)).set("last_used", iso(k.lastUsed)).set("expires", iso(k.expires)).set("ended", m_opt.now() >= k.expires));
     }
-    done(s, Json().set("keys", std::move(list)).set("on", m_admin.accessKeysOn()).set("mcp", m_opt.mcp));
+    for (const ClientGrant &g : m_clients.store().of(admin ? std::string() : c.account.id)) list.push(clientJson(g, c));
+    done(s, Json().set("keys", std::move(list)).set("on", m_admin.accessKeysOn()).set("mcp", m_opt.mcp).set("sign_in_at", m_opt.signInAt));
+}
+
+// A connected program, beside the keys: "client" is its id, the address of its description.
+Json AccountsApi::clientJson(const ClientGrant &g, const Caller &c) const
+{
+    const auto owner = m_store.byId(g.account);
+    Json scopes = Json::Array{};
+    for (const KeyScope scope : g.scopes) scopes.push(KeyScopes::name(scope));
+    return Json().set("id", g.id).set("name", g.name).set("client", g.client).set("back_to", g.backTo).set("user", owner ? owner->name : std::string()).set("mine", g.account == c.account.id).set("scopes", std::move(scopes))
+        .set("created", iso(g.created)).set("last_used", iso(g.lastUsed)).set("expires", iso(std::min(g.expires, g.lastUsed + ClientGrant::kIdle))).set("ended", g.over(m_opt.now()));
+}
+
+bool AccountsApi::endClient(const std::string &id, const Request &r, const Caller &c)
+{
+    const auto g = m_clients.store().byId(id);
+    if (!g || (g->account != c.account.id && !Roles::covers(c.role(), Role::Admin)) || !m_clients.store().remove(id)) return false;
+    const auto owner = m_store.byId(g->account);
+    m_admin.record("client-ended", by(r, c), owner ? owner->name : std::string(), g->name);
+    return true;
 }
 
 std::string AccountsApi::keyProblem(const Json &body, const Account &a, AccessKey *k) const
@@ -585,6 +657,7 @@ void AccountsApi::makeAccessKey(const ResponderPtr &s, const Request &r, const C
 
 void AccountsApi::endAccessKey(const ResponderPtr &s, const Request &r, const Caller &c)
 {
+    if (endClient(idIn(r, 3), r, c)) return done(s);
     const auto k = m_keys.byId(idIn(r, 3));
     if (!k || (k->account != c.account.id && !Roles::covers(c.role(), Role::Admin))) return refuse(s, 404, "There is no such access key.");
     if (!m_keys.remove(k->id)) return refuse(s, 503, "The access key could not be removed. Try again.");

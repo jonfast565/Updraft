@@ -39,7 +39,10 @@ public:
         Outcome outcome = Outcome::Unavailable;
         std::string message, url, state;
     };
-    void start(Attempt attempt, std::function<void(Started)> done);
+    // Page: the sign-in page of this server is the program (AI clients, /mcp). It holds the verifier, and the answer goes to SsoConfig::pageRedirect().
+    // Only the server itself says so, never a request.
+    enum class Way { Program, Page };
+    void start(Attempt attempt, std::function<void(Started)> done, Way way = Way::Program);
     void verify(Attempt attempt, Done done) override;   // finish
 
     // Asks the provider about a session's person again. Ok: `refresh` is the token to keep. Refused: the session ends.
@@ -55,7 +58,7 @@ private:
     };
     static constexpr std::int64_t kPendingLife = 600;
 
-    std::string checkStart(const base::Json &body) const;
+    std::string checkStart(const base::Json &body, Way way) const;
     Result admit(const OidcProvider::Tokens &t);
     Result provision(const std::string &subject, const base::Json &claims, Role role);
     std::string freeName(const base::Json &claims) const;

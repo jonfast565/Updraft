@@ -9,6 +9,7 @@
 #include "HelpDesk.h"
 #include "MachineRegister.h"
 #include "McpDoor.h"
+#include "OAuthDoor.h"
 #include "OldClients.h"
 #include "Assignments.h"
 #include "SettingsDesk.h"
@@ -84,6 +85,8 @@ public:
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
         std::string adminToken;    // "" = no admin API
         bool mcp = false;          // programs with a person's access key may use the admin API at /mcp (McpDoor.h)
+        std::string mcpSignIn;     // this server's public address: programs may also sign people in on a page (OAuthDoor.h); "" = access keys only
+        OAuthDoor::Fetch clientFetch;   // tests: instead of fetching a program's description
         std::string metricsToken;  // opens /metrics and nothing else; "" = no /metrics
         RetentionPolicy retention;                // nothing set = everything is kept
         std::string rootFile;                     // the fleet's root certificate (PEM), to check signatures here too; "" = only pass on
@@ -194,6 +197,7 @@ private:
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<McpDoor> m_mcp;               // null: /mcp is not there
+    std::unique_ptr<OAuthDoor> m_oauth;           // null: with access keys only
     std::unique_ptr<LiveChannel> m_live;
     std::unique_ptr<OldClients> m_old;
     std::unique_ptr<updraft::http::HttpServer> m_http;
