@@ -25,10 +25,10 @@ struct UPDRAFT_ACCOUNTS_EXPORT AuthorizeRequest {
     std::string error, why;                                       // "" or the code of the standard, and the reason
 
     static AuthorizeRequest parse(std::string_view query, const std::string &issuer);
+    void takeScopes(const std::string &text);                     // `error` when one of them can't be asked for
 
 private:
     void refuse(const char *code, const char *reason);
-    void takeScopes(const std::string &text);
 };
 
 } // namespace updraft::accounts

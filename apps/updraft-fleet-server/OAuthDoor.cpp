@@ -97,6 +97,7 @@ bool OAuthDoor::serve(const ResponderPtr &s, const Request &r)
     if (!mine) return false;
     const auto refuse = [&s](int status, const char *why, Headers more = {}) { json(s, status, Json().set("message", why).set("ok", false), std::move(more)); return true; };
     if (!m_accounts.safeChannel(r)) return refuse(403, "This works over https only.");
+    if (!calledRightly(r)) return refuse(421, "This is not the address of this server.");
     const auto h = handlers().find(r.method + " " + r.path);
     if (h == handlers().end()) {
         const std::string other = r.method == "POST" ? "GET" : "POST";
@@ -223,6 +224,10 @@ void OAuthDoor::step(const ResponderPtr &s, const Request &r)
     const Flow *f = q ? flowOf(*q, r) : nullptr;
     f ? show(s, *f) : lost(s);
 }
+
+// On this computer a web page can give its own name this server's address and then counts as the same site: only the name in the request tells. Behind
+// https the browser checks the name, and a proxy may send another one.
+bool OAuthDoor::calledRightly(const Request &r) const { return m_issuer.starts_with("https:") || "http://" + Text::lower(r.header("host")) == m_issuer; }
 
 // Our pages ask for no referrer, so a browser may call their origin "null". Another site can say that too, but it has neither the cookie nor the word.
 bool OAuthDoor::fromHere(const Request &r) const

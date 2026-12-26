@@ -61,7 +61,7 @@ public:
 private:
     std::string guarded(const std::function<std::string()> &change);
     std::string edit(const std::string &id, const By &by, const std::string &detail, const std::function<std::string(Account &)> &change, bool endSessions = false);
-    std::string endAll(const std::string &id) const;   // its sessions, access keys and connected clients
+    std::string endAll(const std::string &id, const std::string &keep = {}) const;   // its sessions, access keys and connected clients
     std::string broken(bool hadAdmin) const;
     bool keepRecoveryCodes(const std::string &id, const std::vector<std::string> &codes) const;
     int localAdmins() const;

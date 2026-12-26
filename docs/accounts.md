@@ -67,7 +67,7 @@ people. Nothing trusts it.
   after signing in, and nothing else works before. Passkeys are not supported yet; `accounts::SignInMethod` is where they would go.
 - **Sessions** end after 12 hours without anyone using them (keys, clicks and changes count; the console's own polling does not) and after 7 days at
   the latest. They are listed under **My account** and can be ended one by one. A new password, a changed role and disabling the
-  account end all of them.
+  account end all of them. Turning on a second factor ends the others, with the access keys and connected programs.
 - **Guessing** is slowed per address (20 tries, then one every 45 seconds; for IPv6 a /64, and 60 for the /48 around it) and per
   account (30, then one every 30 seconds). A computer that signed in before has ten tries that nobody else can use, and its
   sign-ins go first, so nobody can lock you out of it. When many addresses have used up an account's tries, an address that took no

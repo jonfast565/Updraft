@@ -36,7 +36,7 @@ It acts in the name of the person who made it, and never does more than that per
 | `run` | [commands without a person](#commands-without-a-person), on the machines granted for that. **Scripts run at once, with nobody looking first** | admin |
 
 - A key ends after at most 366 days, when somebody ends it, and with all other keys of its account when that account's password, role or company
-  sign-in changes, its second factor is turned off, or it is disabled.
+  sign-in changes, its second factor is turned on or off, or it is disabled.
 - A person has at most 20. An admin sees and ends everybody's (**Accounts, Access keys…**) and can switch all of them off with one rule there.
 - Accounts that sign in through a company have none: a key would outlive losing access at the provider. They can [sign in](#signing-in-instead-of-a-key).
 - A key works at `/mcp` only, and a session or the shared token doesn't work there.

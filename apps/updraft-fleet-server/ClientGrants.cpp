@@ -153,8 +153,9 @@ void ClientGrants::refresh(const FormFields &f, const From &from, const Done &do
     }
     const auto a = accountOf(g);
     if (!a) return done(refused("invalid_grant", kDead));
-    const auto asked = AccessKey::scopesFrom(f.value("scope"));
-    const bool more = f.has("scope") && (!asked || !std::includes(g.scopes.begin(), g.scopes.end(), asked->begin(), asked->end()));
+    AuthorizeRequest again;                                       // the same words as when it asked first
+    again.takeScopes(f.value("scope"));
+    const bool more = !again.error.empty() || !std::includes(g.scopes.begin(), g.scopes.end(), again.scopes.begin(), again.scopes.end());
     if (more) return done(refused("invalid_scope", "That was not allowed. Connect again to ask for more."));
     if (g.method == "sso") return askCompany(g, *a, token, from, done);
     done(issue(g, ClientGrantStore::nextTurn(token), {}, 0));

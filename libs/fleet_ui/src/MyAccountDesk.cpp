@@ -108,7 +108,7 @@ QString MyAccountDesk::words() const
     case About: break;
     case Password: return m_owed ? tr("An admin set your password. Choose your own before you go on.") : tr("Your other sessions, access keys and connected programs end.");
     case Factor: return m_owed ? tr("Your role needs a second factor. Enter your password to begin.") : tr("Enter your password to begin.");
-    case FactorKey: return tr("Enter this key in your authenticator app. Anyone who has it can make your codes.");
+    case FactorKey: return tr("Enter this key in your authenticator app. Keep it secret: it makes your codes. Your other sessions, access keys and connected programs end.");
     case Codes: return tr("Each works once. They are shown only now.");
     case TurnOff: return tr("After this your password alone signs you in. Your other sessions, access keys and connected programs end.");
     case NewCodes: return tr("The old recovery codes stop working.");

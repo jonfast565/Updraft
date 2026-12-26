@@ -401,6 +401,7 @@ std::string HttpServer::reasonPhrase(int status)
     case 406: return "Not Acceptable";
     case 426: return "Upgrade Required";
     case 413: return "Payload Too Large";
+    case 421: return "Misdirected Request";
     case 429: return "Too Many Requests";
     case 503: return "Service Unavailable";
     default: return status >= 500 ? "Internal Server Error" : "Error";

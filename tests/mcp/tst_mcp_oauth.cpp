@@ -328,7 +328,8 @@ public:
         UPDRAFT_COMPARE(b.mcp(t.access), 401);
         const Tokens next = tokens(b.post("/oauth/token", with(refreshing(t.refresh), "scope", "read")));
         REQUIRE((next.status == 200 && next.refresh != t.refresh && next.scope == "read private" && b.mcp(next.access) == 200));
-        UPDRAFT_COMPARE(tokens(b.post("/oauth/token", with(refreshing(next.refresh), "scope", "read change"))).error, std::string("invalid_scope"));
+        for (const char *more : {"read change", "read run", "read nonsense"}) UPDRAFT_COMPARE(tokens(b.post("/oauth/token", with(refreshing(next.refresh), "scope", more))).error, std::string("invalid_scope"));
+        UPDRAFT_COMPARE(tokens(b.post("/oauth/token", with(refreshing(next.refresh), "scope", "private offline_access"))).status, 200);
         REQUIRE((b.s.happened("client-connected", "Helper (client.example): read private, back to 127.0.0.1")));
     }
 
@@ -476,12 +477,45 @@ public:
         REQUIRE(has(w.signIn("ada").body, "turned off access for programs"));
         UPDRAFT_COMPARE(b.s.call("PUT", "/admin/settings", root, Json().set("access_keys", true)).status, 200);
         UPDRAFT_COMPARE(b.mcp(u.access), 200);
-        // turning the second factor off
-        const std::string session = b.s.token("ada"), secret = b.s.enrol(session);
+        // turning the second factor on, for whoever knew only the password; access keys go too
+        const std::string session = b.s.token("ada");
+        const auto keys = [&] { return b.s.call("GET", "/admin/access-keys", session).body["keys"].size(); };
+        const auto made = b.s.call("POST", "/admin/access-keys", session, Json().set("password", AccountsServer::kPassword).set("name", "Laptop").set("scopes", *Json::parse(R"(["read"])")).set("days", 7));
+        REQUIRE_MESSAGE((made.status == 200 && keys() == 2 && b.mcp(made.body["key"].asString()) == 200), made.text);
+        const std::string secret = b.s.enrol(session);
+        REQUIRE((over(u) && b.mcp(made.body["key"].asString()) == 401 && keys() == 0));
+        // and off
+        b.s.clock += 30;
+        Browser v{b, {}, {}};
+        v.open(query(b));
+        v.signIn("ada");
+        v.follow(v.post("/oauth/code", {{"code", b.s.code(secret)}}));
+        const Tokens last = tokens(b.post("/oauth/token", redeeming(b, allow(v))));
+        UPDRAFT_COMPARE(b.mcp(last.access), 200);
         b.s.clock += 30;
         const auto off = b.s.call("POST", "/admin/session/two-factor/remove", session, Json().set("password", AccountsServer::kPassword).set("code", b.s.code(secret)));
         REQUIRE_MESSAGE(off.status == 200, off.text);
-        REQUIRE(over(u));
+        REQUIRE(over(last));
+    }
+
+    // A page whose name was made to lead to this computer.
+    void onlyByItsOwnName()
+    {
+        Bench b;
+        b.start();
+        const auto asks = [&](const std::string &host) {
+            io::HttpRequest r;
+            r.method = "GET";
+            r.url = b.issuer + "/oauth/authorize?" + query(b);
+            if (!host.empty()) r.setHeader("Host", host);
+            return send(std::move(r));
+        };
+        UPDRAFT_COMPARE(asks({}).status, 200);
+        const std::string port = b.issuer.substr(b.issuer.rfind(':'));
+        for (const std::string &other : {"evil.example" + port, std::string("127.0.0.1"), "localhost" + port}) {
+            const Page p = asks(other);
+            REQUIRE_MESSAGE((p.status == 421 && p.head.header("Set-Cookie").empty() && !has(p.body, "flow")), other);
+        }
     }
 
     void peopleSeeAndEndThem()
@@ -850,6 +884,7 @@ UPDRAFT_CASE(TstMcpOauth, runIsNeverGranted)
 UPDRAFT_CASE(TstMcpOauth, codesWorkOnceForWhoAsked)
 UPDRAFT_CASE(TstMcpOauth, aCopiedRefreshTokenEndsAll)
 UPDRAFT_CASE(TstMcpOauth, whatEndsAnAccountEndsItsPrograms)
+UPDRAFT_CASE(TstMcpOauth, onlyByItsOwnName)
 UPDRAFT_CASE(TstMcpOauth, peopleSeeAndEndThem)
 UPDRAFT_CASE(TstMcpOauth, onlyTheBrowserThatSignedIn)
 UPDRAFT_CASE(TstMcpOauth, theSecondFactorIsAsked)

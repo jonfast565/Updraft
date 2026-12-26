@@ -87,6 +87,7 @@ private:
     Flow *flowOf(const Fields &f, const Request &r);               // null: unknown, over, or of another browser
     Flow *posted(const ResponderPtr &s, const Request &r, Stage at, std::optional<Fields> *fields);   // null: answered here
     std::optional<Fields> form(const ResponderPtr &s, const Request &r);   // of a program; nullopt: answered here
+    bool calledRightly(const Request &r) const;
     bool fromHere(const Request &r) const;
     // One of the console's own sign-in requests, answered now or later.
     void ask(const Request &outer, const std::string &path, const Json &body, std::function<void(int status, const Json &answer)> then);
