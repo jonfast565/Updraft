@@ -26,7 +26,7 @@ std::string SessionApp::program(const std::string &agentDir)
 #elif defined(__APPLE__)
     const std::vector<std::string> ways{"/../Updraft.app", "/../updraft/Updraft.app"};   // installed, and in a build folder
 #else
-    const std::vector<std::string> ways{"/updraft", "/../updraft/updraft"};
+    const std::vector<std::string> ways{"/../window/bin/updraft", "/updraft", "/../updraft/updraft"};   // from the package updraft-window (OwnParts)
 #endif
     for (const std::string &way : ways)
         if (const std::string p = Fs::cleanPath(agentDir + way); !agentDir.empty() && Fs::existsAny(p)) return p;

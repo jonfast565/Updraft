@@ -3,7 +3,10 @@
 
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/AppImage.h"
+#include "updraft/agent/OpenPrograms.h"
+#include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
+#include "updraft/agent/SessionApp.h"
 #include "updraft/agent/StoredValues.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -61,8 +64,9 @@ std::vector<ProductConfig> AgentEngine::allProducts() const
 {
     std::vector<ProductConfig> all = m_config.products;
     if (m_own) all.push_back(*m_own);
+    for (const auto &[id, part] : m_parts) all.push_back(part);
     for (const Chosen::Entry *e : m_chosen->all())
-        if (e->product.package.empty() && !managed(e->id)) all.push_back(e->product);
+        if (e->product.package.empty() && !managed(e->id) && !m_parts.contains(e->id)) all.push_back(e->product);
     return all;
 }
 
@@ -121,6 +125,7 @@ void AgentEngine::refreshChoices()
 
 void AgentEngine::refreshOwn()
 {
+    refreshParts();
     const auto grant = m_catalogue->grant(OwnUpdate::kId, m_now());
     const std::string why = grant ? OwnUpdate::refusalText(OwnUpdate::refusal(m_config)) : std::string();
     if (!why.empty() && why != m_ownSaid) log("warn", OwnUpdate::kId, why);
@@ -147,6 +152,92 @@ void AgentEngine::noteOwnVersion()
     rec.previousVersion.clear();
     rec.installDir = m_own->installDir;
     m_db.upsertProduct(rec);
+}
+
+// One that is here is kept up to date once it is granted; one that isn't comes only when somebody chooses or assigns it.
+void AgentEngine::refreshParts()
+{
+    m_parts.clear();
+    for (const OwnParts::Part &part : OwnParts::all()) {
+        const std::string id = part.id;
+        const auto grant = managed(id) ? std::nullopt : m_catalogue->grant(id, m_now());
+        const auto place = OwnParts::place(part, m_config);
+        const Chosen::Entry *chosen = m_chosen->find(id);
+        if (!grant || grant->kind != Grant::Kind::Release || !place || place->msi) continue;   // a newer .msi updates that one
+        if (!chosen && !(m_config.ownUpdate.enabled && place->here())) continue;
+        ProductConfig p = chosen ? chosen->product : ProductConfig{};
+        p.name = id;
+        p.repo = RepoRef::parse(grant->repo);
+        p.installDir = place->dir;
+        m_parts[id] = std::move(p);
+        if (const std::string bad = m_db.setting("self.bad." + id); !bad.empty()) m_failedTarget[id] = bad;
+        if (!hasJobFor(id)) notePart(id, place->dir, place->version);
+    }
+}
+
+// As noteOwnVersion(): somebody may have put another version there, but only a change of what is there counts.
+void AgentEngine::notePart(const std::string &id, const std::string &dir, const std::string &version)
+{
+    const std::string key = "part.seen." + id;
+    if (version.empty() || m_db.setting(key) == version) return;
+    m_db.setSetting(key, version);
+    ProductRecord rec = m_db.product(id).value_or(ProductRecord{});
+    if (rec.installedVersion == version) return;
+    rec.name = id;
+    rec.installedVersion = version;
+    rec.previousVersion.clear();
+    rec.installDir = dir;
+    m_db.upsertProduct(rec);
+}
+
+std::optional<ExternalResult> AgentEngine::openPart(const std::string &product) const
+{
+    const OwnParts::Part *part = OwnParts::find(product);
+    const auto place = part && part->closedFirst ? OwnParts::place(*part, m_config) : std::nullopt;
+    if (!place || !place->here() || !OpenPrograms::under(place->program)) return std::nullopt;
+    ExternalResult r;
+    r.inUse = place->program;
+    r.error = product + " is open";
+    return r;
+}
+
+// The window closes itself for its update as soon as nobody needs it, so it isn't kept waiting for long.
+std::chrono::milliseconds AgentEngine::openAppInterval() const
+{
+    const bool window = pending(OwnParts::kWindow).reason() == "in-use" || !m_db.setting("window.back").empty();
+    return window ? std::min(m_openAppInterval, std::chrono::milliseconds(10000)) : m_openAppInterval;
+}
+
+void AgentEngine::bringWindowBack()
+{
+    constexpr const char *kBack = "window.back";
+    const bool waits = pending(OwnParts::kWindow).reason() == "in-use";
+    if (waits) { m_db.setSetting(kBack, "1"); return; }   // it was open when its update came
+    if (m_db.setting(kBack).empty() || hasJobFor(OwnParts::kWindow)) return;
+    m_db.setSetting(kBack, {});
+    const auto place = OwnParts::place(*OwnParts::find(OwnParts::kWindow), m_config);
+    if (!place || OpenPrograms::under(place->program)) return;
+    const std::string why = m_openWindow ? m_openWindow() : SessionApp::start(m_config.scope, m_config.ipcName);
+    if (!why.empty()) log("info", OwnParts::kWindow, "its window was not opened again: " + why);
+}
+
+// One and the same process has to be there for a while: a service that ends is started again and again by the system.
+std::string AgentEngine::staysUp(const std::string &folder, const std::atomic<bool> &stop) const
+{
+    using Clock = std::chrono::steady_clock;
+    const auto lasts = std::chrono::milliseconds(m_config.ownUpdate.confirmMs), most = std::chrono::milliseconds(m_config.ownUpdate.timeoutMs);
+    const auto start = Clock::now();
+    auto since = start;
+    std::vector<std::int64_t> before;
+    while (!stop && Clock::now() - start < most) {
+        const std::vector<std::int64_t> now = OpenPrograms::in(folder);
+        const bool same = std::ranges::any_of(now, [&](std::int64_t pid) { return std::ranges::find(before, pid) != before.end(); });
+        if (!same) since = Clock::now();
+        else if (Clock::now() - since >= lasts) return {};
+        before = now;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    return before.empty() ? "it does not start" : "it does not stay up";
 }
 
 void AgentEngine::softwareFailed(const std::string &product, const std::string &kind)
@@ -184,6 +275,7 @@ std::string AgentEngine::choose(const std::string &product, Chosen::By by)
     if (const std::string why = offerRefusal(product); !why.empty()) return why;
     m_chosen->add(*m_catalogue->find(product), *m_catalogue->grant(product, m_now()), by, {}, m_now());
     record("info", product, by == Chosen::By::Fleet ? "chosen for this machine by an approved command" : "chosen by somebody at this machine");
+    if (OwnParts::find(product)) refreshParts();   // where it goes
     return {};
 }
 

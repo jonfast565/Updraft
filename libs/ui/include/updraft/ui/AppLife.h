@@ -18,13 +18,13 @@ public:
         std::function<bool()> needed;      // an install in this process, somebody sharing the screen
     };
     AppLife(Facts facts, int everyMs = 2000, QObject *parent = nullptr);
+    static bool windowOpen();
     void check();     // after the window was closed; looks again until it is settled
 
 signals:
     void quit();
 
 private:
-    static bool windowOpen();
     Facts m_facts;
     QTimer m_again;
 };

@@ -20,7 +20,7 @@ updraft_add_library(agent
           src/SoftwareIcons.cpp include/updraft/agent/SoftwareIcons.h src/Software.cpp src/PortalEndpoint.cpp include/updraft/agent/PortalEndpoint.h src/SelfService.cpp src/HelpKeeper.cpp include/updraft/agent/HelpKeeper.h include/updraft/agent/SelfService.h
           src/TaskRunner.cpp include/updraft/agent/TaskRunner.h src/MessageKeeper.cpp include/updraft/agent/MessageKeeper.h src/MessageEndpoint.cpp include/updraft/agent/MessageEndpoint.h
           src/ComputerProbe.cpp include/updraft/agent/ComputerProbe.h
-          src/OwnUpdate.cpp include/updraft/agent/OwnUpdate.h
+          src/OwnUpdate.cpp include/updraft/agent/OwnUpdate.h src/OwnParts.cpp include/updraft/agent/OwnParts.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h
           src/TrustKeeper.cpp include/updraft/agent/TrustKeeper.h src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h src/SessionApp.cpp include/updraft/agent/SessionApp.h src/SessionHelper.cpp include/updraft/agent/SessionHelper.h

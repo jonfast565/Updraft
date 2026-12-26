@@ -8,6 +8,7 @@
 #include "updraft/agent/SessionApp.h"
 #include "updraft/agent/SessionHelper.h"
 #include "updraft/agent/ComputerProbe.h"
+#include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/Enrolment.h"
 #include "EngineJob.h"
@@ -317,6 +318,7 @@ const ProductConfig *AgentEngine::productConfig(const std::string &name) const
 {
     for (const ProductConfig &p : m_config.products) if (p.name == name) return &p;
     if (m_own && m_own->name == name) return &*m_own;
+    if (const auto part = m_parts.find(name); part != m_parts.end()) return &part->second;
     const Chosen::Entry *e = m_chosen->find(name);
     return e && e->product.package.empty() ? &e->product : nullptr;
 }
@@ -818,7 +820,8 @@ void AgentEngine::watchOpenApps()
     const auto closed = [&](const ProductConfig &pc) { return waiting(pc) && !OpenPrograms::under(pending(pc.name).text("app")); };
     const std::vector<ProductConfig> all = allProducts();
     if (!busy() && !downloadsBlocked() && std::ranges::any_of(all, closed)) reevaluate();
-    if (std::ranges::any_of(all, waiting)) m_openTimer.start(m_openAppInterval);
+    bringWindowBack();
+    if (std::ranges::any_of(all, waiting) || !m_db.setting("window.back").empty()) m_openTimer.start(openAppInterval());
 }
 
 void AgentEngine::reevaluate()
@@ -1431,8 +1434,10 @@ void AgentEngine::phaseInstall(Job &j)
     progress(j, "install", 0, "Installing " + j.spec.product + " " + j.spec.version);
     const ProductConfig *pc = productConfig(j.spec.product);
     const std::string mode = installMode(j.from, j.target);
+    if (const auto open = openPart(j.spec.product)) { onApplicationOpen(j.id, *open); return; }
     if (j.artifact.external()) { phaseExternal(j); return; }
     if (pc->self) { handOffSelfUpdate(j, mode); return; }
+    if (const OwnParts::Part *part = OwnParts::find(j.spec.product); part && part->staysUp) j.serviceRan = OpenPrograms::under(pc->installDir);
     // everything the worker needs is copied: it never touches the engine except through postToJob
     InstallWork w{j.id, j.pkgPath, j.artifact.sha256, j.from, pc->installDir, dbPath(), m_config.stateDir, mode, m_config, &j.cancel, &j.pause};
     j.thread = std::thread([this, w] {
@@ -1682,7 +1687,7 @@ void AgentEngine::phaseHealthCheck(Job &j)
 {
     const ProductConfig *pc = productConfig(j.spec.product);
     // Rollbacks are the escape hatch: they are never health-gated (that could flap between two versions).
-    if (pc->healthCheck.empty() || j.spec.kind == "rollback") { finishJob(true, "succeeded", {}); return; }
+    if ((pc->healthCheck.empty() && !j.serviceRan) || j.spec.kind == "rollback") { finishJob(true, "succeeded", {}); return; }
     j.phase = "health";
     progress(j, "health", 0, "Running health check");
     const int id = j.id;
@@ -1690,6 +1695,13 @@ void AgentEngine::phaseHealthCheck(Job &j)
     const int timeoutMs = pc->healthCheckTimeoutMs;
     // The install worker is done (joined in onInstallDone): the health check gets the job's thread.
     j.joinWorker();
+    if (j.serviceRan) {
+        j.thread = std::thread([this, id, folder = pc->installDir, stop = &j.stopHealth] {
+            const std::string why = staysUp(folder, *stop);
+            if (!*stop) postToJob(id, [this, why](Job &jj) { onHealthDone(jj, why.empty(), why); });
+        });
+        return;
+    }
     j.thread = std::thread([this, id, cmd, timeoutMs, stop = &j.stopHealth] {
         base::Process::Options o;
         o.timeoutMs = timeoutMs;
@@ -1715,7 +1727,8 @@ void AgentEngine::onHealthDone(Job &j, bool ok, const std::string &why)
     if (from.empty()) return;
     record("warn", product, "rolling back to " + from + " after a failed health check");
     std::string err;
-    m_failedTarget.erase(product);
+    m_failedTarget[product] = to;   // the next check would only put it there again
+    if (OwnParts::find(product)) m_db.setSetting("self.bad." + product, to);   // nor after a restart
     Spec back{product, from, "rollback", true};
     back.undoes = to;
     enqueue(back, &err);
@@ -3040,7 +3053,10 @@ void AgentEngine::holdReady(Job &j, const std::string &reason, const std::option
     endInstallLog(j, "held");   // downloaded and verified; installing it later is a job (and a log) of its own
     jobGone();
     armDueTimer();
-    if (reason == "in-use") m_openTimer.start(m_openAppInterval);
+    if (reason == "in-use") {
+        bringWindowBack();
+        m_openTimer.start(openAppInterval());
+    }
     maybeQueueState();
     emitEvent("stateChanged", status());
     pump();

@@ -10,6 +10,7 @@
 #include "updraft/quick_style/ReleaseNotes.h"
 #include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/AppLife.h"
+#include "updraft/ui/MakesRoom.h"
 #include "updraft/ui/Moments.h"
 #include "updraft/ui/Setup.h"
 #include "updraft/ui/SingleInstance.h"
@@ -18,6 +19,8 @@
 
 #include <QAction>
 #include <QDeadlineTimer>
+#include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
@@ -898,6 +901,24 @@ public:
         UPDRAFT_COMPARE(quit.size(), 1);
     }
 
+    // Only its own update, and only when it is really this program that is in the way.
+    void theAppMakesRoomForItsUpdate()
+    {
+        const updraft::test::TempDir d;
+        const QString folder = QString::fromStdString(d.path()), program = folder + "/bin/updraft";
+        REQUIRE(QDir().mkpath(folder + "/bin"));
+        { QFile f(program); REQUIRE(f.open(QIODevice::WriteOnly)); }
+        const auto waiting = [](const QString &name, const QString &reason, const QString &app) {
+            return QJsonArray{QJsonObject{{"name", name}, {"pending", QJsonObject{{"reason", reason}, {"app", app}}}}};
+        };
+        REQUIRE(ui::MakesRoom::waitsFor(waiting("updraft-window", "in-use", folder), program));
+        REQUIRE(!ui::MakesRoom::waitsFor(waiting("updraft-window", "window", folder), program));
+        REQUIRE(!ui::MakesRoom::waitsFor(waiting("updraft-fleet", "in-use", folder), program));
+        REQUIRE(!ui::MakesRoom::waitsFor(waiting("updraft-window", "in-use", folder + "/bi"), program));
+        REQUIRE(!ui::MakesRoom::waitsFor(waiting("updraft-window", "in-use", QString()), program));
+        REQUIRE(!ui::MakesRoom::waitsFor({}, program));
+    }
+
     // A second tray app asks the first to show its window instead of adding a tray icon of its own.
     void aSecondInstanceAsksTheFirstToShow()
     {
@@ -930,3 +951,4 @@ UPDRAFT_CASE(TstUi, lookingForAnUpdate)
 UPDRAFT_CASE(TstUi, historyPutsInstallsAndNotesTogether)
 UPDRAFT_CASE(TstUi, timesAreChecked)
 UPDRAFT_CASE(TstUi, theAppEndsWithItsWindowWhenThereIsNoTray)
+UPDRAFT_CASE(TstUi, theAppMakesRoomForItsUpdate)

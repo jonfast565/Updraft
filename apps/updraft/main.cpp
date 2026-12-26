@@ -11,6 +11,7 @@
 #include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/AppLife.h"
 #include "updraft/ui/DeskController.h"
+#include "updraft/ui/MakesRoom.h"
 #include "updraft/ui/MessageController.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/SingleInstance.h"
@@ -21,7 +22,10 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QMessageBox>
+#include <QProcess>
 
 #include <iostream>
 #include <string_view>
@@ -132,6 +136,18 @@ int main(int argc, char **argv)
     ui::AppLife life({[&tray] { return tray.reachable(); }, [&desk, &embedded] { return desk.running() || (embedded && embedded->busy()); }});
     QObject::connect(&window, &ui::AgentWindow::closed, &life, &ui::AppLife::check);
     QObject::connect(&life, &ui::AppLife::quit, &app, &QApplication::quit);
+    ui::MakesRoom::Facts room{QApplication::applicationFilePath(), [&desk, &embedded] { return desk.running() || (embedded && embedded->busy()); }, {}};
+#ifdef _WIN32
+    const QDateTime made = QFileInfo(room.program).lastModified();
+    room.replaced = [made, program = room.program] { const QFileInfo now(program); return now.exists() && now.lastModified() != made; };
+#endif
+    ui::MakesRoom makesRoom(&agentClient, room);
+    QObject::connect(&makesRoom, &ui::MakesRoom::quit, &app, &QApplication::quit);
+    QObject::connect(&makesRoom, &ui::MakesRoom::startAgain, &app, [&instance] {
+        instance.release();
+        QProcess::startDetached(QApplication::applicationFilePath(), QApplication::arguments().mid(1));
+        QApplication::quit();
+    });
     ui::QuitSignals quitSignals;   // a kill lets go of the keyboard and mouse first
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);
     agentClient.start();

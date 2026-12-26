@@ -44,6 +44,7 @@ struct AgentEngine::Job {
     double shown = 0;                   // the overall progress last shown
     std::unique_ptr<InstallLogStream> logStream;   // report.install_logs
     std::thread thread;           // the install worker, then the health check; joined before the job goes away
+    bool serviceRan = false;      // one of Updraft's own services ran before this install: afterwards it has to again
     std::atomic<bool> stopHealth{false};   // set when the engine goes away mid-check
 
     ~Job() { joinWorker(); }

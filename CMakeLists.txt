@@ -26,7 +26,10 @@ endif()
 if(VCPKG_TARGET_TRIPLET MATCHES "static")
   set(VCPKG_APPLOCAL_DEPS OFF CACHE BOOL "copy vcpkg DLLs beside each program")
 endif()
-project(Updraft VERSION 0.1.0 LANGUAGES CXX)
+# The one version of every program and package. Another one is given to build an update of the same sources (docs/self-update.md).
+set(UPDRAFT_BUILD_VERSION 0.1.0 CACHE STRING "The version all of Updraft says it is")
+project(Updraft VERSION ${UPDRAFT_BUILD_VERSION} LANGUAGES CXX)
+set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")   # in every app's Info.plist
 # vcpkg's own pkg-config (a host tool from vcpkg.json, under the host triplet's tools), for the libraries found
 # through .pc files
 if(DEFINED VCPKG_INSTALLED_DIR)
