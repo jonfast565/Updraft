@@ -31,6 +31,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(QVariantList load READ load NOTIFY changed FINAL)          // [{name, now, points, unit, high, share}]
     Q_PROPERTY(QVariantList volumes READ volumes NOTIFY changed FINAL)    // as load, with a share only
     Q_PROPERTY(updraft::quick_style::RowsModel *disks READ disks CONSTANT FINAL)   // name, value, tone: how healthy each is
+    Q_PROPERTY(updraft::quick_style::RowsModel *system READ system CONSTANT FINAL)   // name, value, tone: how the settings of the operating system stand
     Q_PROPERTY(bool described READ described NOTIFY changed FINAL)        // it says what it is (report.details)
     Q_PROPERTY(updraft::quick_style::RowsModel *computer READ computer CONSTANT FINAL)   // name, value
     Q_PROPERTY(bool secured READ secured NOTIFY changed FINAL)            // it reports its settings
@@ -65,6 +66,7 @@ public:
     QVariantList load() const;
     QVariantList volumes() const;
     RowsModel *disks() { return &m_disks; }
+    RowsModel *system() { return &m_system; }
     bool secured() const { return m_security.count() > 0; }
     bool described() const { return m_computer.count() > 0; }
     RowsModel *computer() { return &m_computer; }
@@ -93,12 +95,13 @@ private:
     QString titleOf(const QString &rule) const;
     void putComputer();
     void putDisks();
+    void putSystem();
     void watch();
     QJsonObject facts() const { return m_detail.value(u"facts").toObject(); }
     ConsoleCore *m_core;
     QJsonObject m_listed, m_detail;
     QHash<QString, QVariantList> m_history;                               // by metric
-    RowsModel m_disks, m_computer, m_security, m_software, m_findings;
+    RowsModel m_disks, m_system, m_computer, m_security, m_software, m_findings;
     MachineInstalls m_installs;
     MachineHistory m_changes;
     MachineAccounts m_accounts;

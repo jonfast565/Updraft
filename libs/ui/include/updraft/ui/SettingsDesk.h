@@ -132,6 +132,7 @@ private:
     QString whyNotChange(const Row *r) const;
     static QString words(const std::string &path, const base::Json &value);
     static QString fromText(Source s);
+    static QString stands(const Row &r);
     void put(const std::string &path, const base::Json &value);
     void lookAround(Agent *a);
     void offer();

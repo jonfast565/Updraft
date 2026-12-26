@@ -1,8 +1,8 @@
 #pragma once
-// Keeps the operating system as the fleet's settings say (`system.*`). One pass looks at everything once; when to do that, and on which
-// thread, is SystemRunner's.
+// Keeps the operating system as the fleet's settings say (`system.*`). One pass looks at everything once; when to do that is its caller's. The
+// agent and the clients for old systems use it; each has its own parts.
 
-#include "updraft/agent/Export.h"
+#include "updraft/model/Export.h"
 #include "updraft/model/SystemItems.h"
 
 #include <functional>
@@ -12,10 +12,10 @@
 #include <string>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft {
 
 // How one kind of thing is read and changed on this machine.
-class UPDRAFT_AGENT_EXPORT SystemPart {
+class UPDRAFT_MODEL_EXPORT SystemPart {
 public:
     struct Seen {
         SystemState state;                      // InPlace, Restart (in place once it has started again) or Differs; anything else: it can't or must not be changed
@@ -32,13 +32,12 @@ public:
     virtual void tidy(const std::vector<base::Json> &) {}                              // what was put away and is none of these can go
 };
 
-class UPDRAFT_AGENT_EXPORT SystemKeeper {
+class UPDRAFT_MODEL_EXPORT SystemKeeper {
 public:
     using Kind = SystemItem::Kind;
     using Parts = std::map<Kind, std::shared_ptr<SystemPart>>;
     using Cancelled = std::function<bool()>;
     static constexpr std::int64_t kRetry = 6 * 60 * 60;        // seconds; what failed may have cost a service a restart
-    static constexpr const char *kFile = "/system.json";       // in the state folder
 
     struct Wish {
         SystemItems items;
@@ -51,14 +50,16 @@ public:
         std::vector<Change> changes;
     };
 
+    // Where SystemRecord is written down. write: false when it isn't on the disk.
+    struct Store { std::function<std::string()> read; std::function<bool(const std::string &)> write; };
+
     // `system`: which one this is, as in SystemItems::systems(). `noPart`: why nothing can be done where a kind has no part.
-    SystemKeeper(std::string file, Parts parts, std::string system, std::string noPart = "not-here", Cancelled cancelled = [] { return false; });
+    SystemKeeper(Store store, Parts parts, std::string system, std::string noPart = "not-here", Cancelled cancelled = [] { return false; });
     Outcome pass(const Wish &wish, std::int64_t now);
 
     // The server was reached with the settings: there is no way back any more. False: that can't be written down.
-    static bool confirm(const std::string &file);
+    static bool confirm(const Store &store);
     static std::set<Kind> locked(const std::vector<std::string> &locks);
-    static std::string here();
 
 private:
     SystemPart *part(Kind kind) const;
@@ -72,7 +73,7 @@ private:
     SystemState change(const SystemItem &item, const SystemPart::Seen &seen, bool onTrial, bool again);
     static bool inPlace(const SystemState &s) { return s.is == SystemState::Is::InPlace || s.is == SystemState::Is::Restart; }
 
-    std::string m_file;
+    Store m_store;
     Parts m_parts;
     std::string m_system, m_noPart;
     Cancelled m_cancelled;
@@ -81,4 +82,4 @@ private:
     std::int64_t m_now = 0;
 };
 
-} // namespace updraft::agent
+} // namespace updraft

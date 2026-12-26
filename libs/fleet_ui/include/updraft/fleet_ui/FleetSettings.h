@@ -2,12 +2,14 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/keys/MachineDesk.h"
+#include "updraft/model/SystemReport.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QObject>
 #include <QStringList>
 
 #include <functional>
+#include <map>
 #include <vector>
 
 namespace updraft::fleet_ui {
@@ -37,6 +39,7 @@ public:
     const std::vector<Layer> &layers() const { return m_layers; }
     base::Json settingsOf(const Place &p) const;                // an empty object when that layer says nothing
     QStringList groups() const;                                 // in the order they apply
+    SystemReport::States statesOf(const QString &machine) const;   // how those of the operating system stand there; empty = it didn't say
     int waitingCount() const { return m_waiting; }
 
     // null: this layer says nothing about it any more. `heard`: whoever asked says a refusal itself.
@@ -58,14 +61,17 @@ public:
 
 signals:
     void changed();
+    void statesChanged();
     void machineLoaded(const QString &id);
     void said(const QString &text, updraft::ui_style::Tone tone);
 
 private:
     void ask(const QString &path, By by, std::function<void(const base::Json &)> take, std::function<void(const QString &)> fail);
+    void loadStates();
     void send(const QByteArray &method, const QString &path, const base::Json &body, const QString &done, Done heard = {});
     QtFleetClient *m_client;
     std::vector<Layer> m_layers;
+    std::map<QString, SystemReport::States> m_states;
     base::Json m_machine;
     QString m_machineId;
     int m_waiting = 0, m_turn = 0;                              // m_turn: answers for somebody who has signed out are dropped

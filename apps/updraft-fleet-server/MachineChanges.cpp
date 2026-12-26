@@ -7,6 +7,7 @@
 #include "updraft/model/AdminTerm.h"
 #include "updraft/fleet/AccountChange.h"
 #include "updraft/model/DiskReport.h"
+#include "updraft/model/SystemReport.h"
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +46,7 @@ std::vector<MachineChanges::Heard> MachineChanges::read(const Json &entry) const
     if (type == "telemetry") telemetry(entry, &out);
     if (type == "disks") disks(entry, &out);
     if (type == "accounts") accounts(entry, &out);
+    if (type == "system") system(entry, &out);
     if (type == "software") software(entry, &out);
     return out;
 }
@@ -118,6 +120,37 @@ void MachineChanges::disks(const Json &entry, std::vector<Heard> *out)
     }
     if (whole) h.now.whole.insert("disk");
     out->push_back(std::move(h));
+}
+
+// How the operating system's settings stand. One that nobody can tell makes the list no whole list.
+void MachineChanges::system(const Json &entry, std::vector<Heard> *out)
+{
+    using Is = updraft::SystemState::Is;
+    const auto report = updraft::SystemReport::read(entry["report"]);
+    Heard h{"system", {}, !report};
+    bool whole = bool(report);
+    for (const auto &[id, s] : report ? report->states : updraft::SystemReport::States{}) {
+        whole = whole && s.is != Is::Unknown;
+        put(&h.now, "kept." + id, updraft::SystemState::word(s.is));
+    }
+    if (whole) h.now.whole.insert("kept");
+    out->push_back(std::move(h));
+}
+
+// What the agent did about them. A report that comes a second time tells nothing new.
+void MachineChanges::events(const Json &entry, const std::string &now) const
+{
+    const std::string &machine = entry["machine"].asString();
+    const auto report = updraft::SystemReport::read(entry["report"]);
+    if (!report || report->events.empty()) return;
+    bool any = false;
+    const Known before = known(machine, "system-told", &any);
+    const Known after{{{"at", report->at}}, {}};
+    if (after == before) return;
+    std::vector<Change> changes;
+    for (const auto &e : report->events) changes.push_back({"kept." + e.id, {}, e.what});
+    keep(machine, "system-told", after);
+    add(machine, "system", changes, now);
 }
 
 // Who administers the machine. One of whom that is not certain is neither new nor gone, so the list then is no whole list.
@@ -208,6 +241,7 @@ void MachineChanges::note(const Json &entry, const std::string &now) const
 {
     const std::string &machine = entry["machine"].asString();
     if (entry["type"].asString() == "admin_terms") return terms(entry, now);
+    if (entry["type"].asString() == "system") events(entry, now);
     for (const Heard &h : read(entry)) {
         if (h.off) { forget(machine, h.source, true); continue; }
         bool any = false;

@@ -21,6 +21,7 @@
 //   PUT  /admin/machine-settings {"scope", "name", "set": {"scripts.enabled": true, "report.label": null}}     null: this layer says nothing about it
 //   PUT  /admin/machine-settings {"order": ["<group>", ...]}
 //   GET  /admin/machine-settings/machines/<id>   -> {"settings": {"<path>": {"value", "from"}}, "groups", "files": {"<part>": {"serial", "current"}}, "seen"}
+//   GET  /admin/machine-settings/states          -> {"machines": {"<id>": {"<entry>": {"state", "why"}}}}   how the operating system's settings stand (SystemReport)
 //   GET  /admin/machine-settings/waiting         -> {"files": [{"file", "before"}]}      what this server may not sign: a person's key has to
 //   POST /admin/machine-settings/signed {"files": [{"file", "signature"}]}
 //
@@ -45,6 +46,7 @@ public:
     Answer list(TimePoint now) const;
     Answer change(const Json &body, const std::string &who, TimePoint now);
     Answer machine(const std::string &machine) const;
+    Answer states() const;
     Answer waiting(TimePoint now) const;
     Answer takeSigned(const Json &body, const std::string &who, TimePoint now);
 
@@ -72,6 +74,7 @@ private:
     bool counts(const std::string &machine, Part part, const File &f, TimePoint now) const;
     Due due(const std::string &machine, Part part, const Json &wanted, const std::optional<File> &held, const Json &seen, TimePoint now) const;
     static updraft::SettingsFile fresh(const std::string &machine, Part part, const Json &settings, const std::optional<File> &held, TimePoint now);
+    Json systemOf(const std::string &machine) const;
     std::vector<Known> machines() const;
     std::optional<Known> known(const std::string &machine) const;
     Answer reorder(const Json &order, TimePoint now);

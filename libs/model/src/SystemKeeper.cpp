@@ -1,37 +1,17 @@
-#include "updraft/agent/SystemKeeper.h"
+#include "updraft/model/SystemKeeper.h"
 
-#include "updraft/base/Fs.h"
-#include "updraft/base/Platform.h"
 #include "updraft/model/SettingsSchema.h"
 
 #include <algorithm>
 
-namespace updraft::agent {
+namespace updraft {
 
-using base::Fs;
 using base::Json;
 using Is = SystemState::Is;
 using Entry = SystemRecord::Entry;
 
-namespace {
-constexpr std::size_t kMaxFile = 8 << 20;
-SystemRecord read(const std::string &file) { return SystemRecord::parse(Fs::readFile(file, kMaxFile).value_or("")); }
-bool write(const std::string &file, const SystemRecord &r) { return Fs::writeFileAtomic(file, r.dump(), Fs::Access::Private); }
-}
-
-SystemKeeper::SystemKeeper(std::string file, Parts parts, std::string system, std::string noPart, Cancelled cancelled)
-    : m_file(std::move(file)), m_parts(std::move(parts)), m_system(std::move(system)), m_noPart(std::move(noPart)), m_cancelled(std::move(cancelled)) {}
-
-std::string SystemKeeper::here()
-{
-    switch (base::Platform::currentOs()) {
-    case base::Os::Windows: return "windows";
-    case base::Os::MacOS: return "macos";
-    case base::Os::Linux: return "linux";
-    case base::Os::Haiku: return "haiku";
-    default: return "other";
-    }
-}
+SystemKeeper::SystemKeeper(Store store, Parts parts, std::string system, std::string noPart, Cancelled cancelled)
+    : m_store(std::move(store)), m_parts(std::move(parts)), m_system(std::move(system)), m_noPart(std::move(noPart)), m_cancelled(std::move(cancelled)) {}
 
 std::set<SystemKeeper::Kind> SystemKeeper::locked(const std::vector<std::string> &locks)
 {
@@ -48,23 +28,23 @@ SystemPart *SystemKeeper::part(Kind kind) const
     return it == m_parts.end() ? nullptr : it->second.get();
 }
 
-bool SystemKeeper::save() const { return (m_record.all().empty() && !Fs::existsAny(m_file)) || write(m_file, m_record); }
+bool SystemKeeper::save() const { return (m_record.all().empty() && m_store.read().empty()) || m_store.write(m_record.dump()); }
 
-bool SystemKeeper::confirm(const std::string &file)
+bool SystemKeeper::confirm(const Store &store)
 {
-    SystemRecord r = read(file);
+    SystemRecord r = SystemRecord::parse(store.read());
     bool any = false;
     for (const auto &[id, e] : std::map(r.all())) {
         if (e.trial.isNull()) continue;
         r.find(id)->trial = Json();
         any = true;
     }
-    return !any || write(file, r);
+    return !any || store.write(r.dump());
 }
 
 SystemKeeper::Outcome SystemKeeper::pass(const Wish &wish, std::int64_t now)
 {
-    m_record = read(m_file);
+    m_record = SystemRecord::parse(m_store.read());
     m_out = {};
     m_now = now;
     if (!wish.onTrial) undoTrial();                 // whatever is wished for now: the settings that wanted it are gone
@@ -229,4 +209,4 @@ SystemState SystemKeeper::change(const SystemItem &item, const SystemPart::Seen 
     return now;
 }
 
-} // namespace updraft::agent
+} // namespace updraft

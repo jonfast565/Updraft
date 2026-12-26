@@ -97,7 +97,7 @@ const std::map<std::string, Named> &names()
         {"downloads.hosts", {"Files", "Download from"}},
         {"downloads.dir", {"Files", "Download to"}},
         {"collect.enabled", {"Files", "Collect from machines"}},
-        {"system.apply", {"Operating system", "Settings below"}},
+        {"system.apply", {"Operating system", "These settings"}},
         {"system.firewall", {"Operating system", "Firewall"}},
         {"system.screen_lock", {"Operating system", "Lock the screen after"}},
         {"system.updates", {"Operating system", "Install its updates"}},

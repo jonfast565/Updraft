@@ -17,6 +17,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject {
     Q_PROPERTY(updraft::quick_style::RowsModel *places READ places CONSTANT FINAL)     // group, text, line
     Q_PROPERTY(updraft::quick_style::RowsModel *settings READ settings CONSTANT FINAL) // group, text, value, from, note, own, byPerson
     Q_PROPERTY(updraft::settings_ui::SettingForm *form READ form CONSTANT FINAL)
+    // text, line, tone, machine: how the chosen setting of the operating system stands; `machine`: one of those where it isn't in place
+    Q_PROPERTY(updraft::quick_style::RowsModel *stands READ stands CONSTANT FINAL)
     Q_PROPERTY(QString place READ place WRITE setPlace NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
     Q_PROPERTY(QString reach READ reach NOTIFY changed FINAL)                       // "3 machines"
@@ -58,6 +60,7 @@ public:
     RowsModel *places() { return &m_places; }
     RowsModel *settings() { return &m_rows; }
     SettingForm *form() { return &m_form; }
+    RowsModel *stands() { return &m_stands; }
     QString place() const { return keyOf(m_place); }
     void setPlace(const QString &key) { open(placeOf(key)); }
     void propose(const QString &machine, const QString &path, const base::Json &value);   // saved for it, then asks for the signature
@@ -129,10 +132,16 @@ private:
     void showPlaces();
     void showSettings();
     void showOffers();
+    void showStands();
+    struct Stand { QString machine; SystemReport::States states; };
+    std::vector<Stand> standsOf(const std::string &path) const;                     // of this place's machines
+    bool covers(const QJsonObject &machine) const;
+    bool asleep(const SettingsSchema::Entry &e, const base::Json &here, const base::Json &everyone) const;
+    QString standNote(const std::string &path) const;                               // "" = all of it is in place, or nobody said
     ConsoleCore *m_core;
     FleetSettings m_source;
     SettingForm m_form;
-    RowsModel m_places, m_rows, m_offers, m_signing;
+    RowsModel m_places, m_rows, m_offers, m_signing, m_stands;
     LiveTimer m_live;
     SureQuestion::Ask m_ask;
     Place m_place;

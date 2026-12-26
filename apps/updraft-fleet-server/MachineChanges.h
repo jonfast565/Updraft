@@ -43,6 +43,8 @@ private:
     void state(const Json &entry, std::vector<Heard> *out) const;
     void telemetry(const Json &entry, std::vector<Heard> *out) const;
     static void disks(const Json &entry, std::vector<Heard> *out);
+    static void system(const Json &entry, std::vector<Heard> *out);
+    void events(const Json &entry, const std::string &now) const;
     static void accounts(const Json &entry, std::vector<Heard> *out);
     void software(const Json &entry, std::vector<Heard> *out) const;
     static std::vector<Change> between(Known *known, const Known &now);

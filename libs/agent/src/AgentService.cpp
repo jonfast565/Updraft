@@ -30,6 +30,7 @@ AgentService::AgentService(AgentConfig config, ServiceIo io)
     m_engine.addEventListener([this](const std::string &name, const Json &params) {
         if (m_portal) m_portal->engineEvent(name, params);
         if (name == "restartChanged" && m_restart) m_restart->announce();
+        if (name == "systemChanged") { if (m_settings) m_settings->announce(); return; }
         if (name == "messagesChanged") { if (m_messages) m_messages->announce(); return; }
         if (name != "deskChanged") return m_server.broadcast(name, params);
         if (m_desk) m_desk->announce();
@@ -92,7 +93,7 @@ void AgentService::openMessages()
 
 void AgentService::openSettings()
 {
-    auto settings = std::make_unique<SettingsEndpoint>(m_reactor, m_engine.config(), [this] { return m_engine.waitsWithSettings(); });
+    auto settings = std::make_unique<SettingsEndpoint>(m_reactor, m_engine.config(), [this] { return SettingsEndpoint::Now{m_engine.waitsWithSettings(), m_engine.systemStates()}; });
     std::string why;
     if (settings->listen(m_engine.config().ipcName, &why)) m_settings = std::move(settings);
     else m_engine.note("error", "the window cannot show the settings: " + why);

@@ -377,7 +377,7 @@ public:
         const auto set = [&](int n) { h.put(key, "InactivityTimeoutSecs", Json().set("type", "dword").set("data", std::to_string(n))); };
         std::int64_t now = 1000;
         const auto pass = [&](int minutes) {
-            SystemKeeper k(dir.path() + "/system.json", {{Kind::ScreenLock, std::make_shared<WindowsScreenLock>(h)}}, "windows");
+            SystemKeeper k(SystemRecordFile::at(dir.path() + "/system.json"), {{Kind::ScreenLock, std::make_shared<WindowsScreenLock>(h)}}, "windows");
             SystemKeeper::Wish w;
             w.items = *SystemItems::parse(Json().set("apply", "keep").set("screen_lock", std::to_string(minutes)), nullptr);
             return std::string(SystemState::word(k.pass(w, now += 1800).states.at("screen_lock").is));

@@ -17,6 +17,7 @@ SettingName::Words SettingName::of(const std::string &path)
 QString SettingName::value(const SettingsSchema::Entry &e, const base::Json &v)
 {
     if (e.type == SettingsSchema::Type::Number && !v.isNull()) return QLocale().toString(qlonglong(v.asInt()));
+    if (e.type == SettingsSchema::Type::Choice && v.isString()) return QString::fromStdString(SettingWords::choice(e.path, v.asString()));
     return QString::fromStdString(SettingWords::value(e, v));
 }
 

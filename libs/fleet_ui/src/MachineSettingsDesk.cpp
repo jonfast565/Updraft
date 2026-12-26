@@ -68,10 +68,11 @@ private:
 } // namespace
 
 MachineSettingsDesk::MachineSettingsDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_source(core->client()), m_places({"group", "text", "line"}), m_rows({"group", "text", "value", "from", "note", "own", "byPerson"}), m_offers({"text", "line"}), m_signing({"text", "value", "line"}), m_live(core->client())
+    : QObject(parent), m_core(core), m_source(core->client()), m_places({"group", "text", "line"}), m_rows({"group", "text", "value", "from", "note", "own", "byPerson"}), m_offers({"text", "line"}), m_signing({"text", "value", "line"}), m_stands({"text", "line", "tone", "machine"}), m_live(core->client())
 {
     connect(&m_source, &FleetSettings::changed, this, &MachineSettingsDesk::loaded);
     connect(&m_source, &FleetSettings::changed, &m_live, &LiveTimer::answered);
+    connect(&m_source, &FleetSettings::statesChanged, this, &MachineSettingsDesk::showSettings);
     connect(&m_source, &FleetSettings::machineLoaded, this, &MachineSettingsDesk::showSettings);
     connect(&m_source, &FleetSettings::said, core, &ConsoleCore::showNotice);
     const auto names = [this] { showPlaces(); showOffers(); showSettings(); };
@@ -298,7 +299,8 @@ QVariantMap MachineSettingsDesk::rowOf(const Entry &e, const Json &here, const J
     }
     const QString note = one ? FleetSettings::noteFor(m_source.machine(), path) : QString();
     const bool tells = !note.isEmpty() && (!value.isNull() || note == u"Locked there");
-    return {{"key", path}, {"group", words.section}, {"text", words.name}, {"value", valueText(e, value)}, {"from", from}, {"note", tells ? note : QString()}, {"own", !own.isNull()}, {"byPerson", e.part == Part::Protected}};
+    const QString stands = tells || value.isNull() ? QString() : asleep(e, here, everyone) ? tr("“These settings” is off") : standNote(e.path);
+    return {{"key", path}, {"group", words.section}, {"text", words.name}, {"value", valueText(e, value)}, {"from", from}, {"note", tells ? note : stands}, {"own", !own.isNull()}, {"byPerson", e.part == Part::Protected}};
 }
 
 void MachineSettingsDesk::showSettings()
@@ -320,7 +322,80 @@ void MachineSettingsDesk::showSettings()
     for (const QString &s : sections) rows += by[s];
     m_rows.put(rows);
     if (m_rows.rowOf(m_chosen) < 0) m_chosen.clear();
+    showStands();
     emit changed();
+}
+
+// ---- how those of the operating system stand
+
+bool MachineSettingsDesk::covers(const QJsonObject &m) const
+{
+    if (m_place.scope == u"fleet") return true;
+    if (m_place.scope == u"machine") return m.value(u"id").toString() == m_place.name;
+    const QJsonArray among = m.value(m_place.scope == u"group" ? u"host_groups" : u"tags").toArray();      // a category's value is a tag
+    return among.contains(m_place.name);
+}
+
+std::vector<MachineSettingsDesk::Stand> MachineSettingsDesk::standsOf(const std::string &path) const
+{
+    std::vector<Stand> all;
+    if (!path.starts_with("system.")) return all;
+    for (const QJsonValue &v : m_core->client()->machines()) {
+        const QString id = v.toObject().value(u"id").toString();
+        auto states = SystemReport::below(m_source.statesOf(id), path);
+        if (!states.empty() && covers(v.toObject())) all.push_back({id, std::move(states)});
+    }
+    return all;
+}
+
+// A setting of the operating system, while nothing says that they are kept: it does nothing.
+bool MachineSettingsDesk::asleep(const Entry &e, const Json &here, const Json &everyone) const
+{
+    const std::string kApply = "system.apply";
+    if (!std::string_view(e.path).starts_with("system.") || e.path == kApply) return false;
+    const Json own = SettingsSchema::at(here, kApply), wide = m_place.scope == u"machine" ? m_source.machine()["settings"][kApply]["value"] : SettingsSchema::at(everyone, kApply);
+    const std::string &now = (own.isNull() ? wide : own).asString();
+    return now.empty() || now == "off";
+}
+
+QString MachineSettingsDesk::standNote(const std::string &path) const
+{
+    const auto all = standsOf(path);
+    const auto fine = [](const Stand &s) { return std::all_of(s.states.begin(), s.states.end(), [](const auto &one) { return one.second.is == SystemState::Is::InPlace; }); };
+    const auto not_ = std::count_if(all.begin(), all.end(), [&](const Stand &s) { return !fine(s); });
+    if (not_ == 0) return {};
+    return m_place.scope == u"machine" ? q(SystemWords::sum(all.front().states)) : tr("Not in place on %1 of %2").arg(not_).arg(all.size());
+}
+
+// Each entry with how many machines have it, then the first machines where it should be otherwise.
+void MachineSettingsDesk::showStands()
+{
+    constexpr int kMost = 6;
+    using Is = SystemState::Is;
+    const auto toneOf = [](bool wrong, bool fine) { return int(wrong ? Tone::Warning : fine ? Tone::Success : Tone::Neutral); };
+    const auto all = standsOf(m_chosen.toStdString());
+    const bool one = m_place.scope == u"machine";
+    QList<QVariantMap> rows, machines;
+    std::map<std::string, std::map<Is, int>> counts;
+    for (const Stand &s : all) for (const auto &[id, state] : s.states) ++counts[id][state.is];
+    for (const auto &[id, by] : counts) {
+        const bool wrong = std::any_of(by.begin(), by.end(), [](const auto &n) { return SystemWords::wrong(n.first); });
+        const std::string line = one ? SystemWords::line(all.front().states.at(id)) : SystemWords::tally(by);
+        rows << QVariantMap{{"key", q(id)}, {"text", q(SystemWords::name(id))}, {"line", q(line)}, {"tone", toneOf(wrong, by.size() == 1 && by.contains(Is::InPlace))}, {"machine", QString()}};
+    }
+    for (const Stand &s : all) {
+        const auto bad = std::find_if(s.states.begin(), s.states.end(), [](const auto &x) { return SystemWords::wrong(x.second.is); });
+        if (one || bad == s.states.end()) continue;
+        const std::string what = s.states.size() > 1 ? SystemWords::shortName(bad->first) + ": " : "";
+        machines << QVariantMap{{"key", s.machine}, {"text", m_core->joinDesk()->nameOf(s.machine)}, {"line", q(what + SystemWords::line(bad->second))}, {"tone", toneOf(true, false)}, {"machine", s.machine}};
+    }
+    for (QList<QVariantMap> *some : {&rows, &machines}) {
+        const auto more = some->size() - kMost;
+        if (more <= 0) continue;
+        some->resize(kMost);
+        *some << QVariantMap{{"key", some == &rows ? "more" : "more machines"}, {"text", tr("and %1 more").arg(more)}, {"line", QString()}, {"tone", int(Tone::Neutral)}, {"machine", QString()}};
+    }
+    m_stands.put(rows + machines);
 }
 
 void MachineSettingsDesk::setSearch(const QString &search)
@@ -341,6 +416,7 @@ void MachineSettingsDesk::choose(const QString &path)
 {
     if (path == m_chosen || m_rows.rowOf(path) < 0) return;
     m_chosen = path;
+    showStands();
     emit changed();
 }
 

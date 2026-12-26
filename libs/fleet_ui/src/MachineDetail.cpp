@@ -3,6 +3,8 @@
 #include "updraft/fleet_ui/ChartItem.h"
 #include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/SecurityFacts.h"
+#include "updraft/model/SystemReport.h"
+#include "updraft/qt_convert/QtJson.h"
 #include "updraft/ui_style/ComputerWords.h"
 
 #include <QLocale>
@@ -12,7 +14,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 MachineDetail::MachineDetail(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_disks({"name", "value", "tone"}), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_changes(core->client()), m_accounts(core), m_vms(core)
+    : QObject(parent), m_core(core), m_disks({"name", "value", "tone"}), m_system({"name", "value", "tone"}), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_changes(core->client()), m_accounts(core), m_vms(core)
 {
     m_soon.setSingleShot(true);
     m_soon.setInterval(kPassingMs);
@@ -103,6 +105,7 @@ void MachineDetail::put()
     std::stable_sort(findings.begin(), findings.end(), [](const QVariantMap &a, const QVariantMap &b) { return a["tone"].toInt() > b["tone"].toInt(); });   // what fails first
     putComputer();
     putDisks();
+    putSystem();
     m_security.put(security);
     m_software.put(software);
     m_findings.put(findings);
@@ -137,6 +140,16 @@ void MachineDetail::putDisks()
         rows << QVariantMap{{"key", name}, {"name", model.isEmpty() ? name : model}, {"value", tr("%1, %2 GB").arg(said, QLocale().toString(v[u"size_gb"].toDouble(), 'f', 0))}, {"tone", int(tone)}};
     }
     m_disks.put(rows);
+}
+
+void MachineDetail::putSystem()
+{
+    using Is = SystemState::Is;
+    QList<QVariantMap> rows;
+    for (const auto &[id, s] : SystemReport::statesFrom(QtJson::fromQt(m_detail.value(u"system").toObject())).value_or(SystemReport::States{}))
+        rows << QVariantMap{{"key", QString::fromStdString(id)}, {"name", QString::fromStdString(SystemWords::name(id))}, {"value", QString::fromStdString(SystemWords::line(s))},
+                            {"tone", int(SystemWords::wrong(s.is) ? Tone::Warning : s.is == Is::InPlace ? Tone::Success : Tone::Neutral)}};
+    m_system.put(rows);
 }
 
 QVariantList MachineDetail::volumes() const

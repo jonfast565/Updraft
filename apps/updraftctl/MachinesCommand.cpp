@@ -8,6 +8,7 @@
 #include "updraft/keys/SigningKey.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/model/MachineName.h"
+#include "updraft/model/SystemReport.h"
 #include "updraft/model/TrustFile.h"
 
 #include <map>
@@ -17,6 +18,8 @@
 
 using updraft::KeyFingerprint;
 using updraft::SettingsSchema;
+using updraft::SystemReport;
+using updraft::SystemWords;
 using updraft::base::CommandLine;
 using updraft::base::Json;
 using updraft::base::Text;
@@ -270,6 +273,7 @@ int MachinesCommand::showMachine(const std::string &given)
     for (const Json &l : seen["locks"].array()) locks.push_back(l.asString());
     for (const auto &[path, v] : (*r)["settings"].object())
         std::cout << path << " = " << v["value"].dump() << "   from " << v["from"].asString() << (SettingsSchema::locked(path, locks) ? "   LOCKED on the machine\n" : "\n");
+    for (const auto &[id, s] : SystemReport::statesFrom((*r)["system"]).value_or(SystemReport::States{})) std::cout << SystemWords::name(id) << ": " << SystemWords::line(s) << "\n";
     for (const char *part : {"everyday", "protected"}) {
         const Json &f = (*r)["files"][part], &no = seen["refused"][part];
         if (no.isObject()) std::cout << part << ": the machine did not keep them: " << no["why"].asString() << "\n";

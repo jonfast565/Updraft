@@ -77,13 +77,13 @@ struct Bench {
     std::set<Kind> locked;
     std::vector<std::string> said;               // of the last pass
 
-    std::string file() const { return dir.path() + SystemKeeper::kFile; }
+    std::string file() const { return dir.path() + SystemRecordFile::kName; }
     SystemKeeper keeper()
     {
         const auto part = std::make_shared<TablePart>(c);
         SystemKeeper::Parts parts;
         for (const Kind k : {Kind::Firewall, Kind::ScreenLock, Kind::Service, Kind::File}) parts[k] = part;
-        return {file(), parts, "linux"};
+        return {SystemRecordFile::at(file()), parts, "linux"};
     }
     std::map<std::string, SystemState> pass(const std::string &system, bool onTrial = false)
     {
@@ -318,7 +318,7 @@ public:
             Bench b;
             b.c.has = {{"/etc/motd", "old"}, {"screen_lock", "0"}, {"firewall", "off"}};
             b.pass(first, true);
-            REQUIRE(SystemKeeper::confirm(b.file()));
+            REQUIRE(SystemKeeper::confirm(SystemRecordFile::at(b.file())));
             b.pass(second, true);
             b.pass(second, true);                                            // it started twice
             REQUIRE((b.c.has["firewall"] == "on" && b.c.has["screen_lock"] == "5" && b.c.has["/etc/motd"] == "two"));
@@ -330,7 +330,7 @@ public:
         Bench b;                                                             // confirmed: a later one can't be passed off as a failure
         b.c.has["firewall"] = "off";
         b.pass(second, true);
-        REQUIRE(SystemKeeper::confirm(b.file()));
+        REQUIRE(SystemKeeper::confirm(SystemRecordFile::at(b.file())));
         b.pass(kNothing);
         UPDRAFT_COMPARE(b.c.has["firewall"], std::string("on"));
     }
@@ -441,23 +441,29 @@ public:
         engine.setSettingsInterval(std::chrono::milliseconds(400));          // which asks the server as long as the settings are on trial
         engine.setSystemKeeper([&](const auto &cancelled) {
             while (!go && !cancelled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            return SystemKeeper(state + SystemKeeper::kFile, {{Kind::File, std::make_shared<TablePart>(computer)}}, "linux", "", cancelled);
+            return SystemKeeper(SystemRecordFile::at(state + SystemRecordFile::kName), {{Kind::File, std::make_shared<TablePart>(computer)}}, "linux", "", cancelled);
         });
         const auto run = [&](const std::function<bool()> &until) {
             for (int i = 0; i < 500 && !until(); ++i) { loop.after(std::chrono::milliseconds(10), [&] { loop.stop(); }); loop.run(); }
             return until();
         };
         const auto onTrial = [&] { return SettingsKeeper::parse(read(state + CentralSettings::kFile)).onTrial(); };
-        const auto toUndo = [&] { return !SystemRecord::parse(read(state + SystemKeeper::kFile)).find("file:motd")->trial.isNull(); };
+        const auto toUndo = [&] { return !SystemRecord::parse(read(state + SystemRecordFile::kName)).find("file:motd")->trial.isNull(); };
         REQUIRE(engine.start(&why));
         REQUIRE(run([&] { return http.asked.size() == 1; }));
         REQUIRE(http.asked[0].newConnection);
         go = true;
-        REQUIRE(run([&] { return computer.has["/etc/motd"] == "new" && Text::contains(read(state + SystemKeeper::kFile), "in-place"); }));
+        REQUIRE(run([&] { return computer.has["/etc/motd"] == "new" && Text::contains(read(state + SystemRecordFile::kName), "in-place"); }));
         run([n = 0]() mutable { return ++n > 10; });                         // the pass is over
         http.answer();                                                       // to the one from before
         REQUIRE((onTrial() && toUndo()));
         REQUIRE(run([&] { return http.asked.size() == 2; }));                // asked at once
+        const Json sent = json(http.asked[1].body);                         // and told how it stands, without what is in the file
+        const auto it = std::find_if(sent["reports"].array().begin(), sent["reports"].array().end(), [](const Json &r) { return r["type"].asString() == "system"; });
+        REQUIRE(it != sent["reports"].array().end());
+        UPDRAFT_COMPARE((*it)["report"]["states"].dump(), std::string(R"({"file:motd":{"state":"in-place"}})"));
+        REQUIRE(!Text::contains(it->dump(), "/etc/motd"));
+        REQUIRE(engine.systemStates().at("file:motd").is == Is::InPlace);
         http.answer();
         REQUIRE((!onTrial() && !toUndo()));
     }

@@ -82,6 +82,8 @@ Column {
     GroupHeading { visible: view.one.known; text: qsTr("Computer") }
     UText { visible: view.one.known && !view.one.described; x: Theme.pad; width: parent.width - 2 * x; text: qsTr("Not reported."); color: Theme.muted }
     Repeater { model: view.one.computer; UFact { required name; required value; required property string key; width: view.width } }
+    GroupHeading { visible: view.one.system.count > 0; text: qsTr("Operating system settings") }
+    Repeater { model: view.one.system; UFact { required name; required value; required tone; required property string key; objectName: "system-" + key; width: view.width } }
     GroupHeading { visible: view.one.known; text: qsTr("Security") }
     UText { visible: view.one.known && !view.one.secured; x: Theme.pad; width: parent.width - 2 * x; text: qsTr("Not reported."); color: Theme.muted }
     Repeater { model: view.one.security; UFact { required name; required value; required property string key; width: view.width } }

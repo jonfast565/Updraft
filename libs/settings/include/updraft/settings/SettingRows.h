@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/MachineSettings.h"
+#include "updraft/model/SystemReport.h"
 #include "updraft/settings/Export.h"
 
 #include <functional>
@@ -19,6 +20,7 @@ struct UPDRAFT_SETTINGS_EXPORT SettingRow {
     base::Json value;                      // in force; null = nothing is set, and there is nothing to say about it
     base::Json own, fleet;                 // what the machine's own file has, and what the fleet would have; null = nothing
     std::string lock;                      // the lock that keeps it: the setting itself, a group of them, or "*"
+    SystemReport::States system;           // for what the operating system is to have: how it stands
 };
 
 // All settings of one agent, for whoever sits at the computer.

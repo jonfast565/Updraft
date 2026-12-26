@@ -3,7 +3,7 @@
 
 #include "updraft/agent/Export.h"
 #include "updraft/agent/PostureCollector.h"
-#include "updraft/agent/SystemKeeper.h"
+#include "updraft/agent/SystemRecordFile.h"
 #include "updraft/base/Json.h"
 #include "updraft/uds/Registry.h"
 

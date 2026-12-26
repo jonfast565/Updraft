@@ -3,6 +3,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/model/MachineSettings.h"
 #include "updraft/model/SystemItems.h"
+#include "updraft/model/SystemReport.h"
 
 using namespace updraft;
 using base::Json;
@@ -143,6 +144,37 @@ public:
             REQUIRE(SystemState::of(SystemState::word(is)) == is);
         REQUIRE(!SystemState::of("fine"));
     }
+
+    void whatIsReported()
+    {
+        using Is = SystemState::Is;
+        SystemReport r{"2026-12-26T10:00:00Z", {{"firewall", {Is::Failed, "no-rule: sshd (22/tcp)"}}, {"service:web", {Is::InPlace, ""}}, {"file:motd", {Is::Elsewhere, "managed"}}}, {{"file:motd", "put-back", ""}, {"file:motd", "set", ""}}};
+        const auto back = SystemReport::read(r.toJson());
+        REQUIRE(back);
+        REQUIRE((back->states == r.states && back->events.size() == 1));                      // a first setting is told by its state
+        UPDRAFT_COMPARE(r.facts()["kept.differing"].asInt(), std::int64_t(1));
+        UPDRAFT_COMPARE(r.facts()["setting.service.web.state"].asString(), std::string("in-place"));
+        r.states["updates"] = {Is::Unknown, "failed"};
+        UPDRAFT_COMPARE(r.facts()["kept.differing"].asString(), std::string("unknown"));      // never a pass
+        r.states["updates"] = {Is::Failed, "one\nline\x01 " + std::string(500, 'x')};
+        REQUIRE(SystemReport::read(r.toJson()));                                              // whatever a tool says can be sent
+        for (const char *bad : {R"({"at":"x","events":[]})", R"({"at":"x","states":{"door":{"state":"differs"}},"events":[]})", R"({"at":"x","states":{"firewall":{"state":"fine"}},"events":[]})", R"({"at":"x","states":{"service:":{"state":"differs"}},"events":[]})",
+                                R"({"at":"x","states":{"firewall":{"state":"differs","why":"a\nb"}},"events":[]})", R"({"at":"x","states":{},"events":[{"id":"firewall","what":"set"}]})", R"({"at":1,"states":{},"events":[]})"})
+            REQUIRE_MESSAGE(!SystemReport::read(*base::Json::parse(bad)), bad);
+        for (const auto &path : {"system.firewall", "system.services", "system.files"}) UPDRAFT_COMPARE(SystemReport::below(back->states, path).size(), std::size_t(1));
+    }
+
+    void whatPeopleReadAboutIt()
+    {
+        using Is = SystemState::Is;
+        SystemReport::States s{{"service:a", {Is::InPlace, ""}}, {"service:b", {Is::Failed, "no-service"}}, {"service:c", {Is::InPlace, ""}}, {"service:d", {Is::Impossible, "not-here"}}};
+        UPDRAFT_COMPARE(SystemWords::sum(s), std::string("2 of 4 not in place"));
+        UPDRAFT_COMPARE(base::Text::join(SystemWords::lines(s, 3), "|"), std::string("b: Could not be set: there is no such service|d: Not possible: this system has nothing like it|and 2 more"));
+        UPDRAFT_COMPARE(SystemWords::lines({{"firewall", {Is::Failed, "no-rule: sshd (22/tcp)"}}}, 5).front(), std::string("Could not be set: it would cut off sshd (22/tcp)"));
+        UPDRAFT_COMPARE(SystemWords::tally({{Is::InPlace, 40}, {Is::Impossible, 3}, {Is::Differs, 2}}), std::string("In place on 40, differs on 2, not possible on 3"));
+        REQUIRE((SystemWords::sum({}).empty() && SystemWords::tally({}).empty() && SystemWords::lines({}, 5).empty()));
+        UPDRAFT_COMPARE(SystemWords::name("preference:dock"), std::string("Preference dock"));
+    }
 };
 
 UPDRAFT_CASE(TstSystemItems, everythingIsRead)
@@ -154,3 +186,5 @@ UPDRAFT_CASE(TstSystemItems, layersComeTogetherByName)
 UPDRAFT_CASE(TstSystemItems, theValueFromBeforeStays)
 UPDRAFT_CASE(TstSystemItems, itStopsFighting)
 UPDRAFT_CASE(TstSystemItems, everyStateHasAWord)
+UPDRAFT_CASE(TstSystemItems, whatIsReported)
+UPDRAFT_CASE(TstSystemItems, whatPeopleReadAboutIt)

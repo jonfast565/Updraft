@@ -85,6 +85,27 @@ public:
         }
     }
 
+    void whatWasPutBack()
+    {
+        for (const std::string &url : Store::urls()) {
+            Bench b(url);
+            const auto system = [&](const std::string &at, const std::string &states, const std::string &events = "") { b.send(*Json::parse(R"({"type":"system","machine":")" + Store::kMachine + R"(","report":{"at":")" + at + R"(","states":{)" + states + R"(},"events":[)" + events + "]}}")); };
+            const std::string good = R"("firewall":{"state":"in-place"})", back = R"({"id":"firewall","what":"put-back"})";
+            system("1", good);
+            REQUIRE(b.changes().empty());
+            system("2", good, back);
+            system("2", good, back);                                             // the same report once more
+            system("3", R"("firewall":{"state":"unknown","why":"failed"})");       // nobody knows: no change
+            system("4", R"("firewall":{"state":"failed","why":"failed"},"file:motd":{"state":"in-place"})");
+            expect(b, Lines({"kept.firewall:  > put-back", "kept.file:motd:  > in-place", "kept.firewall: in-place > failed"}));
+            UPDRAFT_COMPARE(ChangeWords::name("kept.file:motd"), std::string("File motd"));
+            UPDRAFT_COMPARE(ChangeWords::text("kept.firewall", "", "put-back"), std::string("Changed by something else, and put back"));
+            UPDRAFT_COMPARE(ChangeWords::text("kept.firewall", "in-place", "failed"), std::string("In place to Could not be set"));
+            b.send(Json().set("type", "system").set("machine", Store::kMachine));
+            REQUIRE(b.changes().empty());
+        }
+    }
+
     void whatTheComputerIs()
     {
         for (const std::string &url : Store::urls()) {
@@ -258,3 +279,4 @@ UPDRAFT_CASE(TstChanges, systemPackagesFromTheCatalogue)
 UPDRAFT_CASE(TstChanges, nothingGrowsWithoutEnd)
 UPDRAFT_CASE(TstChanges, inWords)
 UPDRAFT_CASE(TstChanges, overTheApiAndTheCommandLine)
+UPDRAFT_CASE(TstChanges, whatWasPutBack)

@@ -46,7 +46,7 @@ public:
 // One agent's settings socket with a real file behind it; its window's changes go through what updraftd does with them.
 class Agent {
 public:
-    Agent(const std::string &name, const std::string &scope, const std::string &more = "") : m_server(m_reactor, [this](const std::string &m, const Json &p) { return SettingsEndpoint::handle(m_config, false, m, p); })
+    Agent(const std::string &name, const std::string &scope, const std::string &more = "") : m_server(m_reactor, [this](const std::string &m, const Json &p) { return SettingsEndpoint::handle(m_config, m_now, m, p); })
     {
         REQUIRE(m_dir.isValid());
         const std::string dir = m_dir.path().toStdString();
@@ -72,12 +72,14 @@ public:
         m_config = *c;
         m_server.broadcast("settingsChanged", Json(Json::Object{}));
     }
+    void system(SystemReport::States states) { m_now.system = std::move(states); m_server.broadcast("settingsChanged", Json(Json::Object{})); }
     void undo(const std::string &why) { m_config.undone = why; m_server.broadcast("settingsChanged", Json(Json::Object{})); }
 
 private:
     QTemporaryDir m_dir;
     io::QtReactor m_reactor;
     AgentConfig m_config;
+    SettingsEndpoint::Now m_now;
     ipc::Server m_server;
 };
 
@@ -215,6 +217,23 @@ public:
         REQUIRE(b.desk()->said().isEmpty());
     }
 
+    void howTheSystemsSettingsStand()
+    {
+        using Is = SystemState::Is;
+        const std::string name = named("s");
+        Agent a(name, "system", R"(,"report":{"url":"https://fleet.example.org/v1/report"},"system":{"apply":"keep","firewall":"on","services":{"web":{"system":"linux","service":"nginx","state":"running"},"mail":{"system":"linux","service":"postfix","state":"off"}}})");
+        Bench b({QString::fromStdString(name)});
+        b.desk()->start();
+        UPDRAFT_TRY(b.from("system.firewall") == "This computer", 5000);
+        a.system({{"firewall", {Is::InPlace, ""}}, {"service:web", {Is::InPlace, ""}}, {"service:mail", {Is::Impossible, "no-service"}}});
+        UPDRAFT_TRY(b.from("system.services") == "1 of 2 not in place", 5000);
+        UPDRAFT_COMPARE(b.from("system.firewall"), QString("This computer"));
+        b.desk()->choose("system.services");
+        REQUIRE((b.desk()->about().contains("mail: Not possible: there is no such service") && b.desk()->about().contains("web: In place")));
+        b.desk()->setSearch("operating system");
+        b.look("40-settings-system");
+    }
+
     void theFleetsValueIsKeptAndGivenBack()
     {
         const std::string name = named("c");
@@ -338,3 +357,4 @@ UPDRAFT_CASE(TstSettingsPage, theFleetsValueIsKeptAndGivenBack)
 UPDRAFT_CASE(TstSettingsPage, aBadChangeAsksNobody)
 UPDRAFT_CASE(TstSettingsPage, twoAgentsAreTwoSetsOfSettings)
 UPDRAFT_CASE(TstSettingsPage, aComputerJoinsAFleet)
+UPDRAFT_CASE(TstSettingsPage, howTheSystemsSettingsStand)

@@ -32,6 +32,29 @@ Item {
             UInfo { visible: pane.desk.ordered; about: qsTr("the order"); words: qsTr("When two groups set the same setting for a machine, the lower one counts.") }
         }
         UText { objectName: "whyNotChange"; width: parent.width; visible: text !== ""; text: pane.desk.whyNotChange !== "" ? pane.desk.whyNotChange : pane.desk.whyNotClear; color: Theme.muted; font.pixelSize: Theme.small }
+        Column {
+            objectName: "stands"
+            width: parent.width
+            visible: stand.count > 0
+            spacing: 2
+            Repeater {
+                id: stand
+                model: pane.desk.stands
+                Row {
+                    id: one
+                    required property string key
+                    required property string text
+                    required property string line
+                    required property int tone
+                    required property string machine
+                    width: parent?.width ?? 0
+                    spacing: 8
+                    UButton { id: go; objectName: "standsAt-" + one.key; visible: one.machine !== ""; kind: "quiet"; text: one.text; onClicked: pane.desk.place = "machine:" + one.machine }
+                    UText { id: what; visible: !go.visible; text: one.text; font.pixelSize: Theme.small }
+                    UText { objectName: "stand-" + one.key; width: parent.width - x; anchors.verticalCenter: parent.verticalCenter; text: one.line; color: Theme.tones[one.tone]; font.pixelSize: Theme.small }
+                }
+            }
+        }
         ToneNote { objectName: "settingsNote"; width: parent.width; text: pane.desk.note; tone: 4 }
         Row {
             width: parent.width

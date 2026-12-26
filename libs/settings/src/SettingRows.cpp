@@ -59,6 +59,7 @@ Json SettingRows::toJson() const
         Json o = Json().set("path", r.path).set("source", sourceName(r.source));
         for (const auto &[key, v] : {std::pair<const char *, const Json *>{"value", &r.value}, {"own", &r.own}, {"fleet", &r.fleet}}) if (!v->isNull()) o.set(key, *v);
         if (!r.lock.empty()) o.set("lock", r.lock);
+        if (!r.system.empty()) o.set("system", SystemReport::toJson(r.system));
         list.push(std::move(o));
     }
     return Json().set("version", version).set("rows", std::move(list));
@@ -72,7 +73,7 @@ std::optional<SettingRows> SettingRows::fromJson(const Json &o)
     for (const Json &one : o["rows"].array()) {
         const auto source = std::find(std::begin(kSources), std::end(kSources), one["source"].asString());
         if (source == std::end(kSources) || !LocalSettings::any(one["path"].asString())) return std::nullopt;
-        all.rows.push_back({one["path"].asString(), Source(source - std::begin(kSources)), one["value"], one["own"], one["fleet"], one["lock"].asString()});
+        all.rows.push_back({one["path"].asString(), Source(source - std::begin(kSources)), one["value"], one["own"], one["fleet"], one["lock"].asString(), SystemReport::statesFrom(one["system"]).value_or(SystemReport::States{})});
     }
     return all;
 }

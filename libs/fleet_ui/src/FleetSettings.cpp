@@ -41,6 +41,8 @@ void FleetSettings::load(By by)
         m_layers.clear();
         for (const Json &l : body["layers"].array()) m_layers.push_back({{q(l["scope"].asString()), q(l["name"].asString())}, l["settings"], q(l["by"].asString())});
         m_waiting = int(body["waiting"].asInt());
+        if (std::any_of(m_layers.begin(), m_layers.end(), [](const Layer &l) { return l.settings["system"].isObject(); })) loadStates();
+        else m_states.clear();
         emit changed();
     }, [this, by](const QString &why) {
         m_problem = why;
@@ -49,9 +51,26 @@ void FleetSettings::load(By by)
     });
 }
 
+// How those of the operating system stand on each machine. Without an answer, what was known stays.
+void FleetSettings::loadStates()
+{
+    ask(kPath + QStringLiteral("/states"), By::Timer, [this](const Json &body) {
+        m_states.clear();
+        for (const auto &[id, states] : body["machines"].object()) if (auto s = SystemReport::statesFrom(states)) m_states.emplace(q(id), std::move(*s));
+        emit statesChanged();
+    }, [](const QString &) {});
+}
+
+SystemReport::States FleetSettings::statesOf(const QString &machine) const
+{
+    const auto it = m_states.find(machine);
+    return it == m_states.end() ? SystemReport::States{} : it->second;
+}
+
 void FleetSettings::empty()
 {
     ++m_turn;
+    m_states.clear();
     m_layers.clear();
     m_machine = Json();
     m_machineId.clear();

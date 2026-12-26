@@ -32,7 +32,7 @@ SystemServices::Found SystemServices::find(const std::string &name)
     if (!m_all) m_all = m_machine->services();
     if (!m_all->reason.empty()) return {m_all->reason, {}};
     const std::string low = Text::lowerUnicode(name);
-    const auto is = [&](const Service &s) { return s.name == name || s.name == name + ".service" || (SystemKeeper::here() == "windows" && Text::lowerUnicode(s.name) == low); };
+    const auto is = [&](const Service &s) { return s.name == name || s.name == name + ".service" || (SystemRecordFile::here() == "windows" && Text::lowerUnicode(s.name) == low); };
     const auto it = std::find_if(m_all->items.begin(), m_all->items.end(), is);
     return {"", it == m_all->items.end() ? std::nullopt : std::optional(*it)};
 }

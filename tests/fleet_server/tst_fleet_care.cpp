@@ -302,6 +302,23 @@ public:
         }
     }
 
+    void howTheSystemsSettingsStand()
+    {
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            s.report(telemetry(Store::kMachine, "Desk", Json().set("cpu.percent", 1)), 0);
+            const auto store = [&](const char *report) { return s.reports->store(Json(Json::Array{Json().set("type", "system").set("machine", Store::kMachine).set("report", *Json::parse(report))}), s.now); };
+            UPDRAFT_COMPARE(store(R"j({"at":"1","states":{"firewall":{"state":"failed","why":"no-rule: sshd (22/tcp)"},"service:web":{"state":"in-place"}},"events":[]})j"), 1);
+            UPDRAFT_COMPARE(store(R"({"at":"2","states":{"door":{"state":"in-place"}},"events":[]})"), 0);
+            const Json one = s.machines->machine(Store::kMachine, s.now);
+            UPDRAFT_COMPARE(one["system"]["firewall"]["why"].asString(), std::string("no-rule: sshd (22/tcp)"));
+            UPDRAFT_COMPARE(one["facts"]["kept.differing"].asInt(), std::int64_t(1));
+            UPDRAFT_COMPARE(one["facts"]["setting.service.web.state"].asString(), std::string("in-place"));
+            UPDRAFT_COMPARE(store("null"), 1);                                 // none of it is kept any longer
+            REQUIRE((s.machines->machine(Store::kMachine, s.now)["system"].isNull() && !s.machines->machine(Store::kMachine, s.now)["facts"].contains("kept.differing")));
+        }
+    }
+
     // ---- waking ---------------------------------------------------------------------------------------------------
 
     void aSleepingMachineIsMatchedWithOneThatCanWakeIt()
@@ -877,3 +894,4 @@ UPDRAFT_CASE(TstFleetCare, updraftctlTakesPartOfAnIdOrALabel)
 UPDRAFT_CASE(TstFleetCare, updraftctlFindsAndPushesToWhatItFound)
 UPDRAFT_CASE(TstFleetCare, aMachineHearsWhatItFails)
 UPDRAFT_CASE(TstFleetCare, theAnswerToAReportSaysIt)
+UPDRAFT_CASE(TstFleetCare, howTheSystemsSettingsStand)

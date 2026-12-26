@@ -10,6 +10,7 @@
 #include "updraft/model/InstallPermit.h"
 #include "updraft/model/PolicyTarget.h"
 #include "updraft/model/StepBack.h"
+#include "updraft/model/SystemReport.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/base/SystemStats.h"
@@ -101,6 +102,7 @@ public:
 
     void ownFileChanged();                                                 // somebody here changed the settings: read them again when idle
     bool waitsWithSettings() const { return m_reloadWanted; }
+    SystemReport::States systemStates() const;     // how the operating system's settings stand; empty while nothing is kept
     void checkNow();                                                       // fetch policy now, enqueue what it requires
     bool install(const std::string &product, const std::string &version, std::string *err);   // explicit target (install/update/downgrade)
     bool rollback(const std::string &product, const std::string &version, std::string *err);  // empty version = the previous one
@@ -485,6 +487,7 @@ private:
     void maybeQueueWake();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
     void maybeQueueDisks();
+    void maybeQueueSystem();
     void maybeQueueAccounts();
     void queueAdminTerms();          // those there are or were lately; nothing on a machine that never had any
     void startAccountKeeper();       // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
@@ -607,6 +610,7 @@ private:
     bool settingsProven() const;
     void settingsReached();
     SystemRunner::Make m_systemMake;             // empty: this machine
+    std::vector<SystemReport::Event> m_systemEvents;       // not reported yet
     std::unique_ptr<SystemRunner> m_system;      // while there is something to keep, or to put back
     std::optional<int> m_looked;                 // how many exchanges with the server had begun when the last pass was over
     PostureRunner::Collect m_postureCollect;     // empty: the machine's own

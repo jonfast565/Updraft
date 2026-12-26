@@ -1,4 +1,5 @@
 #include "SettingsDesk.h"
+#include "SystemStore.h"
 
 #include "Assignments.h"
 #include "FleetFields.h"
@@ -265,7 +266,20 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string &id) const
             settings.set(e->path, Json().set("value", SettingsSchema::at(l->settings, e->path)).set("from", l->scope == "group" || l->scope == "category" ? l->scope + " " + l->name : l->scope));
     for (const Part part : kParts)
         if (const auto f = file(id, part)) files.set(column(part), Json().set("serial", f->serial).set("current", f->settings.dump() == all.wanted(id, k.groups, part).dump()));
-    return {200, Json().set("settings", std::move(settings)).set("groups", words(k.groups)).set("files", std::move(files)).set("seen", k.seen).set("ok", true)};
+    return {200, Json().set("settings", std::move(settings)).set("groups", words(k.groups)).set("files", std::move(files)).set("seen", k.seen).set("system", systemOf(id)).set("ok", true)};
+}
+
+Json SettingsDesk::systemOf(const std::string &machine) const
+{
+    const auto all = SystemStore(m_db).all(machine);
+    return all.empty() ? Json() : updraft::SystemReport::toJson(all.begin()->second.states);
+}
+
+SettingsDesk::Answer SettingsDesk::states() const
+{
+    Json machines = Json::Object{};
+    for (const auto &[id, report] : SystemStore(m_db).all()) machines.set(id, updraft::SystemReport::toJson(report.states));
+    return {200, Json().set("machines", std::move(machines)).set("ok", true)};
 }
 
 // ---- what a person has to sign --------------------------------------------------------------------------------------------------

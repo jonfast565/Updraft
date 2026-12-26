@@ -23,11 +23,25 @@ function(updraft_qt_printers name)
   endif()
 endfunction()
 
+function(updraft_test_parts name)
+  set(first 1)
+  foreach(last ${ARGN})
+    add_test(NAME ${name}_from_${first} COMMAND ${name} --first=${first} --last=${last})
+    math(EXPR first "${last} + 1")
+  endforeach()
+  if(first EQUAL 1)
+    add_test(NAME ${name} COMMAND ${name})
+  else()
+    add_test(NAME ${name}_from_${first} COMMAND ${name} --first=${first})
+  endif()
+endfunction()
+
 # updraft_add_test(name [QT] [QT_APP] [OWN_MAIN] SOURCES ... LIBS ...): a doctest suite, linking base for the std
 # helpers in tests/support. QT links Qt Core and Test (suites still using Qt types), QT_APP runs it under a
 # QCoreApplication, OWN_MAIN means it defines main().
+# PARTS 9 12: its cases run side by side as 1-9, 10-12 and 13 to the last, for a suite that takes long. Each case is in exactly one part.
 function(updraft_add_test name)
-  cmake_parse_arguments(T "QT;QT_APP;OWN_MAIN;STATIC_BASE" "" "SOURCES;LIBS" ${ARGN})
+  cmake_parse_arguments(T "QT;QT_APP;OWN_MAIN;STATIC_BASE" "" "SOURCES;LIBS;PARTS" ${ARGN})
   add_executable(${name} ${T_SOURCES})
   if(T_OWN_MAIN)
     target_link_libraries(${name} PRIVATE updraft_doctest)
@@ -46,7 +60,7 @@ function(updraft_add_test name)
   if(NOT T_STATIC_BASE)   # STATIC_BASE: base comes static with LIBS, and MSVC refuses both copies
     target_link_libraries(${name} PRIVATE Updraft::base)   # the std helpers in tests/support build on base
   endif()
-  add_test(NAME ${name} COMMAND ${name})
+  updraft_test_parts(${name} ${T_PARTS})
 endfunction()
 
 # A GUI suite (tests/gui): doctest under a QApplication, with Qt Widgets and QtTest's input helpers.
@@ -460,7 +474,7 @@ add_dependencies(tst_portal updraft-swap)
 updraft_add_test(tst_self_service SOURCES agent/tst_self_service.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_task_runner SOURCES agent/tst_task_runner.cpp support/TestFleet.h LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_restart SOURCES agent/tst_restart.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
-updraft_add_test(tst_agent SOURCES agent/tst_agent.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
+updraft_add_test(tst_agent PARTS 9 12 30 SOURCES agent/tst_agent.cpp LIBS Updraft::io_curl Updraft::ipc Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_system_values SOURCES agent/tst_system_values.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_system_keeper SOURCES agent/tst_system_keeper.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_agent_settings SOURCES agent/tst_agent_settings.cpp LIBS Updraft::agent Updraft::settings Updraft::ipc updraft_testsupport)

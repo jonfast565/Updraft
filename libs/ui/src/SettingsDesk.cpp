@@ -170,8 +170,15 @@ QVariantMap SettingsDesk::shown(const Row &r) const
     QString value = !n.sure ? tr("Default") : words(r.path, n.value);
     if (r.path == "root_certificate" && !n.value.isNull()) value = q(current()->view()["root"].asString()).left(16);
     if (value.isEmpty()) value = secret ? tr("Not set") : tr("None");
-    return {{"key", q(r.path)}, {"group", name.section}, {"text", name.name}, {"value", value}, {"from", fromText(n.source)}, {"control", int(control)}, {"on", n.value.asBool()}, {"options", options}, {"option", option},
+    return {{"key", q(r.path)}, {"group", name.section}, {"text", name.name}, {"value", value}, {"from", stands(r).isEmpty() ? fromText(n.source) : stands(r)}, {"control", int(control)}, {"on", n.value.asBool()}, {"options", options}, {"option", option},
             {"able", whyNotChange(&r).isEmpty()}, {"changed", current()->drafts.changed(r.path)}};
+}
+
+// Only when it isn't as it should be: then that is what somebody looks for in the list.
+QString SettingsDesk::stands(const Row &r)
+{
+    const bool fine = std::all_of(r.system.begin(), r.system.end(), [](const auto &s) { return s.second.is == SystemState::Is::InPlace; });
+    return fine ? QString() : q(SystemWords::sum(r.system));
 }
 
 void SettingsDesk::refill()
@@ -229,6 +236,7 @@ QStringList SettingsDesk::about() const
     if (!r->fleet.isNull()) all << tr("The fleet: %1").arg(words(r->path, r->fleet));
     if (!n.own.isNull() && n.source != Source::Here && r->path != "root_certificate") all << tr("This computer: %1").arg(words(r->path, n.own));
     if (!r->lock.empty() && r->lock != r->path) all << (r->lock == "*" ? tr("Everything is kept from the fleet here.") : tr("Kept with all of “%1”.").arg(q(r->lock)));
+    for (const std::string &line : SystemWords::lines(r->system, 5)) all << q(line);
     if (const QString why = whyNotChange(); !why.isEmpty()) all << why;
     return all;
 }

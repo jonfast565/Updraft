@@ -9,7 +9,8 @@ namespace updraft::fleet {
 
 const std::vector<ObjectDef> &RuleSchema::objects()
 {
-    static const std::vector<std::string> kOnOff{"on", "off"}, kYesNo{"yes", "no"}, kInstalled{"installed", "absent"};
+    static const std::vector<std::string> kOnOff{"on", "off"}, kYesNo{"yes", "no"}, kInstalled{"installed", "absent"},
+        kStates{"in-place", "differs", "failed", "changed-back", "elsewhere", "impossible", "restart"};
     static const std::vector<ObjectDef> defs = {
         {"agent", "The update agent on the machine", false,
          {{"version", FieldType::Version, "agent.version", {}, "Agent release"},
@@ -54,6 +55,10 @@ const std::vector<ObjectDef> &RuleSchema::objects()
         {"accounts", "The local accounts people can sign in with, without root, with report.accounts on", false,
          {{"admins", FieldType::Number, "accounts.admins", {}, "How many of them are administrators; unknown unless that is certain of each", true},
           {"enabled", FieldType::Number, "accounts.enabled", {}, "How many of them are not locked; unknown unless that is certain of each", true}}},
+        {"kept", "The settings of the operating system that the fleet keeps, with system.apply not off", false,
+         {{"differing", FieldType::Number, "kept.differing", {}, "How many of them are not as they should be; unknown unless that is certain of each. Those that are managed elsewhere or not possible there don't count", true}}},
+        {"setting", "One of them, written setting.<name>.state: setting.firewall.state, setting.service.web.state", true,
+         {{"state", FieldType::Choice, "setting.%1.state", {}, "How it stands there", true, kStates}}},
         {"volume", "One local volume, with report.disks on, written volume.<name>.<field>; the system's is always called system", true,
          {{"free", FieldType::Size, "volume.%1.free_gb", "GB", "Free space"},
           {"total", FieldType::Size, "volume.%1.total_gb", "GB", "Its size"},

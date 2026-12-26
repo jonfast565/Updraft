@@ -543,7 +543,7 @@ public:
     }
     static SettingShape registry()
     {
-        return list("Value", "system.registry", {Make::text("key", "Key in HKEY_LOCAL_MACHINE", &SystemItems::registryKeyProblem, "Such as SOFTWARE\\Example.", true), Make::text("name", "Name", &SystemItems::wordProblem, "Empty: the key's default value."),
+        return list("Value", "system.registry", {Make::text("key", "Key in HKEY_LOCAL_MACHINE", &SystemItems::registryKeyProblem, "Such as SOFTWARE\\Example.", true), Make::text("name", "Value name", &SystemItems::wordProblem, "Empty: the key's default value."),
                                                 Make::choice("type", "Type", {"Text", "Text with %variables%", "Number, 32 bits", "Number, 64 bits", "Several lines"}, {"sz", "expand", "dword", "qword", "multi"}), value()},
                     Json().set("type", "sz").set("value", ""), [](const Json &o) { return o["key"].asString() + "\\" + o["name"].asString() + " = " + o["value"].asString(); });
     }

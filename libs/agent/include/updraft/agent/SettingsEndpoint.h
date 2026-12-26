@@ -2,6 +2,7 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/ipc/Server.h"
+#include "updraft/model/SystemReport.h"
 
 #include <functional>
 #include <string>
@@ -12,16 +13,20 @@ namespace updraft::agent {
 // it is where they would switch it on again. It never changes anything (OwnFile does, with an administrator's rights), and tells no secret.
 class UPDRAFT_AGENT_EXPORT SettingsEndpoint {
 public:
-    using Waiting = std::function<bool()>;                                    // new settings are there, but the agent is still busy
-    SettingsEndpoint(io::Reactor &reactor, const AgentConfig &config, Waiting waiting);
+    struct Now {
+        bool waiting = false;                                                 // new settings are there, but the agent is still busy
+        SystemReport::States system;                                          // how those of the operating system stand
+    };
+    using Ask = std::function<Now()>;
+    SettingsEndpoint(io::Reactor &reactor, const AgentConfig &config, Ask ask);
     bool listen(const std::string &agentName, std::string *err);
     void announce();                                                          // the file is another one now
     void setPeerLookup(ipc::Server::PeerLookup f) { m_server.setPeerLookup(std::move(f)); }   // tests
     // settings, and settingsCheck {"edit"}: {"problem": ""}, whether that edit would be taken
-    static ipc::Reply handle(const AgentConfig &config, bool waiting, const std::string &method, const base::Json &params);
+    static ipc::Reply handle(const AgentConfig &config, const Now &now, const std::string &method, const base::Json &params);
 
 private:
-    static base::Json view(const AgentConfig &config, bool waiting);
+    static base::Json view(const AgentConfig &config, const Now &now);
     const AgentConfig &m_config;
     ipc::Server m_server;
 };

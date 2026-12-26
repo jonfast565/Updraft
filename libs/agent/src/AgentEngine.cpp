@@ -1863,6 +1863,32 @@ void AgentEngine::maybeQueueDisks()
     queueRecord(r);
 }
 
+SystemReport::States AgentEngine::systemStates() const
+{
+    const bool kept = m_system && m_system->wished().apply != SystemItems::Apply::Off && m_system->last();
+    return kept ? m_system->last()->states : SystemReport::States{};
+}
+
+// When it changed, when something was put back, and once a day. Once more, without a report, when none of it is kept any longer.
+void AgentEngine::maybeQueueSystem()
+{
+    const std::string kSent = "system.report.ts", kSig = "system.report.sig";
+    const auto last = StoredValues::time(m_db.setting(kSent));
+    const bool on = m_config.systemItems.apply != SystemItems::Apply::Off;
+    if (m_config.report.url.empty() || (!on && !last)) return;
+    if (on && (!m_system || !m_system->last())) return;            // systemLooked() comes back here
+    const base::TimePoint now = base::Time::now();
+    const SystemReport report{base::Time::toIso(now), systemStates(), m_systemEvents};
+    const std::string sig = on ? base::Crypto::sha256Hex(m_config.report.url + SystemReport::toJson(report.states).dump()) : std::string();
+    if (on && m_systemEvents.empty() && sig == m_db.setting(kSig) && last && now >= *last && now - *last < std::chrono::hours(24)) return;
+    base::Json r = base::Json().set("type", "system").set("machine", machineHash());
+    if (on) r.set("report", report.toJson());
+    m_systemEvents.clear();
+    m_db.setSetting(kSig, sig);
+    m_db.setSetting(kSent, on ? StoredValues::timeText(now) : std::string());
+    queueRecord(r);
+}
+
 // When it changed and once a day. After the owner turned it off once more, without a report: the server then forgets what it had.
 void AgentEngine::maybeQueueAccounts()
 {
@@ -1924,6 +1950,7 @@ void AgentEngine::maybeQueueState()
     maybeQueueWake();
     maybeQueueTelemetry();
     maybeQueueDisks();
+    maybeQueueSystem();
     maybeQueueAccounts();
     queueAdminTerms();
     maybeQueueSoftware();
@@ -2784,8 +2811,8 @@ bool AgentEngine::serverRefused(const base::Json &answer)
 
 SystemKeeper AgentEngine::systemKeeper(const SystemKeeper::Cancelled &cancelled) const
 {
-    const std::string file = m_config.stateDir + SystemKeeper::kFile;
-    if (m_config.scope != Scope::System) return {file, {}, SystemKeeper::here(), "own-user", cancelled};
+    const auto file = SystemRecordFile::at(m_config.stateDir + SystemRecordFile::kName);
+    if (m_config.scope != Scope::System) return {file, {}, SystemRecordFile::here(), "own-user", cancelled};
     const auto make = m_machine ? m_machine : ManagedSystem::here();
     const auto services = std::make_shared<SystemServices>(make ? make(cancelled) : nullptr);
     std::vector<std::string> own{m_config.stateDir};
@@ -2795,13 +2822,13 @@ SystemKeeper AgentEngine::systemKeeper(const SystemKeeper::Cancelled &cancelled)
     SystemKeeper::Parts parts = SystemParts::here(cancelled, ours);
     parts[SystemItem::Kind::Service] = std::make_shared<ServicePart>(services);
     parts[SystemItem::Kind::File] = std::make_shared<FilePart>(m_config.stateDir + "/system-kept", own, services);
-    return {file, std::move(parts), SystemKeeper::here(), "not-here", cancelled};
+    return {file, std::move(parts), SystemRecordFile::here(), "not-here", cancelled};
 }
 
 void AgentEngine::startSystemKeeper()
 {
     // Without anything to keep there may still be something to put back: settings that were on trial and failed.
-    if (m_config.systemItems.apply == SystemItems::Apply::Off && !base::Fs::existsAny(m_config.stateDir + SystemKeeper::kFile)) return;
+    if (m_config.systemItems.apply == SystemItems::Apply::Off && !base::Fs::existsAny(m_config.stateDir + SystemRecordFile::kName)) return;
     std::string ignored;
     const auto locks = SettingsKeeper::locksOf(base::Json::parse(m_config.own).value_or(base::Json()), &ignored);
     SystemKeeper::Wish wish{m_config.systemItems, SystemKeeper::locked(locks), m_settings->onTrial()};
@@ -2813,6 +2840,9 @@ void AgentEngine::startSystemKeeper()
 void AgentEngine::systemLooked()
 {
     for (const auto &c : m_system->last()->changes) record(c.what == "failed" ? "warn" : "info", {}, "operating system: " + c.id + ": " + c.what + (c.why.empty() ? "" : " (" + c.why + ")"));
+    for (const auto &c : m_system->last()->changes) if (SystemReport::tells(c.what) && m_systemEvents.size() < SystemReport::kMostEvents) m_systemEvents.push_back({c.id, c.what, c.why});
+    maybeQueueSystem();
+    emitEvent("systemChanged", base::Json(base::Json::Object{}));
     if (!m_settings->onTrial()) return;
     m_looked = m_outbox->begun();
     m_outbox->flushFresh();
@@ -2830,7 +2860,7 @@ void AgentEngine::settingsReached()
 {
     if (!m_settings->onTrial()) return;
     // First that nothing is to be put back any more. The other way round, settings that count could be taken for failed ones.
-    if (m_system && !SystemKeeper::confirm(m_config.stateDir + SystemKeeper::kFile)) return log("error", {}, "cannot write " + m_config.stateDir + SystemKeeper::kFile);
+    if (m_system && !SystemKeeper::confirm(SystemRecordFile::at(m_config.stateDir + SystemRecordFile::kName))) return log("error", {}, "cannot write " + m_config.stateDir + SystemRecordFile::kName);
     m_settings->reached();
     m_outbox->setNewConnections(false);
     if (!m_system) return;

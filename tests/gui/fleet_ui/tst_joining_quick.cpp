@@ -478,6 +478,54 @@ public:
         UPDRAFT_TRY(b.setting("check_interval_minutes", "from") == "Site: Berlin", 10000);
     }
 
+    // What the machines say about the settings of their operating system, for all of them and for one.
+    void howTheSystemsSettingsStand()
+    {
+        Bench b;
+        b.two();
+        b.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
+        UPDRAFT_TRY(b.shown("settings"), 10000);
+        b.change("system.firewall", [](SettingForm *f) { f->setOption(0); });
+        UPDRAFT_COMPARE(b.setting("system.firewall", "value"), QString("On"));
+        UPDRAFT_COMPARE(b.setting("system.firewall", "note"), QString("“These settings” is off"));
+        b.change("system.apply", [](SettingForm *f) { f->setOption(2); });
+        const auto system = [&](const std::string &id, const char *states) { b.report(id, id == kLobby ? "Lobby" : "Hall", Json(Json::Object{}), Json().set("type", "system").set("machine", id).set("report", Json().set("at", id).set("states", *Json::parse(states)).set("events", Json(Json::Array{})))); };
+        system(kLobby, R"({"firewall":{"state":"in-place"}})");
+        system(kHall, R"j({"firewall":{"state":"failed","why":"no-rule: sshd (22/tcp)"}})j");
+        b.settings()->retry();
+        UPDRAFT_TRY(b.setting("system.firewall", "note") == "Not in place on 1 of 2", 10000);
+        b.settings()->choose("system.firewall");
+        UPDRAFT_TRY_COMPARE(b.text("stand-firewall"), QString("In place on 1, could not be set on 1"), 5000);
+        UPDRAFT_COMPARE(b.text("stand-" + q(kHall)), QString("Could not be set: it would cut off sshd (22/tcp)"));
+        b.type("settingSearch", "operating system");
+        b.look("settings-system");
+        b.click("standsAt-" + q(kHall));
+        UPDRAFT_COMPARE(b.settings()->place(), "machine:" + q(kHall));
+        UPDRAFT_TRY(b.setting("system.firewall", "note") == "Could not be set", 10000);
+        b.settings()->open({"group", "kiosks"});
+        UPDRAFT_COMPARE(b.setting("system.firewall", "note"), QString("Not in place on 1 of 2"));
+        b.settings()->open({"group", "lab"});
+        UPDRAFT_COMPARE(b.setting("system.firewall", "note"), QString());
+        b.settings()->open({"group", "kiosks"});
+        const auto form = [&](const QString &path, const std::vector<std::pair<QString, QString>> &parts) {
+            b.settings()->choose(path);
+            b.settings()->change();
+            UPDRAFT_TRY(b.shown("yes"), 5000);
+            b.settings()->form()->add();
+            for (const auto &[key, text] : parts) b.settings()->form()->setPart(key, text);
+            QuickLook::settle();
+            b.look("setting-" + path);
+            b.settings()->form()->close();
+            UPDRAFT_TRY(!b.shown("yes"), 5000);
+        };
+        form("system.files", {{"name", "motd"}, {"path", "/etc/motd"}, {"text", "Welcome.\nThis computer belongs to the library."}});
+        form("system.services", {{"name", "web"}, {"service", "nginx"}});
+        form("system.registry", {{"name", "lock"}});
+        b.desk()->openMachine(q(kHall));
+        UPDRAFT_TRY(b.shown("system-firewall"), 10000);
+        b.look("machine-system");
+    }
+
     // What could run code waits until a person has read and signed it.
     void aPersonSignsWhatCouldRunCode()
     {
@@ -713,3 +761,4 @@ UPDRAFT_CASE(TstJoiningQuick, everySettingHasANameAndAFieldThatFits)
 UPDRAFT_CASE(TstJoiningQuick, theFormAgreesWithTheAgent)
 UPDRAFT_CASE(TstJoiningQuick, aProposedSettingGoesOnToItsSignature)
 UPDRAFT_CASE(TstJoiningQuick, whoMayBecomeAdministratorIsSigned)
+UPDRAFT_CASE(TstJoiningQuick, howTheSystemsSettingsStand)

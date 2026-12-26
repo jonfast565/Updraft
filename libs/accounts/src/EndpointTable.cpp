@@ -61,6 +61,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"GET", "/admin/machine-settings", Access::Operator},
         {"PUT", "/admin/machine-settings", Access::Signing},
         {"GET", "/admin/machine-settings/machines/*", Access::Operator},
+        {"GET", "/admin/machine-settings/states", Access::Operator},
         {"GET", "/admin/machine-settings/waiting", Access::Operator},
         {"POST", "/admin/machine-settings/signed", Access::Operator},   // machines check whose signature it is
         {"GET", "/admin/machines", Access::Viewer},

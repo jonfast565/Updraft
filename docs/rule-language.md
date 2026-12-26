@@ -110,6 +110,8 @@ Every field has one type, and the type decides the operators and the form of the
 | `disks.failing` | Whether a disk says that it is failing; unknown unless every disk could be asked | choice (`"yes"`, `"no"`) | `disks.failing` | `==`, `!=`, `exists`, `missing` |
 | `accounts.admins` | How many of them are administrators; unknown unless that is certain of each | number | `accounts.admins` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `accounts.enabled` | How many of them are not locked; unknown unless that is certain of each | number | `accounts.enabled` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `kept.differing` | How many of them are not as they should be; unknown unless that is certain of each. Those that are managed elsewhere or not possible there don't count | number | `kept.differing` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `setting.<name>.state` | How it stands there | choice (`"in-place"`, `"differs"`, `"failed"`, `"changed-back"`, `"elsewhere"`, `"impossible"`, `"restart"`) | `setting.<name>.state` | `==`, `!=`, `exists`, `missing` |
 | `volume.<name>.free` | Free space | size (reported in GB) | `volume.<name>.free_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `volume.<name>.total` | Its size | size (reported in GB) | `volume.<name>.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `volume.<name>.used_percent` | Used share, 0 to 100 | number | `volume.<name>.used_percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
@@ -122,8 +124,6 @@ Every field has one type, and the type decides the operators and the form of the
 | `product.<name>.channel` | Update channel | text | `product.<name>.channel` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `product.<name>.ready` | Version downloaded and waiting to install | version | `product.<name>.ready` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `tag.<name>.set` | Whether the machine has the tag; a machine without it is a definite no | bool | `tag.<name>.set` | `==`, `!=`, `exists`, `missing` |
-
-Size units: B, KB, MB, GB, TB. Duration units: s, m, h, d.
 
 Size units: B, KB, MB, GB, TB. Duration units: s, m, h, d.
 

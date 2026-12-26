@@ -397,6 +397,7 @@ bool FleetServer::handleSettings(const ResponderPtr &s, const Request &r, const 
     const auto now = Time::now();
     ServerSigner::Answer a{404, message(false, "not found")};
     if (r.path == all) a = r.method == "GET" ? m_settings->list(now) : m_settings->change(body, caller.label(), now);
+    else if (r.path == all + "/states") a = m_settings->states();
     else if (r.path == all + "/waiting") a = m_settings->waiting(now);
     else if (r.path == all + "/signed") a = m_settings->takeSigned(body, caller.label(), now);
     else if (r.path.starts_with(one)) a = m_settings->machine(r.path.substr(one.size()));
