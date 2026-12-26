@@ -476,6 +476,18 @@ public:
             rotating.s.clock += 15 * 60;
             UPDRAFT_COMPARE(rotating.s.call("POST", "/admin/session/renew", token).status, 200);
         }
+        // The provider took the old one, and then its keys can't be read: the new one is kept, and nothing is confirmed.
+        rotating.idp.key = rotating.idp.published = std::make_shared<SigningKey>(SigningKey::Kind::Rsa, "k2");
+        rotating.idp.raw["/keys"] = "junk";
+        rotating.s.clock += 15 * 60;
+        for (int i = 0; i < 2; ++i) {
+            UPDRAFT_COMPARE(rotating.s.call("POST", "/admin/session/renew", token).status, 503);
+            UPDRAFT_COMPARE(rotating.s.call("GET", "/admin/machines", token).status, 401);
+        }
+        rotating.idp.raw.clear();
+        rotating.s.clock += 61;
+        UPDRAFT_COMPARE(rotating.s.call("POST", "/admin/session/renew", token).status, 200);
+        UPDRAFT_COMPARE(rotating.s.call("GET", "/admin/machines", token).status, 200);
         Company none;       // without one the session is short and ends
         none.idp.giveRefresh = false;
         const auto in = none.signIn();

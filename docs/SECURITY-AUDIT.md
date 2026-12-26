@@ -96,12 +96,12 @@ Several read-only reviewers went through the agent, the servers, the console, th
 | Low (old Mac OS X) | The signer's name was looked for in the whole answer of `pkgutil`, a package's own name included. | Only below "Certificate Chain:". *Not tried.* |
 | Low (Windows) | A pipe's client was known by its process number, which another process can get. A line without an end was read without limit. | The account of who wrote is asked from the pipe itself, and the length is limited. *Checked by a compiler only.* |
 
-Trials with Keycloak and as root on Debian (2026-12-25) showed four more, fixed too:
+Trials with Keycloak and as root on Debian (2026-12-25) (and a check of the fixes) showed four more, fixed too:
 
 | Severity | Finding | Fix |
 |---|---|---|
 | Medium | Renewing or replacing a certificate while keeping the releases signed with the old one went on reading an account in memory that had been given up. With several releases it can crash, or leave some of them without a valid signature. | The account is copied first (`tst_certs`, now also under AddressSanitizer). |
-| Low | For up to a minute after the provider had changed its signing key nobody could sign in, and renewals in that minute ended sessions. | The new keys are fetched at once, once a minute at most; until then a session waits (`tst_sso::theProvidersKeysMayChange`). |
+| Low | For up to a minute after the provider had changed its signing key nobody could sign in, and renewals in that minute ended sessions. | The new keys are fetched at once, once a minute at most; until then a session waits, and keeps the token the provider may have replaced meanwhile (`tst_sso::theProvidersKeysMayChange`, `aRenewalIsCheckedLikeASignIn`). |
 | Low | Who was refused, or lost access, kept an open sign-in at the provider. | The server revokes it (`tst_sso::whoIsNotLetInLeavesNothingOpenAtTheProvider`). |
 | Info | Two tests looped over a part of a JSON value that was gone already. | Only tests did, but it is an easy slip: such a part is now a copy (`tst_base_json::partsOfATemporaryLiveOn`). |
 
@@ -822,7 +822,7 @@ Accepted, or open:
 | Severity | What | Note |
 |---|---|---|
 | Medium | Authenticator secrets are readable in the database. | The server needs them to check codes, and a key beside them would protect little. The SQLite file is now limited to the server's account (0600); a copied database or backup gives an attacker the second factors, not the passwords. |
-| Low | Of the real providers, company sign-in has met only Keycloak 26.8.4. | Tried: roles from groups, a refused group, a code used twice, a changed redirect address, another verifier, new signing keys (RS256 and ES256), renewal after a changed group and for a disabled person, sign-out. Not tried: a second factor there, a client secret, other providers. |
+| Low | Of the real providers, company sign-in has met only Keycloak 26.8.4. | Tried: roles from groups, a refused group, a code used twice, a changed redirect address, another verifier, new signing keys (RS256 and ES256), renewal after a changed group and for a disabled person, renewal with one-use refresh tokens, sign-out. Not tried: a second factor there, a client secret, other providers. |
 | Low | Behind a proxy that is not named in `trusted_proxies` all outsiders share one address limit. | One stranger can use up everybody's tries, and then only known devices get in. The server can't know the proxy by itself. |
 | Low | Google does not register loopback redirects. | A hostile fleet server that knows the client id may redeem a code at Google itself and learn who signed in; it gets no session here. Not tried. |
 | Info | On Windows the server asks for its port exclusively (`SO_EXCLUSIVEADDRUSE`), so no other program can share it. | The server suites pass on Windows; no attempt to share the port was made. |

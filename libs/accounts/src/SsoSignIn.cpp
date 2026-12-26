@@ -182,7 +182,7 @@ void SsoSignIn::renew(const Session &s, const Account &a, std::string refreshTok
         const auto t = m_provider.renew(refreshToken, a.subject);
         bool ended = false;
         m_exclusive([&] {
-            if (t.kind == Kind::Unavailable) return done({.outcome = Outcome::Unavailable, .message = config().name + " cannot be asked right now: " + t.why + ".", .account = a.id, .subject = a.name, .detail = t.why});
+            if (t.kind == Kind::Unavailable) return done({.outcome = Outcome::Unavailable, .message = config().name + " cannot be asked right now: " + t.why + ".", .account = a.id, .subject = a.name, .detail = t.why, .refresh = t.refresh});
             const auto decision = t.kind == Kind::Ok ? config().decide(t.claims) : SsoConfig::Decision{std::nullopt, t.why};
             const auto now = m_store.byId(a.id);
             std::string why = decision.why;
