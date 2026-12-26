@@ -37,7 +37,8 @@ Then put the version in the policy, on the console's Software page or with `updr
 | | |
 |---|---|
 | The new agent isn't up within 3 minutes | the helper puts the one before back. How this works: README, "Self-update" |
-| The server doesn't stay up for 30 seconds | the agent or the console puts the version before back |
+| A packaged server doesn't stay up for 30 seconds | the agent puts the version before back |
+| A server set up in the console doesn't answer within 3 minutes, or doesn't stay | the console puts the version before back, and says so |
 | A package was changed, or isn't approved | nothing is replaced |
 
 A version that failed isn't tried again until the policy changes or somebody asks. Every other way to an older version needs a person, as always.
@@ -57,6 +58,7 @@ It says **Updraft Fleet 1.4.0 is available** on the overview when the approved p
 
 | | |
 |---|---|
+| `external_installers.enabled` is off (it is on from the start) | a Mac doesn't update its window and console: a `.dmg` counts as a vendor's installer |
 | It came with an `.msi` | a newer `.msi` updates it. Windows Installer would undo anything else |
 | The agent isn't in a folder named `bin` | nothing: such an agent wasn't installed by a package |
 | `agent.json` has a product with `"self": true`, or one called `updraft` | that one counts |
@@ -66,6 +68,11 @@ It says **Updraft Fleet 1.4.0 is available** on the overview when the approved p
 | The packager and the IDE as apps of their own | not covered. The console has both |
 | Old systems | they replace client and window together, with a `self` product: [old-systems.md](old-systems.md) |
 
-**Tried:** on a Mac (Apple silicon), with an agent of one person under `launchd`: agent, window and console from 0.2.0 to 0.3.0, a console that was open and waited, an agent that didn't start and was put back,
-and damaged packages of window and console, which were refused; a server set up as the console does it, updated under `launchd` with its database, and one that ended at once and gave way.
-**Not tried yet:** an agent that runs as root on a Mac (macOS may keep it from replacing an app), and all of it on Windows and Linux beyond the tests: there the packages of window, console and server were never built.
+**Tried** on a Mac (Apple silicon), under `launchd`:
+- An agent of one person: agent, window and console from 0.2.0 to 0.3.0, with the console open at first. An agent that didn't start was put back; changed packages of window and console were refused and not tried again.
+- A server set up with the console's own code, but not from its window: updated with its database, and one that ended at once gave way.
+
+**Not tried:**
+- An agent that runs as root on a Mac, which is the usual one. macOS may keep it from replacing an app.
+- Windows: the parts without a window were only compiled, not run; the window's restart after an update wasn't even compiled there.
+- Linux: the parts without a window were only compiled. The packages of window, console and server were never built there; their scripts run in the tests.
