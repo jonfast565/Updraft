@@ -143,7 +143,7 @@ private:
     // Each shows what is chosen, and says whether it is one of its kind.
     bool showSoftware();
     bool showCollection();
-    bool showMachines();
+    bool showCategory(); // of machines
     void showSmartGroup();
     QList<QVariantMap> valueRows(const fleet::MachineCategories::Category& category) const;
     static base::Json without(const base::Json& all, const std::string& id);

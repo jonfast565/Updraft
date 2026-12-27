@@ -80,7 +80,7 @@ std::string OpEnv::path(const std::string& p) const
     const std::u16string wide = base::Text::toUtf16(normalizePath);
     // absolute as QFileInfo judged it ('/' or a ":" resource path), or a drive letter
     const bool absolute =
-        normalizePath.starts_with('/') || normalizePath.starts_with(':') || (wide.size() > 1 && wide[1] == wide ':');
+        normalizePath.starts_with('/') || normalizePath.starts_with(':') || (wide.size() > 1 && wide[1] == u':');
     if (!absolute)
     {
         normalizePath = (outDir().empty() ? var("INSTDIR") : outDir()) + '/' + normalizePath;

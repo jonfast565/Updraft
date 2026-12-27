@@ -154,23 +154,23 @@ std::string kRaw5()
 
 void undoSetup(UndoSetup& u, bool noUndoOn2, int windowHours = 72)
 {
-    UVERIFY(u.f.init());
+    UVERIFY(u.fixture.init());
     std::string why;
-    u.f.publish("0.9.0", u.f.makePackage("0.9.0", { { "app.txt", "zero" } }, &why));
-    u.f.publish("1.0.0", u.f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
-    u.f.noUndo = noUndoOn2;
-    u.f.publish("2.0.0", u.f.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
-    u.f.noUndo = false;
-    u.f.setPolicy(1, "1.0.0");
-    AgentConfig cfg = u.f.config();
+    u.fixture.publish("0.9.0", u.fixture.makePackage("0.9.0", { { "app.txt", "zero" } }, &why));
+    u.fixture.publish("1.0.0", u.fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+    u.fixture.noUndo = noUndoOn2;
+    u.fixture.publish("2.0.0", u.fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
+    u.fixture.noUndo = false;
+    u.fixture.setPolicy(1, "1.0.0");
+    AgentConfig cfg = u.fixture.config();
     cfg.undoWindowHours = windowHours;
-    u.a = std::make_unique<TestEngine>(cfg);
-    UVERIFY(u.a->start(&u.err));
-    UVERIFY(runUntilIdle(*u.a));
-    UCOMPARE(u.f.installed(u.a->db()), std::string("1.0.0"));
-    UVERIFY(u.a->install("acme-app", "2.0.0", &u.err)); // the update to undo
-    UTRY(!u.a->busy(), 30000);
-    UCOMPARE(u.f.installed(u.a->db()), std::string("2.0.0"));
+    u.engine = std::make_unique<TestEngine>(cfg);
+    UVERIFY(u.engine->start(&u.err));
+    UVERIFY(runUntilIdle(*u.engine));
+    UCOMPARE(u.fixture.installed(u.engine->db()), std::string("1.0.0"));
+    UVERIFY(u.engine->install("acme-app", "2.0.0", &u.err)); // the update to undo
+    UTRY(!u.engine->busy(), 30000);
+    UCOMPARE(u.fixture.installed(u.engine->db()), std::string("2.0.0"));
     u.ok = true;
 }
 
@@ -1178,15 +1178,15 @@ public:
         UndoSetup setup;
         undoSetup(setup, false);
         REQUIRE(setup.ok);
-        AgentEngine& engine = *setup.a;
+        AgentEngine& engine = *setup.engine;
         REQUIRE(engine.rollback("acme-app", "1.0.0", &setup.err)); // 1.0.0 has no downgrade_allowed
         UPDRAFT_TRY(!engine.busy(), 30000);
-        UPDRAFT_COMPARE(setup.f.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(setup.fixture.installed(engine.db()), std::string("1.0.0"));
         REQUIRE_MESSAGE(engine.db().jobsInState("failed").empty(), (lastFailure(engine)).c_str());
         // No chain: from 1.0.0 the "previous" is now 2.0.0, so 0.9.0 still needs its own consent.
         REQUIRE(engine.rollback("acme-app", "0.9.0", &setup.err));
         UPDRAFT_TRY(!engine.busy(), 30000);
-        UPDRAFT_COMPARE(setup.f.installed(engine.db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(setup.fixture.installed(engine.db()), std::string("1.0.0"));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(lastFailure(engine), "not the version installed before"),
                         (lastFailure(engine)).c_str());
     }
@@ -1196,11 +1196,11 @@ public:
         UndoSetup setup;
         undoSetup(setup, true);
         REQUIRE(setup.ok);
-        REQUIRE(setup.a->rollback("acme-app", "1.0.0", &setup.err));
-        UPDRAFT_TRY(!setup.a->busy(), 30000);
-        UPDRAFT_COMPARE(setup.f.installed(setup.a->db()), std::string("2.0.0"));
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(lastFailure(*setup.a), "--no-undo"),
-                        (lastFailure(*setup.a)).c_str());
+        REQUIRE(setup.engine->rollback("acme-app", "1.0.0", &setup.err));
+        UPDRAFT_TRY(!setup.engine->busy(), 30000);
+        UPDRAFT_COMPARE(setup.fixture.installed(setup.engine->db()), std::string("2.0.0"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(lastFailure(*setup.engine), "--no-undo"),
+                        (lastFailure(*setup.engine)).c_str());
     }
 
     void undoRefusedAfterTheWindowOrWhenTurnedOff()
@@ -1210,28 +1210,28 @@ public:
             undoSetup(setup, false);
             REQUIRE(setup.ok);
             // pretend 2.0.0 went in four days ago
-            REQUIRE(setup.a->db().connection().execute(
+            REQUIRE(setup.engine->db().connection().execute(
                 "UPDATE jobs SET finished = ? WHERE to_ver = '2.0.0'",
                 {
                     ::updraft::test::DateTime::currentDateTimeUtc().addDays(-4).toString(
                       ::updraft::test::DateTime::ISODateWithMs)
                 }));
-            REQUIRE(setup.a->rollback("acme-app", "1.0.0", &setup.err));
-            UPDRAFT_TRY(!setup.a->busy(), 30000);
-            UPDRAFT_COMPARE(setup.f.installed(setup.a->db()), std::string("2.0.0"));
-            REQUIRE_MESSAGE(::updraft::base::Text::contains(lastFailure(*setup.a), "hours ago"),
-                            (lastFailure(*setup.a)).c_str());
+            REQUIRE(setup.engine->rollback("acme-app", "1.0.0", &setup.err));
+            UPDRAFT_TRY(!setup.engine->busy(), 30000);
+            UPDRAFT_COMPARE(setup.fixture.installed(setup.engine->db()), std::string("2.0.0"));
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(lastFailure(*setup.engine), "hours ago"),
+                            (lastFailure(*setup.engine)).c_str());
         }
 
         {
             UndoSetup setup;
             undoSetup(setup, false, 0);
             REQUIRE(setup.ok);
-            REQUIRE(setup.a->rollback("acme-app", "1.0.0", &setup.err));
-            UPDRAFT_TRY(!setup.a->busy(), 30000);
-            UPDRAFT_COMPARE(setup.f.installed(setup.a->db()), std::string("2.0.0"));
-            REQUIRE_MESSAGE(::updraft::base::Text::contains(lastFailure(*setup.a), "turned off"),
-                            (lastFailure(*setup.a)).c_str());
+            REQUIRE(setup.engine->rollback("acme-app", "1.0.0", &setup.err));
+            UPDRAFT_TRY(!setup.engine->busy(), 30000);
+            UPDRAFT_COMPARE(setup.fixture.installed(setup.engine->db()), std::string("2.0.0"));
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(lastFailure(*setup.engine), "turned off"),
+                            (lastFailure(*setup.engine)).c_str());
         }
     }
 
@@ -1240,10 +1240,10 @@ public:
         UndoSetup setup;
         undoSetup(setup, false);
         REQUIRE(setup.ok);
-        setup.f.setPolicy(2, "2.0.0", {}, { "1.0.0" }); // 1.0.0 recalled
-        setup.a->checkNow();
-        REQUIRE(runUntilIdle(*setup.a));
-        REQUIRE(!setup.a->rollback("acme-app", "1.0.0", &setup.err));
+        setup.fixture.setPolicy(2, "2.0.0", {}, { "1.0.0" }); // 1.0.0 recalled
+        setup.engine->checkNow();
+        REQUIRE(runUntilIdle(*setup.engine));
+        REQUIRE(!setup.engine->rollback("acme-app", "1.0.0", &setup.err));
         REQUIRE_MESSAGE(updraft::base::Text::contains(setup.err, "recalled"), setup.err.c_str());
     }
 

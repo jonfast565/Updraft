@@ -226,7 +226,7 @@ void SortingDesk::show()
 {
     m_name = m_about = m_where = m_nothing = m_holdsTitle = QString();
 
-    const bool holds = showSoftware() || showCollection() || showMachines();
+    const bool holds = showSoftware() || showCollection() || showCategory();
     if (!holds)
     {
         showSmartGroup();
@@ -284,7 +284,7 @@ bool SortingDesk::showCollection()
     return true;
 }
 
-bool SortingDesk::showMachines()
+bool SortingDesk::showCategory()
 {
     if (kind() != SortingForm::Machines)
     {

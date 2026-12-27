@@ -37,9 +37,9 @@ public:
 private:
     bool sameOrigin(const std::string& url) const
     {
-        const auto parsedUrl = base::Url::parse(url);
-        const auto url = base::Url::parse(m_base);
-        return parsedUrl && url && base::Url::sameOrigin(*parsedUrl, *url);
+        const auto asked = base::Url::parse(url);
+        const auto own = base::Url::parse(m_base);
+        return asked && own && base::Url::sameOrigin(*asked, *own);
     }
 
     // The index is unsigned: it names files, it never supplies a URL.

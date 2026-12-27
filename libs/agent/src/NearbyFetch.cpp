@@ -20,8 +20,8 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
       m_pace(scheduler)
 {
     setLimits({});
-    DownloadManager::Events events;
-    events.progress = [this](const DownloadProgress& p)
+    DownloadManager::Events downloads;
+    downloads.progress = [this](const DownloadProgress& p)
     {
         if (p.id != m_id)
         {
@@ -36,7 +36,7 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
         }
     };
 
-    events.finished = [this](int id, const std::string&)
+    downloads.finished = [this](int id, const std::string&)
     {
         if (id == m_id)
         {
@@ -44,7 +44,7 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
         }
     };
 
-    events.failed = [this](int id, const base::Error& error)
+    downloads.failed = [this](int id, const base::Error& error)
     {
         if (id == m_id)
         {
@@ -52,7 +52,7 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
         }
     };
 
-    m_downloads.setEvents(std::move(events));
+    m_downloads.setEvents(std::move(downloads));
     m_pace.setRepeating(true);
     const auto callback = [this]
     {

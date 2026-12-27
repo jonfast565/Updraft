@@ -53,8 +53,8 @@ private:
     int runWizard();
 #endif
 
-    int m_argc;
-    char** m_argv;
+    [[maybe_unused]] int m_argc; // only the wizard needs them
+    [[maybe_unused]] char** m_argv;
     std::vector<std::string> m_args;
     updraft::setup::SetupOptions m_options;
 #ifndef UPDRAFT_SETUP_CLI_ONLY

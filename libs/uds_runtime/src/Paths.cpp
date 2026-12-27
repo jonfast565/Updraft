@@ -24,12 +24,12 @@ bool Paths::isDangerousRoot(const OpEnv& env, const std::string& p)
 
     const std::u16string wide = base::Text::toUtf16(clean);
 
-    if (wide.size() == 3 && wide[1] == wide ':' && wide[2] == wide '/')
+    if (wide.size() == 3 && wide[1] == u':' && wide[2] == u'/')
     {
         return true; // drive root
     }
 
-    if (wide.size() == 2 && wide[1] == wide ':')
+    if (wide.size() == 2 && wide[1] == u':')
     {
         return true;
     }
@@ -49,7 +49,7 @@ bool Paths::isDangerousRoot(const OpEnv& env, const std::string& p)
 bool Paths::safeRelative(const std::string& rel)
 {
     const std::u16string wide = base::Text::toUtf16(rel);
-    if (rel.empty() || rel[0] == '/' || base::Text::contains(rel, "\\") || (wide.size() >= 2 && wide[1] == wide ':'))
+    if (rel.empty() || rel[0] == '/' || base::Text::contains(rel, "\\") || (wide.size() >= 2 && wide[1] == u':'))
     {
         return false;
     }

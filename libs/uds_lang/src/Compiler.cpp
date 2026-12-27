@@ -2249,7 +2249,7 @@ std::string Compiler::cleanRel(const std::string& s, bool* ok)
     const std::string normalizePath = Strings::normalizePath(s);
 
     const std::u16string wide = base::Text::toUtf16(normalizePath);
-    *ok = !(normalizePath.empty() || normalizePath.starts_with('/') || (wide.size() > 1 && wide[1] == wide ':'));
+    *ok = !(normalizePath.empty() || normalizePath.starts_with('/') || (wide.size() > 1 && wide[1] == u':'));
     for (const std::string& x : base::Text::split(normalizePath, '/'))
     {
         if (x == "..")

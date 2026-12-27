@@ -2261,8 +2261,6 @@ std::string AgentEngine::versionRefusal(const Job& j, const Manifest& m)
         return {};
     }
 
-    const ProductConfig* pc = productConfig(j.spec.product);
-
     if (*cur < j.target && !m.upgradeFrom.contains(*cur))
     {
         return j.spec.version + " cannot be installed over " + j.from + " (upgrade_from " + m.upgradeFrom.toString() +
