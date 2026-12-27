@@ -1,7 +1,9 @@
 #include "updraft/certs/Issuer.h"
 
 #include "Ossl.h"
+#include "Subject.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/model/Signatures.h"
 
 namespace updraft::certs
 {
@@ -41,14 +43,6 @@ bool addExtensions(X509* x, X509* issuer, Kind kind, bool ca)
            (kind == Kind::Root || add(x, &ctx, NID_authority_key_identifier, "keyid")) &&
            (kind == Kind::Root || add(x, &ctx, NID_ext_key_usage, Certificate::usageOf(kind)));
 }
-
-struct Subject
-{
-    std::string name, key;
-    Kind kind;
-    bool ca;
-    Issuer::Validity validity;
-};
 
 // `issuer`: null for a root, which signs itself.
 std::optional<Certificate> make(const Subject& s, X509* issuer, EVP_PKEY* signer, std::string* why)
@@ -107,7 +101,7 @@ std::optional<Certificate> make(const Subject& s, X509* issuer, EVP_PKEY* signer
     return Certificate::parse(bytes, why); // what is handed out reads back
 }
 
-} // namespace
+}
 
 std::optional<Certificate> Issuer::makeRoot(const std::string& fleetName, std::string_view secretKey, Validity v,
                                             std::string* why)
@@ -136,7 +130,8 @@ std::optional<Certificate> Issuer::issue(const Request& request, const Wanted& w
 {
     const bool byRoot = m_certificate.kind() == Kind::Root;
     if (w.kind == Kind::Root || byRoot == (w.kind == Kind::Machine))
-    { // a root issues accounts, a fleet server issues machines
+    {
+        // a root issues accounts, a fleet server issues machines
         if (why)
         {
             *why = "this certificate can't issue one of that kind";

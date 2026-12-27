@@ -13,49 +13,54 @@ RunProgress::RunProgress(SetupRun* run, const QString& product, QObject* parent)
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &RunProgress::changed);
     connect(run, &SetupRun::changed, this, &RunProgress::begin);
-    connect(run, &SetupRun::packages, this,
-            [this](int count)
-            {
-                m_packages = count;
-                refresh();
-            });
-    connect(run, &SetupRun::prerequisite, this,
-            [this](const QString& what)
-            {
-                if (!m_prerequisite.isEmpty())
-                {
-                    m_done = std::min(m_done + 1, m_packages - 1);
-                }
+    const auto onPackages = [this](int count)
+    {
+        m_packages = count;
+        refresh();
+    };
 
-                m_prerequisite = what;
-                refresh();
-            });
-    connect(run, &SetupRun::step, this,
-            [this](int index, int count, const QString& what)
-            {
-                m_started = true;
-                m_done = m_packages - 1;
-                m_inStep = -1;
-                m_op.op(index, count, what.toStdString());
-                refresh();
-            });
-    connect(run, &SetupRun::stepProgress, this,
-            [this](qint64 done, qint64 total, const QString& item)
-            {
-                m_op.step(done, total, item.toStdString());
-                m_inStep = total > 0 ? int(100.0 * double(done) / double(total)) : -1;
-                refresh();
-            });
-    connect(run, &SetupRun::ended, this,
-            [this](bool ok)
-            {
-                if (ok)
-                {
-                    m_clock.update(1.0);
-                }
+    connect(run, &SetupRun::packages, this, onPackages);
+    const auto onPrerequisite = [this](const QString& what)
+    {
+        if (!m_prerequisite.isEmpty())
+        {
+            m_done = std::min(m_done + 1, m_packages - 1);
+        }
 
-                emit changed();
-            });
+        m_prerequisite = what;
+        refresh();
+    };
+
+    connect(run, &SetupRun::prerequisite, this, onPrerequisite);
+    const auto onStep = [this](int index, int count, const QString& what)
+    {
+        m_started = true;
+        m_done = m_packages - 1;
+        m_inStep = -1;
+        m_op.op(index, count, what.toStdString());
+        refresh();
+    };
+
+    connect(run, &SetupRun::step, this, onStep);
+    const auto onStepProgress = [this](qint64 done, qint64 total, const QString& item)
+    {
+        m_op.step(done, total, item.toStdString());
+        m_inStep = total > 0 ? int(100.0 * double(done) / double(total)) : -1;
+        refresh();
+    };
+
+    connect(run, &SetupRun::stepProgress, this, onStepProgress);
+    const auto onEnded = [this](bool ok)
+    {
+        if (ok)
+        {
+            m_clock.update(1.0);
+        }
+
+        emit changed();
+    };
+
+    connect(run, &SetupRun::ended, this, onEnded);
 }
 
 void RunProgress::begin()

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ClientProcess.h                                                                     |
+// | Description: The client (updraft9x.exe or updraftnt.exe), started without a window of its own.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
 #include <windows.h>
@@ -5,7 +11,8 @@
 namespace updraft::win9x
 {
 
-// The client (updraft9x.exe or updraftnt.exe), started without a window of its own. It does the work, so this program stays responsive.
+// The client (updraft9x.exe or updraftnt.exe), started without a window of its own. It does the work, so this program
+// stays responsive.
 class ClientProcess
 {
 public:

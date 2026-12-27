@@ -121,7 +121,8 @@ static void plain(Field h, const Field f, const Field g)
 /* the one way to write a number, below 2^255 - 19 */
 static void only(Field h)
 {
-    int64_t t[10], q;
+    int64_t t[10];
+    int64_t q;
 
     for (int i = 0; i < 10; ++i)
     {
@@ -153,7 +154,9 @@ static void only(Field h)
 
 static int32_t piece(int kind, int i)
 {
-    const int32_t most = (1 << bits(i)) - 1, large = 3 << (bits(i) - 1), more = large + (1 << (bits(i) - 3));
+    const int32_t most = (1 << bits(i)) - 1;
+    const int32_t large = 3 << (bits(i) - 1);
+    const int32_t more = large + (1 << (bits(i) - 3));
     switch (kind)
     {
     case 0:
@@ -183,7 +186,10 @@ static int fields(void)
 
     for (int n = 0; n < 1500; ++n)
     {
-        Field a, b, x, y;
+        Field a;
+        Field b;
+        Field x;
+        Field y;
 
         for (int i = 0; i < 10; ++i)
         {
@@ -272,7 +278,13 @@ static void bytes(unsigned char* to, const char* hex)
 
 static int examples(void)
 {
-    unsigned char seed[32], wants[64], publicKey[32], secret[64], signature[64], point[32], shared[32];
+    unsigned char seed[32];
+    unsigned char wants[64];
+    unsigned char publicKey[32];
+    unsigned char secret[64];
+    unsigned char signature[64];
+    unsigned char point[32];
+    unsigned char shared[32];
     int wrong = 0;
     bytes(seed, "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
     crypto_sign_seed_keypair(publicKey, secret, seed);

@@ -1,17 +1,24 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingsDesk.h                                                                      |
+// | Description: The Settings page: its sections, and which one is open.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/AlertsForm.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/FleetDesk.h"
 #include "updraft/fleet_ui/NoticesDesk.h"
 #include "updraft/fleet_ui/PublishingForm.h"
 #include "updraft/fleet_ui/SavedKeysDesk.h"
-#include "updraft/fleet_ui/FleetDesk.h"
 
 #include <QSettings>
 
 namespace updraft::fleet_ui
 {
 
-// The Settings page: its sections, and which one is open. It works signed out: all but the server is about this computer.
+// The Settings page: its sections, and which one is open. It works signed out: all but the server is about this
+// computer.
 class UPDRAFT_FLEET_UI_EXPORT SettingsDesk : public QObject
 {
     Q_OBJECT

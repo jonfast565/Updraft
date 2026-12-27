@@ -1,10 +1,12 @@
 #include "FleetServer.h"
+
 #include "AdminTermStore.h"
 #include "DataCopies.h"
 
 #include "FleetFields.h"
 #include "MachineSorting.h"
 #include "RolloutResults.h"
+#include "updraft/accounts/OAuthAddress.h"
 #include "updraft/base/BuildVersion.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -12,6 +14,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/RuleParser.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -148,11 +151,12 @@ bool FleetServer::start(std::string* err)
     if (m_opt.auditExport.on())
     {
         m_export = std::make_unique<AuditExport>(m_opt.auditExport);
-        m_audit->setSink(
-            [this](const updraft::fleet::AuditEntry& e)
-            {
-                m_export->offer(e);
-            });
+        const auto sink = [this](const updraft::fleet::AuditEntry& e)
+        {
+            m_export->offer(e);
+        };
+
+        m_audit->setSink(sink);
         m_export->start();
     }
 
@@ -163,24 +167,29 @@ bool FleetServer::start(std::string* err)
         return false;
     }
 
-    m_automation = std::make_unique<AutomationApprover>(
-        *m_db, m_trust, *m_audit, *m_commands,
-        AutomationApprover::Around
-        {
-            [this](const std::string& machine)
-            {
-                return m_register->entry(machine);
-            },
-            [this](const std::string& machine)
-            {
-                return m_machines->machine(machine, Time::now());
-            },
-            [this](const std::string& envelope, updraft::base::TimePoint now)
-            {
-                std::string id;
-                return push(envelope, {}, now, &id);
-            }
-        });
+    const auto l1 = [this](const std::string& machine)
+    {
+        return m_register->entry(machine);
+    };
+
+    const auto l2 = [this](const std::string& machine)
+    {
+        return m_machines->machine(machine, Time::now());
+    };
+
+    const auto l3 = [this](const std::string& envelope, updraft::base::TimePoint now)
+    {
+        std::string id;
+        return push(envelope, {}, now, &id);
+    };
+
+    m_automation = std::make_unique<AutomationApprover>(*m_db, m_trust, *m_audit, *m_commands,
+                                                        AutomationApprover::Around
+                                                        {
+                                                            l1,
+                                                            l2,
+                                                            l3
+                                                        });
 
     if (!m_automation->start(m_opt.automation, m_opt.approver, m_opt.updates.folder, Time::now(), err))
     {
@@ -215,45 +224,57 @@ bool FleetServer::start(std::string* err)
 
     m_assignments = std::make_unique<Assignments>(*m_db, *m_machines, *m_audit, m_opt.updates.folder);
     m_news = std::make_unique<UpdateNews>(m_updates, *m_machines);
-    m_live = std::make_unique<LiveChannel>(
-        m_opt.live,
-        LiveChannel::Access
+    const auto l4 = [this](const std::string& account, const std::string& session)
+    {
+        return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
+    };
+
+    const auto l5 = [this](const std::string& machine)
+    {
+        return m_register->isOpen(machine);
+    };
+
+    const auto l6 = [this](const std::string& machine, const std::vector<std::string>& groups, const Json& seen)
+    {
+        return m_settings->waitsFor(machine, groups, seen, Time::now());
+    };
+
+    const auto l7 = [this](const std::string& machine)
+    {
+        return updraft::HelpState::seen(HelpStore(*m_db).states(machine));
+    };
+
+    const auto l8 = [this](const std::string& machine, const Json& seen)
+    {
+        return m_news->waitsFor(machine, seen);
+    };
+
+    const auto l9 = [this](const std::string& seen)
+    {
+        return m_news->trustFor(seen);
+    };
+
+    m_live =
+        std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access
         {
             m_lock,
             *m_commands,
-            [this](const std::string& account, const std::string& session)
-            {
-                return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
-            },
-            [this](const std::string& machine)
-            {
-                return m_register->isOpen(machine);
-            },
-            [this](const std::string& machine, const std::vector<std::string>& groups, const Json& seen)
-            {
-                return m_settings->waitsFor(machine, groups, seen, Time::now());
-            },
-            [this](const std::string& machine)
-            {
-                return updraft::HelpState::seen(HelpStore(*m_db).states(machine));
-            },
-            [this](const std::string& machine, const Json& seen)
-            {
-                return m_news->waitsFor(machine, seen);
-            },
-            [this](const std::string& seen)
-            {
-                return m_news->trustFor(seen);
-            }
+            l4,
+            l5,
+            l6,
+            l7,
+            l8,
+            l9
         });
 
     if (!m_opt.metricsToken.empty())
     {
-        m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines,
-                                                   [this]
-                                                   {
-                                                       return m_live->agents();
-                                                   });
+        const auto l10 = [this]
+        {
+            return m_live->agents();
+        };
+
+        m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, l10);
     }
 
     if (!m_updates.start(m_opt.updates, m_opt.http, err))
@@ -262,11 +283,12 @@ bool FleetServer::start(std::string* err)
     }
 
     m_news->look();
-    m_old = std::make_unique<OldClients>(m_lock, *m_approver, *m_register, m_updates, m_desk,
-                                         [this](const Request& r)
-                                         {
-                                             return answerMachine(r);
-                                         });
+    const auto l11 = [this](const Request& r)
+    {
+        return answerMachine(r);
+    };
+
+    m_old = std::make_unique<OldClients>(m_lock, *m_approver, *m_register, m_updates, m_desk, l11);
 
     if (!m_old->start(m_opt.updates.bind.empty() ? m_opt.http.bindAddress : m_opt.updates.bind, m_opt.oldClientsPort,
                       m_opt.http.proxies, err))
@@ -274,35 +296,37 @@ bool FleetServer::start(std::string* err)
         return false;
     }
 
-    m_http = std::make_unique<HttpServer>(m_opt.http,
-                                          [this](const ResponderPtr& s, const Request& r)
-                                          {
-                                              handle(s, r);
-                                          });
+    const auto l12 = [this](const ResponderPtr& s, const Request& r)
+    {
+        handle(s, r);
+    };
+
+    m_http = std::make_unique<HttpServer>(m_opt.http, l12);
 
     if (!m_http->start(err))
     {
         return false;
     }
 
-    m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(),
-                                                  [this]
-                                                  {
-                                                      if (m_stopping)
-                                                      {
-                                                          return; // what follows may be gone already
-                                                      }
+    const auto l13 = [this]
+    {
+        if (m_stopping)
+        {
+            return; // what follows may be gone already
+        }
 
-                                                      recheckDesktops();
-                                                      updraft::base::ServiceLog::keepSmall();
-                                                      m_care->tick(Time::now());
-                                                      m_alerts->tick(Time::now());
-                                                      m_approver->tick(Time::now());
-                                                      m_automation->tick(Time::now());
-                                                      m_repository->tick(Time::now());
-                                                      tellOfUpdates(); // updraftctl may have written there itself
-                                                      followAssignments();
-                                                  });
+        recheckDesktops();
+        updraft::base::ServiceLog::keepSmall();
+        m_care->tick(Time::now());
+        m_alerts->tick(Time::now());
+        m_approver->tick(Time::now());
+        m_automation->tick(Time::now());
+        m_repository->tick(Time::now());
+        tellOfUpdates(); // updraftctl may have written there itself
+        followAssignments();
+    };
+
+    m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), l13);
     m_housekeeper->start();
     return sayReady(err);
 }
@@ -338,7 +362,8 @@ bool FleetServer::openStores(std::string* err)
 
     Retention::prepareStorage(*m_db);
 
-    // It holds password hashes and authenticator secrets now: only this account reads it (main() says so when it can't be).
+    // It holds password hashes and authenticator secrets now: only this account reads it (main() says so when it can't
+    // be).
     if (const std::string file = sqliteFile(m_opt); !file.empty())
     {
         for (const char* part : { "", "-wal", "-shm" })
@@ -355,55 +380,57 @@ bool FleetServer::openStores(std::string* err)
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
     m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
-    m_care = std::make_unique<FleetCare>(
-        *m_db, *m_machines, *m_audit,
-        [this](std::initializer_list<std::string> topics)
-        {
-            m_live->changed(topics);
-            m_alerts->lookAgain();
-        },
-        m_opt.retention.changesDays);
-    m_help = std::make_unique<HelpDesk>(
-        *m_db, *m_audit,
-        [this]
-        {
-            m_live->helpChanged();
-        },
-        m_opt.retention.helpDays);
+    const auto l1 = [this](std::initializer_list<std::string> topics)
+    {
+        m_live->changed(topics);
+        m_alerts->lookAgain();
+    };
+
+    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, l1, m_opt.retention.changesDays);
+    const auto l2 = [this]
+    {
+        m_live->helpChanged();
+    };
+
+    m_help = std::make_unique<HelpDesk>(*m_db, *m_audit, l2, m_opt.retention.helpDays);
     m_trustWatch = std::make_unique<TrustWatch>(*m_db, m_updates);
-    m_alerts =
-        std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit,
-                                    AlertDesk::Around
-                                    {
-                                        [this](const std::string& machine)
-                                        {
-                                            return m_live && !m_live->transportOf(machine).empty();
-                                        },
-                                        [this]
-                                        {
-                                            if (m_live)
-                                            {
-                                                m_live->changed({ "alerts" });
-                                            }
-                                        },
-                                        m_opt.alerts,
-                                        [this]
-                                        {
-                                            auto all = m_help->events();
+    const auto l3 = [this](const std::string& machine)
+    {
+        return m_live && !m_live->transportOf(machine).empty();
+    };
 
-                                            for (auto& e : AdminTermStore(*m_db).events(Time::now()))
-                                            {
-                                                all.push_back(std::move(e));
-                                            }
+    const auto l4 = [this]
+    {
+        if (m_live)
+        {
+            m_live->changed({ "alerts" });
+        }
+    };
 
-                                            for (auto& e : m_trustWatch->events(Time::now()))
-                                            {
-                                                all.push_back(std::move(e));
-                                            }
+    const auto l5 = [this]
+    {
+        auto all = m_help->events();
 
-                                            return all;
-                                        }
-                                    });
+        for (auto& e : AdminTermStore(*m_db).events(Time::now()))
+        {
+            all.push_back(std::move(e));
+        }
+
+        for (auto& e : m_trustWatch->events(Time::now()))
+        {
+            all.push_back(std::move(e));
+        }
+
+        return all;
+    };
+
+    m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around
+    {
+        l3,
+        l4,
+        m_opt.alerts,
+        l5
+    });
     m_opt.desk.offers = m_opt.live.offers; // one list for everything that stays connected
 
     if (!m_desk.start(m_opt.desk, m_opt.http, err))
@@ -485,7 +512,8 @@ void FleetServer::handle(const ResponderPtr& s, const Request& r)
     handleCaller(s, r, m_accounts->whoIs(r));
 }
 
-// One request of somebody who said who they are, from the console's door or a program's (McpDoor). Nothing under /admin/ is reached another way.
+// One request of somebody who said who they are, from the console's door or a program's (McpDoor). Nothing under
+// /admin/ is reached another way.
 void FleetServer::handleCaller(const ResponderPtr& s, const Request& r, const Caller& caller)
 {
     m_audit->setActor(caller.kind == Caller::Kind::Nobody ? std::string() : caller.label());
@@ -614,7 +642,8 @@ ServerApprover::Answer FleetServer::answerMachine(const Request& r)
 // Who may join, and which key each machine has (MachineRegister.h).
 bool FleetServer::handleEnrolment(const ResponderPtr& s, const Request& r, const Caller& caller)
 {
-    static const std::string codes = "/admin/enrolment/codes", machines = "/admin/machines/";
+    static const std::string codes = "/admin/enrolment/codes";
+    static const std::string machines = "/admin/machines/";
     const auto body = r.method == "POST" ? HttpServer::parseObject(r.body).value_or(Json()) : Json();
     const auto now = Time::now();
     std::optional<ServerApprover::Answer> a;
@@ -638,8 +667,9 @@ bool FleetServer::handleEnrolment(const ResponderPtr& s, const Request& r, const
     }
     else if (r.method == "POST" && r.path.starts_with(machines))
     {
-        const std::string rest = r.path.substr(machines.size()), machine = rest.substr(0, rest.find('/')),
-                          what = rest.substr(std::min(rest.size(), machine.size() + 1));
+        const std::string rest = r.path.substr(machines.size());
+        const std::string machine = rest.substr(0, rest.find('/'));
+        const std::string what = rest.substr(std::min(rest.size(), machine.size() + 1));
 
         if (what == "vouch")
         {
@@ -701,17 +731,18 @@ bool FleetServer::startAccounts(std::string* err)
 
     const auto exclusive = [this](const std::function<void()>& f)
     {
-        exclusively(
-            [this, &f]
-            {
-                f();
-                recheckDesktops();
+        const auto l1 = [this, &f]
+        {
+            f();
+            recheckDesktops();
 
-                if (m_live && !m_stopping)
-                {
-                    m_live->recheck();
-                }
-            });
+            if (m_live && !m_stopping)
+            {
+                m_live->recheck();
+            }
+        };
+
+        exclusively(l1);
     };
 
     const auto refused = [this](const Request& r, const std::string& why)
@@ -723,28 +754,55 @@ bool FleetServer::startAccounts(std::string* err)
 
     if (!m_opt.mcpSignIn.empty())
     {
-        m_oauth = std::make_unique<OAuthDoor>(*m_accounts, m_opt.mcpSignIn, OAuthDoor::Around
+        const auto l1 = [this](const ResponderPtr& s, const Request& r)
         {
-            [this](const ResponderPtr &s, const Request &r) { handleCaller(s, r, Caller{}); },
-            exclusive,
-            refused,
-            m_opt.accounts.now ? m_opt.accounts.now : [] { return Time::now().time_since_epoch() / std::chrono::seconds(1); },
-            m_opt.clientFetch
-        }, m_opt.accounts.clock);
+            handleCaller(s, r, Caller{});
+        };
+
+        const auto l2 = []
+        {
+            return Time::now().time_since_epoch() / std::chrono::seconds(1);
+        };
+
+        m_oauth = std::make_unique<OAuthDoor>(*m_accounts, m_opt.mcpSignIn,
+                                              OAuthDoor::Around
+                                              {
+                                                  l1,
+                                                  exclusive,
+                                                  refused,
+                                                  m_opt.accounts.now ? m_opt.accounts.now : l2,
+                                                  m_opt.clientFetch
+                                              },
+                                              m_opt.accounts.clock);
     }
 
     if (m_opt.mcp)
     {
-        m_mcp = std::make_unique<McpDoor>(*m_accounts, McpDoor::Around
+        const auto l1 = [this](const ResponderPtr& s, const Request& r, const Caller& c)
         {
-            [this](const ResponderPtr &s, const Request &r, const Caller &c) { handleCaller(s, r, c); },
-            [this](const std::string &name) {
-                const auto file = m_updates.find("/updates/" + name);
-                return file ? updraft::base::Fs::readFile(*file, 16 << 20) : std::nullopt;
+            handleCaller(s, r, c);
+        };
+
+        const auto l2 = [this](const std::string& name)
+        {
+            const auto file = m_updates.find("/updates/" + name);
+            return file ? updraft::base::Fs::readFile(*file, 16 << 20) : std::nullopt;
+        };
+
+        const auto l3 = [this](bool badToken)
+        {
+            return m_oauth->challenge(badToken);
+        };
+
+        m_mcp = std::make_unique<McpDoor>(
+            *m_accounts, McpDoor::Around
+            {
+                l1,
+                l2,
+                refused,
+                m_oauth ? l3 : std::function<std::string(bool)>()
             },
-            refused,
-            m_oauth ? [this](bool badToken) { return m_oauth->challenge(badToken); } : std::function<std::string(bool)>()
-        }, m_opt.accounts.clock);
+            m_opt.accounts.clock);
     }
 
     return m_accounts->start(err);
@@ -753,14 +811,17 @@ bool FleetServer::startAccounts(std::string* err)
 // A screen-sharing session ends when whoever asked for it may no longer: signed out, disabled, demoted.
 void FleetServer::recheckDesktops()
 {
-    if (!m_stopping && m_accounts)
+    if (m_stopping || !m_accounts)
     {
-        m_desk.recheck(
-            [this](const DeskRelay::Holder& h)
-            {
-                return m_accounts->stillAllowed(updraft::accounts::Role::Operator, h.account, h.session);
-            });
+        return;
     }
+
+    const auto stillAllowed = [this](const DeskRelay::Holder& h)
+    {
+        return m_accounts->stillAllowed(updraft::accounts::Role::Operator, h.account, h.session);
+    };
+
+    m_desk.recheck(stillAllowed);
 }
 
 // What the server signs, and who may (ServerApprover.h, TrustDesk.h). Who may ask was decided at the door.
@@ -923,7 +984,8 @@ bool FleetServer::handleRepository(const ResponderPtr& s, const Request& r)
 // What the machines are set to (SettingsDesk.h).
 bool FleetServer::handleSettings(const ResponderPtr& s, const Request& r, const Caller& caller)
 {
-    static const std::string all = "/admin/machine-settings", one = all + "/machines/";
+    static const std::string all = "/admin/machine-settings";
+    static const std::string one = all + "/machines/";
 
     if (r.path != all && !r.path.starts_with(all + '/'))
     {
@@ -1062,7 +1124,8 @@ ServerApprover::Answer FleetServer::takeReport(const Request& r, const std::stri
 // A machine speaks for itself only: what it says about another one is left out, like anything malformed.
 Json FleetServer::takeReports(const std::string& machine, const Json& sent)
 {
-    Json answer, reports = Json::Array{};
+    Json answer;
+    Json reports = Json::Array{};
 
     for (const Json& one : sent["reports"].array())
     {
@@ -1190,7 +1253,8 @@ bool FleetServer::handleAdmin(const ResponderPtr& s, const Request& r, const Cal
     }
 
     if (r.path == "/admin/trust" && r.method == "GET")
-    { // for the consoles, which check it against the root they were given
+    {
+        // for the consoles, which check it against the root they were given
         const Json trust = m_updates.trustAfter(r.query.value("seen"));
         s->sendJson(200, trust.isNull() ? Json(Json::Object{}) : Json().set("trust", trust));
         return true;
@@ -1347,12 +1411,14 @@ Json FleetServer::adminView(const Request& r, const Caller& caller, bool* found)
     }
 
     if (r.path == "/admin/rules")
-    { // a fix is script text, which is not for viewers
+    {
+        // a fix is script text, which is not for viewers
         return caller.readsScripts() ? m_machines->rules()
                                      : updraft::fleet::RuleParser::withoutScripts(m_machines->rules());
     }
 
-    const std::string id = r.path.substr(std::string("/admin/machines/").size()), metric = r.query.value("history");
+    const std::string id = r.path.substr(std::string("/admin/machines/").size());
+    const std::string metric = r.query.value("history");
     Json out = metric.empty() ? m_machines->machine(id, now) : m_machines->history(id, metric);
     *found = !out.isNull();
     return out;
@@ -1415,8 +1481,9 @@ bool FleetServer::handleRollout(const ResponderPtr& s, const Request& r)
         return true;
     }
 
-    const std::string product = r.query.value("product"), version = r.query.value("version"),
-                      commands = r.query.value("commands");
+    const std::string product = r.query.value("product");
+    const std::string version = r.query.value("version");
+    const std::string commands = r.query.value("commands");
     std::int64_t after = 0;
 
     if (!r.query.value("after").empty() && !updraft::base::Text::toInt64(r.query.value("after"), &after))
@@ -1521,8 +1588,8 @@ bool FleetServer::handleInstallLogs(const ResponderPtr& s, const Request& r)
 {
     const std::vector<std::string> parts =
         updraft::base::Text::split(r.path.substr(std::string("/admin/machines/").size()), '/');
-    const bool list = parts.size() == 2 && parts[1] == "installs",
-               output = parts.size() == 4 && parts[1] == "installs" && parts[3] == "output";
+    const bool list = parts.size() == 2 && parts[1] == "installs";
+    const bool output = parts.size() == 4 && parts[1] == "installs" && parts[3] == "output";
 
     if ((!list && !output) || !FleetFields::machineId(parts[0]))
     {
@@ -1649,8 +1716,8 @@ bool FleetServer::handlePending(const ResponderPtr& s, const Request& r)
 bool FleetServer::handleDrafts(const ResponderPtr& s, const Request& r, const Caller& by)
 {
     const auto parts = updraft::base::Text::split(r.path.substr(std::string("/admin/").size()), '/');
-    const std::string id = parts.size() > 1 ? parts[1] : std::string(),
-                      verb = parts.size() == 3 ? parts[2] : std::string();
+    const std::string id = parts.size() > 1 ? parts[1] : std::string();
+    const std::string verb = parts.size() == 3 ? parts[2] : std::string();
     const auto now = Time::now();
 
     if (r.method == "GET")

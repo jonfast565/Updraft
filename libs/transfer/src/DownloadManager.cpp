@@ -1,11 +1,15 @@
 #include "updraft/transfer/DownloadManager.h"
 
+#include "Http206.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Redirect.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/state/StateDb.h"
+#include "updraft/transfer/DownloadProgress.h"
+#include "updraft/transfer/DownloadRequest.h"
 
 #include <algorithm>
 #include <chrono>
@@ -41,159 +45,18 @@ struct DownloadManager::Task
     bool cancelled = false;
     io::Scheduler::TimerId throttle = 0;   // paces a rate-limited download
     io::Scheduler::TimerId retryTimer = 0; // the back-off before the next attempt
-    std::optional<Clock::time_point> progressAt, rateAt;
+    std::optional<Clock::time_point> progressAt;
+    std::optional<Clock::time_point> rateAt;
     std::int64_t rateBytes = 0;
     double rate = 0;
 
     std::string partPath() const { return req.destPath + ".part"; }
 };
 
-namespace
-{
-
-// Tables and small parsers the manager needs; static members of one class, as everywhere here.
-class Http206
-{
-public:
-    static const char* stateName(DownloadManager::State s)
-    {
-        switch (s)
-        {
-        case DownloadManager::State::Queued:
-            return "queued";
-        case DownloadManager::State::Active:
-            return "active";
-        case DownloadManager::State::Waiting:
-            return "waiting";
-        case DownloadManager::State::Done:
-            return "done";
-        case DownloadManager::State::Failed:
-            return "failed";
-        case DownloadManager::State::Cancelled:
-            return "paused";
-        }
-
-        return "unknown";
-    }
-
-    static bool isRetryableStatus(int s) { return s == 408 || s == 429 || (s >= 500 && s <= 599); }
-
-    static bool hasHeader(const io::HttpResponse& r, std::string_view name)
-    {
-        for (const auto& h : r.headers)
-        {
-            if (io::HttpClient::headerNameEquals(h.name, name))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // The first "bytes <first>-<last>/<length|*>" in a Content-Range value (white space after "bytes" required).
-    struct Range
-    {
-        std::int64_t first = 0;
-        std::int64_t length = -1;
-    }; // length -1 = '*'
-
-    static std::optional<Range> contentRange(std::string_view v)
-    {
-        for (std::size_t at = v.find("bytes"); at != std::string_view::npos; at = v.find("bytes", at + 1))
-        {
-            if (auto r = rangeAt(v.substr(at + 5)))
-            {
-                return r;
-            }
-        }
-
-        return std::nullopt;
-    }
-
-private:
-    static bool digits(std::string_view& s, std::string* out)
-    {
-        std::size_t n = 0;
-
-        while (n < s.size() && s[n] >= '0' && s[n] <= '9')
-        {
-            ++n;
-        }
-
-        if (!n)
-        {
-            return false;
-        }
-
-        *out = std::string(s.substr(0, n));
-        s.remove_prefix(n);
-        return true;
-    }
-
-    static std::optional<Range> rangeAt(std::string_view s)
-    {
-        std::size_t sp = 0;
-
-        while (sp < s.size() &&
-               (s[sp] == ' ' || s[sp] == '\t' || s[sp] == '\n' || s[sp] == '\r' || s[sp] == '\f' || s[sp] == '\v'))
-        {
-            ++sp;
-        }
-
-        if (!sp)
-        {
-            return std::nullopt;
-        }
-
-        s.remove_prefix(sp);
-        std::string a, b, c;
-
-        if (!digits(s, &a) || s.empty() || s[0] != '-')
-        {
-            return std::nullopt;
-        }
-
-        s.remove_prefix(1);
-
-        if (!digits(s, &b) || s.empty() || s[0] != '/')
-        {
-            return std::nullopt;
-        }
-
-        s.remove_prefix(1);
-        Range r;
-
-        if (!Text::toInt64(a, &r.first))
-        {
-            r.first = -1;
-        }
-
-        if (!s.empty() && s[0] == '*')
-        {
-            return r;
-        }
-
-        if (!digits(s, &c))
-        {
-            return std::nullopt;
-        }
-
-        if (!Text::toInt64(c, &r.length))
-        {
-            r.length = 0;
-        }
-
-        return r;
-    }
-};
-
-std::int64_t msSince(Clock::time_point t)
+std::int64_t DownloadManager::msSince(Clock::time_point t)
 {
     return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t).count();
 }
-
-} // namespace
 
 DownloadManager::DownloadManager(io::HttpClient& http, io::Scheduler& scheduler, StateDb* db)
     : m_http(http),
@@ -243,17 +106,18 @@ void DownloadManager::schedulePump()
     }
 
     m_pumpPosted = true;
-    m_s.post(
-        [this, alive = std::weak_ptr<bool>(m_alive)]
+    auto path = [this, alive = std::weak_ptr<bool>(m_alive)]
+    {
+        if (alive.expired())
         {
-            if (alive.expired())
-            {
-                return;
-            }
+            return;
+        }
 
-            m_pumpPosted = false;
-            pump();
-        });
+        m_pumpPosted = false;
+        pump();
+    };
+
+    m_s.post(std::move(path));
 }
 
 int DownloadManager::enqueue(const DownloadRequest& req)
@@ -490,20 +354,21 @@ void DownloadManager::armThrottle(Task& t)
     }
 
     const int id = t.id;
-    t.throttle = m_s.after(std::chrono::milliseconds(100),
-                           [this, id]
-                           {
-                               Task* tt = task(id);
+    auto callback = [this, id]
+    {
+        Task* tt = task(id);
 
-                               if (!tt)
-                               {
-                                   return;
-                               }
+        if (!tt)
+        {
+            return;
+        }
 
-                               tt->throttle = 0;
-                               armThrottle(*tt);
-                               readAvailable(*tt, m_options.maxBytesPerSec / 10);
-                           });
+        tt->throttle = 0;
+        armThrottle(*tt);
+        readAvailable(*tt, m_options.maxBytesPerSec / 10);
+    };
+
+    t.throttle = m_s.after(std::chrono::milliseconds(100), std::move(callback));
 }
 
 void DownloadManager::startRequest(Task& t, const io::HttpRequest& request, int hopsLeft)
@@ -524,7 +389,8 @@ void DownloadManager::startRequest(Task& t, const io::HttpRequest& request, int 
 
     t.bodyAccepted = false;
     t.response = {};
-    const int id = t.id, gen = ++t.generation;
+    const int id = t.id;
+    const int gen = ++t.generation;
     auto live = [this, id, gen]() -> Task*
     {
         Task* tt = task(id);
@@ -595,11 +461,12 @@ void DownloadManager::redirect(Task& t, const io::HttpRequest& req, int hopsLeft
     {
         const auto u = base::Url::parse(d.target);
         const std::string host = u ? u->host() : std::string();
-        const bool ok = std::any_of(t.req.allowedHosts.begin(), t.req.allowedHosts.end(),
-                                    [&](const std::string& a)
-                                    {
-                                        return Text::equalsIgnoreCase(a, host);
-                                    });
+        const auto matches = [&](const std::string& a)
+        {
+            return Text::equalsIgnoreCase(a, host);
+        };
+
+        const bool ok = std::ranges::any_of(t.req.allowedHosts, matches);
         if (!ok)
         {
             fail(t, Error
@@ -985,23 +852,24 @@ void DownloadManager::retryOrFail(Task& t, const Error& e)
     }
 
     const int id = t.id;
-    t.retryTimer = m_s.after(std::chrono::milliseconds(retryDelayMs(t.attempts)),
-                             [this, id]
-                             {
-                                 Task* tt = task(id);
+    auto callback = [this, id]
+    {
+        Task* tt = task(id);
 
-                                 if (!tt)
-                                 {
-                                     return;
-                                 }
+        if (!tt)
+        {
+            return;
+        }
 
-                                 tt->retryTimer = 0;
+        tt->retryTimer = 0;
 
-                                 if (tt->state == State::Waiting)
-                                 {
-                                     start(*tt);
-                                 }
-                             });
+        if (tt->state == State::Waiting)
+        {
+            start(*tt);
+        }
+    };
+
+    t.retryTimer = m_s.after(std::chrono::milliseconds(retryDelayMs(t.attempts)), std::move(callback));
 }
 
 void DownloadManager::fail(Task& t, const Error& e)

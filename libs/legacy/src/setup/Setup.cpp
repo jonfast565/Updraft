@@ -1,115 +1,12 @@
 #include "updraft/legacy/Setup.h"
 
+#include "Installed.h"
+#include "InstallLog.h"
+#include "Leftovers.h"
 #include "Script.h"
-
-#include "updraft/base/Crypto.h"
-
-#include <algorithm>
 
 namespace updraft::legacy
 {
-
-using base::Json;
-
-namespace
-{
-
-// What a product left on this computer, in a file of its own.
-class InstallLog
-{
-public:
-    static std::string path(const std::string& folder, const std::string& product)
-    {
-        return folder + "/inst/" + base::Crypto::sha256Hex(product).substr(0, 8) + ".jsn";
-    }
-
-    static std::string script(const std::string& folder, const std::string& product)
-    {
-        return folder + "/inst/" + base::Crypto::sha256Hex(product).substr(0, 8) + ".uds";
-    }
-
-    static std::set<Installed> read(const Ground& ground, const std::string& path, std::string* into = nullptr)
-    {
-        std::set<Installed> out;
-        std::string why;
-        const auto text = ground.there(path) ? ground.read(path, &why) : std::nullopt;
-        const auto doc = text ? Json::parse(*text) : std::nullopt;
-
-        if (doc)
-        {
-            for (const Json& i : (*doc)["items"].array())
-            {
-                out.insert({ i[0].asString(), i[1].asString(), i[2].asString() });
-            }
-        }
-
-        if (doc && into)
-        {
-            *into = (*doc)["folder"].asString();
-        }
-
-        return out;
-    }
-
-    static std::string text(const Setup::Order& order, const std::string& into, const std::set<Installed>& items)
-    {
-        Json::Array all;
-
-        for (const Installed& i : items)
-        {
-            all.push_back(Json(Json::Array{ i.kind, i.target, i.meta }));
-        }
-
-        return Json()
-            .set("format", 1)
-            .set("product", order.product)
-            .set("version", order.version)
-            .set("folder", into)
-            .set("items", Json(std::move(all)))
-            .dump();
-    }
-};
-
-// The version before had files this one has not. Only what came from a package and was not changed since goes: anything else may
-// be somebody's work.
-class Leftovers
-{
-public:
-    Leftovers(const Ground& ground, const std::set<Installed>& before, std::set<Installed>* now)
-    {
-        std::set<std::string> kept;
-
-        for (const Installed& i : *now)
-        {
-            kept.insert(i.target);
-        }
-
-        for (const Installed& i : before)
-        {
-            if (kept.count(i.target) && i.kind != "reg")
-            {
-                continue;
-            }
-
-            if (i.kind == "link" || (i.kind == "file" && !i.meta.empty() && ground.sha256(i.target) == i.meta))
-            {
-                files.push_back(i.target);
-            }
-            else if (i.kind == "dir")
-            {
-                folders.push_back(i.target);
-            }
-            else
-            {
-                now->insert(i);
-            }
-        }
-    }
-
-    std::vector<std::string> files, folders;
-};
-
-} // namespace
 
 struct Setup::Parts
 {
@@ -288,9 +185,10 @@ std::string Setup::remove(const Order& order, bool* restart)
 
 std::string Setup::takeAway(const Order& order, bool* restart)
 {
-    const std::string log = InstallLog::path(d->folder, order.product),
-                      text = InstallLog::script(d->folder, order.product);
-    std::string into, why;
+    const std::string log = InstallLog::path(d->folder, order.product);
+    const std::string text = InstallLog::script(d->folder, order.product);
+    std::string into;
+    std::string why;
     const std::set<Installed> items = InstallLog::read(d->ground, log, &into);
     const auto program = d->ground.read(text, &why);
     PackageFile package;

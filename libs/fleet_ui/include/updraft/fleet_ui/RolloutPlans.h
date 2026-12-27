@@ -1,14 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RolloutPlans.h                                                                      |
+// | Description: Keeps the staged rollouts current while the console runs.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/keys/ApprovalKey.h"
-#include "updraft/fleet_ui/Publishing.h"
+#include "updraft/fleet/ApprovedBy.h"
+#include "updraft/fleet/Approver.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
+#include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RolloutView.h"
-#include "updraft/fleet_ui/ApprovalQuestion.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet_ui/SureQuestion.h"
+#include "updraft/keys/KeyRef.h"
 #include "updraft/publish/PlanStore.h"
-#include "updraft/publish/RingApproval.h"
-#include "updraft/ui_style/Notifier.h"
+#include "updraft/publish/PolicyChanges.h"
+#include "updraft/publish/PolicyFile.h"
+#include "updraft/rollout/Inventory.h"
+#include "updraft/ui_style/Notification.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QHash>
@@ -20,8 +31,9 @@ namespace updraft::fleet_ui
 {
 
 // Keeps the staged rollouts current while the console runs. At every poll it asks the server what the machines of each
-// open plan reported, has rollout::Judge look at it, saves a halt or the end, and announces a halt or that the next ring can be approved. It approves only from
-// approveRing(), once, for a person who gave a key or, where the fleet server approves, is signed in to it; nothing here advances a ring on its own.
+// open plan reported, has rollout::Judge look at it, saves a halt or the end, and announces a halt or that the next
+// ring can be approved. It approves only from approveRing(), once, for a person who gave a key or, where the fleet
+// server approves, is signed in to it; nothing here advances a ring on its own.
 class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject
 {
     Q_OBJECT
@@ -109,6 +121,9 @@ signals:
 
 private:
     using Seen = std::function<void(const rollout::Observation& o, const rollout::Inventory& inv)>;
+
+    static QString q(const std::string& s);
+
     void withCurrentPolicy(std::function<void()> then); // the working copy brought up to date first
 
     bool publishes(const rollout::Plan& p) const { return m_publishing && m_publishing->on() && p.version; }
@@ -120,7 +135,8 @@ private:
 
     void look(const rollout::Plan& plan, const Decision& d);
     QString whom(const std::vector<std::string>& ids) const; // "web01, db02 and 3 more"
-    // Has the fleet server make these changes to the policy at `file`, which was `before`. `then` gets the new one; it is written there.
+    // Has the fleet server make these changes to the policy at `file`, which was `before`. `then` gets the new one; it
+    // is written there.
     using Changed = std::function<void(const publish::PolicyFile& policy, const QString& warnings)>;
     void askServer(const QString& id, const std::string& file, const publish::PolicyFile& before,
                    const publish::PolicyChanges& changes, Changed then);

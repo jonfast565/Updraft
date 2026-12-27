@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtCustomPageSupport.h                                                               |
+// | Description: Qt string overloads of the custom setup page test functions.                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Qt overloads of tests/setup/CustomPageSupport.h for the GUI suites, which hold scripts as QByteArray and paths as
 // QString. The GUI suites include this in place of CustomPageSupport.h.
 #include "../../setup/CustomPageSupport.h"
+
 #include <QByteArray>
 #include <QString>
 

@@ -19,11 +19,12 @@ AppLife::AppLife(Facts facts, int everyMs, QObject* parent)
 bool AppLife::windowOpen()
 {
     const auto all = QGuiApplication::topLevelWindows();
-    return std::any_of(all.begin(), all.end(),
-                       [](const QWindow* w)
-                       {
-                           return w->isVisible() && (w->type() == Qt::Window || w->type() == Qt::Dialog);
-                       });
+    const auto matches = [](const QWindow* w)
+    {
+        return w->isVisible() && (w->type() == Qt::Window || w->type() == Qt::Dialog);
+    };
+
+    return std::ranges::any_of(all, matches);
 }
 
 void AppLife::check()

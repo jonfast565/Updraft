@@ -1,5 +1,7 @@
 #include "MacSystem.h"
 
+#include "Rights.h"
+
 #include <cstdio>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -8,34 +10,12 @@
 namespace updraft::macosx
 {
 
-namespace
-{
-
-struct Rights
-{
-    unsigned mode = 0644;
-    int owner = 0, group = 0;
-
-    static Rights of(const std::string& s)
-    {
-        Rights r, read;
-        return std::sscanf(s.c_str(), "%o %d %d", &read.mode, &read.owner, &read.group) == 3 ? read : r;
-    }
-
-    std::string text() const
-    {
-        char out[64];
-        std::snprintf(out, sizeof out, "%o %d %d", mode, owner, group);
-        return out;
-    }
-};
-
-}
-
-// Root's links on the way were followed when MacOSXComputer::misled() looked. In a folder like /tmp nobody can replace what is root's.
+// Root's links on the way were followed when MacOSXComputer::misled() looked. In a folder like /tmp nobody can replace
+// what is root's.
 bool MacSystem::guarded(const std::string& path) const
 {
-    constexpr gid_t kWheel = 0, kAdmin = 80;
+    constexpr gid_t kWheel = 0;
+    constexpr gid_t kAdmin = 80;
     for (std::size_t cut = path.rfind('/'); cut != std::string::npos;
          cut = cut == 0 ? std::string::npos : path.rfind('/', cut - 1))
     {

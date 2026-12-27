@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ChecksModel.h"
+
 #include "updraft/fleet_ui/CheckKinds.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
@@ -54,8 +55,9 @@ void ChecksModel::setText(const QString& lines)
 
     for (const QString& one : lines.split(u'\n', Qt::SkipEmptyParts))
     {
-        const QString t = one.trimmed(), rest = t.section(u' ', 1, -1, QString::SectionSkipEmpty),
-                      kind = rest.section(u' ', 0, 0, QString::SectionSkipEmpty);
+        const QString t = one.trimmed();
+        const QString rest = t.section(u' ', 1, -1, QString::SectionSkipEmpty);
+        const QString kind = rest.section(u' ', 0, 0, QString::SectionSkipEmpty);
 
         if (t.isEmpty())
         {
@@ -86,11 +88,12 @@ void ChecksModel::add()
     for (int n = int(m_rows.size()) + 1; name.isEmpty(); ++n)
     {
         const QString free = QStringLiteral("check-%1").arg(n);
-        if (std::none_of(m_rows.begin(), m_rows.end(),
-                         [&](const Row& r)
-                         {
-                             return r.name == free;
-                         }))
+        const auto hasName = [&](const Row& r)
+        {
+            return r.name == free;
+        };
+
+        if (std::ranges::none_of(m_rows, hasName))
         {
             name = free;
         }
@@ -109,11 +112,12 @@ void ChecksModel::add()
 
 void ChecksModel::remove(const QString& row)
 {
-    m_rows.removeIf(
-        [&](const Row& r)
-        {
-            return r.key == row;
-        });
+    const auto l1 = [&](const Row& r)
+    {
+        return r.key == row;
+    };
+
+    m_rows.removeIf(l1);
     put();
 }
 
@@ -133,20 +137,22 @@ void ChecksModel::edit(const QString& row, Change change)
 
 void ChecksModel::setName(const QString& row, const QString& name)
 {
-    edit(row,
-         [&](Row& r)
-         {
-             r.name = name;
-         });
+    const auto change = [&](Row& r)
+    {
+        r.name = name;
+    };
+
+    edit(row, change);
 }
 
 void ChecksModel::setValue(const QString& row, const QString& value)
 {
-    edit(row,
-         [&](Row& r)
-         {
-             r.value = value;
-         });
+    const auto change = [&](Row& r)
+    {
+        r.value = value;
+    };
+
+    edit(row, change);
 }
 
 void ChecksModel::setKind(const QString& row, int kind)
@@ -154,11 +160,12 @@ void ChecksModel::setKind(const QString& row, int kind)
     const auto all = CheckKinds::kinds();
     if (kind >= 0 && kind < all.size())
     {
-        edit(row,
-             [&](Row& r)
-             {
-                 r.kind = all[kind].id;
-             });
+        const auto change = [&](Row& r)
+        {
+            r.kind = all[kind].id;
+        };
+
+        edit(row, change);
     }
 }
 
@@ -176,11 +183,12 @@ QString ChecksModel::problemOf(const Row& r) const
         return tr("Say what to look for.");
     }
 
-    if (std::count_if(m_rows.begin(), m_rows.end(),
-                      [&](const Row& o)
-                      {
-                          return o.name.trimmed() == name;
-                      }) > 1)
+    const auto matches = [&](const Row& o)
+    {
+        return o.name.trimmed() == name;
+    };
+
+    if (std::ranges::count_if(m_rows, matches) > 1)
     {
         return tr("Another check has this name.");
     }
@@ -193,7 +201,9 @@ QString ChecksModel::problemOf(const Row& r) const
         return tr("It needs a name of one word, a kind and a value.");
     }
 
-    fleet::Script probe, read; // by the agents' own rules
+    // by the agents' own rules
+    fleet::Script probe;
+    fleet::Script read;
     probe.interpreter = "sh";
     probe.body = "x";
     probe.checks = *parsed;
@@ -237,11 +247,12 @@ void ChecksModel::put()
 
     for (const Row& r : m_rows)
     {
-        const auto k = std::find_if(all.begin(), all.end(),
-                                    [&](const auto& one)
-                                    {
-                                        return one.id == r.kind;
-                                    });
+        const auto hasId = [&](const auto& one)
+        {
+            return one.id == r.kind;
+        };
+
+        const auto k = std::ranges::find_if(all, hasId);
         rows << QVariantMap
         {
             {

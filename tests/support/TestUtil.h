@@ -1,9 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TestUtil.h                                                                          |
+// | Description: Waiting for an async call, reading and writing whole files, and snapshots of folder |
+// |              trees.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Helpers the suites share: waiting for an async API, reading and writing whole files, and a snapshot of a folder
 // tree to assert "nothing changed". The Qt suites include tests/gui/support/QtTestUtil.h for the Qt versions.
-#include "Files.h"
-#include "Test.h"
+#include "Dir.h"
+#include "DirIterator.h"
+#include "File.h"
+#include "FileInfo.h"
+#include "TempDir.h"
 #include "updraft/base/Crypto.h"
+#include "Wait.h"
 
 #include <cstdio>
 #include <functional>
@@ -20,17 +31,18 @@ template <typename T>
 std::optional<T> await(const std::function<void(std::function<void(T)>)>& start, int timeoutMs = 15000)
 {
     std::optional<T> out;
-    start(
-        [&out](T r)
-        {
-            out.emplace(std::move(r));
-        });
-    (void)::updraft::test::Wait::waitFor(
-        [&]
-        {
-            return out.has_value();
-        },
-        timeoutMs);
+    const auto err = [&out](T r)
+    {
+        out.emplace(std::move(r));
+    };
+
+    start(err);
+    const auto done = [&]
+    {
+        return out.has_value();
+    };
+
+    (void)::updraft::test::Wait::waitFor(done, timeoutMs);
     return out;
 }
 

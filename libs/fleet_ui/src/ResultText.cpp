@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/ResultText.h"
+
 #include "updraft/fleet/Vms.h"
-#include "updraft/fleet_ui/SecondApproval.h"
+#include "updraft/fleet_ui/ApproverText.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -11,9 +12,10 @@ namespace updraft::fleet_ui
 
 QString ResultText::outcome(const QJsonObject& m)
 {
-    const QString outcome = m.value(u"outcome").toString(), code = m.value(u"code").toString(),
-                  install = m.value(u"install").toString();
+    const QString outcome = m.value(u"outcome").toString();
+    const QString code = m.value(u"code").toString();
 
+    const QString install = m.value(u"install").toString();
     if (!install.isEmpty())
     {
         return ResultText::install(install);

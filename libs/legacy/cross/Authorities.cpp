@@ -12,17 +12,17 @@ namespace updraft::legacy
 namespace
 {
 
-const unsigned char* bytes(std::string_view s)
-{
-    return reinterpret_cast<const unsigned char*>(s.data());
-}
-
 std::string_view text(const mbedtls_x509_buf& b)
 {
     return { reinterpret_cast<const char*>(b.p), b.len };
 }
 
 } // namespace
+
+const unsigned char* Authorities::bytes(std::string_view s)
+{
+    return reinterpret_cast<const unsigned char*>(s.data());
+}
 
 // One look at the whole way up. The library judges by today; what counts is `when`.
 struct Authorities::Pass
@@ -196,7 +196,8 @@ std::vector<std::string> Authorities::lists(const mbedtls_x509_crt& of)
 {
     constexpr std::string_view kLists(MBEDTLS_OID_CRL_DISTRIBUTION_POINTS,
                                       MBEDTLS_OID_SIZE(MBEDTLS_OID_CRL_DISTRIBUTION_POINTS));
-    constexpr int kBoolean = 1, kUri = Der::tagged(6, false);
+    constexpr int kBoolean = 1;
+    constexpr int kUri = Der::tagged(6, false);
     std::vector<std::string> found;
 
     for (Der all = Der(text(of.v3_ext)).in(Der::kSequence); all.more();)

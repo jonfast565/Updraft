@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DayRule.h                                                                           |
+// | Description: Days and times in words: "every weekday at 09:00 and 17:00", "the last business day |
+// |              at 6pm", "the 7th and 21st, but the 7th and 18th in December, at 03:00".            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
 
@@ -10,10 +17,10 @@
 namespace updraft::fleet
 {
 
-// Days and times in words: "every weekday at 09:00 and 17:00", "the last business day at 6pm", "the 7th and 21st, but the 7th and 18th
-// in December, at 03:00". The language for days is that of BasicBudget (services/schedule_rule.h there); times of day are added here.
-// docs/schedule-rules.md has the whole grammar, and each of its rules is a function of the same name in DayRule.cpp. What the grammar
-// doesn't produce is refused, with the word it stopped at.
+// Days and times in words: "every weekday at 09:00 and 17:00", "the last business day at 6pm", "the 7th and 21st, but
+// the 7th and 18th in December, at 03:00". The language for days is that of BasicBudget (services/schedule_rule.h
+// there); times of day are added here. docs/schedule-rules.md has the whole grammar, and each of its rules is a
+// function of the same name in DayRule.cpp. What the grammar doesn't produce is refused, with the word it stopped at.
 class UPDRAFT_FLEET_EXPORT DayRule
 {
 public:
@@ -50,11 +57,13 @@ public:
 
     struct Part
     {
-        std::vector<Days> days, without;
+        std::vector<Days> days;
+        std::vector<Days> without;
         std::vector<int> times; // minutes after midnight, ascending, each once
         int everyMonths = 1;
         int everyWeeks = 1;
-        std::uint16_t inMonths = 0, exceptMonths = 0;
+        std::uint16_t inMonths = 0;
+        std::uint16_t exceptMonths = 0;
         Shift shift = Shift::None;
     };
 

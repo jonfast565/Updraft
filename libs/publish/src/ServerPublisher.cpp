@@ -24,8 +24,11 @@ using Kind = base::Error::Kind;
 namespace
 {
 
-constexpr int kTimeoutMs = 120000, kTries = 4, kRounds = 4;
-constexpr const char *kCancelled = "cancelled", *kJson = "application/json";
+constexpr int kTimeoutMs = 120000;
+constexpr int kTries = 4;
+constexpr int kRounds = 4;
+constexpr const char* kCancelled = "cancelled";
+constexpr const char* kJson = "application/json";
 
 }
 
@@ -175,7 +178,8 @@ base::Result<BuiltManifest> ServerPublisher::joined(BuiltManifest built, const s
     return ReleaseJoin::add(json.body, signature.body, std::move(built), secretKey);
 }
 
-// From where the server has it, part after part. An empty part lets it go on checking what came before it was started again.
+// From where the server has it, part after part. An empty part lets it go on checking what came before it was started
+// again.
 std::string ServerPublisher::put(const std::string& id, std::size_t number, const Json& file, const std::string& path,
                                  std::int64_t part, std::int64_t before, std::int64_t all) const
 {
@@ -274,7 +278,8 @@ base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest bu
     const std::string ask =
         Json().set("manifest", whole->json).set("signature", whole->signature).set("tag", as).dump();
     for (int round = 0; round < kRounds; ++round)
-    { // more than two only when somebody else sends the same files
+    {
+        // more than two only when somebody else sends the same files
         const Reply r = sure("POST", "/admin/uploads", kJson, ask);
 
         if (r.status != 200)
@@ -304,7 +309,8 @@ base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest bu
             };
         }
 
-        std::int64_t all = 0, before = 0;
+        std::int64_t all = 0;
+        std::int64_t before = 0;
 
         for (const Json& f : wanted)
         {

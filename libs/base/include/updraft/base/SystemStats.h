@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemStats.h                                                                       |
+// | Description: Machine load facts for telemetry: processor time, memory and one volume's space.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -17,19 +23,23 @@ public:
     // Cumulative processor time since boot, in any one unit; only differences mean anything.
     struct CpuTimes
     {
-        std::uint64_t busy = 0, total = 0;
+        std::uint64_t busy = 0;
+        std::uint64_t total = 0;
         bool valid = false;
     };
 
     struct Space
     {
-        std::int64_t usedBytes = -1, totalBytes = -1; // -1 when unknown
+        // -1 when unknown
+        std::int64_t usedBytes = -1;
+        std::int64_t totalBytes = -1;
 
         bool valid() const { return usedBytes >= 0 && totalBytes > 0 && usedBytes <= totalBytes; }
     };
 
     static CpuTimes cpuTimes();
-    // Share of the time between two samples the processors were busy, 0..100 with one decimal; -1 when it cannot be told.
+    // Share of the time between two samples the processors were busy, 0..100 with one decimal; -1 when it cannot be
+    // told.
     static double cpuPercent(const CpuTimes& before, const CpuTimes& after);
     static Space memory();
     static Space disk(const std::string& dir); // the volume that holds `dir` (or its nearest existing parent)

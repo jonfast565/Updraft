@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OwnFile.h                                                                           |
+// | Description: Finding and reading the files of an owner's list.                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/bundle/Export.h"
 
@@ -9,8 +15,8 @@
 namespace updraft::bundle
 {
 
-// Finding and reading the files of an owner's list. The agent may be root while a folder in the list belongs to somebody
-// else, so what is opened must be an ordinary file itself: never a link to another one, symbolic or hard.
+// Finding and reading the files of an owner's list. The agent may be root while a folder in the list belongs to
+// somebody else, so what is opened must be an ordinary file itself: never a link to another one, symbolic or hard.
 class UPDRAFT_BUNDLE_EXPORT OwnFile
 {
 public:

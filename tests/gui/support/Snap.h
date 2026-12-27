@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Snap.h                                                                              |
+// | Description: Saves screenshots of widgets a test drives, only when a screenshot folder is set.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Opt-in screenshots of the windows tests drive: UPDRAFT_SCREENSHOTS=<dir> saves <dir>/<name>.png. No-op otherwise.
+#include "support/Wait.h"
+
 #include <QCoreApplication>
 #include <QDir>
-#include "Test.h"
 #include <QTest>
 #include <QWidget>
 

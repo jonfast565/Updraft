@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetServerTest.h                                                                   |
+// | Description: Qt-side helpers for tests that run the (std) fleet server next to Qt code.          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The Qt helper the Qt suites (fleet console, fleet parity) use; the std suites have their own in tests/support.
-#include "TestMachines.h"
+#include "support/TestMachines.h"
 
 #include <QByteArray>
 #include <QString>

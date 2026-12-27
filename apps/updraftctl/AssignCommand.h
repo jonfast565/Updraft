@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AssignCommand.h                                                                     |
+// | Description: updraftctl fleet assign|requests: which software of the catalogue is put on which   |
+// |              machines, and answers to those who asked for some (Assignments.h of the fleet       |
+// |              server, which signs what follows).                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
@@ -6,8 +14,8 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet assign|requests: which software of the catalogue is put on which machines, and answers to those who asked for some
-// (Assignments.h of the fleet server, which signs what follows).
+// updraftctl fleet assign|requests: which software of the catalogue is put on which machines, and answers to those who
+// asked for some (Assignments.h of the fleet server, which signs what follows).
 class AssignCommand
 {
 public:
@@ -16,6 +24,11 @@ public:
 
 private:
     using Json = updraft::base::Json;
+
+    static updraft::base::CommandLine options();
+    static std::string machines(std::int64_t n);
+    static std::string joined(const updraft::base::Json& list);
+    static bool number(const std::string& s);
 
     explicit AssignCommand(const updraft::base::CommandLine& p)
         : m_p(p),

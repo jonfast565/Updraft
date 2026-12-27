@@ -1,0 +1,332 @@
+// updraftd proxmox-setup: what it asks and tells Proxmox's own tools (a stand-in here), the bridge it writes, the
+// config that comes out, and that nothing is changed when any check fails.
+#include "ProxmoxSetupServer.h"
+#include "support/Test.h"
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/ProxmoxSetup.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+
+#include <string>
+#include <vector>
+
+using namespace updraft;
+using namespace updraft::agent;
+using base::Fs;
+using base::Json;
+using base::Text;
+
+class TstProxmoxSetup
+{
+public:
+    // A bridge that is there: a pool, a user with rights on that pool, storage and bridge only, and the config.
+    void usesABridge()
+    {
+        ProxmoxSetupServer s;
+        s.o.bridge = "vmbr0";
+        std::string why;
+        const auto made = s.setUp(s.config(), &why);
+        REQUIRE_MESSAGE(made, why);
+
+        for (const char* line :
+             {
+                 "pveum pool add updraft", "pveum acl modify /pool/updraft --users agent@pve --roles UpdraftVms",
+                 "pveum acl modify /storage/local-lvm --users agent@pve --roles UpdraftStore",
+                 "pveum acl modify /sdn/zones/localnetwork/vmbr0 --users agent@pve --roles UpdraftNet"
+             })
+        {
+            REQUIRE_MESSAGE(s.did(line), line);
+        }
+
+        UPDRAFT_COMPARE(s.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
+        const auto c = AgentConfig::fromJson(*made, &why);
+        REQUIRE_MESSAGE(c, why);
+        UPDRAFT_COMPARE(c->vms.proxmox.token, std::string("agent@pve!updraft=0000aaaa-0001"));
+        UPDRAFT_COMPARE(c->vms.proxmox.node, std::string("pve1"));
+        UPDRAFT_COMPARE(c->vms.proxmox.url, std::string("https://localhost:8006"));
+        UPDRAFT_COMPARE(c->vms.networks.at("lab").proxmox, std::string("vmbr0"));
+        REQUIRE((c->vms.enabled && !c->netboot.enabled));
+        UPDRAFT_COMPARE((*Json::parse(*made))["mine"].dump(), std::string("7")); // the rest of the config stays
+
+        for (const std::string& l : s.log)
+        {
+            REQUIRE(!Text::contains(l, "0000aaaa"));
+        }
+    }
+
+    // Run again it keeps the token, adds nothing twice and gives the same config.
+    void runsAgain()
+    {
+        ProxmoxSetupServer s;
+        s.isolated();
+        std::string why;
+        const auto first = s.setUp(s.config(), &why);
+        REQUIRE_MESSAGE(first, why);
+        const std::string net = s.interfaces();
+        s.changes.clear();
+        const auto second = s.setUp(*first, &why);
+        REQUIRE_MESSAGE(second, why);
+        UPDRAFT_COMPARE(*second, *first);
+        UPDRAFT_COMPARE(s.interfaces(), net);
+        UPDRAFT_COMPARE(s.tokensMade, 1);
+
+        for (const std::string& l : s.changes)
+        {
+            REQUIRE_MESSAGE((l.starts_with("pveum role modify") || l.starts_with("pveum acl modify")), l);
+        }
+
+        // with a config that does not hold the token: only when told to replace it
+        REQUIRE(!s.setUp(s.config(), &why));
+        REQUIRE_MESSAGE(Text::contains(why, "--new-token"), why);
+        s.o.newToken = true;
+        const auto third = s.setUp(s.config(), &why);
+        REQUIRE_MESSAGE(third, why);
+        REQUIRE(Text::contains(*third, "0000aaaa-0002"));
+        REQUIRE(s.did("pveum user token remove agent@pve updraft"));
+    }
+
+    // An isolated bridge with NAT and the boot server on it.
+    void makesAnIsolatedBridge()
+    {
+        ProxmoxSetupServer s;
+        s.isolated();
+        std::string why;
+        const auto made = s.setUp(s.config(), &why);
+        REQUIRE_MESSAGE(made, why);
+        UPDRAFT_COMPARE(s.changes.front(), std::string("ifup vmbr1"));
+        UPDRAFT_COMPARE(
+            s.interfaces(),
+            "auto lo\niface lo inet loopback\n"
+            "\nauto vmbr1\niface vmbr1 inet static\n\taddress 10.20.0.1/24\n\tbridge-ports none\n\tbridge-stp off\n\tbridge-fd 0\n"
+            "\tpost-up   echo 1 > /proc/sys/net/ipv4/ip_forward\n"
+            "\tpost-up   iptables -t nat -A POSTROUTING -s '10.20.0.0/24' -o vmbr0 -j MASQUERADE\n"
+            "\tpost-down iptables -t nat -D POSTROUTING -s '10.20.0.0/24' -o vmbr0 -j MASQUERADE\n");
+        UPDRAFT_COMPARE(*Fs::readFile(s.o.interfaces + ".before-updraft", 1000),
+                        std::string("auto lo\niface lo inet loopback\n"));
+        const Json n = (*Json::parse(*made))["netboot"];
+        UPDRAFT_COMPARE(n["dhcp_range"].dump(), std::string(R"(["10.20.0.128","10.20.0.254"])"));
+        UPDRAFT_COMPARE(n["dns"].dump(), std::string(R"(["192.168.1.1"])"));
+        UPDRAFT_COMPARE(n["ipxe"]["efi"]["name"].asString(), std::string("ipxe-amd64.efi"));
+        UPDRAFT_COMPARE(n["ipxe"].object().size(), std::size_t(3));
+        UPDRAFT_COMPARE(*Fs::readFile(s.dir.filePath("state/downloads/ipxe-arm64.efi"), 100), std::string("arm"));
+    }
+
+    // Every refusal comes before the first change.
+    void refusalsChangeNothing()
+    {
+        const std::vector<std::pair<std::string, std::function<void(ProxmoxSetupServer&)>>> cases =
+        {
+            {
+                "--bridge must name",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.o.bridge = "vmbr1;reboot";
+                }
+            },
+            {
+                "--address makes one",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.o.address.clear();
+                    s.o.natOut.clear();
+                    s.o.netboot = false;
+                }
+            },
+            {
+                "private address",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.o.address = "8.8.8.8/24";
+                }
+            },
+            {
+                "private address",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.o.address = "10.20.0.0/24";
+                }
+            },
+            {
+                "--nat names",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.o.natOut = "vmbr1";
+                }
+            },
+            {
+                "no bridge vmbr7",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.o.natOut = "vmbr7";
+                }
+            },
+            {
+                "not a Proxmox VE server",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.o.pveDir += "x";
+                }
+            },
+            {
+                "certificate of its own",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.put("pve/nodes/pve1/pveproxy-ssl.pem", "x");
+                }
+            },
+            {
+                "does not take VM disks",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.storages = "Name Type Status\n";
+                }
+            },
+            {
+                "wait to be applied",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.put("interfaces.new", "x");
+                }
+            },
+            {
+                "not up",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.put("interfaces", "iface vmbr1 inet manual\n");
+                }
+            },
+            {
+                "in use here already (10.20.0.0/16)",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.routes += "10.20.0.0/16 dev vmbr0 \n";
+                }
+            },
+            {
+                "in use here already (10.20.0.77)",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.routes += "10.20.0.77 dev wg0 \n";
+                }
+            },
+            {
+                "has the port nic1",
+                [](ProxmoxSetupServer& s)
+                {
+                    REQUIRE(Fs::makeDirs(s.dir.filePath("net/vmbr1/bridge")));
+                    REQUIRE(Fs::makeDirs(s.dir.filePath("net/vmbr1/brif/nic1")));
+                    s.o.natOut.clear();
+                }
+            },
+            {
+                "without NAT",
+                [](ProxmoxSetupServer& s)
+                {
+                    REQUIRE(Fs::makeDirs(s.dir.filePath("net/vmbr1/bridge")));
+                }
+            },
+            {
+                "does not have the address",
+                [](ProxmoxSetupServer& s)
+                {
+                    REQUIRE(Fs::makeDirs(s.dir.filePath("net/vmbr1/bridge")));
+                    s.o.natOut.clear();
+                    s.address = "4: vmbr1    inet 10.20.0.11/24 scope\n";
+                }
+            },
+            {
+                "apt install",
+                [](ProxmoxSetupServer& s)
+                {
+                    REQUIRE(Fs::remove(s.o.dnsmasq));
+                }
+            },
+            {
+                "apt install",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.o.loaders += "x";
+                }
+            },
+            {
+                "not in this config",
+                [](ProxmoxSetupServer& s)
+                {
+                    s.users.insert("agent@pve");
+                    s.tokens.insert("updraft");
+                }
+            },
+            {
+                "max_vms",
+                [](ProxmoxSetupServer&) {}
+            }, // what the agent itself would refuse
+        };
+
+        for (const auto& [expect, spoil] : cases)
+        {
+            ProxmoxSetupServer s;
+            s.isolated();
+            spoil(s);
+            const std::string before = s.interfaces();
+            std::string why;
+            Json config = *Json::parse(s.config());
+
+            if (expect == "max_vms")
+            {
+                config.set("vms", Json().set("max_vms", 0));
+            }
+
+            REQUIRE_MESSAGE(!s.setUp(config.dump(), &why), expect);
+            REQUIRE_MESSAGE(Text::contains(why, expect), (expect + " | " + why));
+            REQUIRE_MESSAGE(s.changes.empty(), expect);
+            UPDRAFT_COMPARE(s.interfaces(), before);
+        }
+
+        ProxmoxSetupServer s;
+        std::string why;
+        REQUIRE(!s.setUp("[]", &why));
+        REQUIRE(!s.setUp("{", &why));
+    }
+
+    void dryRunAndFailure()
+    {
+        ProxmoxSetupServer s;
+        s.isolated();
+        s.o.dryRun = true;
+        std::string why;
+        REQUIRE_MESSAGE(s.setUp(s.config(), &why), why);
+        REQUIRE(s.changes.empty());
+        UPDRAFT_COMPARE(s.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
+        REQUIRE(std::ranges::find(s.log, "ifup vmbr1") != s.log.end());
+
+        s.o.dryRun = false; // the bridge does not come up: the file is as it was, and nothing else was done
+        s.failing = "ifup";
+        REQUIRE(!s.setUp(s.config(), &why));
+        UPDRAFT_COMPARE(why, std::string("ifup vmbr1: it broke"));
+        UPDRAFT_COMPARE(s.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
+        UPDRAFT_COMPARE(s.changes.size(), std::size_t(1));
+    }
+
+    void subnets()
+    {
+        const auto n = ProxmoxSetup::subnetFrom("192.168.7.200/24");
+        REQUIRE(n);
+        UPDRAFT_COMPARE(n->first + " " + n->last, std::string("192.168.7.1 192.168.7.127"));
+
+        for (const char* bad :
+        {
+            "", "10.0.0.1", "10.0.0.1/8", "10.0.0.1/29", "10.0.0.255/24", "172.32.0.1/24", "10.0.0.1/24x", "10.0.0/24"
+        })
+        {
+            REQUIRE_MESSAGE(!ProxmoxSetup::subnetFrom(bad), bad);
+        }
+    }
+};
+
+UPDRAFT_CASE(TstProxmoxSetup, usesABridge)
+UPDRAFT_CASE(TstProxmoxSetup, runsAgain)
+UPDRAFT_CASE(TstProxmoxSetup, makesAnIsolatedBridge)
+UPDRAFT_CASE(TstProxmoxSetup, refusalsChangeNothing)
+UPDRAFT_CASE(TstProxmoxSetup, dryRunAndFailure)
+UPDRAFT_CASE(TstProxmoxSetup, subnets)

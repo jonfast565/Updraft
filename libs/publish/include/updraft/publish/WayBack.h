@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WayBack.h                                                                           |
+// | Description: Lets machines leave a version for an older one: they don't on a fleet server's word |
+// |              (model/StepBack.h), so a person signs it, and it goes into the policy with whatever |
+// |              else changes there.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/model/StepBack.h"
@@ -12,8 +20,9 @@
 namespace updraft::publish
 {
 
-// Lets machines leave a version for an older one: they don't on a fleet server's word (model/StepBack.h), so a person signs it, and it goes
-// into the policy with whatever else changes there. Policies come from servers: show a person the versions before they sign for them.
+// Lets machines leave a version for an older one: they don't on a fleet server's word (model/StepBack.h), so a person
+// signs it, and it goes into the policy with whatever else changes there. Policies come from servers: show a person the
+// versions before they sign for them.
 class UPDRAFT_PUBLISH_EXPORT WayBack
 {
 public:

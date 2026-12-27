@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Timer.h                                                                             |
+// | Description: A restartable timer on a Scheduler, like a QTimer: start() (re)arms it, stop() and  |
+// |              the destructor disarm it, so the callback never runs after either.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Export.h"
 #include "updraft/io/Scheduler.h"

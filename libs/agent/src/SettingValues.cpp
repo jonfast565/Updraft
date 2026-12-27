@@ -1008,8 +1008,10 @@ const std::map<std::string, Read>& table()
     return all;
 }
 
+} // namespace
+
 // Programs that are only on some systems.
-bool elsewhere(const std::string& path)
+bool SettingValues::elsewhere(const std::string& path)
 {
 #ifdef __APPLE__
     return path == "vms.virsh" || path == "vms.powershell";
@@ -1021,8 +1023,6 @@ bool elsewhere(const std::string& path)
            path == "vms.qemu";
 #endif
 }
-
-} // namespace
 
 bool SettingValues::known(const std::string& path)
 {

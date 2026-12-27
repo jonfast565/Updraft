@@ -1,18 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TextOps.h                                                                           |
+// | Description: String operations that stay lenient as Qt's are: empty when out of range, 0 for a   |
+// |              bad number.                                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // String operations the suites use whose standard spelling would change behaviour: out-of-range positions give an
 // empty string instead of throwing, a failed number parse gives 0, and doubles print as QString::number does.
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 
-#include <initializer_list>
+#include <algorithm>
 #include <charconv>
 #include <cstdint>
-#include <vector>
-#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace updraft::test
 {
@@ -277,7 +284,7 @@ public:
     }
 
     // QByteArray::count: occurrences of a byte, or of a string counting overlaps.
-    static std::int64_t count(std::string_view s, char c) { return std::count(s.begin(), s.end(), c); }
+    static std::int64_t count(std::string_view s, char c) { return std::ranges::count(s, c); }
 
     static std::int64_t count(std::string_view s, std::string_view part)
     {
@@ -308,7 +315,8 @@ public:
     {
         struct Marker
         {
-            std::size_t at, len;
+            std::size_t at;
+            std::size_t len;
             int n;
         };
 
@@ -351,14 +359,14 @@ public:
             order.push_back(m.n);
         }
 
-        std::sort(order.begin(), order.end());
+        std::ranges::sort(order);
         order.erase(std::unique(order.begin(), order.end()), order.end());
         std::string out;
         std::size_t from = 0;
 
         for (const Marker& m : found)
         {
-            const auto rank = std::size_t(std::lower_bound(order.begin(), order.end(), m.n) - order.begin());
+            const auto rank = std::size_t(std::ranges::lower_bound(order, m.n) - order.begin());
 
             if (rank >= values.size())
             {

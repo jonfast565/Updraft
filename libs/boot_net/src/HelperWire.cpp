@@ -10,10 +10,7 @@ namespace updraft::boot_net
 
 using base::Json;
 
-namespace
-{
-
-bool refuse(std::string* why, const std::string& msg)
+bool HelperWire::refuse(std::string* why, const std::string& msg)
 {
     if (why)
     {
@@ -23,11 +20,10 @@ bool refuse(std::string* why, const std::string& msg)
     return false;
 }
 
-} // namespace
-
 Json HelperWire::hosts(const std::vector<BootHost>& hosts)
 {
-    Json list = Json::Array{}, o = Json::Object();
+    Json list = Json::Array{};
+    Json o = Json::Object();
 
     for (const BootHost& h : hosts)
     {

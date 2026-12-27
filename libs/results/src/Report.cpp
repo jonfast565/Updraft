@@ -1,8 +1,17 @@
 #include "updraft/results/Report.h"
-#include "updraft/results/RefusalWords.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/results/Push.h"
+#include "updraft/results/PushKind.h"
+#include "updraft/results/RefusalWords.h"
+#include "updraft/results/RingCount.h"
+#include "updraft/results/Row.h"
+#include "updraft/results/Sources.h"
+#include "updraft/results/Summary.h"
+#include "updraft/rollout/Answer.h"
+#include "updraft/rollout/Evidence.h"
+#include "updraft/rollout/Judge.h"
 
 #include <algorithm>
 #include <set>
@@ -15,166 +24,18 @@ using base::Json;
 using base::Text;
 using State = Row::State;
 
-namespace
-{
-
-struct StateName
-{
-    State state;
-    const char *name, *label;
-};
-
-const StateName kStates[] =
-{
-    {
-        State::Succeeded,
-        "succeeded",
-        "Succeeded"
-    },
-    {
-        State::Failed,
-        "failed",
-        "Failed"
-    },
-    {
-        State::Refused,
-        "refused",
-        "Refused"
-    },
-    {
-        State::Unconfirmed,
-        "unconfirmed",
-        "Unconfirmed"
-    },
-    {
-        State::Running,
-        "running",
-        "Running"
-    },
-    {
-        State::Queued,
-        "queued",
-        "Queued"
-    },
-    {
-        State::Paused,
-        "paused",
-        "Paused"
-    },
-    {
-        State::NoAnswer,
-        "no-answer",
-        "No answer"
-    },
-};
-
-struct TextName
-{
-    Row::Text text;
-    const char *name, *note;
-};
-
-const TextName kTexts[] =
-{
-    {
-        Row::Text::None,
-        "none",
-        ""
-    },
-    {
-        Row::Text::Empty,
-        "empty",
-        "It printed nothing."
-    },
-    {
-        Row::Text::Complete,
-        "complete",
-        ""
-    },
-    {
-        Row::Text::Truncated,
-        "truncated",
-        "Cut short: it printed more than its agent or the server keeps."
-    },
-    {
-        Row::Text::Incomplete,
-        "incomplete",
-        "Not all of its output reached the server."
-    },
-    {
-        Row::Text::Removed,
-        "removed",
-        "Its output was removed from the server (retention)."
-    },
-    {
-        Row::Text::LogsOff,
-        "logs-off",
-        "No log: report.install_logs is off on this machine."
-    },
-    {
-        Row::Text::Pending,
-        "pending",
-        "Not finished: its output so far is not included."
-    },
-    {
-        Row::Text::Fetching,
-        "fetching",
-        "Its output is still being fetched."
-    },
-    {
-        Row::Text::NotFetched,
-        "not-fetched",
-        "Its output could not be fetched."
-    },
-    {
-        Row::Text::Sealed,
-        "sealed",
-        "Encrypted. Only whoever approved the script can read it."
-    },
-    {
-        Row::Text::Unchecked,
-        "unchecked",
-        "Encrypted; this computer can't tell yet whether the machine wrote it."
-    },
-    {
-        Row::Text::Forged,
-        "forged",
-        "Encrypted, but part of what the server says did not come from the machine. That part is not shown."
-    },
-    {
-        Row::Text::ServerOpened,
-        "opened-by-server",
-        "Opened by the fleet server, which could have changed it."
-    },
-    {
-        Row::Text::ServerPart,
-        "opened-by-server-part",
-        "Opened by the fleet server, which could have changed it. Not all of it is here."
-    },
-    {
-        Row::Text::Unproven,
-        "unproven",
-        "Not encrypted, and it can't be checked what was sent: this may not be from the machine."
-    },
-};
-
 // Retention says {"at", "reason", ...} about what it removed.
-bool marked(const Json& v)
+bool Report::marked(const Json& v)
 {
     return v.size() > 0 || v.asBool(false);
 }
 
-std::string plural(std::int64_t n, const char* one)
+bool Report::contains(const std::vector<std::string>& v, const std::string& x)
 {
-    return std::to_string(n) + " " + one + (n == 1 ? "" : "s");
+    return std::ranges::find(v, x) != v.end();
 }
 
-bool contains(const std::vector<std::string>& v, const std::string& x)
-{
-    return std::find(v.begin(), v.end(), x) != v.end();
-}
-
-std::vector<std::string> strings(const Json& a)
+std::vector<std::string> Report::strings(const Json& a)
 {
     std::vector<std::string> out;
 
@@ -189,231 +50,6 @@ std::vector<std::string> strings(const Json& a)
     return out;
 }
 
-} // namespace
-
-// ---- names ----------------------------------------------------------------------------------------------------------
-
-const std::vector<State>& Row::states()
-{
-    static const std::vector<State> all = []
-    {
-        std::vector<State> v;
-
-        for (const StateName& s : kStates)
-        {
-            v.push_back(s.state);
-        }
-
-        return v;
-    }();
-    return all;
-}
-
-std::string Row::stateName(State s)
-{
-    for (const StateName& x : kStates)
-    {
-        if (x.state == s)
-        {
-            return x.name;
-        }
-    }
-
-    return {};
-}
-
-std::string Row::stateLabel(State s)
-{
-    for (const StateName& x : kStates)
-    {
-        if (x.state == s)
-        {
-            return x.label;
-        }
-    }
-
-    return {};
-}
-
-std::string Row::textName(Text t)
-{
-    for (const TextName& x : kTexts)
-    {
-        if (x.text == t)
-        {
-            return x.name;
-        }
-    }
-
-    return {};
-}
-
-std::string Row::stateText() const
-{
-    if (state == State::Failed && exitCode && *exitCode != 0 && !timedOut)
-    {
-        return "Failed (exit code " + std::to_string(*exitCode) + ")";
-    }
-
-    return reason.empty()
-               ? stateLabel(state)
-               : stateLabel(state) + " (" + (state == State::Refused ? RefusalWords::of(reason) : reason) + ")";
-}
-
-std::string Row::textNote() const
-{
-    if (text == Text::Incomplete && printed > stored)
-    {
-        return "Not all of its output reached the server: " + std::to_string(stored) + " of " +
-               plural(printed, "byte") + ".";
-    }
-
-    if (text == Text::ServerOpened && !hasText())
-    {
-        return "The fleet server says it printed nothing.";
-    }
-
-    for (const TextName& x : kTexts)
-    {
-        if (x.text == text)
-        {
-            return part ? std::string(x.note) + " Not all of it is here." : x.note;
-        }
-    }
-
-    return {};
-}
-
-std::string Push::title() const
-{
-    static const std::map<std::string, std::string> words =
-    {
-        {
-            "run-script",
-            "Script"
-        },
-        {
-            "install",
-            "Install"
-        },
-        {
-            "rollback",
-            "Roll back"
-        },
-        {
-            "uninstall",
-            "Remove"
-        },
-        {
-            "check-now",
-            "Check now"
-        },
-        {
-            "pause",
-            "Pause"
-        },
-        {
-            "resume",
-            "Resume"
-        },
-        {
-            "fetch",
-            "Download"
-        },
-        {
-            "netboot",
-            "Network boot"
-        },
-        {
-            "packages",
-            "OS packages:"
-        },
-        {
-            "vm",
-            "VMs:"
-        },
-        {
-            "job",
-            "Job control:"
-        }
-    };
-
-    const auto it = words.find(action);
-    std::string out = it != words.end() ? it->second : action.empty() ? "Push" : action;
-
-    for (const std::string& part : { subject, action == "install" ? version : std::string() })
-    {
-        if (!part.empty())
-        {
-            out += " " + part;
-        }
-    }
-
-    if (!out.empty() && out.back() == ':')
-    {
-        out.pop_back();
-    }
-
-    return out;
-}
-
-std::string RingCount::text() const
-{
-    const std::string wait =
-        !waitingKnown ? "waiting not known" : (waitingEstimate ? "about " : "") + std::to_string(waiting) + " waiting";
-    return name + ": " + std::to_string(healthy) + " healthy, " + std::to_string(failed) + " failed, " +
-           std::to_string(refused) + " refused, " + wait;
-}
-
-std::string Summary::outcomes() const
-{
-    std::vector<std::string> parts;
-
-    for (const State s : Row::states())
-    {
-        if (count(s) > 0)
-        {
-            parts.push_back(std::to_string(count(s)) + " " + Text::lower(Row::stateLabel(s)));
-        }
-    }
-
-    return parts.empty() ? "no machines" : Text::join(parts, ", ");
-}
-
-std::string Summary::progress() const
-{
-    if (machines == 0 && unnamed == 0)
-    {
-        return "No machine has answered yet";
-    }
-
-    if (complete())
-    {
-        return "All " + std::to_string(machines) + " finished: " + outcomes();
-    }
-
-    std::vector<std::string> parts{ std::to_string(finished) + " of " + std::to_string(machines) + " finished" };
-
-    for (const State s : { State::Running, State::Queued, State::Paused, State::NoAnswer })
-    {
-        if (count(s) > 0)
-        {
-            parts.push_back(std::to_string(count(s)) + " " + Text::lower(Row::stateLabel(s)));
-        }
-    }
-
-    if (unnamedUnknown)
-    {
-        parts.push_back("an unknown number waiting");
-    }
-    else if (unnamed > 0)
-    {
-        parts.push_back((unnamedEstimate ? "about " : "") + std::to_string(unnamed) + " more waiting");
-    }
-
-    return Text::join(parts, ", ");
-}
-
 std::string Report::nameOf(const Json& m)
 {
     for (const char* key : { "label", "hostname" })
@@ -426,8 +62,6 @@ std::string Report::nameOf(const Json& m)
 
     return "Machine " + m["id"].asString().substr(0, 8);
 }
-
-// ---- reading --------------------------------------------------------------------------------------------------------
 
 class Report::Reader
 {
@@ -467,12 +101,13 @@ public:
                               : m_out.pushes[0].title() + " and " + std::to_string(m_out.pushes.size() - 1) + " more";
         }
 
-        std::stable_sort(m_out.rows.begin(), m_out.rows.end(),
-                         [](const Row& a, const Row& b)
-                         {
-                             return std::tuple(a.ring, Text::lower(a.name), a.machine) <
-                                    std::tuple(b.ring, Text::lower(b.name), b.machine);
-                         });
+        const auto isBefore = [](const Row& a, const Row& b)
+        {
+            return std::tuple(a.ring, Text::lower(a.name), a.machine) <
+                   std::tuple(b.ring, Text::lower(b.name), b.machine);
+        };
+
+        std::ranges::stable_sort(m_out.rows, isBefore);
         return std::move(m_out);
     }
 
@@ -569,11 +204,12 @@ private:
         for (const auto& [id, m] : m_machines)
         {
             const std::vector<std::string> in = strings((*m)["host_groups"]);
-            if (t["all"].asBool(false) || std::any_of(in.begin(), in.end(),
-                                                      [&](const std::string& g)
-                                                      {
-                                                          return contains(groups, g);
-                                                      }))
+            const auto matches = [&](const std::string& g)
+            {
+                return contains(groups, g);
+            };
+
+            if (t["all"].asBool(false) || std::ranges::any_of(in, matches))
             {
                 out.insert(id);
             }
@@ -697,7 +333,8 @@ private:
             o->reason = std::move(reason);
         };
 
-        std::string ended = r["install"].asString(), code;
+        std::string ended = r["install"].asString();
+        std::string code;
 
         if (ended.empty())
         {
@@ -751,7 +388,8 @@ private:
             return set(State::Unconfirmed, true, "handed to the vendor's installer");
         }
 
-        const auto have = base::Version::parse(o->version), want = base::Version::parse(p.version);
+        const auto have = base::Version::parse(o->version);
+        const auto want = base::Version::parse(p.version);
         if (have && want && *have == *want)
         {
             return set(State::Succeeded, true, "it reports " + o->version);
@@ -763,8 +401,8 @@ private:
 
     static void numbers(const Json& r, Row* o)
     {
-        const auto from = base::Time::parseIso(r["started"].asString()),
-                   to = base::Time::parseIso(r["received"].asString());
+        const auto from = base::Time::parseIso(r["started"].asString());
+        const auto to = base::Time::parseIso(r["received"].asString());
         if (o->ran() && from && to && *to >= *from)
         {
             o->seconds = std::chrono::duration_cast<std::chrono::seconds>(*to - *from).count();
@@ -841,7 +479,7 @@ private:
         return o.stored == 0 ? Row::Text::Empty : Row::Text::Complete;
     }
 
-    // ---- staged rollouts: who is healthy, failed, refused or waiting is the judge's word, not worked out again here.
+    // staged rollouts: who is healthy, failed, refused or waiting is the judge's word, not worked out again here.
 
     void rollout(const rollout::Plan& plan)
     {
@@ -892,13 +530,15 @@ private:
         m_out.finishedPlan = plan.finished.has_value();
 
         for (int i = 0; plan.version && i <= v.current; ++i)
-        { // whom the judge waits for and no row stands for
+        {
+            // whom the judge waits for and no row stands for
             RingCount& c = m_out.rings[std::size_t(i)];
-            const auto named = std::count_if(m_out.rows.begin(), m_out.rows.end(),
-                                             [i](const Row& r)
-                                             {
-                                                 return r.ring == i && r.state == State::Unconfirmed;
-                                             });
+            auto matches = [i](const Row& r)
+            {
+                return r.ring == i && r.state == State::Unconfirmed;
+            };
+
+            const auto named = std::ranges::count_if(m_out.rows, std::move(matches));
             c.unnamed = std::max(0, c.waiting - int(named));
         }
     }
@@ -1029,7 +669,7 @@ Summary Report::summary(int ring) const
         return s;
     }
 
-    std::sort(times.begin(), times.end());
+    std::ranges::sort(times);
     s.typicalSeconds = times[(times.size() - 1) / 2].first;
     s.slowestSeconds = times.back().first;
     s.slowest = times.back().second;

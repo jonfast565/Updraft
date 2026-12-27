@@ -1,7 +1,7 @@
 #include "updraft/legacy/CentralSettings.h"
 
 #include "updraft/legacy/Files.h"
-#include "updraft/legacy/State.h"
+#include "updraft/legacy/StateFile.h"
 #include "updraft/legacy/SystemSettings.h"
 
 #include <algorithm>
@@ -12,11 +12,8 @@ namespace updraft::legacy
 
 using base::Json;
 
-namespace
-{
-
 // A fleet names its products once for all its machines; the agent's own fields mean nothing here.
-Json plainProducts(const Json& list)
+Json CentralSettings::plainProducts(const Json& list)
 {
     Json out = Json::Array{};
 
@@ -36,8 +33,6 @@ Json plainProducts(const Json& list)
     }
 
     return out;
-}
-
 }
 
 bool CentralSettings::follows(std::string_view path, const Host& host)
@@ -152,8 +147,9 @@ std::optional<Config> CentralSettings::with(const std::string& own, const Settin
 
 std::optional<Config> CentralSettings::load(Host& host, const std::string& folder, bool starting, std::string* why)
 {
-    const std::string file = fileOf(host, folder), next = host.paths().join(folder, "config.new");
+    const std::string file = fileOf(host, folder);
 
+    const std::string next = host.paths().join(folder, "config.new");
     if (!Files::exists(host, file) && Files::exists(host, next))
     {
         host.rename(next, file); // it stopped while the code was taken out

@@ -20,22 +20,25 @@ FleetWindow::FleetWindow(ConsoleCore* core, QObject* parent)
     connect(&m_desk, &ConsoleDesk::windowWanted, this, &FleetWindow::show);
     connect(&m_desk, &ConsoleDesk::ideWanted, this, &FleetWindow::openIde);
     connect(core->session(), &SessionController::forgotten, &m_results, &ResultsWindows::closeAll);
-    connect(m_window.get(), &QWindow::activeChanged, this,
-            [this]
-            {
-                if (m_window->isActive())
-                {
-                    m_desk.setInEditor(false);
-                }
-            });
+    const auto onActiveChanged = [this]
+    {
+        if (m_window->isActive())
+        {
+            m_desk.setInEditor(false);
+        }
+    };
+
+    connect(m_window.get(), &QWindow::activeChanged, this, onActiveChanged);
+    const auto onAsked = [this]
+    {
+        if (m_desk.inEditor())
+        {
+            show();
+        }
+    };
+
     connect(m_desk.plan(), &PlanForm::asked, this,
-            [this]
-            {
-                if (m_desk.inEditor())
-                {
-                    show();
-                }
-            }); // a script to be staged: the plan is made here
+            onAsked); // a script to be staged: the plan is made here
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested())); // declared in the QML
 }
 

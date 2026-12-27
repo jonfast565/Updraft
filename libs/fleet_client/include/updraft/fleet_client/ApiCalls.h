@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApiCalls.h                                                                          |
+// | Description: JSON requests to a fleet server, on the caller's HTTP client.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_client/Export.h"
 #include "updraft/base/Json.h"
-#include "updraft/io/Http.h"
+#include "updraft/fleet_client/Export.h"
+#include "updraft/io/HttpCall.h"
+#include "updraft/io/HttpClient.h"
 
 #include <functional>
 #include <memory>
@@ -17,9 +24,13 @@ class UPDRAFT_FLEET_CLIENT_EXPORT ApiCalls
 public:
     struct Call
     {
-        std::string method, base, path, body; // `path` is absolute: "/admin/rules"
-        std::string token;                    // "" = not signed in
-        bool background = false;              // a poll: it does not count as someone using the session
+        // `path` is absolute: "/admin/rules"
+        std::string method;
+        std::string base;
+        std::string path;
+        std::string body;
+        std::string token;       // "" = not signed in
+        bool background = false; // a poll: it does not count as someone using the session
     };
 
     using Done =

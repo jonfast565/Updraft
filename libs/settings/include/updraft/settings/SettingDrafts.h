@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingDrafts.h                                                                     |
+// | Description: What somebody has changed in a window and not saved yet, over the settings as they  |
+// |              are.                                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/settings/Export.h"
-#include "updraft/settings/OwnSettings.h"
+#include "updraft/settings/SettingRow.h"
 #include "updraft/settings/SettingRows.h"
+#include "updraft/settings/SettingsEdit.h"
 
 #include <map>
 #include <optional>
@@ -20,7 +28,8 @@ public:
     struct Now
     {
         Source source = Source::Default;
-        Json value, own;
+        Json value;
+        Json own;
         bool sure = true;
     }; // not sure: what it is by itself is not known here
 
@@ -52,7 +61,8 @@ private:
 
     struct Draft
     {
-        std::optional<Do> own, lock;
+        std::optional<Do> own;
+        std::optional<Do> lock;
         Json value;
     }; // own: Set or Clear; lock: Keep or GiveBack
 

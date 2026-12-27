@@ -39,11 +39,12 @@ std::string FileCall::pathOf(const std::string& url)
 std::shared_ptr<FileCall> FileCall::start(Scheduler& loop, HttpRequest request, HttpClient::Handlers h)
 {
     std::shared_ptr<FileCall> c(new FileCall(loop, std::move(request), std::move(h)));
-    loop.post(
-        [c]
-        {
-            c->begin();
-        }); // handlers never run inside send()
+    auto path = [c]
+    {
+        c->begin();
+    };
+
+    loop.post(std::move(path)); // handlers never run inside send()
     return c;
 }
 
@@ -138,11 +139,12 @@ void FileCall::pump()
     }
 
     m_pumping = true;
-    m_loop.post(
-        [self = shared_from_this()]
-        {
-            self->pump();
-        });
+    auto path = [self = shared_from_this()]
+    {
+        self->pump();
+    };
+
+    m_loop.post(std::move(path));
 }
 
 std::string FileCall::read(std::size_t maxBytes)
@@ -153,11 +155,12 @@ std::string FileCall::read(std::size_t maxBytes)
     if (!m_done && !m_eof && !m_pumping)
     {
         m_pumping = true;
-        m_loop.post(
-            [self = shared_from_this()]
-            {
-                self->pump();
-            });
+        auto path = [self = shared_from_this()]
+        {
+            self->pump();
+        };
+
+        m_loop.post(std::move(path));
     }
 
     return out;

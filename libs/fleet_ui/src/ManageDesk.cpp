@@ -28,22 +28,24 @@ ManageDesk::ManageDesk(ConsoleCore* core, const QString& machine, const QString&
     connect(&m_settings, &FleetSettings::machineLoaded, this, &ManageDesk::showPeoples);
     connect(&m_settings, &FleetSettings::said, core, &ConsoleCore::showNotice);
     connect(&m_tick, &QTimer::timeout, this, &ManageDesk::showStats);
-    connect(&m_log, &ManageLog::enough, this,
-            [this](std::uint32_t id)
-            {
-                if (m_live)
-                {
-                    m_session->finishLog(id);
-                }
-            });
-    connect(&m_log, &ManageLog::wanted, this,
-            [this]
-            {
-                if (m_live)
-                {
-                    m_log.asked(m_session->readLog(m_log.filter()));
-                }
-            });
+    const auto onEnough = [this](std::uint32_t id)
+    {
+        if (m_live)
+        {
+            m_session->finishLog(id);
+        }
+    };
+
+    connect(&m_log, &ManageLog::enough, this, onEnough);
+    const auto onWanted = [this]
+    {
+        if (m_live)
+        {
+            m_log.asked(m_session->readLog(m_log.filter()));
+        }
+    };
+
+    connect(&m_log, &ManageLog::wanted, this, onWanted);
 }
 
 ManageDesk::~ManageDesk()
@@ -102,86 +104,95 @@ manage::ViewerSession::Events ManageDesk::events()
     manage::ViewerSession::Events e;
     e.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
-        later(turn,
-              [this, key, code, known]
-              {
-                  onAnswered(key, code, known);
-              });
+        auto when = [this, key, code, known]
+        {
+            onAnswered(key, code, known);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.welcome = [this, turn](const manage::Messages::Welcome& w)
     {
-        later(turn,
-              [this, w]
-              {
-                  onWelcome(w);
-              });
+        auto when = [this, w]
+        {
+            onWelcome(w);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.services = [this, turn](std::vector<manage::Service> all, const std::string& reason)
     {
-        later(turn,
-              [this, all = std::move(all), reason]
-              {
-                  m_asked = false;
-                  m_services.put(all, reason);
-              });
+        auto when = [this, all = std::move(all), reason]
+        {
+            m_asked = false;
+            m_services.put(all, reason);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.processes = [this, turn](manage::ViewerSession::Processes all, const std::string& reason)
     {
-        later(turn,
-              [this, all = std::move(all), reason]
-              {
-                  m_asked = false;
-                  m_processes.put(all, reason);
-              });
+        auto when = [this, all = std::move(all), reason]
+        {
+            m_asked = false;
+            m_processes.put(all, reason);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.sources = [this, turn](std::vector<std::string> all, const std::string&)
     {
-        later(turn,
-              [this, all = std::move(all)]
-              {
-                  m_log.setSources(all);
-              });
+        auto when = [this, all = std::move(all)]
+        {
+            m_log.setSources(all);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.lines = [this, turn](manage::Messages::Lines lines, std::size_t bytes)
     {
-        later(turn,
-              [this, lines = std::move(lines), bytes]
-              {
-                  m_log.add(lines);
-                  m_session->consumed(bytes); // the machine sends no more than this window has taken
-              });
+        auto when = [this, lines = std::move(lines), bytes]
+        {
+            m_log.add(lines);
+            m_session->consumed(bytes); // the machine sends no more than this window has taken
+        };
+
+        later(turn, std::move(when));
     };
 
     e.searched = [this, turn](const manage::Messages::Progress& p)
     {
-        later(turn,
-              [this, p]
-              {
-                  m_log.searched(p);
-              });
+        auto when = [this, p]
+        {
+            m_log.searched(p);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.done = [this, turn](std::uint32_t id, const std::string& reason)
     {
-        later(turn,
-              [this, id, reason]
-              {
-                  onDone(id, reason);
-              });
+        auto when = [this, id, reason]
+        {
+            onDone(id, reason);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.ended = [this, turn](const std::string& reason)
     {
-        later(turn,
-              [this, reason]
-              {
-                  onEnded(QString::fromStdString(reason));
-              });
+        auto when = [this, reason]
+        {
+            onEnded(QString::fromStdString(reason));
+        };
+
+        later(turn, std::move(when));
     };
 
     return e;
@@ -277,14 +288,13 @@ void ManageDesk::showStats()
                   .arg(m_session->roundTripMs(), 0, 'f', 0);
     emit statsChanged();
 
-    constexpr int kServicesEvery = 10, kProcessesEvery = 3;
+    constexpr int kServicesEvery = 10;
+    constexpr int kProcessesEvery = 3;
     if (m_watched && m_tab != Log && ++m_sinceList >= (m_tab == Services ? kServicesEvery : kProcessesEvery))
     {
         refresh();
     }
 }
-
-// ---------- doing something ----------
 
 void ManageDesk::showDoing()
 {
@@ -336,8 +346,8 @@ void ManageDesk::onDone(std::uint32_t id, const std::string& reason)
 // What the machine has now, from whichever place it comes; the change is made for this machine alone.
 void ManageDesk::showPeoples()
 {
-    const QString path = QStringLiteral("self_service.services"),
-                  note = FleetSettings::noteFor(m_settings.machine(), path);
+    const QString path = QStringLiteral("self_service.services");
+    const QString note = FleetSettings::noteFor(m_settings.machine(), path);
     const base::Json& value = m_settings.machine()["settings"][path.toStdString()]["value"];
     QStringList names;
 
@@ -442,7 +452,11 @@ void ManageDesk::actOnService(const QString& op)
     struct Kind
     {
         ServiceOp op;
-        QString doing, done, title, words, verb;
+        QString doing;
+        QString done;
+        QString title;
+        QString words;
+        QString verb;
     };
 
     const QHash<QString, Kind> kinds
@@ -489,11 +503,12 @@ void ManageDesk::actOnService(const QString& op)
     const Kind k = *it;
     const auto go = [this, k, name, id = s->name]
     {
-        doIt(k.doing.arg(name), k.done.arg(name),
-             [&]
-             {
-                 return m_session->act(k.op, id);
-             });
+        const auto send = [&]
+        {
+            return m_session->act(k.op, id);
+        };
+
+        doIt(k.doing.arg(name), k.done.arg(name), send);
     };
 
     if (k.title.isEmpty())
@@ -522,11 +537,12 @@ void ManageDesk::actOnProcess(bool force)
         },
         [this, force, name, pid = p->pid, started = p->started]
         {
-            doIt(tr("Ending %1…").arg(name), tr("%1 has ended.").arg(name),
-                 [&]
-                 {
-                     return m_session->endProcess(pid, started, force);
-                 });
+            const auto send = [&]
+            {
+                return m_session->endProcess(pid, started, force);
+            };
+
+            doIt(tr("Ending %1…").arg(name), tr("%1 has ended.").arg(name), send);
         });
 }
 

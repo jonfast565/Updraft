@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Catalogue.h                                                                         |
+// | Description: The fleet's catalogue as this computer has it, kept beside the state.               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Export.h"
@@ -6,6 +12,7 @@
 #include "updraft/legacy/State.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/CatalogKeeper.h"
+#include "updraft/model/Grant.h"
 #include "updraft/model/Trust.h"
 
 #include <optional>
@@ -14,8 +21,8 @@
 namespace updraft::legacy
 {
 
-// The fleet's catalogue as this computer has it, kept beside the state. What counts is said by CatalogKeeper, as on the agent; here is where it
-// comes from and where it is kept.
+// The fleet's catalogue as this computer has it, kept beside the state. What counts is said by CatalogKeeper, as on the
+// agent; here is where it comes from and where it is kept.
 class UPDRAFT_LEGACY_EXPORT Catalogue
 {
 public:

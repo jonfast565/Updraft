@@ -20,7 +20,11 @@ QList<AnsiText::Run> AnsiText::take(const QString& more)
 void AnsiText::read(QChar c, QList<Run>* out)
 {
     constexpr qsizetype kMostNumbers = 64;
-    constexpr char16_t kEscape = 0x1B, kCancel = 0x18, kSubstitute = 0x1A, kBell = 0x07, kStringEnd = 0x9C;
+    constexpr char16_t kEscape = 0x1B;
+    constexpr char16_t kCancel = 0x18;
+    constexpr char16_t kSubstitute = 0x1A;
+    constexpr char16_t kBell = 0x07;
+    constexpr char16_t kStringEnd = 0x9C;
 
     if (c == kCancel || c == kSubstitute)
     {

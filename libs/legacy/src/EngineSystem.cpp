@@ -1,9 +1,10 @@
-// How the operating system is to be, by the settings below `system`: looked at once in each run, before the fleet server hears from this computer.
+// How the operating system is to be, by the settings below `system`: looked at once in each run, before the fleet
+// server hears from this computer.
 #include "updraft/legacy/Engine.h"
 
 #include "updraft/legacy/Computer.h"
 #include "updraft/legacy/SystemSettings.h"
-#include "updraft/model/MachineSettings.h"
+#include "updraft/model/SettingsKeeper.h"
 #include "updraft/model/SystemReport.h"
 
 #include <chrono>
@@ -126,19 +127,19 @@ void Engine::noteSystem(const SystemKeeper::Outcome& out)
 void Engine::systemTold()
 {
     std::string why;
-    SystemKeeper::confirm(
+    const auto l1 = [this]
     {
-        [this]
-        {
-            return m_state.kept;
-        },
-        [this, &why](const std::string& text)
-        {
-            State next = m_state;
-            next.kept = text;
-            return save(std::move(next), &why);
-        }
-    });
+        return m_state.kept;
+    };
+
+    const auto l2 = [this, &why](const std::string& text)
+    {
+        State next = m_state;
+        next.kept = text;
+        return save(std::move(next), &why);
+    };
+
+    SystemKeeper::confirm({ l1, l2 });
     auto told = SystemReport::read(Json::parse(m_state.system).value_or(Json()));
 
     if (!told || told->events.empty())

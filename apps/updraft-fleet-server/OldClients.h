@@ -1,20 +1,34 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OldClients.h                                                                        |
+// | Description: The way in for systems that cannot do TLS (docs/old-systems.md), over plain HTTP on |
+// |              a port of its own: the same requests as /v1/enrol, v1/report and /v1/renew, and the |
+// |              machine's side of a desktop session at the relay (/v1/desk/<session>/agent), sealed |
+// |              between the machine's key and this server's (model::SealedPost).                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "DeskRelay.h"
 #include "MachineRegister.h"
 #include "ServerApprover.h"
 #include "UpdateFolder.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
+#include "updraft/httpserver/TrustedProxies.h"
 
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 
-// The way in for systems that cannot do TLS (docs/old-systems.md), over plain HTTP on a port of its own: the same requests as /v1/enrol,
-// /v1/report and /v1/renew, and the machine's side of a desktop session at the relay (/v1/desk/<session>/agent), sealed between the machine's key and this server's (model::SealedPost). The update folder is there too, if there is one.
+// The way in for systems that cannot do TLS (docs/old-systems.md), over plain HTTP on a port of its own: the same
+// requests as /v1/enrol,
+// /v1/report and /v1/renew, and the machine's side of a desktop session at the relay (/v1/desk/<session>/agent), sealed
+// /between the machine's key and this server's (model::SealedPost). The update folder is there too, if there is one.
 //
-//   GET  /v1/old  -> {"key"}      this server's key; the client asks its trust file whether that is one of the fleet's servers
-//   POST /v1/old  sealed request  -> sealed answer, always 200; an error outside of it only says that nothing could be opened
+//   GET  /v1/old  -> {"key"}      this server's key; the client asks its trust file whether that is one of the fleet's
+//   servers POST /v1/old  sealed request  -> sealed answer, always 200; an error outside of it only says that nothing
+//   could be opened
 class OldClients
 {
 public:
@@ -41,10 +55,14 @@ public:
 
 private:
     using Json = updraft::base::Json;
+
+    static updraft::base::Json note(const char* code, const char* why);
+
     void serve(const updraft::http::ResponderPtr& s, const updraft::http::Request& r);
     void post(const updraft::http::ResponderPtr& s, const updraft::http::Request& r);
 
-    // {"link", "ticket", "hold": milliseconds, "parcel": live::Parcel} -> {"parcel"}. The machine asks one thing at a time, so one request does both ways.
+    // {"link", "ticket", "hold": milliseconds, "parcel": live::Parcel} -> {"parcel"}. The machine asks one thing at a
+    // time, so one request does both ways.
     void share(const updraft::http::ResponderPtr& s, const updraft::http::Request& inner, const std::string& answerKey);
 
     std::mutex& m_lock;

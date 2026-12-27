@@ -1,18 +1,23 @@
-#include "updraft/base/BuildVersion.h"
 #include "updraft/legacy/Engine.h"
 
+#include "Arguments.h"
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Desk.h"
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/Files.h"
+#include "updraft/legacy/ProductStatus.h"
 #include "updraft/legacy/Release.h"
 #include "updraft/legacy/Setup.h"
+#include "updraft/model/GoingBack.h"
+#include "updraft/model/MachineKey.h"
 #include "updraft/model/PolicyTarget.h"
 #include "updraft/model/UndoRule.h"
-#include "updraft/model/MachineKey.h"
+#include "Words.h"
 
 #include <algorithm>
 #include <chrono>
@@ -30,54 +35,7 @@ namespace
 
 const Version kVersion = *Version::parse(base::BuildVersion::text()); // what a manifest's min_agent is compared with
 
-class Words
-{
-public:
-    static bool has(const std::vector<std::string>& list, const std::string& item)
-    {
-        return std::find(list.begin(), list.end(), item) != list.end();
-    }
-
-    static bool has(const std::vector<int>& list, int item)
-    {
-        return std::find(list.begin(), list.end(), item) != list.end();
-    }
-};
-
-// The silent switches an installer kit is known to take, unless the manifest names its own.
-class Arguments
-{
-public:
-    static std::vector<std::string> of(const InstallerSpec& spec, const std::string& file)
-    {
-        std::vector<std::string> args = spec.args.empty() ? defaults(spec.type) : spec.args;
-
-        for (std::string& a : args)
-        {
-            a = Text::replaceAll(Text::replaceAll(a, "{file}", file), "{root}", spec.root);
-        }
-
-        return args;
-    }
-
-private:
-    static std::vector<std::string> defaults(InstallerSpec::Type type)
-    {
-        if (type == InstallerSpec::Type::Nsis)
-        {
-            return { "/S" };
-        }
-
-        if (type == InstallerSpec::Type::Inno)
-        {
-            return { "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-" };
-        }
-
-        return {};
-    }
-};
-
-} // namespace
+}
 
 Engine::Engine(Host& host, Config config, std::string folder)
     : m_host(host),
@@ -96,7 +54,8 @@ std::string Engine::machineId() const
     return m_state.machine.empty() ? base::Crypto::sha256Hex(m_host.machineName()).substr(0, 32) : m_state.machine;
 }
 
-// All computers without a name would share one ID and be in the same part of a staged rollout. This one only has to differ.
+// All computers without a name would share one ID and be in the same part of a staged rollout. This one only has to
+// differ.
 bool Engine::nameMachine(std::string* why)
 {
     if (!m_config.machineId.empty() || !m_state.machine.empty() || !m_host.machineName().empty())
@@ -186,11 +145,12 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
         const State::Member& me = m_state.member;
         const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
         const auto sent = SettingsSchema::in(keeper.over(base::Json(base::Json::Object{})));
-        const auto set = std::count_if(sent.begin(), sent.end(),
-                                       [this](const auto* e)
-                                       {
-                                           return !SettingsSchema::locked(e->path, m_config.locks);
-                                       });
+        const auto matches = [this](const auto* e)
+        {
+            return !SettingsSchema::locked(e->path, m_config.locks);
+        };
+
+        const auto set = std::count_if(sent.begin(), sent.end(), matches);
         const std::size_t not_here = CentralSettings::ignored(keeper, m_host).size();
         out.push_back(
         {
@@ -309,11 +269,12 @@ bool Engine::open(std::string* why)
         return false;
     }
 
-    m_catalogue = std::make_unique<Catalogue>(m_host, m_config, m_state, m_trust, scopeId(), m_folder,
-                                              [this](std::string* w)
-                                              {
-                                                  return m_file.save(m_state, w);
-                                              });
+    const auto l1 = [this](std::string* w)
+    {
+        return m_file.save(m_state, w);
+    };
+
+    m_catalogue = std::make_unique<Catalogue>(m_host, m_config, m_state, m_trust, scopeId(), m_folder, l1);
     m_catalogue->load();
 
     for (const auto& [id, choice] : State::Chosen(m_state.chosen))
@@ -394,33 +355,37 @@ void Engine::obey()
     std::string why;
     if (hasOrders())
     {
-        m_commands->run(
+        const auto l1 = [this, &why]
         {
-            [this, &why]
-            {
-                return check(&why);
-            },
-            [this, &why](bool paused)
-            {
-                return pause(paused, &why);
-            },
-            [this](const fleet::Command& c)
-            {
-                return ordered(c);
-            },
-            [this](const fleet::Command& c)
-            {
-                return orderedBack(c);
-            },
-            [this](const fleet::Command& c)
-            {
-                return orderedAway(c);
-            },
-            [this](const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
-            {
-                return orderedDesk(c, by, said);
-            }
-        });
+            return check(&why);
+        };
+
+        const auto l2 = [this, &why](bool paused)
+        {
+            return pause(paused, &why);
+        };
+
+        const auto l3 = [this](const fleet::Command& c)
+        {
+            return ordered(c);
+        };
+
+        const auto l4 = [this](const fleet::Command& c)
+        {
+            return orderedBack(c);
+        };
+
+        const auto l5 = [this](const fleet::Command& c)
+        {
+            return orderedAway(c);
+        };
+
+        const auto l6 = [this](const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
+        {
+            return orderedDesk(c, by, said);
+        };
+
+        m_commands->run({ l1, l2, l3, l4, l5, l6 });
     }
 
     m_commands->runTasks();
@@ -564,7 +529,8 @@ std::string Engine::readyReason(const Product& product, const Offer& offer) cons
     return why.empty() ? "approval" : why; // it was tried before, skipped, or updates are paused: a person decides
 }
 
-// As the server takes it: one line of UTF-8, 100 characters at most. A name in this system's own letters that is no UTF-8 loses those.
+// As the server takes it: one line of UTF-8, 100 characters at most. A name in this system's own letters that is no
+// UTF-8 loses those.
 std::string Engine::reportedName(const std::string& name, Charset::Name charset)
 {
     std::string plain;
@@ -607,11 +573,14 @@ DiskReport Engine::disks() const
     return out;
 }
 
-// No names of people or files but with report.details, and the computer's own only with report.identify: as the agent's reports.
+// No names of people or files but with report.details, and the computer's own only with report.identify: as the agent's
+// reports.
 base::Json Engine::about() const
 {
     using base::Json;
-    Json all = Json::Array{}, products = Json::Array{}, groups = Json::Array{};
+    Json all = Json::Array{};
+    Json products = Json::Array{};
+    Json groups = Json::Array{};
     const std::string machine = scopeId();
 
     for (const std::string& g : m_config.hostGroups)
@@ -704,7 +673,8 @@ base::Json Engine::about() const
     all.push(std::move(disks));
 
     if (m_host.system())
-    { // while something of it is kept, as the agent
+    {
+        // while something of it is kept, as the agent
         Json system = Json().set("type", "system").set("machine", machine);
 
         if (const auto how = Json::parse(m_state.system))
@@ -807,7 +777,8 @@ void Engine::settleSelf(const Product& product)
 // The computer stopped while a package was being installed: it is as it was before, and a person decides what is next.
 void Engine::settle()
 {
-    std::string trouble, why;
+    std::string trouble;
+    std::string why;
     const bool cutOff = Setup(m_host, m_folder).recover(&trouble);
     std::vector<Product> leaving; // what the settings no longer name can be among them
 
@@ -899,7 +870,8 @@ bool Engine::check(std::string* why)
     return true;
 }
 
-// The fleet's own server has no policy, and this computer never had one: a new fleet, not a fault. As AgentEngine::awaitsFirstPolicy.
+// The fleet's own server has no policy, and this computer never had one: a new fleet, not a fault. As
+// AgentEngine::awaitsFirstPolicy.
 bool Engine::awaitsFirstPolicy(const std::string& why) const
 {
     const auto& fleet = m_config.report.server;
@@ -997,21 +969,23 @@ std::string Engine::acceptPolicy(const Policy& policy, const std::string& sha256
         return why;
     }
 
+    const auto save = [this](std::string* w)
+    {
+        return m_file.save(m_state, w);
+    };
+
     return m_state.policies.admit({ "Policy " + std::to_string(policy.serial), policy.serial, sha256, signer }, m_trust,
-                                  scopeId(),
-                                  [this](std::string* w)
-                                  {
-                                      return m_file.save(m_state, w);
-                                  });
+                                  scopeId(), save);
 }
 
 base::Result<Manifest> Engine::manifest(const Product& product, const Version& version) const
 {
-    return Release::manifest(m_host, m_config, product, version,
-                             [this](const Release::Signed& f)
-                             {
-                                 return m_trust.verifyRelease(f.bytes, f.signature, scopeId(), m_host.now());
-                             });
+    const auto check = [this](const Release::Signed& f)
+    {
+        return m_trust.verifyRelease(f.bytes, f.signature, scopeId(), m_host.now());
+    };
+
+    return Release::manifest(m_host, m_config, product, version, check);
 }
 
 // As AgentEngine::resolved: an older version only where a person allowed it.
@@ -1141,8 +1115,8 @@ Engine::Offer Engine::backTo(const Product& product, const Version& version) con
     return older;
 }
 
-// For going back and installing again: a person's choice, but never of a version the publisher recalled. For::Leaving: it is only
-// asked how that version goes away, and a recalled one should.
+// For going back and installing again: a person's choice, but never of a version the publisher recalled. For::Leaving:
+// it is only asked how that version goes away, and a recalled one should.
 Engine::Offer Engine::exactly(const Product& product, const Version& version, For what) const
 {
     const auto refused = [&](std::string why)
@@ -1408,7 +1382,8 @@ void Engine::installThese(const std::vector<const Product*>& all)
 // Of one package, fetching it is a bit less than half of the way, and installing it the other.
 void Engine::say(const std::string& what, const Product& product, const Offer& offer) const
 {
-    constexpr int kFetched = 45, kChecked = 55;
+    constexpr int kFetched = 45;
+    constexpr int kChecked = 55;
     Step step = m_step;
 
     if (what == "Installing")
@@ -1591,11 +1566,12 @@ bool Engine::setChannel(const std::string& product, const std::string& channel, 
         return false;
     }
 
-    Product& p = *std::find_if(m_config.products.begin(), m_config.products.end(),
-                               [&](const Product& x)
-                               {
-                                   return x.name == product;
-                               });
+    const auto hasName = [&](const Product& x)
+    {
+        return x.name == product;
+    };
+
+    Product& p = *std::find_if(m_config.products.begin(), m_config.products.end(), hasName);
     p.channel = channel;
     m_offers[product] = offerFor(*m_policy, p);
     noteOffers();
@@ -1768,7 +1744,8 @@ bool Engine::goBack(const Product& product, const Offer& older, bool chosen, std
     p.later.reset();
 
     if (older.artifact.external())
-    { // the newer one is gone; a package takes its place in one step
+    {
+        // the newer one is gone; a package takes its place in one step
         next.had[product.name] = leaving;
         p.previous.reset();
         p.installed.reset();
@@ -1938,7 +1915,8 @@ bool Engine::run(const Product& product, const Offer& offer, std::string* why)
     }
 
     if (!why->empty())
-    { // nothing ran, so nothing is recorded: the next check may try again
+    {
+        // nothing ran, so nothing is recorded: the next check may try again
         m_offers[product.name] =
         {
             Offer::Kind::Refused,
@@ -2087,7 +2065,8 @@ bool Engine::setUp(const Product& product, const Offer& offer, const std::string
     say("Checking", product, offer);
     Setup setup(m_host, m_folder);
     bool restart = offer.artifact.requiresReboot;
-    std::string failed, unsaved;
+    std::string failed;
+    std::string unsaved;
 
     if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256))
     {
@@ -2190,8 +2169,8 @@ std::string Engine::proof(const std::string& program, const Version& version) co
                : "The new version does not run on this computer";
 }
 
-// Windows 95 lets nobody replace a program that runs. So the new client is put beside this one, shows that it runs, and does the
-// rest once this one has ended: Cli's take-over.
+// Windows 95 lets nobody replace a program that runs. So the new client is put beside this one, shows that it runs, and
+// does the rest once this one has ended: Cli's take-over.
 bool Engine::handOver(const Product& product, const Offer& offer, const std::string& file, std::string* why)
 {
     const std::string next = m_host.paths().join(m_folder, "next");
@@ -2519,16 +2498,18 @@ std::string Engine::headline(const std::vector<ProductStatus>& all)
         return int(std::count_if(all.begin(), all.end(), what));
     };
 
-    const int ready = count(
-        [](const ProductStatus& s)
-        {
-            return s.canInstall && s.kind == K::Ready;
-        });
-    const int trouble = count(
-        [](const ProductStatus& s)
-        {
-            return s.kind == K::Failed || s.kind == K::Blocked;
-        });
+    const auto command = [](const ProductStatus& s)
+    {
+        return s.canInstall && s.kind == K::Ready;
+    };
+
+    const int ready = count(command);
+    const auto l1 = [](const ProductStatus& s)
+    {
+        return s.kind == K::Failed || s.kind == K::Blocked;
+    };
+
+    const int trouble = count(l1);
     std::string out;
 
     if (ready > 0)
@@ -2547,31 +2528,32 @@ std::string Engine::headline(const std::vector<ProductStatus>& all)
         return out;
     }
 
-    if (count(
-            [](const ProductStatus& s)
-            {
-                return s.kind == K::Restart;
-            }))
+    const auto l2 = [](const ProductStatus& s)
+    {
+        return s.kind == K::Restart;
+    };
+
+    if (count(l2))
     {
         return "Restart to finish";
     }
 
-    if (count(
-            [](const ProductStatus& s)
-            {
-                return s.kind == K::Waiting;
-            }))
+    const auto l3 = [](const ProductStatus& s)
+    {
+        return s.kind == K::Waiting;
+    };
+
+    if (count(l3))
     {
         return "Waiting";
     }
 
-    return count(
-               [](const ProductStatus& s)
-               {
-                   return s.state == "Not checked";
-               })
-               ? "Not checked yet"
-               : "Everything is up to date";
+    const auto l4 = [](const ProductStatus& s)
+    {
+        return s.state == "Not checked";
+    };
+
+    return count(l4) ? "Not checked yet" : "Everything is up to date";
 }
 
 } // namespace updraft::legacy

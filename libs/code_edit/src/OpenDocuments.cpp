@@ -43,7 +43,8 @@ QVariant OpenDocuments::data(const QModelIndex& index, int role) const
 QString OpenDocuments::title(int row) const
 {
     const About own = about(m_desks[row]);
-    int same = 0, before = 0;
+    int same = 0;
+    int before = 0;
 
     for (int i = 0; i < m_desks.size(); ++i)
     {

@@ -1,7 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SecretStore.h                                                                       |
+// | Description: Short secrets by name, kept by the system: the macOS Keychain, the Windows          |
+// |              Credential Manager, the Secret Service on Linux (GNOME Keyring, KWallet).           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/secret_store/Export.h"
 
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,7 +22,8 @@ class UPDRAFT_SECRET_STORE_EXPORT SecretStore
 public:
     virtual ~SecretStore() = default;
 
-    // `refused`: there may be one, but the system or its owner would not hand it out (locked, "Deny", no screen to ask on).
+    // `refused`: there may be one, but the system or its owner would not hand it out (locked, "Deny", no screen to ask
+    // on).
     struct Answer
     {
         std::optional<std::string> secret;
@@ -40,23 +47,6 @@ public:
 
 private:
     static std::unique_ptr<SecretStore> native(); // per platform; null when there is none
-};
-
-// Kept in this process only: for systems without a store, and for tests.
-class UPDRAFT_SECRET_STORE_EXPORT MemoryStore : public SecretStore
-{
-public:
-    ~MemoryStore() override;
-    Answer read(const std::string& name) override;
-    bool keep(const std::string& name, const std::string& secret, const std::string& label) override;
-    bool remove(const std::string& name) override;
-
-    bool persistent() const override { return false; }
-
-    std::string describe() const override { return "memory only (it is forgotten when the program ends)"; }
-
-private:
-    std::map<std::string, std::string> m_secrets;
 };
 
 } // namespace updraft::secret_store

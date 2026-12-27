@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineList.h                                                                       |
+// | Description: The machines a Qt Quick list shows, and which of them are chosen.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/MachineFilterModel.h"
 #include "updraft/fleet_ui/MachinesModel.h"
@@ -57,7 +63,8 @@ private:
     void put(QSet<QString> ids, const QString& cursor);
     void prune();
     QSet<QString> m_chosen;
-    QString m_anchor, m_cursor;
+    QString m_anchor;
+    QString m_cursor;
     bool m_attention = false;
 };
 

@@ -3,6 +3,7 @@
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
 
 #include <QClipboard>
 #include <QFileDialog>
@@ -15,14 +16,9 @@ namespace updraft::fleet_ui
 using accounts::AccountRules;
 using ui_style::Tone;
 
-namespace
-{
-
-void copy(const QString& text)
+void MyAccountDesk::copy(const QString& text)
 {
     QGuiApplication::clipboard()->setText(text);
-}
-
 }
 
 MyAccountDesk::MyAccountDesk(ConsoleCore* core, QObject* parent)
@@ -125,8 +121,6 @@ void MyAccountDesk::go(int step)
     emit stepChanged();
 }
 
-// ---- the words
-
 QString MyAccountDesk::title() const
 {
     switch (m_step)
@@ -211,8 +205,6 @@ QString MyAccountDesk::how() const
     return s.secondFactor ? how + u' ' + tr("%1 recovery codes left.").arg(s.recoveryCodesLeft) : how;
 }
 
-// ---- asking the server
-
 void MyAccountDesk::send(const QByteArray& method, const char* path, const QJsonObject& body, Then then, bool always)
 {
     if (m_busy)
@@ -223,33 +215,34 @@ void MyAccountDesk::send(const QByteArray& method, const char* path, const QJson
     m_busy = true;
     m_problem.clear();
     emit changed();
+    auto done = [this, self = QPointer(this), turn = m_turn, then = std::move(then), always](int status,
+                                                                                             const QJsonObject& answer)
+    {
+        if (!self || (turn != m_turn && !(always && status == 200)))
+        {
+            return;
+        }
+
+        if (turn == m_turn)
+        {
+            m_busy = false;
+
+            if (status != 200)
+            {
+                m_problem = ServerReason::text(status, answer.value(u"message").toString());
+            }
+
+            emit changed();
+        }
+
+        if (status == 200)
+        {
+            then(answer);
+        }
+    };
+
     m_core->client()->request(method, QStringLiteral("/admin/session/") + QLatin1String(path),
-                              QJsonDocument(body).toJson(QJsonDocument::Compact),
-                              [this, self = QPointer(this), turn = m_turn, then = std::move(then),
-                               always](int status, const QJsonObject& answer)
-                              {
-                                  if (!self || (turn != m_turn && !(always && status == 200)))
-                                  {
-                                      return;
-                                  }
-
-                                  if (turn == m_turn)
-                                  {
-                                      m_busy = false;
-
-                                      if (status != 200)
-                                      {
-                                          m_problem = ServerReason::text(status, answer.value(u"message").toString());
-                                      }
-
-                                      emit changed();
-                                  }
-
-                                  if (status == 200)
-                                  {
-                                      then(answer);
-                                  }
-                              });
+                              QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(done));
 }
 
 // The old token is good for nothing any more, so this is taken over even when the sheet was closed meanwhile.
@@ -317,56 +310,57 @@ void MyAccountDesk::changePassword(const QString& current, const QString& fresh)
         return;
     }
 
-    send(
-        "POST", "password", { { "current", current }, { "new", fresh } },
-        [this](const QJsonObject& answer)
-        {
-            replaced(answer,
-                     tr("Password changed. Your other sessions, access keys and connected programs have ended."));
-        },
-        true);
+    const auto then = [this](const QJsonObject& answer)
+    {
+        replaced(answer, tr("Password changed. Your other sessions, access keys and connected programs have ended."));
+    };
+
+    send("POST", "password", { { "current", current }, { "new", fresh } }, then, true);
 }
 
 void MyAccountDesk::startFactor(const QString& password)
 {
-    send("POST", "two-factor", { { "password", password } },
-         [this](const QJsonObject& answer)
-         {
-             m_key = answer.value(u"secret").toString();
+    const auto then = [this](const QJsonObject& answer)
+    {
+        m_key = answer.value(u"secret").toString();
 
-             for (qsizetype i = 4; i < m_key.size(); i += 5)
-             {
-                 m_key.insert(i, u' ');
-             }
+        for (qsizetype i = 4; i < m_key.size(); i += 5)
+        {
+            m_key.insert(i, u' ');
+        }
 
-             m_link = answer.value(u"uri").toString();
-             go(FactorKey);
-         });
+        m_link = answer.value(u"uri").toString();
+        go(FactorKey);
+    };
+
+    send("POST", "two-factor", { { "password", password } }, then);
 }
 
 void MyAccountDesk::confirmFactor(const QString& code)
 {
-    send("POST", "two-factor/confirm", { { "code", code } },
-         [this](const QJsonObject& answer)
-         {
-             m_key.clear();
-             m_link.clear();
-             show(answer);
+    const auto then = [this](const QJsonObject& answer)
+    {
+        m_key.clear();
+        m_link.clear();
+        show(answer);
 
-             if (m_owed)
-             {
-                 m_core->client()->startPolling();
-             }
-         });
+        if (m_owed)
+        {
+            m_core->client()->startPolling();
+        }
+    };
+
+    send("POST", "two-factor/confirm", { { "code", code } }, then);
 }
 
 void MyAccountDesk::makeCodes(const QString& password)
 {
-    send("POST", "two-factor/recovery-codes", { { "password", password } },
-         [this](const QJsonObject& answer)
-         {
-             show(answer);
-         });
+    const auto then = [this](const QJsonObject& answer)
+    {
+        show(answer);
+    };
+
+    send("POST", "two-factor/recovery-codes", { { "password", password } }, then);
 }
 
 void MyAccountDesk::show(const QJsonObject& answer)
@@ -405,13 +399,12 @@ void MyAccountDesk::done()
 
 void MyAccountDesk::turnOff(const QString& password, const QString& code)
 {
-    send(
-        "POST", "two-factor/remove", { { "password", password }, { "code", code } },
-        [this](const QJsonObject& answer)
-        {
-            replaced(answer, tr("The second factor is off."));
-        },
-        true);
+    const auto then = [this](const QJsonObject& answer)
+    {
+        replaced(answer, tr("The second factor is off."));
+    };
+
+    send("POST", "two-factor/remove", { { "password", password }, { "code", code } }, then, true);
 }
 
 void MyAccountDesk::copyKey() const
@@ -428,8 +421,6 @@ void MyAccountDesk::copyCodes() const
 {
     copy(m_codes);
 }
-
-// ---- which key is one's own
 
 void MyAccountDesk::setFingerprint(const QString& hex)
 {
@@ -489,12 +480,13 @@ void MyAccountDesk::save()
         return;
     }
 
-    send("PUT", "operator-key", { { "operator_key", m_fingerprint.trimmed().toLower() } },
-         [this](const QJsonObject&)
-         {
-             m_core->showNotice(tr("Saved."), Tone::Success);
-             m_core->session()->identify();
-         });
+    const auto then = [this](const QJsonObject&)
+    {
+        m_core->showNotice(tr("Saved."), Tone::Success);
+        m_core->session()->identify();
+    };
+
+    send("PUT", "operator-key", { { "operator_key", m_fingerprint.trimmed().toLower() } }, then);
 }
 
 } // namespace updraft::fleet_ui

@@ -1,5 +1,6 @@
 #include "updraft/agent/MessageEndpoint.h"
 
+#include "updraft/agent/ConsoleUser.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/MessageKeeper.h"
 #include "updraft/ipc/Client.h"
@@ -27,11 +28,12 @@ MessageEndpoint::MessageEndpoint(io::Reactor& reactor, MessageKeeper& keeper, Sc
     };
 
     m_server.setAdmission(who, 4, 16);
-    m_server.setAuthorizer(
-        [who](const std::string&, const ipc::Peer& peer)
-        {
-            return who(peer);
-        });
+    auto authorizer = [who](const std::string&, const ipc::Peer& peer)
+    {
+        return who(peer);
+    };
+
+    m_server.setAuthorizer(std::move(authorizer));
 }
 
 bool MessageEndpoint::listen(const std::string& agentName, std::string* err)

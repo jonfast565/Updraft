@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        IdeText.h                                                                           |
+// | Description: The script that is open: in a document of its own, or in the editor's once there is |
+// |              one.                                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/ide_ui/Export.h"

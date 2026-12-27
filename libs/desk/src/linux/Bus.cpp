@@ -1,203 +1,16 @@
 #include "Bus.h"
 
+#include "Append.h"
+#include "BusArg.h"
+#include "BusError.h"
+#include "BusMessage.h"
+
 #include <poll.h>
 #include <unistd.h>
-
 #include <chrono>
 
 namespace updraft::desk
 {
-
-using base::Json;
-
-void Fd::reset()
-{
-    if (m_fd >= 0)
-    {
-        ::close(m_fd);
-    }
-
-    m_fd = -1;
-}
-
-namespace
-{
-
-Json valueAt(DBusMessageIter* it, std::vector<Fd>* fds);
-
-template <class T>
-T basic(DBusMessageIter* it)
-{
-    T v{};
-    dbus_message_iter_get_basic(it, &v);
-    return v;
-}
-
-// An array: a dictionary with text keys becomes an object, anything else a list.
-Json arrayAt(DBusMessageIter* it, std::vector<Fd>* fds)
-{
-    const bool dict = dbus_message_iter_get_element_type(it) == DBUS_TYPE_DICT_ENTRY;
-    Json out = dict ? Json(Json::Object{}) : Json(Json::Array{});
-
-    DBusMessageIter e;
-    for (dbus_message_iter_recurse(it, &e); dbus_message_iter_get_arg_type(&e) != DBUS_TYPE_INVALID;
-         dbus_message_iter_next(&e))
-    {
-        if (!dict)
-        {
-            out.push(valueAt(&e, fds));
-            continue;
-        }
-
-        DBusMessageIter pair;
-        dbus_message_iter_recurse(&e, &pair);
-        const Json key = valueAt(&pair, fds);
-        dbus_message_iter_next(&pair);
-
-        if (key.isString())
-        {
-            out.set(key.asString(), valueAt(&pair, fds));
-        }
-    }
-
-    return out;
-}
-
-Json valueAt(DBusMessageIter* it, std::vector<Fd>* fds)
-{
-    switch (dbus_message_iter_get_arg_type(it))
-    {
-    case DBUS_TYPE_BOOLEAN:
-        return basic<dbus_bool_t>(it) != 0;
-    case DBUS_TYPE_BYTE:
-        return int(basic<unsigned char>(it));
-    case DBUS_TYPE_INT16:
-        return int(basic<dbus_int16_t>(it));
-    case DBUS_TYPE_UINT16:
-        return int(basic<dbus_uint16_t>(it));
-    case DBUS_TYPE_INT32:
-        return int(basic<dbus_int32_t>(it));
-    case DBUS_TYPE_UINT32:
-        return double(basic<dbus_uint32_t>(it));
-    case DBUS_TYPE_INT64:
-        return double(basic<dbus_int64_t>(it));
-    case DBUS_TYPE_UINT64:
-        return double(basic<dbus_uint64_t>(it));
-    case DBUS_TYPE_DOUBLE:
-        return basic<double>(it);
-    case DBUS_TYPE_STRING:
-    case DBUS_TYPE_OBJECT_PATH:
-    case DBUS_TYPE_SIGNATURE:
-        return std::string(basic<const char*>(it));
-    case DBUS_TYPE_UNIX_FD:
-        fds->emplace_back(basic<int>(it));
-        return int(fds->size()) - 1;
-    case DBUS_TYPE_ARRAY:
-        return arrayAt(it, fds);
-    case DBUS_TYPE_VARIANT:
-    {
-        DBusMessageIter inner;
-        dbus_message_iter_recurse(it, &inner);
-        return valueAt(&inner, fds);
-    }
-    case DBUS_TYPE_STRUCT:
-    {
-        Json out = Json::Array{};
-
-        DBusMessageIter e;
-        for (dbus_message_iter_recurse(it, &e); dbus_message_iter_get_arg_type(&e) != DBUS_TYPE_INVALID;
-             dbus_message_iter_next(&e))
-        {
-            out.push(valueAt(&e, fds));
-        }
-
-        return out;
-    }
-    default:
-        return {};
-    }
-}
-
-struct Append
-{
-    DBusMessageIter* it;
-
-    void text(int type, const std::string& s) const
-    {
-        const char* p = s.c_str();
-        dbus_message_iter_append_basic(it, type, &p);
-    }
-
-    void operator()(const std::string& s) const { text(DBUS_TYPE_STRING, s); }
-
-    void operator()(const BusArg::Path& p) const { text(DBUS_TYPE_OBJECT_PATH, p.value); }
-
-    void operator()(std::int32_t v) const { dbus_message_iter_append_basic(it, DBUS_TYPE_INT32, &v); }
-
-    void operator()(std::uint32_t v) const { dbus_message_iter_append_basic(it, DBUS_TYPE_UINT32, &v); }
-
-    void operator()(double v) const { dbus_message_iter_append_basic(it, DBUS_TYPE_DOUBLE, &v); }
-
-    void operator()(bool v) const
-    {
-        const dbus_bool_t b = v;
-        dbus_message_iter_append_basic(it, DBUS_TYPE_BOOLEAN, &b);
-    }
-
-    void operator()(const BusArg::Options& o) const
-    {
-        DBusMessageIter dict;
-        dbus_message_iter_open_container(it, DBUS_TYPE_ARRAY, "{sv}", &dict);
-
-        for (const auto& [key, value] : o)
-        {
-            DBusMessageIter entry, variant;
-            dbus_message_iter_open_container(&dict, DBUS_TYPE_DICT_ENTRY, nullptr, &entry);
-            Append{ &entry }(key);
-            static constexpr const char* kTypes[] = { "b", "i", "u", "s" };
-            dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, kTypes[value.index()], &variant);
-            std::visit(Append
-            {
-                &variant
-            }, value);
-            dbus_message_iter_close_container(&entry, &variant);
-            dbus_message_iter_close_container(&dict, &entry);
-        }
-
-        dbus_message_iter_close_container(it, &dict);
-    }
-};
-
-struct BusError
-{
-    DBusError e;
-
-    BusError() { dbus_error_init(&e); }
-
-    ~BusError() { dbus_error_free(&e); }
-
-    std::string text() const { return e.message ? e.message : "D-Bus error"; }
-};
-
-} // namespace
-
-BusMessage BusMessage::read(DBusMessage* m)
-{
-    BusMessage out;
-    DBusMessageIter it;
-
-    if (!dbus_message_iter_init(m, &it))
-    {
-        return out;
-    }
-
-    do
-    {
-        out.args.push(valueAt(&it, &out.fds));
-    } while (dbus_message_iter_next(&it));
-
-    return out;
-}
 
 std::unique_ptr<Bus> Bus::open(const std::string& address, std::string* err)
 {
@@ -289,7 +102,8 @@ void Bus::take(DBusMessage* m)
             f = m_onSignal;
         }
 
-        const char *path = dbus_message_get_path(m), *member = dbus_message_get_member(m);
+        const char* path = dbus_message_get_path(m);
+        const char* member = dbus_message_get_member(m);
         if (f)
         {
             f(path ? path : "", member ? member : "", BusMessage::read(m).args);
@@ -373,11 +187,12 @@ Bus::Reply Bus::call(const std::string& to, const std::string& path, const std::
     lock.unlock();
     dbus_connection_flush(m_c);
     lock.lock();
-    const bool answered = m_arrived.wait_for(lock, std::chrono::milliseconds(timeoutMs),
-                                             [&]
-                                             {
-                                                 return m_replies.contains(serial) || m_lost;
-                                             });
+    const auto l1 = [&]
+    {
+        return m_replies.contains(serial) || m_lost;
+    };
+
+    const bool answered = m_arrived.wait_for(lock, std::chrono::milliseconds(timeoutMs), l1);
     m_waiting.erase(serial);
 
     if (answered && m_replies.contains(serial))

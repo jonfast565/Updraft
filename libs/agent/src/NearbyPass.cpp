@@ -1,10 +1,12 @@
 #include "updraft/agent/NearbyPass.h"
 
+#include "updraft/base/Base64Url.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/TextCodec.h"
 #include "updraft/certs/Certificate.h"
-#include "updraft/model/Signatures.h"
+#include "updraft/model/DocumentKind.h"
+#include "updraft/model/KeyFingerprint.h"
+#include "updraft/model/Signature.h"
 
 #include <algorithm>
 
@@ -34,8 +36,8 @@ std::string NearbyPass::signedText(std::string_view path, std::string_view secon
 std::string NearbyPass::header(std::string_view certificate, std::string_view path, base::TimePoint now,
                                const Sign& sign)
 {
-    const std::string at = std::to_string(secondsOf(now)),
-                      signature = certificate.empty() ? std::string() : sign(signedText(path, at));
+    const std::string at = std::to_string(secondsOf(now));
+    const std::string signature = certificate.empty() ? std::string() : sign(signedText(path, at));
     return signature.empty()
                ? std::string()
                : std::string(kScheme) + Base64Url::encode(certificate) + "." + at + "." + Base64Url::encode(signature);
@@ -57,12 +59,12 @@ bool NearbyPass::issuedHere(std::string_view certificate, const TrustFile& fleet
     };
 
     *key = c->key();
-    return std::any_of(fleet.accounts.begin(), fleet.accounts.end(),
-                       [&](const Account& a)
-                       {
-                           return a.kind == Account::Kind::Service && a.covers(c->name()) &&
-                                  std::any_of(a.certificates.begin(), a.certificates.end(), issued);
-                       });
+    const auto matches = [&](const Account& a)
+    {
+        return a.kind == Account::Kind::Service && a.covers(c->name()) && std::ranges::any_of(a.certificates, issued);
+    };
+
+    return std::ranges::any_of(fleet.accounts, matches);
 }
 
 std::string NearbyPass::problem(std::string_view header, std::string_view path, const TrustFile& fleet,
@@ -81,8 +83,8 @@ std::string NearbyPass::problem(std::string_view header, std::string_view path, 
         return "it did not say which machine it is";
     }
 
-    const auto certificate = Base64Url::decode(parts[0], Certificate::kMaxDer),
-               signature = Base64Url::decode(parts[2], base::Crypto::kSignatureBytes);
+    const auto certificate = Base64Url::decode(parts[0], Certificate::kMaxDer);
+    const auto signature = Base64Url::decode(parts[2], base::Crypto::kSignatureBytes);
     std::string key;
 
     if (!certificate || !signature || !issuedHere(*certificate, fleet, now, &key))
@@ -95,7 +97,8 @@ std::string NearbyPass::problem(std::string_view header, std::string_view path, 
         return "it does not have the key of its certificate";
     }
 
-    const std::int64_t away = at - secondsOf(now), most = std::chrono::seconds(kGoodFor).count();
+    const std::int64_t away = at - secondsOf(now);
+    const std::int64_t most = std::chrono::seconds(kGoodFor).count();
     return away > most || away < -most ? "its clock and this one differ" : std::string();
 }
 

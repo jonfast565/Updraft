@@ -11,16 +11,13 @@
 using namespace updraft;
 using boot_net::DnsmasqProgram;
 
-namespace
-{
-
-int fail(const std::string& why)
+int ProtectDnsmasqCommand::fail(const std::string& why)
 {
     std::cerr << "error: " << why << "\n";
     return 1;
 }
 
-bool isRoot()
+bool ProtectDnsmasqCommand::isRoot()
 {
 #ifdef _WIN32
     return false;
@@ -28,8 +25,6 @@ bool isRoot()
     return ::geteuid() == 0;
 #endif
 }
-
-} // namespace
 
 int ProtectDnsmasqCommand::run(const std::vector<std::string>& args)
 {

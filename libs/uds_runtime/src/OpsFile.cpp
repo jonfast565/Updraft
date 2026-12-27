@@ -1,16 +1,17 @@
 #include "BuiltinOps.h"
-
+#include "Paths.h"
+#include "Placer.h"
+#include "StepBytes.h"
 #include "updraft/base/Fs.h"
-#include "updraft/base/Progress.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/Files.h"
+#include "updraft/uds/OpApi.h"
 #include "updraft/uds/SystemFolders.h"
 #include "updraft/uds/Undo.h"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <limits>
 
 namespace updraft::uds
 {
@@ -21,131 +22,6 @@ using base::Text;
 
 namespace
 {
-
-// Byte progress across the files of one op (File with many entries, CopyFiles /r), passed to the host throttled.
-struct StepBytes
-{
-    OpEnv& env;
-    std::int64_t total = 0;
-    std::int64_t done = 0;
-    base::ProgressThrottle throttle{ 100 };
-
-    void add(std::int64_t n, const std::string& item)
-    {
-        done += n;
-
-        if (throttle.due())
-        {
-            env.stepProgress(done, total, item);
-        }
-    }
-
-    void finish(const std::string& item)
-    {
-        if (total > 0)
-        {
-            env.stepProgress(total, total, item);
-        }
-    }
-};
-
-// The path checks and filesystem steps of the file ops, spelled as QFileInfo, QFile and QDir behaved.
-class Paths
-{
-public:
-    static std::int64_t sizeOf(const std::string& p) // of what a link points to; 0 when missing
-    {
-        std::error_code ec;
-        const auto n = fs::file_size(Fs::path(p), ec);
-        return ec ? 0 : std::int64_t(n);
-    }
-
-    static std::string absoluteFolder(const std::string& p) { return Files::folderOf(Fs::absolutePath(p)); }
-
-    static bool isEmptyDir(const std::string& dir) // an unreadable folder lists nothing
-    {
-        std::error_code ec;
-        fs::directory_iterator it(Fs::path(dir), ec);
-        return ec || it == fs::directory_iterator();
-    }
-
-    static bool isDangerousRoot(const OpEnv& env, const std::string& p)
-    {
-        const std::string c = Fs::cleanPath(p);
-
-        if (c.empty() || c == "/" || c == "." || c == env.sys.home)
-        {
-            return true;
-        }
-
-        const std::u16string u = Text::toUtf16(c);
-
-        if (u.size() == 3 && u[1] == u':' && u[2] == u'/')
-        {
-            return true; // drive root
-        }
-
-        if (u.size() == 2 && u[1] == u':')
-        {
-            return true;
-        }
-
-        // what a sandbox stands in for is judged by its place in it
-        const std::string inside =
-            !env.sys.sysRoot.empty() && c.starts_with(env.sys.sysRoot + "/") ? c.substr(env.sys.sysRoot.size()) : c;
-        if (SystemFolders::isOne(inside))
-        {
-            return true;
-        }
-
-        return std::count(c.begin(), c.end(), '/') < 2 && c.find(':') == std::string::npos; // "/usr", "/opt"
-    }
-
-    static bool insideInstDir(const OpEnv& env, const std::string& p)
-    {
-        const std::string inst = Fs::cleanPath(env.var("INSTDIR"));
-        return !inst.empty() && (p == inst || p.starts_with(inst + '/'));
-    }
-
-    static bool safeRelative(const std::string& rel)
-    {
-        const std::u16string u = Text::toUtf16(rel);
-        if (rel.empty() || rel[0] == '/' || Text::contains(rel, "\\") || (u.size() >= 2 && u[1] == u':'))
-        {
-            return false;
-        }
-
-        for (const std::string& part : Text::split(rel, '/'))
-        {
-            if (part.empty() || part == "." || part == "..")
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // QJsonValue::toInt(def): a whole number in int range, else def.
-    static int jsonInt(const base::Json& v, int def)
-    {
-        if (!v.isNumber())
-        {
-            return def;
-        }
-
-        const double d = v.asNumber();
-
-        if (d != std::trunc(d) || d < std::numeric_limits<int>::min() || d > std::numeric_limits<int>::max())
-        {
-            return def;
-        }
-
-        return int(d);
-    }
-
-    static bool utf16Less(const std::string& a, const std::string& b) { return Text::toUtf16(a) < Text::toUtf16(b); }
-};
 
 bool stop(const OpOutcome& o)
 {
@@ -187,134 +63,6 @@ OpOutcome makeDirs(OpEnv& env, const std::string& op, const std::string& dir)
 
     return {};
 }
-
-// One file placed on disk with full journaling. `sha` may be empty (no verification).
-class Placer
-{
-public:
-    Placer(OpEnv& env, const std::string& op, const std::string& src, const std::string& dest, const std::string& sha,
-           int mode, StepBytes* meter)
-        : env(env),
-          op(op),
-          src(src),
-          dest(dest),
-          sha(sha),
-          mode(mode),
-          meter(meter),
-          item(Files::fileName(dest))
-    {}
-
-    OpOutcome run()
-    {
-        Undo::List undo;
-        std::vector<std::string> created;
-        env.addDirUndo(Paths::absoluteFolder(dest), &undo, &created);
-        const bool existed = Files::existsAny(dest);
-
-        if (!env.protectFile(dest, &undo, &err))
-        {
-            return OpOutcome::fail(err);
-        }
-
-        // A locked file (a running executable) cannot be overwritten, but it can be renamed: move the old one aside,
-        // write the new one, and leave the old one to be deleted once nothing holds it (or after a restart).
-        if (existed && plainFile() && env.isBusy(dest))
-        {
-            aside = OpEnv::asideName(dest);
-            undo.push_back(Undo::removeFile(aside));
-        }
-
-        if (!env.record(op, { dest }, undo))
-        {
-            return env.abortOutcome();
-        }
-
-        if (!aside.empty() && !Files::rename(dest, aside))
-        {
-            return OpOutcome::fail("cannot move locked file " + dest + " aside");
-        }
-
-        if (!install() && !retryAside(existed))
-        {
-            return OpOutcome::fail(err);
-        }
-
-        env.done();
-
-        if (!aside.empty())
-        {
-            env.deferCleanup(aside);
-        }
-
-        for (const std::string& d : created)
-        {
-            env.logInstall("dir", d);
-        }
-
-        env.logInstall("file", dest, sha);
-        return {};
-    }
-
-private:
-    bool plainFile() const { return Files::isFile(dest) && !Files::isLink(dest); }
-
-    bool install()
-    {
-        const auto onChunk = [this](std::int64_t n)
-        {
-            written += n;
-
-            if (meter)
-            {
-                meter->add(n, item);
-            }
-        };
-
-        return Files::installFile(src, dest, sha, mode, &err, onChunk);
-    }
-
-    // Real locks: the direct replace failed although the file exists; retry through the rename route.
-    bool retryAside(bool existed)
-    {
-        if (!aside.empty() || !existed || !Files::isFile(dest) || Text::contains(err, "checksum"))
-        {
-            return false;
-        }
-
-        aside = OpEnv::asideName(dest);
-
-        if (!Files::rename(dest, aside))
-        {
-            aside.clear();
-            return false;
-        }
-
-        err.clear();
-
-        if (meter)
-        {
-            meter->done -= written; // the retry writes it all again
-        }
-
-        written = 0;
-
-        if (install())
-        {
-            return true;
-        }
-
-        Files::rename(aside, dest);
-        return false;
-    }
-
-    OpEnv& env;
-    const std::string &op, &src, &dest, &sha;
-    const int mode;
-    StepBytes* meter;
-    const std::string item;
-    std::string err, aside;
-    std::int64_t written = 0;
-};
 
 OpOutcome placeFile(OpEnv& env, const std::string& op, const std::string& src, const std::string& dest,
                     const std::string& sha, int mode, StepBytes* meter = nullptr)
@@ -496,7 +244,8 @@ OpOutcome opRMDir(OpEnv& env, const OpArgs& a)
 
 OpOutcome opRename(OpEnv& env, const OpArgs& a)
 {
-    const std::string from = env.path(a.a[0]), to = env.path(a.a[1]);
+    const std::string from = env.path(a.a[0]);
+    const std::string to = env.path(a.a[1]);
     std::string err;
 
     if (Paths::isDangerousRoot(env, from))
@@ -577,7 +326,8 @@ OpOutcome copyTree(OpEnv& env, const std::string& src, const std::string& dst)
         return o;
     }
 
-    std::vector<std::string> dirs, files;
+    std::vector<std::string> dirs;
+    std::vector<std::string> files;
 
     if (o = listTree(src, &dirs, &files); !o.ok)
     {
@@ -790,15 +540,16 @@ bool parkAside(OpEnv& env, const std::string& path, const std::string& aside, st
     return true;
 }
 
-} // namespace
+}
 
 void forgetInstalled(OpEnv& env, const std::string& p)
 {
-    std::erase_if(env.installLog,
-                  [&](const InstallLogEntry& e)
-                  {
-                      return e.target == p || e.target.starts_with(p + '/');
-                  });
+    const auto matches = [&](const InstallLogEntry& e)
+    {
+        return e.target == p || e.target.starts_with(p + '/');
+    };
+
+    std::erase_if(env.installLog, matches);
 }
 
 bool removePathJournaled(OpEnv& env, const std::string& op, const std::string& path, std::string* err, OpOutcome* crash)
@@ -905,11 +656,12 @@ void registerFileOps(OpRegistry& m)
     m.add("chmod", opChmod);
     m.add("symlink", opSymlink);
     // File needs the instruction's data array, which the engine passes through OpArgs::data.
-    m.add("file",
-          [](OpEnv& env, const OpArgs& a)
-          {
-              return opFile(env, a.data.array());
-          });
+    const auto item = [](OpEnv& env, const OpArgs& a)
+    {
+        return opFile(env, a.data.array());
+    };
+
+    m.add("file", item);
 }
 
 } // namespace updraft::uds

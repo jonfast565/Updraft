@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskBanner.h                                                                        |
+// | Description: The strip that says, for as long as it is true, that someone sees or controls this  |
+// |              screen or that a macro plays.                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 #include "updraft/ui/Notice.h"
@@ -55,8 +62,10 @@ signals:
 private:
     void place();
     void keepVisible();
-    QString m_text, m_code;
-    bool m_paused = false, m_moved = false;
+    QString m_text;
+    QString m_code;
+    bool m_paused = false;
+    bool m_moved = false;
     QTimer m_timer;
     QElapsedTimer m_since;
     QPoint m_grab;

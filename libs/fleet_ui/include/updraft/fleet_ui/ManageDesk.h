@@ -1,13 +1,23 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ManageDesk.h                                                                        |
+// | Description: The services, the processes and the log of one machine, live, without its window:   |
+// |              asked for with an approved manage command, which the machine's owner must allow.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/FleetSettings.h"
-#include "updraft/fleet_ui/ManageLists.h"
+#include "updraft/fleet_ui/ManageList.h"
+#include "updraft/fleet_ui/ManageLog.h"
+#include "updraft/fleet_ui/ProcessList.h"
+#include "updraft/fleet_ui/ServiceList.h"
 #include "updraft/fleet_ui/SessionDesk.h"
 
 namespace updraft::fleet_ui
 {
 
-// The services, the processes and the log of one machine, live, without its window: asked for with an approved manage command, which
-// the machine's owner must allow. What stops something asks first.
+// The services, the processes and the log of one machine, live, without its window: asked for with an approved manage
+// command, which the machine's owner must allow. What stops something asks first.
 class UPDRAFT_FLEET_UI_EXPORT ManageDesk : public SessionDesk
 {
     Q_OBJECT
@@ -107,11 +117,16 @@ private:
     FleetSettings m_settings; // the machine's, by the server's reckoning
     QTimer m_tick;
     Tab m_tab = Services;
-    bool m_askControl = false, m_control = false, m_live = false, m_watched = true;
+    bool m_askControl = false;
+    bool m_control = false;
+    bool m_live = false;
+    bool m_watched = true;
     bool m_asked = false;       // a list is on its way
     int m_sinceList = 0;        // seconds
     std::uint32_t m_acting = 0; // the number of what is being done
-    QString m_stats, m_said, m_doneText;
+    QString m_stats;
+    QString m_said;
+    QString m_doneText;
     int m_saidTone = 1;
     std::int64_t m_ends = 0;
     std::unique_ptr<manage::ViewerSession> m_session; // last: its thread uses the ones above

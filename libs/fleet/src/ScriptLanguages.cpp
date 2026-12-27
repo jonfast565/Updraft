@@ -1,6 +1,8 @@
 #include "updraft/fleet/ScriptLanguages.h"
 
+#include "LanguageText.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/ScriptLanguageDef.h"
 
 #include <algorithm>
 
@@ -15,13 +17,19 @@ namespace
 
 constexpr std::string_view kBom = "\xEF\xBB\xBF";
 
-std::vector<Def> makeTable()
+}
+
+std::vector<Def> ScriptLanguages::makeTable()
 {
-    const std::vector<std::string> unix{ "macos", "linux", "haiku" },
-        everywhere{ "macos", "linux", "windows", "haiku" }, windows{ "windows" };
-    const std::vector<std::string> shells{ "macos", "linux", "haiku", "macosx" }, batch{ "windows", "windows9x" },
-        apple{ "macos", "macosx", "macos9" }; // the last ones: docs/old-systems.md
-    const auto Lf = Def::Eol::Lf, Crlf = Def::Eol::Crlf;
+    const std::vector<std::string> unix{ "macos", "linux", "haiku" };
+    const std::vector<std::string> everywhere{ "macos", "linux", "windows", "haiku" };
+    const std::vector<std::string> windows{ "windows" };
+    // the last ones: docs/old-systems.md
+    const std::vector<std::string> shells{ "macos", "linux", "haiku", "macosx" };
+    const std::vector<std::string> batch{ "windows", "windows9x" };
+    const std::vector<std::string> apple{ "macos", "macosx", "macos9" };
+    const auto Lf = Def::Eol::Lf;
+    const auto Crlf = Def::Eol::Crlf;
     // None of them reads a profile, an rc file or an options variable (the agent also scrubs the environment).
     return
     {
@@ -127,7 +135,8 @@ std::vector<Def> makeTable()
             "",
             "#"
         },
-        // Perl and Ruby are not looked for on Windows: their installers use C:\Strawberry and C:\Ruby…, folders other users may write to.
+        // Perl and Ruby are not looked for on Windows: their installers use C:\Strawberry and C:\Ruby…, folders other
+        // users may write to.
         { "perl",
           "Perl",
           { "pl" },
@@ -196,44 +205,7 @@ std::vector<Def> makeTable()
     };
 }
 
-struct PlatformName
-{
-    const char *id, *name;
-};
-
-const PlatformName kPlatforms[] =
-{
-    {
-        "macos",
-        "macOS"
-    },
-    {
-        "linux",
-        "Linux"
-    },
-    {
-        "windows",
-        "Windows"
-    },
-    {
-        "haiku",
-        "Haiku"
-    },
-    {
-        "windows9x",
-        "Windows 3.1 to 8.1 (old client)"
-    },
-    {
-        "macosx",
-        "old Mac OS X"
-    },
-    {
-        "macos9",
-        "Mac OS 9"
-    }
-};
-
-std::string_view firstLine(std::string_view body)
+std::string_view ScriptLanguages::firstLine(std::string_view body)
 {
     if (body.substr(0, kBom.size()) == kBom)
     {
@@ -243,7 +215,7 @@ std::string_view firstLine(std::string_view body)
     return body.substr(0, body.find_first_of("\r\n"));
 }
 
-std::vector<std::string> words(std::string_view s)
+std::vector<std::string> ScriptLanguages::words(std::string_view s)
 {
     std::vector<std::string> out;
     std::string w;
@@ -272,13 +244,13 @@ std::vector<std::string> words(std::string_view s)
     return out;
 }
 
-std::string baseName(const std::string& path)
+std::string ScriptLanguages::baseName(const std::string& path)
 {
     return path.substr(path.find_last_of("/\\") + 1);
 }
 
 // The words of the #! line from the program on, with "env" and its options taken off; empty without a #! line.
-std::vector<std::string> shebangWords(std::string_view body)
+std::vector<std::string> ScriptLanguages::shebangWords(std::string_view body)
 {
     const std::string_view line = firstLine(body);
 
@@ -305,7 +277,7 @@ std::vector<std::string> shebangWords(std::string_view body)
 }
 
 // "python3.12" -> "python3", "bash.exe" -> "bash"
-std::string withoutMinorVersion(std::string name)
+std::string ScriptLanguages::withoutMinorVersion(std::string name)
 {
     name = Text::lower(name);
 
@@ -317,11 +289,12 @@ std::string withoutMinorVersion(std::string name)
     for (std::size_t dot = name.rfind('.'); dot != std::string::npos && dot > 0; dot = name.rfind('.'))
     {
         const std::string tail = name.substr(dot + 1);
-        if (tail.empty() || !std::all_of(tail.begin(), tail.end(),
-                                         [](char c)
-                                         {
-                                             return c >= '0' && c <= '9';
-                                         }))
+        const auto matches = [](char c)
+        {
+            return c >= '0' && c <= '9';
+        };
+
+        if (tail.empty() || !std::all_of(tail.begin(), tail.end(), matches))
         {
             break;
         }
@@ -332,17 +305,12 @@ std::string withoutMinorVersion(std::string name)
     return name;
 }
 
-bool has(const std::vector<std::string>& v, std::string_view x)
-{
-    return std::find(v.begin(), v.end(), x) != v.end();
-}
-
-std::string code(const std::string& s)
+std::string ScriptLanguages::code(const std::string& s)
 {
     return "`" + s + "`";
 }
 
-std::string codes(const std::vector<std::string>& items, const std::string& before = {})
+std::string ScriptLanguages::codes(const std::vector<std::string>& items, const std::string& before)
 {
     std::vector<std::string> out;
 
@@ -352,28 +320,6 @@ std::string codes(const std::vector<std::string>& items, const std::string& befo
     }
 
     return out.empty() ? "-" : Text::join(out, ", ");
-}
-
-} // namespace
-
-bool Def::runsOn(std::string_view os) const
-{
-    return has(platforms, os.substr(0, os.find('-')));
-}
-
-std::string Def::platformNames() const
-{
-    std::vector<std::string> out;
-
-    for (const PlatformName& p : kPlatforms)
-    {
-        if (has(platforms, p.id))
-        {
-            out.push_back(p.name);
-        }
-    }
-
-    return Text::join(out, ", ");
 }
 
 const std::vector<Def>& ScriptLanguages::all()
@@ -444,7 +390,7 @@ ScriptLanguages::Detected ScriptLanguages::detect(std::string_view fileName, std
     {
         for (const Def& d : all())
         {
-            if (has(d.shebangs, withoutMinorVersion(program)))
+            if (LanguageText::has(d.shebangs, withoutMinorVersion(program)))
             {
                 return { d.id, By::Shebang, program };
             }
@@ -465,7 +411,7 @@ ScriptLanguages::Detected ScriptLanguages::detect(std::string_view fileName, std
 
     for (const Def& d : all())
     {
-        if (has(d.extensions, ext))
+        if (LanguageText::has(d.extensions, ext))
         {
             return { d.id, By::Extension, ext };
         }

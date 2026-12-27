@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SecondApproval.h                                                                    |
+// | Description: updraftctl fleet pending|approve|deny, and the first half of `push --two-people`:   |
+// |              commands that two people approve.                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -42,6 +49,8 @@ public:
                                              const std::string& account); // in GET /admin/pending
 
 private:
+    static int fail(const std::string& why);
+
     std::optional<std::vector<updraft::fleet::CommandReview>> waiting(std::string* error,
                                                                       updraft::base::Json* raw = nullptr) const;
     static void print(const updraft::fleet::CommandReview& r);

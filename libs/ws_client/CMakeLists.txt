@@ -2,7 +2,7 @@
 # channel (libs/live) and both ends of a screen or terminal session (libs/desk_net) connect with it. Standard C++20.
 find_package(OpenSSL 3 REQUIRED)
 updraft_add_library(ws_client
-  SOURCES include/updraft/ws_client/Client.h src/Client.cpp src/SystemTrust.h src/SystemTrust.cpp
+  SOURCES include/updraft/ws_client/Client.h src/Client.cpp src/Target.cpp src/SystemTrust.h src/SystemTrust.cpp
   PUBLIC_LIBS Updraft::base
   PRIVATE_LIBS Updraft::boost_headers OpenSSL::SSL OpenSSL::Crypto $<$<PLATFORM_ID:Windows>:ws2_32> $<$<PLATFORM_ID:Windows>:crypt32>)
 if(APPLE)

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ExceptionForm.h                                                                     |
+// | Description: Allowing some machines to fail a rule until a day, and why.                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
@@ -11,7 +17,8 @@
 namespace updraft::fleet_ui
 {
 
-// Allowing some machines to fail a rule until a day, and why. Checked by the server's own reader (fleet::RuleException).
+// Allowing some machines to fail a rule until a day, and why. Checked by the server's own reader
+// (fleet::RuleException).
 class UPDRAFT_FLEET_UI_EXPORT ExceptionForm : public QObject
 {
     Q_OBJECT
@@ -57,7 +64,9 @@ private:
     static QString daysAhead(int days);
     QJsonObject body() const;
     Save m_save;
-    QString m_rule, m_reason, m_until;
+    QString m_rule;
+    QString m_reason;
+    QString m_until;
     QStringList m_names;
 };
 

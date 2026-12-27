@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OverviewModel.h                                                                     |
+// | Description: The first page: four figures, the machines that need a person, and which versions   |
+// |              are out there.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/RowsModel.h"
 
@@ -69,10 +76,15 @@ signals:
 
 private:
     static QVariantList parts(const QJsonArray& versions); // newest first
-    int m_total = 0, m_online = 0, m_compliant = 0, m_waiting = 0;
+    int m_total = 0;
+    int m_online = 0;
+    int m_compliant = 0;
+    int m_waiting = 0;
     bool m_judged = false; // some machine has a verdict
-    RowsModel m_attention, m_versions;
-    QString m_warnings, m_news;
+    RowsModel m_attention;
+    RowsModel m_versions;
+    QString m_warnings;
+    QString m_news;
     bool m_urgent = false;
     QVariantList m_days;
 };

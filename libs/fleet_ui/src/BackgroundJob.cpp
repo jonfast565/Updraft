@@ -19,22 +19,22 @@ void BackgroundJob::cancel()
 void BackgroundJob::start(Job job)
 {
     cancel();
-    m_thread = std::thread(
-        [this, job = std::move(job), generation = m_generation]
+    auto work = [this, job = std::move(job), generation = m_generation]
+    {
+        Finish finish = job(m_cancelled);
+        // cancel() joins this thread, so the object outlives this call; a cancelled answer is dropped by its generation
+        auto l1 = [this, generation, finish = std::move(finish)]
         {
-            Finish finish = job(m_cancelled);
-            // cancel() joins this thread, so the object outlives this call; a cancelled answer is dropped by its generation
-            QMetaObject::invokeMethod(
-                this,
-                [this, generation, finish = std::move(finish)]
-                {
-                    if (generation == m_generation && finish)
-                    {
-                        finish();
-                    }
-                },
-                Qt::QueuedConnection);
-        });
+            if (generation == m_generation && finish)
+            {
+                finish();
+            }
+        };
+
+        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+    };
+
+    m_thread = std::thread(std::move(work));
 }
 
 } // namespace updraft::fleet_ui

@@ -4,9 +4,14 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SecretPrompt.h"
-#include "updraft/fleet/Approvers.h"
-#include "updraft/keys/KeyBackup.h"
+#include "updraft/fleet/ApprovedBy.h"
+#include "updraft/fleet/Approver.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyBackup.h"
+#include "updraft/keys/KeyRef.h"
+#include "updraft/keys/RecoveryCode.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <iostream>
 #include <set>
@@ -21,7 +26,9 @@ using updraft::keys::ApprovalKey;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 constexpr std::size_t kShortestId = 8;
 const char* const kUsageText =
     "usage: updraftctl key import FILE                            save your approval key on this computer; the file stays as it is\n"
@@ -61,7 +68,8 @@ int KeyCommand::run(const std::vector<std::string>& args, const World& w)
         return kOk;
     }
 
-    const std::string verb = p.positional()[0], what = p.positional().size() > 1 ? p.positional()[1] : std::string();
+    const std::string verb = p.positional()[0];
+    const std::string what = p.positional().size() > 1 ? p.positional()[1] : std::string();
 
     if (verb == "import" && !what.empty())
     {
@@ -234,7 +242,8 @@ int KeyCommand::show(bool json, const World& w)
 
     for (const SavedKey& k : keys)
     {
-        const std::string fingerprint = KeyFingerprint::of(k.publicKey), state = KeyRing::name(k.state);
+        const std::string fingerprint = KeyFingerprint::of(k.publicKey);
+        const std::string state = KeyRing::name(k.state);
         list.push(Json()
                       .set("fingerprint", fingerprint)
                       .set("state", state)

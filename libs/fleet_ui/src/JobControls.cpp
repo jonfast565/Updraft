@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/JobControls.h"
+
 #include "updraft/fleet_ui/ResultText.h"
 #include "updraft/fleet_ui/SentCommand.h"
 
@@ -191,7 +192,8 @@ QList<QJsonObject> JobControls::fit(Op op, const QList<QJsonObject>& jobs)
 
 QString JobControls::describe(const QJsonObject& job)
 {
-    const QString action = job.value(u"action").toString(), subject = job.value(u"subject").toString();
+    const QString action = job.value(u"action").toString();
+    const QString subject = job.value(u"subject").toString();
 
     if (action == u"run-script")
     {

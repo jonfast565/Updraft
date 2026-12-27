@@ -1,5 +1,6 @@
 #include "updraft/uds/Strings.h"
 
+#include "CommandLine.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
 
@@ -196,7 +197,9 @@ bool walk(std::string_view s, const OnText& onText, const OnVar& var, std::strin
     return true;
 }
 
-std::optional<long long> integer(std::string_view s)
+}
+
+std::optional<long long> Strings::integer(std::string_view s)
 {
     const std::string t = base::Text::trimmedUnicode(s);
     std::string_view v = t;
@@ -217,7 +220,7 @@ std::optional<long long> integer(std::string_view s)
     return n;
 }
 
-bool byOp(std::string_view op, int cmp, std::string_view prefix, bool* known)
+bool Strings::byOp(std::string_view op, int cmp, std::string_view prefix, bool* known)
 {
     static const std::map<std::string_view, std::function<bool(int)>> ops =
     {
@@ -283,184 +286,66 @@ bool byOp(std::string_view op, int cmp, std::string_view prefix, bool* known)
     return it->second(cmp);
 }
 
-} // namespace
-
 bool Strings::validateInterpolation(std::string_view s, const std::function<bool(const std::string&)>& onVar,
                                     std::string* error)
 {
-    return walk(
-        s, [](std::string_view) {},
-        [&](const std::string& name, std::string* err)
-        {
-            return onVar(name) || fail(err, "undefined variable $" + name);
-        },
-        error);
+    const auto onText = [](std::string_view) {};
+    const auto var = [&](const std::string& name, std::string* err)
+    {
+        return onVar(name) || fail(err, "undefined variable $" + name);
+    };
+
+    return walk(s, onText, var, error);
 }
 
 std::optional<std::string> Strings::interpolate(std::string_view s, const Lookup& lookup, std::string* error)
 {
     std::string out;
     out.reserve(s.size());
-    const bool ok = walk(
-        s,
-        [&](std::string_view t)
-        {
-            out += t;
-        },
-        [&](const std::string& name, std::string* err)
-        {
-            const auto v = lookup(name);
+    const auto onText = [&](std::string_view t)
+    {
+        out += t;
+    };
 
-            if (!v)
-            {
-                return fail(err, "undefined variable $" + name);
-            }
+    const auto var = [&](const std::string& name, std::string* err)
+    {
+        const auto v = lookup(name);
 
-            out += *v;
-            return true;
-        },
-        error);
+        if (!v)
+        {
+            return fail(err, "undefined variable $" + name);
+        }
+
+        out += *v;
+        return true;
+    };
+
+    const bool ok = walk(s, onText, var, error);
     return ok ? std::optional<std::string>(std::move(out)) : std::nullopt;
 }
-
-namespace
-{
-
-// A command line as it is written, and whether the next character is inside quotes: the state of Process::splitCommand.
-class CommandLine
-{
-public:
-    void text(std::string_view t)
-    {
-        for (const char c : t)
-        {
-            add(c);
-        }
-    }
-
-    void value(const std::string& v)
-    {
-        if (v.empty())
-        {
-            m_empty = m_empty || m_out.empty() || isSpace(m_out.back());
-            return;
-        }
-
-        m_empty = false;
-
-        // two quotes just before say nothing, but with one more they would be a quotation mark
-        if (m_quotes == 2)
-        {
-            m_out.resize(m_out.size() - 2);
-            m_quotes = 0;
-        }
-
-        const bool inside = m_inside != (m_quotes == 1);
-        const bool plain = v.find('"') == std::string::npos && !hasSpace(v);
-
-        if (!inside && !plain)
-        {
-            add('"');
-        }
-
-        for (const char c : v)
-        {
-            if (c == '"')
-            {
-                add(c);
-                add(c);
-            }
-
-            add(c);
-        }
-
-        if (!inside && !plain)
-        {
-            add('"');
-        }
-    }
-
-    std::string take()
-    {
-        if (m_empty && !m_inside && !m_out.empty())
-        {
-            m_out += "\"\""; // nothing but an empty value: no words at all
-        }
-
-        return std::move(m_out);
-    }
-
-private:
-    static bool isSpace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
-
-    static bool hasSpace(const std::string& v)
-    {
-        for (const char16_t c : base::Text::toUtf16(v))
-        {
-            if ((c < 0xD800 || c > 0xDFFF) && base::Text::isUnicodeSpace(c))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    void add(char c)
-    {
-        // a word of nothing but empty values is an empty word, or the next one would take its place
-        if (m_empty && !m_inside && isSpace(c))
-        {
-            m_out += "\"\"";
-        }
-
-        m_empty = false;
-        m_out += c;
-
-        if (c == '"')
-        {
-            m_quotes = m_quotes == 2 ? 0 : m_quotes + 1;
-            return;
-        }
-
-        if (m_quotes == 1)
-        {
-            m_inside = !m_inside;
-        }
-
-        m_quotes = 0;
-    }
-
-    std::string m_out;
-    int m_quotes = 0; // so many just before
-    bool m_inside = false;
-    bool m_empty = false; // the word so far is an empty value
-};
-
-} // namespace
 
 std::optional<std::string> Strings::interpolateCommand(std::string_view s, const Lookup& lookup, std::string* error)
 {
     CommandLine line;
-    const bool ok = walk(
-        s,
-        [&](std::string_view t)
-        {
-            line.text(t);
-        },
-        [&](const std::string& name, std::string* err)
-        {
-            const auto v = lookup(name);
+    const auto onText = [&](std::string_view t)
+    {
+        line.text(t);
+    };
 
-            if (!v)
-            {
-                return fail(err, "undefined variable $" + name);
-            }
+    const auto var = [&](const std::string& name, std::string* err)
+    {
+        const auto v = lookup(name);
 
-            line.value(*v);
-            return true;
-        },
-        error);
+        if (!v)
+        {
+            return fail(err, "undefined variable $" + name);
+        }
+
+        line.value(*v);
+        return true;
+    };
+
+    const bool ok = walk(s, onText, var, error);
     return ok ? std::optional<std::string>(line.take()) : std::nullopt;
 }
 
@@ -480,26 +365,22 @@ std::string Strings::batchProblem(std::string_view raw, std::string_view line, c
     }
 
     std::string why;
-    validateInterpolation(
-        raw,
-        [&](const std::string& n)
+    const auto onVar = [&](const std::string& n)
+    {
+        if (lookup(n).value_or(std::string()).find_first_of("\"%!^&|<>\r\n") != std::string::npos)
         {
-            if (lookup(n).value_or(std::string()).find_first_of("\"%!^&|<>\r\n") != std::string::npos)
-            {
-                why = "$" + n + " holds a character that cmd.exe would act on; it can't be given to " + program;
-            }
+            why = "$" + n + " holds a character that cmd.exe would act on; it can't be given to " + program;
+        }
 
-            return true;
-        },
-        nullptr);
+        return true;
+    };
+
+    validateInterpolation(raw, onVar, nullptr);
     return why;
 }
 
-namespace
-{
-
 // Every quotation mark is at the start or the end of a word, and none is text.
-bool readsTheSame(const std::string& line)
+bool Strings::readsTheSame(const std::string& line)
 {
     bool inside = false;
     for (std::size_t i = 0; i < line.size(); ++i)
@@ -522,7 +403,7 @@ bool readsTheSame(const std::string& line)
 }
 
 // As CommandLineToArgvW undoes it.
-std::string windowsWord(const std::string& word)
+std::string Strings::windowsWord(const std::string& word)
 {
     // "%1": what it becomes may have spaces
     if (!word.empty() && word.find_first_of(" \t\n\v\"%") == std::string::npos)
@@ -550,8 +431,6 @@ std::string windowsWord(const std::string& word)
     return out + '"';
 }
 
-} // namespace
-
 std::string Strings::windowsCommand(const std::string& line)
 {
     if (readsTheSame(line))
@@ -572,26 +451,25 @@ std::string Strings::windowsCommand(const std::string& line)
 bool Strings::hasVariables(std::string_view s)
 {
     bool found = false;
-    walk(
-        s, [](std::string_view) {},
-        [&](const std::string&, std::string*)
-        {
-            found = true;
-            return true;
-        },
-        nullptr);
+    const auto onText = [](std::string_view) {};
+    const auto var = [&](const std::string&, std::string*)
+    {
+        found = true;
+        return true;
+    };
+
+    walk(s, onText, var, nullptr);
     return found;
 }
 
 std::optional<std::string> Strings::unescapeLiteral(std::string_view s)
 {
-    return interpolate(
-        s,
-        [](const std::string&)
-        {
-            return std::nullopt;
-        },
-        nullptr);
+    const auto lookup = [](const std::string&)
+    {
+        return std::nullopt;
+    };
+
+    return interpolate(s, lookup, nullptr);
 }
 
 std::string Strings::normalizePath(std::string_view p)
@@ -601,7 +479,8 @@ std::string Strings::normalizePath(std::string_view p)
 
 bool Strings::compareValues(std::string_view op, std::string_view a, std::string_view b)
 {
-    const auto ia = integer(a), ib = integer(b);
+    const auto ia = integer(a);
+    const auto ib = integer(b);
     const int c = ia && ib ? (*ia < *ib ? -1 : (*ia > *ib ? 1 : 0)) : a.compare(b);
     bool known = false;
     return byOp(op, c < 0 ? -1 : (c > 0 ? 1 : 0), "", &known);

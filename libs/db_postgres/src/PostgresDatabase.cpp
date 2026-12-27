@@ -1,9 +1,10 @@
 #include "PostgresDatabase.h"
 
+#include "Result.h"
+#include "updraft/db/Sql.h"
 #include "updraft/db_postgres/PostgresDriver.h"
 
 #include <libpq-fe.h>
-
 #include <cstdlib>
 #include <cstring>
 
@@ -38,21 +39,6 @@ std::string PostgresDatabase::numberPlaceholders(std::string_view sql)
 
 namespace
 {
-
-// RAII for PGresult.
-struct Result
-{
-    PGresult* r = nullptr;
-
-    explicit Result(PGresult* p)
-        : r(p)
-    {}
-
-    Result(const Result&) = delete;
-    Result& operator=(const Result&) = delete;
-
-    ~Result() { PQclear(r); }
-};
 
 std::string toHex(const Blob& b)
 {
@@ -113,7 +99,7 @@ Value cell(PGresult* r, int row, int col)
     }
 }
 
-} // namespace
+}
 
 bool PostgresDatabase::open(const std::string& url)
 {
@@ -224,29 +210,6 @@ std::optional<std::int64_t> PostgresDatabase::insert(std::string_view sql, const
     }
 
     return rows->front().integer(0);
-}
-
-void PostgresDriver::install()
-{
-    const auto open = [](const std::string& url, std::string* err) -> std::unique_ptr<Database>
-    {
-        auto db = std::make_unique<PostgresDatabase>();
-
-        if (db->open(url))
-        {
-            return db;
-        }
-
-        if (err)
-        {
-            *err = db->lastError();
-        }
-
-        return nullptr;
-    };
-
-    Database::registerScheme("postgres", open);
-    Database::registerScheme("postgresql", open);
 }
 
 } // namespace updraft::db

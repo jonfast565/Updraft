@@ -1,10 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WakeSender.h                                                                        |
+// | Description: Sends Wake-on-LAN packets for signed wake commands: UDP broadcasts on the networks  |
+// |              this machine is on, nowhere else.                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/fleet/Wake.h"
 #include "updraft/io/Timer.h"
 
 #include <chrono>
-#include <cstdint>
 #include <deque>
 #include <functional>
 #include <string>
@@ -13,19 +19,6 @@
 
 namespace updraft::agent
 {
-
-// This machine's network cards as Wake-on-LAN sees them.
-struct UPDRAFT_AGENT_EXPORT NetworkCard
-{
-    std::string name;
-    std::string mac;       // "aa:bb:cc:dd:ee:ff"
-    std::string address;   // IPv4, "" when it has none now
-    std::string broadcast; // that network's IPv4 broadcast address, "" when it has none
-
-    static constexpr std::size_t kMaxCards = 8;
-    // Wired and wireless cards; not loopback, tunnels, bridges or the adapters of virtual machines and containers.
-    static std::vector<NetworkCard> all();
-};
 
 // Sends Wake-on-LAN packets for signed wake commands: UDP broadcasts on the networks this machine is on, nowhere else.
 // Nobody answers such a packet, so the most it can say is "sent". Scheduler thread only.
@@ -38,7 +31,9 @@ public:
 
     struct Destination
     {
-        std::string address, from; // the broadcast address, and this machine's address on that network
+        // the broadcast address, and this machine's address on that network
+        std::string address;
+        std::string from;
         int port = kPort;
     };
 

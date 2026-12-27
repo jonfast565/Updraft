@@ -2,7 +2,8 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
-#include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/model/Signatures.h"
 
 namespace updraft::fleet
 {

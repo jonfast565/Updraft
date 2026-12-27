@@ -1,6 +1,8 @@
 #include "updraft/certs/Renewal.h"
 
 #include "updraft/base/Json.h"
+#include "updraft/model/KeyFingerprint.h"
+#include "updraft/model/Signatures.h"
 
 #include <algorithm>
 
@@ -132,12 +134,12 @@ std::vector<Renewal::State> Renewal::states(const std::vector<Renewal>& waiting,
             return holder == a ? State::Granted : State::Rival;
         }
 
-        const bool rival = std::any_of(waiting.begin(), waiting.end(),
-                                       [&](const Renewal& o)
-                                       {
-                                           return o.account() == r.account() && o.fingerprint() != r.fingerprint() &&
-                                                  !file.holder(o.fingerprint());
-                                       });
+        const auto matches = [&](const Renewal& o)
+        {
+            return o.account() == r.account() && o.fingerprint() != r.fingerprint() && !file.holder(o.fingerprint());
+        };
+
+        const bool rival = std::ranges::any_of(waiting, matches);
         if (rival)
         {
             return State::Rival;

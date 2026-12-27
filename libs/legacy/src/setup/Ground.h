@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Ground.h                                                                            |
+// | Description: A computer's files under the one way of writing paths that scripts use: UTF-8 with  |
+// |              '/', "C:/Program Files/Acme", "/Macintosh HD/Acme".                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Computer.h"
 #include "updraft/legacy/Host.h"
@@ -12,7 +19,8 @@
 namespace updraft::legacy
 {
 
-// A computer's files under the one way of writing paths that scripts use: UTF-8 with '/', "C:/Program Files/Acme", "/Macintosh HD/Acme".
+// A computer's files under the one way of writing paths that scripts use: UTF-8 with '/', "C:/Program Files/Acme",
+// "/Macintosh HD/Acme".
 class Ground
 {
 public:

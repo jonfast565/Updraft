@@ -11,14 +11,9 @@ namespace updraft::fleet_ui
 
 using ui_style::Tone;
 
-namespace
-{
-
-QDateTime timeOf(const QJsonValue& v)
+QDateTime AlertsDesk::timeOf(const QJsonValue& v)
 {
     return QDateTime::fromString(v.toString(), Qt::ISODate);
-}
-
 }
 
 AlertsDesk::AlertsDesk(ConsoleCore* core, QObject* parent)
@@ -31,14 +26,15 @@ AlertsDesk::AlertsDesk(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(15000);
     m_timer.setTopics({ QStringLiteral("alerts") });
     connect(&m_timer, &LiveTimer::timeout, this, &AlertsDesk::fetch);
-    connect(core->client(), &QtFleetClient::connectionChanged, this,
-            [this](bool on)
-            {
-                if (on)
-                {
-                    fetch();
-                }
-            });
+    const auto onConnectionChanged = [this](bool on)
+    {
+        if (on)
+        {
+            fetch();
+        }
+    };
+
+    connect(core->client(), &QtFleetClient::connectionChanged, this, onConnectionChanged);
     connect(core->session(), &SessionController::changed, this, &AlertsDesk::changed);
     m_timer.start();
 }
@@ -56,41 +52,42 @@ void AlertsDesk::fetch()
         return;
     }
 
-    m_core->client()->poll(
-        QStringLiteral("/admin/alerts"),
-        [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    auto done = [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    {
+        if (!self || !m_core->client()->configured())
         {
-            if (!self || !m_core->client()->configured())
-            {
-                return;
-            }
+            return;
+        }
 
-            m_problem =
-                status == 200
-                    ? QString()
-                    : tr("Alerts can't be read: %1").arg(ServerReason::text(status, answer[u"message"].toString()));
+        m_problem = status == 200
+                        ? QString()
+                        : tr("Alerts can't be read: %1").arg(ServerReason::text(status, answer[u"message"].toString()));
 
-            if (status == 200)
-            {
-                put(answer);
-            }
-            else
-            {
-                emit changed();
-            }
-        });
+        if (status == 200)
+        {
+            put(answer);
+        }
+        else
+        {
+            emit changed();
+        }
+    };
+
+    m_core->client()->poll(QStringLiteral("/admin/alerts"), std::move(done));
 }
 
 QString AlertsDesk::nameOf(const QString& machine) const
 {
     const QJsonObject m = m_core->machineById(machine);
-    const QString label = m[u"label"].toString(), host = m[u"hostname"].toString();
+    const QString label = m[u"label"].toString();
+    const QString host = m[u"hostname"].toString();
     return !label.isEmpty() ? label : !host.isEmpty() ? host : machine.left(12);
 }
 
 void AlertsDesk::put(const QJsonObject& answer)
 {
-    QList<QVariantMap> rows, silences;
+    QList<QVariantMap> rows;
+    QList<QVariantMap> silences;
     const QDateTime now = QDateTime::currentDateTimeUtc();
     m_fresh = 0;
 
@@ -149,7 +146,8 @@ void AlertsDesk::put(const QJsonObject& answer)
 
     for (const QJsonValue& s : answer[u"silences"].toArray())
     {
-        const QString tag = s[u"tag"].toString(), machine = s[u"machine"].toString();
+        const QString tag = s[u"tag"].toString();
+        const QString machine = s[u"machine"].toString();
         silences << QVariantMap
         {
             {
@@ -204,22 +202,22 @@ QString AlertsDesk::whyNot() const
 
 void AlertsDesk::send(const QString& path, const QJsonObject& body)
 {
-    m_core->client()->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact),
-                              [this, self = QPointer(this)](int status, const QJsonObject& answer)
-                              {
-                                  if (!self)
-                                  {
-                                      return;
-                                  }
+    auto done = [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                                  if (status != 200)
-                                  {
-                                      m_core->showNotice(ServerReason::text(status, answer[u"message"].toString()),
-                                                         Tone::Danger);
-                                  }
+        if (status != 200)
+        {
+            m_core->showNotice(ServerReason::text(status, answer[u"message"].toString()), Tone::Danger);
+        }
 
-                                  fetch();
-                              });
+        fetch();
+    };
+
+    m_core->client()->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(done));
 }
 
 void AlertsDesk::acknowledge(const QJsonArray& ids)

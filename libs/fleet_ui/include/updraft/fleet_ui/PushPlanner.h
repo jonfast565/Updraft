@@ -1,9 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PushPlanner.h                                                                       |
+// | Description: Works out which machines an action reaches and builds the command from what was     |
+// |              chosen in the console.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet/BuiltCommand.h"
 #include "updraft/fleet/CommandBuilder.h"
-#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandTarget.h"
+#include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/PushPlan.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtTime.h"
-#include "updraft/fleet_ui/Export.h"
 
 #include <QJsonArray>
 #include <QList>
@@ -13,21 +23,6 @@ namespace updraft::fleet_ui
 
 using PushTarget = fleet::CommandTarget;
 using BuiltCommand = fleet::BuiltCommand;
-
-// What a command would do, worked out from what the console already knows. Pure: no windows, no network.
-struct PushPlan
-{
-    struct Skip
-    {
-        QString id, name, reason;
-    };
-
-    QStringList receive; // online or stale: will get it at their next report
-    QStringList waiting; // offline: gets it only if it is back before the command expires
-    QList<Skip> skipped; // matched the target but nothing to do (already there, doesn't run the product)
-
-    int matched() const { return int(receive.size() + waiting.size() + skipped.size()); }
-};
 
 class UPDRAFT_FLEET_UI_EXPORT PushPlanner
 {
@@ -62,7 +57,8 @@ public:
         return fleet::CommandBuilder::buildScript(s, t, QtTime::toStd(now), lastSerial, validForMinutes);
     }
 
-    // One check per line: NAME KIND VALUE [ARGS...], words split like a command line ("quotes" group). nullopt and *why on a bad line.
+    // One check per line: NAME KIND VALUE [ARGS...], words split like a command line ("quotes" group). nullopt and *why
+    // on a bad line.
     static BuiltCommand buildNetboot(const fleet::Netboot& n, const PushTarget& t, const QDateTime& now,
                                      qint64 lastSerial, int validForMinutes = 24 * 60)
     {
@@ -100,6 +96,9 @@ public:
     }
 
     static QString summary(const PushPlan& p); // "38 machines will receive it · 2 offline · 4 skipped"
+
+private:
+    static QString installedOf(const QJsonObject& m, const QString& product, bool* runs);
 };
 
 } // namespace updraft::fleet_ui

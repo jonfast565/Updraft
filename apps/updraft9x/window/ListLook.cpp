@@ -38,7 +38,8 @@ bool ListLook::paint(const DRAWITEMSTRUCT& row)
     }
 
     const LRESULT state = ask(row.hwndItem, LVM_GETITEMSTATE, row.itemID, LVIS_SELECTED | LVIS_FOCUSED);
-    const bool chosen = state & LVIS_SELECTED, active = GetFocus() == row.hwndItem;
+    const bool chosen = state & LVIS_SELECTED;
+    const bool active = GetFocus() == row.hwndItem;
     SetBkColor(row.hDC, GetSysColor(!chosen ? COLOR_WINDOW : active ? COLOR_HIGHLIGHT : COLOR_BTNFACE));
     SetTextColor(row.hDC, GetSysColor(!chosen ? COLOR_WINDOWTEXT : active ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT));
 
@@ -75,13 +76,14 @@ int ListLook::cell(const DRAWITEMSTRUCT& row, int column, RECT where)
     item.cchTextMax = sizeof buffer;
     ask(row.hwndItem, LVM_GETITEMTEXTA, row.itemID, reinterpret_cast<LPARAM>(&item));
     const int left = where.left + (pictured ? 4 + kPicture + 4 : kInset);
-    const std::string text = fitted(buffer,
-                                    [&](const std::string& s)
-                                    {
-                                        SIZE size = {};
-                                        GetTextExtentPointA(row.hDC, s.data(), int(s.size()), &size);
-                                        return size.cx <= where.right - left - 4;
-                                    });
+    const auto fits = [&](const std::string& s)
+    {
+        SIZE size = {};
+        GetTextExtentPointA(row.hDC, s.data(), int(s.size()), &size);
+        return size.cx <= where.right - left - 4;
+    };
+
+    const std::string text = fitted(buffer, fits);
     TEXTMETRICA font = {};
     GetTextMetricsA(row.hDC, &font);
     ExtTextOutA(row.hDC, left, (where.top + where.bottom - int(font.tmHeight)) / 2, ETO_OPAQUE | ETO_CLIPPED, &where,

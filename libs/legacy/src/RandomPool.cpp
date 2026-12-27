@@ -79,7 +79,8 @@ bool RandomPool::fill(void* to, std::size_t size)
     static constexpr unsigned char kNonce[crypto_stream_chacha20_NONCEBYTES] = {};
     unsigned char* out = static_cast<unsigned char*>(to);
     while (size > 0)
-    { // each block of numbers replaces the key it came from: what was handed out cannot be worked out later
+    {
+        // each block of numbers replaces the key it came from: what was handed out cannot be worked out later
         unsigned char block[32 + 256];
         crypto_stream_chacha20(block, sizeof block, kNonce, m_key.data());
         std::memcpy(m_key.data(), block, m_key.size());

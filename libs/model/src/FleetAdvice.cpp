@@ -10,31 +10,26 @@ namespace updraft
 using base::Json;
 using base::Text;
 
-namespace
+bool FleetAdvice::oneLine(const std::string& s, std::size_t most)
 {
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+    };
 
-bool oneLine(const std::string& s, std::size_t most)
-{
-    const bool plain = std::none_of(s.begin(), s.end(),
-                                    [](char c)
-                                    {
-                                        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
-                                    });
+    const bool plain = std::none_of(s.begin(), s.end(), matches);
     return plain && Text::sanitizeUtf8(s) == s && Text::utf16Length(s) <= most;
-}
-
 }
 
 std::string FleetAdvice::line(const std::string& title)
 {
     std::string s = Text::sanitizeUtf8(title);
-    std::replace_if(
-        s.begin(), s.end(),
-        [](char c)
-        {
-            return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
-        },
-        ' ');
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+    };
+
+    std::replace_if(s.begin(), s.end(), matches, ' ');
     return Text::leftUtf16(s, kMaxTitle);
 }
 

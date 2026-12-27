@@ -14,27 +14,28 @@ namespace updraft::mac_apps
 namespace
 {
 
-constexpr const char *kCodesign = "/usr/bin/codesign", *kPkgutil = "/usr/sbin/pkgutil";
+constexpr const char* kCodesign = "/usr/bin/codesign";
+constexpr const char* kPkgutil = "/usr/sbin/pkgutil";
 
-base::Process::Outcome ask(const char* tool, const std::vector<std::string>& args)
+} // namespace
+
+base::Process::Outcome CodeSign::ask(const char* tool, const std::vector<std::string>& args)
 {
     base::Process::Options o;
     o.timeoutMs = 5 * 60 * 1000; // every file of a large application is read
     return Tool::ask(tool, args, o);
 }
 
-bool isPackage(const std::string& path)
+bool CodeSign::isPackage(const std::string& path)
 {
     return base::Fs::readPrefix(path, 4).value_or("") == "xar!";
 }
 
-std::string wrongTeam(const std::string& found, const std::string& wanted)
+std::string CodeSign::wrongTeam(const std::string& found, const std::string& wanted)
 {
     return "it is signed by team " + (found.empty() ? std::string("(unknown)") : found) + ", not the " + wanted +
            " the manifest names";
 }
-
-} // namespace
 
 std::string CodeSign::byTeam(const std::string& path, const std::string& teamId)
 {
@@ -53,7 +54,8 @@ std::string CodeSign::byTeam(const std::string& path, const std::string& teamId)
         return packageByTeam(path, teamId);
     }
 
-    // The Team ID alone is only what the file says about itself: Apple's certificate has to say it, over unchanged contents.
+    // The Team ID alone is only what the file says about itself: Apple's certificate has to say it, over unchanged
+    // contents.
     const std::string why =
         codesign(path, "=anchor apple generic and certificate leaf[subject.OU] = \"" + teamId + "\"", "team");
     return why == "team" ? wrongTeam(teamIdFrom(ask(kCodesign, { "-dv", "--verbose=2", path }).output), teamId) : why;
@@ -117,8 +119,8 @@ std::string CodeSign::seal(const std::string& app)
 
 std::string CodeSign::teamIdFrom(const std::string& out)
 {
-    static const std::regex ident("TeamIdentifier=([A-Z0-9]{10})"),
-        cert("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)");
+    static const std::regex ident("TeamIdentifier=([A-Z0-9]{10})");
+    static const std::regex cert("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)");
     for (const std::regex* re : { &ident, &cert })
     {
         if (std::smatch m; std::regex_search(out, m, *re))

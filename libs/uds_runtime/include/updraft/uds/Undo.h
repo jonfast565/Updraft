@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Undo.h                                                                              |
+// | Description: Undo actions are small JSON objects so the journal can be persisted and replayed    |
+// |              after a crash.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 

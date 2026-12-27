@@ -43,7 +43,8 @@ const std::string& IconPainter::bytes(const legacy::View::Package& p)
     }
 
     const legacy::Paths paths = m_host.paths();
-    std::string why, file;
+    std::string why;
+    std::string file;
 
     if (!p.icon.empty())
     {

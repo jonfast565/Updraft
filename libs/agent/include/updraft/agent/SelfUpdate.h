@@ -1,9 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SelfUpdate.h                                                                        |
+// | Description: The agent's side of a self-update: hands a verified package to updraft-swap (see    |
+// |              updraft/swap/Swap.h), and after a restart holds the agent, confirms that the new    |
+// |              version stayed up, resumes a helper that died, and records the outcome (installed   |
+// |              version, install log, job, a version that was rolled back) in the state database.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/io/Timer.h"
+#include "updraft/state/JobRecord.h"
+#include "updraft/state/ProductRecord.h"
 #include "updraft/state/StateDb.h"
-#include "updraft/swap/Swap.h"
+#include "updraft/swap/SwapDir.h"
+#include "updraft/swap/SwapPlan.h"
+#include "updraft/swap/SwapState.h"
 
 #include <string>
 #include <vector>

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RowsModel.h                                                                         |
+// | Description: The console's names for the row and pick models of the Qt Quick look.               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/quick_style/PickModel.h"

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Address.h                                                                           |
+// | Description: A place updates come from, or one file there: a folder, or a server that hands the  |
+// |              same folder out over HTTP or gopher.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Paths.h"
@@ -11,9 +18,9 @@
 namespace updraft::legacy
 {
 
-// A place updates come from, or one file there: a folder, or a server that hands the same folder out over HTTP or gopher.
-// Neither is encrypted; https is, on systems that can do it. Nothing that arrives is believed before its signature and SHA-256
-// are checked.
+// A place updates come from, or one file there: a folder, or a server that hands the same folder out over HTTP or
+// gopher. Neither is encrypted; https is, on systems that can do it. Nothing that arrives is believed before its
+// signature and SHA-256 are checked.
 class UPDRAFT_LEGACY_EXPORT Address
 {
 public:
@@ -39,7 +46,8 @@ public:
     Address under(std::string_view name) const;    // one name deeper; `name` is a Paths::validName
     Address beside(std::string_view ending) const; // the same file with more at the end, such as ".sig"
 
-    // Where a server says the file is instead: never from https to less, and only on the servers of stayOn, when it names any.
+    // Where a server says the file is instead: never from https to less, and only on the servers of stayOn, when it
+    // names any.
     std::optional<Address> redirected(std::string_view location, std::string* why) const;
 
     void stayOn(std::vector<std::string> servers) { m_servers = std::move(servers); }
@@ -70,7 +78,8 @@ private:
 
     Paths m_paths;
     Kind m_kind = Kind::Folder;
-    std::string m_path, m_server;
+    std::string m_path;
+    std::string m_server;
     int m_port = 0;
     std::vector<std::string> m_servers;
     bool m_file = false; // or a folder on the way to one: not where the updates begin

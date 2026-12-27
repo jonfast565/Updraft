@@ -1,9 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Renewal.h                                                                           |
+// | Description: A request for an account's next certificate, signed with the key the account has    |
+// |              now.                                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/Export.h"
 #include "updraft/certs/Request.h"
-#include "updraft/model/Signatures.h"
+#include "updraft/model/AccountCertificate.h"
+#include "updraft/model/Signature.h"
 #include "updraft/model/TrustFile.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,8 +21,8 @@
 namespace updraft::certs
 {
 
-// A request for an account's next certificate, signed with the key the account has now. That proof lets many be granted at once: whoever
-// carries it, a fleet server for one, can't put a key of its own into somebody's name.
+// A request for an account's next certificate, signed with the key the account has now. That proof lets many be granted
+// at once: whoever carries it, a fleet server for one, can't put a key of its own into somebody's name.
 class UPDRAFT_CERTS_EXPORT Renewal
 {
 public:
@@ -31,11 +40,13 @@ public:
 
     bool hasProof() const { return !m_signatures.empty(); }
 
-    // The key of `account`, as listed, that signed it; nullptr when none did. One that has ended will do, one that was dropped will not.
+    // The key of `account`, as listed, that signed it; nullptr when none did. One that has ended will do, one that was
+    // dropped will not.
     const AccountCertificate* provenBy(const TrustFile& file) const;
 
     // What may be done with a request, seen beside the others that wait.
-    // Rival: another key is asked for in the same name, which may be a thief. Alone: proven, but of automation, which nobody renews along with the others.
+    // Rival: another key is asked for in the same name, which may be a thief. Alone: proven, but of automation, which
+    // nobody renews along with the others.
     enum class State
     {
         Ready,

@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SelfService.h                                                                       |
+// | Description: What the person at the machine may see and do for themselves, such as health,       |
+// |              services and help.                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// What whoever sits at this machine may see and do for themselves, over the socket ordinary users reach (PortalEndpoint). Each part has a
-// setting of its own (self_service); what is off answers "off".
-//   methods: selfService -> {health, programs, services, help, rights}: which there are; health -> what is known now, and `looking` while more is found out;
+// What whoever sits at this machine may see and do for themselves, over the socket ordinary users reach
+// (PortalEndpoint). Each part has a setting of its own (self_service); what is off answers "off".
+//   methods: selfService -> {health, programs, services, help, rights}: which there are; health -> what is known now,
+//   and `looking` while more is found out;
 //            services -> the listed ones as they are; restartService {name} -> begun, what came of it is in `services`
 //            and those of HelpKeeper and OwnRights
 //   events : healthChanged, servicesChanged, helpChanged, rightsChanged
@@ -94,7 +102,9 @@ private:
     std::string m_at;    // when it was last looked at
     BackgroundFact<Look> m_look;
     BackgroundFact<std::vector<manage::Service>> m_services;
-    std::string m_restarting, m_by;              // the service, "" = none; and who asked
+    // the service, "" = none; and who asked
+    std::string m_restarting;
+    std::string m_by;
     std::map<std::string, Restarted> m_restarts; // by service
     BackgroundFact<std::string> m_restart;
     std::unique_ptr<HelpKeeper> m_help;

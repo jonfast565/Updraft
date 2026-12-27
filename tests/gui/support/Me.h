@@ -1,9 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Me.h                                                                                |
+// | Description: The person at the console: an account that may approve every command, with its      |
+// |              fleet known on this computer.                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The person at the console: an account that may sign every command, known on this computer. Keys as Qt code takes them.
-#include "Operators.h"
-#include "ThisComputer.h"
+// The person at the console: an account that may sign every command, known on this computer. Keys as Qt code takes
+// them.
+#include "support/Operator.h"
+#include "support/Operators.h"
+#include "support/ThisComputer.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/secret_store/SecretStore.h"
+#include "updraft/secret_store/MemoryStore.h"
 
 #include <QByteArray>
 
@@ -15,7 +24,8 @@ struct Me
     Operator who;
     TestFleet fleet;
     ThisComputer here;
-    QByteArray publicKey, secretKey;
+    QByteArray publicKey;
+    QByteArray secretKey;
 
     explicit Me(const std::string& label = "Alex from IT")
         : who(Operator::everything(label)),

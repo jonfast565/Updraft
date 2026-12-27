@@ -3,15 +3,18 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/Url.h"
 #include "updraft/base/Time.h"
+#include "updraft/base/Url.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/Right.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/SoftwareIcon.h"
 #include "updraft/model/TrustFile.h"
+#include "updraft/publish/Destination.h"
 #include "updraft/publish/GitHubPublisher.h"
+#include "updraft/publish/TrustFiles.h"
 
 #include <chrono>
 #include <filesystem>
@@ -27,147 +30,12 @@ using Kind = Destination::Kind;
 namespace
 {
 
-constexpr int kTimeoutMs = 30000, kReadAgain = 5;
-
-// A path below the folder or repository: no way out of it, and nothing hidden.
-bool goodPath(const std::string& path)
-{
-    if (path.empty() || path.size() > 500)
-    {
-        return false;
-    }
-
-    for (const std::string& part : base::Text::split(path, '/'))
-    {
-        if (part.empty() || part.front() == '.' || part.find('\\') != std::string::npos)
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
+constexpr int kTimeoutMs = 30000;
+constexpr int kReadAgain = 5;
 
 }
 
-// ---- where ----------------------------------------------------------------------------------------------------------
-
-std::string Destination::problem() const
-{
-    if (kind == Kind::None)
-    {
-        return "Choose where to publish.";
-    }
-
-    if (!goodPath(path))
-    {
-        return "The policy's path is not usable.";
-    }
-
-    if (kind == Kind::Folder)
-    {
-        return folder.empty() ? "Choose the folder." : std::string();
-    }
-
-    if (kind == Kind::Server)
-    {
-        return server.empty() ? "Connect to the fleet server first." : std::string();
-    }
-
-    const auto parts = base::Text::split(repo, '/');
-    if (parts.size() != 2 || parts[0].empty() || parts[1].empty())
-    {
-        return "Give the repository as owner/repo.";
-    }
-
-    if (branch.empty())
-    {
-        return "Give the branch.";
-    }
-
-    const auto url = base::Url::parse(api);
-    if (!url || (url->scheme() != "https" && url->host() != "127.0.0.1" && url->host() != "localhost"))
-    {
-        return "The GitHub address must start with https://";
-    }
-
-    return {};
-}
-
-std::string Destination::name() const
-{
-    return kind == Kind::GitHub ? repo + " on GitHub" : kind == Kind::Server ? "the fleet server" : folder;
-}
-
-Json Destination::toJson() const
-{
-    if (kind == Kind::None)
-    {
-        return Json().set("kind", "none");
-    }
-
-    if (kind == Kind::Server)
-    {
-        return Json().set("kind", "server");
-    }
-
-    if (kind == Kind::Folder)
-    {
-        return Json().set("kind", "folder").set("folder", folder).set("path", path);
-    }
-
-    return Json().set("kind", "github").set("repo", repo).set("branch", branch).set("api", api).set("path", path);
-}
-
-std::optional<Destination> Destination::fromJson(const Json& o)
-{
-    Destination d;
-    const std::string kind = o["kind"].asString();
-
-    if (kind == "none")
-    {
-        return d;
-    }
-
-    if (kind == "server")
-    {
-        d.kind = Kind::Server;
-        return d;
-    }
-
-    if (kind != "folder" && kind != "github")
-    {
-        return std::nullopt;
-    }
-
-    d.kind = kind == "folder" ? Kind::Folder : Kind::GitHub;
-    d.folder = o["folder"].asString();
-    d.repo = o["repo"].asString();
-
-    if (o["branch"].isString())
-    {
-        d.branch = o["branch"].asString();
-    }
-
-    if (o["api"].isString())
-    {
-        d.api = o["api"].asString();
-    }
-
-    if (o["path"].isString())
-    {
-        d.path = o["path"].asString();
-    }
-
-    return d.problem().empty() ? std::optional(d) : std::nullopt;
-}
-
-// ---- what is there --------------------------------------------------------------------------------------------------
-
-namespace
-{
-
-GitHubPublisher github(const Destination& d, const std::string& token)
+GitHubPublisher PolicyPublisher::github(const Destination& d, const std::string& token)
 {
     GitHubPublisher::Config c;
     c.apiBase = d.api;
@@ -176,12 +44,10 @@ GitHubPublisher github(const Destination& d, const std::string& token)
     return GitHubPublisher(std::move(c));
 }
 
-GitHubPublisher::Repo repoOf(const Destination& d)
+GitHubPublisher::Repo PolicyPublisher::repoOf(const Destination& d)
 {
     const std::size_t slash = d.repo.find('/');
     return { d.repo.substr(0, slash), d.repo.substr(slash + 1) };
-}
-
 }
 
 std::int64_t PolicyPublisher::serial(const PolicyFile& p)
@@ -236,7 +102,8 @@ base::Result<PolicyFile> PolicyPublisher::read(const std::string& path) const
 
     if (m_to.kind == Kind::Server)
     {
-        const auto json = fetch(path), signature = fetch(path + ".sig");
+        const auto json = fetch(path);
+        const auto signature = fetch(path + ".sig");
         return !json        ? base::Result<PolicyFile>(json.error())
                : !signature ? base::Result<PolicyFile>(signature.error())
                             : base::Result<PolicyFile>(PolicyFile{ *json, *signature });
@@ -265,7 +132,8 @@ base::Result<PolicyFile> PolicyPublisher::read(const std::string& path) const
     return PolicyFile{ **json, signature->value_or(std::string()) };
 }
 
-// Serials only ever rise, and each edit takes the next: the same serial with other bytes means two people edited at once.
+// Serials only ever rise, and each edit takes the next: the same serial with other bytes means two people edited at
+// once.
 std::string PolicyPublisher::compare(const PolicyFile& there, const PolicyFile& ours)
 {
     if (there.json.empty() || there.json == ours.json)
@@ -273,7 +141,8 @@ std::string PolicyPublisher::compare(const PolicyFile& there, const PolicyFile& 
         return {};
     }
 
-    const std::int64_t theirs = serial(there), mine = serial(ours);
+    const std::int64_t theirs = serial(there);
+    const std::int64_t mine = serial(ours);
 
     if (theirs < mine)
     {
@@ -308,8 +177,6 @@ std::string PolicyPublisher::check(const PolicyFile& local) const
            std::to_string(serial(*there)) + "). Publish it first, or use the published one.";
 }
 
-// ---- putting it there -----------------------------------------------------------------------------------------------
-
 namespace
 {
 
@@ -317,8 +184,8 @@ constexpr const char* kSignsItself = "The fleet server approves and publishes by
 
 }
 
-// The document first, its signature second. In between machines see a pair that does not match, refuse it and keep the policy
-// they have.
+// The document first, its signature second. In between machines see a pair that does not match, refuse it and keep the
+// policy they have.
 std::string PolicyPublisher::write(const std::string& path, const PolicyFile& p, const std::string& message) const
 {
     if (m_to.kind == Kind::Server)
@@ -473,8 +340,8 @@ base::Result<ServerPublisher::Icon> PolicyPublisher::publishIcon(const std::stri
         base::Crypto::sha256Hex(plain)
     };
 
-    const std::string catalog = Catalog::beside(m_to.path),
-                      folder = catalog.substr(0, catalog.size() - std::string_view(Catalog::kName).size());
+    const std::string catalog = Catalog::beside(m_to.path);
+    const std::string folder = catalog.substr(0, catalog.size() - std::string_view(Catalog::kName).size());
 
     if (std::string why;
         m_to.kind == Kind::Folder && !Fs::makeDirs(m_to.folder + "/" + folder + SoftwareIcon::kFolder, &why))
@@ -518,7 +385,8 @@ base::Result<std::string> PolicyPublisher::fetch(const std::string& path) const
     io::EventLoop loop;
     io::CurlHttpClient client(loop);
     int status = 0;
-    std::string body, problem;
+    std::string body;
+    std::string problem;
     io::HttpClient::Handlers h;
     h.onResponse = [&](const io::HttpResponse& r)
     {

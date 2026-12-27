@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingCheck.h                                                                      |
+// | Description: What the agent will not take, although it is of the right type: a relative path, an |
+// |              address with a password in it.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/SettingsSchema.h"
 #include "updraft/settings/Export.h"
-#include "updraft/settings/SettingShape.h"
+#include "updraft/settings/SettingsFor.h"
 
 #include <string>
 #include <string_view>
@@ -11,7 +18,8 @@
 namespace updraft::settings
 {
 
-// What the agent will not take, although it is of the right type: a relative path, an address with a password in it. "" = good.
+// What the agent will not take, although it is of the right type: a relative path, an address with a password in it. ""
+// = good.
 class UPDRAFT_SETTINGS_EXPORT SettingCheck
 {
 public:
@@ -38,6 +46,15 @@ public:
     // Letters, digits and `more`, at most `most` of them; `first`: what of `more` may also begin it.
     static bool word(std::string_view text, std::string_view more, std::size_t most, std::string_view first);
     static std::string sentence(std::string why); // "Bad time." of a parser's "bad time"
+
+private:
+    static bool letter(char c);
+    static bool drive(std::string_view p);
+    static bool share(std::string_view p);
+    static std::string program(const std::string& t);
+    static std::string service(const std::string& t);
+    static std::string api(const std::string& t);
+    static std::string interfaceName(const std::string& t);
 };
 
 } // namespace updraft::settings

@@ -1,9 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        IdeDesk.h                                                                           |
+// | Description: One installer being written, without a window: the script and its file, what is     |
+// |              wrong with it, its forms, a preview and a build.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/ide_ui/BuildForm.h"
 #include "updraft/ide_ui/IdeText.h"
 #include "updraft/ide_ui/NeedsForm.h"
 #include "updraft/ide_ui/PagesDesk.h"
+#include "updraft/uds/Diagnostic.h"
 #include "updraft/ui_style/BackgroundJob.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -18,8 +26,8 @@ class QSettings;
 namespace updraft::ide_ui
 {
 
-// One installer being written, without a window: the script and its file, what is wrong with it, its forms, a preview and a build.
-// The script is the only source; the forms read and change its text.
+// One installer being written, without a window: the script and its file, what is wrong with it, its forms, a preview
+// and a build. The script is the only source; the forms read and change its text.
 class UPDRAFT_IDE_UI_EXPORT IdeDesk : public QObject
 {
     Q_OBJECT
@@ -76,7 +84,6 @@ public:
 
     void setShow(std::function<void(const QUrl&)> show) { m_show = std::move(show); }
 
-    // ---- the file
     QString load(const QString& path); // in place of what is here; "" when opened, else why not
     bool outdated() const;             // the file has changed, and nothing here would be lost by reading it again
 
@@ -94,7 +101,6 @@ public:
 
     bool modified() const { return m_text.modified(); }
 
-    // ---- the text
     Q_INVOKABLE void attach(updraft::code_edit::ScriptDocument* editor);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
@@ -113,7 +119,6 @@ public:
 
     QString position() const { return tr("Line %1, column %2").arg(m_text.line()).arg(m_text.column()); }
 
-    // ---- its forms
     PagesDesk* pages() { return &m_pages; }
 
     NeedsForm* needs() { return &m_needs; }
@@ -130,7 +135,6 @@ public:
     Q_INVOKABLE void openForm(); // of the line the cursor is in
     Q_INVOKABLE void addPage();
 
-    // ---- preview and build
     Q_INVOKABLE void preview();
     setup::SetupSession* session() const; // of the preview
     Q_INVOKABLE void askBuild();
@@ -178,6 +182,9 @@ signals:
 
 private:
     struct Preview;
+
+    static QString q(const std::string& s);
+
     bool saveTo(const QString& path);
     QByteArray bytes() const; // of the file
     void start();             // from the template
@@ -203,9 +210,16 @@ private:
     NeedsForm m_needs;
     BuildForm m_form;
     Place m_place = Script;
-    QString m_path, m_payload, m_count, m_message, m_madeIn;
+    QString m_path;
+    QString m_payload;
+    QString m_count;
+    QString m_message;
+    QString m_madeIn;
     code_edit::ScriptText::Eol m_eol = code_edit::ScriptText::Eol::Lf;
-    bool m_bom = false, m_asking = false, m_stoppable = false, m_ended = false;
+    bool m_bom = false;
+    bool m_asking = false;
+    bool m_stoppable = false;
+    bool m_ended = false;
     int m_countTone = 0;
     double m_progress = -1;
     ui_style::Tone m_tone = ui_style::Tone::Neutral;

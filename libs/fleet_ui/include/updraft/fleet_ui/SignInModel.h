@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SignInModel.h                                                                       |
+// | Description: Signing in, without a window: which step it is at, what the server offers, and what |
+// |              went wrong.                                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_ui/Export.h"
@@ -105,7 +112,10 @@ private:
     Step m_step = Form;
     bool m_busy = false;
     int m_round = 0; // which opening of it an answer belongs to
-    QString m_problem, m_reason, m_server, m_user;
+    QString m_problem;
+    QString m_reason;
+    QString m_server;
+    QString m_user;
     std::string m_challenge;
 };
 

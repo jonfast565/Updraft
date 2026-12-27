@@ -1,5 +1,6 @@
-#include "updraft/base/BuildVersion.h"
 #include "updraft/fleet_ui/OverviewModel.h"
+
+#include "updraft/base/BuildVersion.h"
 #include "updraft/fleet_ui/ChartItem.h"
 #include "updraft/fleet_ui/ComplianceFigures.h"
 #include "updraft/fleet_ui/FleetHealth.h"
@@ -23,19 +24,22 @@ OverviewModel::OverviewModel(QObject* parent)
 void OverviewModel::put(const QJsonArray& machines, const QJsonObject& fleet, int waiting)
 {
     m_total = int(machines.size());
-    m_online = int(std::count_if(machines.begin(), machines.end(),
-                                 [](const QJsonValue& m)
-                                 {
-                                     return m.toObject().value(u"presence").toString() == u"Online";
-                                 }));
+    const auto matches = [](const QJsonValue& m)
+    {
+        return m.toObject().value(u"presence").toString() == u"Online";
+    };
+
+    m_online = int(std::ranges::count_if(machines, matches));
     m_compliant = FleetHealth::compliantMachines(machines);
-    m_judged = std::any_of(machines.begin(), machines.end(),
-                           [](const QJsonValue& m)
-                           {
-                               return m.toObject().value(u"compliance").toObject().value(u"rate").toDouble(-1) >= 0;
-                           });
+    const auto files = [](const QJsonValue& m)
+    {
+        return m.toObject().value(u"compliance").toObject().value(u"rate").toDouble(-1) >= 0;
+    };
+
+    m_judged = std::ranges::any_of(machines, files);
     m_waiting = waiting;
-    QList<QVariantMap> attention, versions;
+    QList<QVariantMap> attention;
+    QList<QVariantMap> versions;
 
     for (const auto& a : FleetHealth::attention(machines, QDateTime::currentDateTimeUtc(), m_total))
     {
@@ -116,12 +120,14 @@ QVariantList OverviewModel::parts(const QJsonArray& versions)
         sum += p.machines;
     }
 
-    std::stable_sort(all.begin(), all.end(),
-                     [](const Part& a, const Part& b)
-                     {
-                         const auto va = QtVersion::parse(a.version), vb = QtVersion::parse(b.version);
-                         return va && vb ? *va > *vb : va.has_value() > vb.has_value(); // what is no version comes last
-                     });
+    const auto isBefore = [](const Part& a, const Part& b)
+    {
+        const auto va = QtVersion::parse(a.version);
+        const auto vb = QtVersion::parse(b.version);
+        return va && vb ? *va > *vb : va.has_value() > vb.has_value(); // what is no version comes last
+    };
+
+    std::ranges::stable_sort(all, isBefore);
     QVariantList out;
 
     for (const Part& p : all)
@@ -160,7 +166,8 @@ QString OverviewModel::ownVersion()
 
 void OverviewModel::putConsole(const QString& approved, const QString& mine)
 {
-    const auto next = QtVersion::parse(approved), now = QtVersion::parse(mine);
+    const auto next = QtVersion::parse(approved);
+    const auto now = QtVersion::parse(mine);
     const QString news = next && now && *now < *next ? tr("Updraft Fleet %1 is available.").arg(approved) : QString();
 
     if (news == m_news)

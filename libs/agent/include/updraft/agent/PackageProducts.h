@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackageProducts.h                                                                   |
+// | Description: Keeps OS packages at the version the signed policy names, going back when a health  |
+// |              check fails.                                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Package products: OS packages whose version the signed policy decides ("packages" in channels.json). Each policy
 // check compares the policy's target with what the package manager says is installed and, inside the same gates as
@@ -5,12 +12,15 @@
 // check goes back to the version that was there before; when the repositories no longer have it, that is reported
 // (rollback-unavailable), never passed over.
 
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/PackageRunner.h"
+#include "updraft/agent/ProductConfig.h"
+#include "updraft/base/Result.h"
 #include "updraft/base/Time.h"
+#include "updraft/model/GoingBack.h"
+#include "updraft/model/PackageTarget.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/StepBack.h"
+#include "updraft/model/ResolveContext.h"
 
 #include <functional>
 #include <map>
@@ -28,7 +38,8 @@ public:
         std::function<void(const std::string& level, const std::string& product, const std::string& message)> log;
         std::function<std::string(const std::string& key)> setting;
         std::function<void(const std::string& key, const std::string& value)> setSetting;
-        // What the package manager says is there now. False: it is not wanted here any more (somebody took it off by hand).
+        // What the package manager says is there now. False: it is not wanted here any more (somebody took it off by
+        // hand).
         std::function<bool(const std::string& product, const std::string& version)> installed;
         // Whether the policy may take it back from `had` to `to` (GoingBack::allowed). Without it, nothing goes back.
         std::function<bool(const ProductConfig& pc, const std::string& had, const std::string& to,
@@ -53,7 +64,8 @@ public:
 
     void setProducts(std::vector<ProductConfig> products) { m_products = std::move(products); }
 
-    // Installs one of them now, whatever the gates say. "" when it is under way, `done` then gets how it ended; else why not.
+    // Installs one of them now, whatever the gates say. "" when it is under way, `done` then gets how it ended; else
+    // why not.
     std::string installNow(const ProductConfig& pc, const PackageTarget& target, base::TimePoint now,
                            PackageRunner::Done done);
 
@@ -67,10 +79,14 @@ public:
 private:
     void consider(const ProductConfig& pc, const PackageTarget& target, const Gates& gates);
 
+    // from what is there to what should be
     struct Move
-    { // from what is there to what should be
-        std::string from, to;
-        bool latest = false, downgrade = false, wanted = true;
+    {
+        std::string from;
+        std::string to;
+        bool latest = false;
+        bool downgrade = false;
+        bool wanted = true;
         std::string held; // why the policy may not do this here, "" = it may
     };
 

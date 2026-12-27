@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FieldForm.h                                                                         |
+// | Description: The properties of one field.                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ide_ui/Export.h"
 #include "updraft/uds/FormSource.h"
@@ -11,8 +17,8 @@
 namespace updraft::ide_ui
 {
 
-// The properties of one field. What is typed is judged at once and goes into the script when the property is left; one with
-// a problem stays as it was typed until it is right or given up. A choice or a tick goes in at once.
+// The properties of one field. What is typed is judged at once and goes into the script when the property is left; one
+// with a problem stays as it was typed until it is right or given up. A choice or a tick goes in at once.
 class UPDRAFT_IDE_UI_EXPORT FieldForm : public QObject
 {
     Q_OBJECT
@@ -121,9 +127,13 @@ private:
     bool put(uds::FieldIR next, Slot last);
     Judge m_judge;
     Take m_take;
-    uds::FieldIR m_was, m_now; // in the script, and as typed
+    // in the script, and as typed
+    uds::FieldIR m_was;
+    uds::FieldIR m_now;
     QString m_choices;
-    QStringList m_conditions, m_boxes; // what is said, and the variables
+    // what is said, and the variables
+    QStringList m_conditions;
+    QStringList m_boxes;
     QStringList m_problems = QStringList(Slots, QString());
     Slot m_last = Label;
     bool m_editable = false;

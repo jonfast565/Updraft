@@ -121,16 +121,18 @@ void HostSession::startShell()
         m_events.live();
     }
 
-    m_reader = std::thread(
-        [this]
-        {
-            readShell();
-        });
-    m_writer = std::thread(
-        [this]
-        {
-            writeShell();
-        });
+    const auto work = [this]
+    {
+        readShell();
+    };
+
+    m_reader = std::thread(work);
+    const auto listener = [this]
+    {
+        writeShell();
+    };
+
+    m_writer = std::thread(listener);
 }
 
 // Output is never left out: when the console is behind, the shell waits, as at any terminal.
@@ -145,11 +147,12 @@ void HostSession::readShell()
 
         {
             std::unique_lock lock(m_lock);
-            m_wake.wait(lock,
-                        [this]
-                        {
-                            return m_over || m_sent - m_acked < M::kWindow;
-                        });
+            const auto rule = [this]
+            {
+                return m_over || m_sent - m_acked < M::kWindow;
+            };
+
+            m_wake.wait(lock, rule);
 
             if (m_over)
             {
@@ -216,11 +219,12 @@ void HostSession::writeShell()
 
         {
             std::unique_lock lock(m_lock);
-            m_wake.wait(lock,
-                        [this]
-                        {
-                            return m_over || !m_input.empty();
-                        });
+            const auto rule = [this]
+            {
+                return m_over || !m_input.empty();
+            };
+
+            m_wake.wait(lock, rule);
 
             if (m_over)
             {
@@ -284,8 +288,6 @@ std::string HostSession::finish(const std::string& reason)
     });
 }
 
-// ---------- the link's thread ----------
-
 void HostSession::received(const std::string& plain)
 {
     const auto m = Wire::decode(plain);
@@ -315,12 +317,12 @@ void HostSession::received(const std::string& plain)
         return end("protocol");
     }
 
-    std::visit(
-        [this](const auto& x)
-        {
-            on(x);
-        },
-        *m);
+    const auto l1 = [this](const auto& x)
+    {
+        on(x);
+    };
+
+    std::visit(l1, *m);
 }
 
 void HostSession::on(const M::Ready& m)

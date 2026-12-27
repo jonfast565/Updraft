@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        UpdateNews.h                                                                        |
+// | Description: What is new in the update folder, and for which machines: for the hint an agent     |
+// |              gets over its line (LiveChannel.h), so that it need not wait for its next check.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MachineStore.h"
 #include "UpdateFolder.h"
@@ -10,11 +17,13 @@
 #include <string_view>
 #include <vector>
 
-// What is new in the update folder, and for which machines: for the hint an agent gets over its line (LiveChannel.h), so that it need not wait for
-// its next check. An agent says which policy and catalogue it has; it hears of another one only when something in there that concerns its
-// products differs. When that isn't known (an edition from before this start, a machine that names no products), it is told.
+// What is new in the update folder, and for which machines: for the hint an agent gets over its line (LiveChannel.h),
+// so that it need not wait for its next check. An agent says which policy and catalogue it has; it hears of another one
+// only when something in there that concerns its products differs. When that isn't known (an edition from before this
+// start, a machine that names no products), it is told.
 //
-// Nothing here is checked: a hint only makes the agent look, and what it finds it checks as ever. Used under the server's lock.
+// Nothing here is checked: a hint only makes the agent look, and what it finds it checks as ever. Used under the
+// server's lock.
 class UpdateNews
 {
 public:
@@ -26,7 +35,8 @@ public:
     {}
 
     bool look(); // reads the folder again; whether there is anything new in it
-    // A mark for what this machine should fetch; "" = nothing. `seen` is its "updates_seen": {"policy": serial, "catalog": serial}.
+    // A mark for what this machine should fetch; "" = nothing. `seen` is its "updates_seen": {"policy": serial,
+    // "catalog": serial}.
     std::string waitsFor(const std::string& machine, const Json& seen) const;
 
     std::string trustFor(std::string_view seen) const
@@ -57,8 +67,11 @@ private:
 
     static constexpr std::size_t kEditions = 32;
 
+    static std::string digest(const updraft::base::Json& j);
+
     const UpdateFolder& m_updates;
     const MachineStore& m_machines;
-    File m_policy, m_catalog;
+    File m_policy;
+    File m_catalog;
     std::string m_trust; // Trust::seenAs(); "" = none
 };

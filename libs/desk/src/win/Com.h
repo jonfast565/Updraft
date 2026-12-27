@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Com.h                                                                               |
+// | Description: Keeps COM's multi-threaded apartment for the life of the process, so our own        |
+// |              threads can use COM objects, and pass them on, without each entering and leaving    |
+// |              it.                                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
 

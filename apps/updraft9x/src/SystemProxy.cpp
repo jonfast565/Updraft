@@ -9,8 +9,9 @@ std::string SystemProxy::text(HKEY key, const char* name)
 {
     static const auto query = SystemDll::find<decltype(::RegQueryValueExA)>("advapi32.dll", "RegQueryValueExA");
     char out[2048];
-    DWORD size = sizeof out - 1, type = 0;
+    DWORD size = sizeof out - 1;
 
+    DWORD type = 0;
     if (!query || query(key, name, nullptr, &type, reinterpret_cast<BYTE*>(out), &size) != ERROR_SUCCESS ||
         type != REG_SZ)
     {
@@ -35,7 +36,9 @@ legacy::ProxySettings SystemProxy::read()
         return {};
     }
 
-    DWORD on = 0, size = sizeof on; // Internet Explorer 3 wrote it as four bytes of binary
+    // Internet Explorer 3 wrote it as four bytes of binary
+    DWORD on = 0;
+    DWORD size = sizeof on;
     const bool enabled =
         query(key, "ProxyEnable", nullptr, nullptr, reinterpret_cast<BYTE*>(&on), &size) == ERROR_SUCCESS && on != 0;
     const auto settings = enabled

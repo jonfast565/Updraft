@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskClient.h                                                                        |
+// | Description: The tray app's side of the agent's desktop socket (agent::DeskBroker).              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/client/Export.h"
@@ -78,7 +84,8 @@ private:
     void call(const std::string& method, base::Json params, Done done);
 
     io::Reactor& m_reactor;
-    std::string m_name, m_pass;
+    std::string m_name;
+    std::string m_pass;
     std::function<bool(const std::string&, const ipc::Peer&)> m_isSystem = &ipc::ServerCheck::isSystemAgent;
     std::unique_ptr<ipc::AsyncClient> m_ipc;
     io::Timer m_timer;

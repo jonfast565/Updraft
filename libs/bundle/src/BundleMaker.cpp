@@ -1,23 +1,20 @@
 #include "updraft/bundle/BundleMaker.h"
 
 #include "updraft/base/Fs.h"
+#include "updraft/base/Result.h"
 #include "updraft/base/Time.h"
 #include "updraft/bundle/OwnFile.h"
-#include "updraft/package/Zstd.h"
+#include "updraft/model/SealedFiles.h"
+#include "updraft/package/ZstdCompressor.h"
 
 #include <algorithm>
 
 namespace updraft::bundle
 {
 
-namespace
-{
-
-std::string fileName(const std::string& path)
+std::string BundleMaker::fileName(const std::string& path)
 {
     return base::Fs::utf8(base::Fs::path(path).filename());
-}
-
 }
 
 BundleMaker::Result BundleMaker::make(const fleet::Collect& what, const Options& o)
@@ -41,11 +38,12 @@ BundleMaker::Result BundleMaker::make(const fleet::Collect& what, const Options&
 
         r.summary = BundlePack::summary(entries);
 
-        if (std::all_of(entries.begin(), entries.end(),
-                        [](const Entry& e)
-                        {
-                            return e.files.empty();
-                        }))
+        const auto matches = [](const Entry& e)
+        {
+            return e.files.empty();
+        };
+
+        if (std::all_of(entries.begin(), entries.end(), matches))
         {
             r.code = "nothing";
             return r;
@@ -112,7 +110,8 @@ BundleMaker::Entry BundleMaker::gather(const std::string& name, const Options& o
         0
     };
 
-    std::vector<std::string> paths, names;
+    std::vector<std::string> paths;
+    std::vector<std::string> names;
 
     const auto patterns = o.entries.find(name);
     for (const std::string& p : patterns == o.entries.end() ? std::vector<std::string>{} : patterns->second)
@@ -167,11 +166,12 @@ std::string BundleMaker::archive(const std::vector<Entry>& entries, const Option
         return true;
     };
 
-    const bool ok = BundlePack::write(entries, o.command, o.machine, base::Time::now(),
-                                      [&](std::string_view b)
-                                      {
-                                          return !cancelled(o) && zstd.write(b, sink);
-                                      });
+    const auto why = [&](std::string_view b)
+    {
+        return !cancelled(o) && zstd.write(b, sink);
+    };
+
+    const bool ok = BundlePack::write(entries, o.command, o.machine, base::Time::now(), why);
     return ok && zstd.finish(sink) ? out : std::string();
 }
 

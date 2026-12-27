@@ -1,9 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemKeeper.h                                                                      |
+// | Description: Keeps the operating system's settings as the fleet set them, and undoes or gives    |
+// |              back what is no longer wanted.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Keeps the operating system as the fleet's settings say (`system.*`). One pass looks at everything once; when to do that is its caller's. The
-// agent and the clients for old systems use it; each has its own parts.
-
 #include "updraft/model/Export.h"
+#include "updraft/model/SystemItem.h"
 #include "updraft/model/SystemItems.h"
+#include "updraft/model/SystemPart.h"
+#include "updraft/model/SystemRecord.h"
+#include "updraft/model/SystemState.h"
 
 #include <functional>
 #include <map>
@@ -13,43 +21,11 @@
 #include <string>
 #include <vector>
 
+// Keeps the operating system as the fleet's settings say (`system.*`). One pass looks at everything once; when to do
+// that is its caller's. The agent and the clients for old systems use it; each has its own parts.
+
 namespace updraft
 {
-
-// How one kind of thing is read and changed on this machine.
-class UPDRAFT_MODEL_EXPORT SystemPart
-{
-public:
-    struct Seen
-    {
-        SystemState
-            state; // InPlace, Restart (in place once it has started again) or Differs; anything else: it can't or must not be changed
-        base::Json now; // what is there, enough to put it back; null = nothing is there
-        bool managed =
-            false; // somebody else sets values of this kind on this machine, and there is one: unless it is ours, it is theirs
-    };
-
-    struct Done
-    {
-        bool ok = true;
-        std::string why;
-    };
-
-    virtual ~SystemPart() = default;
-    virtual Seen look(const SystemItem& item) = 0; // changes nothing
-
-    virtual Done keep(const SystemItem&, const base::Json&)
-    {
-        return {};
-    } // puts away what `now` alone can't bring back
-
-    virtual Done apply(const SystemItem& item, const base::Json& now) = 0;
-    virtual Done restore(const SystemItem& item, const base::Json& before) = 0;
-
-    virtual bool same(const base::Json& a, const base::Json& b) const { return a == b; }
-
-    virtual void tidy(const std::vector<base::Json>&) {} // what was put away and is none of these can go
-};
 
 class UPDRAFT_MODEL_EXPORT SystemKeeper
 {
@@ -68,7 +44,9 @@ public:
 
     struct Change
     {
-        std::string id, what, why;
+        std::string id;
+        std::string what;
+        std::string why;
     }; // what: set, put-back, taken-back, given-back, undone, failed
 
     struct Outcome
@@ -77,14 +55,16 @@ public:
         std::vector<Change> changes;
     };
 
-    // Where SystemRecord is written down. read: "" when there is none, nullopt when it can't be read. write: false when it isn't on the disk.
+    // Where SystemRecord is written down. read: "" when there is none, nullopt when it can't be read. write: false when
+    // it isn't on the disk.
     struct Store
     {
         std::function<std::optional<std::string>()> read;
         std::function<bool(const std::string&)> write;
     };
 
-    // `system`: which one this is, as in SystemItems::systems(). `noPart`: why nothing can be done where a kind has no part.
+    // `system`: which one this is, as in SystemItems::systems(). `noPart`: why nothing can be done where a kind has no
+    // part.
     SystemKeeper(
         Store store, Parts parts, std::string system, std::string noPart = "not-here",
         Cancelled cancelled =
@@ -118,7 +98,8 @@ private:
 
     Store m_store;
     Parts m_parts;
-    std::string m_system, m_noPart;
+    std::string m_system;
+    std::string m_noPart;
     Cancelled m_cancelled;
     SystemRecord m_record;
     Outcome m_out;

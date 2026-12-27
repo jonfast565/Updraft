@@ -7,24 +7,19 @@
 namespace updraft::legacy
 {
 
-namespace
-{
-
-const char* sourceName()
+const char* NoRandom::sourceName()
 {
     return "none";
 }
 
-std::uint32_t word()
+std::uint32_t NoRandom::word()
 {
     return 0;
 }
 
-void fill(void* p, std::size_t n)
+void NoRandom::fill(void* p, std::size_t n)
 {
     std::memset(p, 0, n);
-}
-
 }
 
 void NoRandom::install()

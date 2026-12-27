@@ -62,7 +62,8 @@ static int start(const char* program)
 
 static void refusals(LPARAM own)
 {
-    POINT before, after;
+    POINT before;
+    POINT after;
     GetCursorPos(&before);
     check("nothing before it was told for whom",
           say(INPUT16_MOUSE, 0x8001, 0) == 0 && say(INPUT16_KEY, VK_SHIFT, 0x2a) == 0);
@@ -85,8 +86,10 @@ static void refusals(LPARAM own)
 
 static void corners(void)
 {
-    const int right = GetSystemMetrics(SM_CXSCREEN) - 1, bottom = GetSystemMetrics(SM_CYSCREEN) - 1;
-    POINT a, b;
+    const int right = GetSystemMetrics(SM_CXSCREEN) - 1;
+    const int bottom = GetSystemMetrics(SM_CYSCREEN) - 1;
+    POINT a;
+    POINT b;
     check("the mouse moves", say(INPUT16_MOUSE, 0x8001, 0) == 1);
     pump(200);
     GetCursorPos(&a);

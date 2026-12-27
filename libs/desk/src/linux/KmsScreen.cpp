@@ -1,13 +1,15 @@
 #include "KmsScreen.h"
 
+#include "Drop.h"
 #include "GlImport.h"
-
+#include "KmsScreenFd.h"
+#include "KmsScreenMonitor.h"
+#include "Shown.h"
 #include "updraft/base/Text.h"
 
 #include <drm_fourcc.h>
 #include <xf86drm.h>
 #include <xf86drmMode.h>
-
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
@@ -26,14 +28,6 @@ namespace
 {
 
 constexpr int kKnowsHotspots = 6; // DRM_CLIENT_CAP_CURSOR_PLANE_HOTSPOT, which older headers lack
-
-// A kernel object that is given back with its own call.
-template <class T, void (*Free)(T*)>
-struct Drop
-{
-    void operator()(T* p) const { Free(p); }
-};
-
 using Resources = std::unique_ptr<drmModeRes, Drop<drmModeRes, drmModeFreeResources>>;
 using Crtc = std::unique_ptr<drmModeCrtc, Drop<drmModeCrtc, drmModeFreeCrtc>>;
 using Connector = std::unique_ptr<drmModeConnector, Drop<drmModeConnector, drmModeFreeConnector>>;
@@ -44,36 +38,7 @@ using Properties = std::unique_ptr<drmModeObjectProperties, Drop<drmModeObjectPr
 using Property = std::unique_ptr<drmModePropertyRes, Drop<drmModePropertyRes, drmModeFreeProperty>>;
 using Buffer = std::unique_ptr<drmModeFB2, Drop<drmModeFB2, drmModeFreeFB2>>;
 
-struct Fd
-{
-    int fd = -1;
-
-    ~Fd()
-    {
-        if (fd >= 0)
-        {
-            ::close(fd);
-        }
-    }
-};
-
-// Where a plane shows its buffer, in the monitor's pixels.
-struct Shown
-{
-    std::uint32_t buffer = 0;
-    int x = 0, y = 0;
-    Rect part; // of the buffer
-};
-
-struct Monitor
-{
-    int card = -1; // which of m_cards
-    std::uint32_t crtc = 0;
-    std::string name;
-    int width = 0, height = 0;
-};
-
-} // namespace
+}
 
 class KmsScreen::Impl
 {
@@ -126,7 +91,7 @@ public:
         return !m_cards.empty();
     }
 
-    const std::vector<Monitor>& monitors()
+    const std::vector<KmsScreenMonitor>& monitors()
     {
         m_monitors.clear();
 
@@ -149,9 +114,10 @@ public:
             return nullptr;
         }
 
-        const Monitor m = m_monitors[std::size_t(display)];
+        const KmsScreenMonitor m = m_monitors[std::size_t(display)];
         const int fd = m_cards[std::size_t(m.card)];
-        std::optional<Shown> primary, cursor;
+        std::optional<Shown> primary;
+        std::optional<Shown> cursor;
         planes(fd, m.crtc, &primary, &cursor);
 
         if (!primary)
@@ -203,7 +169,7 @@ private:
             return;
         }
 
-        for (const Monitor& m : m_monitors)
+        for (const KmsScreenMonitor& m : m_monitors)
         {
             if (m.card == card && m.crtc == crtc->crtc_id)
             {
@@ -303,7 +269,8 @@ private:
         return out;
     }
 
-    // A buffer's pixels as blue, green, red, alpha. One laid out in rows is read as it is; how a card lays out others, only its driver knows.
+    // A buffer's pixels as blue, green, red, alpha. One laid out in rows is read as it is; how a card lays out others,
+    // only its driver knows.
     std::shared_ptr<Picture> pixels(int fd, std::uint32_t id, std::string* why)
     {
         const Buffer b(drmModeGetFB2(fd, id));
@@ -314,8 +281,9 @@ private:
             return nullptr;
         }
 
+        // each look makes new ones
         struct Handles
-        { // each look makes new ones
+        {
             int fd;
             const drmModeFB2& b;
 
@@ -357,10 +325,10 @@ private:
             {}
         };
 
-        std::vector<std::unique_ptr<Fd>> open;
+        std::vector<std::unique_ptr<KmsScreenFd>> open;
         for (int i = 0; i < 4 && b->handles[i]; ++i)
         {
-            auto f = std::make_unique<Fd>();
+            auto f = std::make_unique<KmsScreenFd>();
 
             if (drmPrimeHandleToFD(fd, b->handles[i], O_RDONLY | O_CLOEXEC, &f->fd) != 0)
             {
@@ -390,7 +358,7 @@ private:
             return nullptr;
         }
 
-        Fd f;
+        KmsScreenFd f;
 
         if (drmPrimeHandleToFD(card, b.handles[0], O_RDONLY | O_CLOEXEC, &f.fd) != 0)
         {
@@ -425,12 +393,14 @@ private:
                 }
             }
 
-            if (order->opaque)
+            if (!order->opaque)
             {
-                for (std::uint32_t x = 0; x < b.width; ++x)
-                {
-                    to[x * 4 + 3] = 255;
-                }
+                continue;
+            }
+
+            for (std::uint32_t x = 0; x < b.width; ++x)
+            {
+                to[x * 4 + 3] = 255;
             }
         }
 
@@ -442,7 +412,8 @@ private:
 
     struct Order
     {
-        bool swapped, opaque;
+        bool swapped;
+        bool opaque;
     };
 
     static std::optional<Order> orderOf(std::uint32_t format)
@@ -478,12 +449,14 @@ private:
         }
     }
 
-    // Puts what a plane shows where it shows it. `blend`: over what is there, its colours already multiplied, as cards take pointers.
+    // Puts what a plane shows where it shows it. `blend`: over what is there, its colours already multiplied, as cards
+    // take pointers.
     static void lay(const Picture& from, const Shown& s, Picture* to, bool blend)
     {
         const int w = s.part.width > 0 ? std::min(s.part.width, from.width() - s.part.x) : from.width();
         const int h = s.part.height > 0 ? std::min(s.part.height, from.height() - s.part.y) : from.height();
-        const int left = std::max(0, -s.x), right = std::min(w, to->width() - s.x);
+        const int left = std::max(0, -s.x);
+        const int right = std::min(w, to->width() - s.x);
         for (int y = std::max(0, -s.y); y < std::min(h, to->height() - s.y) && right > left; ++y)
         {
             const std::uint8_t* a =
@@ -507,7 +480,7 @@ private:
     }
 
     std::vector<int> m_cards;
-    std::vector<Monitor> m_monitors;
+    std::vector<KmsScreenMonitor> m_monitors;
     std::unique_ptr<GlImport> m_gl; // made by the thread that needs it first, and used by that one only
 };
 
@@ -527,7 +500,7 @@ std::vector<Display> KmsScreen::displays()
 {
     std::vector<Display> out;
 
-    for (const Monitor& m : d->monitors())
+    for (const KmsScreenMonitor& m : d->monitors())
     {
         out.push_back({ m.name, m.width, m.height, out.empty() });
     }

@@ -2,15 +2,17 @@
 // the *script's* target OS (env.os); Windows-targeted scripts run against the SystemContext's registry store in
 // sandboxes and against the real system only in UPDRAFT_WINDOWS_SUPPORT builds.
 #include "BuiltinOps.h"
-#include "Platform.h"
-
+#include "JournaledFile.h"
+#include "Reg.h"
+#include "Shortcut.h"
 #include "updraft/base/Fs.h"
-#include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/uds/Files.h"
 #include "updraft/uds/Strings.h"
 #include "updraft/uds/SystemProbe.h"
-#include "updraft/uds/Files.h"
+#include "updraft/uds/SystemRules.h"
 #include "updraft/uds/Undo.h"
+#include "WindowsShell.h"
 
 #include <algorithm>
 
@@ -22,53 +24,6 @@ using base::Text;
 
 namespace
 {
-
-// ---------- shortcuts ----------
-
-struct Shortcut
-{
-    std::string path, target, args, icon, desc, workDir;
-    std::vector<std::string> argv; // target, then the split arguments
-
-    static Shortcut of(const OpEnv& env, const OpArgs& a)
-    {
-        Shortcut s
-        {
-            env.path(a.a[0]),
-            env.path(a.a[1]),
-            a.arg(2),
-            a.flagValue("icon"),
-            a.flagValue("desc"),
-            a.flagValue("workdir"),
-            {}
-        };
-
-        s.argv.push_back(s.target);
-
-        if (!Text::trimmedUnicode(s.args).empty())
-        {
-            for (const std::string& w : base::Process::splitCommand(s.args))
-            {
-                s.argv.push_back(w);
-            }
-        }
-
-        return s;
-    }
-
-    bool hasControlChars() const
-    {
-        for (const std::string* v : { &path, &target, &args, &icon, &desc, &workDir })
-        {
-            if (SystemRules::hasControlChars(*v))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-};
 
 // The file name before its last '.' (QFileInfo::completeBaseName).
 std::string completeBaseName(const std::string& path)
@@ -113,7 +68,8 @@ OpOutcome linuxShortcut(OpEnv& env, Shortcut s)
     return JournaledFile::write(env, "CreateShortcut", s.path, text, 0755);
 }
 
-// An app bundle, or a program on Haiku: a symbolic link, which Finder, Launchpad and the Dock treat like the app itself.
+// An app bundle, or a program on Haiku: a symbolic link, which Finder, Launchpad and the Dock treat like the app
+// itself.
 OpOutcome linkTo(OpEnv& env, const Shortcut& s)
 {
     if (s.path == s.target)
@@ -217,7 +173,8 @@ OpOutcome windowsShortcut(OpEnv& env, Shortcut s)
     s.args = Strings::windowsCommand(s.args);
 
     if (Reg::sandboxed(env))
-    { // sandbox stand-in: a readable text record at the .lnk path
+    {
+        // sandbox stand-in: a readable text record at the .lnk path
         const std::string text = "[updraft-shortcut]\ntarget=" + s.target + "\nargs=" + s.args + "\nicon=" + s.icon +
                                  "\ndescription=" + s.desc + "\n";
         return JournaledFile::write(env, "CreateShortcut", s.path, text, -1);
@@ -237,8 +194,8 @@ OpOutcome windowsShortcut(OpEnv& env, Shortcut s)
         return OpOutcome::fail(err); // e.g. a Start Menu folder of its own
     }
 
-    const std::string icon = s.icon.empty() ? std::string() : env.path(s.icon),
-                      workDir = s.workDir.empty() ? std::string() : env.path(s.workDir);
+    const std::string icon = s.icon.empty() ? std::string() : env.path(s.icon);
+    const std::string workDir = s.workDir.empty() ? std::string() : env.path(s.workDir);
     if (!WindowsShell::writeShortcut(s.path, s.target, s.args, icon, s.desc, workDir, &err))
     {
         return OpOutcome::fail(err);
@@ -276,18 +233,16 @@ OpOutcome opCreateShortcut(OpEnv& env, const OpArgs& a)
     return windowsShortcut(env, s);
 }
 
-// ---------- Add/Remove Programs ----------
-
 // [A-Za-z0-9._-]{1,64}
 bool validEntryId(const std::string& id)
 {
-    return !id.empty() && id.size() <= 64 &&
-           std::all_of(id.begin(), id.end(),
-                       [](char c)
-                       {
-                           return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                                  c == '.' || c == '_' || c == '-';
-                       });
+    const auto matches = [](char c)
+    {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
+               c == '-';
+    };
+
+    return !id.empty() && id.size() <= 64 && std::all_of(id.begin(), id.end(), matches);
 }
 
 OpOutcome windowsUninstallEntry(OpEnv& env, const OpArgs& a)
@@ -390,7 +345,7 @@ OpOutcome opAddUninstallEntry(OpEnv& env, const OpArgs& a)
     return JournaledFile::write(env, "AddUninstallEntry", dir + "/" + id + ".json", rec.dump(4) + "\n", 0644);
 }
 
-} // namespace
+}
 
 void registerPlatformOps(OpRegistry& m)
 {

@@ -54,19 +54,21 @@ FleetClient::FleetClient(io::Scheduler& scheduler, io::HttpClient& http)
     for (std::size_t i = 0; i < lists().size(); ++i)
     {
         m_paces.push_back(std::make_unique<Pace>(scheduler));
-        m_paces[i]->soon.setCallback(
-            [this, i]
-            {
-                fetch(i);
-            });
+        auto callback = [this, i]
+        {
+            fetch(i);
+        };
+
+        m_paces[i]->soon.setCallback(std::move(callback));
     }
 
     m_timer.setRepeating(true);
-    m_timer.setCallback(
-        [this]
-        {
-            refresh();
-        });
+    const auto l1 = [this]
+    {
+        refresh();
+    };
+
+    m_timer.setCallback(l1);
 }
 
 FleetClient::~FleetClient() = default;
@@ -140,8 +142,6 @@ void FleetClient::stopPolling()
         m_listener.liveChanged(false);
     }
 }
-
-// ---------- the line on which the server says what changed
 
 void FleetClient::openLine()
 {
@@ -262,18 +262,20 @@ void FleetClient::heard(const live::Topics& changed)
 
     for (const auto& [id, w] : m_watches)
     {
-        if (std::any_of(w.topics.begin(), w.topics.end(),
-                        [&](const std::string& t)
-                        {
-                            return changed.contains(t);
-                        }))
+        const auto matches = [&](const std::string& t)
+        {
+            return changed.contains(t);
+        };
+
+        if (std::ranges::any_of(w.topics, matches))
         {
             whom.push_back(id);
         }
     }
 
     for (const WatchId id : whom)
-    { // one may end another's watch, or its own
+    {
+        // one may end another's watch, or its own
         const auto it = m_watches.find(id);
 
         if (it == m_watches.end())
@@ -317,11 +319,12 @@ void FleetClient::fetchSoon(std::size_t list)
 
 bool FleetClient::settled() const
 {
-    return std::none_of(m_paces.begin(), m_paces.end(),
-                        [](const auto& p)
-                        {
-                            return p->inFlight || p->again || p->soon.isActive();
-                        });
+    const auto matches = [](const auto& p)
+    {
+        return p->inFlight || p->again || p->soon.isActive();
+    };
+
+    return std::ranges::none_of(m_paces, matches);
 }
 
 void FleetClient::refresh()
@@ -361,11 +364,12 @@ void FleetClient::ask(const std::string& method, const std::string& path, const 
         return send(method, path, body, background, std::move(done));
     }
 
-    m_held.push_back(
-        [=, this]
-        {
-            send(method, path, body, background, done);
-        });
+    auto l1 = [=, this]
+    {
+        send(method, path, body, background, done);
+    };
+
+    m_held.push_back(std::move(l1));
 
     if (!m_renewing)
     {
@@ -464,11 +468,12 @@ void FleetClient::fetch(std::size_t list)
     p.inFlight = true;
     p.again = false;
     p.asked = Clock::now();
-    ask("GET", lists()[list].path, {}, true,
-        [this, list, token = m_token](int status, const Json& body)
-        {
-            fetched(list, token == m_token ? status : 0, body);
-        });
+    auto done = [this, list, token = m_token](int status, const Json& body)
+    {
+        fetched(list, token == m_token ? status : 0, body);
+    };
+
+    ask("GET", lists()[list].path, {}, true, std::move(done));
 }
 
 void FleetClient::fetched(std::size_t list, int status, const Json& body)

@@ -35,11 +35,12 @@ void WindowPlace::restore(const QSettings& from, const QString& key, QWindow& wi
     const auto taken = [&]
     {
         const auto all = QGuiApplication::topLevelWindows();
-        return std::any_of(all.begin(), all.end(),
-                           [&](const QWindow* w)
-                           {
-                               return w != &window && w->isVisible() && w->geometry().topLeft() == was.topLeft();
-                           });
+        const auto matches = [&](const QWindow* w)
+        {
+            return w != &window && w->isVisible() && w->geometry().topLeft() == was.topLeft();
+        };
+
+        return std::ranges::any_of(all, matches);
     };
 
     while (was.isValid() && taken())

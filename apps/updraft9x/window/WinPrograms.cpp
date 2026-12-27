@@ -1,6 +1,7 @@
 #include "WinPrograms.h"
 
 #include "NtSystem.h"
+#include "Process.h"
 #include "SystemDll.h"
 #include "WinServices.h"
 #include "updraft/base/Text.h"
@@ -21,38 +22,6 @@ using legacy::Program;
 namespace
 {
 
-class Process
-{
-public:
-    explicit Process(DWORD id)
-    {
-        for (const DWORD rights :
-             { DWORD(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ), DWORD(PROCESS_QUERY_INFORMATION), DWORD(0x1000) })
-        {
-            if (!m_h)
-            {
-                m_h = OpenProcess(rights, FALSE, id);
-            }
-        }
-    } // the last is Vista's, for programs with more rights
-
-    ~Process()
-    {
-        if (m_h)
-        {
-            CloseHandle(m_h);
-        }
-    }
-
-    Process(const Process&) = delete;
-    Process& operator=(const Process&) = delete;
-
-    operator HANDLE() const { return m_h; }
-
-private:
-    HANDLE m_h = nullptr;
-};
-
 std::int64_t memoryOf(HANDLE process)
 {
     static const auto read =
@@ -62,13 +31,15 @@ std::int64_t memoryOf(HANDLE process)
     return process && read && read(process, &m, sizeof m) ? std::int64_t(m.WorkingSetSize) : -1;
 }
 
-std::string base(const std::string& file)
+}
+
+std::string WinPrograms::base(const std::string& file)
 {
     return file.substr(file.find_last_of('\\') == std::string::npos ? 0 : file.find_last_of('\\') + 1);
 }
 
 // "C:\\WINDOWS\\NOTEPAD.EXE" as "Notepad"
-std::string called(const std::string& file)
+std::string WinPrograms::called(const std::string& file)
 {
     std::string name = base(file);
 
@@ -77,11 +48,12 @@ std::string called(const std::string& file)
         name.resize(dot);
     }
 
-    if (std::any_of(name.begin(), name.end(),
-                    [](char c)
-                    {
-                        return c >= 'a' && c <= 'z';
-                    }))
+    const auto matches = [](char c)
+    {
+        return c >= 'a' && c <= 'z';
+    };
+
+    if (std::any_of(name.begin(), name.end(), matches))
     {
         return name;
     }
@@ -96,7 +68,7 @@ std::string called(const std::string& file)
     return name;
 }
 
-Program made(std::string id, std::string name, std::string window = {})
+Program WinPrograms::made(std::string id, std::string name, std::string window)
 {
     Program p;
     p.id = std::move(id);
@@ -105,20 +77,18 @@ Program made(std::string id, std::string name, std::string window = {})
     return p;
 }
 
-} // namespace
-
 std::vector<WinPrograms::Window> WinPrograms::windows()
 {
     std::vector<Window> all;
     const auto each = [](HWND w, LPARAM to) -> BOOL CALLBACK
     {
-        char title[120] = "",
-        kind[64] = "";
+        char title[120] = "";
+        char kind[64] = "";
         DWORD process = 0;
 
         if (!IsWindowVisible(w) || GetWindow(w, GW_OWNER) || GetWindowTextA(w, title, sizeof title) == 0)
         {
-        return TRUE;
+            return TRUE;
         }
 
         GetClassNameA(w, kind, sizeof kind);
@@ -151,7 +121,8 @@ bool WinPrograms::sixteenBit(const std::string& file)
         return true; // unknown: it is only asked
     }
 
-    char dos[64] = "", kind[2] = "";
+    char dos[64] = "";
+    char kind[2] = "";
     std::uint32_t at = 0;
     const bool read = std::fread(dos, 1, sizeof dos, f) == sizeof dos;
     std::memcpy(&at, dos + 60, sizeof at);
@@ -165,8 +136,11 @@ bool WinPrograms::sixteenBit(const std::string& file)
 std::string WinPrograms::id(DWORD process, const std::string& name, HANDLE handle)
 {
     static const auto times = SystemDll::find<decltype(::GetProcessTimes)>("kernel32.dll", "GetProcessTimes");
-    FILETIME began = {}, ended = {}, kernel = {}, user = {};
+    FILETIME began = {};
 
+    FILETIME ended = {};
+    FILETIME kernel = {};
+    FILETIME user = {};
     if (NtSystem::version() == 0 || !handle || !times || !times(handle, &began, &ended, &kernel, &user))
     {
         began = {};
@@ -256,11 +230,12 @@ std::vector<Program> WinPrograms::fromWindows()
     {
         const bool alone = NtSystem::win31(); // Win32s has no processes for other programs: there each window is one
 
-        const bool skip = std::any_of(all.begin(), all.end(),
-                                      [&](const Window& o)
-                                      {
-                                          return theirs(o) && (alone ? o.handle == w.handle : o.process == w.process);
-                                      });
+        const auto matches = [&](const Window& o)
+        {
+            return theirs(o) && (alone ? o.handle == w.handle : o.process == w.process);
+        };
+
+        const bool skip = std::any_of(all.begin(), all.end(), matches);
         if (skip || (!alone && std::find(seen.begin(), seen.end(), w.process) != seen.end()))
         {
             continue;
@@ -317,11 +292,12 @@ std::string WinPrograms::end(const Program& program, bool force)
     }
 
     const auto now = list({});
-    if (std::none_of(now->begin(), now->end(),
-                     [&](const Program& p)
-                     {
-                         return p.id == program.id;
-                     }))
+    const auto hasId = [&](const Program& p)
+    {
+        return p.id == program.id;
+    };
+
+    if (std::none_of(now->begin(), now->end(), hasId))
     {
         return "It has ended already.";
     }
@@ -344,7 +320,8 @@ std::string WinPrograms::end(const Program& program, bool force)
     bool asked = false;
 
     for (const Window& w : windows())
-    { // posted, never sent: a program that hangs would hold up this one
+    {
+        // posted, never sent: a program that hangs would hold up this one
         if (NtSystem::win31() ? reinterpret_cast<ULONG_PTR>(w.handle) != number : w.process != number)
         {
             continue;

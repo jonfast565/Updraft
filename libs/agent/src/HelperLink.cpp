@@ -26,11 +26,12 @@ HelperLink::HelperLink(io::Reactor& reactor, std::string socket, std::chrono::mi
       m_events(std::move(events)),
       m_retry(reactor)
 {
-    m_retry.setCallback(
-        [this]
-        {
-            connect();
-        });
+    const auto callback = [this]
+    {
+        connect();
+    };
+
+    m_retry.setCallback(callback);
 }
 
 void HelperLink::setHosts(std::vector<boot_net::BootHost> hosts)
@@ -46,16 +47,18 @@ void HelperLink::setHosts(std::vector<boot_net::BootHost> hosts)
 void HelperLink::connect()
 {
     m_client = std::make_unique<ipc::AsyncClient>(m_reactor);
-    m_client->onClosed(
-        [this]
-        {
-            failed({ kCode, "the boot helper hung up: it has stopped, or was set up for another account" });
-        });
-    m_client->onEvent(
-        [this](const std::string& name, const base::Json& params)
-        {
-            onEvent(name, params);
-        });
+    const auto onClosed = [this]
+    {
+        failed({ kCode, "the boot helper hung up: it has stopped, or was set up for another account" });
+    };
+
+    m_client->onClosed(onClosed);
+    const auto l1 = [this](const std::string& name, const base::Json& params)
+    {
+        onEvent(name, params);
+    };
+
+    m_client->onEvent(l1);
 
     std::string why;
     if (!m_client->connect(m_socket, &why))
@@ -63,11 +66,12 @@ void HelperLink::connect()
         return failed({ kCode, "no boot helper (sudo updraft-boot-helper install): " + why });
     }
 
-    m_client->call("network", base::Json::Object(),
-                   [this](const ipc::Reply& r)
-                   {
-                       onNetwork(r);
-                   });
+    const auto body = [this](const ipc::Reply& r)
+    {
+        onNetwork(r);
+    };
+
+    m_client->call("network", base::Json::Object(), body);
 }
 
 void HelperLink::onNetwork(const ipc::Reply& reply)
@@ -96,11 +100,12 @@ void HelperLink::onNetwork(const ipc::Reply& reply)
 
 void HelperLink::serve()
 {
-    m_client->call("serve", HelperWire::hosts(m_hosts),
-                   [this](const ipc::Reply& r)
-                   {
-                       onServed(r);
-                   });
+    const auto body = [this](const ipc::Reply& r)
+    {
+        onServed(r);
+    };
+
+    m_client->call("serve", HelperWire::hosts(m_hosts), body);
 }
 
 void HelperLink::onServed(const ipc::Reply& reply)

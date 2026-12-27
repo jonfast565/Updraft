@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/EditorTabs.h"
+
 #include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet/ScriptLint.h"
+#include "updraft/fleet/ScriptTemplate.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 
 #include <QDir>
@@ -12,10 +13,7 @@ namespace updraft::fleet_ui
 
 using ui_style::Tone;
 
-namespace
-{
-
-QString patterns()
+QString EditorTabs::patterns()
 {
     QStringList out;
 
@@ -31,8 +29,6 @@ QString patterns()
     }
 
     return out.join(u' ');
-}
-
 }
 
 EditorTabs::EditorTabs(ConsoleCore* core, const QString& draftsDir, QObject* parent)
@@ -53,18 +49,20 @@ ScriptEditorDesk* EditorTabs::make()
 {
     auto* d = new ScriptEditorDesk(m_core, m_draftsDir);
     ScriptSource* s = d->source();
-    s->setTaken(
-        [this, d](const QString& path)
-        {
-            return isOpen(path, d);
-        });
+    auto taken = [this, d](const QString& path)
+    {
+        return isOpen(path, d);
+    };
+
+    s->setTaken(std::move(taken));
     connect(s, &ScriptSource::changed, this, &EditorTabs::renamed);
     connect(s, &ScriptSource::recentChanged, this, &EditorTabs::recentChanged);
-    connect(s, &ScriptSource::freed, this,
-            [this, d]
-            {
-                free(d);
-            });
+    auto onFreed = [this, d]
+    {
+        free(d);
+    };
+
+    connect(s, &ScriptSource::freed, this, std::move(onFreed));
     add(d);
     return d;
 }
@@ -152,7 +150,9 @@ void EditorTabs::openText(const ScriptDesk::Text& text, const QStringList& machi
 {
     emit shown(); // the window is made before its text is put into it
 
-    ScriptEditorDesk *was = desk(), *d = room();
+    ScriptEditorDesk* was = desk();
+    ScriptEditorDesk* d = room();
+
     if (const QString why = d->source()->openText(text.interpreter, text.body, text.origin); !why.isEmpty())
     {
         if (d != was)
@@ -206,7 +206,8 @@ void EditorTabs::openFile(const QString& path)
         return;
     }
 
-    ScriptEditorDesk *was = desk(), *d = here ? was : room();
+    ScriptEditorDesk* was = desk();
+    ScriptEditorDesk* d = here ? was : room();
     const QString why = d->source()->openFile(path, was->source()->interpreter());
 
     if (why.isEmpty())

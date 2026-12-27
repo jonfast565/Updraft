@@ -1,4 +1,5 @@
 #include "SettingsDesk.h"
+
 #include "SystemStore.h"
 
 #include "Assignments.h"
@@ -7,6 +8,7 @@
 #include "MachineSorting.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/db/Transaction.h"
 
 #include <algorithm>
 #include <set>
@@ -23,12 +25,14 @@ namespace
 
 const auto& kParts = SettingsSchema::parts();
 
-Json note(const std::string& why)
+}
+
+Json SettingsDesk::note(const std::string& why)
 {
     return Json().set("message", why).set("ok", false);
 }
 
-Json words(const std::vector<std::string>& all)
+Json SettingsDesk::words(const std::vector<std::string>& all)
 {
     Json out = Json::Array{};
 
@@ -40,11 +44,9 @@ Json words(const std::vector<std::string>& all)
     return out;
 }
 
-std::string column(SettingsSchema::Part p)
+std::string SettingsDesk::column(SettingsSchema::Part p)
 {
     return SettingsSchema::partName(p);
-}
-
 }
 
 bool SettingsDesk::createTables(updraft::db::Database& db)
@@ -56,8 +58,6 @@ bool SettingsDesk::createTables(updraft::db::Database& db)
            db.execute(
                "CREATE TABLE IF NOT EXISTS settings_seen (machine TEXT PRIMARY KEY, host_groups TEXT NOT NULL, seen TEXT NOT NULL)");
 }
-
-// ---- layers ---------------------------------------------------------------------------------------------------------------------
 
 std::vector<SettingsDesk::Layer> SettingsDesk::layers() const
 {
@@ -102,11 +102,12 @@ std::vector<SettingsDesk::Layer> SettingsDesk::layers() const
                          l.scope == "category" ? l.place : 0);
     };
 
-    std::stable_sort(all.begin(), all.end(),
-                     [&](const Layer& a, const Layer& b)
-                     {
-                         return rank(a) < rank(b);
-                     });
+    const auto isBefore = [&](const Layer& a, const Layer& b)
+    {
+        return rank(a) < rank(b);
+    };
+
+    std::ranges::stable_sort(all, isBefore);
     return all;
 }
 
@@ -142,7 +143,7 @@ std::vector<const SettingsDesk::Layer*> SettingsDesk::Plan::of(const std::string
 {
     const auto among = [](const std::vector<std::string>& all, const std::string& one)
     {
-        return std::find(all.begin(), all.end(), one) != all.end();
+        return std::ranges::find(all, one) != all.end();
     };
 
     const auto values = categoriesOf(machine);
@@ -162,7 +163,8 @@ std::vector<const SettingsDesk::Layer*> SettingsDesk::Plan::of(const std::string
 
 Json SettingsDesk::Plan::wanted(const std::string& machine, const std::vector<std::string>& groups, Part part) const
 {
-    Json merged = Json::Object{}, out = Json::Object{};
+    Json merged = Json::Object{};
+    Json out = Json::Object{};
 
     for (const Layer* l : of(machine, groups))
     {
@@ -218,7 +220,8 @@ SettingsDesk::Answer SettingsDesk::list(TimePoint now) const
 
 SettingsDesk::Answer SettingsDesk::reorder(const Json& order, TimePoint now)
 {
-    std::set<std::string> groups, given;
+    std::set<std::string> groups;
+    std::set<std::string> given;
 
     for (const Layer& l : layers())
     {
@@ -281,7 +284,8 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
         return reorder(body["order"], now);
     }
 
-    const std::string &scope = body["scope"].asString(), &name = body["name"].asString();
+    const std::string& scope = body["scope"].asString();
+    const std::string& name = body["name"].asString();
 
     if (const std::string bad = placeProblem(scope, name, MachineSorting::categories(m_db)); !bad.empty())
     {
@@ -294,11 +298,12 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
     }
 
     const auto all = layers();
-    const auto at = std::find_if(all.begin(), all.end(),
-                                 [&](const Layer& l)
-                                 {
-                                     return l.scope == scope && l.name == name;
-                                 });
+    const auto matches = [&](const Layer& l)
+    {
+        return l.scope == scope && l.name == name;
+    };
+
+    const auto at = std::ranges::find_if(all, matches);
 
     if (at == all.end() && all.size() >= kMostLayers)
     {
@@ -362,11 +367,12 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
         return { 500, note(m_db.lastError()) };
     }
 
-    const bool lists = std::any_of(paths.begin(), paths.end(),
-                                   [](const std::string& p)
-                                   {
-                                       return SettingsSchema::find(p)->byName;
-                                   });
+    const auto files = [](const std::string& p)
+    {
+        return SettingsSchema::find(p)->byName;
+    };
+
+    const bool lists = std::ranges::any_of(paths, files);
     if (const std::string bad = lists ? togetherProblem() : std::string(); !bad.empty())
     {
         return { 409, note(bad) }; // the transaction takes it back
@@ -404,8 +410,6 @@ std::string SettingsDesk::togetherProblem() const
 
     return {};
 }
-
-// ---- one machine ----------------------------------------------------------------------------------------------------------------
 
 std::optional<SettingsDesk::File> SettingsDesk::file(const std::string& machine, Part part) const
 {
@@ -603,7 +607,8 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string& id) const
         Json()
     });
     const Plan all = plan(id);
-    Json settings = Json::Object{}, files = Json::Object{};
+    Json settings = Json::Object{};
+    Json files = Json::Object{};
 
     if (const auto values = all.categoriesOf(id); !values.empty())
     {
@@ -662,8 +667,6 @@ SettingsDesk::Answer SettingsDesk::states() const
     return { 200, Json().set("machines", std::move(machines)).set("ok", true) };
 }
 
-// ---- what a person has to sign --------------------------------------------------------------------------------------------------
-
 SettingsDesk::Answer SettingsDesk::waiting(TimePoint now) const
 {
     const Plan all = plan();
@@ -706,7 +709,8 @@ SettingsDesk::Answer SettingsDesk::takeApproved(const Json& body, const std::str
     for (const Json& one : files.array())
     {
         std::string why;
-        const std::string &text = one["file"].asString(), &signature = one["signature"].asString();
+        const std::string& text = one["file"].asString();
+        const std::string& signature = one["signature"].asString();
         const auto f = SettingsFile::parse(text, &why);
 
         if (!f)

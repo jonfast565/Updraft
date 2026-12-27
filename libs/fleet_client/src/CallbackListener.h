@@ -1,5 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CallbackListener.h                                                                  |
+// | Description: Receives the browser's one answer after a company sign-in (RFC 8252 section 7.3): a |
+// |              loopback address, only while a sign-in waits, and only the request that carries     |
+// |              this sign-in's state.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include <functional>
 #include <memory>
@@ -21,8 +30,8 @@ public:
         bool refused = false;
     };
 
-    // `path` names the fleet server this sign-in is with (base::Origin::tag): the provider sends the browser only to the
-    // redirect a sign-in was started with, so a code meant for another server does not arrive here.
+    // `path` names the fleet server this sign-in is with (base::Origin::tag): the provider sends the browser only to
+    // the redirect a sign-in was started with, so a code meant for another server does not arrive here.
     // `answered` runs once, on the listener's own thread.
     CallbackListener(std::string path, std::function<void(Answer)> answered)
         : m_path(std::move(path)),

@@ -1,24 +1,16 @@
 #include "OAuthPages.h"
 
+#include "updraft/accounts/KeyScopes.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Url.h"
-
-#include <algorithm>
+#include "Word.h"
 
 using updraft::accounts::KeyScope;
 using updraft::accounts::KeyScopes;
 using updraft::base::Crypto;
-using updraft::base::Url;
 
 namespace
 {
-
-struct Word
-{
-    KeyScope scope;
-    const char *label, *hint;
-    bool warns;
-};
 
 constexpr Word kWords[] =
 {
@@ -200,7 +192,7 @@ std::string OAuthPages::consent(const Consent& p)
 
     for (const Word& w : kWords)
     {
-        if (std::find(p.offered.begin(), p.offered.end(), w.scope) == p.offered.end())
+        if (std::ranges::find(p.offered, w.scope) == p.offered.end())
         {
             continue;
         }

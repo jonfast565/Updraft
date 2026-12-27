@@ -1,6 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemProxy.h                                                                       |
+// | Description: The operating system's proxy for a URL, read when asked (so a change in the         |
+// |              settings applies to the next request), the way Qt's system proxy factory reads it:  |
+// |              macOS the network preferences (CFNetworkCopySystemProxySettings): the exceptions    |
+// |              list and "exclude simple host names", then a PAC script if one is set, else the     |
+// |              HTTP / HTTPS / SOCKS proxies.                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Export.h"
-#include "updraft/io/ProxyRules.h"
+#include "updraft/io/ProxyChoice.h"
+#include "updraft/io/ProxySettings.h"
 
 #include <chrono>
 #include <string>

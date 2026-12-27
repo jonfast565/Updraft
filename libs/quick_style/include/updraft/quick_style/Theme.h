@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Theme.h                                                                             |
+// | Description: The colours, sizes and speeds every Qt Quick window is drawn with.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Palette.h"
 
@@ -58,7 +64,8 @@ class UPDRAFT_QUICK_STYLE_EXPORT Theme : public QObject
 public:
     static Theme* instance();
     static Theme* create(QQmlEngine*, QJSEngine*);
-    // One engine's windows get a main colour of their own (a publisher's); light, dark and the gray stay the shared ones.
+    // One engine's windows get a main colour of their own (a publisher's); light, dark and the gray stay the shared
+    // ones.
     static void brand(QQmlEngine* engine, const QColor& main);
     static constexpr int kHues = 6;
     static int hueOf(const QString& name); // the same tile colour for a name everywhere
@@ -157,8 +164,10 @@ private:
     std::optional<bool> m_forced;
     std::unique_ptr<QSettings> m_settings;
     QList<QColor> m_chosen = QList<QColor>(Slots, QColor()); // not in braces: that is a list of two
-    Palette m_day{ false }, m_night{ true };
-    bool m_dark = false, m_still = false;
+    Palette m_day{ false };
+    Palette m_night{ true };
+    bool m_dark = false;
+    bool m_still = false;
 };
 
 } // namespace updraft::quick_style

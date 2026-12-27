@@ -2,6 +2,7 @@
 
 #include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/VmFolder.h"
+#include "updraft/base/Arch.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
@@ -34,8 +35,6 @@ constexpr int kSteadyPolls = 4; // and 2 s in which it must not give up again
 constexpr int kStopPolls = 60;  // 30 s to write the disk's last blocks
 
 } // namespace
-
-// ---------------------------------------------------------------- the description
 
 std::string QemuHost::write(const Vm& vm)
 {
@@ -79,14 +78,15 @@ std::optional<QemuHost::Vm> QemuHost::read(const std::string& json)
         (*o)["boot_disk"].asBool(false)
     };
 
-    const bool plain = std::all_of(vm.uuid.begin(), vm.uuid.end(),
-                                   [](char c)
-                                   {
-                                       return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == '-';
-                                   });
+    const auto matches = [](char c)
+    {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == '-';
+    };
+
+    const bool plain = std::ranges::all_of(vm.uuid, matches);
     const auto& archs = fleet::Vms::archs();
     if (vm.uuid.size() != 36 || !plain || !fleet::Vms::validMac("qemu", vm.mac) ||
-        std::find(archs.begin(), archs.end(), vm.arch) == archs.end())
+        std::ranges::find(archs, vm.arch) == archs.end())
     {
         return std::nullopt;
     }
@@ -99,11 +99,13 @@ std::string QemuHost::option(const std::string& value)
     return Text::replaceAll(value, ",", ",,");
 }
 
-// No sound, no window and no port: the screen is only for pictures. The boot disk is read-only: an installer cannot take it for its target.
+// No sound, no window and no port: the screen is only for pictures. The boot disk is read-only: an installer cannot
+// take it for its target.
 std::vector<std::string> QemuHost::runArgs(const Vm& vm, const std::string& name, const std::string& folder,
                                            const std::string& firmware, bool accelerated)
 {
-    const bool arm = vm.arch == "arm64", windows = vm.guest == "windows";
+    const bool arm = vm.arch == "arm64";
+    const bool windows = vm.guest == "windows";
     const auto file = [&](const char* f)
     {
         return option(VmFolder::file(folder, f));
@@ -148,8 +150,6 @@ std::vector<std::string> QemuHost::runArgs(const Vm& vm, const std::string& name
     return a;
 }
 
-// ---------------------------------------------------------------- the host
-
 std::string QemuHost::defaultFolder()
 {
     return base::Platform::currentArch() == base::Arch::Arm64 ? "/opt/homebrew/bin" : "/usr/local/bin";
@@ -172,9 +172,10 @@ std::string QemuHost::program(const std::string& arch) const
 
 std::string QemuHost::firmware(const std::string& arch, bool variables) const
 {
-    static const std::vector<std::string> armVars{ "edk2-aarch64-vars.fd", "edk2-arm-vars.fd" },
-        intelVars{ "edk2-x86_64-vars.fd", "edk2-i386-vars.fd" };
-    static const std::vector<std::string> armCode{ "edk2-aarch64-code.fd" }, intelCode{ "edk2-x86_64-code.fd" };
+    static const std::vector<std::string> armVars{ "edk2-aarch64-vars.fd", "edk2-arm-vars.fd" };
+    static const std::vector<std::string> intelVars{ "edk2-x86_64-vars.fd", "edk2-i386-vars.fd" };
+    static const std::vector<std::string> armCode{ "edk2-aarch64-code.fd" };
+    static const std::vector<std::string> intelCode{ "edk2-x86_64-code.fd" };
     const bool arm = arch == "arm64";
     const auto folder = (Fs::path(m_bin).parent_path() / "share" / "qemu").lexically_normal();
     for (const std::string& name : variables ? (arm ? armVars : intelVars) : (arm ? armCode : intelCode))
@@ -220,13 +221,15 @@ std::optional<QemuHost::Vm> QemuHost::at(const std::string& folder)
 // QEMU's words go to the fleet server: without the owner's folders in them.
 std::string QemuHost::withoutPaths(const std::string& said, const std::string& folder)
 {
-    const std::string home = base::Platform::homeDir(), out = Text::replaceAll(said, folder, "the VM's folder");
+    const std::string home = base::Platform::homeDir();
+    const std::string out = Text::replaceAll(said, folder, "the VM's folder");
     return home.size() > 1 ? Text::replaceAll(out, home, "~") : out;
 }
 
 VmCreated QemuHost::create(const VmCreate& c)
 {
-    const std::string folder = VmFolder::path(c.dir, c.entry.name), uuid = LibvirtHost::newUuid();
+    const std::string folder = VmFolder::path(c.dir, c.entry.name);
+    const std::string uuid = LibvirtHost::newUuid();
 
     if (Fs::existsAny(folder))
     {
@@ -314,7 +317,8 @@ std::string QemuHost::fill(const VmCreate& c, const std::string& folder, Vm* vm)
         return why;
     }
 
-    const std::string disk = VmFolder::file(folder, kDisk), variables = firmware(s.arch, true);
+    const std::string disk = VmFolder::file(folder, kDisk);
+    const std::string variables = firmware(s.arch, true);
     std::error_code ec;
 
     if (!variables.empty())
@@ -342,8 +346,8 @@ std::string QemuHost::fill(const VmCreate& c, const std::string& folder, Vm* vm)
     return o.ok() ? std::string() : failure("qemu-img create", o);
 }
 
-// The disk copied whole and the firmware's memory with it, which holds what an installed system starts from. A template is the folder of
-// such a VM. The boot disk stays behind.
+// The disk copied whole and the firmware's memory with it, which holds what an installed system starts from. A template
+// is the folder of such a VM. The boot disk stays behind.
 std::string QemuHost::fillFromOriginal(const VmCreate& c, const std::string& folder, Vm* vm)
 {
     const std::string from = c.sourceId.empty() ? c.templateRef : ownedFolder(c.sourceId);

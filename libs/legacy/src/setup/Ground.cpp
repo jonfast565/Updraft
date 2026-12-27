@@ -1,6 +1,7 @@
 #include "Ground.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Files.h"
 
@@ -63,7 +64,8 @@ std::string Ground::folderOf(const std::string& path)
 
 bool Ground::inside(const std::string& path, const std::string& folder)
 {
-    const std::string p = Text::lower(path), f = Text::lower(folder);
+    const std::string p = Text::lower(path);
+    const std::string f = Text::lower(folder);
     return !f.empty() && (p == f || p.rfind(f.back() == '/' ? f : f + "/", 0) == 0);
 }
 

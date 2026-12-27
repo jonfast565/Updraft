@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DoctorCommand.h                                                                     |
+// | Description: updraftctl fleet doctor MACHINE: why a machine does not do what it is told, from    |
+// |              what the fleet server knows about it.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
@@ -6,13 +13,16 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet doctor MACHINE: why a machine does not do what it is told, from what the fleet server knows about it.
+// updraftctl fleet doctor MACHINE: why a machine does not do what it is told, from what the fleet server knows about
+// it.
 class DoctorCommand
 {
 public:
     static int run(const std::vector<std::string>& args); // the arguments after "doctor"
 
 private:
+    static bool has(const updraft::base::Json& list, const std::string& text);
+
     explicit DoctorCommand(updraft::base::CommandLine p)
         : m_p(std::move(p))
     {}
@@ -33,5 +43,7 @@ private:
     updraft::base::CommandLine m_p;
     updraft::base::Json m_machine;
     std::string m_id;
-    int m_problems = 0, m_silent = 0, m_missed = 0;
+    int m_problems = 0;
+    int m_silent = 0;
+    int m_missed = 0;
 };

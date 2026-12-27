@@ -93,8 +93,12 @@ std::string Peer::nameOf(const Peer& peer)
         return {};
     }
 
-    wchar_t name[256], domain[256], here[MAX_COMPUTERNAME_LENGTH + 1];
-    DWORD nameSize = 256, domainSize = 256, hereSize = MAX_COMPUTERNAME_LENGTH + 1;
+    wchar_t name[256];
+    wchar_t domain[256];
+    wchar_t here[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD nameSize = 256;
+    DWORD domainSize = 256;
+    DWORD hereSize = MAX_COMPUTERNAME_LENGTH + 1;
     SID_NAME_USE use{};
     const bool found = LookupAccountSidW(nullptr, sid, name, &nameSize, domain, &domainSize, &use) != FALSE;
     LocalFree(sid);
@@ -168,15 +172,17 @@ Peer Peer::of(std::intptr_t handle)
         return p;
     }
 
-    HANDLE tok = nullptr, mine = nullptr;
+    HANDLE tok = nullptr;
+    HANDLE mine = nullptr;
     const bool ok =
         OpenProcessToken(proc, TOKEN_QUERY, &tok) && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine);
     CloseHandle(proc);
 
     if (ok)
     {
-        const auto user = tokenInfo(tok, TokenUser), myUser = tokenInfo(mine, TokenUser),
-                   groups = tokenInfo(tok, TokenGroups);
+        const auto user = tokenInfo(tok, TokenUser);
+        const auto myUser = tokenInfo(mine, TokenUser);
+        const auto groups = tokenInfo(tok, TokenGroups);
         if (!user.empty() && !myUser.empty())
         {
             const PSID sid = reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid;
@@ -226,7 +232,8 @@ std::string Peer::nameOf(const Peer& peer)
     }
 
     char room[4096];
-    passwd entry{}, *found = nullptr;
+    passwd entry{};
+    passwd* found = nullptr;
     return getpwuid_r(uid_t(peer.uid), &entry, room, sizeof room, &found) == 0 && found ? found->pw_name
                                                                                         : std::string();
 }
@@ -235,7 +242,8 @@ std::string Peer::localAccount(const Peer& peer)
 {
     const std::string name = nameOf(peer);
     char room[4096];
-    passwd entry{}, *found = nullptr;
+    passwd entry{};
+    passwd* found = nullptr;
     const bool back = !name.empty() && getpwnam_r(name.c_str(), &entry, room, sizeof room, &found) == 0 && found &&
                       std::int64_t(found->pw_uid) == peer.uid;
     return back ? name : std::string();

@@ -1,32 +1,25 @@
 #include "Mac9Host.h"
 
+#include "Hfs.h"
 #include "MacApplication.h"
 #include "MacArchive.h"
 #include "MacFile.h"
-#include "MacSystem.h"
+#include "MacFolder.h"
 #include "MacScript.h"
+#include "MacSystem.h"
 #include "MacTcp.h"
+#include "MapLocation.h"
+#include "UnsignedWide.h"
 #include "updraft/legacy/Files.h"
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-
 #include <Events.h>
 #include <Processes.h>
 #include <TextUtils.h>
 
-// Not in Retro68's own headers; from Inside Macintosh.
-struct MapLocation
-{
-    long latitude, longitude, gmtDelta;
-};
-
-struct UnsignedWide
-{
-    unsigned long hi, lo;
-};
 #ifdef __m68k__
 extern "C" pascal void ReadLocation(MapLocation* where) M68K_INLINE(0x205F, 0x203C, 0x000C, 0x00E4, 0xA051);
 extern "C" pascal void Microseconds(UnsignedWide* sinceStart) M68K_INLINE(0xA193, 0x225F, 0x22C8, 0x2280);
@@ -34,7 +27,6 @@ extern "C" pascal void Microseconds(UnsignedWide* sinceStart) M68K_INLINE(0xA193
 extern "C" pascal void ReadLocation(MapLocation* where);
 extern "C" pascal void Microseconds(UnsignedWide* sinceStart);
 #endif
-
 namespace updraft::macos9
 {
 
@@ -60,11 +52,12 @@ ComputerDetails Mac9Host::details() const
     return d;
 }
 
-// The volume with the System is the first. The numbers are what old programs are told: at most 2 GB of a larger volume, so such a one is left out
-// rather than reported wrong.
+// The volume with the System is the first. The numbers are what old programs are told: at most 2 GB of a larger volume,
+// so such a one is left out rather than reported wrong.
 std::vector<Mac9Host::Volume> Mac9Host::volumes() const
 {
-    constexpr double kGib = 1024.0 * 1024 * 1024, kTold = 2.0 * kGib - 1024 * 1024;
+    constexpr double kGib = 1024.0 * 1024 * 1024;
+    constexpr double kTold = 2.0 * kGib - 1024 * 1024;
     std::vector<Volume> out;
 
     for (short i = 1; i <= 32; ++i)
@@ -132,7 +125,8 @@ long Mac9Host::secondsFromGmt()
 
 void Mac9Host::useLocalTime()
 {
-    const long east = secondsFromGmt(), size = std::labs(east);
+    const long east = secondsFromGmt();
+    const long size = std::labs(east);
     char zone[24];
     std::snprintf(zone, sizeof zone, "MAC%c%ld:%02ld", east > 0 ? '-' : '+', size / 3600,
                   size / 60 % 60); // POSIX counts westwards
@@ -198,14 +192,13 @@ std::unique_ptr<legacy::Stream> Mac9Host::open(const std::string& path, bool wri
 
 std::unique_ptr<legacy::Stream> Mac9Host::connect(const std::string& server, int port, std::string* why)
 {
-    return MacTcp::connect(
-        server, port, kPatience,
-        [this]
-        {
-            working({});
-            return goesOn();
-        },
-        why);
+    const auto goOn = [this]
+    {
+        working({});
+        return goesOn();
+    };
+
+    return MacTcp::connect(server, port, kPatience, goOn, why);
 }
 
 std::uint64_t Mac9Host::microseconds()
@@ -317,21 +310,22 @@ legacy::RunResult Mac9Host::run(const legacy::RunRequest& request)
 
     if (extension == ".sit")
     {
-        return MacArchive::install(*this, request,
-                                   [this]
-                                   {
-                                       working({});
-                                   });
+        const auto err = [this]
+        {
+            working({});
+        };
+
+        return MacArchive::install(*this, request, err);
     }
 
     legacy::RunResult failed;
     const auto source = legacy::Files::read(*this, request.file, MacScript::kMaxBytes, &failed.error);
-    return source ? MacScript::run(*source, request.timeoutSeconds,
-                                   [this]
-                                   {
-                                       working({});
-                                   })
-                  : failed;
+    const auto l1 = [this]
+    {
+        working({});
+    };
+
+    return source ? MacScript::run(*source, request.timeoutSeconds, l1) : failed;
 }
 
 legacy::RunResult Mac9Host::runInstalled(const legacy::RunRequest& request)

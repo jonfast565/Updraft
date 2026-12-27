@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AlertSender.h                                                                       |
+// | Description: Hands messages to the mail server or the webhook, one after the other on a thread   |
+// |              of its own: a server that hangs holds up neither a request nor the database.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/AlertSettings.h"
 #include "updraft/mail/Message.h"
@@ -10,8 +17,8 @@
 #include <string>
 #include <thread>
 
-// Hands messages to the mail server or the webhook, one after the other on a thread of its own: a server that hangs holds up neither a request
-// nor the database. It tries once; who gave it the message decides about another try.
+// Hands messages to the mail server or the webhook, one after the other on a thread of its own: a server that hangs
+// holds up neither a request nor the database. It tries once; who gave it the message decides about another try.
 class AlertSender
 {
 public:

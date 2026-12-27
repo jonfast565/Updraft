@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Plist.h                                                                             |
+// | Description: An Apple property list value (string, integer, boolean, array, dictionary), written |
+// |              as an XML plist through base::Xml.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 

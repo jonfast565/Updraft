@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        McpTools.h                                                                          |
+// | Description: What /mcp offers: one table.                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/accounts/EndpointTable.h"
-#include "updraft/httpserver/HttpServer.h"
+#include "ToolEffect.h"
+#include "updraft/accounts/Endpoint.h"
+#include "updraft/httpserver/Query.h"
+#include "updraft/httpserver/Request.h"
+#include "updraft/mcp/Outcome.h"
 #include "updraft/mcp/Tool.h"
 
 #include <functional>
@@ -9,8 +18,9 @@
 #include <string_view>
 #include <vector>
 
-// What /mcp offers: one table. Each tool is one request of the console API (accounts::EndpointTable), so rights, checks and the server's record are
-// those of the endpoint, and nothing is decided here. An endpoint is either in this table or in leftOut() with the reason; a test says when one is in neither.
+// What /mcp offers: one table. Each tool is one request of the console API (accounts::EndpointTable), so rights, checks
+// and the server's record are those of the endpoint, and nothing is decided here. An endpoint is either in this table
+// or in leftOut() with the reason; a test says when one is in neither.
 class McpTools
 {
 public:
@@ -56,7 +66,9 @@ public:
     struct Entry
     {
         updraft::mcp::Tool tool;
-        std::string_view method, pattern; // "" both: it needs no endpoint, only the scope `read`
+        // "" both: it needs no endpoint, only the scope `read`
+        std::string_view method;
+        std::string_view pattern;
         std::vector<Param> params;
         std::string list;  // the member that is told in pages, "" = none
         Run run = nullptr; // null: the endpoint is asked once
@@ -64,7 +76,9 @@ public:
 
     struct Left
     {
-        std::string_view method, pattern, why;
+        std::string_view method;
+        std::string_view pattern;
+        std::string_view why;
     };
 
     static const std::vector<Entry>& all();
@@ -76,9 +90,27 @@ public:
     static std::optional<Request> request(const Entry& e, const Json& arguments, std::string* why);
     static Request plain(std::string_view method, std::string_view path, const Json& body = {});
 
-    static constexpr int kUsualPage = 50, kLongestPage = 500;
+    static constexpr int kUsualPage = 50;
+    static constexpr int kLongestPage = 500;
 
 private:
+    static McpTools::Param query(const char* name, updraft::mcp::Schema schema, const char* as = "");
+    static McpTools::Param machine();
+    static McpTools::Param command();
+    static McpTools::Param after();
+    static McpTools::Param revision(const char* from);
+    static updraft::mcp::Schema names(const char* about, std::size_t most = 1000);
+    static updraft::mcp::Schema target();
+    static updraft::mcp::Schema packageNames();
+    static std::vector<McpTools::Param> with(std::vector<McpTools::Param> a, std::vector<McpTools::Param> more);
+    static std::vector<McpTools::Param> scriptParams();
+    static std::vector<McpTools::Param> draft(std::vector<McpTools::Param> own);
+    static std::vector<McpTools::Param> now(std::vector<McpTools::Param> own);
+    static McpTools::Entry entry(ToolEffect kind, const char* name, const char* title, const char* about,
+                                 std::string_view method, std::string_view pattern,
+                                 std::vector<McpTools::Param> params = {}, const char* list = "",
+                                 McpTools::Run run = nullptr);
+
     static std::vector<Entry> made();
     static bool pathPart(const std::string& s);
 };

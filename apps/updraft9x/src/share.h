@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        share.h                                                                             |
+// | Description: Windows: the resource numbers of the screen sharing question and banner windows.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-24                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The two windows of a desktop session (ShareWindows).
 #define IDD_SHARE_ASK 10

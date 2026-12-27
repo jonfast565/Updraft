@@ -85,7 +85,8 @@ std::string InstallScript::command(const std::string& os, const std::string& fil
 {
     struct Starter
     {
-        const char *before, *after;
+        const char* before;
+        const char* after;
     };
 
     static const std::map<std::string, Starter> table =

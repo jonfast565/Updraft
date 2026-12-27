@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OwnParts.h                                                                          |
+// | Description: The other programs of Updraft on this machine: its window, the fleet console and    |
+// |              the fleet server.                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/base/Version.h"
+#include "updraft/base/VersionRange.h"
 
 #include <optional>
 #include <span>
@@ -10,8 +18,9 @@
 namespace updraft::agent
 {
 
-// The other programs of Updraft on this machine: its window, the fleet console and the fleet server. One that is here and granted is kept up
-// to date like the agent itself (OwnUpdate), whoever put it there. What is special about them is in this table and never in a manifest.
+// The other programs of Updraft on this machine: its window, the fleet console and the fleet server. One that is here
+// and granted is kept up to date like the agent itself (OwnUpdate), whoever put it there. What is special about them is
+// in this table and never in a manifest.
 class UPDRAFT_AGENT_EXPORT OwnParts
 {
 public:
@@ -38,10 +47,13 @@ public:
 
     static std::span<const Part> all();
     static const Part* find(std::string_view id);
-    // Where it is, or would go; nothing where this system or this agent has no such part. On Windows the window comes with the agent.
+    // Where it is, or would go; nothing where this system or this agent has no such part. On Windows the window comes
+    // with the agent.
     static std::optional<Place> place(const Part& part, const AgentConfig& c);
 
 private:
+    static bool on(const AgentConfig& c, std::string_view system);
+
     static std::optional<Place> window(const AgentConfig& c);
     static std::optional<Place> console(const AgentConfig& c);
     static std::optional<Place> server(const AgentConfig& c);

@@ -24,14 +24,15 @@ SettingsDesk::SettingsDesk(ConsoleCore* core, QObject* parent)
     connect(&m_notices, &NoticesDesk::changed, this, &SettingsDesk::look);
     connect(&m_alerts, &AlertsForm::changed, this, &SettingsDesk::look);
     connect(core->session(), &SessionController::forgotten, &m_alerts, &AlertsForm::empty);
-    connect(core->client(), &C::connectionChanged, this,
-            [this](bool on)
-            {
-                if (on && m_shown)
-                {
-                    m_alerts.load();
-                }
-            });
+    const auto onConnectionChanged = [this](bool on)
+    {
+        if (on && m_shown)
+        {
+            m_alerts.load();
+        }
+    };
+
+    connect(core->client(), &C::connectionChanged, this, onConnectionChanged);
     connect(Theme::instance(), &Theme::changed, this, &SettingsDesk::look);
     connect(core->client(), &C::connectionChanged, this, &SettingsDesk::look);
     connect(core, &ConsoleCore::connecting, this, &SettingsDesk::look);
@@ -76,8 +77,9 @@ QVariantList SettingsDesk::colors()
     const QStringList names
     {
         tr("Light mode, main color"), tr("Light mode, gray"), tr("Dark mode, main color"), tr("Dark mode, gray")
-    },
-        usual = Look::standards();
+    };
+
+    const QStringList usual = Look::standards();
     QVariantList out;
 
     for (int i = 0; i < Theme::Slots; ++i)

@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtHttpClient.h                                                                      |
+// | Description: io::HttpClient on a QNetworkAccessManager (not owned; it must outlive this client). |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/io/HttpCall.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
 #include "updraft/io_qt/Export.h"
-#include "updraft/io/Http.h"
 
 #include <vector>
 

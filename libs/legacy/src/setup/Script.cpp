@@ -3,6 +3,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/base/VersionRange.h"
 #include "updraft/uds/Strings.h"
 
 #include <algorithm>
@@ -310,8 +311,6 @@ std::string Script::path(const std::string& given) const
     return Ground::clean((var("OUTDIR").empty() ? var("INSTDIR") : var("OUTDIR")) + "/" + given);
 }
 
-// ---------- before anything changes ----------
-
 std::string Script::codeRefusal(const std::vector<Instr>& code) const
 {
     static const std::set<std::string> control = { "__jmp", "__jf", "Call", "Return", "Abort", "Quit" };
@@ -473,8 +472,6 @@ std::string Script::requirement(const uds::RequirementIR& r)
 
     return m_why.empty() ? "Its own check refused this computer" : m_why;
 }
-
-// ---------- running ----------
 
 bool Script::run(std::string* why)
 {
@@ -736,7 +733,8 @@ std::optional<bool> Script::condition(const Json& c, std::string* why) const
         return k == "and";
     }
 
-    const std::string &name = c["n"].asString(), &op = c["op"].asString();
+    const std::string& name = c["n"].asString();
+    const std::string& op = c["op"].asString();
 
     if (k == "pred" && name == "Silent")
     {

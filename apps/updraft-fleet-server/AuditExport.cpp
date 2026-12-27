@@ -26,11 +26,12 @@ void AuditExport::start()
         const auto u = base::Url::parse(m_opt.webhookUrl);
         if (u && u->scheme() == "http")
         {
-            m_http->setProxyResolver(
-                [](const std::string&)
-                {
-                    return io::ProxyChoice::direct();
-                }); // this machine: never through a proxy
+            const auto resolver = [](const std::string&)
+            {
+                return io::ProxyChoice::direct();
+            };
+
+            m_http->setProxyResolver(resolver); // this machine: never through a proxy
         }
 
         Webhook::Options w = m_opt.webhook;
@@ -49,11 +50,12 @@ void AuditExport::start()
         m_opt.syslogWrite = &SystemLog::write;
     }
 
-    m_thread = std::thread(
-        [this]
-        {
-            m_loop.run();
-        });
+    const auto work = [this]
+    {
+        m_loop.run();
+    };
+
+    m_thread = std::thread(work);
 }
 
 AuditExport::~AuditExport()
@@ -83,11 +85,12 @@ void AuditExport::offer(const fleet::AuditEntry& e)
         m_inbox.push_back(std::move(line));
     }
 
-    m_loop.post(
-        [this]
-        {
-            drain();
-        });
+    const auto path = [this]
+    {
+        drain();
+    };
+
+    m_loop.post(path);
 }
 
 void AuditExport::drain()

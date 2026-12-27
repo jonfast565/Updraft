@@ -1,6 +1,6 @@
 #include "updraft/model/EnrolCode.h"
 
-#include "updraft/base/TextCodec.h"
+#include "updraft/base/Base32.h"
 #include "updraft/model/MachineKey.h"
 
 namespace updraft
@@ -12,23 +12,24 @@ using base::Crypto;
 namespace
 {
 
-constexpr std::size_t kSum = 3, kGroup = 5;
+constexpr std::size_t kSum = 3;
+constexpr std::size_t kGroup = 5;
 
-std::string labelled(std::string_view what, std::string_view data)
+}
+
+std::string EnrolCode::labelled(std::string_view what, std::string_view data)
 {
     return "updraft-" + std::string(what) + "-v1\n" + std::string(data);
 }
 
-std::string sum(const std::string& halves)
+std::string EnrolCode::sum(const std::string& halves)
 {
     return Crypto::sha256(labelled("enrol-typed", halves)).substr(0, kSum);
 }
 
-std::string about(std::string_view machine, std::string_view publicKey)
+std::string EnrolCode::about(std::string_view machine, std::string_view publicKey)
 {
     return std::string(machine) + '\n' + std::string(publicKey);
-}
-
 }
 
 std::string EnrolCode::hashOf(std::string_view open)
@@ -57,7 +58,8 @@ std::optional<EnrolCode> EnrolCode::from(std::string open, std::string_view make
 
 std::string EnrolCode::text() const
 {
-    const std::string halves = m_open + m_secret, letters = Base32::encode(halves + sum(halves));
+    const std::string halves = m_open + m_secret;
+    const std::string letters = Base32::encode(halves + sum(halves));
     std::string out;
 
     for (std::size_t i = 0; i < letters.size(); i += kGroup)

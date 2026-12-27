@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/FleetTrust.h"
+
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/keys/KeyRing.h"
 
 #include <algorithm>
@@ -51,28 +52,28 @@ void FleetTrust::ask()
     const std::string seen = !m_seen.empty()  ? m_seen
                              : m_trust.file() ? Trust::seenAs(m_trust.json(), m_trust.signature(), {})
                                               : std::string();
-    m_client->poll(
-        QStringLiteral("/admin/trust?seen=%1").arg(QString::fromStdString(seen)),
-        [this](int status, const QJsonObject& body)
+    const auto done = [this](int status, const QJsonObject& body)
+    {
+        const QJsonObject t = body.value(u"trust").toObject();
+
+        if (status != 200 || t.isEmpty())
         {
-            const QJsonObject t = body.value(u"trust").toObject();
+            return;
+        }
 
-            if (status != 200 || t.isEmpty())
-            {
-                return;
-            }
+        std::string why;
+        const std::string file = t.value(u"file").toString().toStdString();
+        const std::string sig = t.value(u"signature").toString().toStdString();
+        const std::string roots = t.value(u"roots").toString().toStdString();
+        const auto taken = KnownFleet::shared().take(file, sig, &why, roots);
+        m_seen = Trust::seenAs(file, sig, roots);
+        say(taken == Trust::Taken::Refused
+                ? QStringLiteral("The server's trust file is refused: %1.").arg(QString::fromStdString(why))
+                : QString());
+        refresh();
+    };
 
-            std::string why;
-            const std::string file = t.value(u"file").toString().toStdString(),
-                              sig = t.value(u"signature").toString().toStdString(),
-                              roots = t.value(u"roots").toString().toStdString();
-            const auto taken = KnownFleet::shared().take(file, sig, &why, roots);
-            m_seen = Trust::seenAs(file, sig, roots);
-            say(taken == Trust::Taken::Refused
-                    ? QStringLiteral("The server's trust file is refused: %1.").arg(QString::fromStdString(why))
-                    : QString());
-            refresh();
-        });
+    m_client->poll(QStringLiteral("/admin/trust?seen=%1").arg(QString::fromStdString(seen)), done);
 }
 
 bool FleetTrust::setRoot(const certs::Certificate& root)
@@ -107,12 +108,14 @@ QString FleetTrust::mayText(const Account& a)
 {
     static const std::string kCommand = "command:";
     const auto& table = fleet::Rights::table();
-    const bool every = std::all_of(table.begin(), table.end(),
-                                   [&](const fleet::Rights::Entry& e)
-                                   {
-                                       return !e.person || a.allows(fleet::Rights::of(e.action));
-                                   });
-    std::vector<std::string> plain, commands;
+    const auto matches = [&](const fleet::Rights::Entry& e)
+    {
+        return !e.person || a.allows(fleet::Rights::of(e.action));
+    };
+
+    const bool every = std::ranges::all_of(table, matches);
+    std::vector<std::string> plain;
+    std::vector<std::string> commands;
 
     for (const std::string& right : a.may)
     {

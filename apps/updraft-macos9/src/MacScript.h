@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacScript.h                                                                         |
+// | Description: Mac OS 9's batch file: an AppleScript as plain text.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Host.h"
+#include "updraft/legacy/RunResult.h"
 
 #include <cstddef>
 #include <functional>

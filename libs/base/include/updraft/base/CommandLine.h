@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CommandLine.h                                                                       |
+// | Description: Options for the Qt-free executables: "--name value", "--name=value", "-x value" or  |
+// |              "-xvalue" (an alias), flags without a value, --help / -h, and "--" before arguments |
+// |              that start with '-'.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -59,12 +67,17 @@ private:
     bool takeShort(std::string_view arg, std::size_t* i, const std::vector<std::string>& args, std::string* err);
     bool give(const Option& o, const std::string& shown, std::string value, std::string* err);
 
-    std::string m_program, m_description, m_syntax;
+    std::string m_program;
+    std::string m_description;
+    std::string m_syntax;
     std::vector<Option> m_options;
     std::vector<std::pair<std::string, std::string>> m_given;
     std::vector<std::string> m_positional;
-    std::size_t m_minPos = 0, m_maxPos = 0;
-    bool m_help = false, m_version = false, m_saysVersion = false;
+    std::size_t m_minPos = 0;
+    std::size_t m_maxPos = 0;
+    bool m_help = false;
+    bool m_version = false;
+    bool m_saysVersion = false;
 };
 
 } // namespace updraft::base

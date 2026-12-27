@@ -1,7 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Wmi.h                                                                               |
+// | Description: Windows: connects to a WMI namespace and runs queries there.                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// COM and WMI for the worker threads that ask Windows about itself (PostureWindows.cpp, DiskWindows.cpp).
-#ifdef _WIN32
+#include "Bstr.h"
 
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -10,52 +16,18 @@
 #include <oleauto.h>
 #include <wbemidl.h>
 #include <wrl/client.h>
-
 #include <string>
+#endif
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+// COM and WMI for the worker threads that ask Windows about itself (PostureWindows.cpp, DiskWindows.cpp).
+#endif
+#endif
 namespace updraft::agent
 {
 
-class ComApartment
-{
-public:
-    ComApartment()
-        : m_mine(SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))
-    {}
-
-    ~ComApartment()
-    {
-        if (m_mine)
-        {
-            CoUninitialize();
-        }
-    }
-
-    ComApartment(const ComApartment&) = delete;
-    ComApartment& operator=(const ComApartment&) = delete;
-
-private:
-    bool m_mine;
-};
-
-class Bstr
-{
-public:
-    explicit Bstr(const std::wstring& s)
-        : m_s(SysAllocStringLen(s.data(), UINT(s.size())))
-    {}
-
-    ~Bstr() { SysFreeString(m_s); }
-
-    Bstr(const Bstr&) = delete;
-    Bstr& operator=(const Bstr&) = delete;
-
-    BSTR get() const { return m_s; }
-
-private:
-    BSTR m_s;
-};
-
+#ifdef _WIN32
 class Wmi
 {
 public:
@@ -78,7 +50,8 @@ public:
     static HRESULT query(IWbemServices& wmi, const std::wstring& wql,
                          Microsoft::WRL::ComPtr<IEnumWbemClassObject>* rows)
     {
-        const Bstr language(L"WQL"), text(wql);
+        const Bstr language(L"WQL");
+        const Bstr text(wql);
         const HRESULT hr =
             wmi.ExecQuery(language.get(), text.get(), WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr,
                           rows->ReleaseAndGetAddressOf());
@@ -93,6 +66,6 @@ private:
     }
 };
 
-} // namespace updraft::agent
-
 #endif
+
+} // namespace updraft::agent

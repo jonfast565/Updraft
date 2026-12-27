@@ -1,8 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PushAgain.h                                                                         |
+// | Description: Sends an earlier push once more, to everyone it was for or only where it failed.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
-#include "updraft/fleet_ui/ScriptRun.h"
+#include "updraft/fleet_ui/ScriptRunRequest.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <functional>
@@ -10,8 +16,8 @@
 namespace updraft::fleet_ui
 {
 
-// Sends an earlier push once more, to everyone it was for or only where it failed. What was sent is taken from its approved
-// bytes, never from the server's description of it; the new command has its own id, serial and signature.
+// Sends an earlier push once more, to everyone it was for or only where it failed. What was sent is taken from its
+// approved bytes, never from the server's description of it; the new command has its own id, serial and signature.
 class UPDRAFT_FLEET_UI_EXPORT PushAgain : public QObject
 {
     Q_OBJECT

@@ -5,14 +5,9 @@
 namespace updraft
 {
 
-namespace
-{
-
-bool letter(char c)
+bool MailAddress::letter(char c)
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-}
-
 }
 
 bool MailAddress::valid(std::string_view a)
@@ -24,18 +19,20 @@ bool MailAddress::valid(std::string_view a)
         return false;
     }
 
-    const std::string_view name = a.substr(0, at), host = a.substr(at + 1);
-    const bool named =
-        std::all_of(name.begin(), name.end(),
-                    [](char c)
-                    {
-                        return letter(c) || std::string_view("!#$%&'*+-/=?^_`{|}~.").find(c) != std::string_view::npos;
-                    });
-    const bool hosted = std::all_of(host.begin(), host.end(),
-                                    [](char c)
-                                    {
-                                        return letter(c) || c == '-' || c == '.';
-                                    });
+    const std::string_view name = a.substr(0, at);
+    const std::string_view host = a.substr(at + 1);
+    const auto matches = [](char c)
+    {
+        return letter(c) || std::string_view("!#$%&'*+-/=?^_`{|}~.").find(c) != std::string_view::npos;
+    };
+
+    const bool named = std::all_of(name.begin(), name.end(), matches);
+    const auto cmp = [](char c)
+    {
+        return letter(c) || c == '-' || c == '.';
+    };
+
+    const bool hosted = std::all_of(host.begin(), host.end(), cmp);
     const auto ends = [](std::string_view s, char c)
     {
         return s.front() == c || s.back() == c;
@@ -57,12 +54,13 @@ std::string MailAddress::hostProblem(std::string_view host)
         return "The port has a field of its own";
     }
 
-    const bool plain = !host.empty() && host.size() <= 253 && host.front() != '-' &&
-                       std::all_of(host.begin(), host.end(),
-                                   [](char c)
-                                   {
-                                       return letter(c) || c == '.' || c == '-' || c == ':';
-                                   });
+    const auto matches = [](char c)
+    {
+        return letter(c) || c == '.' || c == '-' || c == ':';
+    };
+
+    const bool plain =
+        !host.empty() && host.size() <= 253 && host.front() != '-' && std::all_of(host.begin(), host.end(), matches);
     return plain ? std::string() : "Enter a name like smtp.example.com";
 }
 

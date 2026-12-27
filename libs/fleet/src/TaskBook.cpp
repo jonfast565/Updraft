@@ -1,5 +1,10 @@
 #include "updraft/fleet/TaskBook.h"
 
+#include "TaskJson.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/fleet/ScheduledTask.h"
+#include "updraft/fleet/TaskRun.h"
+
 #include <algorithm>
 
 namespace updraft::fleet
@@ -7,92 +12,6 @@ namespace updraft::fleet
 
 using base::Json;
 using base::TimePoint;
-
-namespace
-{
-
-class TaskJson
-{
-public:
-    static Json write(const ScheduledTask& t)
-    {
-        Json accounts = Json::Array{};
-
-        for (const std::string& a : t.accounts)
-        {
-            accounts.push(a);
-        }
-
-        Json o = Json()
-                     .set("id", t.id)
-                     .set("accounts", std::move(accounts))
-                     .set("cosign", t.needsTwo)
-                     .set("issued", base::Time::toIso(t.issued))
-                     .set("paused", t.paused);
-        o.set("script", Script::toJson(t.script)).set("schedule", TaskSchedule::toJson(t.schedule));
-
-        if (t.last)
-        {
-            o.set("last", base::Time::toIso(*t.last, true));
-        }
-
-        return o;
-    }
-
-    static std::optional<ScheduledTask> read(const Json& o)
-    {
-        ScheduledTask t;
-        t.id = o["id"].asString();
-        t.needsTwo = o["cosign"].asBool(false);
-        t.paused = o["paused"].asBool(false);
-        const auto issued = base::Time::parseIso(o["issued"].asString());
-
-        if (!issued || !CommandCodec::validId(t.id) || t.id.size() > TaskRun::kMaxTaskId || o["accounts"].size() == 0)
-        {
-            return std::nullopt;
-        }
-
-        t.issued = *issued;
-
-        for (const Json& a : o["accounts"].array())
-        {
-            if (!Account::validId(a.asString()))
-            {
-                return std::nullopt;
-            }
-
-            t.accounts.push_back(a.asString());
-        }
-
-        if (o.contains("last") && !(t.last = base::Time::parseIso(o["last"].asString())))
-        {
-            return std::nullopt;
-        }
-
-        std::string why;
-        if (!Script::read(o["script"], &t.script, &why) ||
-            !TaskSchedule::read(o["schedule"], t.issued, &t.schedule, &why))
-        {
-            return std::nullopt;
-        }
-
-        return t;
-    }
-};
-
-} // namespace
-
-std::optional<TimePoint> ScheduledTask::due(TimePoint now) const
-{
-    const auto slot = paused ? std::nullopt : schedule.slot(now, issued);
-    return slot && (!last || *slot > *last) ? slot : std::nullopt;
-}
-
-bool ScheduledTask::over(TimePoint now) const
-{
-    const auto slot = schedule.slot(now, issued);
-    return !(slot && (!last || *slot > *last)) && !schedule.next(now, issued);
-}
 
 bool TaskBook::restore(std::string_view text)
 {
@@ -182,20 +101,22 @@ std::string TaskBook::add(const Command& opened, const ApprovedBy& by)
 
 bool TaskBook::remove(std::string_view id)
 {
-    return std::erase_if(m_tasks,
-                         [id](const ScheduledTask& t)
-                         {
-                             return t.id == id;
-                         }) > 0;
+    auto hasId = [id](const ScheduledTask& t)
+    {
+        return t.id == id;
+    };
+
+    return std::erase_if(m_tasks, std::move(hasId)) > 0;
 }
 
 const ScheduledTask* TaskBook::find(std::string_view id) const
 {
-    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
-                                 [id](const ScheduledTask& t)
-                                 {
-                                     return t.id == id;
-                                 });
+    auto hasId = [id](const ScheduledTask& t)
+    {
+        return t.id == id;
+    };
+
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), std::move(hasId));
     return it == m_tasks.end() ? nullptr : &*it;
 }
 
@@ -258,11 +179,12 @@ std::vector<ScheduledTask> TaskBook::takeOver(TimePoint now)
         }
     }
 
-    std::erase_if(m_tasks,
-                  [now](const ScheduledTask& t)
-                  {
-                      return t.over(now);
-                  });
+    auto matches = [now](const ScheduledTask& t)
+    {
+        return t.over(now);
+    };
+
+    std::erase_if(m_tasks, std::move(matches));
     return ended;
 }
 
@@ -295,11 +217,12 @@ std::vector<TaskBook::Coming> TaskBook::coming(TimePoint now) const
         }
     }
 
-    std::stable_sort(out.begin(), out.end(),
-                     [](const Coming& a, const Coming& b)
-                     {
-                         return a.next.value_or(TimePoint::max()) < b.next.value_or(TimePoint::max());
-                     });
+    const auto isBefore = [](const Coming& a, const Coming& b)
+    {
+        return a.next.value_or(TimePoint::max()) < b.next.value_or(TimePoint::max());
+    };
+
+    std::stable_sort(out.begin(), out.end(), isBefore);
     return out;
 }
 
@@ -323,11 +246,12 @@ TaskBook::Standing TaskBook::standing(const ScheduledTask& task, const Trust& tr
             return Standing::Ended;
         }
 
-        const auto c = std::find_if(a->certificates.rbegin(), a->certificates.rend(),
-                                    [now](const AccountCertificate& one)
-                                    {
-                                        return one.valid(now);
-                                    });
+        auto matches = [now](const AccountCertificate& one)
+        {
+            return one.valid(now);
+        };
+
+        const auto c = std::find_if(a->certificates.rbegin(), a->certificates.rend(), std::move(matches));
         if (c != a->certificates.rend())
         {
             by->approvers.push_back({ a->id, a->label, c->fingerprint(), c->key });

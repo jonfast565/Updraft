@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountChange.h                                                                     |
+// | Description: What a signed command does to one account of the machines it names.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
@@ -11,7 +17,8 @@
 namespace updraft::fleet
 {
 
-// What a signed command does to one account of the machines it names. It never carries a password: none is set, asked for or sent.
+// What a signed command does to one account of the machines it names. It never carries a password: none is set, asked
+// for or sent.
 struct UPDRAFT_FLEET_EXPORT AccountChange
 {
     enum class Op
@@ -39,8 +46,8 @@ struct UPDRAFT_FLEET_EXPORT AccountChange
     static std::optional<Op> opFrom(std::string_view name);
     static std::string nameProblem(std::string_view name); // for a person to read; "" = fine
     std::string describe() const;                          // "Lock anna", "Make anna an administrator for 1 hour"
-    // Why this must not be done to `now`, as a refusal code: no-account, system-account, own-account, last-admin, admin-unknown, or why the
-    // machine can't tell its accounts; "" = it may.
+    // Why this must not be done to `now`, as a refusal code: no-account, system-account, own-account, last-admin,
+    // admin-unknown, or why the machine can't tell its accounts; "" = it may.
     std::string refusal(const AccountReport& now) const;
     bool done(const AccountReport& now) const; // the account is as it is wanted already
     static bool read(const base::Json& o, AccountChange* out, std::string* why);

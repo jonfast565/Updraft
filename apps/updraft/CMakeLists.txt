@@ -1,4 +1,4 @@
-add_executable(updraft main.cpp EmbeddedAgent.cpp EmbeddedAgent.h)
+add_executable(updraft AgentsErrand.cpp EmbeddedErrand.cpp main.cpp EmbeddedAgent.cpp EmbeddedAgent.h)
 target_link_libraries(updraft PRIVATE Updraft::ui Updraft::ui_style Updraft::agent Updraft::io_qt Qt6::Widgets)
 updraft_app_icon(updraft NAME Updraft TITLE "Updraft" DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft.desktop")
 if(APPLE)

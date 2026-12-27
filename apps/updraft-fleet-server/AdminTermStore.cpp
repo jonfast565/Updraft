@@ -1,4 +1,5 @@
 #include "AdminTermStore.h"
+
 #include "FleetFields.h"
 
 #include "updraft/fleet/AccountChange.h"
@@ -33,11 +34,12 @@ bool AdminTermStore::store(const Json& entry, const std::string& now) const
     for (const auto& q : running.value_or(updraft::db::Rows{}))
     {
         const std::string id = q.text(0);
-        const bool told = std::any_of(terms->begin(), terms->end(),
-                                      [&](const AdminTerm& t)
-                                      {
-                                          return t.id == id;
-                                      });
+        const auto hasId = [&](const AdminTerm& t)
+        {
+            return t.id == id;
+        };
+
+        const bool told = std::ranges::any_of(*terms, hasId);
         if (!told && !m_db.execute("DELETE FROM machine_admin_terms WHERE machine = ? AND term = ?", { machine, id }))
         {
             return false;
@@ -71,7 +73,8 @@ std::map<std::string, std::vector<AdminTerm>> AdminTermStore::all(const std::str
 {
     std::map<std::string, std::vector<AdminTerm>> out;
 
-    const std::string sql = "SELECT machine, body FROM machine_admin_terms", order = " ORDER BY received DESC, term";
+    const std::string sql = "SELECT machine, body FROM machine_admin_terms";
+    const std::string order = " ORDER BY received DESC, term";
     const auto rows = only.empty() ? m_db.query(sql + order) : m_db.query(sql + " WHERE machine = ?" + order, { only });
     for (const auto& q : rows.value_or(updraft::db::Rows{}))
     {
@@ -91,7 +94,8 @@ std::vector<AlertDesk::Event> AdminTermStore::events(updraft::base::TimePoint no
 {
     std::vector<AlertDesk::Event> out;
 
-    const std::string news = Time::toIso(now - kNews), added = Time::toIso(now - kNewsOfAdded);
+    const std::string news = Time::toIso(now - kNews);
+    const std::string added = Time::toIso(now - kNewsOfAdded);
     const auto rows = m_db.query(
         "SELECT machine, received, changed, body FROM machine_admin_terms WHERE state <> 'ended' OR changed > ?",
         { added });
@@ -105,7 +109,9 @@ std::vector<AlertDesk::Event> AdminTermStore::events(updraft::base::TimePoint no
             continue;
         }
 
-        const std::string machine = q.text(0), received = q.text(1), changed = q.text(2);
+        const std::string machine = q.text(0);
+        const std::string received = q.text(1);
+        const std::string changed = q.text(2);
 
         if (t->state != State::Ended || received > news)
         {

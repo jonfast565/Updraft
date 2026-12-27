@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacTcp.h                                                                            |
+// | Description: TCP through the MacTCP driver, which Mac OS 9 still answers for older programs.     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Host.h"
+#include "updraft/legacy/Stream.h"
 
 #include <cstdint>
 #include <functional>
@@ -10,7 +16,8 @@
 namespace updraft::macos9
 {
 
-// TCP through the MacTCP driver, which Mac OS 9 still answers for older programs. Everything is asked for without waiting, and
+// TCP through the MacTCP driver, which Mac OS 9 still answers for older programs. Everything is asked for without
+// waiting, and
 // `idle` runs until the answer is there; false gives up.
 class MacTcp
 {

@@ -1,6 +1,7 @@
 #include "StaticHost.h"
 
-#include "Files.h"
+#include "File.h"
+#include "FileInfo.h"
 #include "updraft/base/Crypto.h"
 
 #include <chrono>

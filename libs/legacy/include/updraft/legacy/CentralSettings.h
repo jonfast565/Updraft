@@ -1,9 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CentralSettings.h                                                                   |
+// | Description: config.jsn with the fleet's settings over it, as far as this client can follow      |
+// |              them.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
-#include "updraft/model/MachineSettings.h"
+#include "updraft/model/SettingsKeeper.h"
 
 #include <optional>
 #include <string>
@@ -16,7 +23,8 @@ namespace updraft::legacy
 class UPDRAFT_LEGACY_EXPORT CentralSettings
 {
 public:
-    // What to run with. The computer's own file has to be good by itself. `starting`: counted while new settings are on trial.
+    // What to run with. The computer's own file has to be good by itself. `starting`: counted while new settings are on
+    // trial.
     static std::optional<Config> load(Host& host, const std::string& folder, bool starting, std::string* why);
     // Whether these would work with the computer's own file; nullopt and why not.
     static std::optional<Config> with(const std::string& own, const SettingsKeeper& keeper, const Host& host,
@@ -32,6 +40,8 @@ public:
                       std::string* why); // the computer's own file is good by itself
 
 private:
+    static base::Json plainProducts(const base::Json& list);
+
     static std::string beyond(const Config& own, const base::Json& file,
                               const Host& host); // a setting of its own file that can't be, "" = none
 };

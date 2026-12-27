@@ -1,11 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ProxmoxHost.h                                                                       |
+// | Description: Creates and runs virtual machines on a Proxmox VE server through its API.           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Proxmox VE, the first host that is another machine: its REST API with a token of the owner's. A VM's number can be used
-// again after it is deleted, so the agent knows a VM by its number and its hardware UUID together, and looks at both before
-// it changes anything. Proxmox answers most calls with a task; a call here ends when its task has.
+// Proxmox VE, the first host that is another machine: its REST API with a token of the owner's. A VM's number can be
+// used again after it is deleted, so the agent knows a VM by its number and its hardware UUID together, and looks at
+// both before it changes anything. Proxmox answers most calls with a task; a call here ends when its task has.
 
 #include "updraft/agent/Export.h"
 #include "updraft/agent/ProxmoxApi.h"
+#include "updraft/agent/VmCreate.h"
+#include "updraft/agent/VmCreated.h"
 #include "updraft/agent/VmHost.h"
+#include "updraft/agent/VmOther.h"
+#include "updraft/agent/VmPower.h"
+#include "updraft/agent/VmSource.h"
 
 #include <functional>
 #include <optional>
@@ -67,9 +78,15 @@ public:
 private:
     struct Place
     {
-        std::string path, node, error;
+        std::string path;
+        std::string node;
+        std::string error;
         base::Json config;
     }; // path: /nodes/<node>/qemu/<vmid>
+
+    static std::optional<int> number(std::string_view s, int low, int high);
+    static std::string textOf(const base::Json& v);
+    static bool isUuid(std::string_view s);
 
     Place find(const std::string& id) const;
     std::string act(const std::string& id, const std::string& verb, const ProxmoxApi::Form& form = {});

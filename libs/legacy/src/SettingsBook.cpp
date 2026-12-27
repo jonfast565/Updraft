@@ -5,6 +5,7 @@
 #include "updraft/legacy/Address.h"
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/OwnFile.h"
+#include "updraft/model/SystemWords.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/SettingCheck.h"
 #include "updraft/settings/SettingWords.h"
@@ -38,12 +39,12 @@ constexpr const char* kDays[] = { "mon", "tue", "wed", "thu", "fri", "sat", "sun
 constexpr const char* kDayNames[] = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
 constexpr const char* kFrom[] = { "Default", "This computer", "Fleet", "Kept here" }; // by Source
 
-std::string dayName(const std::string& day)
+}
+
+std::string SettingsBook::dayName(const std::string& day)
 {
     const auto it = std::find(std::begin(kDays), std::end(kDays), day);
     return it == std::end(kDays) ? day : kDayNames[it - std::begin(kDays)];
-}
-
 }
 
 void SettingsBook::read(std::string_view shown)
@@ -68,8 +69,6 @@ void SettingsBook::read(std::string_view shown)
         choose(m_row);
     }
 }
-
-// ---- the first list
 
 std::vector<const SettingsBook::Row*> SettingsBook::rows() const
 {
@@ -109,11 +108,12 @@ std::vector<std::string> SettingsBook::views() const
     {
         for (const std::string& s : SettingWords::sections())
         {
-            if (std::any_of(m_drafts.rows()->rows.begin(), m_drafts.rows()->rows.end(),
-                            [&](const Row& r)
-                            {
-                                return SettingWords::of(r.path).section == s;
-                            }))
+            const auto matches = [&](const Row& r)
+            {
+                return SettingWords::of(r.path).section == s;
+            };
+
+            if (std::any_of(m_drafts.rows()->rows.begin(), m_drafts.rows()->rows.end(), matches))
             {
                 all.push_back(out(s));
             }
@@ -165,11 +165,12 @@ std::string SettingsBook::value(const Row& r, const Json& v) const
 // What the operating system is to have: only when it isn't so, that is what somebody looks for in the list.
 bool SettingsBook::fine(const Row& r)
 {
-    return std::all_of(r.system.begin(), r.system.end(),
-                       [](const auto& s)
-                       {
-                           return s.second.is == SystemState::Is::InPlace;
-                       });
+    const auto matches = [](const auto& s)
+    {
+        return s.second.is == SystemState::Is::InPlace;
+    };
+
+    return std::all_of(r.system.begin(), r.system.end(), matches);
 }
 
 SettingsBook::Line SettingsBook::line(const Row& r) const
@@ -284,8 +285,6 @@ void SettingsBook::again()
     const Row* r = row();
     m_editor = r ? Editor(*LocalSettings::any(r->path), m_drafts.now(*r).value, kOld) : Editor();
 }
-
-// ---- the field
 
 std::string SettingsBook::whyNot(const Row& r) const
 {
@@ -412,11 +411,12 @@ std::string SettingsBook::tickProblem() const
         return {};
     }
 
-    if (std::any_of(m_ticks.begin(), m_ticks.end(),
-                    [&](const Tick& t)
-                    {
-                        return t.name == name;
-                    }))
+    const auto hasName = [&](const Tick& t)
+    {
+        return t.name == name;
+    };
+
+    if (std::any_of(m_ticks.begin(), m_ticks.end(), hasName))
     {
         return "That name is there already.";
     }
@@ -626,8 +626,6 @@ void SettingsBook::type(const std::string& typed)
     }
 }
 
-// ---- the buttons
-
 std::vector<SettingsBook::Button> SettingsBook::buttons() const
 {
     if (first())
@@ -726,11 +724,12 @@ void SettingsBook::press(Do what)
 {
     const auto offered = [what](const std::vector<Button>& all)
     {
-        return std::any_of(all.begin(), all.end(),
-                           [what](const Button& b)
-                           {
-                               return b.what == what && b.can;
-                           });
+        auto matches = [what](const Button& b)
+        {
+            return b.what == what && b.can;
+        };
+
+        return std::any_of(all.begin(), all.end(), std::move(matches));
     };
 
     if (!offered(buttons()) && !offered(foot()))
@@ -773,8 +772,6 @@ void SettingsBook::press(Do what)
 
     choose(m_row);
 }
-
-// ---- deeper lists
 
 bool SettingsBook::fixedNames() const
 {
@@ -824,11 +821,12 @@ void SettingsBook::openTicks(const std::string& part)
     m_ticks.clear();
     const auto has = [this](const std::string& n)
     {
-        return std::any_of(m_ticks.begin(), m_ticks.end(),
-                           [&](const Tick& t)
-                           {
-                               return t.name == n;
-                           });
+        const auto hasName = [&](const Tick& t)
+        {
+            return t.name == n;
+        };
+
+        return std::any_of(m_ticks.begin(), m_ticks.end(), hasName);
     };
 
     if (part.empty())
@@ -931,30 +929,31 @@ void SettingsBook::done()
         const std::string part = std::exchange(m_part, {});
         m_level = Level::Fields;
         const auto all = fields();
-        return choose(int(std::find_if(all.begin(), all.end(),
-                                       [&](const auto& f)
-                                       {
-                                           return f.key == part;
-                                       }) -
-                          all.begin()));
+        const auto hasKey = [&](const auto& f)
+        {
+            return f.key == part;
+        };
+
+        return choose(int(std::find_if(all.begin(), all.end(), hasKey) - all.begin()));
     }
 
     if (m_level == Level::Fields && m_editor.listed())
     {
         const auto all = m_editor.rows();
         m_level = Level::Entries;
-        return choose(int(std::find_if(all.begin(), all.end(),
-                                       [&](const auto& e)
-                                       {
-                                           return e.id == m_editor.chosen();
-                                       }) -
-                          all.begin()));
+        const auto hasId = [&](const auto& e)
+        {
+            return e.id == m_editor.chosen();
+        };
+
+        return choose(int(std::find_if(all.begin(), all.end(), hasId) - all.begin()));
     }
 
     const Json v = m_editor.value();
 
     if (v.isNull())
-    { // a name that only the whole setting can't have
+    {
+        // a name that only the whole setting can't have
         m_said = m_editor.whyNot();
         return;
     }
@@ -1002,8 +1001,6 @@ std::string SettingsBook::title() const
 
     return out(all);
 }
-
-// ---- saving and joining
 
 // Whatever the check after it said: the settings are saved, unless the client says that they are not.
 void SettingsBook::ended(int code, std::string_view status)

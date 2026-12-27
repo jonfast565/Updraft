@@ -1,5 +1,7 @@
 #include "updraft/boot_net/DnsmasqConfig.h"
 
+#include "updraft/boot_net/DhcpLease.h"
+
 #include "updraft/base/NetNames.h"
 #include "updraft/boot_net/Ipv4.h"
 
@@ -46,7 +48,8 @@ std::string DnsmasqConfig::proxy(const BootNetwork& c)
 
 std::string DnsmasqConfig::addresses(const BootNetwork& c, const Paths& p)
 {
-    std::string dns, out;
+    std::string dns;
+    std::string out;
 
     for (const std::string& d : c.dns)
     {
@@ -85,7 +88,8 @@ std::string DnsmasqConfig::text(const BootNetwork& c, const Paths& p)
     out += "port=0\n"; // no DNS service
     out += "interface=" + c.interfaceName + "\nbind-interfaces\n";
     out += "pid-file=" + p.pidFile + "\nenable-tftp\ntftp-root=" + p.tftpRoot + "\n";
-    // Beside a router it gives out nothing, but opens the file all the same, as root: without this, one in a folder of Homebrew's.
+    // Beside a router it gives out nothing, but opens the file all the same, as root: without this, one in a folder of
+    // Homebrew's.
     out += "dhcp-leasefile=" + p.leaseFile + "\n";
     out += "dhcp-userclass=set:ipxe,iPXE\n";
     out += c.dhcp == BootNetwork::Dhcp::Proxy ? proxy(c) : addresses(c, p);

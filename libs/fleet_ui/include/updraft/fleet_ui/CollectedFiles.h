@@ -1,11 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CollectedFiles.h                                                                    |
+// | Description: What a machine sent back for a collect command, sealed to whoever approved it.      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include "updraft/bundle/BundleReader.h"
-#include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
 
 #include <QImage>
 #include <QList>
+
 #include <optional>
 
 namespace updraft::fleet_ui
@@ -16,7 +24,8 @@ class UPDRAFT_FLEET_UI_EXPORT CollectedFiles
 {
 public:
     using Pictures = QList<std::pair<QString, QImage>>;
-    QString command, machine;
+    QString command;
+    QString machine;
     QByteArray sealed;                    // the command's "file" output, joined
     std::vector<std::string> machineKeys; // QtFleetClient::machineKeys: whose signature counts
     // With `key`; a saved one stands for every key saved here. nullopt and *why when none of them opens it.
@@ -28,6 +37,8 @@ public:
 
 private:
     static constexpr int kMaxSide = 8192;
+
+    static std::vector<std::string> one(const keys::ApprovalKey& k, std::string* why);
 };
 
 } // namespace updraft::fleet_ui

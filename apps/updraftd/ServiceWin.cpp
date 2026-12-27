@@ -1,5 +1,6 @@
 #include "ServiceWin.h"
 
+#include "ScCloser.h"
 #include "updraft/base/ServiceHost.h"
 
 #include <windows.h>
@@ -7,7 +8,6 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <filesystem>
-#include <chrono>
 #include <memory>
 
 bool ServiceWin::begin(std::function<void()> stop, std::string* err)
@@ -23,41 +23,7 @@ void ServiceWin::end(int exitCode)
 namespace
 {
 
-struct ScCloser
-{
-    void operator()(SC_HANDLE h) const
-    {
-        if (h)
-        {
-            CloseServiceHandle(h);
-        }
-    }
-};
-
 using ScHandle = std::unique_ptr<std::remove_pointer_t<SC_HANDLE>, ScCloser>;
-
-std::wstring wide(const std::string& utf8)
-{
-    if (utf8.empty())
-    {
-        return {};
-    }
-
-    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
-    std::wstring w(size_t(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), w.data(), n);
-    return w;
-}
-
-bool fail(std::string* err, const char* what)
-{
-    if (err)
-    {
-        *err = std::string(what) + " failed (Windows error " + std::to_string(GetLastError()) + ")";
-    }
-
-    return false;
-}
 
 // Restart after 5 s, 30 s, then every minute; the failure count resets after a day.
 void restartOnFailure(SC_HANDLE service)
@@ -100,7 +66,30 @@ void stopAndWait(SC_HANDLE service)
     }
 }
 
-} // namespace
+}
+
+std::wstring ServiceWin::wide(const std::string& utf8)
+{
+    if (utf8.empty())
+    {
+        return {};
+    }
+
+    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
+    std::wstring w(size_t(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), w.data(), n);
+    return w;
+}
+
+bool ServiceWin::fail(std::string* err, const char* what)
+{
+    if (err)
+    {
+        *err = std::string(what) + " failed (Windows error " + std::to_string(GetLastError()) + ")";
+    }
+
+    return false;
+}
 
 bool ServiceWin::install(const std::string& exe, const std::string& config, std::string* err)
 {
@@ -183,7 +172,9 @@ namespace
 constexpr const wchar_t* kRunKey = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr const wchar_t* kTrayValue = L"Updraft";
 
-std::filesystem::path startMenuShortcut()
+}
+
+std::filesystem::path ServiceWin::startMenuShortcut()
 {
     PWSTR dir = nullptr;
 
@@ -198,7 +189,7 @@ std::filesystem::path startMenuShortcut()
 }
 
 // Updraft.lnk opens the tray app's window; a running one shows itself instead of starting twice.
-bool writeShortcut(const std::filesystem::path& target, const std::filesystem::path& lnk)
+bool ServiceWin::writeShortcut(const std::filesystem::path& target, const std::filesystem::path& lnk)
 {
     const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     IShellLinkW* link = nullptr;
@@ -228,8 +219,6 @@ bool writeShortcut(const std::filesystem::path& target, const std::filesystem::p
 
     return ok;
 }
-
-} // namespace
 
 bool ServiceWin::registerTrayApp(const std::string& agentExe, std::string* err)
 {

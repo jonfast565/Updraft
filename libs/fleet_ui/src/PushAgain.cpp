@@ -1,14 +1,19 @@
 #include "updraft/fleet_ui/PushAgain.h"
+
 #include "updraft/base/Time.h"
 #include "updraft/base/Url.h"
+#include "updraft/fleet/BuiltCommand.h"
 #include "updraft/fleet/CommandBuilder.h"
-#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/SentCommand.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/SentCommand.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/results/Report.h"
+#include "updraft/results/Row.h"
+#include "updraft/results/Sources.h"
 
 #include <QJsonDocument>
 
@@ -33,48 +38,51 @@ bool PushAgain::repeatable(const QJsonObject& command)
 
 void PushAgain::again(const QString& command)
 {
-    fetch(command,
-          [](const fleet::Command& c)
-          {
-              return PushTarget{ c.allMachines, c.hostGroups, c.machines };
-          });
+    const auto target = [](const fleet::Command& c)
+    {
+        return PushTarget{ c.allMachines, c.hostGroups, c.machines };
+    };
+
+    fetch(command, target);
 }
 
 void PushAgain::retryFailed(const QString& command)
 {
-    m_client->request("GET", QStringLiteral("/admin/commands/%1/machines").arg(command), {},
-                      [this, command](int status, const QJsonObject& body)
-                      {
-                          if (status != 200)
-                          {
-                              return refused(status, body);
-                          }
+    auto done = [this, command](int status, const QJsonObject& body)
+    {
+        if (status != 200)
+        {
+            return refused(status, body);
+        }
 
-                          results::Sources s;
-                          s.commands.push_back({ command.toStdString(), QtJson::fromQt(body) });
-                          s.list = QtJson::fromQt(m_client->commands());
-                          s.machines = QtJson::fromQt(m_client->machines());
-                          PushTarget failed;
+        results::Sources s;
+        s.commands.push_back({ command.toStdString(), QtJson::fromQt(body) });
+        s.list = QtJson::fromQt(m_client->commands());
+        s.machines = QtJson::fromQt(m_client->machines());
+        PushTarget failed;
 
-                          for (const results::Row& r : results::Report::read(s).rows)
-                          {
-                              if (r.state == results::Row::State::Failed)
-                              {
-                                  failed.machines.push_back(r.machine);
-                              }
-                          }
+        for (const results::Row& r : results::Report::read(s).rows)
+        {
+            if (r.state == results::Row::State::Failed)
+            {
+                failed.machines.push_back(r.machine);
+            }
+        }
 
-                          if (failed.isEmpty())
-                          {
-                              return m_console.notice(QStringLiteral("It failed nowhere."), Tone::Neutral);
-                          }
+        if (failed.isEmpty())
+        {
+            return m_console.notice(QStringLiteral("It failed nowhere."), Tone::Neutral);
+        }
 
-                          fetch(command,
-                                [failed](const fleet::Command& sent)
-                                {
-                                    return among(failed, sent);
-                                });
-                      });
+        auto target = [failed](const fleet::Command& sent)
+        {
+            return among(failed, sent);
+        };
+
+        fetch(command, std::move(target));
+    };
+
+    m_client->request("GET", QStringLiteral("/admin/commands/%1/machines").arg(command), {}, std::move(done));
 }
 
 // Where it failed is the server's word. A command that named its machines goes to none but those.
@@ -82,11 +90,12 @@ PushTarget PushAgain::among(PushTarget failed, const fleet::Command& sent)
 {
     if (!sent.allMachines && sent.hostGroups.empty())
     {
-        std::erase_if(failed.machines,
-                      [&](const std::string& m)
-                      {
-                          return std::find(sent.machines.begin(), sent.machines.end(), m) == sent.machines.end();
-                      });
+        const auto matches = [&](const std::string& m)
+        {
+            return std::ranges::find(sent.machines, m) == sent.machines.end();
+        };
+
+        std::erase_if(failed.machines, matches);
     }
 
     return failed;
@@ -94,34 +103,33 @@ PushTarget PushAgain::among(PushTarget failed, const fleet::Command& sent)
 
 void PushAgain::fetch(const QString& command, std::function<PushTarget(const fleet::Command&)> target)
 {
-    m_client->request("GET", QStringLiteral("/admin/commands/%1/envelope").arg(command), {},
-                      [this, command, target = std::move(target)](int status, const QJsonObject& body)
-                      {
-                          if (status != 200)
-                          {
-                              return refused(status, body);
-                          }
+    auto done = [this, command, target = std::move(target)](int status, const QJsonObject& body)
+    {
+        if (status != 200)
+        {
+            return refused(status, body);
+        }
 
-                          if (body.value(u"envelope").toObject().isEmpty())
-                          {
-                              return m_console.notice(QStringLiteral("The server no longer has that command."),
-                                                      Tone::Neutral);
-                          }
+        if (body.value(u"envelope").toObject().isEmpty())
+        {
+            return m_console.notice(QStringLiteral("The server no longer has that command."), Tone::Neutral);
+        }
 
-                          std::string why;
-                          const QByteArray envelope =
-                              QJsonDocument(body.value(u"envelope").toObject()).toJson(QJsonDocument::Compact);
-                          const auto sent = fleet::SentCommand::read(envelope.toStdString(), command.toStdString(),
-                                                                     m_console.trust(), base::Time::now(), &why);
+        std::string why;
+        const QByteArray envelope = QJsonDocument(body.value(u"envelope").toObject()).toJson(QJsonDocument::Compact);
+        const auto sent = fleet::SentCommand::read(envelope.toStdString(), command.toStdString(), m_console.trust(),
+                                                   base::Time::now(), &why);
 
-                          if (!sent)
-                          {
-                              return m_console.notice(
-                                  QStringLiteral("Not sent again. %1").arg(QString::fromStdString(why)), Tone::Danger);
-                          }
+        if (!sent)
+        {
+            return m_console.notice(QStringLiteral("Not sent again. %1").arg(QString::fromStdString(why)),
+                                    Tone::Danger);
+        }
 
-                          offer(*sent, target(*sent));
-                      });
+        offer(*sent, target(*sent));
+    };
+
+    m_client->request("GET", QStringLiteral("/admin/commands/%1/envelope").arg(command), {}, std::move(done));
 }
 
 void PushAgain::draft(const fleet::Command& wanted, const QString& by)
@@ -132,7 +140,8 @@ void PushAgain::draft(const fleet::Command& wanted, const QString& by)
 void PushAgain::offer(fleet::Command sent, const PushTarget& target, const QString& from)
 {
     if (!sent.sealedScript.empty())
-    { // it is encrypted anew for the machines it goes to now
+    {
+        // it is encrypted anew for the machines it goes to now
         const auto script = m_console.open(sent);
 
         if (!script)
@@ -153,7 +162,8 @@ void PushAgain::offer(fleet::Command sent, const PushTarget& target, const QStri
     }
 
     if (sent.action == CommandAction::RunScript)
-    { // that confirmation asks for two signatures only when the trust file does
+    {
+        // that confirmation asks for two signatures only when the trust file does
         if (sent.needsTwo && !m_console.needsTwo(sent.action))
         {
             return m_console.notice(

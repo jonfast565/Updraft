@@ -45,11 +45,12 @@ void KeyCheck::start()
                    .arg(QString::fromStdString(ActivationClient::maskKey(m_session.activationKey())),
                         QUrl(QString::fromStdString(m_session.activation().url)).host()));
     emit changed();
-    m_client->start(m_session.activationRequest(),
-                    [this](const ActivationOutcome& o)
-                    {
-                        answered(o);
-                    });
+    const auto err = [this](const ActivationOutcome& o)
+    {
+        answered(o);
+    };
+
+    m_client->start(m_session.activationRequest(), err);
 }
 
 void KeyCheck::answered(const ActivationOutcome& o)

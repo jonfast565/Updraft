@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MessageController.h                                                                 |
+// | Description: Messages of the publishers for the person at the machine: a notification, or a      |
+// |              window for an urgent one, and a menu item until each was opened.                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/MessageClient.h"
+#include "updraft/client/ReceivedMessage.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/ui/Export.h"
 #include "updraft/ui/MessageNotice.h"
@@ -16,8 +24,9 @@
 namespace updraft::ui
 {
 
-// Messages of the publishers for the person at the machine: a notification, or a window for an urgent one, and a menu item until each was
-// opened. The agent hears that one was shown only when it really was: one that is muted here waits in the menu.
+// Messages of the publishers for the person at the machine: a notification, or a window for an urgent one, and a menu
+// item until each was opened. The agent hears that one was shown only when it really was: one that is muted here waits
+// in the menu.
 class UPDRAFT_UI_EXPORT MessageController : public QObject
 {
     Q_OBJECT

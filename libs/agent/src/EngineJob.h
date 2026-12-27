@@ -1,10 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        EngineJob.h                                                                         |
+// | Description: The agent engine's record of one install job, from resolving the release to the     |
+// |              health check.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The engine's job record, shared by AgentEngine.cpp and the work control in WorkControl.cpp. Private to the agent library.
+// The engine's job record, shared by AgentEngine.cpp and the work control in WorkControl.cpp. Private to the agent
+// library.
 
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/InstallLogStream.h"
-#include "updraft/base/Progress.h"
+#include "updraft/base/ProgressClock.h"
+#include "updraft/base/ProgressThrottle.h"
 #include "updraft/base/Version.h"
+#include "updraft/uds/OpProgress.h"
 
 #include <atomic>
 #include <memory>
@@ -22,11 +32,13 @@ struct AgentEngine::Job
     Release release;
     Manifest manifest;
     Artifact artifact;
-    std::string installedIn;             // where its setup put it; "" for a vendor installer
-    std::string program;                 // how to remove it, for the day it goes
-    std::string application, identifier; // what a disk image brought
-    std::vector<std::string> hosts;      // a pinned download may come from these
-    std::string openApp;                 // the application that has to be closed before this can be installed
+    std::string installedIn; // where its setup put it; "" for a vendor installer
+    std::string program;     // how to remove it, for the day it goes
+    // what a disk image brought
+    std::string application;
+    std::string identifier;
+    std::vector<std::string> hosts; // a pinned download may come from these
+    std::string openApp;            // the application that has to be closed before this can be installed
     std::string pkgPath;
     int downloadId = 0;
     bool trustAsked = false; // its manifest's signature failed once, and a newer trust file was looked for
@@ -37,7 +49,8 @@ struct AgentEngine::Job
     // one clock per job: every client shows the same elapsed time and time left
     base::ProgressClock clock;
     base::ProgressThrottle throttle{ 200 }; // each progress update is a database write and an IPC broadcast
-    std::string lastPhase, lastStage;
+    std::string lastPhase;
+    std::string lastStage;
     uds::OpProgress ops;
     std::atomic<bool> cancel{ false };
     std::atomic<bool> pause{ false }; // the install worker holds before its next op while set

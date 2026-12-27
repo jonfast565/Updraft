@@ -1,9 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtVersion.h                                                                         |
+// | Description: base::Version in Qt spellings, for widgets (the logic lives there).                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Version.h"
 #include "updraft/qt_convert/Export.h"
 
 #include <QString>
 #include <QStringList>
+
 #include <optional>
 
 namespace updraft

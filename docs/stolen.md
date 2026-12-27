@@ -34,4 +34,4 @@ A stolen server can answer anything. So every answer is one of these, and the li
 
 What stays: a stolen server chooses what a host group holds, unless the machine locks its groups. So a command to a group, other than a script, reaches whoever the server puts there. Name the machines where that matters.
 
-`tests/fleet_server/tst_stolen_server.cpp` and `aServerThatLies` in `tests/gui/fleet_ui/tst_console_core.cpp` try it with a server that lies.
+`tests/fleet_server/TstStolenServer.cpp` and `aServerThatLies` in `tests/gui/fleet_ui/TstConsoleCore.cpp` try it with a server that lies.

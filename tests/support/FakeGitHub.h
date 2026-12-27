@@ -1,8 +1,24 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FakeGitHub.h                                                                        |
+// | Description: Minimal HTTP/1.1 server emulating the parts of the GitHub REST API Updraft uses:    |
+// |              GET /repos/{o}/{r}/releases[?per_page&page] (Link pagination, ETag/304) GET         |
+// |              /repos/{o}/{r}/releases/latest | /tags/{tag} GET                                    |
+// |              /repos/{o}/{r}/releases/assets/{id} (Accept: octet-stream -> 302 to /dl/{id} on     |
+// |              altBaseUrl()) GET /repos/{o}/{r}/contents/{path} (Accept:                           |
+// |              application/vnd.github.raw) GET /dl/{id} (Range support) POST                       |
+// |              /repos/{o}/{r}/releases (create; 422 if the tag exists) POST                        |
+// |              /uploads/repos/{o}/{r}/releases/{id}/assets?name= (upload) PUT                      |
+// |              /repos/{o}/{r}/contents/{path} (create/update with blob-sha guard; 409 on a stale   |
+// |              sha) with fault injection (5xx, mid-body drops, throttling, rate limiting).         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "TestHttpServer.h"
-#include "Urls.h"
+#include "Url.h"
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -26,7 +42,8 @@ namespace updraft::test
 //   POST /uploads/repos/{o}/{r}/releases/{id}/assets?name=   (upload)
 //   PUT  /repos/{o}/{r}/contents/{path}           (create/update with blob-sha guard; 409 on a stale sha)
 // with fault injection (5xx, mid-body drops, throttling, rate limiting). Every request is recorded. It serves on its
-// own thread; the setters and getters below lock against it, and the plain knobs are set before the requests that use them.
+// own thread; the setters and getters below lock against it, and the plain knobs are set before the requests that use
+// them.
 class FakeGitHub
 {
 public:
@@ -53,7 +70,6 @@ public:
     void setFile(const std::string& owner, const std::string& repo, const std::string& path, const std::string& data);
     std::string assetData(std::int64_t id) const;
 
-    // --- fault injection ---
     std::atomic<int> failNext{ 0 };               // next N requests (any path) answer 500
     std::atomic<std::int64_t> dropDlAfter{ -1 };  // next /dl response closes the connection after N body bytes
     std::atomic<int> dropDlTimes{ 1 };            // how many /dl responses the drop applies to
@@ -80,16 +96,24 @@ private:
     struct Asset
     {
         std::int64_t id;
-        std::string owner, repo, tag, name, data;
+        std::string owner;
+        std::string repo;
+        std::string tag;
+        std::string name;
+        std::string data;
     };
 
     struct Rel
     {
         std::int64_t id;
-        std::string owner, repo, tag;
+        std::string owner;
+        std::string repo;
+        std::string tag;
         bool prerelease;
         std::vector<std::int64_t> assets;
     };
+
+    static std::int64_t number(const std::string& s);
 
     void handle(const Conn& c, const TestHttpServer::Request& r);
     bool route(const Conn& c, const Recorded& req, const std::string& path, const std::string& query);

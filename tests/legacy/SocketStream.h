@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SocketStream.h                                                                      |
+// | Description: A connection of the small client on a real socket, which can record what went over  |
+// |              it.                                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A connection of the small client on a real socket, and what went over it.
-#include "Sockets.h"
-#include "updraft/legacy/Host.h"
+#include "support/TcpSocket.h"
+#include "updraft/legacy/Stream.h"
 
 #include <algorithm>
 #include <cstdint>

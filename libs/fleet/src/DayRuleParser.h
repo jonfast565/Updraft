@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DayRuleParser.h                                                                     |
+// | Description: Reads a DayRule by its grammar: one function per rule (docs/schedule-rules.md).     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/DayRule.h"
 
@@ -9,8 +15,9 @@
 namespace updraft::fleet
 {
 
-// Reads a DayRule by its grammar: one function per rule (docs/schedule-rules.md). A function that doesn't match leaves the position where
-// it found it. What each attempt expected is kept for the farthest word reached, which is where the message points.
+// Reads a DayRule by its grammar: one function per rule (docs/schedule-rules.md). A function that doesn't match leaves
+// the position where it found it. What each attempt expected is kept for the farthest word reached, which is where the
+// message points.
 class DayRuleParser
 {
 public:
@@ -103,7 +110,8 @@ private:
     bool shareTimes(std::vector<Part>* parts);
 
     std::vector<std::string> m_words;
-    std::size_t m_at = 0, m_far = 0;
+    std::size_t m_at = 0;
+    std::size_t m_far = 0;
     std::vector<std::string> m_wants;
     std::string m_problem;
 };

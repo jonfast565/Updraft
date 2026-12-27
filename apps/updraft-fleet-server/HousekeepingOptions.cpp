@@ -1,5 +1,7 @@
 #include "HousekeepingOptions.h"
 
+#include "Days.h"
+#include "OwnLimit.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
@@ -10,14 +12,6 @@ using updraft::base::Text;
 
 namespace
 {
-
-struct Days
-{
-    const char *name, *what;
-    int recommended;
-    std::optional<int> RetentionPolicy::* field;
-    int least = 1; // the shortest age accepted, other than 0
-};
 
 constexpr Days kDays[] =
 {
@@ -49,12 +43,6 @@ constexpr Days kDays[] =
     },
 };
 
-struct OwnLimit
-{
-    const char *name, *what;
-    int RetentionPolicy::* field;
-}; // limited unless the owner says otherwise
-
 constexpr OwnLimit kOwn[] =
 {
     {
@@ -68,11 +56,18 @@ constexpr OwnLimit kOwn[] =
         &RetentionPolicy::helpDays
     }
 };
+
 constexpr const char* kCap = "max-output-mib";
 constexpr int kRecommendedCap = 2048;
-constexpr std::int64_t kMaxDays = 36500, kMaxMib = 16 * 1024 * 1024; // a century, 16 TiB
+// a century, 16 TiB
+constexpr std::int64_t kMaxDays = 36500;
 
-bool whole(const std::string& name, const std::string& value, std::int64_t max, std::int64_t* out, std::string* err)
+constexpr std::int64_t kMaxMib = 16 * 1024 * 1024;
+
+}
+
+bool HousekeepingOptions::whole(const std::string& name, const std::string& value, std::int64_t max, std::int64_t* out,
+                                std::string* err)
 {
     const bool digits = !value.empty() && value.find_first_not_of("0123456789") == std::string::npos;
     if (digits && Text::toInt64(value, out) && *out <= max)
@@ -83,8 +78,6 @@ bool whole(const std::string& name, const std::string& value, std::int64_t max, 
     *err = "--" + name + " must be a whole number from 0 (keep forever) to " + std::to_string(max);
     return false;
 }
-
-} // namespace
 
 void HousekeepingOptions::add(CommandLine& c)
 {

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachinesDesk.h                                                                      |
+// | Description: The Machines page without its window: the list with its filters, the machine or     |
+// |              machines chosen, and what can be done with them.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/MachineAbout.h"
 #include "updraft/fleet_ui/MachineDetail.h"
@@ -104,7 +111,8 @@ public:
 
     const QStringList& groups() const { return m_groups; }
 
-    // The categories somebody gave values: [{id, name, values: [{tag, text}]}], where the tag is "" for any and "-" for not set.
+    // The categories somebody gave values: [{id, name, values: [{tag, text}]}], where the tag is "" for any and "-" for
+    // not set.
     QVariantList categories() const;
 
     QVariantMap values() const { return m_values; } // which value of each is looked for
@@ -202,12 +210,24 @@ private:
     MachineDetail m_detail;
     MachineAbout m_about;
     QTimer m_typing;
-    QString m_search, m_status, m_group, m_tag, m_smart;
-    QVariantMap m_values;              // category: tag, or "-"
-    QString m_typed, m_where, m_found; // m_where: the condition the list is held to
-    QDateTime m_foundAt;               // when the server last answered m_where
-    bool m_wrong = false, m_stale = false, m_searching = false, m_got = false;
-    QStringList m_groups, m_tags; // in use, for the filters
+    QString m_search;
+    QString m_status;
+    QString m_group;
+    QString m_tag;
+    QString m_smart;
+    QVariantMap m_values; // category: tag, or "-"
+    // m_where: the condition the list is held to
+    QString m_typed;
+    QString m_where;
+    QString m_found;
+    QDateTime m_foundAt; // when the server last answered m_where
+    bool m_wrong = false;
+    bool m_stale = false;
+    bool m_searching = false;
+    bool m_got = false;
+    // in use, for the filters
+    QStringList m_groups;
+    QStringList m_tags;
     QStringList m_forgetting;
     std::function<QString()> m_askPath;
 };

@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacFile.h                                                                           |
+// | Description: Files through the File Manager.                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/Stream.h"
 
 #include <Files.h>
 #include <memory>

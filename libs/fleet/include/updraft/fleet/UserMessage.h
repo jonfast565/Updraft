@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        UserMessage.h                                                                       |
+// | Description: What a publisher tells the people at the machines.                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
@@ -9,8 +15,8 @@
 namespace updraft::fleet
 {
 
-// What a publisher tells the people at the machines. Plain text: it holds no link and no markup, and who it is from is told by its
-// signature, never by the text.
+// What a publisher tells the people at the machines. Plain text: it holds no link and no markup, and who it is from is
+// told by its signature, never by the text.
 struct UPDRAFT_FLEET_EXPORT UserMessage
 {
     static constexpr std::size_t kMaxTitle = 80; // UTF-16 units, as a form counts them

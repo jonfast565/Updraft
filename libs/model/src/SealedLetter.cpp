@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 
+#include <cstdint>
 #include <utility>
 
 namespace updraft
@@ -15,11 +16,11 @@ namespace
 constexpr std::string_view kMark = "L1";
 constexpr std::size_t kTag = 4;
 
-std::string textKey(std::string_view key, std::string_view about)
-{
-    return Crypto::hmacSha256("updraft letter 1: text " + Crypto::sha256(about), key);
 }
 
+std::string SealedLetter::textKey(std::string_view key, std::string_view about)
+{
+    return Crypto::hmacSha256("updraft letter 1: text " + Crypto::sha256(about), key);
 }
 
 std::string SealedLetter::tag(std::string_view oneTime, std::string_view reader)
@@ -96,8 +97,8 @@ SealedLetter::Opened SealedLetter::open(std::string_view mySecret, std::string_v
         return out;
     }
 
-    const std::string_view me = mySecret.substr(Crypto::kSecretKeyBytes - Crypto::kPublicKeyBytes),
-                           oneTime = letter.substr(4, Crypto::kPublicKeyBytes);
+    const std::string_view me = mySecret.substr(Crypto::kSecretKeyBytes - Crypto::kPublicKeyBytes);
+    const std::string_view oneTime = letter.substr(4, Crypto::kPublicKeyBytes);
     const std::string mine = tag(oneTime, me);
     for (std::size_t i = 0; i < n; ++i)
     {

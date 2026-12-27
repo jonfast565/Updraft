@@ -13,10 +13,7 @@
 using namespace updraft;
 using agent::ProxmoxSetup;
 
-namespace
-{
-
-base::CommandLine options()
+base::CommandLine ProxmoxSetupCommand::options()
 {
     base::CommandLine c("updraftd proxmox-setup",
                         "Lets this server's agent make VMs on it. Run it as root on the Proxmox VE server.");
@@ -38,7 +35,7 @@ base::CommandLine options()
     return c;
 }
 
-bool isRoot()
+bool ProxmoxSetupCommand::isRoot()
 {
 #ifdef _WIN32
     return false;
@@ -47,7 +44,7 @@ bool isRoot()
 #endif
 }
 
-ProxmoxSetup::Options from(const base::CommandLine& c)
+ProxmoxSetup::Options ProxmoxSetupCommand::from(const base::CommandLine& c)
 {
     ProxmoxSetup::Options o;
     o.bridge = c.value("bridge");
@@ -63,13 +60,11 @@ ProxmoxSetup::Options from(const base::CommandLine& c)
     return o;
 }
 
-int fail(const std::string& why)
+int ProxmoxSetupCommand::fail(const std::string& why)
 {
     std::cerr << "error: " << why << "\n";
     return 1;
 }
-
-} // namespace
 
 int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
 {
@@ -107,11 +102,12 @@ int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
         return fail("cannot read " + file + ": " + why);
     }
 
-    ProxmoxSetup setup(from(c), agent::VmHost::processExec(2 * 60 * 1000, {}, true),
-                       [](const std::string& line)
-                       {
-                           std::cout << line << "\n";
-                       });
+    const auto log = [](const std::string& line)
+    {
+        std::cout << line << "\n";
+    };
+
+    ProxmoxSetup setup(from(c), agent::VmHost::processExec(2 * 60 * 1000, {}, true), log);
     const auto made = setup.run(*text, &why);
 
     if (!made)

@@ -190,20 +190,22 @@ bool PackageRunner::holdsLabel(const std::string& label) const
 
 bool PackageRunner::waits(const std::string& id) const
 {
-    return std::any_of(m_waiting.begin(), m_waiting.end(),
-                       [&](const Entry& e)
-                       {
-                           return e.id == id;
-                       });
+    const auto hasId = [&](const Entry& e)
+    {
+        return e.id == id;
+    };
+
+    return std::ranges::any_of(m_waiting, hasId);
 }
 
 bool PackageRunner::remove(const std::string& id)
 {
-    const auto it = std::find_if(m_waiting.begin(), m_waiting.end(),
-                                 [&](const Entry& e)
-                                 {
-                                     return e.id == id && !e.done;
-                                 });
+    const auto matches = [&](const Entry& e)
+    {
+        return e.id == id && !e.done;
+    };
+
+    const auto it = std::ranges::find_if(m_waiting, matches);
 
     if (it == m_waiting.end())
     {
@@ -228,11 +230,12 @@ bool PackageRunner::remove(const std::string& id)
 
 bool PackageRunner::hold(const std::string& id, bool held)
 {
-    const auto it = std::find_if(m_waiting.begin(), m_waiting.end(),
-                                 [&](const Entry& e)
-                                 {
-                                     return e.id == id && !e.done;
-                                 });
+    const auto matches = [&](const Entry& e)
+    {
+        return e.id == id && !e.done;
+    };
+
+    const auto it = std::ranges::find_if(m_waiting, matches);
 
     if (it == m_waiting.end())
     {
@@ -251,20 +254,22 @@ bool PackageRunner::hold(const std::string& id, bool held)
 
 bool PackageRunner::held(const std::string& id) const
 {
-    return std::any_of(m_waiting.begin(), m_waiting.end(),
-                       [&](const Entry& e)
-                       {
-                           return e.id == id && e.held;
-                       });
+    const auto matches = [&](const Entry& e)
+    {
+        return e.id == id && e.held;
+    };
+
+    return std::ranges::any_of(m_waiting, matches);
 }
 
 void PackageRunner::runNext()
 {
-    const auto next = std::find_if(m_waiting.begin(), m_waiting.end(),
-                                   [](const Entry& e)
-                                   {
-                                       return !e.held;
-                                   });
+    const auto matches = [](const Entry& e)
+    {
+        return !e.held;
+    };
+
+    const auto next = std::ranges::find_if(m_waiting, matches);
 
     if (m_running || next == m_waiting.end())
     {
@@ -315,17 +320,20 @@ void PackageRunner::runNext()
     const bool own = bool(m_running->done); // the agent's own work has no command to stream output to
     o.output.onChunk = [this, alive, id, own](ScriptChunk c)
     {
-        if (!own)
+        if (own)
         {
-            m_scheduler.post(
-                [this, alive, id, c]
-                {
-                    if (*alive && m_host.chunk)
-                    {
-                        m_host.chunk(id, c);
-                    }
-                });
+            return;
         }
+
+        auto path = [this, alive, id, c]
+        {
+            if (*alive && m_host.chunk)
+            {
+                m_host.chunk(id, c);
+            }
+        };
+
+        m_scheduler.post(std::move(path));
     };
 
     if (m_host.log && !m_running->upkeep)
@@ -336,19 +344,21 @@ void PackageRunner::runNext()
                 (m_kind && !(system && o.os != OsUpdates::Os::Linux) ? " with " + PackageManager::name(*m_kind) : ""));
     }
 
-    m_worker = std::thread(
-        [this, alive, id, packages = m_running->packages, o]
+    auto work = [this, alive, id, packages = m_running->packages, o]
+    {
+        const PackageJob::Result r = PackageJob::run(packages, o);
+        auto path = [this, alive, id, r]
         {
-            const PackageJob::Result r = PackageJob::run(packages, o);
-            m_scheduler.post(
-                [this, alive, id, r]
-                {
-                    if (*alive)
-                    {
-                        onDone(id, r);
-                    }
-                });
-        });
+            if (*alive)
+            {
+                onDone(id, r);
+            }
+        };
+
+        m_scheduler.post(std::move(path));
+    };
+
+    m_worker = std::thread(std::move(work));
 }
 
 void PackageRunner::onDone(const std::string& id, const PackageJob::Result& r)
@@ -503,11 +513,12 @@ void PackageRunner::save() const
         return m_host.save({});
     }
 
-    const bool commands = (m_running && !m_running->done) || std::any_of(m_waiting.begin(), m_waiting.end(),
-                                                                         [](const Entry& e)
-                                                                         {
-                                                                             return !e.done;
-                                                                         });
+    const auto matches = [](const Entry& e)
+    {
+        return !e.done;
+    };
+
+    const bool commands = (m_running && !m_running->done) || std::ranges::any_of(m_waiting, matches);
     if (!commands)
     {
         return m_host.save({});

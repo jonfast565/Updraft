@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Waiting.h                                                                           |
+// | Description: Things that strangers can begin and that wait for their next step, in memory and    |
+// |              bounded.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <algorithm>
 #include <cstddef>
@@ -11,15 +18,18 @@
 namespace updraft::accounts
 {
 
-// Things that strangers can begin and that wait for their next step, in memory and bounded. None is refused for want of room: an address, a site,
-// and when all is full whoever holds the most, lose their own oldest instead. T has `network`, `site` and `until`. Not thread-safe.
+// Things that strangers can begin and that wait for their next step, in memory and bounded. None is refused for want of
+// room: an address, a site, and when all is full whoever holds the most, lose their own oldest instead. T has
+// `network`, `site` and `until`. Not thread-safe.
 template <class T>
 class Waiting
 {
 public:
     struct Limits
     {
-        std::size_t perNetwork, perSite, most;
+        std::size_t perNetwork;
+        std::size_t perSite;
+        std::size_t most;
     };
 
     explicit Waiting(Limits l)
@@ -28,11 +38,12 @@ public:
 
     std::vector<T> dropOver(std::int64_t now)
     {
-        return drop(
-            [now](const T& e)
-            {
-                return e.until <= now;
-            });
+        auto ids = [now](const T& e)
+        {
+            return e.until <= now;
+        };
+
+        return drop(std::move(ids));
     }
 
     // What had to go for it.
@@ -48,37 +59,38 @@ public:
             network += e.what.network == one.network;
         }
 
-        const auto most = std::max_element(bySite.begin(), bySite.end(),
-                                           [](const auto& a, const auto& b)
-                                           {
-                                               return a.second < b.second;
-                                           });
+        const auto isBefore = [](const auto& a, const auto& b)
+        {
+            return a.second < b.second;
+        };
+
+        const auto most = std::ranges::max_element(bySite, isBefore);
         if (network >= m_limits.perNetwork)
         {
-            dropOldest(
-                [&](const T& e)
-                {
-                    return e.network == one.network;
-                },
-                &gone);
+            const auto l1 = [&](const T& e)
+            {
+                return e.network == one.network;
+            };
+
+            dropOldest(l1, &gone);
         }
         else if (bySite[one.site] >= m_limits.perSite)
         {
-            dropOldest(
-                [&](const T& e)
-                {
-                    return e.site == one.site;
-                },
-                &gone);
+            const auto l1 = [&](const T& e)
+            {
+                return e.site == one.site;
+            };
+
+            dropOldest(l1, &gone);
         }
         else if (m_items.size() >= m_limits.most)
         {
-            dropOldest(
-                [site = most->first](const T& e)
-                {
-                    return e.site == site;
-                },
-                &gone);
+            auto l1 = [site = most->first](const T& e)
+            {
+                return e.site == site;
+            };
+
+            dropOldest(std::move(l1), &gone);
         }
 
         m_items.insert_or_assign(key, Item

@@ -2,6 +2,7 @@
 
 #include <QJsonDocument>
 #include <QPointer>
+
 #include <utility>
 
 namespace updraft::fleet_ui
@@ -11,11 +12,12 @@ ConfirmDesk::ConfirmDesk(QtFleetClient* client, QObject* parent)
     : QObject(parent),
       m_client(client)
 {
-    client->setConfirm(
-        [self = QPointer(this)](std::function<void(bool)> then)
-        {
-            self ? self->ask(std::move(then)) : then(false);
-        });
+    auto confirm = [self = QPointer(this)](std::function<void(bool)> then)
+    {
+        self ? self->ask(std::move(then)) : then(false);
+    };
+
+    client->setConfirm(std::move(confirm));
 }
 
 ConfirmDesk::~ConfirmDesk() = default;
@@ -46,27 +48,28 @@ void ConfirmDesk::confirm(const QString& code)
     emit changed();
     const QByteArray body =
         QJsonDocument(QJsonObject{ { QStringLiteral("code"), code.trimmed() } }).toJson(QJsonDocument::Compact);
-    m_client->request("POST", QStringLiteral("/admin/session/confirm"), body,
-                      [self = QPointer(this), round = m_round](int status, const QJsonObject& answer)
-                      {
-                          if (!self || round != self->m_round)
-                          {
-                              return;
-                          }
+    auto done = [self = QPointer(this), round = m_round](int status, const QJsonObject& answer)
+    {
+        if (!self || round != self->m_round)
+        {
+            return;
+        }
 
-                          self->m_busy = false;
+        self->m_busy = false;
 
-                          if (status == 200)
-                          {
-                              return self->tell(true);
-                          }
+        if (status == 200)
+        {
+            return self->tell(true);
+        }
 
-                          const QString why = answer[u"message"].toString();
-                          self->m_problem = status == 0     ? tr("Can't reach the fleet server.")
-                                            : why.isEmpty() ? tr("The server refused it (HTTP %1).").arg(status)
-                                                            : why;
-                          emit self->changed();
-                      });
+        const QString why = answer[u"message"].toString();
+        self->m_problem = status == 0     ? tr("Can't reach the fleet server.")
+                          : why.isEmpty() ? tr("The server refused it (HTTP %1).").arg(status)
+                                          : why;
+        emit self->changed();
+    };
+
+    m_client->request("POST", QStringLiteral("/admin/session/confirm"), body, std::move(done));
 }
 
 void ConfirmDesk::close()

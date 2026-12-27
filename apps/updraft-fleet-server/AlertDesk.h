@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AlertDesk.h                                                                         |
+// | Description: Raises an alert when a machine is not heard of any more or fails a rule somebody    |
+// |              chose, and tells people about it (docs/alerts.md).                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AlertMessage.h"
 #include "AlertSender.h"
@@ -6,6 +13,7 @@
 #include "MachineStore.h"
 
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include <functional>
 #include <map>
@@ -15,17 +23,20 @@
 #include <string>
 #include <vector>
 
-// Raises an alert when a machine is not heard of any more or fails a rule somebody chose, and tells people about it (docs/alerts.md).
+// Raises an alert when a machine is not heard of any more or fails a rule somebody chose, and tells people about it
+// (docs/alerts.md).
 //
 //   GET  /admin/alerts                 {"alerts":[...], "silences":[...], "on", "quiet", "stuck"}
 //   POST /admin/alerts/acknowledge     {"alerts":[<id>, ...]}
 //   POST /admin/alerts/silence         {"machine" or "tag", "until"}: raised as ever, but nobody is told; "" ends it
-//   GET, PUT /admin/alerts/settings    fleet::AlertSettings, without its secrets; with "reach": how fast silence is noticed
-//   POST /admin/alerts/test            {"by":"mail"|"webhook", "settings":{...}}: sends one message with what is in the form
+//   GET, PUT /admin/alerts/settings    fleet::AlertSettings, without its secrets; with "reach": how fast silence is
+//   noticed POST /admin/alerts/test            {"by":"mail"|"webhook", "settings":{...}}: sends one message with what
+//   is in the form
 // Who may ask is in accounts::EndpointTable. Everything here happens with the server's lock held but the sending.
 //
-// What can't be judged neither raises nor ends an alert. What a person changed (an exception, a rule, a machine forgotten) ends it without a
-// message. A receiver that doesn't answer is asked again, and gets then what is true by then.
+// What can't be judged neither raises nor ends an alert. What a person changed (an exception, a rule, a machine
+// forgotten) ends it without a message. A receiver that doesn't answer is asked again, and gets then what is true by
+// then.
 class AlertDesk
 {
 public:
@@ -41,10 +52,14 @@ public:
     static constexpr std::size_t kMostListed = 1000;
     static constexpr int kMaxSilentDays = 90;
 
-    // Something that is there or not, and that somebody else knows: a request for help, somebody who administers a machine for a time. It is raised at once, and gone without a message.
+    // Something that is there or not, and that somebody else knows: a request for help, somebody who administers a
+    // machine for a time. It is raised at once, and gone without a message.
     struct Event
     {
-        std::string key, machine, since, evidence;
+        std::string key;
+        std::string machine;
+        std::string since;
+        std::string evidence;
     }; // key: "<kind>:<which>", in place of a rule
 
     struct Around
@@ -129,12 +144,15 @@ private:
     Around m_around;
     AlertSettings m_settings;
     TimePoint m_start{};
-    std::map<Key, Alert> m_open;                       // of this tick
-    std::vector<MachineStore::Contact> m_contacts;     // the same
-    std::map<std::string, TimePoint> m_heard, m_lines; // since the server started
-    std::set<std::string> m_live;                      // machines that use the live channel
-    std::set<std::string> m_asked;                     // machines whose rules are looked at next
-    bool m_all = true, m_news = false;
+    std::map<Key, Alert> m_open;                   // of this tick
+    std::vector<MachineStore::Contact> m_contacts; // the same
+    // since the server started
+    std::map<std::string, TimePoint> m_heard;
+    std::map<std::string, TimePoint> m_lines;
+    std::set<std::string> m_live;  // machines that use the live channel
+    std::set<std::string> m_asked; // machines whose rules are looked at next
+    bool m_all = true;
+    bool m_news = false;
     TimePoint m_dropped{};
     Receiver m_receivers[2]{ Receiver("mail"), Receiver("webhook") };
     std::mutex m_resultLock;

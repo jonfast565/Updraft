@@ -1,8 +1,10 @@
 #include "updraft/uds/Files.h"
-#include "Place.h"
 
+#include "AtomicFile.h"
+#include "Place.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 
@@ -10,8 +12,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <random>
-
 #ifdef _WIN32
 #include <windows.h>
 #include <aclapi.h>
@@ -35,7 +35,14 @@ using base::Fs;
 namespace
 {
 
-bool fail(std::string* err, const std::string& why)
+bool isDir(const std::string& p)
+{
+    return fs::is_directory(AtomicFile::targetStatus(p));
+}
+
+}
+
+bool Files::fail(std::string* err, const std::string& why)
 {
     if (err)
     {
@@ -45,455 +52,20 @@ bool fail(std::string* err, const std::string& why)
     return false;
 }
 
-std::string errnoText()
-{
-    return std::strerror(errno);
-}
-#ifdef __linux__
-constexpr const char* kLabel = "security.selinux";
-#endif
-
-fs::file_status linkStatus(const std::string& p)
-{
-    std::error_code ec;
-    return fs::symlink_status(Fs::path(p), ec);
-}
-
-fs::file_status targetStatus(const std::string& p)
-{
-    std::error_code ec;
-    return fs::status(Fs::path(p), ec);
-}
-
-bool isLink(const std::string& p)
-{
-    return fs::is_symlink(linkStatus(p));
-}
-
-bool isDir(const std::string& p)
-{
-    return fs::is_directory(targetStatus(p));
-}
-
-bool exists(const std::string& p)
-{
-    return fs::exists(targetStatus(p));
-} // follows links: a dangling one is missing
-
-// QDir::cleanPath: '/' separated, no empty or "." parts, ".." folded where it can be, no trailing '/'.
-std::string cleanPath(std::string path)
-{
-#ifdef _WIN32
-    for (char& c : path)
-    {
-        if (c == '\\')
-        {
-            c = '/';
-        }
-    }
-#endif
-
-    if (path.empty())
-    {
-        return path;
-    }
-
-    const bool abs = path[0] == '/';
-    std::vector<std::string> parts;
-
-    for (const std::string& p : base::Text::split(path, '/'))
-    {
-        if (p.empty() || p == ".")
-        {
-            continue;
-        }
-
-        if (p == ".." && !parts.empty() && parts.back() != "..")
-        {
-            parts.pop_back();
-            continue;
-        }
-
-        if (p == ".." && abs && parts.empty())
-        {
-            continue;
-        }
-
-        parts.push_back(p);
-    }
-
-    const std::string joined = base::Text::join(parts, "/");
-
-    if (abs)
-    {
-        return "/" + joined;
-    }
-
-    return joined.empty() ? "." : joined;
-}
-
-// QFileInfo::path(): the folder part, "." when there is none.
-std::string folderOf(const std::string& path)
-{
-    const std::size_t slash = path.rfind('/');
-
-    if (slash == std::string::npos)
-    {
-        return ".";
-    }
-
-    return slash == 0 ? "/" : path.substr(0, slash);
-}
-
-std::string absoluteFolderOf(const std::string& path)
+std::string Files::absoluteFolderOf(const std::string& path)
 {
     std::error_code ec;
     const fs::path p = Fs::path(path);
     const std::string abs = p.is_absolute() ? path : Fs::utf8(fs::current_path(ec) / p);
-    return folderOf(cleanPath(abs));
+    return AtomicFile::folderOf(AtomicFile::cleanPath(abs));
 }
 
-std::string canonical(const std::string& p)
+std::string Files::canonical(const std::string& p)
 {
     std::error_code ec;
     const fs::path c = fs::canonical(Fs::path(p), ec);
     return ec ? std::string() : Fs::utf8(c.generic_u8string()); // '/' on Windows too, as Fs::cleanPath writes it
 }
-
-int umaskMode()
-{
-#ifdef _WIN32
-    return 0666;
-#else
-    const mode_t m = ::umask(0);
-    ::umask(m);
-    return 0666 & ~int(m);
-#endif
-}
-
-// What QSaveFile did: write a sibling temp file, then rename it over the final name. A symlink at the name is written
-// through to its target; an existing file's permissions are kept.
-class AtomicFile
-{
-public:
-    enum class Link
-    {
-        WriteThrough,
-        Replace
-    };
-    explicit AtomicFile(const std::string& path, Link link = Link::WriteThrough,
-                        [[maybe_unused]] bool shut = false) // shut: nobody else can open it before it is whole
-        : m_final(Place::guarded() || link == Link::Replace ? path : resolve(path))
-#ifndef _WIN32
-          ,
-          m_at(m_final, Place::Missing::Fail, link == Link::Replace ? Place::LastLink::Keep : Place::LastLink::Follow)
-#endif
-    {
-        const std::string suffix = ".tmp-" + std::to_string(std::random_device()());
-#ifdef _WIN32
-        m_temp = m_final + suffix;
-        const int mode = Files::modeOf(m_final);
-        m_mode = mode >= 0 ? mode : umaskMode();
-
-        if (m_why = Place::refusal(m_final); !m_why.empty())
-        {
-            return;
-        }
-
-        if (shut && !makeShut(m_temp))
-        {
-            m_why = "it can't be made";
-            return;
-        }
-
-        m_out.open(Fs::path(m_temp), std::ios::binary | std::ios::trunc);
-        m_open = bool(m_out);
-#else
-        if (!m_at.ok())
-        {
-            m_why = m_at.why();
-            return;
-        }
-
-        m_temp = m_at.name() + suffix;
-        struct stat st{};
-        m_there = ::fstatat(m_at.folder(), m_at.name(), &st, 0) == 0;
-        m_mode = m_there ? Place::copiedMode(st) : umaskMode();
-        m_fd = ::openat(m_at.folder(), m_temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-        m_open = m_fd >= 0;
-
-        if (!m_open)
-        {
-            m_why = errnoText();
-        }
-#endif
-    }
-
-    ~AtomicFile() { cancel(); }
-
-    AtomicFile(const AtomicFile&) = delete;
-    AtomicFile& operator=(const AtomicFile&) = delete;
-
-    bool isOpen() const { return m_open; }
-
-    // QSaveFile's rule: an existing file this process may not write is not replaced behind its back.
-    bool replacesReadOnly() const
-    {
-#ifdef _WIN32
-        return exists(m_final) && (targetStatus(m_final).permissions() & fs::perms::owner_write) == fs::perms::none;
-#else
-        return m_there && ::faccessat(m_at.folder(), m_at.name(), W_OK, 0) != 0;
-#endif
-    }
-
-    const std::string& finalPath() const { return m_final; }
-
-    const std::string& why() const { return m_why; }
-
-    void setMode(int mode) { m_mode = mode; }
-
-    void setRights(const Files::Rights& r)
-    {
-        m_mode = r.mode >= 0 ? r.mode : 0644;
-        m_rights = &r;
-    } // which has to outlive this
-
-    bool write(std::string_view data)
-    {
-#ifdef _WIN32
-        m_out.write(data.data(), std::streamsize(data.size()));
-        return bool(m_out);
-#else
-        for (std::size_t done = 0; done < data.size();)
-        {
-            const ssize_t n = ::write(m_fd, data.data() + done, data.size() - done);
-
-            if (n < 0 && errno == EINTR)
-            {
-                continue;
-            }
-
-            if (n <= 0)
-            {
-                m_why = errnoText();
-                return false;
-            }
-
-            done += std::size_t(n);
-        }
-
-        return true;
-#endif
-    }
-
-    bool commit()
-    {
-        if (!m_open)
-        {
-            return false;
-        }
-
-#ifdef _WIN32
-        m_out.close();
-        bool ok = bool(m_out);
-#else
-        bool ok = giveRights() && ::fchmod(m_fd, mode_t(m_mode)) == 0 &&
-                  ::fsync(m_fd) == 0; // the owner first: changing it takes set-id bits away
-
-        if (!ok)
-        {
-            m_why = errnoText();
-        }
-
-        ok = ::close(m_fd) == 0 && ok;
-        m_fd = -1;
-#endif
-        m_open = false;
-#ifdef _WIN32
-        std::error_code ec;
-
-        if (ok && m_rights && !m_rights->label.empty() && !giveLabel(m_temp, m_rights->label))
-        {
-            m_why = "its rights can't be set";
-            ok = false;
-        }
-
-        if (ok && m_rights && m_rights->label.empty() && !takeFoldersRights(m_temp))
-        {
-            m_why = "its rights can't be set";
-            ok = false;
-        }
-
-        if (ok)
-        {
-            fs::rename(Fs::path(m_temp), Fs::path(m_final), ec);
-        }
-
-        if (ok && !ec)
-        {
-            Files::setMode(m_final, m_mode);
-        }
-
-        if (ok && !ec)
-        {
-            return true;
-        }
-
-        if (ec)
-        {
-            m_why = ec.message();
-        }
-
-        fs::remove(Fs::path(m_temp), ec);
-#else
-        if (ok && ::renameat(m_at.folder(), m_temp.c_str(), m_at.folder(), m_at.name()) == 0)
-        {
-            return true;
-        }
-
-        if (ok)
-        {
-            m_why = errnoText();
-        }
-
-        ::unlinkat(m_at.folder(), m_temp.c_str(), 0);
-#endif
-        return false;
-    }
-
-    void cancel()
-    {
-        if (!m_open)
-        {
-            return;
-        }
-
-        m_open = false;
-#ifdef _WIN32
-        m_out.close();
-        std::error_code ec;
-        fs::remove(Fs::path(m_temp), ec);
-#else
-        ::close(m_fd);
-        m_fd = -1;
-        ::unlinkat(m_at.folder(), m_temp.c_str(), 0);
-#endif
-    }
-
-private:
-    static std::string resolve(const std::string& path)
-    {
-        if (!isLink(path))
-        {
-            return path;
-        }
-
-        std::error_code ec;
-        const fs::path target = fs::read_symlink(Fs::path(path), ec);
-
-        if (ec)
-        {
-            return path;
-        }
-
-        return target.is_absolute() ? Fs::utf8(target) : cleanPath(folderOf(path) + "/" + Fs::utf8(target));
-    }
-
-#ifdef _WIN32
-    static bool makeShut(const std::string& file)
-    {
-        SECURITY_ATTRIBUTES who{ sizeof who, nullptr, FALSE };
-
-        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)",
-                                                                  SDDL_REVISION_1, &who.lpSecurityDescriptor, nullptr))
-        {
-            return false;
-        }
-
-        const HANDLE h =
-            CreateFileW(Fs::path(file).c_str(), GENERIC_WRITE, 0, &who, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-        LocalFree(who.lpSecurityDescriptor);
-
-        if (h == INVALID_HANDLE_VALUE)
-        {
-            return false;
-        }
-
-        CloseHandle(h);
-        return true;
-    }
-
-    // Those a new file gets there: an empty list of its own, and what its folder hands down.
-    static bool takeFoldersRights(const std::string& file)
-    {
-        ACL none{};
-        std::wstring name = Fs::path(file).wstring();
-        return InitializeAcl(&none, sizeof none, ACL_REVISION) &&
-               SetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT,
-                                     DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION, nullptr,
-                                     nullptr, &none, nullptr) == ERROR_SUCCESS;
-    }
-
-    static bool giveLabel(const std::string& file, const std::string& sddl)
-    {
-        PSECURITY_DESCRIPTOR sd = nullptr;
-
-        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(Fs::path(sddl).c_str(), SDDL_REVISION_1, &sd,
-                                                                  nullptr))
-        {
-            return false;
-        }
-
-        const std::wstring name = Fs::path(file).wstring();
-        // Another owner than oneself takes a privilege: without it the access list alone has to do.
-        const bool ok = SetFileSecurityW(name.c_str(), OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, sd) ||
-                        SetFileSecurityW(name.c_str(), DACL_SECURITY_INFORMATION, sd);
-        LocalFree(sd);
-        return ok;
-    }
-#else
-    bool giveRights()
-    {
-        if (!m_rights)
-        {
-            return true;
-        }
-
-        if ((m_rights->owner >= 0 || m_rights->group >= 0) &&
-            ::fchown(m_fd, uid_t(m_rights->owner), gid_t(m_rights->group)) != 0)
-        {
-            return false;
-        }
-
-#ifdef __linux__
-        if (!m_rights->label.empty() &&
-            ::fsetxattr(m_fd, kLabel, m_rights->label.data(), m_rights->label.size(), 0) != 0 && errno != ENOTSUP)
-        {
-            return false;
-        }
-#endif
-
-        return true;
-    }
-#endif
-
-    const Files::Rights* m_rights = nullptr;
-    std::string m_final;
-#ifndef _WIN32
-    Place m_at;
-    bool m_there = false;
-#endif
-    std::string m_temp, m_why;
-    int m_mode = 0644;
-    bool m_open = false;
-#ifdef _WIN32
-    std::ofstream m_out;
-#else
-    int m_fd = -1;
-#endif
-};
-
-} // namespace
 
 // A file read from start to end. A reader in an administrator's process takes no link somebody else can change.
 class Files::Source
@@ -503,7 +75,7 @@ public:
     explicit Source(const std::string& path)
         : m_in(Fs::path(path), std::ios::binary)
     {
-        m_why = m_in ? std::string() : errnoText();
+        m_why = m_in ? std::string() : AtomicFile::errnoText();
     }
 
     std::ptrdiff_t read(char* to, std::size_t size)
@@ -518,11 +90,11 @@ public:
     {
         if (m_fd < 0)
         {
-            m_why = m_at.ok() ? errnoText() : m_at.why();
+            m_why = m_at.ok() ? AtomicFile::errnoText() : m_at.why();
         }
         else if (::fstat(m_fd, &m_stat) != 0)
         {
-            m_why = errnoText();
+            m_why = AtomicFile::errnoText();
         }
     }
 
@@ -569,7 +141,7 @@ private:
 
 int Files::modeOf(const std::string& path)
 {
-    const fs::file_status s = targetStatus(path);
+    const fs::file_status s = AtomicFile::targetStatus(path);
     return fs::exists(s) ? int(s.permissions() & fs::perms::all) : -1;
 }
 
@@ -609,7 +181,8 @@ bool Files::setMode(const std::string& path, int mode)
 
 bool Files::isInside(const std::string& child, const std::string& root)
 {
-    const std::string c = canonical(child), r = canonical(root);
+    const std::string c = canonical(child);
+    const std::string r = canonical(root);
     return !c.empty() && !r.empty() && c.rfind(r + "/", 0) == 0;
 }
 
@@ -620,7 +193,7 @@ bool Files::existsAny(const std::string& path)
 
 bool Files::isLink(const std::string& path)
 {
-    return uds::isLink(path);
+    return AtomicFile::isLink(path);
 }
 
 bool Files::isDir(const std::string& path)
@@ -630,17 +203,17 @@ bool Files::isDir(const std::string& path)
 
 bool Files::exists(const std::string& path)
 {
-    return uds::exists(path);
+    return AtomicFile::exists(path);
 }
 
 bool Files::isFile(const std::string& path)
 {
-    return fs::is_regular_file(targetStatus(path));
+    return fs::is_regular_file(AtomicFile::targetStatus(path));
 }
 
 std::string Files::folderOf(const std::string& path)
 {
-    return uds::folderOf(path);
+    return AtomicFile::folderOf(path);
 }
 
 std::string Files::fileName(const std::string& path)
@@ -652,7 +225,7 @@ std::vector<std::string> Files::missingDirs(const std::string& dir)
 {
     std::vector<std::string> chain;
 
-    std::string cur = cleanPath(dir);
+    std::string cur = AtomicFile::cleanPath(dir);
     while (!cur.empty() && !exists(cur))
     {
         chain.insert(chain.begin(), cur);
@@ -735,14 +308,15 @@ bool Files::renameOver(const std::string& from, const std::string& to, std::stri
     fs::rename(Fs::path(from), Fs::path(to), ec);
     return !ec || fail(err, ec.message());
 #else
-    const Place a(from), b(to);
+    const Place a(from);
+    const Place b(to);
 
     if (!a.ok() || !b.ok())
     {
         return fail(err, a.ok() ? b.why() : a.why());
     }
 
-    return ::renameat(a.folder(), a.name(), b.folder(), b.name()) == 0 || fail(err, errnoText());
+    return ::renameat(a.folder(), a.name(), b.folder(), b.name()) == 0 || fail(err, AtomicFile::errnoText());
 #endif
 }
 
@@ -814,6 +388,7 @@ bool Files::copy(const std::string& from, const std::string& to, bool rootOwned,
     setMode(to, modeOf(from));
     return true;
 }
+
 #else
 bool Files::copy(const std::string& from, const std::string& to, bool rootOwned, std::string* err)
 {
@@ -870,8 +445,8 @@ bool Files::copy(const std::string& from, const std::string& to, bool rootOwned,
     out.setMode(Place::copiedMode(in.status()));
     return out.commit() || failed(out.why());
 }
-#endif
 
+#endif
 bool Files::syncFile(const std::string& path, std::string* err)
 {
 #ifdef _WIN32
@@ -956,7 +531,7 @@ bool Files::copyTree(const std::string& from, const std::string& to, std::string
         return ensureParent(to, err) && (!existsAny(to) || removeTree(to, err)) && makeSymlink(target, to, err);
     }
 
-    if (fs::is_regular_file(targetStatus(from)))
+    if (fs::is_regular_file(AtomicFile::targetStatus(from)))
     {
         return copyFile(from, to, err);
     }
@@ -992,7 +567,7 @@ bool Files::copyTree(const std::string& from, const std::string& to, std::string
 
 bool Files::removeTree(const std::string& path, std::string* err)
 {
-    if (isLink(path) || fs::is_regular_file(targetStatus(path)))
+    if (isLink(path) || fs::is_regular_file(AtomicFile::targetStatus(path)))
     {
         return removeFileOrLink(path) || fail(err, "cannot remove " + path);
     }
@@ -1056,8 +631,8 @@ void Files::emptyAndRemove(const std::string& path)
 
     ::unlinkat(at.folder(), at.name(), AT_REMOVEDIR);
 }
-#endif
 
+#endif
 bool Files::moveTree(const std::string& from, const std::string& to, std::string* err)
 {
     if (!existsAny(from))
@@ -1311,6 +886,7 @@ bool Files::rightsOf(const std::string& path, Rights* out, std::string* err)
     out->mode = modeOf(path);
     return read || fail(err, "cannot read the rights of " + path);
 }
+
 #else
 bool Files::rightsOf(const std::string& path, Rights* out, std::string* err)
 {
@@ -1319,7 +895,7 @@ bool Files::rightsOf(const std::string& path, Rights* out, std::string* err)
 
     if (!at.look(&st))
     {
-        return fail(err, at.ok() ? errnoText() : at.why());
+        return fail(err, at.ok() ? AtomicFile::errnoText() : at.why());
     }
 
     if (!S_ISREG(st.st_mode))
@@ -1338,7 +914,7 @@ bool Files::rightsOf(const std::string& path, Rights* out, std::string* err)
 #ifdef __linux__
     const int fd = at.openRead();
     char label[512];
-    const ssize_t n = fd >= 0 ? ::fgetxattr(fd, kLabel, label, sizeof label) : -1;
+    const ssize_t n = fd >= 0 ? ::fgetxattr(fd, AtomicFile::kLabel, label, sizeof label) : -1;
 
     if (n > 0)
     {
@@ -1353,8 +929,8 @@ bool Files::rightsOf(const std::string& path, Rights* out, std::string* err)
 
     return true;
 }
-#endif
 
+#endif
 bool Files::guarded()
 {
     return Place::guarded();

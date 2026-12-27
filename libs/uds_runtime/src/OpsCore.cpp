@@ -26,7 +26,8 @@ OpOutcome opStrCmp(OpEnv&, const OpArgs& a)
 {
     // byte equality of valid UTF-8 is UTF-16 equality: interpolated text is always valid
     const bool eq = a.a[0] == a.a[1];
-    const int eqLabel = 2, neLabel = 3;
+    const int eqLabel = 2;
+    const int neLabel = 3;
 
     if (eq && !a.arg(eqLabel).empty())
     {
@@ -43,7 +44,8 @@ OpOutcome opStrCmp(OpEnv&, const OpArgs& a)
 
 OpOutcome opIntOp(OpEnv& env, const OpArgs& a)
 {
-    std::int64_t x = 0, y = 0;
+    std::int64_t x = 0;
+    std::int64_t y = 0;
 
     if (!Text::toInt64(Text::trimmedUnicode(a.a[1]), &x) || !Text::toInt64(Text::trimmedUnicode(a.a[3]), &y))
     {

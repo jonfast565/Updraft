@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RestartClient.h                                                                     |
+// | Description: The tray app's side of the agent's restart socket (agent::RestartEndpoint).         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/client/Export.h"
+#include "updraft/client/RestartPlan.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/io/Timer.h"
 #include "updraft/ipc/AsyncClient.h"
@@ -14,26 +21,8 @@
 namespace updraft::client
 {
 
-// A restart the agent has planned, as it told the tray app.
-struct UPDRAFT_CLIENT_EXPORT RestartPlan
-{
-    enum class Phase
-    {
-        Planned,
-        Warning,
-        Restarting
-    };
-    std::string command, by;
-    base::TimePoint at, latest; // when it happens, and the latest it can be put off to
-    Phase phase = Phase::Planned;
-    bool postpone = false; // it can still be put off
-
-    static std::optional<RestartPlan>
-    read(const base::Json& o); // null for "nothing planned" and for anything unreadable
-};
-
-// The tray app's side of the agent's restart socket (agent::RestartEndpoint). An agent whose owner has not turned restarts
-// on has none: then this only looks again now and then. Everything runs on the reactor's thread.
+// The tray app's side of the agent's restart socket (agent::RestartEndpoint). An agent whose owner has not turned
+// restarts on has none: then this only looks again now and then. Everything runs on the reactor's thread.
 class UPDRAFT_CLIENT_EXPORT RestartClient
 {
 public:

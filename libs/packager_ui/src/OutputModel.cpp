@@ -1,9 +1,9 @@
 #include "updraft/packager_ui/OutputModel.h"
 
-#include "updraft/github/Release.h"
+#include "updraft/github/RepoRef.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/packager/Packager.h"
-#include "updraft/publish/PolicyPublisher.h"
+#include "updraft/publish/Destination.h"
 
 #include <QDir>
 #include <QSettings>
@@ -29,11 +29,12 @@ OutputModel::OutputModel(QObject* parent)
 void OutputModel::setPick(PathPicker::Ask pick)
 {
     m_pick = std::move(pick);
-    m_key.setPick(
-        [this]
-        {
-            return m_pick(PathPicker::For::File, tr("Approval key file"), {});
-        });
+    const auto l1 = [this]
+    {
+        return m_pick(PathPicker::For::File, tr("Approval key file"), {});
+    };
+
+    m_key.setPick(l1);
 }
 
 void OutputModel::setGitHub(const std::string& api)
@@ -57,8 +58,6 @@ void OutputModel::chooseFolder()
     }
 }
 
-// ---- what is wrong with it ----
-
 QString OutputModel::folderProblem() const
 {
     return !inFolder() || folder().trimmed().isEmpty()
@@ -68,11 +67,12 @@ QString OutputModel::folderProblem() const
 
 QString OutputModel::repoProblem() const
 {
-    const bool spaces = std::any_of(m_repo.begin(), m_repo.end(),
-                                    [](QChar c)
-                                    {
-                                        return c.isSpace();
-                                    });
+    const auto isSpace = [](QChar c)
+    {
+        return c.isSpace();
+    };
+
+    const bool spaces = std::ranges::any_of(m_repo, isSpace);
     return m_repo.isEmpty() || (!spaces && RepoRef::parse(m_repo.toStdString()).isValid())
                ? QString()
                : tr("Give the repository as owner/repo");
@@ -185,11 +185,10 @@ QString OutputModel::problem() const
     return m_release && !m_key.ready() ? tr("Choose your approval key") : QString();
 }
 
-// ---- where it goes ----
-
 QString OutputModel::shown(const QString& path)
 {
-    const QString clean = QDir::cleanPath(path.trimmed()), home = QDir::homePath();
+    const QString clean = QDir::cleanPath(path.trimmed());
+    const QString home = QDir::homePath();
     const bool inside = clean == home || clean.startsWith(home + u'/');
     return QDir::toNativeSeparators(inside ? u'~' + clean.mid(home.size()) : clean);
 }
@@ -227,8 +226,6 @@ QString OutputModel::saveToken()
     emit changed();
     return {};
 }
-
-// ---- from one run to the next ----
 
 void OutputModel::restore(const QSettings& from)
 {

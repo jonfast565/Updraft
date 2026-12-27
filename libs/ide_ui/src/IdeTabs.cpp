@@ -24,11 +24,12 @@ IdeTabs::IdeTabs(QSettings* settings, QObject* parent)
         m_recent = m_settings->value(QStringLiteral("ide/recent")).toStringList().mid(0, kRecent);
     }
 
-    connect(this, &OpenDocuments::leaving, this,
-            [this](QObject* desk)
-            {
-                emit previewEnding(static_cast<IdeDesk*>(desk));
-            });
+    const auto onLeaving = [this](QObject* desk)
+    {
+        emit previewEnding(static_cast<IdeDesk*>(desk));
+    };
+
+    connect(this, &OpenDocuments::leaving, this, onLeaving);
     make();
 }
 
@@ -42,21 +43,24 @@ IdeDesk* IdeTabs::make()
             return isOpen(path, d);
         });
     connect(d, &IdeDesk::fileChanged, this, &IdeTabs::renamed);
-    connect(d, &IdeDesk::freed, this,
-            [this, d]
-            {
-                free(d);
-            });
-    connect(d, &IdeDesk::previewMade, this,
-            [this, d]
-            {
-                emit previewMade(d);
-            });
-    connect(d, &IdeDesk::previewEnding, this,
-            [this, d]
-            {
-                emit previewEnding(d);
-            });
+    auto onFreed = [this, d]
+    {
+        free(d);
+    };
+
+    connect(d, &IdeDesk::freed, this, std::move(onFreed));
+    auto onPreviewMade = [this, d]
+    {
+        emit previewMade(d);
+    };
+
+    connect(d, &IdeDesk::previewMade, this, std::move(onPreviewMade));
+    auto onPreviewEnding = [this, d]
+    {
+        emit previewEnding(d);
+    };
+
+    connect(d, &IdeDesk::previewEnding, this, std::move(onPreviewEnding));
     connect(d, &IdeDesk::fileUsed, this, &IdeTabs::used);
     add(d);
     return d;
@@ -132,7 +136,8 @@ void IdeTabs::open(const QString& path)
         return used(desk()->path());
     }
 
-    IdeDesk *was = desk(), *d = blank(was) ? was : make();
+    IdeDesk* was = desk();
+    IdeDesk* d = blank(was) ? was : make();
     const QString why = d->load(path);
 
     if (why.isEmpty())

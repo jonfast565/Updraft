@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Authorities.h                                                                       |
+// | Description: Whether a chain of certificates leads to an authority this computer trusts.         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Cms.h"
 #include "updraft/legacy/Host.h"
@@ -30,6 +36,9 @@ public:
 
 private:
     struct Pass;
+
+    static const unsigned char* bytes(std::string_view s);
+
     bool load(const std::string& file);
     std::string fetch(const mbedtls_x509_crt& of); // its authority's list into m_revoked
     static std::vector<std::string> lists(const mbedtls_x509_crt& of);

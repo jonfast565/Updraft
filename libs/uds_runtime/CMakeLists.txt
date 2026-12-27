@@ -1,6 +1,6 @@
 updraft_add_library(uds_runtime STATIC_TWIN
-  SOURCES src/SystemContext.cpp src/Files.cpp src/Place.cpp src/Undo.cpp src/Journal.cpp src/OpEnv.cpp
-          src/OpRegistry.cpp src/OpsCore.cpp src/OpsFile.cpp src/OpsText.cpp src/TextEdit.cpp src/OpsProc.cpp src/OpsEnvVars.cpp src/EnvSnippet.cpp src/OpsRegistry.cpp src/OpsSystem.cpp src/OpsServices.cpp src/OpsFileAssoc.cpp src/EnvWindows.cpp src/OpsPlatform.cpp src/SystemRules.cpp src/Registry.cpp src/Platform.cpp src/Interpreter.cpp src/Uninstall.cpp src/Prerequisites.cpp src/SystemProbe.cpp
+  SOURCES src/SystemContext.cpp src/AtomicFile.cpp src/Files.cpp src/Place.cpp src/FileUndo.cpp src/Undo.cpp src/Journal.cpp src/OpEnv.cpp
+          src/OpRegistry.cpp src/OpsCore.cpp src/OpsFile.cpp src/Paths.cpp src/Placer.cpp src/OpsText.cpp src/IniText.cpp src/JsonPath.cpp src/Command.cpp src/OpsProc.cpp src/Run.cpp src/EnvBackend.cpp src/OpsEnvVars.cpp src/PosixSnippetBackend.cpp src/Snippets.cpp src/EnvSnippet.cpp src/OpsRegistry.cpp src/Reg.cpp src/OpsSystem.cpp src/OpsServices.cpp src/Svc.cpp src/AssocNames.cpp src/MimeApps.cpp src/OpsFileAssoc.cpp src/EnvWindows.cpp src/WindowsRegistryEnvBackend.cpp src/OpsPlatform.cpp src/Shortcut.cpp src/SystemRules.cpp src/FileRegistry.cpp src/Registry.cpp src/JournaledFile.cpp src/LaunchServices.cpp src/SystemCommand.cpp src/WindowsShell.cpp src/Interpreter.cpp src/Interpreter.cpp src/Replayer.cpp src/Uninstall.cpp src/Prerequisites.cpp src/SystemProbe.cpp
   PUBLIC_LIBS Updraft::uds_lang)
 
 # Native macOS LaunchServices (file associations / default apps)
@@ -15,7 +15,7 @@ endif()
 # Native Windows support (real registry, .lnk shortcuts, SCM). Off by default; see the top-level option.
 if(UPDRAFT_WINDOWS_SUPPORT AND WIN32)
   foreach(t updraft_uds_runtime updraft_uds_runtime_static)
-    target_sources(${t} PRIVATE src/RegistryWin.cpp src/PlatformWin.cpp)
+    target_sources(${t} PRIVATE src/NativeRegistry.cpp src/RegistryWin.cpp src/PlatformWin.cpp)
     target_compile_definitions(${t} PRIVATE UPDRAFT_WINDOWS_SUPPORT)
     target_link_libraries(${t} PRIVATE ole32 shell32 advapi32)
   endforeach()

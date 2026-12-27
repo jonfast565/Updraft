@@ -1,14 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VmRunner.h                                                                          |
+// | Description: Runs signed virtual machine commands one at a time, touching only machines the      |
+// |              agent created.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Signed vm commands, one at a time on a worker thread. The owner's vms settings decide everything a command may use
-// (hypervisors, templates, networks, limits); the agent keeps a record of the VMs it created (by .vmx path or the hypervisor's id,
-// never by name alone) and starts, stops, suspends, resumes, deletes, snapshots or reverts only those. A command that is running is never
-// stopped or paused part-way: a hypervisor tool cut off while it makes a VM leaves it half made.
-
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
-#include "updraft/agent/ScriptRunner.h"
+#include "updraft/agent/OutputChunker.h"
+#include "updraft/agent/OwnedVm.h"
+#include "updraft/agent/ScriptChunk.h"
+#include "updraft/agent/VmCreate.h"
 #include "updraft/agent/VmHost.h"
-#include "updraft/agent/VmSnapshots.h"
+#include "updraft/agent/VmPower.h"
+#include "updraft/agent/VmSource.h"
 #include "updraft/io/Scheduler.h"
 
 #include <atomic>
@@ -20,20 +26,14 @@
 #include <thread>
 #include <vector>
 
+// Signed vm commands, one at a time on a worker thread. The owner's vms settings decide everything a command may use
+// (hypervisors, templates, networks, limits); the agent keeps a record of the VMs it created (by .vmx path or the
+// hypervisor's id, never by name alone) and starts, stops, suspends, resumes, deletes, snapshots or reverts only those.
+// A command that is running is never stopped or paused part-way: a hypervisor tool cut off while it makes a VM leaves
+// it half made.
+
 namespace updraft::agent
 {
-
-struct UPDRAFT_AGENT_EXPORT OwnedVm
-{
-    std::string name, hypervisor, id;
-    // What this agent last did to it and the hypervisor confirmed: created | started | stopped | suspended | resumed | reverted.
-    // Not the VM's state: someone may have used the hypervisor since. "" = not known (a record from before).
-    std::string lastOp;
-    std::optional<VmSnapshotList> snapshots = std::nullopt; // as the hypervisor last listed them; nullopt = not known
-    bool bootDisk = false;                                  // it was made with an iPXE boot disk or a seed disk
-    bool seeded =
-        false; // cloud-init set it up, which ties its network settings to its MAC: a copy needs a seed disk of its own
-};
 
 class UPDRAFT_AGENT_EXPORT VmRunner
 {
@@ -66,12 +66,12 @@ public:
     VmRunner(const VmRunner&) = delete;
     VmRunner& operator=(const VmRunner&) = delete;
 
-    // "" or the first reason: vms-off, needs-user, hypervisor-off, template, network, limit, exists, arch, not-ours, boot, busy,
-    // snapshots-off, snapshots-unsupported, no-source, source-hypervisor.
+    // "" or the first reason: vms-off, needs-user, hypervisor-off, template, network, limit, exists, arch, not-ours,
+    // boot, busy, snapshots-off, snapshots-unsupported, no-source, source-hypervisor.
     std::string refusal(const fleet::Vms& vms) const;
     bool start(const std::string& id, const fleet::Vms& vms);
-    // What a VM's screen shows: "" and a job to run on any thread ("" and the image, or why not), or a refusal: vms-off,
-    // pictures-off, not-ours, needs-user, hypervisor-off, pictures-unsupported.
+    // What a VM's screen shows: "" and a job to run on any thread ("" and the image, or why not), or a refusal:
+    // vms-off, pictures-off, not-ours, needs-user, hypervisor-off, pictures-unsupported.
     using Picture = std::function<std::string(std::string* image)>;
     std::string picture(const std::string& name, Picture* out) const;
     static std::string pictureType(std::string_view image); // png, ppm; "" for anything else
@@ -86,8 +86,8 @@ public:
 
     const std::vector<OwnedVm>& owned() const { return m_owned; }
 
-    // The names of all VMs on the host, by hypervisor, as the last look() found them; empty unless the owner lets any be copied.
-    // The boot server's address and loaders, once a boot helper has named its network.
+    // The names of all VMs on the host, by hypervisor, as the last look() found them; empty unless the owner lets any
+    // be copied. The boot server's address and loaders, once a boot helper has named its network.
     void setBoot(std::string url, std::map<std::string, std::string> ipxeFor)
     {
         m_opt.bootUrl = std::move(url);
@@ -106,7 +106,9 @@ public:
 private:
     struct Step
     {
-        std::string outcome, code, detail;
+        std::string outcome;
+        std::string code;
+        std::string detail;
     };
 
     static std::string pictureOf(VmHost& host, const std::string& id, std::string* image);
@@ -126,7 +128,8 @@ private:
     const OwnedVm* find(const std::string& name) const;
     Step runEntry(const fleet::VmEntry& e, OutputChunker& out);
     Step create(const fleet::VmEntry& e, OutputChunker& out);
-    // Every snapshot entry looked at before the first entry runs, so a command that cannot be done whole changes nothing.
+    // Every snapshot entry looked at before the first entry runs, so a command that cannot be done whole changes
+    // nothing.
     std::optional<Step> preflight(const std::vector<fleet::VmEntry>& entries, OutputChunker& out);
     Step snapshotOp(const fleet::VmEntry& e, OutputChunker& out);
     Step simpleOp(const fleet::VmEntry& e, OutputChunker& out);
@@ -148,7 +151,8 @@ private:
     Boot m_workerBoot; // likewise: setBoot() may change the options while it runs
     bool m_running = false;
     std::string m_runningId;
-    std::thread m_worker, m_looker;
+    std::thread m_worker;
+    std::thread m_looker;
     bool m_looking = false;
     std::map<std::string, std::vector<std::string>> m_others;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

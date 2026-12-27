@@ -1,14 +1,24 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Host.h                                                                              |
+// | Description: What the engine needs from the system it runs on.                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Time.h"
+#include "updraft/legacy/Address.h"
 #include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Export.h"
-#include "updraft/legacy/Address.h"
 #include "updraft/legacy/Paths.h"
 #include "updraft/legacy/Proxy.h"
-#include "updraft/base/Time.h"
+#include "updraft/legacy/ProxySettings.h"
+#include "updraft/legacy/RunRequest.h"
+#include "updraft/legacy/RunResult.h"
+#include "updraft/legacy/Step.h"
+#include "updraft/legacy/Stream.h"
 #include "updraft/model/ComputerDetails.h"
-#include "updraft/model/Manifest.h"
+#include "updraft/model/InstallerSpec.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -20,59 +30,9 @@
 namespace updraft::legacy
 {
 
-struct UPDRAFT_LEGACY_EXPORT RunRequest
-{
-    std::string file;   // the verified private copy
-    std::string folder; // a private folder to run it in
-    InstallerSpec::Type type = InstallerSpec::Type::Custom;
-    std::vector<std::string> args;
-    int timeoutSeconds = 3600;
-    std::int64_t size = 0;    // of the file, 0 = not said
-    bool attended = false;    // start it and return: its window is the point
-    std::string applications; // where an application from an archive goes, "" = the system's own folder
-    std::string output = {};  // a script's: the file, already there, that gets what it prints; "" = nowhere
-    std::optional<InstallerSpec::Signer>
-        signer = {};          // of the application in an archive, which signerProblem cannot see
-    std::string startIn = {}; // the folder a program starts in, "" = `folder`
-
-    const std::string& start() const { return startIn.empty() ? folder : startIn; }
-};
-
-struct UPDRAFT_LEGACY_EXPORT RunResult
-{
-    // Unknown: it was started, but this system cannot say how it ended. Never a success.
-    enum class End
-    {
-        NotStarted,
-        Exited,
-        TimedOut,
-        Unknown
-    };
-    End end = End::NotStarted;
-    int exitCode = -1;
-    std::string error; // why it did not start
-};
-
 class Computer;
 class Screen;
 class SystemAccess;
-
-// An open file, or a connection to a server.
-class UPDRAFT_LEGACY_EXPORT Stream
-{
-public:
-    virtual ~Stream() = default;
-    virtual std::ptrdiff_t read(char* to,
-                                std::size_t max) = 0; // bytes read, 0 at the end, -1 on an error or when nothing comes
-    virtual bool write(const char* from, std::size_t count) = 0; // all of it
-    virtual bool finish() = 0;                                   // close; true when all that was written is on the disk
-};
-
-// Where the work of the moment stands in all of it: the second of five packages, of which it is the part from 45 to 55 percent.
-struct UPDRAFT_LEGACY_EXPORT Step
-{
-    int number = 1, of = 1, from = 0, to = 100;
-};
 
 // What the engine needs from the system it runs on.
 class UPDRAFT_LEGACY_EXPORT Host
@@ -109,7 +69,8 @@ public:
         static const struct
         {
             bool nt;
-            int major, minor;
+            int major;
+            int minor;
             const char* name;
         } kNames[] =
         {
@@ -137,25 +98,31 @@ public:
     // Only told with report.details. The name and the system's version are added by the engine.
     virtual ComputerDetails details() const { return {}; }
 
-    // Only told with report.disks: each fixed volume with its space. No system this client runs on says how healthy a disk is.
+    // Only told with report.disks: each fixed volume with its space. No system this client runs on says how healthy a
+    // disk is.
     struct Volume
     {
         std::string shown;
         bool system = false;
-        double totalGb = 0, usedGb = 0;
+        double totalGb = 0;
+        double usedGb = 0;
     };
 
     virtual std::vector<Volume> volumes() const { return {}; }
 
-    // What its window can do for whoever sits there (legacy::Programs): settings for anything else are said to be impossible here.
+    // What its window can do for whoever sits there (legacy::Programs): settings for anything else are said to be
+    // impossible here.
     virtual bool listsPrograms() const { return false; }
 
     virtual bool restartsServices() const { return false; }
 
-    // What somebody of the fleet has to say to whoever is here, over all other windows. True: a person closed it. False: nobody did in that time.
+    // What somebody of the fleet has to say to whoever is here, over all other windows. True: a person closed it.
+    // False: nobody did in that time.
     struct Notice
     {
-        std::string who, title, text;
+        std::string who;
+        std::string title;
+        std::string text;
         int seconds = 60;
     };
 
@@ -173,7 +140,8 @@ public:
     virtual std::unique_ptr<Stream> open(const std::string& path,
                                          bool write); // null when it cannot be opened; writing starts empty
 
-    // The same for writing what only this client may read, where the system can do that: its key and the enrolment code.
+    // The same for writing what only this client may read, where the system can do that: its key and the enrolment
+    // code.
     virtual std::unique_ptr<Stream> openPrivate(const std::string& path) { return open(path, true); }
 
     virtual bool remove(const std::string& path) { return std::remove(path.c_str()) == 0; }
@@ -187,7 +155,8 @@ public:
     struct Listed
     {
         std::string name;
-        std::int64_t size = 0, changed = 0;
+        std::int64_t size = 0;
+        std::int64_t changed = 0;
     }; // `changed`: only to compare
 
     virtual std::vector<Listed> list(const std::string&) { return {}; }
@@ -197,15 +166,16 @@ public:
 
     virtual std::string realPath(const std::string& folder) const { return folder; } // the same for all ways to name it
 
-    // A plain connection to a server, given by name or IPv4 address. Whoever waits for the other end waits at most kPatience
-    // seconds. Null with *why when there is none.
+    // A plain connection to a server, given by name or IPv4 address. Whoever waits for the other end waits at most
+    // kPatience seconds. Null with *why when there is none.
     static constexpr int kPatience = 30;
     virtual std::unique_ptr<Stream> connect(const std::string& server, int port, std::string* why);
 
     // The proxy the system's own programs use.
     virtual ProxySettings proxies() const { return {}; }
 
-    // A system that fetches web addresses itself, proxies and all, and speaks https. Where it cannot, legacy::Download does, over connect().
+    // A system that fetches web addresses itself, proxies and all, and speaks https. Where it cannot, legacy::Download
+    // does, over connect().
     virtual bool secure() const { return false; }
 
     struct Answer
@@ -218,7 +188,8 @@ public:
     virtual std::unique_ptr<Stream> fetch(const Address& file, const std::optional<Proxy>& proxy, Answer* answer,
                                           std::string* why);
 
-    // This client's own https over a plain connection (libs/legacy/cross/Tls.h): for a system without any, or whose own is too old for the server.
+    // This client's own https over a plain connection (libs/legacy/cross/Tls.h): for a system without any, or whose own
+    // is too old for the server.
     virtual bool securesItself() const { return false; }
 
     virtual std::unique_ptr<Stream> secured(std::unique_ptr<Stream> plain, const std::string& server, std::string* why);
@@ -265,7 +236,8 @@ public:
 
     virtual void progress(int) {} // of that, how much of 100 is done; until it is said, nobody knows
 
-    // While something goes on that must not wait for the network: each of its waits calls goesOn() many times a second, and gives up on false.
+    // While something goes on that must not wait for the network: each of its waits calls goesOn() many times a second,
+    // and gives up on false.
     void during(std::function<bool()> what) { m_during = std::move(what); }
 
     bool goesOn() const { return !m_during || m_during(); }

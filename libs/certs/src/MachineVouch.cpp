@@ -2,9 +2,8 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/model/EnrolCode.h"
+#include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineName.h"
-
-#include <algorithm>
 
 namespace updraft::certs
 {
@@ -112,11 +111,12 @@ std::string MachineVouch::problem(const Trust& trust, const std::vector<Certific
         return "this computer has no root certificate yet";
     }
 
-    const bool issued = std::any_of(roots.begin(), roots.end(),
-                                    [this](const Certificate& r)
-                                    {
-                                        return r.kind() == Certificate::Kind::Root && m_certificate.issuedBy(r);
-                                    });
+    const auto matches = [this](const Certificate& r)
+    {
+        return r.kind() == Certificate::Kind::Root && m_certificate.issuedBy(r);
+    };
+
+    const bool issued = std::ranges::any_of(roots, matches);
     if (!issued || m_certificate.kind() != Certificate::Kind::Person)
     {
         return "whoever vouched is nobody of this fleet";
@@ -133,11 +133,12 @@ std::string MachineVouch::problem(const Trust& trust, const std::vector<Certific
     }
 
     const auto& accounts = trust.file()->accounts;
-    const auto a = std::find_if(accounts.begin(), accounts.end(),
-                                [this](const Account& one)
-                                {
-                                    return one.id == by();
-                                });
+    const auto hasId = [this](const Account& one)
+    {
+        return one.id == by();
+    };
+
+    const auto a = std::ranges::find_if(accounts, hasId);
 
     if (a == accounts.end() || a->kind != Account::Kind::Person)
     {
@@ -145,75 +146,6 @@ std::string MachineVouch::problem(const Trust& trust, const std::vector<Certific
     }
 
     return a->allows(Right::kEnrol) ? "" : by() + " may not vouch for machines any more";
-}
-
-std::optional<EnrolledMachine> EnrolledMachine::read(const Json& entry, const Trust& trust,
-                                                     const std::vector<Certificate>& roots,
-                                                     const std::vector<std::string>& mine)
-{
-    EnrolledMachine m;
-    m.machine = entry["machine"].asString();
-    m.access = entry["access"].asString();
-    m.enrolled = entry["enrolled"].asString();
-    m.asked = entry["asked"].asString();
-    const auto key = Crypto::fromBase64(entry["key"].asString(), Crypto::kPublicKeyBytes);
-
-    if (!key || !MachineKey::validId(m.machine) || entry["chain"].size() > MachineKey::kMaxChain)
-    {
-        return std::nullopt;
-    }
-
-    m.key = *key;
-    std::vector<MachineKey> chain;
-
-    for (const Json& one : entry["chain"].array())
-    {
-        if (auto k = MachineKey::parse(one.asString(), nullptr))
-        {
-            chain.push_back(std::move(*k));
-        }
-    }
-
-    if (const auto vouch = MachineVouch::parse(entry["vouch"].asString(), nullptr);
-        vouch && vouch->machine() == m.machine)
-    {
-        m.note = vouch->problem(trust, roots);
-
-        if (m.note.empty())
-        {
-            m.by = vouch->by();
-            m.name = vouch->name();
-            const Account* who = trust.file() ? trust.file()->find(m.by) : nullptr;
-            m.byName = who && !who->label.empty() ? who->label : m.by;
-            m.keys = MachineKey::since(vouch->key(), m.machine, chain);
-            m.standing = m.keys.back() == m.key ? Standing::Vouched : Standing::Broken;
-
-            if (m.standing == Standing::Broken)
-            {
-                m.keys.clear();
-            }
-
-            return m;
-        }
-    }
-
-    // The check value was made over the first key, which is where the chain begins.
-    const std::string &code = entry["code"].asString(), &check = entry["check"].asString();
-    const bool whole = !chain.empty() && chain.front().machine() == m.machine &&
-                       MachineKey::latest(chain.front().key(), m.machine, chain) == m.key;
-    if (whole && std::any_of(mine.begin(), mine.end(),
-                             [&](const std::string& k)
-                             {
-                                 const std::string secret = EnrolCode::secretFor(code, k);
-                                 return !secret.empty() &&
-                                        EnrolCode::checks(check, secret, m.machine, chain.front().key());
-                             }))
-    {
-        m.standing = Standing::Fits;
-        m.keys = MachineKey::since(chain.front().key(), m.machine, chain);
-    }
-
-    return m;
 }
 
 } // namespace updraft::certs

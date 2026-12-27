@@ -1,10 +1,11 @@
 #include "updraft/base/TrustedPath.h"
+
+#include "LocalFreer.h"
 #include "updraft/base/Fs.h"
 
 #include <filesystem>
 #include <memory>
 #include <system_error>
-
 #ifdef _WIN32
 #include <windows.h>
 #include <aclapi.h>
@@ -21,7 +22,24 @@ namespace updraft::base
 namespace
 {
 
-bool fail(std::string* why, std::string m)
+std::filesystem::path native(const std::string& utf8)
+{
+    return Fs::path(utf8);
+}
+
+#ifndef _WIN32
+std::string octal(unsigned mode)
+{
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%o", mode);
+    return buf;
+}
+
+#endif
+
+}
+
+bool TrustedPath::fail(std::string* why, std::string m)
 {
     if (why)
     {
@@ -31,12 +49,7 @@ bool fail(std::string* why, std::string m)
     return false;
 }
 
-std::filesystem::path native(const std::string& utf8)
-{
-    return Fs::path(utf8);
-}
-
-bool createDirs(const std::string& dir)
+bool TrustedPath::createDirs(const std::string& dir)
 {
     std::error_code ec;
 
@@ -49,22 +62,7 @@ bool createDirs(const std::string& dir)
     return !ec;
 }
 
-} // namespace
-
 #ifndef _WIN32
-
-namespace
-{
-
-std::string octal(unsigned mode)
-{
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "%o", mode);
-    return buf;
-}
-
-} // namespace
-
 bool TrustedPath::onlyAdministratorsChange(const std::string& path)
 {
     std::error_code ec;
@@ -173,24 +171,12 @@ bool TrustedPath::isPrivate(const std::string& path)
     return ::lstat(path.c_str(), &st) == 0 && (st.st_mode & 077) == 0;
 }
 
-#else
+#endif
 
 namespace
 {
 
-struct LocalFreer
-{
-    void* p = nullptr;
-
-    ~LocalFreer()
-    {
-        if (p)
-        {
-            LocalFree(p);
-        }
-    }
-};
-
+#ifdef _WIN32
 PSID currentUserSid(std::unique_ptr<BYTE[]>& buf)
 {
     HANDLE tok = nullptr;
@@ -226,8 +212,11 @@ bool trustedOwner(PSID owner)
            (me && EqualSid(owner, me));
 }
 
-} // namespace
+#endif
 
+}
+
+#ifdef _WIN32
 bool TrustedPath::onlyAdministratorsChange(const std::string&)
 {
     return true;
@@ -297,68 +286,6 @@ bool TrustedPath::isTrusted(const std::string& path, std::string* why)
 
     return true;
 }
-
-namespace
-{
-
-bool systemSid(PSID sid)
-{
-    if (wellKnown(sid, WinLocalSystemSid) || wellKnown(sid, WinBuiltinAdministratorsSid))
-    {
-        return true;
-    }
-
-    LocalFreer installer; // NT SERVICE\\TrustedInstaller owns the drive and the Windows folders
-    return ConvertStringSidToSidW(L"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
-                                  reinterpret_cast<PSID*>(&installer.p)) &&
-           EqualSid(sid, installer.p);
-}
-
-// Whether anyone but the system holds one of `rights` on `p`, or owns it.
-bool othersMay(const std::wstring& p, DWORD rights)
-{
-    PSID owner = nullptr;
-    PACL dacl = nullptr;
-
-    LocalFreer sd;
-    if (GetNamedSecurityInfoW(p.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner,
-                              nullptr, &dacl, nullptr,
-                              reinterpret_cast<PSECURITY_DESCRIPTOR*>(&sd.p)) != ERROR_SUCCESS ||
-        !dacl || !systemSid(owner))
-    {
-        return true;
-    }
-
-    for (DWORD i = 0; i < dacl->AceCount; ++i)
-    {
-        ACE_HEADER* h = nullptr;
-
-        if (!GetAce(dacl, i, reinterpret_cast<void**>(&h)))
-        {
-            return true;
-        }
-
-        if (h->AceType == ACCESS_DENIED_ACE_TYPE || (h->AceFlags & INHERIT_ONLY_ACE))
-        {
-            continue;
-        }
-
-        if (h->AceType != ACCESS_ALLOWED_ACE_TYPE)
-        {
-            return true; // a conditional or object entry: not judged, so not trusted
-        }
-
-        auto* ace = reinterpret_cast<ACCESS_ALLOWED_ACE*>(h);
-        if ((ace->Mask & rights) && !systemSid(reinterpret_cast<PSID>(&ace->SidStart)))
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-} // namespace
 
 bool TrustedPath::isOwnedByUs(const std::string& path)
 {
@@ -443,9 +370,11 @@ bool TrustedPath::restrictToOwner(const std::string& dir, std::string* why)
     // SYSTEM, Administrators and the current user: full control, inherited; nothing inherited from the parent.
     std::unique_ptr<BYTE[]> ub;
     const PSID me = currentUserSid(ub);
-    BYTE sysBuf[SECURITY_MAX_SID_SIZE], admBuf[SECURITY_MAX_SID_SIZE];
+    BYTE sysBuf[SECURITY_MAX_SID_SIZE];
+    BYTE admBuf[SECURITY_MAX_SID_SIZE];
 
-    DWORD sysLen = sizeof sysBuf, admLen = sizeof admBuf;
+    DWORD sysLen = sizeof sysBuf;
+    DWORD admLen = sizeof admBuf;
     if (!me || !CreateWellKnownSid(WinLocalSystemSid, nullptr, sysBuf, &sysLen) ||
         !CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admBuf, &admLen))
     {
@@ -492,7 +421,8 @@ bool TrustedPath::shareReadOnly(const std::string& path, std::string* why)
     PACL dacl = nullptr;
     PSID owner = nullptr;
 
-    BOOL present = FALSE, defaulted = FALSE;
+    BOOL present = FALSE;
+    BOOL defaulted = FALSE;
     const wchar_t* const list = L"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)";
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
             list, SDDL_REVISION_1, reinterpret_cast<PSECURITY_DESCRIPTOR*>(&sd.p), nullptr) ||

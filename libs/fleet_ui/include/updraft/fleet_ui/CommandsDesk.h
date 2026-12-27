@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CommandsDesk.h                                                                      |
+// | Description: The commands that were sent, and those waiting for a second person: which one is    |
+// |              chosen, how it went, and what can be done with it.                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/SureQuestion.h"
 
 namespace updraft::fleet_ui
 {
@@ -163,9 +170,14 @@ private:
     void putFacts(const QJsonObject& command);
     void refreshWaiting();
     ConsoleCore* m_core;
-    RowsModel m_list, m_facts, m_waiting, m_waitingFacts;
+    RowsModel m_list;
+    RowsModel m_facts;
+    RowsModel m_waiting;
+    RowsModel m_waitingFacts;
     CommandOutput m_output;
-    QString m_chosen, m_chosenWaiting, m_search;
+    QString m_chosen;
+    QString m_chosenWaiting;
+    QString m_search;
     bool m_shown = false;
     SureQuestion::Ask m_ask;
 };

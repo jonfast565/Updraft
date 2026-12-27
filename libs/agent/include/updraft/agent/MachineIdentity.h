@@ -1,11 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineIdentity.h                                                                   |
+// | Description: This machine's own key, which signs everything it sends to its fleet server, and    |
+// |              the certificate it got for it.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
+#include "updraft/model/DocumentKind.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/MachineKey.h"
+#include "updraft/model/MachineProof.h"
 #include "updraft/model/SealedLetter.h"
-#include "updraft/model/Signatures.h"
 
 #include <cstdint>
 #include <optional>
@@ -14,8 +22,8 @@
 namespace updraft::agent
 {
 
-// This machine's own key, which signs everything it sends to its fleet server, and the certificate it got for it. Kept in machine.json in
-// the state folder, which only the agent's account can read. The key is made here and never leaves.
+// This machine's own key, which signs everything it sends to its fleet server, and the certificate it got for it. Kept
+// in machine.json in the state folder, which only the agent's account can read. The key is made here and never leaves.
 //
 // A key that is asked for is saved before it is sent: when the answer gets lost, the same one is asked for again.
 class UPDRAFT_AGENT_EXPORT MachineIdentity
@@ -36,7 +44,8 @@ public:
 
     bool joined() const { return !m_key.empty(); }
 
-    // The key is for the machine it was made on. False, and it is not used, when this one has another id: it has to join by itself.
+    // The key is for the machine it was made on. False, and it is not used, when this one has another id: it has to
+    // join by itself.
     bool belongsTo(const std::string& machine);
 
     const std::string& certificate() const { return m_certificate; } // DER, "" = none yet
@@ -67,10 +76,20 @@ public:
     bool keepCertificate(const std::string& base64, std::string* why);
 
 private:
+    static std::string secretOf(const base::Json& v);
+    static bool fail(std::string* why, const std::string& text);
+
     bool save(std::string* why) const;
     void wipe(); // overwrites the keys
 
-    std::string m_dir, m_machine, m_realm, m_key, m_next, m_before, m_certificate, m_run;
+    std::string m_dir;
+    std::string m_machine;
+    std::string m_realm;
+    std::string m_key;
+    std::string m_next;
+    std::string m_before;
+    std::string m_certificate;
+    std::string m_run;
     base::TimePoint m_made{};
     std::int64_t m_counter = 0;
 };

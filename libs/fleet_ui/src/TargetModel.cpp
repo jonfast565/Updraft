@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/TargetModel.h"
+
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/qt_convert/QtText.h"
 
@@ -29,11 +30,12 @@ void TargetModel::setMachines(const QJsonArray& machines)
         there << m[u"id"].toString();
     }
 
-    m_on.removeIf(
-        [&](const QString& id)
-        {
-            return !there.contains(id);
-        });
+    const auto l1 = [&](const QString& id)
+    {
+        return !there.contains(id);
+    };
+
+    m_on.removeIf(l1);
     m_groups.offer(PushPlanner::groups(machines));
     put();
 }
@@ -46,16 +48,17 @@ void TargetModel::choose(const PushTarget& t)
     m_onlyTicked = false;
     m_on.clear();
     QStringList groups = QtText::fromStd(t.groups);
-    groups.removeIf(
-        [known = PushPlanner::groups(m_all)](const QString& g)
-        {
-            return !known.contains(g);
-        });
+    auto l1 = [known = PushPlanner::groups(m_all)](const QString& g)
+    {
+        return !known.contains(g);
+    };
+
+    groups.removeIf(std::move(l1));
     m_groups.choose(groups);
 
     for (const QJsonValue& m : m_all)
     {
-        if (std::find(t.machines.begin(), t.machines.end(), m[u"id"].toString().toStdString()) != t.machines.end())
+        if (std::ranges::find(t.machines, m[u"id"].toString().toStdString()) != t.machines.end())
         {
             m_on << m[u"id"].toString();
         }
@@ -133,11 +136,12 @@ bool TargetModel::shows(const QJsonObject& m) const
 
     const QString all = text.join(u' ');
     const QStringList words = m_search.split(u' ', Qt::SkipEmptyParts);
-    return std::all_of(words.begin(), words.end(),
-                       [&](const QString& w)
-                       {
-                           return all.contains(w, Qt::CaseInsensitive);
-                       });
+    const auto matches = [&](const QString& w)
+    {
+        return all.contains(w, Qt::CaseInsensitive);
+    };
+
+    return std::ranges::all_of(words, matches);
 }
 
 void TargetModel::put()
@@ -147,7 +151,8 @@ void TargetModel::put()
     for (const QJsonValue& v : m_all)
     {
         const QJsonObject m = v.toObject();
-        const QString id = m.value(u"id").toString(), presence = m.value(u"presence").toString();
+        const QString id = m.value(u"id").toString();
+        const QString presence = m.value(u"presence").toString();
 
         if (!shows(m))
         {
@@ -190,11 +195,12 @@ void TargetModel::put()
 bool TargetModel::allShown() const
 {
     const auto& rows = m_rows.rows();
-    return !rows.isEmpty() && std::all_of(rows.begin(), rows.end(),
-                                          [](const QVariantMap& r)
-                                          {
-                                              return r.value("ticked").toBool();
-                                          });
+    const auto matches = [](const QVariantMap& r)
+    {
+        return r.value("ticked").toBool();
+    };
+
+    return !rows.isEmpty() && std::ranges::all_of(rows, matches);
 }
 
 QString TargetModel::text() const

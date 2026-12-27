@@ -3,10 +3,11 @@
 #include "MacFile.h"
 #include "MacSystem.h"
 #include "Mixed.h"
+#include "Port.h"
+#include "TabInfo.h"
 
 #include <algorithm>
 #include <cstring>
-
 #include <Dialogs.h>
 #include <Memory.h>
 #include <OSUtils.h>
@@ -24,8 +25,14 @@ using namespace platinum;
 namespace
 {
 
-constexpr short kGeneva = 3, kChicago = 0, kTabHeight = 22, kTabGap = 24;
-constexpr short kSystemCheckBox = 1, kScrollBar = 16, kThumb = 129, kDisabled = 255;
+constexpr short kGeneva = 3;
+constexpr short kChicago = 0;
+constexpr short kTabHeight = 22;
+constexpr short kTabGap = 24;
+constexpr short kSystemCheckBox = 1;
+constexpr short kScrollBar = 16;
+constexpr short kThumb = 129;
+constexpr short kDisabled = 255;
 
 enum : short
 {
@@ -36,37 +43,6 @@ enum : short
     kThumbRegion = 11
 }; // what a control's own code is asked
 
-// Leaves the port as it was.
-class Port
-{
-public:
-    explicit Port(WindowPtr window)
-    {
-        GetPort(&m_before);
-        SetPort(window);
-        m_font = window->txFont;
-        m_size = window->txSize;
-        m_mode = window->txMode;
-        PenNormal();
-    }
-
-    ~Port()
-    {
-        PenNormal();
-        TextFont(m_font);
-        TextSize(m_size);
-        TextMode(m_mode);
-        SetPort(m_before);
-    }
-
-    Port(const Port&) = delete;
-    Port& operator=(const Port&) = delete;
-
-private:
-    GrafPtr m_before = nullptr;
-    short m_font, m_size, m_mode;
-};
-
 void draw(const std::string& text)
 {
     Str255 s;
@@ -74,22 +50,23 @@ void draw(const std::string& text)
     DrawString(s);
 }
 
-short width(const std::string& text)
+}
+
+short Classic::width(const std::string& text)
 {
     Str255 s;
     MacFile::pstring(text, s);
     return StringWidth(s);
 }
 
-} // namespace
-
 Classic::Part* Classic::find(ControlHandle control)
 {
-    const auto i = std::find_if(s_parts.begin(), s_parts.end(),
-                                [control](const Part& p)
-                                {
-                                    return p.control == control;
-                                });
+    auto hasControl = [control](const Part& p)
+    {
+        return p.control == control;
+    };
+
+    const auto i = std::find_if(s_parts.begin(), s_parts.end(), std::move(hasControl));
     return i == s_parts.end() ? nullptr : &*i;
 }
 
@@ -218,7 +195,8 @@ void Classic::draw(const Part& part, short kind)
         const std::string title = MacFile::text((**part.control).contrlTitle);
         TextFont(kChicago);
         TextSize(12);
-        Rect frame = r, gap = r;
+        Rect frame = r;
+        Rect gap = r;
         frame.top = short(r.top + 8);
         FrameRect(&frame);
         gap.left = short(r.left + 8);
@@ -241,7 +219,8 @@ void Classic::draw(const Part& part, short kind)
     InsetRect(&r, 1, 1);
 
     if (part.unknown)
-    { // a block that wanders
+    {
+        // a block that wanders
         r.left = short(r.left + all * (s_phase % 8) / 8);
         r.right = short(r.left + all / 8);
     }
@@ -297,7 +276,8 @@ void Classic::drawTabs(const Part& part, const Rect& all)
         FrameRect(&tab);
 
         if (chosen)
-        { // open to what is below
+        {
+            // open to what is below
             PenMode(patBic);
             MoveTo(short(left + 1), short(tab.bottom - 1));
             LineTo(short(right - 1), short(tab.bottom - 1));
@@ -579,11 +559,12 @@ OSErr Classic::IdleControls(WindowPtr)
 
 void Classic::forget(WindowPtr window)
 {
-    std::erase_if(s_parts,
-                  [window](const Part& p)
-                  {
-                      return (**p.control).contrlOwner == window;
-                  });
+    auto matches = [window](const Part& p)
+    {
+        return (**p.control).contrlOwner == window;
+    };
+
+    std::erase_if(s_parts, std::move(matches));
 }
 
 void Classic::drawOver()
@@ -600,7 +581,8 @@ void Classic::drawOver()
 namespace
 {
 
-short s_onReturn = 1, s_onEscape = 1;
+short s_onReturn = 1;
+short s_onEscape = 1;
 UniversalProcPtr s_asked = nullptr; // the caller's own filter
 
 Boolean callersKeys(DialogPtr dialog, EventRecord* e, short* item)
@@ -636,7 +618,7 @@ pascal Boolean alertKeys(DialogPtr dialog, EventRecord* e, short* item)
     return true;
 }
 
-} // namespace
+}
 
 short Classic::height(const unsigned char* text, const Rect& at)
 {
@@ -686,7 +668,8 @@ void Classic::fit(DialogPtr dialog, const unsigned char* title, const unsigned c
         SetDialogItem(dialog, number, what, thing, &to);
     };
 
-    Rect head = at(kTitle), body = at(kText);
+    Rect head = at(kTitle);
+    Rect body = at(kText);
     head.bottom = short(head.top + height(title, head));
     place(kTitle, head);
     const short high = height(text, body);

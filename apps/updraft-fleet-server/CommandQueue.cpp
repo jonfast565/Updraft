@@ -1,9 +1,16 @@
 #include "CommandQueue.h"
+
 #include "ScheduleList.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/ApprovedBy.h"
+#include "updraft/fleet/Approver.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/fleet/TaskRun.h"
+#include "updraft/model/KeyFingerprint.h"
+#include "updraft/model/Signatures.h"
 
 #include <algorithm>
 #include <cctype>
@@ -153,7 +160,8 @@ bool CommandQueue::createTables(std::string* err) const
         m_db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_commands_account_serial ON commands(account, cosigned, serial)") &&
         m_db.execute(
-            "CREATE TABLE IF NOT EXISTS automatic_commands (command TEXT PRIMARY KEY, made BIGINT NOT NULL, who TEXT NOT NULL, reason TEXT NOT NULL)") && // AutomationApprover
+            // AutomationApprover
+            "CREATE TABLE IF NOT EXISTS automatic_commands (command TEXT PRIMARY KEY, made BIGINT NOT NULL, who TEXT NOT NULL, reason TEXT NOT NULL)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS command_results (
             command TEXT NOT NULL, machine TEXT NOT NULL, received TEXT NOT NULL, outcome TEXT NOT NULL, code TEXT,
             PRIMARY KEY (command, machine)))") &&
@@ -278,7 +286,8 @@ std::string CommandQueue::store(const CommandEnvelope& env, TimePoint now) const
         return "the command does not carry the approvals it needs";
     }
 
-    Json::Array machines(c->machines.begin(), c->machines.end()), groups(c->hostGroups.begin(), c->hostGroups.end());
+    Json::Array machines(c->machines.begin(), c->machines.end());
+    Json::Array groups(c->hostGroups.begin(), c->hostGroups.end());
     Json targets; // keys in the order the Qt server wrote them (sorted), so stored rows stay byte-identical
     targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
     const bool stored = m_db.execute(
@@ -369,7 +378,7 @@ Json CommandQueue::deliverable(const std::string& machine, const std::vector<std
 
 bool CommandQueue::allOf(const std::string& s, std::size_t min, std::size_t max, bool (*ok)(char))
 {
-    return s.size() >= min && s.size() <= max && std::all_of(s.begin(), s.end(), ok);
+    return s.size() >= min && s.size() <= max && std::ranges::all_of(s, ok);
 }
 
 bool CommandQueue::validResult(const std::string& machine, const std::string& command, const std::string& outcome,
@@ -404,7 +413,8 @@ Json CommandQueue::resultExtras(const Json& o)
         return Json();
     }
 
-    const auto exit = o["exit_code"].integer(), bytes = o["bytes"].integer();
+    const auto exit = o["exit_code"].integer();
+    const auto bytes = o["bytes"].integer();
 
     if (!exit || !bytes || *bytes < 0 || !o["checks"].isArray() ||
         o["checks"].size() > updraft::fleet::Script::kMaxChecks)
@@ -442,8 +452,10 @@ Json CommandQueue::resultExtras(const Json& o)
 // A final result is never replaced by an earlier one arriving late (the agent's "started" retried after a timeout).
 bool CommandQueue::storeResult(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), command = commandOf(o), &outcome = o["outcome"].asString(),
-                      &code = o["code"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string command = commandOf(o);
+    const std::string& outcome = o["outcome"].asString();
+    const std::string& code = o["code"].asString();
 
     if (!validResult(machine, command, outcome, code))
     {
@@ -473,7 +485,9 @@ bool CommandQueue::storeResult(const Json& o, const std::string& now) const
 
 std::string CommandQueue::commandOf(const Json& o) const
 {
-    const std::string &id = o["command"].asString(), &hash = o["payload_sha256"].asString();
+    const std::string& id = o["command"].asString();
+    const std::string& hash = o["payload_sha256"].asString();
+
     if (!id.empty() || !KeyFingerprint::valid(hash))
     {
         return id; // both are a SHA-256 in lower-case hex
@@ -514,7 +528,8 @@ Json CommandQueue::approversJson(const std::string& stored)
     return out;
 }
 
-// A machine names the logs of its own installations itself, so only so many of them are kept. A command of this server always has its place.
+// A machine names the logs of its own installations itself, so only so many of them are kept. A command of this server
+// always has its place.
 bool CommandQueue::roomForLog(const std::string& id, const std::string& machine) const
 {
     if (m_db.queryRow("SELECT 1 FROM commands WHERE id = ?", { taskOrSelf(id) }))
@@ -526,11 +541,14 @@ bool CommandQueue::roomForLog(const std::string& id, const std::string& machine)
     return n && n->integer(0) < kMostLogs;
 }
 
-// One chunk of a script's output. A chunk sent twice (the outbox retries) is kept once; past kMaxOutput nothing more is kept.
+// One chunk of a script's output. A chunk sent twice (the outbox retries) is kept once; past kMaxOutput nothing more is
+// kept.
 bool CommandQueue::storeOutput(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &command = o["command"].asString(),
-                      &stream = o["stream"].asString(), &data = o["data"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& command = o["command"].asString();
+    const std::string& stream = o["stream"].asString();
+    const std::string& data = o["data"].asString();
     const auto seq = o["seq"].integer();
 
     if (!validResult(machine, command, "applied", {}) || !seq || *seq < 1 || *seq > 10'000'000)
@@ -736,11 +754,15 @@ bool CommandQueue::storeInstallLog(const Json& o, const std::string& now) const
     static const std::vector<std::string> states =
     {
         "running", "paused", "succeeded", "failed", "rolledback", "held", "handed-off"
-    },
-                                          kinds = { "install", "update", "rollback", "uninstall" };
-    const std::string &machine = o["machine"].asString(), &log = o["log"].asString(),
-                      &product = o["product"].asString(), &version = o["version"].asString(),
-                      &kind = o["kind"].asString(), &state = o["state"].asString();
+    };
+
+    static const std::vector<std::string> kinds = { "install", "update", "rollback", "uninstall" };
+    const std::string& machine = o["machine"].asString();
+    const std::string& log = o["log"].asString();
+    const std::string& product = o["product"].asString();
+    const std::string& version = o["version"].asString();
+    const std::string& kind = o["kind"].asString();
+    const std::string& state = o["state"].asString();
     const auto nameChar = [](char ch)
     {
         return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-' || ch == '+';
@@ -752,8 +774,7 @@ bool CommandQueue::storeInstallLog(const Json& o, const std::string& now) const
         return false;
     }
 
-    if (std::find(states.begin(), states.end(), state) == states.end() ||
-        std::find(kinds.begin(), kinds.end(), kind) == kinds.end())
+    if (std::ranges::find(states, state) == states.end() || std::ranges::find(kinds, kind) == kinds.end())
     {
         return false;
     }

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SessionApp.h                                                                        |
+// | Description: The Updraft app, opened by the agent for whoever is logged in at the screen: a      |
+// |              service sees no screen itself, so the app shows it and asks the person.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
@@ -8,12 +15,13 @@
 namespace updraft::agent
 {
 
-// The Updraft app, opened by the agent for whoever is logged in at the screen: a service sees no screen itself, so the app shows it and asks
-// the person. It runs as that person, with nothing of the agent's rights.
+// The Updraft app, opened by the agent for whoever is logged in at the screen: a service sees no screen itself, so the
+// app shows it and asks the person. It runs as that person, with nothing of the agent's rights.
 class UPDRAFT_AGENT_EXPORT SessionApp
 {
 public:
-    // "" when it was started; it says hello by itself then. Else why not. `ipcName`: the agent's, for an app that would not find it.
+    // "" when it was started; it says hello by itself then. Else why not. `ipcName`: the agent's, for an app that would
+    // not find it.
     static std::string start(Scope scope, const std::string& ipcName);
     // Beside the agent, where the installers put it; "" when it isn't there.
     static std::string program(const std::string& agentDir);

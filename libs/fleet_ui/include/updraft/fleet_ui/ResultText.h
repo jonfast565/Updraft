@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ResultText.h                                                                        |
+// | Description: How a command went on one machine, in words: a row of GET                           |
+// |              /admin/commands/<id>/machines or GET /admin/jobs.                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 

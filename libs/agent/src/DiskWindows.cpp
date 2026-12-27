@@ -1,75 +1,32 @@
-// The Windows part of DiskCollector: its fixed drives, and what its storage service says about the disks.
+#include "Field.h"
 #ifdef _WIN32
-
-#include "Wmi.h"
-
+#include "ComApartment.h"
 #include "updraft/agent/DiskCollector.h"
 #include "updraft/base/Text.h"
+#include "Wmi.h"
+#endif
 
+#ifdef _WIN32
 #include <cstdlib>
 #include <optional>
+#endif
 
+#ifdef _WIN32
+// The Windows part of DiskCollector: its fixed drives, and what its storage service says about the disks.
+#endif
 namespace updraft::agent
 {
 
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
 using Health = DiskReport::Health;
+#endif
 
 namespace
 {
 
+#ifdef _WIN32
 constexpr double kGib = 1024.0 * 1024 * 1024;
-
-// One value of a row: numbers of 64 bits come as text.
-class Field
-{
-public:
-    Field(IWbemClassObject& row, const wchar_t* name)
-    {
-        VariantInit(&m_v);
-
-        if (FAILED(row.Get(name, 0, &m_v, nullptr, nullptr)))
-        {
-            VariantInit(&m_v);
-        }
-    }
-
-    ~Field() { VariantClear(&m_v); }
-
-    Field(const Field&) = delete;
-    Field& operator=(const Field&) = delete;
-
-    std::string text() const
-    {
-        return m_v.vt == VT_BSTR && m_v.bstrVal
-                   ? base::Text::fromUtf16(
-                         std::u16string(reinterpret_cast<const char16_t*>(m_v.bstrVal), SysStringLen(m_v.bstrVal)))
-                   : std::string();
-    }
-
-    std::optional<double> number() const
-    {
-        if (m_v.vt == VT_BSTR)
-        {
-            return std::strtod(text().c_str(), nullptr);
-        }
-
-        if (m_v.vt == VT_I4 || m_v.vt == VT_UI4)
-        {
-            return double(m_v.ulVal);
-        }
-
-        if (m_v.vt == VT_I2 || m_v.vt == VT_UI2)
-        {
-            return double(m_v.uiVal);
-        }
-
-        return std::nullopt;
-    }
-
-private:
-    VARIANT m_v;
-};
 
 // MSFT_PhysicalDisk: 0 healthy, 1 warning, 2 unhealthy, 5 unknown. A warning is what the disk says before it fails.
 DiskReport::Disk diskOf(IWbemClassObject& row)
@@ -83,9 +40,10 @@ DiskReport::Disk diskOf(IWbemClassObject& row)
         "unsupported"
     };
 
-    constexpr int kVirtual = 14, kFileBacked = 15;
-    const int bus = int(Field(row, L"BusType").number().value_or(0)),
-              health = int(Field(row, L"HealthStatus").number().value_or(5));
+    constexpr int kVirtual = 14;
+    constexpr int kFileBacked = 15;
+    const int bus = int(Field(row, L"BusType").number().value_or(0));
+    const int health = int(Field(row, L"HealthStatus").number().value_or(5));
     if (bus == kVirtual || bus == kFileBacked || DiskCollector::isVirtual(d.model))
     {
         d.reason = "virtual";
@@ -116,8 +74,11 @@ DiskReport::Disk diskOf(IWbemClassObject& row)
     return d;
 }
 
-} // namespace
+#endif
 
+}
+
+#ifdef _WIN32
 void DiskCollector::systemVolumes(DiskReport* out)
 {
     wchar_t windows[MAX_PATH] = {};
@@ -132,7 +93,8 @@ void DiskCollector::systemVolumes(DiskReport* out)
             continue; // not the network's: they may not answer
         }
 
-        ULARGE_INTEGER total{}, unused{};
+        ULARGE_INTEGER total{};
+        ULARGE_INTEGER unused{};
 
         if (!GetDiskFreeSpaceExW(root, nullptr, &total, &unused) || total.QuadPart == 0)
         {
@@ -176,6 +138,6 @@ std::vector<DiskCollector::Disk> DiskCollector::windows()
     }
 }
 
-} // namespace updraft::agent
-
 #endif
+
+} // namespace updraft::agent

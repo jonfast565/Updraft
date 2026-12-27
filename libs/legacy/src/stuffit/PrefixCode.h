@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PrefixCode.h                                                                        |
+// | Description: A Huffman code as a tree that is walked bit by bit.                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
 #include <vector>

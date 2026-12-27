@@ -1,6 +1,6 @@
 #include "SortingCommand.h"
 
-#include "Fleet.h"
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/fleet/MachineCategories.h"
@@ -18,8 +18,11 @@ using updraft::fleet::SmartGroups;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
-const std::string kCategories = "/admin/machine-categories", kGroups = "/admin/smart-groups";
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
+const std::string kCategories = "/admin/machine-categories";
+const std::string kGroups = "/admin/smart-groups";
 
 const char* const kText =
     "usage: updraftctl fleet category                                  what the machines are sorted by, and how many have each value\n"
@@ -31,7 +34,9 @@ const char* const kText =
     "       updraftctl fleet smart-group save ID --name NAME --where CONDITION | remove ID\n"
     "       each with --server URL and your sign-in (fleet login); changing categories needs an admin\n";
 
-CommandLine options()
+} // namespace
+
+CommandLine SortingCommand::options()
 {
     CommandLine p("updraftctl fleet", "Categories of machines, and smart groups");
     p.add({ "server", "url", "Fleet server base URL", "" })
@@ -50,7 +55,7 @@ CommandLine options()
 }
 
 // The object of `list` with this id, added when it is missing.
-Json named(const Json& list, const std::string& id, const std::function<void(Json*)>& change)
+Json SortingCommand::named(const Json& list, const std::string& id, const std::function<void(Json*)>& change)
 {
     Json out = Json::Array{};
     bool found = false;
@@ -78,7 +83,7 @@ Json named(const Json& list, const std::string& id, const std::function<void(Jso
     return out.push(std::move(fresh)), out;
 }
 
-Json without(const Json& list, const std::string& id)
+Json SortingCommand::without(const Json& list, const std::string& id)
 {
     Json out = Json::Array{};
 
@@ -93,12 +98,10 @@ Json without(const Json& list, const std::string& id)
     return out;
 }
 
-bool has(const Json& list, const std::string& id)
+bool SortingCommand::has(const Json& list, const std::string& id)
 {
     return without(list, id).size() != list.size();
 }
-
-} // namespace
 
 bool SortingCommand::owns(const std::string& verb)
 {
@@ -183,8 +186,6 @@ int SortingCommand::edit(const std::string& path, const char* name, const std::f
     return kOk;
 }
 
-// ---- categories -----------------------------------------------------------------------------------------------------------------
-
 int SortingCommand::category() const
 {
     if (m_args.empty())
@@ -199,8 +200,8 @@ int SortingCommand::category() const
 
     const std::string& what = m_args[0];
     const auto dot = m_args[1].find('.');
-    const std::string id = m_args[1].substr(0, dot),
-                      value = dot == std::string::npos ? std::string() : m_args[1].substr(dot + 1);
+    const std::string id = m_args[1].substr(0, dot);
+    const std::string value = dot == std::string::npos ? std::string() : m_args[1].substr(dot + 1);
 
     if (dot != std::string::npos && value.empty())
     {
@@ -270,59 +271,62 @@ int SortingCommand::saveCategory(const std::string& id, const std::string& value
     }
 
     const Json name = m_p.value("name");
-    return edit(kCategories, "categories",
-                [&](Json* list) -> std::string
-                {
-                    if (!value.empty() && !has(*list, id))
-                    {
-                        return "there is no category \"" + id + "\"";
-                    }
+    const auto l1 = [&](Json* list) -> std::string
+    {
+        if (!value.empty() && !has(*list, id))
+        {
+            return "there is no category \"" + id + "\"";
+        }
 
-                    *list = named(*list, id,
-                                  [&](Json* c)
-                                  {
-                                      if (value.empty())
-                                      {
-                                          c->set("name", name)
-                                              .set("values",
-                                                   (*c)["values"].isArray() ? (*c)["values"] : Json(Json::Array{}));
-                                      }
-                                      else
-                                      {
-                                          c->set("values", named((*c)["values"], value,
-                                                                 [&](Json* v)
-                                                                 {
-                                                                     v->set("name", name);
-                                                                 }));
-                                      }
-                                  });
-                    return {};
-                });
+        const auto change = [&](Json* c)
+        {
+            if (value.empty())
+            {
+                c->set("name", name).set("values", (*c)["values"].isArray() ? (*c)["values"] : Json(Json::Array{}));
+            }
+            else
+            {
+                const auto l2 = [&](Json* v)
+                {
+                    v->set("name", name);
+                };
+
+                c->set("values", named((*c)["values"], value, l2));
+            }
+        };
+
+        *list = named(*list, id, change);
+        return {};
+    };
+
+    return edit(kCategories, "categories", l1);
 }
 
 int SortingCommand::removeCategory(const std::string& id, const std::string& value) const
 {
-    return edit(kCategories, "categories",
-                [&](Json* list) -> std::string
-                {
-                    bool found = has(*list, id);
+    const auto l1 = [&](Json* list) -> std::string
+    {
+        bool found = has(*list, id);
 
-                    if (found && value.empty())
-                    {
-                        *list = without(*list, id);
-                    }
-                    else if (found)
-                    {
-                        *list = named(*list, id,
-                                      [&](Json* c)
-                                      {
-                                          found = has((*c)["values"], value);
-                                          c->set("values", without((*c)["values"], value));
-                                      });
-                    }
+        if (found && value.empty())
+        {
+            *list = without(*list, id);
+        }
+        else if (found)
+        {
+            const auto change = [&](Json* c)
+            {
+                found = has((*c)["values"], value);
+                c->set("values", without((*c)["values"], value));
+            };
 
-                    return found ? "" : "there is no \"" + m_args[1] + "\"";
-                });
+            *list = named(*list, id, change);
+        }
+
+        return found ? "" : "there is no \"" + m_args[1] + "\"";
+    };
+
+    return edit(kCategories, "categories", l1);
 }
 
 int SortingCommand::setValue(const std::string& id, const std::string& value) const
@@ -370,8 +374,6 @@ int SortingCommand::setValue(const std::string& id, const std::string& value) co
               << (ids.size() == 1 ? " machine\n" : " machines\n");
     return kOk;
 }
-
-// ---- smart groups ---------------------------------------------------------------------------------------------------------------
 
 int SortingCommand::smartGroup() const
 {
@@ -434,40 +436,43 @@ int SortingCommand::saveGroup(const std::string& id) const
         return bad(wrong);
     }
 
-    return edit(kGroups, "groups",
-                [&](Json* list) -> std::string
-                {
-                    if (!has(*list, id) && !(m_p.isSet("name") && m_p.isSet("where")))
-                    {
-                        return "a new smart group needs --name and --where";
-                    }
+    const auto l1 = [&](Json* list) -> std::string
+    {
+        if (!has(*list, id) && !(m_p.isSet("name") && m_p.isSet("where")))
+        {
+            return "a new smart group needs --name and --where";
+        }
 
-                    *list = named(*list, id,
-                                  [&](Json* g)
-                                  {
-                                      for (const char* f : { "name", "where" })
-                                      {
-                                          if (m_p.isSet(f))
-                                          {
-                                              g->set(f, m_p.value(f));
-                                          }
-                                      }
-                                  });
-                    return {};
-                });
+        const auto change = [&](Json* g)
+        {
+            for (const char* f : { "name", "where" })
+            {
+                if (m_p.isSet(f))
+                {
+                    g->set(f, m_p.value(f));
+                }
+            }
+        };
+
+        *list = named(*list, id, change);
+        return {};
+    };
+
+    return edit(kGroups, "groups", l1);
 }
 
 int SortingCommand::removeGroup(const std::string& id) const
 {
-    return edit(kGroups, "groups",
-                [&](Json* list) -> std::string
-                {
-                    if (!has(*list, id))
-                    {
-                        return "there is no smart group \"" + id + "\"";
-                    }
+    const auto l1 = [&](Json* list) -> std::string
+    {
+        if (!has(*list, id))
+        {
+            return "there is no smart group \"" + id + "\"";
+        }
 
-                    *list = without(*list, id);
-                    return {};
-                });
+        *list = without(*list, id);
+        return {};
+    };
+
+    return edit(kGroups, "groups", l1);
 }

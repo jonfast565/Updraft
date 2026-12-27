@@ -1,66 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Judge.h                                                                             |
+// | Description: The state machine: the plan and what is known at one moment in, what may happen     |
+// |              next out.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/rollout/Evidence.h"
+#include "updraft/rollout/Observation.h"
+#include "updraft/rollout/Plan.h"
+#include "updraft/rollout/RingState.h"
+#include "updraft/rollout/Verdict.h"
 
 #include <chrono>
 
 namespace updraft::rollout
 {
-
-enum class Phase
-{
-    Ready,
-    Waiting,
-    Soaking,
-    Halted,
-    Done
-};
-
-// One ring as the plan stands now.
-struct UPDRAFT_ROLLOUT_EXPORT RingState
-{
-    enum class State
-    {
-        Planned,
-        Next,
-        Waiting,
-        Soaking,
-        Passed,
-        Halted
-    };
-    State state = State::Planned;
-    int healthy = 0, failed = 0, refused = 0;
-    int waiting = 0;                // not answered, offline, running or unknown: never counted as healthy
-    bool waitingEstimate = false;   // a policy percentage: about this many
-    bool waitingKnown = true;       // false: an earlier policy percentage, whose size nobody can know
-    std::chrono::seconds left{ 0 }; // while soaking
-
-    int answers() const { return healthy + failed; }
-
-    std::string stateText() const;
-};
-
-struct UPDRAFT_ROLLOUT_EXPORT Verdict
-{
-    Phase phase = Phase::Ready;
-    int current = -1;   // the newest signed ring; -1 before the first
-    int next = -1;      // the ring that could be signed next; -1 when there is none
-    std::string reason; // one or two sentences for a person
-    int haltedRing = -1;
-    bool newHalt = false;           // the plan does not record this halt yet
-    std::chrono::seconds left{ 0 }; // while soaking
-    std::vector<RingState> rings;   // one per ring of the plan
-
-    bool canApprove() const { return phase == Phase::Ready && next >= 0; }
-
-    bool canOverride() const
-    {
-        return next > 0 && (phase == Phase::Halted || phase == Phase::Waiting || phase == Phase::Soaking);
-    }
-
-    std::vector<int> failures() const; // per signed ring: what an override would accept
-    std::string phaseName() const;     // "ready", "waiting", "soaking", "halted", "done"
-    std::string phaseText() const;     // "Ready for ring 2", "Halted", ...
-};
 
 // The state machine: the plan and what is known at one moment in, what may happen next out. Pure: no clock, files or
 // network, and it changes nothing. It decides only whether a ring MAY be signed; signing takes a person and their key.

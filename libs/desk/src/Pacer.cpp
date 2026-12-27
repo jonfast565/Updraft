@@ -1,5 +1,7 @@
 #include "updraft/desk/Pacer.h"
 
+#include "Step.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -11,14 +13,6 @@ namespace
 {
 
 using std::chrono::milliseconds;
-
-struct Step
-{
-    int bitrate;
-    double scale;
-    int fps;
-};
-
 // Bitrate first, then size, then rate.
 constexpr Step kSteps[] =
 {
@@ -74,7 +68,7 @@ double ms(Clock::duration d)
     return std::chrono::duration<double, std::milli>(d).count();
 }
 
-} // namespace
+}
 
 Pacer::Quality Pacer::quality() const
 {
@@ -104,11 +98,12 @@ void Pacer::sent(std::uint32_t frame, Clock::time_point now)
 
 void Pacer::acknowledged(std::uint32_t frame, Clock::time_point now)
 {
-    const auto it = std::find_if(m_waiting.begin(), m_waiting.end(),
-                                 [&](const Sent& s)
-                                 {
-                                     return s.frame == frame;
-                                 });
+    const auto hasFrame = [&](const Sent& s)
+    {
+        return s.frame == frame;
+    };
+
+    const auto it = std::find_if(m_waiting.begin(), m_waiting.end(), hasFrame);
 
     if (it == m_waiting.end())
     {

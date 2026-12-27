@@ -1,0 +1,27 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MainConsole.h                                                                       |
+// | Description: The window on the console's core.                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
+#pragma once
+#include "updraft/secret_store/SecretStore.h"
+
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QFileInfo>
+#include <QSettings>
+#include <QTimer>
+#include <QString>
+#include <QUrl>
+#include <QtQml/qqmlregistration.h>
+
+using namespace updraft;
+
+// The window on the console's core.
+class MainConsole
+{
+public:
+    static int run(QApplication& app, QSettings& settings, const QUrl& url, const QString& token,
+                   secret_store::SecretStore* store);
+};

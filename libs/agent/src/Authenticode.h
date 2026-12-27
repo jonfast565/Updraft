@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Authenticode.h                                                                      |
+// | Description: Windows: checks that an installer's Authenticode publisher signature is valid and   |
+// |              by the expected subject.                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The Windows publisher signature (Authenticode) embedded in an .exe or .msi: valid, trusted, not revoked, and by whom.
 

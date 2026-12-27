@@ -6,7 +6,8 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/ipc/Client.h"
-#include "updraft/model/MachineSettings.h"
+#include "updraft/model/SettingsKeeper.h"
+#include "updraft/settings/OwnSettings.h"
 
 #include <iostream>
 
@@ -69,14 +70,12 @@ std::string OwnFile::change(const std::string& file, const Edit& edit, bool writ
             : base::AppPaths::stateDir(own["scope"].asString() == "user" ? Scope::User : Scope::System);
     const auto fleet =
         SettingsKeeper::parse(Fs::readFile(state + CentralSettings::kFile, CentralSettings::kMaxOwn).value_or(""));
-    const auto next = OwnSettings::apply(*text, fleet, edit,
-                                         {
-                                             [](const Json& c, std::string* w)
-                                             {
-                                                 return AgentConfig::fromJson(c.dump(), w).has_value();
-                                             }
-                                         },
-                                         &why);
+    const auto l1 = [](const Json& c, std::string* w)
+    {
+        return AgentConfig::fromJson(c.dump(), w).has_value();
+    };
+
+    const auto next = OwnSettings::apply(*text, fleet, edit, { l1 }, &why);
 
     if (!next)
     {

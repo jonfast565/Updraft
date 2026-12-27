@@ -1,11 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CatalogKeeper.h                                                                     |
+// | Description: The fleet's catalogue as one machine has it, for the agent and the clients for old  |
+// |              systems: whether a newer one is taken over, and which of its packages somebody let  |
+// |              in.                                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/model/AcceptedSerials.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/CheckedGrants.h"
 #include "updraft/model/Export.h"
+#include "updraft/model/Grant.h"
+#include "updraft/model/GrantNumbers.h"
 #include "updraft/model/Trust.h"
 
-#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -16,24 +26,9 @@
 namespace updraft
 {
 
-// Grants whose signatures were good, by a hash of both: looking at one takes an old computer seconds. For one trust file, and not for ever.
-struct UPDRAFT_MODEL_EXPORT CheckedGrants
-{
-    static constexpr std::chrono::hours kFor{ 24 * 30 }; // a certificate may have ended meanwhile
-    std::int64_t trust = -1;
-    std::optional<base::TimePoint> since;
-    std::set<std::string> good;
-
-    bool counts(std::int64_t trustSerial, base::TimePoint now) const
-    {
-        return trust == trustSerial && since && now >= *since && now - *since <= kFor;
-    }
-
-    bool operator==(const CheckedGrants&) const = default;
-};
-
-// The fleet's catalogue as one machine has it, for the agent and the clients for old systems: whether a newer one is taken over, and which of its
-// packages somebody let in. It reads and writes nothing: the records are the caller's, and count only once `save` kept them.
+// The fleet's catalogue as one machine has it, for the agent and the clients for old systems: whether a newer one is
+// taken over, and which of its packages somebody let in. It reads and writes nothing: the records are the caller's, and
+// count only once `save` kept them.
 class UPDRAFT_MODEL_EXPORT CatalogKeeper
 {
 public:
@@ -54,12 +49,14 @@ public:
           m_save(std::move(save))
     {}
 
-    // The one that was stored here. False when it isn't the one accepted last: it is as good as none, and has to come again.
+    // The one that was stored here. False when it isn't the one accepted last: it is as good as none, and has to come
+    // again.
     bool restore(std::string_view stored);
     // Takes over a newer one; "" or why it is ignored, and the one before stays then. Its grants count after judge().
     std::string take(std::string_view json, std::string_view sigFile, base::TimePoint now,
                      std::string* signer = nullptr);
-    // Looks at all grants: a withdrawn one has to be seen to be remembered. Needed again when the trust, the catalogue or the time changed.
+    // Looks at all grants: a withdrawn one has to be seen to be remembered. Needed again when the trust, the catalogue
+    // or the time changed.
     // "" or why what was seen could not be kept, and then no grant counts.
     std::string judge(base::TimePoint now);
 
@@ -67,7 +64,8 @@ public:
     const Catalog::Package* find(std::string_view package) const;
     // What lets this package in, when somebody still does; else nothing, and *why.
     std::optional<Grant> grant(std::string_view package, base::TimePoint now, std::string* why = nullptr) const;
-    // Whether somebody took its grant back, or an older one than was seen here is offered. It outlives the catalogue's own end.
+    // Whether somebody took its grant back, or an older one than was seen here is offered. It outlives the catalogue's
+    // own end.
     bool withdrawn(std::string_view package) const;
     // The packages whose grant is for the operating system's package manager, by the name it has there.
     std::map<std::string, std::string> systemNames(std::string_view manager, base::TimePoint now) const;

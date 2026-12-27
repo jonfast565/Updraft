@@ -53,11 +53,13 @@ bool Paths::absolute(std::string_view path) const
         return path.size() > 2 && ((path[1] == ':' && path[2] == '\\') || path.substr(0, 2) == "\\\\");
     }
 
+    const auto matches = [](const std::string& p)
+    {
+        return p.empty();
+    };
+
     return parts.size() > 1 && std::none_of(parts.begin(), parts.end() - 1,
-                                            [](const std::string& p)
-                                            {
-                                                return p.empty();
-                                            }); // "::" goes up
+                                            matches); // "::" goes up
 }
 
 std::string Paths::nameOf(std::string_view path) const
@@ -80,7 +82,8 @@ std::string Paths::folderOf(std::string_view path) const
 
 bool Paths::pattern(std::string_view path) const
 {
-    const std::string folder = folderOf(path), name = nameOf(path);
+    const std::string folder = folderOf(path);
+    const std::string name = nameOf(path);
     const auto good = [this](char c)
     {
         return static_cast<unsigned char>(c) >= 0x20 && c != 0x7f &&
@@ -103,7 +106,8 @@ bool Paths::matches(std::string_view pattern, std::string_view name) const
 
 bool Paths::within(std::string_view folder, std::string_view other) const
 {
-    const std::string a = Text::lower(join(folder, "")), b = Text::lower(join(other, ""));
+    const std::string a = Text::lower(join(folder, ""));
+    const std::string b = Text::lower(join(other, ""));
     return a.compare(0, b.size(), b) == 0;
 }
 

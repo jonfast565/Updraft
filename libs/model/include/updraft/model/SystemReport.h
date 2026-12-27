@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemReport.h                                                                      |
+// | Description: How the operating system's settings stand on one machine, and what the agent did    |
+// |              about them since it last said so.                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
 #include "updraft/model/SystemItems.h"
+#include "updraft/model/SystemState.h"
 
 #include <map>
 #include <optional>
@@ -12,15 +20,18 @@
 namespace updraft
 {
 
-// How the operating system's settings stand on one machine, and what the agent did about them since it last said so. Names, states and
-// reasons; never a value or what is in a file. Sent while `system.apply` isn't off.
+// How the operating system's settings stand on one machine, and what the agent did about them since it last said so.
+// Names, states and reasons; never a value or what is in a file. Sent while `system.apply` isn't off.
 struct UPDRAFT_MODEL_EXPORT SystemReport
 {
     using States = std::map<std::string, SystemState>; // by SystemItem::id()
 
     struct Event
     {
-        std::string id, what, why; // what: put-back, taken-back, given-back, undone
+        // what: put-back, taken-back, given-back, undone
+        std::string id;
+        std::string what;
+        std::string why;
         bool operator==(const Event&) const = default;
     };
 
@@ -41,26 +52,12 @@ struct UPDRAFT_MODEL_EXPORT SystemReport
     static std::optional<States> statesFrom(const base::Json& j);
     base::Json toJson() const;
     static std::optional<SystemReport> read(const base::Json& j); // null when any of it is not as it should be
-    // kept.differing: how many are not as wished; "unknown" unless that is certain. setting.<name>.state, with a dot for the colon.
+    // kept.differing: how many are not as wished; "unknown" unless that is certain. setting.<name>.state, with a dot
+    // for the colon.
     std::map<std::string, base::Json> facts() const;
-};
 
-// What people read about them, in every window and tool.
-class UPDRAFT_MODEL_EXPORT SystemWords
-{
-public:
-    static std::string name(std::string_view id);      // "Firewall", "Service web"
-    static std::string shortName(std::string_view id); // "web": below the setting it belongs to
-    static std::string state(SystemState::Is is);      // "In place"
-    static std::string reason(const std::string& why); // a code in words; a tool's own words stay
-    static std::string line(const SystemState& s);     // "Could not be set: it would cut off sshd (22/tcp)"
-    static std::string event(std::string_view what);   // "Put back"
-    // Those that are not in place first, and at most so many lines; the rest is counted.
-    static std::vector<std::string> lines(const SystemReport::States& states, std::size_t most);
-    static std::string tally(const std::map<SystemState::Is, int>& counts); // "In place on 40, differs on 2"
-    static std::string
-    sum(const SystemReport::States& states); // "In place", "2 of 5 not in place"; "" = there are none
-    static bool wrong(SystemState::Is is);   // it should be otherwise, and somebody can do something about it
+    static bool isPath(const std::string& word);
+    static std::string oneLine(const std::string& s);
 };
 
 } // namespace updraft

@@ -1,10 +1,21 @@
 # The setup windows in Qt Quick: the wizard for a SetupSession, "Preparing setup", and why setup can't start.
-set(_classes ActivityLog FolderCheck KeyCheck PictureItem RunProgress ScriptField ScriptPage SetupNotices SetupPages SetupQuestion SetupRun
-             SetupWindow SetupWizard SetupWords Translations)
 set(_sources include/updraft/setup_ui/SetupPage.h)
-foreach(class IN LISTS _classes)
-  list(APPEND _sources include/updraft/setup_ui/${class}.h src/${class}.cpp)
-endforeach()
+list(APPEND _sources
+  include/updraft/setup_ui/ActivityLog.h src/ActivityLog.cpp
+  include/updraft/setup_ui/FolderCheck.h src/FolderCheck.cpp
+  include/updraft/setup_ui/KeyCheck.h src/KeyCheck.cpp
+  include/updraft/setup_ui/PictureItem.h src/PictureItem.cpp
+  include/updraft/setup_ui/RunProgress.h src/RunProgress.cpp
+  include/updraft/setup_ui/ScriptField.h src/ScriptField.cpp
+  include/updraft/setup_ui/ScriptPage.h src/ScriptPage.cpp
+  include/updraft/setup_ui/Preparing.h include/updraft/setup_ui/Refusal.h src/Preparing.cpp src/Refusal.cpp
+  include/updraft/setup_ui/FinishPage.h include/updraft/setup_ui/FolderPage.h include/updraft/setup_ui/LicensePage.h include/updraft/setup_ui/ProgressPage.h include/updraft/setup_ui/SectionChoice.h include/updraft/setup_ui/SectionsPage.h include/updraft/setup_ui/WelcomePage.h src/FinishPage.cpp src/FolderPage.cpp src/LicensePage.cpp src/SectionChoice.cpp src/SectionsPage.cpp src/WelcomePage.cpp
+  include/updraft/setup_ui/SetupQuestion.h src/SetupQuestion.cpp
+  include/updraft/setup_ui/SetupRun.h src/SetupRun.cpp
+  include/updraft/setup_ui/SetupWindow.h src/SetupWindow.cpp
+  include/updraft/setup_ui/SetupWizard.h src/SetupWizard.cpp
+  include/updraft/setup_ui/Mode.h include/updraft/setup_ui/SetupWords.h src/SetupWords.cpp
+  include/updraft/setup_ui/Translations.h src/Translations.cpp)
 updraft_add_library(setup_ui
   SOURCES ${_sources}
   PUBLIC_LIBS Updraft::setup Updraft::ui_style Updraft::quick_style Updraft::io Qt6::Network Qt6::Quick

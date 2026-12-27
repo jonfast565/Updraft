@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AgentDesk.h                                                                         |
+// | Description: Everything the agent's window shows, without the window: how the agent is, its      |
+// |              pages (the same as the tabs of the clients for old systems, legacy::Contents), and  |
+// |              one message at a time.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 #include "updraft/ui/HealthDesk.h"
@@ -20,7 +28,8 @@
 namespace updraft::ui
 {
 
-// Everything the agent's window shows, without the window: how the agent is, its pages (the same as the tabs of the clients for old systems, legacy::Contents), and one message at a time.
+// Everything the agent's window shows, without the window: how the agent is, its pages (the same as the tabs of the
+// clients for old systems, legacy::Contents), and one message at a time.
 class UPDRAFT_UI_EXPORT AgentDesk : public QObject
 {
     Q_OBJECT
@@ -157,7 +166,8 @@ signals:
 private:
     struct Message
     {
-        QString key, text;
+        QString key;
+        QString text;
         ui_style::Tone tone = ui_style::Tone::Neutral;
     };
 

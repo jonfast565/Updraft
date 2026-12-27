@@ -15,14 +15,15 @@ using fleet::SmartGroups;
 namespace
 {
 
-constexpr const char *kCategories = "/admin/machine-categories", *kValues = "/admin/machine-categories/values",
-                     *kGroups = "/admin/smart-groups";
+constexpr const char* kCategories = "/admin/machine-categories";
+constexpr const char* kValues = "/admin/machine-categories/values";
+constexpr const char* kGroups = "/admin/smart-groups";
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
 }
 
+QString FleetSorting::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 FleetSorting::FleetSorting(QtFleetClient* client, SessionController* session, QObject* parent)
@@ -45,22 +46,25 @@ FleetSorting::FleetSorting(QtFleetClient* client, SessionController* session, QO
         load();
     };
 
-    connect(client, &QtFleetClient::connectionChanged, this,
-            [begin](bool ok)
-            {
-                if (ok)
-                {
-                    begin();
-                }
-            });
+    auto onConnectionChanged = [begin](bool ok)
+    {
+        if (ok)
+        {
+            begin();
+        }
+    };
+
+    connect(client, &QtFleetClient::connectionChanged, this, std::move(onConnectionChanged));
+    auto onChanged = [this, begin]
+    {
+        if (m_session->session())
+        {
+            begin();
+        }
+    };
+
     connect(session, &SessionController::changed, this,
-            [this, begin]
-            {
-                if (m_session->session())
-                {
-                    begin();
-                }
-            }); // the next person on the same connection
+            std::move(onChanged)); // the next person on the same connection
     connect(session, &SessionController::forgotten, this, &FleetSorting::forget);
     connect(session, &SessionController::changed, this, &FleetSorting::changed);
 }
@@ -113,51 +117,53 @@ void FleetSorting::ask(const char* path, std::function<void(const Json&)> take)
 
 void FleetSorting::load()
 {
-    ask(kCategories,
-        [this](const Json& body)
+    const auto l1 = [this](const Json& body)
+    {
+        std::string why;
+        auto list = MachineCategories::parse(body["categories"], &why);
+
+        if (!list)
         {
-            std::string why;
-            auto list = MachineCategories::parse(body["categories"], &why);
+            m_problem = tr("The server's answer can't be used: %1.").arg(q(why));
+            return;
+        }
 
-            if (!list)
-            {
-                m_problem = tr("The server's answer can't be used: %1.").arg(q(why));
-                return;
-            }
+        m_categories = std::move(*list);
+        m_categoriesRevision = body["revision"];
+        m_counts.clear();
+        m_loose.clear();
 
-            m_categories = std::move(*list);
-            m_categoriesRevision = body["revision"];
-            m_counts.clear();
-            m_loose.clear();
-
-            for (const auto& [tag, n] : body["machines"].object())
-            {
-                m_counts.insert(q(tag), int(n.asInt()));
-            }
-
-            for (const auto& [tag, n] : body["loose"].object())
-            {
-                m_loose.insert(q(tag), int(n.asInt()));
-            }
-
-            m_gotCategories = true;
-        });
-    ask(kGroups,
-        [this](const Json& body)
+        for (const auto& [tag, n] : body["machines"].object())
         {
-            std::string why;
-            auto list = SmartGroups::parse(body["groups"], &why);
+            m_counts.insert(q(tag), int(n.asInt()));
+        }
 
-            if (!list)
-            {
-                m_problem = tr("The server's answer can't be used: %1.").arg(q(why));
-                return;
-            }
+        for (const auto& [tag, n] : body["loose"].object())
+        {
+            m_loose.insert(q(tag), int(n.asInt()));
+        }
 
-            m_groups = std::move(*list);
-            m_groupsRevision = body["revision"];
-            m_gotGroups = true;
-        });
+        m_gotCategories = true;
+    };
+
+    ask(kCategories, l1);
+    const auto l2 = [this](const Json& body)
+    {
+        std::string why;
+        auto list = SmartGroups::parse(body["groups"], &why);
+
+        if (!list)
+        {
+            m_problem = tr("The server's answer can't be used: %1.").arg(q(why));
+            return;
+        }
+
+        m_groups = std::move(*list);
+        m_groupsRevision = body["revision"];
+        m_gotGroups = true;
+    };
+
+    ask(kGroups, l2);
 }
 
 QStringList FleetSorting::labels(const QStringList& tags) const
@@ -206,19 +212,19 @@ QString FleetSorting::whyNotApprove() const
 
 void FleetSorting::send(const QByteArray& method, const char* path, const Json& body, Done done)
 {
-    m_client->request(method, QString::fromLatin1(path), QByteArray::fromStdString(body.dump()),
-                      [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
-                      {
-                          if (!self)
-                          {
-                              return;
-                          }
+    auto l1 = [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                          done(status == 200 ? QString()
-                                             : ServerReason::text(status, answer.value(u"message").toString()));
-                          self->load();
-                          self->m_client->refresh();
-                      });
+        done(status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString()));
+        self->load();
+        self->m_client->refresh();
+    };
+
+    m_client->request(method, QString::fromLatin1(path), QByteArray::fromStdString(body.dump()), std::move(l1));
 }
 
 void FleetSorting::saveCategories(const Json& list, Done done)

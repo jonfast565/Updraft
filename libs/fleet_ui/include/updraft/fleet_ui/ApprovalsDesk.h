@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApprovalsDesk.h                                                                     |
+// | Description: The work behind "Who may approve": what the fleet server has of the trust file and  |
+// |              the requests that wait, and changes to it with the root's key, which stays on this  |
+// |              computer.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/RenewalRound.h"
 #include "updraft/fleet_ui/Export.h"
@@ -6,6 +14,7 @@
 
 #include <QList>
 #include <QObject>
+#include <QString>
 
 #include <functional>
 #include <optional>
@@ -14,8 +23,9 @@
 namespace updraft::fleet_ui
 {
 
-// The work behind "Who may approve": what the fleet server has of the trust file and the requests that wait, and changes to it with the root's
-// key, which stays on this computer. Nothing the server says is believed: certs::RenewalRound checks it against the root chosen here.
+// The work behind "Who may approve": what the fleet server has of the trust file and the requests that wait, and
+// changes to it with the root's key, which stays on this computer. Nothing the server says is believed:
+// certs::RenewalRound checks it against the root chosen here.
 class UPDRAFT_FLEET_UI_EXPORT ApprovalsDesk : public QObject
 {
     Q_OBJECT
@@ -69,6 +79,8 @@ signals:
     void said(const QString& text, updraft::ui_style::Tone tone);
 
 private:
+    static QString q(const std::string& s);
+
     void send(const QByteArray& method, const QString& path, const base::Json& body, const QString& done, Then then);
     void make(const std::string& rootSecret, const Edit& edit, const QString& done, Then then);
     void fail(const QString& why, const Then& then);
@@ -76,7 +88,8 @@ private:
     QtFleetClient* m_client;
     std::optional<Round> m_round;
     std::optional<TrustFile> m_file;
-    QJsonObject m_approver, m_automation;
+    QJsonObject m_approver;
+    QJsonObject m_automation;
     QString m_problem;
 };
 

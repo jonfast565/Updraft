@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OpenPrograms.h                                                                      |
+// | Description: Which programs are open right now, by where their file is.                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 
@@ -17,6 +23,9 @@ public:
 
     // Their process numbers. A program whose file was replaced since still counts on Linux and Windows.
     static std::vector<std::int64_t> in(const std::string& folder);
+
+private:
+    static std::string comparable(std::string path);
 };
 
 } // namespace updraft::agent

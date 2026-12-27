@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ActivityLog.h                                                                       |
+// | Description: Every step, DetailPrint line and the outcome, as "HH:mm:ss text" and without the    |
+// |              license key: what is shown, copied and saved.                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup/SetupSession.h"
 #include "updraft/setup_ui/Export.h"
@@ -11,7 +18,8 @@
 namespace updraft::setup_ui
 {
 
-// Every step, DetailPrint line and the outcome, as "HH:mm:ss text" and without the license key: what is shown, copied and saved.
+// Every step, DetailPrint line and the outcome, as "HH:mm:ss text" and without the license key: what is shown, copied
+// and saved.
 class UPDRAFT_SETUP_UI_EXPORT ActivityLog : public QAbstractListModel
 {
     Q_OBJECT

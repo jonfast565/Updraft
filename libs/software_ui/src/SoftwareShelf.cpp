@@ -1,10 +1,11 @@
 #include "updraft/software_ui/SoftwareShelf.h"
 
 #include "updraft/base/Version.h"
-#include "updraft/quick_style/Items.h"
+#include "updraft/quick_style/IconItem.h"
 #include "updraft/quick_style/Theme.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace updraft::software_ui
 {
@@ -13,7 +14,8 @@ namespace
 {
 
 const QString kViewKey = QStringLiteral("software/view");
-const QString kCategory = QStringLiteral("category:"), kCollection = QStringLiteral("collection:");
+const QString kCategory = QStringLiteral("category:");
+const QString kCollection = QStringLiteral("collection:");
 
 }
 
@@ -30,17 +32,18 @@ SoftwareShelf::SoftwareShelf(quick_style::PictureShelf* pictures, QObject* paren
         return;
     }
 
-    connect(m_pictures, &quick_style::PictureShelf::came, this,
-            [this](const QString& hash)
+    const auto onCame = [this](const QString& hash)
+    {
+        for (int row = 0; row < m_shown.size(); ++row)
+        {
+            if (m_items[m_shown[row]].icon == hash)
             {
-                for (int row = 0; row < m_shown.size(); ++row)
-                {
-                    if (m_items[m_shown[row]].icon == hash)
-                    {
-                        emit dataChanged(index(row), index(row), { PictureRole });
-                    }
-                }
-            });
+                emit dataChanged(index(row), index(row), { PictureRole });
+            }
+        }
+    };
+
+    connect(m_pictures, &quick_style::PictureShelf::came, this, onCame);
 }
 
 void SoftwareShelf::keepIn(QSettings* settings)
@@ -53,17 +56,15 @@ void SoftwareShelf::keepIn(QSettings* settings)
     }
 }
 
-// ---------------------------------------------------------------- what there is
-
 void SoftwareShelf::put(QList<Item> items)
 {
-    const bool same = !m_waiting && items.size() == m_items.size() &&
-                      std::equal(items.begin(), items.end(), m_items.begin(),
-                                 [](const Item& a, const Item& b)
-                                 {
-                                     return a.id == b.id && a.category == b.category && a.publisher == b.publisher &&
-                                            a.tags == b.tags;
-                                 });
+    const auto l1 = [](const Item& a, const Item& b)
+    {
+        return a.id == b.id && a.category == b.category && a.publisher == b.publisher && a.tags == b.tags;
+    };
+
+    const bool same =
+        !m_waiting && items.size() == m_items.size() && std::equal(items.begin(), items.end(), m_items.begin(), l1);
     m_waiting.reset();
 
     const QList<Item> was = std::exchange(m_items, std::move(items));
@@ -189,8 +190,6 @@ const SoftwareShelf::Item* SoftwareShelf::item(const QString& id) const
     return it == m_at.constEnd() ? nullptr : &m_items[*it];
 }
 
-// ---------------------------------------------------------------- what is looked for
-
 QString SoftwareShelf::topOf(const QString& category) const
 {
     for (const Group& g : m_categories)
@@ -233,7 +232,9 @@ void SoftwareShelf::makeFilters()
         }
     };
 
-    QSet<QString> used, publishers, tags;
+    QSet<QString> used;
+    QSet<QString> publishers;
+    QSet<QString> tags;
 
     for (const Item& i : m_items)
     {
@@ -255,11 +256,12 @@ void SoftwareShelf::makeFilters()
 
     for (QStringList* names : { &m_publishers, &m_tags })
     {
-        std::ranges::sort(*names,
-                          [this](const QString& a, const QString& b)
-                          {
-                              return m_order.compare(a, b) < 0;
-                          });
+        const auto byCompare = [this](const QString& a, const QString& b)
+        {
+            return m_order.compare(a, b) < 0;
+        };
+
+        std::ranges::sort(*names, byCompare);
     }
 
     keepOnly(m_publisher, m_publishers);
@@ -293,11 +295,12 @@ void SoftwareShelf::makeFilters()
 
     for (const Group& c : m_collections)
     {
-        if (std::ranges::any_of(c.packages,
-                                [this](const QString& id)
-                                {
-                                    return m_at.contains(id);
-                                }))
+        const auto matches = [this](const QString& id)
+        {
+            return m_at.contains(id);
+        };
+
+        if (std::ranges::any_of(c.packages, matches))
         {
             m_filters << Filter
             {
@@ -344,11 +347,12 @@ void SoftwareShelf::setWanted(int what)
 {
     if (what != wanted() && what >= 0 && what <= int(SoftwareOffer::Wanted::Unavailable))
     {
-        ask(
-            [&]
-            {
-                m_wanted = SoftwareOffer::Wanted(what);
-            });
+        const auto change = [&]
+        {
+            m_wanted = SoftwareOffer::Wanted(what);
+        };
+
+        ask(change);
     }
 }
 
@@ -356,11 +360,12 @@ void SoftwareShelf::setPublisher(int index)
 {
     if (index != publisher() && index >= 0 && index <= m_publishers.size())
     {
-        ask(
-            [&]
-            {
-                m_publisher = index == 0 ? QString() : m_publishers[index - 1];
-            });
+        const auto change = [&]
+        {
+            m_publisher = index == 0 ? QString() : m_publishers[index - 1];
+        };
+
+        ask(change);
     }
 }
 
@@ -368,11 +373,12 @@ void SoftwareShelf::setTag(int index)
 {
     if (index != tag() && index >= 0 && index <= m_tags.size())
     {
-        ask(
-            [&]
-            {
-                m_tag = index == 0 ? QString() : m_tags[index - 1];
-            });
+        const auto change = [&]
+        {
+            m_tag = index == 0 ? QString() : m_tags[index - 1];
+        };
+
+        ask(change);
     }
 }
 
@@ -403,14 +409,17 @@ void SoftwareShelf::setFilter(int index)
 
 void SoftwareShelf::setFilterKey(const QString& key)
 {
-    if (key != m_filter && std::ranges::find(m_filters, key, &Filter::key) != m_filters.end())
+    if (key == m_filter || std::ranges::find(m_filters, key, &Filter::key) == m_filters.end())
     {
-        ask(
-            [&]
-            {
-                m_filter = key;
-            });
+        return;
     }
+
+    const auto change = [&]
+    {
+        m_filter = key;
+    };
+
+    ask(change);
 }
 
 const SoftwareShelf::Group* SoftwareShelf::collection() const
@@ -426,28 +435,32 @@ const SoftwareShelf::Group* SoftwareShelf::collection() const
 
 void SoftwareShelf::setSearch(const QString& text)
 {
-    if (text != m_search)
+    if (text == m_search)
     {
-        ask(
-            [&]
-            {
-                m_search = text;
-            });
+        return;
     }
+
+    const auto change = [&]
+    {
+        m_search = text;
+    };
+
+    ask(change);
 }
 
 void SoftwareShelf::clearFilters()
 {
-    ask(
-        [this]
+    const auto change = [this]
+    {
+        for (QString* s : { &m_search, &m_filter, &m_publisher, &m_tag })
         {
-            for (QString* s : { &m_search, &m_filter, &m_publisher, &m_tag })
-            {
-                s->clear();
-            }
+            s->clear();
+        }
 
-            m_wanted = SoftwareOffer::Wanted::Any;
-        });
+        m_wanted = SoftwareOffer::Wanted::Any;
+    };
+
+    ask(change);
 }
 
 bool SoftwareShelf::fits(const Item& i) const
@@ -486,14 +499,13 @@ bool SoftwareShelf::has(const QStringList& texts, const QString& search)
 {
     const QString all = texts.join(u'\n');
     const QStringList words = search.simplified().split(u' ', Qt::SkipEmptyParts);
-    return std::ranges::all_of(words,
-                               [&all](const QString& w)
-                               {
-                                   return all.contains(w, Qt::CaseInsensitive);
-                               });
-}
+    const auto matches = [&all](const QString& w)
+    {
+        return all.contains(w, Qt::CaseInsensitive);
+    };
 
-// ---------------------------------------------------------------- the order
+    return std::ranges::all_of(words, matches);
+}
 
 int SoftwareShelf::compared(const Item& a, const Item& b) const
 {
@@ -509,7 +521,8 @@ int SoftwareShelf::compared(const Item& a, const Item& b) const
         return a.rank - b.rank;
     case Version:
     {
-        const auto x = base::Version::parse(a.version.toStdString()), y = base::Version::parse(b.version.toStdString());
+        const auto x = base::Version::parse(a.version.toStdString());
+        const auto y = base::Version::parse(b.version.toStdString());
         if (x && y)
         {
             return *x < *y ? -1 : *y < *x ? 1 : 0;
@@ -549,11 +562,12 @@ void SoftwareShelf::arrange()
         }
     }
 
-    std::ranges::stable_sort(m_shown,
-                             [this](int a, int b)
-                             {
-                                 return before(m_items[a], m_items[b]);
-                             });
+    const auto isBefore = [this](int a, int b)
+    {
+        return before(m_items[a], m_items[b]);
+    };
+
+    std::ranges::stable_sort(m_shown, isBefore);
 }
 
 void SoftwareShelf::sortBy(Column column)
@@ -594,8 +608,6 @@ void SoftwareShelf::select(const QString& key)
     m_current = key;
     emit currentChanged();
 }
-
-// ---------------------------------------------------------------- the rows
 
 int SoftwareShelf::rowCount(const QModelIndex& parent) const
 {

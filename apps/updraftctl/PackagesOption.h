@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackagesOption.h                                                                    |
+// | Description: --install NAME[=VERSION] ...                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/fleet/Packages.h"
@@ -5,8 +11,8 @@
 #include <string>
 
 // --install NAME[=VERSION] ... | --remove NAME ... | --refresh | --upgrade | --update NAME ... | --system-update
-// | --force-update KB ... | (--hold-update KB ... | --hold-updates) --until DAY | --release-update KB ... | --release-updates: the packages
-// operation of a push or of a staged rollout.
+// | --force-update KB ... | (--hold-update KB ... | --hold-updates) --until DAY | --release-update KB ... |
+// --release-updates: the packages operation of a push or of a staged rollout.
 class PackagesOption
 {
 public:

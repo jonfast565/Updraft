@@ -41,7 +41,8 @@ bool Exposure::spansOf(const Record::Range& r, std::vector<Span>* out) const
 
     std::vector<Step> steps;
     std::optional<Bound> limit;
-    bool limited = false, endless = false;
+    bool limited = false;
+    bool endless = false;
 
     for (const Record::Event& e : r.events)
     {
@@ -88,12 +89,13 @@ bool Exposure::spansOf(const Record::Range& r, std::vector<Span>* out) const
     }
 
     // where one ends and another starts, the start comes last: in doubt a version is affected
-    std::stable_sort(steps.begin(), steps.end(),
-                     [&](const Step& a, const Step& b)
-                     {
-                         const int c = compareStarts(a.at, b.at);
-                         return c != 0 ? c < 0 : !a.opens && b.opens;
-                     });
+    const auto isBefore = [&](const Step& a, const Step& b)
+    {
+        const int c = compareStarts(a.at, b.at);
+        return c != 0 ? c < 0 : !a.opens && b.opens;
+    };
+
+    std::ranges::stable_sort(steps, isBefore);
     std::optional<Span> open;
     const auto close = [&](const std::optional<Bound>& to)
     {
@@ -169,22 +171,24 @@ bool Exposure::spansOf(const Record::Affected& a, std::vector<Span>* out) const
             return holds(s, v);
         };
 
-        if (std::none_of(mine.begin(), mine.begin() + std::ptrdiff_t(ranges), has))
+        if (!std::none_of(mine.begin(), mine.begin() + std::ptrdiff_t(ranges), has))
         {
-            mine.push_back(
-            {
-                Bound
-                {
-                v,
-                false
-                },
-                Bound
-                {
-                 v,
-                 true
-                }
-            });
+            continue;
         }
+
+        mine.push_back(
+        {
+            Bound
+            {
+            v,
+            false
+            },
+            Bound
+            {
+             v,
+             true
+            }
+        });
     }
 
     out->insert(out->end(), mine.begin(), mine.end());
@@ -199,7 +203,8 @@ void Exposure::add(const Record& r)
     }
 
     std::vector<Span> spans;
-    bool concerned = false, readable = true;
+    bool concerned = false;
+    bool readable = true;
 
     for (const Record::Affected& a : r.affected)
     {
@@ -228,7 +233,7 @@ void Exposure::add(const Record& r)
         return !s.to;
     };
 
-    const bool unfixed = std::any_of(spans.begin(), spans.end(), endless);
+    const bool unfixed = std::ranges::any_of(spans, endless);
 
     if (unfixed)
     {
@@ -250,12 +255,14 @@ void Exposure::add(const Record& r)
 
 std::vector<Exposure::Span> Exposure::affected() const
 {
-    std::vector<Span> sorted = m_spans, out;
-    std::stable_sort(sorted.begin(), sorted.end(),
-                     [&](const Span& a, const Span& b)
-                     {
-                         return compareStarts(a.from, b.from) < 0;
-                     });
+    std::vector<Span> sorted = m_spans;
+    std::vector<Span> out;
+    const auto isBefore = [&](const Span& a, const Span& b)
+    {
+        return compareStarts(a.from, b.from) < 0;
+    };
+
+    std::ranges::stable_sort(sorted, isBefore);
 
     for (const Span& s : sorted)
     {

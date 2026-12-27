@@ -23,15 +23,10 @@ using manage::Process;
 using manage::ProcessTable;
 using ui_style::Tone;
 
-namespace
-{
-
-QString clean(const std::string& s)
+QString ProgramsDesk::clean(const std::string& s)
 {
     return QString::fromStdString(ApproverLabel::revealed(s));
 } // a program may be called anything
-
-}
 
 ProgramsDesk::Source ProgramsDesk::here()
 {
@@ -47,14 +42,15 @@ ProgramsDesk::ProgramsDesk(PortalLink* link, QObject* parent)
     m_again.setInterval(3000);
     connect(&m_again, &QTimer::timeout, this, &ProgramsDesk::look);
     connect(link, &PortalLink::changed, this, &ProgramsDesk::connected);
-    connect(link, &PortalLink::happened, this,
-            [this](const QString& event)
-            {
-                if (event == u"servicesChanged" && m_shown)
-                {
-                    askServices();
-                }
-            });
+    const auto onHappened = [this](const QString& event)
+    {
+        if (event == u"servicesChanged" && m_shown)
+        {
+            askServices();
+        }
+    };
+
+    connect(link, &PortalLink::happened, this, onHappened);
 }
 
 void ProgramsDesk::connected()
@@ -74,18 +70,19 @@ void ProgramsDesk::connected()
         return;
     }
 
-    m_link->client().call("selfService", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              m_programs = r.error.empty() && r.result["programs"].asBool() && m_source.person;
-                              m_restarts = r.error.empty() && r.result["services"].asBool();
-                              emit changed();
+    const auto body = [this](const ipc::Reply& r)
+    {
+        m_programs = r.error.empty() && r.result["programs"].asBool() && m_source.person;
+        m_restarts = r.error.empty() && r.result["services"].asBool();
+        emit changed();
 
-                              if (m_shown)
-                              {
-                                  look();
-                              }
-                          });
+        if (m_shown)
+        {
+            look();
+        }
+    };
+
+    m_link->client().call("selfService", {}, body);
 }
 
 void ProgramsDesk::setShown(bool on)
@@ -109,8 +106,6 @@ void ProgramsDesk::setShown(bool on)
     emit changed();
 }
 
-// ---------- the programs ----------
-
 void ProgramsDesk::look()
 {
     if (m_restarts)
@@ -123,21 +118,21 @@ void ProgramsDesk::look()
         return;
     }
 
-    QThreadPool::globalInstance()->start(
-        [self = QPointer(this), list = m_source.list]
+    auto err = [self = QPointer(this), list = m_source.list]
+    {
+        auto all = list();
+        auto l1 = [self, all = std::move(all)]() mutable
         {
-            auto all = list();
-            QMetaObject::invokeMethod(
-                qApp,
-                [self, all = std::move(all)]() mutable
-                {
-                    if (self)
-                    {
-                        self->take(std::move(all));
-                    }
-                },
-                Qt::QueuedConnection);
-        });
+            if (self)
+            {
+                self->take(std::move(all));
+            }
+        };
+
+        QMetaObject::invokeMethod(qApp, std::move(l1), Qt::QueuedConnection);
+    };
+
+    QThreadPool::globalInstance()->start(std::move(err));
 }
 
 void ProgramsDesk::take(std::vector<Process> all)
@@ -181,21 +176,22 @@ void ProgramsDesk::order()
         }
     }
 
-    std::stable_sort(some.begin(), some.end(),
-                     [&](const Row* a, const Row* b)
-                     {
-                         if (m_sort == ByMemory && a->process.memory != b->process.memory)
-                         {
-                             return a->process.memory > b->process.memory;
-                         }
+    const auto isBefore = [&](const Row* a, const Row* b)
+    {
+        if (m_sort == ByMemory && a->process.memory != b->process.memory)
+        {
+            return a->process.memory > b->process.memory;
+        }
 
-                         if (m_sort == ByLoad && a->load != b->load)
-                         {
-                             return a->load > b->load;
-                         }
+        if (m_sort == ByLoad && a->load != b->load)
+        {
+            return a->load > b->load;
+        }
 
-                         return words.compare(clean(a->process.name), clean(b->process.name)) < 0;
-                     });
+        return words.compare(clean(a->process.name), clean(b->process.name)) < 0;
+    };
+
+    std::ranges::stable_sort(some, isBefore);
     QList<QVariantMap> rows;
 
     for (const Row* r : some)
@@ -223,11 +219,12 @@ void ProgramsDesk::order()
 
     m_rows.put(rows);
 
-    if (std::none_of(m_all.begin(), m_all.end(),
-                     [this](const Row& r)
-                     {
-                         return key(r.process) == m_chosen;
-                     }))
+    const auto matches = [this](const Row& r)
+    {
+        return key(r.process) == m_chosen;
+    };
+
+    if (std::ranges::none_of(m_all, matches))
     {
         m_chosen.clear();
     }
@@ -278,11 +275,12 @@ void ProgramsDesk::choose(const QString& key)
 
 const ProgramsDesk::Row* ProgramsDesk::one() const
 {
-    const auto it = std::find_if(m_all.begin(), m_all.end(),
-                                 [this](const Row& r)
-                                 {
-                                     return key(r.process) == m_chosen;
-                                 });
+    const auto matches = [this](const Row& r)
+    {
+        return key(r.process) == m_chosen;
+    };
+
+    const auto it = std::ranges::find_if(m_all, matches);
     return it == m_all.end() ? nullptr : &*it;
 }
 
@@ -291,8 +289,6 @@ QString ProgramsDesk::whyNot() const
     const Row* r = one();
     return r ? reasonText(QString::fromStdString(r->process.fixed)) : tr("Choose a program first.");
 }
-
-// ---------- doing something ----------
 
 QString ProgramsDesk::reasonText(const QString& code)
 {
@@ -397,43 +393,42 @@ void ProgramsDesk::end(const Process& p, bool force)
 {
     const QString name = clean(p.name);
     say(tr("Ending %1").arg(name), int(Tone::Accent));
-    QThreadPool::globalInstance()->start(
-        [self = QPointer(this), name, end = m_source.end, pid = p.pid, started = p.started, force]
+    auto err = [self = QPointer(this), name, end = m_source.end, pid = p.pid, started = p.started, force]
+    {
+        const QString code = QString::fromStdString(end(pid, started, force));
+        auto l1 = [self, name, code]
         {
-            const QString code = QString::fromStdString(end(pid, started, force));
-            QMetaObject::invokeMethod(
-                qApp,
-                [self, name, code]
-                {
-                    if (!self)
-                    {
-                        return;
-                    }
+            if (!self)
+            {
+                return;
+            }
 
-                    self->say(code.isEmpty() ? tr("%1 has ended.").arg(name) : tr("%1: %2").arg(name, reasonText(code)),
-                              int(code.isEmpty()    ? Tone::Success
-                                  : code == u"busy" ? Tone::Warning
-                                                    : Tone::Danger));
-                    self->look();
-                },
-                Qt::QueuedConnection);
-        });
+            self->say(code.isEmpty() ? tr("%1 has ended.").arg(name) : tr("%1: %2").arg(name, reasonText(code)),
+                      int(code.isEmpty()    ? Tone::Success
+                          : code == u"busy" ? Tone::Warning
+                                            : Tone::Danger));
+            self->look();
+        };
+
+        QMetaObject::invokeMethod(qApp, std::move(l1), Qt::QueuedConnection);
+    };
+
+    QThreadPool::globalInstance()->start(std::move(err));
 }
-
-// ---------- the services ----------
 
 void ProgramsDesk::askServices()
 {
-    m_link->client().call("services", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              if (r.error.empty())
-                              {
-                                  m_services = r.result;
-                              }
+    const auto body = [this](const ipc::Reply& r)
+    {
+        if (r.error.empty())
+        {
+            m_services = r.result;
+        }
 
-                              emit changed();
-                          });
+        emit changed();
+    };
+
+    m_link->client().call("services", {}, body);
 }
 
 QVariantList ProgramsDesk::services() const
@@ -473,11 +468,12 @@ QVariantList ProgramsDesk::services() const
     };
 
     const auto& all = m_services["services"].array();
-    const bool busy = std::any_of(all.begin(), all.end(),
-                                  [](const Json& s)
-                                  {
-                                      return s["doing"].asBool();
-                                  });
+    const auto matches = [](const Json& s)
+    {
+        return s["doing"].asBool();
+    };
+
+    const bool busy = std::ranges::any_of(all, matches);
     QVariantList out;
 
     for (const Json& s : all)
@@ -542,12 +538,13 @@ void ProgramsDesk::askToRestart(const QString& service)
         tr("Restart"),
         [this, service]
         {
-        m_link->client().call("restartService", Json().set("name", service.toStdString()),
-                   [this](const ipc::Reply& r)
-                   {
-                       say(reasonText(QString::fromStdString(r.error)), int(Tone::Danger));
-                       askServices();
-                   });
+        const auto body = [this](const ipc::Reply& r)
+        {
+        say(reasonText(QString::fromStdString(r.error)), int(Tone::Danger));
+        askServices();
+        };
+
+        m_link->client().call("restartService", Json().set("name", service.toStdString()), body);
         }
     };
 

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingsDesk.h                                                                      |
+// | Description: The settings of the agents on this computer: what is in force and who decided it.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/SettingsClient.h"
 #include "updraft/io/QtReactor.h"
@@ -20,8 +26,8 @@
 namespace updraft::ui
 {
 
-// The settings of the agents on this computer: what is in force and who decided it. What a person changes is collected and saved at once, by
-// updraftd with an administrator's rights; the window itself never writes the file.
+// The settings of the agents on this computer: what is in force and who decided it. What a person changes is collected
+// and saved at once, by updraftd with an administrator's rights; the window itself never writes the file.
 class UPDRAFT_UI_EXPORT SettingsDesk : public QObject
 {
     Q_OBJECT
@@ -166,6 +172,9 @@ private:
         bool everybody() const { return view()["scope"].asString() != "user"; }
     };
 
+    static QString q(const std::string& s);
+    static base::Json ask(const std::string& program);
+
     void heard(Agent* a);
     Agent* current() const;
     std::vector<Agent*> seen() const;
@@ -197,8 +206,11 @@ private:
     JoinForm m_join;
     AgentHelper::Run m_run = &AgentHelper::run;
     Look m_look;
-    QString m_chosen, m_search, m_said;
-    int m_filter = All, m_saidTone = 1;
+    QString m_chosen;
+    QString m_search;
+    QString m_said;
+    int m_filter = All;
+    int m_saidTone = 1;
     bool m_busy = false;
 };
 

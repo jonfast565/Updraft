@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WorkWords.h                                                                         |
+// | Description: What the agent is doing (its `work` list and the progress of the running install),  |
+// |              in words, and what may be asked of it.                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 
@@ -9,7 +16,8 @@
 namespace updraft::ui
 {
 
-// What the agent is doing (its `work` list and the progress of the running install), in words, and what may be asked of it.
+// What the agent is doing (its `work` list and the progress of the running install), in words, and what may be asked of
+// it.
 class UPDRAFT_UI_EXPORT WorkWords
 {
     Q_DECLARE_TR_FUNCTIONS(updraft::ui::WorkWords)

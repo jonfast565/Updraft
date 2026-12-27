@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TrustWatch.h                                                                        |
+// | Description: Notices machines that don't get to know who may sign: they refuse a trust file, or  |
+// |              say more than a day after it was published that they still have an older one.       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AlertDesk.h"
 #include "UpdateFolder.h"
@@ -8,8 +15,9 @@
 #include <string>
 #include <vector>
 
-// Notices machines that don't get to know who may sign: they refuse a trust file, or say more than a day after it was published that they
-// still have an older one. A machine that is off is neither: it says nothing. Called with the server's lock held.
+// Notices machines that don't get to know who may sign: they refuse a trust file, or say more than a day after it was
+// published that they still have an older one. A machine that is off is neither: it says nothing. Called with the
+// server's lock held.
 class TrustWatch
 {
 public:

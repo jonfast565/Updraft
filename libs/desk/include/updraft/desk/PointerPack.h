@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PointerPack.h                                                                       |
+// | Description: A pointer's picture on its way to the viewer.                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/desk/Pixels.h"
-#include "updraft/desk/Wire.h"
+#include "updraft/desk/Messages.h"
+#include "updraft/desk/Pointer.h"
+#include "updraft/desk/PointerShape.h"
 
 #include <memory>
 #include <optional>

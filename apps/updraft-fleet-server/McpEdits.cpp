@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/RuleParser.h"
 #include "updraft/fleet/RuleSchema.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/SettingsSchema.h"
@@ -82,40 +83,41 @@ McpEdits::Outcome McpEdits::change(const Kind& k, const Json& a, const Work& w, 
 
 McpEdits::Outcome McpEdits::put(const Kind& k, const Json& a, const Work& w, const Json& entry)
 {
-    return change(k, a, w,
-                  [&](Json::Array* list)
-                  {
-                      const auto it = std::find_if(list->begin(), list->end(),
-                                                   [&](const Json& o)
-                                                   {
-                                                       return o["id"] == entry["id"];
-                                                   });
-                      it == list->end() ? list->push_back(entry) : void(*it = entry);
-                      return std::string();
-                  });
+    const auto edit = [&](Json::Array* list)
+    {
+        const auto matches = [&](const Json& o)
+        {
+            return o["id"] == entry["id"];
+        };
+
+        const auto it = std::ranges::find_if(*list, matches);
+        it == list->end() ? list->push_back(entry) : void(*it = entry);
+        return std::string();
+    };
+
+    return change(k, a, w, edit);
 }
 
 McpEdits::Outcome McpEdits::remove(const Kind& k, const Json& a, const Work& w)
 {
-    return change(k, a, w,
-                  [&](Json::Array* list)
-                  {
-                      return std::erase_if(*list,
-                                           [&](const Json& o)
-                                           {
-                                               return o["id"] == a["id"];
-                                           })
-                                 ? std::string()
-                                 : std::string("There is none with that id.");
-                  });
-}
+    const auto edit = [&](Json::Array* list)
+    {
+        const auto matches = [&](const Json& o)
+        {
+            return o["id"] == a["id"];
+        };
 
-// ---- rules ----------------------------------------------------------------------------------------------------------------------
+        return std::erase_if(*list, matches) ? std::string() : std::string("There is none with that id.");
+    };
+
+    return change(k, a, w, edit);
+}
 
 // The revision is that of the whole rules, also for a key that isn't shown the scripts in them.
 McpEdits::Outcome McpEdits::listRules(const Json&, const Work& w)
 {
-    const auto all = w.look(McpTools::plain("GET", kRules.path)), shown = w.ask(McpTools::plain("GET", kRules.path));
+    const auto all = w.look(McpTools::plain("GET", kRules.path));
+    const auto shown = w.ask(McpTools::plain("GET", kRules.path));
     Outcome o = shown.outcome();
 
     if (o.failure.empty())
@@ -142,34 +144,35 @@ McpEdits::Outcome McpEdits::setRule(const Json& a, const Work& w)
     }
 
     Json rule = RuleParser::toJson(parsed.rules[0]);
-    return change(kRules, a, w,
-                  [&](Json::Array* list)
-                  {
-                      const auto it = std::find_if(list->begin(), list->end(),
-                                                   [&](const Json& o)
-                                                   {
-                                                       return o["id"] == rule["id"];
-                                                   });
+    const auto edit = [&](Json::Array* list)
+    {
+        const auto matches = [&](const Json& o)
+        {
+            return o["id"] == rule["id"];
+        };
 
-                      for (const char* part : { "fix", "notice" })
-                      {
-                          const Json& value =
-                              a.contains(part) || it == list->end() ? a[part] : (*it)[part]; // what isn't named stays
-                          if (!value.isNull())
-                          {
-                              rule.set(part, value);
-                          }
-                      }
+        const auto it = std::ranges::find_if(*list, matches);
 
-                      std::string why;
-                      if (!RuleParser::fromJson(rule, &why))
-                      {
-                          return why;
-                      }
+        for (const char* part : { "fix", "notice" })
+        {
+            const Json& value = a.contains(part) || it == list->end() ? a[part] : (*it)[part]; // what isn't named stays
+            if (!value.isNull())
+            {
+                rule.set(part, value);
+            }
+        }
 
-                      it == list->end() ? list->push_back(rule) : void(*it = rule);
-                      return std::string();
-                  });
+        std::string why;
+        if (!RuleParser::fromJson(rule, &why))
+        {
+            return why;
+        }
+
+        it == list->end() ? list->push_back(rule) : void(*it = rule);
+        return std::string();
+    };
+
+    return change(kRules, a, w, edit);
 }
 
 McpEdits::Outcome McpEdits::removeRule(const Json& a, const Work& w)
@@ -181,8 +184,6 @@ McpEdits::Outcome McpEdits::ruleLanguage(const Json&, const Work&)
 {
     return { Json().set("text", kLanguage + updraft::fleet::RuleSchema::markdown()), {} };
 }
-
-// ---- sorting --------------------------------------------------------------------------------------------------------------------
 
 McpEdits::Outcome McpEdits::setCategory(const Json& a, const Work& w)
 {
@@ -203,8 +204,6 @@ McpEdits::Outcome McpEdits::removeSmartGroup(const Json& a, const Work& w)
 {
     return remove(kGroups, a, w);
 }
-
-// ---- alerts ---------------------------------------------------------------------------------------------------------------------
 
 // Who is told stays as it is: a changed receiver would send what the server knows somewhere else.
 McpEdits::Outcome McpEdits::setAlertLimits(const Json& a, const Work& w)
@@ -247,8 +246,6 @@ McpEdits::Outcome McpEdits::setAlertLimits(const Json& a, const Work& w)
     return { Json().set("settings", std::move(limits)), {} };
 }
 
-// ---- drafts of commands -----------------------------------------------------------------------------------------------------------
-
 // The arguments of a tool are flat; a command has them in an object of their own for some actions.
 Json McpEdits::proposal(const std::string& action, const Json& a)
 {
@@ -275,10 +272,12 @@ Json McpEdits::proposal(const std::string& action, const Json& a)
     static const std::set<std::string> outer
     {
         "machines", "host_groups", "all", "product", "version", "override_window", "accept_license", "schedule"
-    },
-        beside{ "reason", "valid_minutes", "what", "names", "snapshot" };
+    };
+
+    static const std::set<std::string> beside{ "reason", "valid_minutes", "what", "names", "snapshot" };
     const std::string kind = action.empty() ? a["what"].asString() : action;
-    Json command = Json().set("action", kind), part = Json::Object{};
+    Json command = Json().set("action", kind);
+    Json part = Json::Object{};
 
     for (const auto& [name, value] : a.object())
     {
@@ -340,8 +339,6 @@ McpEdits::Outcome McpEdits::draft(const std::string& action, const Json& a, cons
     };
 }
 
-// ---- commands that automation signs ----------------------------------------------------------------------------------------------
-
 McpEdits::Outcome McpEdits::send(const Json& sent, const Work& w)
 {
     const auto done = w.ask(McpTools::plain("POST", "/admin/automation/run", sent));
@@ -375,8 +372,6 @@ McpEdits::Outcome McpEdits::control(const Json& a, const Work& w)
                     .set("reason", a["reason"]),
                 w);
 }
-
-// ---- what the server signs ------------------------------------------------------------------------------------------------------
 
 McpEdits::Outcome McpEdits::published(const char* file, const char* member, const Work& w)
 {
@@ -415,11 +410,12 @@ McpEdits::Outcome McpEdits::changePolicy(const Json& a, const Work& w)
 McpEdits::Outcome McpEdits::changeCatalog(const Json& a, const Work& w)
 {
     const auto& all = a["changes"].array();
-    const bool grants = std::any_of(all.begin(), all.end(),
-                                    [](const Json& c)
-                                    {
-                                        return c["do"].asString() == "grant";
-                                    });
+    const auto matches = [](const Json& c)
+    {
+        return c["do"].asString() == "grant";
+    };
+
+    const bool grants = std::ranges::any_of(all, matches);
     return grants ? Outcome::failed("A person approves a grant, in the console.") : sign("/admin/catalog", a, w);
 }
 

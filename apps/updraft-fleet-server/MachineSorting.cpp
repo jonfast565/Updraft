@@ -15,20 +15,22 @@ using Json = updraft::base::Json;
 namespace
 {
 
-const std::string kCategories = "machine-categories", kGroups = "smart-groups";
-const std::string kCategoriesPath = "/admin/machine-categories", kValuesPath = kCategoriesPath + "/values",
-                  kGroupsPath = "/admin/smart-groups";
+const std::string kCategories = "machine-categories";
+const std::string kGroups = "smart-groups";
+const std::string kCategoriesPath = "/admin/machine-categories";
+const std::string kValuesPath = kCategoriesPath + "/values";
+const std::string kGroupsPath = "/admin/smart-groups";
 
-MachineSorting::Answer refuse(int status, const std::string& why)
+}
+
+MachineSorting::Answer MachineSorting::refuse(int status, const std::string& why)
 {
     return { status, Json().set("message", why).set("ok", false) };
 }
 
-std::string machines(int n)
+std::string MachineSorting::machines(int n)
 {
     return n == 1 ? "1 machine has" : std::to_string(n) + " machines have";
-}
-
 }
 
 bool MachineSorting::createTables(updraft::db::Database& db)
@@ -93,12 +95,11 @@ MachineSorting::Answer MachineSorting::save(const std::string& name, const Json&
               : refuse(500, m_db.lastError());
 }
 
-// ---- categories -----------------------------------------------------------------------------------------------------------------
-
 MachineSorting::Answer MachineSorting::showCategories() const
 {
     const MachineCategories all = categories(m_db);
-    std::map<std::string, std::int64_t> counts, loose;
+    std::map<std::string, std::int64_t> counts;
+    std::map<std::string, std::int64_t> loose;
 
     for (const auto& [id, about] : MachineAbout(m_db).all())
     {
@@ -134,11 +135,13 @@ MachineSorting::Answer MachineSorting::showCategories() const
     };
 }
 
-// Taking away a value takes nothing from the machines that have it, so they have to go first; and none may end up with two.
+// Taking away a value takes nothing from the machines that have it, so they have to go first; and none may end up with
+// two.
 std::string MachineSorting::inTheWay(const MachineCategories& next) const
 {
     const MachineCategories before = categories(m_db);
-    std::map<std::string, int> left, twice;
+    std::map<std::string, int> left;
+    std::map<std::string, int> twice;
 
     for (const auto& [id, about] : MachineAbout(m_db).all())
     {
@@ -250,8 +253,6 @@ MachineSorting::Answer MachineSorting::setValues(const Json& body, const std::st
     return { 200, Json().set("ok", true) };
 }
 
-// ---- smart groups ---------------------------------------------------------------------------------------------------------------
-
 MachineSorting::Answer MachineSorting::showGroups() const
 {
     return
@@ -274,7 +275,8 @@ MachineSorting::Answer MachineSorting::changeGroups(const Json& body, const std:
     const SmartGroups before = groups(m_db);
     for (const std::string& id : Assignments::steering(m_db, before).smart)
     {
-        const auto *was = before.find(id), *is = next->find(id);
+        const auto* was = before.find(id);
+        const auto* is = next->find(id);
 
         if (!is)
         {

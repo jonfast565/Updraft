@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineHistory.h                                                                    |
+// | Description: What changed on one machine, newest first, asked for while it is looked at.         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -41,7 +47,9 @@ private:
     RowsModel m_rows;
     QString m_machine;
     int m_kept = 0; // days
-    bool m_known = false, m_failed = false, m_more = false;
+    bool m_known = false;
+    bool m_failed = false;
+    bool m_more = false;
 };
 
 } // namespace updraft::fleet_ui

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BundleCommand.h                                                                     |
+// | Description: updraftctl fleet files: what a machine sent back for `push --action collect`,       |
+// |              sealed to whoever signed it.                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"

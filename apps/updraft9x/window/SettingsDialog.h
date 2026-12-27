@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingsDialog.h                                                                    |
+// | Description: legacy::SettingsBook in Windows' own controls: a list, and below it the check box,  |
+// |              the drop-down list or the line of the chosen setting.                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientProcess.h"
 #include "updraft/legacy/SettingsBook.h"
@@ -10,7 +17,8 @@
 namespace updraft::win9x
 {
 
-// legacy::SettingsBook in Windows' own controls: a list, and below it the check box, the drop-down list or the line of the chosen setting.
+// legacy::SettingsBook in Windows' own controls: a list, and below it the check box, the drop-down list or the line of
+// the chosen setting.
 class SettingsDialog
 {
 public:
@@ -63,7 +71,8 @@ private:
     Book m_book{ legacy::Charset::Name::Windows1252 };
     std::vector<Book::Line> m_lines; // that the list shows
     int m_columns = 0;               // that it shows
-    std::vector<std::string> m_views, m_choices;
+    std::vector<std::string> m_views;
+    std::vector<std::string> m_choices;
     bool m_filling = false; // the controls change because the program fills them
 };
 

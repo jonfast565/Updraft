@@ -1,12 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QemuHost.h                                                                          |
+// | Description: On a Mac, runs plain QEMU virtual machines, each kept in a folder of the agent's.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// QEMU by itself, on a Mac (Homebrew's). A running VM is the `qemu-system-…` process, started apart from the agent so it goes on without it. QEMU keeps
-// no list of VMs: each one is a folder of the agent's with its disk, its firmware's memory, its description and, while it runs, a control
-// socket that only this user can open.
+// QEMU by itself, on a Mac (Homebrew's). A running VM is the `qemu-system-…` process, started apart from the agent so
+// it goes on without it. QEMU keeps no list of VMs: each one is a folder of the agent's with its disk, its firmware's
+// memory, its description and, while it runs, a control socket that only this user can open.
 
 #include "updraft/agent/Export.h"
 #include "updraft/agent/QmpClient.h"
 #include "updraft/agent/TartHost.h"
+#include "updraft/agent/VmCreate.h"
+#include "updraft/agent/VmCreated.h"
 #include "updraft/agent/VmHost.h"
+#include "updraft/agent/VmPower.h"
+#include "updraft/agent/VmSource.h"
 
 #include <functional>
 #include <optional>
@@ -24,7 +34,8 @@ public:
     using Ask = std::function<QmpClient::Answer(const std::string& socket, const std::string& command,
                                                 const base::Json& arguments)>;
 
-    // `bin` is the folder of the qemu-system programs, with the firmware in ../share/qemu; `copy` runs what copies whole disks.
+    // `bin` is the folder of the qemu-system programs, with the firmware in ../share/qemu; `copy` runs what copies
+    // whole disks.
     QemuHost(std::string bin, std::string qemuImg, Exec copy, Launch launch = processLaunch(),
              Ask ask = &QmpClient::ask, Pause pause = &VmHost::sleep)
         : m_bin(std::move(bin)),
@@ -62,8 +73,13 @@ public:
     // What a VM is: written beside its disk and read again at each start.
     struct Vm
     {
-        std::string uuid, mac, arch, guest;
-        int cpus = 0, memoryMib = 0, diskGib = 0;
+        std::string uuid;
+        std::string mac;
+        std::string arch;
+        std::string guest;
+        int cpus = 0;
+        int memoryMib = 0;
+        int diskGib = 0;
         bool bootDisk = false;
     };
 
@@ -90,7 +106,8 @@ private:
     static std::string option(const std::string& value); // inside QEMU's comma-separated options
     static std::string withoutPaths(const std::string& said, const std::string& folder);
     VmPower powerOf(const std::string& folder) const;
-    std::string m_bin, m_qemuImg;
+    std::string m_bin;
+    std::string m_qemuImg;
     Exec m_copy;
     Launch m_launch;
     Ask m_ask;

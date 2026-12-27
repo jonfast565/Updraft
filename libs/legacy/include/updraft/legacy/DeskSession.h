@@ -1,11 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskSession.h                                                                       |
+// | Description: The machine's side of one session, as desk::HostSession is it for the agent: the    |
+// |              same messages, limits and ends, but in one thread and with time passed in           |
+// |              (milliseconds of Screen::milliseconds).                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/desk/Desktop.h"
+#include "updraft/desk/HeldInput.h"
+#include "updraft/desk/Messages.h"
 #include "updraft/desk/Wire.h"
 #include "updraft/fleet/DeskEnding.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Screen.h"
 #include "updraft/legacy/ScreenTiles.h"
-#include "updraft/sealed/Channel.h"
+#include "updraft/sealed/SecureChannel.h"
 
 #include <cstdint>
 #include <deque>
@@ -15,8 +24,8 @@
 namespace updraft::legacy
 {
 
-// The machine's side of one session, as desk::HostSession is it for the agent: the same messages, limits and ends, but in one thread and
-// with time passed in (milliseconds of Screen::milliseconds). It does nothing by itself.
+// The machine's side of one session, as desk::HostSession is it for the agent: the same messages, limits and ends, but
+// in one thread and with time passed in (milliseconds of Screen::milliseconds). It does nothing by itself.
 class UPDRAFT_LEGACY_EXPORT DeskSession
 {
 public:
@@ -24,7 +33,10 @@ public:
     {
         bool control = false;
         int maxFps = 60;
-        std::uint64_t longest = 60 * 60 * 1000, joinWithin = 2 * 60 * 1000, quietRelease = 4000, quietEnd = 12000;
+        std::uint64_t longest = 60 * 60 * 1000;
+        std::uint64_t joinWithin = 2 * 60 * 1000;
+        std::uint64_t quietRelease = 4000;
+        std::uint64_t quietEnd = 12000;
     };
 
     struct Line
@@ -49,7 +61,8 @@ public:
 
     void received(const std::string& record, std::uint64_t now);
     void tick(std::uint64_t now); // the limits, the screen's state and the person's End; also while a request waits
-    // Sends what changed, if the viewer has taken what was sent before. `reading`: milliseconds for looking at the screen. `most`: bytes, about.
+    // Sends what changed, if the viewer has taken what was sent before. `reading`: milliseconds for looking at the
+    // screen. `most`: bytes, about.
     void draw(std::uint64_t now, int reading = kReading, std::size_t most = kPacket);
     void end(const std::string& reason); // the first reason stands; everything held is let go at once
     void finish(std::uint64_t now);      // tells the viewer why
@@ -125,13 +138,22 @@ private:
     desk::HeldInput m_held;
     std::string m_reason;
     std::vector<std::string> m_told;
-    std::uint64_t m_began, m_joined = 0, m_heard = 0, m_checked = 0, m_due = 0, m_ended = 0;
+    std::uint64_t m_began;
+    std::uint64_t m_joined = 0;
+    std::uint64_t m_heard = 0;
+    std::uint64_t m_checked = 0;
+    std::uint64_t m_due = 0;
+    std::uint64_t m_ended = 0;
     std::deque<std::uint32_t> m_onTheWay;
     std::uint32_t m_frame = 0;
     int m_fps = 1;
     bool m_saidCannot = false;
-    bool m_live = false, m_key = true, m_welcome = true;
-    std::int64_t m_keys = 0, m_clicks = 0, m_characters = 0;
+    bool m_live = false;
+    bool m_key = true;
+    bool m_welcome = true;
+    std::int64_t m_keys = 0;
+    std::int64_t m_clicks = 0;
+    std::int64_t m_characters = 0;
 };
 
 } // namespace updraft::legacy

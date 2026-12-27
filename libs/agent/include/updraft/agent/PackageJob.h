@@ -1,11 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackageJob.h                                                                        |
+// | Description: One packages command run to the end, with its output and a result checked against   |
+// |              installed versions.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // One packages command (or package-product install) run to the end on the caller's thread: the tool's output as
 // chunks, and a result the agent found out for itself by asking for the installed versions before and after.
 
 #include "updraft/agent/Export.h"
 #include "updraft/agent/OsUpdates.h"
+#include "updraft/agent/OutputChunker.h"
 #include "updraft/agent/PackageManager.h"
 #include "updraft/agent/ScriptRunner.h"
+#include "updraft/fleet/Packages.h"
 
 #include <atomic>
 #include <functional>
@@ -38,7 +47,9 @@ public:
     {
         std::string outcome; // applied | failed
         std::string
-            code; // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output | not-offered | managed
+            // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output |
+            // not-offered | managed
+            code;
         std::string detail;
         std::map<std::string, std::string> versions; // name -> version installed after ("" = not installed)
         std::int64_t seq = 0;                        // the last output number sent
@@ -61,6 +72,10 @@ private:
         std::string errorTail; // the last of its error output, to tell a lock from other failures
         std::string outputTail;
     };
+
+    static std::string shown(const PackageManager::Argv& argv);
+    static base::Process::Options quiet();
+    static base::Environment macEnvironment();
 
     static Step exec(const PackageManager::Argv& argv, const Options& o, OutputChunker* out);
     static Step execute(const std::string& program, const std::vector<std::string>& args, const base::Environment& env,

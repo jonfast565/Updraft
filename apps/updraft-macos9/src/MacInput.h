@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacInput.h                                                                          |
+// | Description: The viewer's mouse and keys, put where the system's own drivers put theirs: the     |
+// |              mouse into the system's variables, clicks and keys into its queue.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/WholeClicks.h"
 
@@ -6,12 +13,14 @@
 
 #include <cstdint>
 #include <string>
+#include "updraft/desk/Rect.h"
 
 namespace updraft::macos9
 {
 
-// The viewer's mouse and keys, put where the system's own drivers put theirs: the mouse into the system's variables, clicks and keys into its
-// queue. A timer does it, step by step, because a program that follows the mouse gives nobody the processor before the button is up.
+// The viewer's mouse and keys, put where the system's own drivers put theirs: the mouse into the system's variables,
+// clicks and keys into its queue. A timer does it, step by step, because a program that follows the mouse gives nobody
+// the processor before the button is up.
 class MacInput
 {
 public:
@@ -76,9 +85,15 @@ private:
     unsigned long m_dead = 0; // what a dead key left for the next
 
     static inline Step s_steps[kSteps];
-    static inline volatile unsigned s_in = 0, s_out = 0;
-    static inline volatile unsigned long s_alive = 0, s_clicked = 0, s_next = 0;
-    static inline volatile bool s_running = false, s_pressed = false, s_down = false, s_wasDown = false;
+    static inline volatile unsigned s_in = 0;
+    static inline volatile unsigned s_out = 0;
+    static inline volatile unsigned long s_alive = 0;
+    static inline volatile unsigned long s_clicked = 0;
+    static inline volatile unsigned long s_next = 0;
+    static inline volatile bool s_running = false;
+    static inline volatile bool s_pressed = false;
+    static inline volatile bool s_down = false;
+    static inline volatile bool s_wasDown = false;
     static inline Rect s_button = {};
 };
 

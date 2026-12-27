@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Publishing.h                                                                        |
+// | Description: Where the console puts approved policies, and the work of putting them there, off   |
+// |              the window's thread and one after the other.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/ui_style/BackgroundJob.h"
+#include "updraft/publish/Destination.h"
 #include "updraft/publish/PolicyPublisher.h"
+#include "updraft/ui_style/BackgroundJob.h"
 
 #include <QList>
 #include <QSettings>
@@ -11,8 +19,8 @@
 namespace updraft::fleet_ui
 {
 
-// Where the console puts approved policies, and the work of putting them there, off the window's thread and one after the
-// other. Remembers the place; a GitHub token is in the system's secret store (keys::KeyRing).
+// Where the console puts approved policies, and the work of putting them there, off the window's thread and one after
+// the other. Remembers the place; a GitHub token is in the system's secret store (keys::KeyRing).
 class UPDRAFT_FLEET_UI_EXPORT Publishing : public QObject
 {
     Q_OBJECT
@@ -34,7 +42,8 @@ public:
         return m_to.kind == publish::Destination::Kind::Server;
     } // it approves too: nobody needs a key
 
-    // The fleet server this console is connected to. One that approves is where policies go until a person chooses another place.
+    // The fleet server this console is connected to. One that approves is where policies go until a person chooses
+    // another place.
     void setServer(const QString& address, bool approves);
 
     QString name() const { return QString::fromStdString(m_to.name()); }
@@ -42,8 +51,8 @@ public:
     void setDestination(const publish::Destination& to);
     QString workingCopy() const; // the policy file to edit: the published one itself in a folder
 
-    // Before approving an edit of `file`: does it build on what is published? A working copy that is behind is replaced, and
-    // that is a reason to look again.
+    // Before approving an edit of `file`: does it build on what is published? A working copy that is behind is
+    // replaced, and that is a reason to look again.
     void prepare(const QString& file, Then then);
     void bringUpToDate(Then then); // the working copy
     void publish(const publish::PolicyFile& policy, const Trust& trust, std::function<void(const Outcome&)> then);

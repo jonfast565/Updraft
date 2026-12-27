@@ -1,7 +1,8 @@
 #include "updraft/desk/HostSession.h"
 
+#include "updraft/desk/Picture.h"
 #include "updraft/desk/PointerPack.h"
-#include "updraft/fleet/DesktopGrant.h"
+#include "updraft/fleet/SessionProof.h"
 
 #include <algorithm>
 #include <cmath>
@@ -68,11 +69,12 @@ void HostSession::start(Identity identity, std::unique_ptr<Link> link)
         m_began = Clock::now();
     }
 
-    m_thread = std::thread(
-        [this]
-        {
-            run();
-        });
+    const auto work = [this]
+    {
+        run();
+    };
+
+    m_thread = std::thread(work);
 }
 
 // The first reason stands.
@@ -120,11 +122,12 @@ bool HostSession::prepare()
         return false;
     }
 
-    m_desktop.onEnded(
-        [this](const std::string& reason)
-        {
-            end(reason);
-        });
+    const auto onEnded = [this](const std::string& reason)
+    {
+        end(reason);
+    };
+
+    m_desktop.onEnded(onEnded);
 
     {
         const std::lock_guard lock(m_lock);
@@ -180,12 +183,12 @@ void HostSession::loop()
             }
 
             until = std::min(until, pointerDue());
-            m_wake.wait_until(lock, until,
-                              [this]
-                              {
-                                  return !m_reason.empty() || m_select || pictureDue(Clock::now()) ||
-                                         pointerDue() <= Clock::now();
-                              });
+            const auto l1 = [this]
+            {
+                return !m_reason.empty() || m_select || pictureDue(Clock::now()) || pointerDue() <= Clock::now();
+            };
+
+            m_wake.wait_until(lock, until, l1);
 
             if (!m_reason.empty())
             {
@@ -241,7 +244,8 @@ bool HostSession::tick(Clock::time_point now)
         m_released = true;
     }
 
-    const bool expired = live && now - m_joined > m_opt.longest, late = !live && now - m_began > m_opt.joinWithin;
+    const bool expired = live && now - m_joined > m_opt.longest;
+    const bool late = !live && now - m_began > m_opt.joinWithin;
     lock.unlock();
 
     // The limits come first: a system prompt that is left open does not make a session longer.
@@ -267,7 +271,8 @@ bool HostSession::tick(Clock::time_point now)
     return m_reason.empty();
 }
 
-// Not before the viewer does something, which it can't until its person made sure that this is the machine: until then the two compare a code.
+// Not before the viewer does something, which it can't until its person made sure that this is the machine: until then
+// the two compare a code.
 void HostSession::holdLocal()
 {
     if (!m_opt.hold || m_opt.scope != Scope::Control || !m_controls)
@@ -316,7 +321,8 @@ void HostSession::holdLocal()
 bool HostSession::stillThere(SessionState s, bool letGo, Clock::time_point now)
 {
     if (m_opt.unattended)
-    { // unknown for a moment while somebody signs in or out
+    {
+        // unknown for a moment while somebody signs in or out
         if (letGo)
         {
             m_desktop.releaseAll();
@@ -407,8 +413,6 @@ void HostSession::finish()
     }
 }
 
-// ---------- the link's thread ----------
-
 void HostSession::opened()
 {
     m_link->send(Handshake::encode({ m_keys.publicKey, m_identity.machineKey, m_identity.signature }));
@@ -455,22 +459,23 @@ void HostSession::received(const std::string& message)
         }
     }
 
-    std::visit(
-        [this](const auto& x)
-        {
-            on(x);
-        },
-        *m);
+    const auto l1 = [this](const auto& x)
+    {
+        on(x);
+    };
+
+    std::visit(l1, *m);
 }
 
 void HostSession::on(const M::Ready& m)
 {
     const auto codecs = m_anyCodec && m.lighter ? Codecs::encoders(true) : m_opt.codecs;
-    const auto common = std::find_if(codecs.begin(), codecs.end(),
-                                     [&](Codec c)
-                                     {
-                                         return std::find(m.codecs.begin(), m.codecs.end(), c) != m.codecs.end();
-                                     });
+    const auto matches = [&](Codec c)
+    {
+        return std::find(m.codecs.begin(), m.codecs.end(), c) != m.codecs.end();
+    };
+
+    const auto common = std::find_if(codecs.begin(), codecs.end(), matches);
 
     if (common == codecs.end())
     {
@@ -558,14 +563,17 @@ void HostSession::on(const InputEvent& e)
         ++m_summary.clicks;
     }
 
-    if (e.kind == InputEvent::Kind::Text)
+    if (e.kind != InputEvent::Kind::Text)
     {
-        m_summary.characters += int(std::count_if(e.text.begin(), e.text.end(),
-                                                  [](char c)
-                                                  {
-                                                      return (c & 0xC0) != 0x80;
-                                                  }));
+        return;
     }
+
+    const auto matches = [](char c)
+    {
+        return (c & 0xC0) != 0x80;
+    };
+
+    m_summary.characters += int(std::count_if(e.text.begin(), e.text.end(), matches));
 }
 
 void HostSession::on(const M::Ack& m)
@@ -734,21 +742,22 @@ void HostSession::on(const M::PlayMacro& m)
         m_macroRunning = true;
     }
 
-    m_macroThread = std::thread(
-        [this, tell, player = m_player, macro = std::move(*macro)]
+    auto work = [this, tell, player = m_player, macro = std::move(*macro)]
+    {
+        const MacroPlayer::Progress p = player->play(macro);
+
         {
-            const MacroPlayer::Progress p = player->play(macro);
+            const std::lock_guard counts(m_lock);
+            m_summary.characters += p.characters;
+            m_summary.keys += p.keys;
+            m_summary.clicks += p.clicks;
+        }
 
-            {
-                const std::lock_guard counts(m_lock);
-                m_summary.characters += p.characters;
-                m_summary.keys += p.keys;
-                m_summary.clicks += p.clicks;
-            }
+        m_macroRunning = false;
+        tell(p);
+    };
 
-            m_macroRunning = false;
-            tell(p);
-        });
+    m_macroThread = std::thread(std::move(work));
 }
 
 void HostSession::stopMacro(const std::string& reason)
@@ -782,7 +791,10 @@ bool HostSession::usable()
 
 bool HostSession::attends(const InputEvent& e)
 {
-    constexpr std::uint16_t kDelete = 0x4C, kLeftCtrl = 0xE0, kLeftAlt = 0xE2, kRight = 4;
+    constexpr std::uint16_t kDelete = 0x4C;
+    constexpr std::uint16_t kLeftCtrl = 0xE0;
+    constexpr std::uint16_t kLeftAlt = 0xE2;
+    constexpr std::uint16_t kRight = 4;
 
     if (!m_opt.attention || e.kind != InputEvent::Kind::Key)
     {
@@ -846,8 +858,6 @@ void HostSession::answer(const Wire::Any& m)
         send(m);
     }
 }
-
-// ---------- the pointer ----------
 
 void HostSession::pointed(Pointer p)
 {
@@ -950,8 +960,6 @@ void HostSession::sendPointer(Clock::time_point now)
     }
 }
 
-// ---------- pictures ----------
-
 // Called by the capture. An unsent picture is replaced, and what changed in it is added to what changed since.
 void HostSession::offer(Frame f)
 {
@@ -1002,11 +1010,12 @@ bool HostSession::capture(int display)
         m_pointer = {};
     }
 
-    const bool apart = m_lighter && m_desktop.pointerApart(
-                                        [this](Pointer p)
-                                        {
-                                            pointed(std::move(p));
-                                        });
+    const auto sink = [this](Pointer p)
+    {
+        pointed(std::move(p));
+    };
+
+    const bool apart = m_lighter && m_desktop.pointerApart(sink);
     {
         const std::lock_guard lock(m_lock);
         m_pointer.apart = apart;
@@ -1029,13 +1038,12 @@ bool HostSession::capture(int display)
 
     const auto before = sizes();
     std::string why;
-    if (m_encoder && m_desktop.startCapture(
-                         display, fps,
-                         [this](Frame f)
-                         {
-                             offer(std::move(f));
-                         },
-                         &why))
+    const auto l1 = [this](Frame f)
+    {
+        offer(std::move(f));
+    };
+
+    if (m_encoder && m_desktop.startCapture(display, fps, l1, &why))
     {
         if (sizes() != before)
         {
@@ -1114,7 +1122,8 @@ void HostSession::sendPicture(Clock::time_point now)
     }
 
     if (!usable())
-    { // looked at again for every picture, not only now and then
+    {
+        // looked at again for every picture, not only now and then
         const std::lock_guard lock(m_lock);
         m_needKey = true;
         return;
@@ -1124,8 +1133,8 @@ void HostSession::sendPicture(Clock::time_point now)
 
     if (q.scale < 1)
     {
-        const int w = std::max(2, int(f.image->width() * q.scale) & ~1),
-                  h = std::max(2, int(f.image->height() * q.scale) & ~1);
+        const int w = std::max(2, int(f.image->width() * q.scale) & ~1);
+        const int h = std::max(2, int(f.image->height() * q.scale) & ~1);
         f.image = Picture::scaled(*f.image, w, h);
         f.dirty.clear();
     }
@@ -1141,7 +1150,8 @@ void HostSession::sendPicture(Clock::time_point now)
     const auto p = m_encoder->encode(f, key, &why);
 
     if (!usable())
-    { // locked while it was encoded: the viewer does not get it, so the next must stand alone
+    {
+        // locked while it was encoded: the viewer does not get it, so the next must stand alone
         const std::lock_guard lock(m_lock);
         m_needKey = true;
         return;

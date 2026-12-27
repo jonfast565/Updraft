@@ -1,4 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HealthDesk.h                                                                        |
+// | Description: How this computer is, for whoever sits at it: what needs attention, its disks,      |
+// |              memory and load.                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/ui_style/Theme.h"
+#include <QVariantMap>
 #include "updraft/base/Json.h"
 #include "updraft/ui/Export.h"
 #include "updraft/ui/PortalLink.h"
@@ -11,8 +20,8 @@
 namespace updraft::ui
 {
 
-// How this computer is, for whoever sits at it: what needs attention, its disks, memory and load. The agent finds it out when asked, so it
-// is asked only while somebody looks.
+// How this computer is, for whoever sits at it: what needs attention, its disks, memory and load. The agent finds it
+// out when asked, so it is asked only while somebody looks.
 class UPDRAFT_UI_EXPORT HealthDesk : public QObject
 {
     Q_OBJECT
@@ -51,6 +60,10 @@ signals:
     void changed();
 
 private:
+    static QString q(const base::Json& j);
+    static QString number(double v);
+    static QVariantMap need(const QString& title, const QString& text, ui_style::Tone tone);
+
     bool known() const { return m_health["at"].isString(); }
 
     void connected();
@@ -60,7 +73,10 @@ private:
     PortalLink* m_link;
     QTimer m_again;
     base::Json m_health;
-    bool m_offered = false, m_shown = false, m_online = false, m_asking = false;
+    bool m_offered = false;
+    bool m_shown = false;
+    bool m_online = false;
+    bool m_asking = false;
 };
 
 } // namespace updraft::ui

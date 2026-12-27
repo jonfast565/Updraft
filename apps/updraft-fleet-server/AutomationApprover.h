@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AutomationApprover.h                                                                |
+// | Description: Commands that no person approves, for AI clients that an admin's access key lets do |
+// |              so (KeyScope::Run).                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "CommandQueue.h"
 #include "OwnKey.h"
-#include "updraft/certs/MachineVouch.h"
-#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/certs/EnrolledMachine.h"
+#include "updraft/fleet/BuiltCommand.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include <functional>
@@ -10,14 +17,16 @@
 #include <string>
 #include <vector>
 
-// Commands that no person approves, for AI clients that an admin's access key lets do so (KeyScope::Run). The key is of an account of the kind
-// Automation, apart from the server's own (ServerApprover), and approves for no other: named machines, few actions, 30 days (docs/central-control.md#automation).
-// Each machine checks all of that again, and whether its owner takes such commands at all.
+// Commands that no person approves, for AI clients that an admin's access key lets do so (KeyScope::Run). The key is of
+// an account of the kind Automation, apart from the server's own (ServerApprover), and approves for no other: named
+// machines, few actions, 30 days (docs/central-control.md#automation). Each machine checks all of that again, and
+// whether its owner takes such commands at all.
 //
-//   GET  /admin/automation                    -> {"automation": null | {account, fingerprint, until?, next?, problem, may, machines, stopped?: {by, at}, ...}}
-//   POST /admin/automation/run {"command", "reason", "valid_minutes"?}   -> {"id"}      for access keys only
-//   GET  /admin/automation/runs/<command>/output?machine=&after=         as /admin/commands/<id>/output, opened here
-//   POST /admin/automation/stop               approves nothing from now on, and what no machine has fetched yet is taken back
+//   GET  /admin/automation                    -> {"automation": null | {account, fingerprint, until?, next?, problem,
+//   may, machines, stopped?: {by, at}, ...}} POST /admin/automation/run {"command", "reason", "valid_minutes"?}   ->
+//   {"id"}      for access keys only GET  /admin/automation/runs/<command>/output?machine=&after=         as
+//   /admin/commands/<id>/output, opened here POST /admin/automation/stop               approves nothing from now on,
+//   /and what no machine has fetched yet is taken back
 //   POST /admin/automation/resume
 //   POST /admin/automation/replace {"replace": "<new id>"}               the key was stolen (OwnKey)
 //
@@ -29,7 +38,11 @@ public:
     using TimePoint = updraft::base::TimePoint;
     using Options = OwnKey::Options;
     using Answer = OwnKey::Answer;
-    static constexpr int kPerHour = 60, kMostMachines = 20, kUsualMinutes = 15, kMostMinutes = 240, kMaxReason = 1000;
+    static constexpr int kPerHour = 60;
+    static constexpr int kMostMachines = 20;
+    static constexpr int kUsualMinutes = 15;
+    static constexpr int kMostMinutes = 240;
+    static constexpr int kMaxReason = 1000;
 
     struct Around
     {
@@ -74,6 +87,8 @@ public:
 private:
     using Command = updraft::fleet::Command;
     using Built = updraft::fleet::BuiltCommand;
+
+    static updraft::fleet::BuiltCommand no(std::string why);
 
     // A copy: the trust file may be read again, and be another one, with any question to it.
     std::optional<updraft::Account> account() const

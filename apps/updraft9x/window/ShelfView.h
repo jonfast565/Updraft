@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ShelfView.h                                                                         |
+// | Description: The tab "Get Software": Windows' own list control, as icons or as a list, what      |
+// |              narrows it down above it, and the chosen package below.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientProcess.h"
 #include "updraft/legacy/Contents.h"
@@ -11,7 +18,8 @@
 namespace updraft::win9x
 {
 
-// The tab "Get Software": Windows' own list control, as icons or as a list, what narrows it down above it, and the chosen package below.
+// The tab "Get Software": Windows' own list control, as icons or as a list, what narrows it down above it, and the
+// chosen package below.
 class ShelfView
 {
 public:
@@ -53,7 +61,8 @@ private:
     const ClientProcess& m_files;
     std::string m_settings; // where the view is remembered
     HWND m_window = nullptr;
-    HIMAGELIST m_large = nullptr, m_small = nullptr;
+    HIMAGELIST m_large = nullptr;
+    HIMAGELIST m_small = nullptr;
     std::map<std::string, int> m_pictures; // by hash, category and mark: the number in both lists
     int m_wide = 0;                        // of the text below an icon, in pixels
     bool m_filling = false;                // the controls change because the program fills them

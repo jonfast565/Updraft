@@ -25,12 +25,9 @@ namespace
 
 constexpr int kMargin = 6;
 constexpr qint64 kPictureMs = 16; // at most one picture of new output in this time
-const QColor kBackground(0x17, 0x1a, 0x1f), kForeground(0xd6, 0xdc, 0xe3), kSelection(0x2f, 0x4f, 0x7a);
-
-QColor colour(const Colour& c, const QColor& otherwise)
-{
-    return c.isDefault ? otherwise : QColor(c.red, c.green, c.blue);
-}
+const QColor kBackground(0x17, 0x1a, 0x1f);
+const QColor kForeground(0xd6, 0xdc, 0xe3);
+const QColor kSelection(0x2f, 0x4f, 0x7a);
 
 #ifdef Q_OS_MACOS
 constexpr Qt::KeyboardModifier kCtrl = Qt::MetaModifier; // Qt calls the Command key Control on a Mac
@@ -38,13 +35,20 @@ constexpr Qt::KeyboardModifier kCtrl = Qt::MetaModifier; // Qt calls the Command
 constexpr Qt::KeyboardModifier kCtrl = Qt::ControlModifier;
 #endif
 
-Modifiers modifiers(Qt::KeyboardModifiers m)
+} // namespace
+
+QColor TerminalPane::colour(const Colour& c, const QColor& otherwise)
+{
+    return c.isDefault ? otherwise : QColor(c.red, c.green, c.blue);
+}
+
+Modifiers TerminalPane::modifiers(Qt::KeyboardModifiers m)
 {
     return { m.testFlag(Qt::ShiftModifier), m.testFlag(Qt::AltModifier), m.testFlag(kCtrl) };
 }
 
 // The clipboard's own combination on this system.
-bool clipboardKey(const QKeyEvent& e, int key)
+bool TerminalPane::clipboardKey(const QKeyEvent& e, int key)
 {
 #ifdef Q_OS_MACOS
     constexpr Qt::KeyboardModifiers want = Qt::ControlModifier;
@@ -54,7 +58,7 @@ bool clipboardKey(const QKeyEvent& e, int key)
     return e.key() == key && (e.modifiers() & ~Qt::KeypadModifier) == want;
 }
 
-std::optional<Key> special(int key)
+std::optional<Key> TerminalPane::special(int key)
 {
     static const QHash<int, Key> keys
     {
@@ -132,8 +136,6 @@ std::optional<Key> special(int key)
     const auto it = keys.find(key);
     return it == keys.end() ? std::nullopt : std::optional<Key>(*it);
 }
-
-} // namespace
 
 TerminalPane::TerminalPane(QObject* parent)
     : QObject(parent),
@@ -336,8 +338,6 @@ QString TerminalPane::screenText() const
     return lines.join(QLatin1Char('\n'));
 }
 
-// ---------- drawing
-
 void TerminalPane::paint(QPainter& p, bool focused, const QColor& ring)
 {
     const QRectF all({}, m_size);
@@ -369,14 +369,18 @@ void TerminalPane::paint(QPainter& p, bool focused, const QColor& ring)
     p.drawRect(all.adjusted(1, 1, -1, -1));
 }
 
-// Cells that look alike are drawn together. Anything but plain letters is drawn by itself, so that no character moves or
-// reorders its neighbours.
+// Cells that look alike are drawn together. Anything but plain letters is drawn by itself, so that no character moves
+// or reorders its neighbours.
 void TerminalPane::drawLine(QPainter& p, std::int64_t line, qreal y) const
 {
     struct Look
     {
-        QColor fore, back;
-        bool bold = false, italic = false, underline = false, strike = false;
+        QColor fore;
+        QColor back;
+        bool bold = false;
+        bool italic = false;
+        bool underline = false;
+        bool strike = false;
         bool operator==(const Look&) const = default;
     };
 
@@ -509,8 +513,6 @@ void TerminalPane::drawCursor(QPainter& p, bool focused) const
     p.setPen(kBackground);
     p.drawText(QPointF(box.x(), box.y() + m_ascent), QString::fromUcs4(c.text.data(), qsizetype(c.text.size())));
 }
-
-// ---------- the keyboard
 
 bool TerminalPane::ours(const QKeyEvent& e)
 {
@@ -667,7 +669,7 @@ void TerminalPane::inputMethod(const QInputMethodEvent& e)
     }
 }
 
-// ---------- the mouse: the program's where it asked for it, else to select; with Shift always to select
+// the mouse: the program's where it asked for it, else to select; with Shift always to select
 
 TerminalPane::Place TerminalPane::placeAt(QPointF at) const
 {
@@ -691,7 +693,7 @@ void TerminalPane::report(const QPointF& at, int button, bool down, Qt::Keyboard
     }
 }
 
-static int buttonNumber(Qt::MouseButton b)
+int TerminalPane::buttonNumber(Qt::MouseButton b)
 {
     return b == Qt::LeftButton ? 1 : b == Qt::MiddleButton ? 2 : b == Qt::RightButton ? 3 : 0;
 }
@@ -790,7 +792,8 @@ void TerminalPane::doubleClick(const QMouseEvent& e)
     emit changed();
 }
 
-// The program's, where it asked for the mouse or shows a page of its own; else through the history. A notch is 120, and three lines.
+// The program's, where it asked for the mouse or shows a page of its own; else through the history. A notch is 120, and
+// three lines.
 bool TerminalPane::wheel(const QWheelEvent& e)
 {
     const bool program =
@@ -860,7 +863,8 @@ QString TerminalPane::selectedText() const
         return {};
     }
 
-    const Place a = std::min(*m_from, *m_to), b = std::max(*m_from, *m_to);
+    const Place a = std::min(*m_from, *m_to);
+    const Place b = std::max(*m_from, *m_to);
     std::string text;
 
     for (std::int64_t l = a.line; l <= b.line; ++l)

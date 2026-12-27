@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PipeWireCapture.h                                                                   |
+// | Description: The frames of one screen the portal shared, over PipeWire, in shared memory         |
+// |              (DMA-BUF is not asked for).                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "Bus.h"
+#include "Fd.h"
 
 #include "updraft/desk/Desktop.h"
 

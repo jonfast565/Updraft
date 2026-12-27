@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ActivationServer.h                                                                  |
+// | Description: The license activation server for installers, with admin endpoints and faults that  |
+// |              tests switch on.                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A license activation server for installers built with `Activation` (see docs/uds-grammar.md, "License activation").
 // Standard C++ on libs/httpserver, so the test faults below are exact: a stalled answer, a dropped connection, a
@@ -17,6 +24,8 @@
 //   POST   /admin/reset                         forget all keys, activations and faults
 #include "LicenseBook.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
+#include "updraft/httpserver/WebSocket.h"
 #include "updraft/io/EventLoop.h"
 
 #include <memory>
@@ -36,10 +45,13 @@ public:
         // Answers are signed by a service account with the right `activation`; with no key they are not signed.
         std::string approvalKey; // raw 64-byte Ed25519 secret key
         std::string
-            trustFile; // trust.json, with its .sig and roots.json beside it. Read for each answer: it is replaced now and then
-        std::string rootKey;         // of the certificate the installers know, 32 raw bytes
-        std::string adminToken;      // "" = no admin API
-        std::string tlsCert, tlsKey; // PEM files: serve HTTPS
+            // trust.json, with its .sig and roots.json beside it. Read for each answer: it is replaced now and then
+            trustFile;
+        std::string rootKey;    // of the certificate the installers know, 32 raw bytes
+        std::string adminToken; // "" = no admin API
+                                // PEM files: serve HTTPS
+        std::string tlsCert;
+        std::string tlsKey;
     };
 
     explicit ActivationServer(Options o);

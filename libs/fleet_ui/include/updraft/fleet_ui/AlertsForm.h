@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AlertsForm.h                                                                        |
+// | Description: "Alerts" in Settings: what the fleet server raises an alert for and whom it tells.  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/AlertSettings.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
@@ -8,8 +14,9 @@
 namespace updraft::fleet_ui
 {
 
-// "Alerts" in Settings: what the fleet server raises an alert for and whom it tells. The server's own check (fleet::AlertSettings) judges each
-// field as it is edited. The two secrets come in with save() and test(), go to the server and are never kept here or shown again.
+// "Alerts" in Settings: what the fleet server raises an alert for and whom it tells. The server's own check
+// (fleet::AlertSettings) judges each field as it is edited. The two secrets come in with save() and test(), go to the
+// server and are never kept here or shown again.
 class UPDRAFT_FLEET_UI_EXPORT AlertsForm : public QObject
 {
     Q_OBJECT
@@ -155,6 +162,9 @@ signals:
 
 private:
     using Of = AlertSettings::Field;
+
+    static QString q(const std::string& s);
+
     void flip(bool* what, bool on);
     void take(const QJsonObject& answer);
     void fill();
@@ -167,15 +177,21 @@ private:
     static int minutesOf(const QString& text);           // -1 = not a number
 
     ConsoleCore* m_core;
-    AlertSettings m_saved, m_now;
+    AlertSettings m_saved;
+    AlertSettings m_now;
     QStringList m_texts = QStringList(FieldCount);
     QSet<int> m_touched;
     RowsModel m_rules;
     QHash<QString, QString> m_minutes; // of rules, as typed
     QJsonObject m_reach;
-    QString m_clock, m_mailTrouble, m_webhookTrouble, m_said, m_problem;
+    QString m_clock;
+    QString m_mailTrouble;
+    QString m_webhookTrouble;
+    QString m_said;
+    QString m_problem;
     ui_style::Tone m_tone = ui_style::Tone::Neutral;
-    bool m_ready = false, m_busy = false;
+    bool m_ready = false;
+    bool m_busy = false;
 };
 
 } // namespace updraft::fleet_ui

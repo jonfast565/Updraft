@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ProxmoxApi.h                                                                        |
+// | Description: Calls Proxmox VE's REST API, sending the token only to the owner's address.         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Proxmox VE's REST API, asked one call at a time: a call returns once it is answered, so it belongs on a worker thread.
-// The API token goes to the owner's address only (no redirect is followed, no proxy used) and never into a
+// Proxmox VE's REST API, asked one call at a time: a call returns once it is answered, so it belongs on a worker
+// thread. The API token goes to the owner's address only (no redirect is followed, no proxy used) and never into a
 // message. Messages reach the fleet server, so they hold neither the address nor a node's name.
 
 #include "updraft/agent/AgentConfig.h"
@@ -23,11 +29,14 @@ public:
 
     struct Answer
     {
-        int status = 0;          // 0 = no answer came
-        std::string body, error; // error: why none came
+        int status = 0; // 0 = no answer came
+                        // error: why none came
+        std::string body;
+        std::string error;
     };
 
-    // `path` starts after /api2/json and is encoded already; `form` is the body of a POST or PUT and the query of the others.
+    // `path` starts after /api2/json and is encoded already; `form` is the body of a POST or PUT and the query of the
+    // others.
     using Send = std::function<Answer(const std::string& method, const std::string& path, const Form& form)>;
 
     struct Reply
@@ -61,6 +70,11 @@ public:
     static constexpr std::size_t kMaxAnswer = 8 * 1024 * 1024;
 
 private:
+    static bool wordOf(std::string_view s, std::size_t max, std::string_view also);
+    static std::string saidBy(const base::Json& answer);
+    static bool inWord(char c);
+    static std::string subject(const std::string& path);
+
     Reply call(const std::string& method, const std::string& path, const Form& form) const;
     Send m_send;
 };

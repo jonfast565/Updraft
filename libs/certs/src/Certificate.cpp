@@ -74,7 +74,8 @@ std::optional<Certificate::Kind> kindOf(X509* x)
     return std::nullopt;
 }
 
-// Whether what a certificate may issue fits its kind: a root anything, a fleet server machines and nothing below them, the others nothing.
+// Whether what a certificate may issue fits its kind: a root anything, a fleet server machines and nothing below them,
+// the others nothing.
 bool issuingFits(X509* x, Certificate::Kind kind, bool ca)
 {
     if (kind == Certificate::Kind::Root)
@@ -148,7 +149,8 @@ std::optional<Certificate> Certificate::parse(std::string_view der, std::string*
     }
 
     const auto name = Ossl::commonName(X509_get_subject_name(x.get()));
-    const auto from = Ossl::time(X509_get0_notBefore(x.get())), until = Ossl::time(X509_get0_notAfter(x.get()));
+    const auto from = Ossl::time(X509_get0_notBefore(x.get()));
+    const auto until = Ossl::time(X509_get0_notAfter(x.get()));
 
     if (!name || !from || !until || *from >= *until)
     {
@@ -229,7 +231,8 @@ std::string Certificate::pem() const
 
 bool Certificate::issuedBy(const Certificate& issuer) const
 {
-    const Handles::Cert x = decode(m_der), by = decode(issuer.m_der);
+    const Handles::Cert x = decode(m_der);
+    const Handles::Cert by = decode(issuer.m_der);
 
     if (!x || !by || !issuer.m_ca)
     {
@@ -289,12 +292,13 @@ Trust::CertificateCheck Certificate::checkedBy(const Certificate& root)
 
 Trust Certificate::trustIn(const Certificate& root)
 {
-    return Trust(root.key(), checkedBy(root),
-                 [](std::string_view der)
-                 {
-                     const auto next = asRoot(parse(der, nullptr), nullptr);
-                     return next ? checkedBy(*next) : Trust::CertificateCheck();
-                 });
+    const auto under = [](std::string_view der)
+    {
+        const auto next = asRoot(parse(der, nullptr), nullptr);
+        return next ? checkedBy(*next) : Trust::CertificateCheck();
+    };
+
+    return Trust(root.key(), checkedBy(root), under);
 }
 
 } // namespace updraft::certs

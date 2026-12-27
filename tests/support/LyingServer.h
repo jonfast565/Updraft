@@ -1,10 +1,26 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LyingServer.h                                                                       |
+// | Description: Stands before a real fleet server and changes its answers, as whoever has taken it  |
+// |              would.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// In front of a real fleet server: passes every request on and changes what comes back, as somebody would who has taken the
-// server. Without a lie it is as honest as the one behind it, so a case shows both: the true answer counts, the changed one doesn't.
+// In front of a real fleet server: passes every request on and changes what comes back, as somebody would who has taken
+// the server. Without a lie it is as honest as the one behind it, so a case shows both: the true answer counts, the
+// changed one doesn't.
+#include "Compare.h"
+#include "Current.h"
 #include "Fetch.h"
+#include "Main.h"
+#include "Rows.h"
+#include "Skip.h"
+#include "Suite.h"
+#include "Teardowns.h"
 #include "Test.h"
 #include "TestHttpServer.h"
 #include "updraft/base/Json.h"
+#include "Wait.h"
 
 #include <functional>
 #include <map>
@@ -42,7 +58,8 @@ public:
         return url.substr(0, url.size() - 1);
     }
 
-    // From now on, what it answers to `method path` (without the query) goes through `change`; an empty function: the truth again.
+    // From now on, what it answers to `method path` (without the query) goes through `change`; an empty function: the
+    // truth again.
     void about(const std::string& path, std::function<void(Json&)> change, const std::string& method = "GET")
     {
         rewrite(path, parsed(std::move(change)), method);
@@ -95,7 +112,8 @@ private:
 
     void answer(const std::shared_ptr<TestHttpServer::Connection>& c, const TestHttpServer::Request& r)
     {
-        const std::string path = r.target.substr(0, r.target.find('?')), what = r.method + " " + path;
+        const std::string path = r.target.substr(0, r.target.find('?'));
+        const std::string what = r.method + " " + path;
         ++m_asked[what];
         Fetch::Answer a;
         a.status = 404; // no live channel: a stream would keep everybody else waiting, and clients do without

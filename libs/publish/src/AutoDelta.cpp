@@ -4,6 +4,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
 #include "updraft/github/StaticLayout.h"
+#include "updraft/model/Artifact.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
@@ -20,7 +21,10 @@ using base::Version;
 
 struct AutoDelta::Input
 {
-    std::string path, product, platform, versionText;
+    std::string path;
+    std::string product;
+    std::string platform;
+    std::string versionText;
     Version version;
     std::int64_t size = 0;
 };
@@ -101,7 +105,8 @@ AutoDelta::Outcome AutoDelta::make(const std::vector<std::string>& older, const 
                                    const std::string& dir, int level)
 {
     Outcome out;
-    std::vector<Input> from, to;
+    std::vector<Input> from;
+    std::vector<Input> to;
 
     if (!read(packages, &to, &out.error) || !read(older, &from, &out.error))
     {
@@ -110,11 +115,12 @@ AutoDelta::Outcome AutoDelta::make(const std::vector<std::string>& older, const 
 
     for (const Input& old : from)
     {
-        const auto target = std::find_if(to.begin(), to.end(),
-                                         [&](const Input& n)
-                                         {
-                                             return n.platform == old.platform;
-                                         });
+        const auto hasPlatform = [&](const Input& n)
+        {
+            return n.platform == old.platform;
+        };
+
+        const auto target = std::ranges::find_if(to, hasPlatform);
 
         if (target == to.end())
         {
@@ -134,11 +140,12 @@ AutoDelta::Outcome AutoDelta::make(const std::vector<std::string>& older, const 
             return out;
         }
 
-        const bool again = std::any_of(out.made.begin(), out.made.end(),
-                                       [&](const Made& m)
-                                       {
-                                           return m.from == old.versionText && m.platform == old.platform;
-                                       });
+        const auto matches = [&](const Made& m)
+        {
+            return m.from == old.versionText && m.platform == old.platform;
+        };
+
+        const bool again = std::ranges::any_of(out.made, matches);
         if (!again && !one(old, *target, dir, level, &out))
         {
             return out;
@@ -179,11 +186,12 @@ std::vector<std::string> AutoDelta::lastReleases(const std::string& root, const 
 
         for (const Artifact& a : manifest->artifacts)
         {
-            const bool wanted = std::any_of(to.begin(), to.end(),
-                                            [&](const Input& n)
-                                            {
-                                                return n.platform == a.platform;
-                                            });
+            const auto hasPlatform = [&](const Input& n)
+            {
+                return n.platform == a.platform;
+            };
+
+            const bool wanted = std::ranges::any_of(to, hasPlatform);
             if (wanted && !a.external() && StaticLayout::validSegment(a.asset) && Fs::existsAny(dir + "/" + a.asset))
             {
                 found[manifest->version].push_back(dir + "/" + a.asset);

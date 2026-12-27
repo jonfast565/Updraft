@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RetentionPolicy.h                                                                   |
+// | Description: How long the server keeps what agents and admins sent it.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
 #include <optional>
@@ -9,7 +15,8 @@
 struct RetentionPolicy
 {
     // A staged rollout is judged from the reports, commands and results stored here, and the server cannot tell which
-    // rollouts are running (their plans are on the operator's machine), so an owner cannot set those ages lower than this.
+    // rollouts are running (their plans are on the operator's machine), so an owner cannot set those ages lower than
+    // this.
     static constexpr int kRolloutDays = 30;
 
     std::optional<int> outputDays;              // script output and install log text

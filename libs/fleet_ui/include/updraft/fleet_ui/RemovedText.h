@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RemovedText.h                                                                       |
+// | Description: What the pages say about data the fleet server no longer keeps, so that it reads as |
+// |              neither an error nor an empty log.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
@@ -7,7 +14,8 @@
 namespace updraft::fleet_ui
 {
 
-// What the pages say about data the fleet server no longer keeps, so that it reads as neither an error nor an empty log.
+// What the pages say about data the fleet server no longer keeps, so that it reads as neither an error nor an empty
+// log.
 class UPDRAFT_FLEET_UI_EXPORT RemovedText
 {
 public:

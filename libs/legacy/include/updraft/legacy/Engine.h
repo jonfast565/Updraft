@@ -1,20 +1,38 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Engine.h                                                                            |
+// | Description: Check, verify, copy, run, remember: one step after the other, on the caller's       |
+// |              thread.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/model/DiskReport.h"
 #include "updraft/base/Result.h"
-#include "updraft/legacy/Export.h"
+#include "updraft/legacy/Attempt.h"
 #include "updraft/legacy/Catalogue.h"
 #include "updraft/legacy/Commands.h"
 #include "updraft/legacy/Config.h"
+#include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Membership.h"
+#include "updraft/legacy/Product.h"
+#include "updraft/legacy/ProductState.h"
+#include "updraft/legacy/ProductStatus.h"
+#include "updraft/legacy/RunResult.h"
+#include "updraft/legacy/SoftwareStatus.h"
 #include "updraft/legacy/State.h"
+#include "updraft/legacy/StateFile.h"
+#include "updraft/legacy/Step.h"
+#include "updraft/model/Artifact.h"
 #include "updraft/model/AssignedSoftware.h"
+#include "updraft/model/DiskReport.h"
+#include "updraft/model/InstallerSpec.h"
 #include "updraft/model/InstallGate.h"
 #include "updraft/model/InstallPermit.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/Resolution.h"
+#include "updraft/model/ResolveContext.h"
 #include "updraft/model/SoftwareOffer.h"
-#include "updraft/model/StepBack.h"
 #include "updraft/model/SystemKeeper.h"
 #include "updraft/model/Trust.h"
 
@@ -27,52 +45,6 @@
 namespace updraft::legacy
 {
 
-// One product, ready to show.
-struct UPDRAFT_LEGACY_EXPORT ProductStatus
-{
-    enum class Kind
-    {
-        Unknown,
-        Current,
-        Ready,
-        Waiting,
-        Restart,
-        Blocked,
-        Failed,
-        Skipped
-    }; // which icon
-    std::string name;
-    std::string installed; // "" = nothing recorded
-    std::string available; // "" = nothing newer known
-    Kind kind = Kind::Unknown;
-    std::string state = "Not checked"; // one or two words, for a column
-    std::string message;               // what is going on, one line
-    std::string advice;                // what a person can do about it; "" when there is nothing to do
-    std::string notes;                 // the publisher's words about the version on offer
-    std::string channel;
-    std::string previous;    // the older version a person can go back to; "" = there is none
-    bool canInstall = false; // a person may start it now
-    bool canLater = false;   // or choose when
-    bool canWindow = false;  // the settings have a schedule to wait for
-    bool canReinstall = false;
-    bool skipped = false;
-    bool attended = false; // it asks questions: not one for "install all"
-    bool restart = false;  // the computer has to restart to finish
-};
-
-// One package of the catalogue, ready to show. Why something can't be done with it is a word of SoftwareOffer, "" = it can.
-struct UPDRAFT_LEGACY_EXPORT SoftwareStatus
-{
-    std::string id, name, summary, publisher, category;
-    std::string top;                // the category at the top that this one is in, or it itself
-    std::vector<std::string> tags;  // words to find it by
-    std::string icon;               // the SHA-256 of its plain picture, "" = none
-    std::string installed, version; // version: the one the policy has for this computer, "" = none
-    std::string state;              // SoftwareOffer::state
-    std::string install, remove, request;
-    bool denied = false; // somebody here asked for it, and an administrator said no
-};
-
 // Check, verify, copy, run, remember: one step after the other, on the caller's thread. Only one engine may use a state
 // folder at a time; the programs make sure of that before they create one.
 class UPDRAFT_LEGACY_EXPORT Engine
@@ -83,13 +55,13 @@ public:
     bool open(std::string* why);                                // read the state; before anything else
     bool check(std::string* why);                               // read the policy and what it offers; runs nothing
     bool install(const std::string& product, std::string* why); // a person asked for it; needs a check
-    // What may install by itself now: install_mode "auto", what a person chose to install later, and what the publisher forces
-    // after a while. Each version once, and nothing while updates are paused.
+    // What may install by itself now: install_mode "auto", what a person chose to install later, and what the publisher
+    // forces after a while. Each version once, and nothing while updates are paused.
     void installAutomatic();
     void installAll(); // a person asked for everything that needs no answers
 
-    // Its fleet server hears what is new here, and may have settings: true = there are new ones, so everything has to be read again. What went
-    // wrong is for fleetTrouble(); updates go on without it.
+    // Its fleet server hears what is new here, and may have settings: true = there are new ones, so everything has to
+    // be read again. What went wrong is for fleetTrouble(); updates go on without it.
     bool talk(bool takeCommands = true);
 
     // Signed commands that came with the answer: does what they say; talk() tells how it went.
@@ -226,8 +198,9 @@ private:
     void putAssigned(const std::string& id);
     std::string assignedWhy(const std::string& id) const; // why it isn't installed now, "" = it is
     bool held() const;                                    // nothing installs by itself now
-    // What a version is looked at for. Back: a person or a failed health check wants the one before, and an Updraft package needs no grant for that,
-    // as on the agent; a vendor's installer does. Leaving: whatever became of its grant, it may go.
+    // What a version is looked at for. Back: a person or a failed health check wants the one before, and an Updraft
+    // package needs no grant for that, as on the agent; a vendor's installer does. Leaving: whatever became of its
+    // grant, it may go.
     enum class For
     {
         Install,
@@ -326,7 +299,8 @@ private:
     bool awaitsFirstPolicy(const std::string& why) const;
     static std::string reportedName(const std::string& name, Charset::Name charset);
     bool m_automatic = false; // nobody asked for what runs now
-    bool m_takesOver = false, m_handedOver = false;
+    bool m_takesOver = false;
+    bool m_handedOver = false;
 };
 
 } // namespace updraft::legacy

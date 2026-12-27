@@ -1,4 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Classic.h                                                                           |
+// | Description: The window's controls for a Mac without the Appearance Manager (System 6 to 7.6,    |
+// |              and every 68K program): plain black and white, as programs looked then.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "ButtonLook.h"
+#include "FontStyle.h"
 #include "Platinum.h"
 
 #include <string>
@@ -10,9 +19,9 @@ namespace updraft::macos9
 using platinum::ButtonLook;
 using platinum::FontStyle;
 
-// The window's controls for a Mac without the Appearance Manager (System 6 to 7.6, and every 68K program): plain black and white,
-// as programs looked then. Buttons and scroll bars are the system's; tabs, groups, texts and progress bars are drawn here, as
-// controls of our own kind ('CDEF' 128 in updraft.r leads to `define`).
+// The window's controls for a Mac without the Appearance Manager (System 6 to 7.6, and every 68K program): plain black
+// and white, as programs looked then. Buttons and scroll bars are the system's; tabs, groups, texts and progress bars
+// are drawn here, as controls of our own kind ('CDEF' 128 in updraft.r leads to `define`).
 class Classic
 {
 public:
@@ -46,7 +55,11 @@ private:
         ControlHandle control;
         short kind = 0;
         ControlHandle inside = nullptr;
-        bool shown = true, enabled = true, small = false, ring = false, unknown = false;
+        bool shown = true;
+        bool enabled = true;
+        bool small = false;
+        bool ring = false;
+        bool unknown = false;
         std::string text;
         std::vector<std::string> tabs;
     };
@@ -55,6 +68,8 @@ private:
     {
         kOwnKind = 128 * 16
     };
+
+    static short width(const std::string& text);
 
     static Part* find(ControlHandle control);
     static void apply(const Part& part); // what the system is told of being shown and enabled

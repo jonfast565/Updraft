@@ -1,5 +1,6 @@
 #include "CareCommand.h"
-#include "Fleet.h"
+
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/Url.h"
@@ -15,7 +16,9 @@ using updraft::fleet::MachineTags;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 
 const char* const kText =
     "usage: updraftctl fleet tag --server URL --token-file FILE (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
@@ -23,7 +26,9 @@ const char* const kText =
     "       updraftctl fleet except --server URL --token-file FILE [--rule ID --machine ID ... (--until YYYY-MM-DD --reason TEXT | --end)]   (without --rule: lists them)\n"
     "       updraftctl fleet forget ID ... --server URL [--token-file FILE]   (machines that are gone for good; needs an admin's sign-in)\n";
 
-CommandLine options()
+} // namespace
+
+CommandLine CareCommand::options()
 {
     CommandLine p("updraftctl fleet",
                   "Tags, notes and exceptions from rules on the fleet server, and machines that are gone");
@@ -48,12 +53,10 @@ CommandLine options()
     return p;
 }
 
-Json listOf(const std::vector<std::string>& v)
+Json CareCommand::listOf(const std::vector<std::string>& v)
 {
     return Json(Json::Array(v.begin(), v.end()));
 }
-
-} // namespace
 
 bool CareCommand::owns(const std::string& verb)
 {
@@ -175,7 +178,8 @@ std::vector<std::string> CareCommand::chosen() const
 
 int CareCommand::tag() const
 {
-    const auto add = m_p.values("add"), remove = m_p.values("remove");
+    const auto add = m_p.values("add");
+    const auto remove = m_p.values("remove");
 
     if (add.empty() && remove.empty())
     {

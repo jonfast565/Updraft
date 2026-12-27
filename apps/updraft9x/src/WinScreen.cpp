@@ -1,9 +1,12 @@
 #include "WinScreen.h"
 
 #include "NtSystem.h"
+#include "ScreenDc.h"
+#include "ShareQuestion.h"
 #include "SystemDll.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 
 namespace updraft::win9x
@@ -16,22 +19,7 @@ namespace
 
 constexpr const char* kUser = "user32.dll";
 
-class ScreenDc
-{
-public:
-    ~ScreenDc() { ReleaseDC(nullptr, m_dc); }
-
-    ScreenDc() = default;
-    ScreenDc(const ScreenDc&) = delete;
-    ScreenDc& operator=(const ScreenDc&) = delete;
-
-    operator HDC() const { return m_dc; }
-
-private:
-    HDC m_dc = GetDC(nullptr);
-};
-
-} // namespace
+}
 
 std::string WinScreen::problem(bool control)
 {
@@ -95,7 +83,8 @@ bool WinScreen::seenByNobody()
     return station && ask && ask(station(), UOI_FLAGS, &f, sizeof f, nullptr) && !(f.dwFlags & WSF_VISIBLE);
 }
 
-// A DOS program with the whole screen: Windows then says that it copied something and did not, and nobody would see the banner.
+// A DOS program with the whole screen: Windows then says that it copied something and did not, and nobody would see the
+// banner.
 bool WinScreen::readable()
 {
     const ScreenDc screen;
@@ -123,8 +112,9 @@ bool WinScreen::readable()
     return same;
 }
 
-// Windows 3.1's screen driver may go on drawing into a memory that nobody sees, so readable() is not enough there. A DOS program with the whole screen
-// is the active window all the same, but as an icon; one that is only chosen on the desktop is taken for that, too.
+// Windows 3.1's screen driver may go on drawing into a memory that nobody sees, so readable() is not enough there. A
+// DOS program with the whole screen is the active window all the same, but as an icon; one that is only chosen on the
+// desktop is taken for that, too.
 bool WinScreen::hiddenByDos()
 {
     char kind[8] = {};
@@ -133,7 +123,8 @@ bool WinScreen::hiddenByDos()
            (IsIconic(active) || !IsWindowVisible(active));
 }
 
-// While NT is locked, or asks for an administrator, another desktop than the person's has the input. NT 3.1 can't be asked.
+// While NT is locked, or asks for an administrator, another desktop than the person's has the input. NT 3.1 can't be
+// asked.
 bool WinScreen::locked()
 {
     using Open = HDESK WINAPI(DWORD, BOOL, ACCESS_MASK);
@@ -239,7 +230,8 @@ legacy::Screen::Shape WinScreen::shape()
                           : bits == 4 ? Layout::Bits4
                           : numbers   ? Layout::Bits8
                                       : Layout::Bgr24;
-    const int width = GetSystemMetrics(SM_CXSCREEN), height = GetSystemMetrics(SM_CYSCREEN);
+    const int width = GetSystemMetrics(SM_CXSCREEN);
+    const int height = GetSystemMetrics(SM_CYSCREEN);
     if (!m_strip || width != m_shape.width || height != m_shape.height || layout != m_shape.layout)
     {
         forget();
@@ -372,7 +364,8 @@ bool WinScreen::read(int count, std::uint8_t* to)
     const int stride = this->stride();
 
     const LONG size = LONG(stride) * count;
-    // With 256 colors the numbers are wanted as they are; GetDIBits would look for the nearest color of another palette.
+    // With 256 colors the numbers are wanted as they are; GetDIBits would look for the nearest color of another
+    // palette.
     if (m_shape.layout == Layout::Bits8)
     {
         return GetBitmapBits(m_strip, size, to) == size;

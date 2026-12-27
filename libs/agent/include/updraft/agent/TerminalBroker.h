@@ -1,10 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TerminalBroker.h                                                                    |
+// | Description: Terminals from signed terminal commands: a shell as the agent's own account, for    |
+// |              the console whose key the command names.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineIdentity.h"
-#include "updraft/agent/ScriptRunner.h"
+#include "updraft/agent/ScriptChunk.h"
+#include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/Approvers.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/sealed/Link.h"
 #include "updraft/terminal/HostSession.h"
@@ -70,7 +77,8 @@ private:
     io::Scheduler& m_scheduler;
     Options m_opt;
     Host m_host;
-    std::string m_id, m_who;
+    std::string m_id;
+    std::string m_who;
     std::shared_ptr<int> m_turn =
         std::make_shared<int>(0); // the session's number; outlives this object in what is posted
     std::unique_ptr<terminal::HostSession> m_session;

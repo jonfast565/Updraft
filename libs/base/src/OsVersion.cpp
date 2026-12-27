@@ -2,6 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "WinVersion.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -11,7 +12,6 @@
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
-
 #include <cstdio>
 
 namespace updraft::base
@@ -21,12 +21,6 @@ namespace
 {
 
 #ifdef _WIN32
-struct WinVersion
-{
-    DWORD major = 0, minor = 0, build = 0;
-    bool workstation = true;
-};
-
 // RtlGetVersion: the real version (GetVersionEx answers what the manifest claims).
 WinVersion winVersion()
 {
@@ -87,14 +81,15 @@ const char* winCodename(const WinVersion& v)
 
     return "Server 2016";
 }
+
 #endif
 
-std::string readAll(const std::string& path)
+}
+
+std::string OsVersion::readAll(const std::string& path)
 {
     return Fs::readFile(path, std::size_t(1) << 20).value_or(std::string());
 }
-
-} // namespace
 
 const char* OsVersion::macCodename(int major, int minor)
 {
@@ -231,7 +226,9 @@ std::string OsVersion::prettyName()
 #if defined(__APPLE__)
     char buf[64] = {};
     std::size_t len = sizeof buf - 1;
-    int major = 0, minor = 0, micro = 0;
+    int major = 0;
+    int minor = 0;
+    int micro = 0;
 
     if (sysctlbyname("kern.osproductversion", buf, &len, nullptr, 0) == 0)
     {

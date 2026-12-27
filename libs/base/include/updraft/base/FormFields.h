@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FormFields.h                                                                        |
+// | Description: The fields of a form, as a browser sends one and as OAuth writes its requests       |
+// |              (application/x-www-form-urlencoded): in a body or behind a '?'.                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -9,8 +16,9 @@
 namespace updraft::base
 {
 
-// The fields of a form, as a browser sends one and as OAuth writes its requests (application/x-www-form-urlencoded): in a body or behind a '?'.
-// Read strictly, all or nothing: '+' is a space, an escape has two hex digits, a name comes once, and text is UTF-8 without control characters.
+// The fields of a form, as a browser sends one and as OAuth writes its requests (application/x-www-form-urlencoded): in
+// a body or behind a '?'. Read strictly, all or nothing: '+' is a space, an escape has two hex digits, a name comes
+// once, and text is UTF-8 without control characters.
 class UPDRAFT_BASE_EXPORT FormFields
 {
 public:

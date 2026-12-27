@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Schema.h                                                                            |
+// | Description: What a value has to look like: told to clients as JSON Schema, and checked here by  |
+// |              the same description.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/mcp/Export.h"
@@ -10,7 +17,8 @@
 namespace updraft::mcp
 {
 
-// What a value has to look like: told to clients as JSON Schema, and checked here by the same description. Only the few kinds that tools need.
+// What a value has to look like: told to clients as JSON Schema, and checked here by the same description. Only the few
+// kinds that tools need.
 class UPDRAFT_MCP_EXPORT Schema
 {
 public:
@@ -78,8 +86,10 @@ private:
 
     Kind m_kind;
     std::string m_about;
-    bool m_needed = false, m_null = false;
-    std::int64_t m_least = 0, m_most = 0;
+    bool m_needed = false;
+    bool m_null = false;
+    std::int64_t m_least = 0;
+    std::int64_t m_most = 0;
     std::vector<std::string> m_values;
     std::vector<Schema> m_of; // of a list: one
     std::vector<Field> m_fields;

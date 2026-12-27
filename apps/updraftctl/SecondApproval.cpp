@@ -1,7 +1,10 @@
 #include "SecondApproval.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include <algorithm>
@@ -15,14 +18,16 @@ using namespace updraft::fleet;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 
-int fail(const std::string& why)
+}
+
+int SecondApproval::fail(const std::string& why)
 {
     std::cerr << "error: " << why << "\n";
     return kFail;
-}
-
 }
 
 std::string SecondApproval::pushProblem(const updraft::Trust& trust, CommandAction action, const std::string& secretKey,
@@ -211,11 +216,12 @@ int SecondApproval::approve() const
         return fail(why);
     }
 
-    auto r = std::find_if(list->begin(), list->end(),
-                          [&](const CommandReview& x)
-                          {
-                              return x.command().id == m_opt.id;
-                          });
+    const auto matches = [&](const CommandReview& x)
+    {
+        return x.command().id == m_opt.id;
+    };
+
+    auto r = std::ranges::find_if(*list, matches);
 
     if (r == list->end())
     {

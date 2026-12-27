@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AsyncClient.h                                                                       |
+// | Description: A non-blocking IPC client on an io::Reactor, for programs with an event loop (the   |
+// |              agent window): calls are answered through callbacks, matched by request id, and     |
+// |              events arrive as they come.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/ipc/Export.h"
-#include "updraft/ipc/Peer.h"
-#include "updraft/ipc/Protocol.h"
 #include "updraft/io/Reactor.h"
+#include "updraft/ipc/Export.h"
+#include "updraft/ipc/LineSplitter.h"
+#include "updraft/ipc/Peer.h"
+#include "updraft/ipc/Reply.h"
 
 #include <cstdint>
 #include <functional>
@@ -30,8 +39,8 @@ public:
     AsyncClient(const AsyncClient&) = delete;
     AsyncClient& operator=(const AsyncClient&) = delete;
 
-    // A local socket connects at once: false (with *err) when nothing listens under `name`, or when the server is not who
-    // it should be (ServerCheck); then nothing was sent to it.
+    // A local socket connects at once: false (with *err) when nothing listens under `name`, or when the server is not
+    // who it should be (ServerCheck); then nothing was sent to it.
     bool connect(const std::string& name, std::string* err);
 
     bool connected() const { return m_channel != nullptr; }

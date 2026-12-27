@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ProxmoxSetup.h                                                                      |
+// | Description: Prepares a Proxmox VE server for the agent: pool, limited token, storage, network   |
+// |              and config.                                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // `updraftd proxmox-setup`, run by root on a Proxmox VE server: a pool, a user whose token may only use that pool, one
-// storage and one bridge, an isolated bridge when asked for, and the agent's config that uses them. Everything is looked at
-// before anything is changed, and what is there already is kept, so it can be run again.
+// storage and one bridge, an isolated bridge when asked for, and the agent's config that uses them. Everything is
+// looked at before anything is changed, and what is there already is kept, so it can be run again.
 
 #include "updraft/agent/Export.h"
 #include "updraft/agent/VmHost.h"
@@ -21,7 +28,9 @@ class UPDRAFT_AGENT_EXPORT ProxmoxSetup
 public:
     struct Options
     {
-        std::string storage = "local-lvm", pool = "updraft", network = "lab";
+        std::string storage = "local-lvm";
+        std::string pool = "updraft";
+        std::string network = "lab";
         std::string bridge;
         std::string address;   // "10.20.0.1/24": make the bridge, without a physical port; "" = it is there
         std::string natOut;    // the bridge whose network the new one may reach out through; "" = none
@@ -30,8 +39,12 @@ public:
         bool newToken = false; // replace a token this config does not hold
         bool dryRun = false;
         // Where things are; tests put others in.
-        std::string pveDir = "/etc/pve", interfaces = "/etc/network/interfaces", sysNet = "/sys/class/net";
-        std::string loaders = "/usr/lib/ipxe", dnsmasq = "/usr/sbin/dnsmasq", resolvConf = "/etc/resolv.conf";
+        std::string pveDir = "/etc/pve";
+        std::string interfaces = "/etc/network/interfaces";
+        std::string sysNet = "/sys/class/net";
+        std::string loaders = "/usr/lib/ipxe";
+        std::string dnsmasq = "/usr/sbin/dnsmasq";
+        std::string resolvConf = "/etc/resolv.conf";
     };
 
     using Log = std::function<void(const std::string& line)>;
@@ -42,13 +55,19 @@ public:
           m_log(std::move(log))
     {}
 
-    // The config file's text in, the new text out; nullopt and why when it cannot be done. The new text holds the token.
+    // The config file's text in, the new text out; nullopt and why when it cannot be done. The new text holds the
+    // token.
     std::optional<std::string> run(const std::string& config, std::string* why);
 
     struct Subnet
     {
-        std::uint32_t address = 0, mask = 0;
-        std::string own, text, netmask, first, last;
+        std::uint32_t address = 0;
+        std::uint32_t mask = 0;
+        std::string own;
+        std::string text;
+        std::string netmask;
+        std::string first;
+        std::string last;
     }; // text: 10.20.0.0/24
 
     static std::optional<Subnet>
@@ -58,6 +77,13 @@ public:
 private:
     static constexpr const char* kUser = "agent@pve";
     static constexpr const char* kTokenName = "updraft";
+
+    static bool guestPort(const std::string& name);
+    static std::string failure(const std::string& what, const base::Process::Outcome& o);
+    static std::optional<std::string> small(const std::string& file);
+    static bool isBridgeName(const std::string& s);
+    static base::Json nameServers(const std::string& file);
+
     // Each of these returns "" or why not.
     std::string checkOptions();
     std::string checkServer();
@@ -78,12 +104,20 @@ private:
     VmHost::Exec m_exec;
     Log m_log;
     base::Json m_config;
-    std::string m_node, m_url, m_caFile, m_token, m_downloads; // m_token: the one the config holds
+    // m_token: the one the config holds
+    std::string m_node;
+    std::string m_url;
+    std::string m_caFile;
+    std::string m_token;
+    std::string m_downloads;
     std::optional<Subnet> m_net;
 
     struct Loader
     {
-        std::string key, from, name, sha256;
+        std::string key;
+        std::string from;
+        std::string name;
+        std::string sha256;
     };
 
     std::vector<Loader> m_loaders;

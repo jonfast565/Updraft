@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Tcp.h                                                                               |
+// | Description: TCP with the calls Mac OS X 10.4 has.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Host.h"
+#include "updraft/legacy/Stream.h"
 
 #include <memory>
 #include <string>

@@ -31,7 +31,9 @@ std::optional<Picture> AppPicture::ofProgram(std::string_view file)
     for (std::uint32_t i = 0; i < count; ++i)
     {
         const std::uint64_t at = 6 + std::uint64_t(i) * 14;
-        const auto size = group.u16(at), bits = group.u16(at + 6), id = group.u16(at + 12);
+        const auto size = group.u16(at);
+        const auto bits = group.u16(at + 6);
+        const auto id = group.u16(at + 12);
 
         if (!size || !bits || !id)
         {

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Ossl.h                                                                              |
+// | Description: The few OpenSSL calls the certificates need, with Updraft's own types on the        |
+// |              outside.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Handles.h"
 #include "updraft/base/Time.h"
@@ -23,6 +30,9 @@ public:
     static std::string pem(const char* type, std::string_view der);
     static std::optional<std::string> fromPem(const char* type,
                                               std::string_view pem); // exactly one block, of this type
+
+private:
+    static const unsigned char* u(std::string_view s);
 };
 
 } // namespace updraft::certs

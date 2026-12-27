@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HelpDesk.h                                                                          |
+// | Description: Asking whoever looks after this computer for help, and what became of it.           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/ui/Export.h"
@@ -10,7 +16,8 @@
 namespace updraft::ui
 {
 
-// Asking whoever looks after this computer for help, and what became of it. The agent keeps the requests; only one's own are here.
+// Asking whoever looks after this computer for help, and what became of it. The agent keeps the requests; only one's
+// own are here.
 class UPDRAFT_UI_EXPORT HelpDesk : public QObject
 {
     Q_OBJECT
@@ -68,16 +75,24 @@ signals:
     void sent();  // put it away
 
 private:
+    static QString q(const base::Json& j);
+    static QString moment(const base::Json& iso);
+
     void connected();
     void load();
     void showProblems();
     static int subjectAt(const std::string& code);
     static QString reasonText(const QString& code);
     PortalLink* m_link;
-    base::Json m_all, m_problems;
-    QString m_note, m_refused;
+    base::Json m_all;
+    base::Json m_problems;
+    QString m_note;
+    QString m_refused;
     int m_subject = -1;
-    bool m_offered = false, m_online = false, m_attach = false, m_sending = false;
+    bool m_offered = false;
+    bool m_online = false;
+    bool m_attach = false;
+    bool m_sending = false;
 };
 
 } // namespace updraft::ui

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OutputModel.h                                                                       |
+// | Description: Where the result goes: a file in a folder, or a signed release in an update folder, |
+// |              on GitHub or on a fleet server.                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager_ui/Export.h"
 #include "updraft/packager_ui/KeyModel.h"
@@ -152,8 +159,15 @@ private:
     PathPicker::Ask m_pick;
     std::function<Console()> m_console;
     std::string m_api;
-    QString m_folder, m_updates, m_repo, m_token, m_notes, m_server, m_session;
-    bool m_release = false, m_tokenSaved = false;
+    QString m_folder;
+    QString m_updates;
+    QString m_repo;
+    QString m_token;
+    QString m_notes;
+    QString m_server;
+    QString m_session;
+    bool m_release = false;
+    bool m_tokenSaved = false;
     int m_place = UpdateFolder;
 };
 

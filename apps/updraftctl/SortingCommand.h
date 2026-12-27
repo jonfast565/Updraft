@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SortingCommand.h                                                                    |
+// | Description: updraftctl fleet category|smart-group: what the machines are sorted by on the fleet |
+// |              server (fleet::MachineCategories, fleet::SmartGroups).                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
@@ -7,7 +14,8 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet category|smart-group: what the machines are sorted by on the fleet server (fleet::MachineCategories, fleet::SmartGroups).
+// updraftctl fleet category|smart-group: what the machines are sorted by on the fleet server (fleet::MachineCategories,
+// fleet::SmartGroups).
 class SortingCommand
 {
 public:
@@ -16,6 +24,12 @@ public:
 
 private:
     using Json = updraft::base::Json;
+
+    static updraft::base::CommandLine options();
+    static updraft::base::Json named(const updraft::base::Json& list, const std::string& id,
+                                     const std::function<void(updraft::base::Json*)>& change);
+    static updraft::base::Json without(const updraft::base::Json& list, const std::string& id);
+    static bool has(const updraft::base::Json& list, const std::string& id);
 
     explicit SortingCommand(const updraft::base::CommandLine& p)
         : m_p(p),
@@ -32,7 +46,8 @@ private:
     int saveGroup(const std::string& id) const;
     int removeGroup(const std::string& id) const;
 
-    // Reads the list called `name` at `path`, lets `edit` change it ("" or why not) and puts it back, if nobody else did meanwhile.
+    // Reads the list called `name` at `path`, lets `edit` change it ("" or why not) and puts it back, if nobody else
+    // did meanwhile.
     int edit(const std::string& path, const char* name, const std::function<std::string(Json* list)>& edit) const;
     std::optional<Json> call(const std::string& method, const std::string& path, const Json& body,
                              std::string* why) const;

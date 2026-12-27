@@ -1,24 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetEvents.h                                                                       |
+// | Description: Turns the difference between two snapshots into notifications.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/ui_style/Notifier.h"
+#include "updraft/fleet_ui/FleetSnapshot.h"
+#include "updraft/ui_style/Notification.h"
+#include "updraft/ui_style/NotificationCategory.h"
 
-#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSet>
+#include <QList>
+#include <QStringList>
 
 namespace updraft::fleet_ui
 {
-
-// What the console knew at one poll, reduced to what can change into an event.
-struct FleetSnapshot
-{
-    QHash<QString, QString> presence;        // machine id -> Online / Stale / Offline / NeverSeen
-    QHash<QString, QString> names;           // machine id -> display name
-    QSet<QString> failing;                   // "machine|rule"
-    QHash<QString, QString> ruleTitles;      // rule id -> title
-    QHash<QString, QString> trippedCommands; // command id -> description, for commands over the failure threshold
-};
 
 // Turns the difference between two snapshots into notifications. A machine that is new in the later snapshot never
 // raises a presence event, and the first snapshot after connecting is only a baseline: nothing is announced for how the
@@ -42,6 +40,9 @@ public:
     static notify::Notification connectionRestored();
 
 private:
+    static bool down(const QString& p);
+    static QStringList namesOf(const FleetSnapshot& s, QStringList ids);
+
     static void presenceEvents(const FleetSnapshot& a, const FleetSnapshot& b, QList<notify::Notification>* out);
     static void complianceEvents(const FleetSnapshot& a, const FleetSnapshot& b, QList<notify::Notification>* out);
     static void rolloutEvents(const FleetSnapshot& a, const FleetSnapshot& b, QList<notify::Notification>* out);

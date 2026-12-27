@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        StaticHost.h                                                                        |
+// | Description: A static web server over a folder, like an S3 bucket or a CDN in front of one: GET  |
+// |              and HEAD only, strong ETags (If-None-Match -> 304), single byte ranges (Range ->    |
+// |              206), and fault injection.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "TestHttpServer.h"
-#include "Urls.h"
+#include "Url.h"
 
 #include <atomic>
+#include <cstddef>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -21,7 +30,8 @@ class StaticHost
 public:
     struct Recorded
     {
-        std::string method, target;
+        std::string method;
+        std::string target;
         std::unordered_map<std::string, std::string> headers; // lower-case names
     };
 

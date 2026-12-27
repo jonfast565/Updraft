@@ -42,11 +42,13 @@ std::vector<std::string> DataCopies::all(const std::string& file)
     return out;
 }
 
-// Through SQLite, so that what is still in its journal comes along. It holds password hashes: it is made where nobody else can look.
+// Through SQLite, so that what is still in its journal comes along. It holds password hashes: it is made where nobody
+// else can look.
 std::string DataCopies::copy(const std::string& file, const std::string& to)
 {
     std::string why;
-    const std::string dir = to + ".part", part = dir + "/copy";
+    const std::string dir = to + ".part";
+    const std::string part = dir + "/copy";
     Fs::removeTree(dir);
 
     if (!TrustedPath::makePrivateDir(dir, 0700, &why))

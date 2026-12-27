@@ -2,11 +2,11 @@
 
 #include "Authorities.h"
 #include "Clock.h"
+#include "Names.h"
 #include "updraft/legacy/Paths.h"
 
 #include <algorithm>
 #include <memory>
-
 #include <mbedtls/oid.h>
 
 namespace updraft::legacy
@@ -15,136 +15,24 @@ namespace updraft::legacy
 namespace
 {
 
-template <std::size_t N>
-constexpr std::string_view oid(const char (&s)[N])
-{
-    return { s, N - 1 };
-}
+// a time stamp does not make it last longer
+constexpr std::string_view kIndirectData = Names::oid("\x2B\x06\x01\x04\x01\x82\x37\x02\x01\x04");
 
-constexpr std::string_view kIndirectData = oid("\x2B\x06\x01\x04\x01\x82\x37\x02\x01\x04"),
-                           kProgram = oid("\x2B\x06\x01\x04\x01\x82\x37\x02\x01\x0F"),
-                           kAnother = oid("\x2B\x06\x01\x04\x01\x82\x37\x02\x04\x01"),
-                           kStamp = oid("\x2B\x06\x01\x04\x01\x82\x37\x03\x03\x01"),
-                           kStampInfo = oid("\x2A\x86\x48\x86\xF7\x0D\x01\x09\x10\x01\x04"),
-                           kOnlyWhileGood = oid(
-                               "\x2B\x06\x01\x04\x01\x82\x37\x0A\x03\x0D"); // a time stamp does not make it last longer
-
-std::uint32_t number(std::string_view s, std::size_t at, int bytes)
-{
-    std::uint32_t n = 0;
-
-    for (int i = bytes; i-- > 0;)
-    {
-        n = n << 8 | static_cast<unsigned char>(s[at + std::size_t(i)]);
-    }
-
-    return n;
-}
-
-// The names in a certificate, as Windows writes them.
-class Names
-{
-public:
-    explicit Names(std::string_view der)
-    {
-        mbedtls_x509_crt_init(&m_certificate);
-        m_known = mbedtls_x509_crt_parse_der_nocopy(&m_certificate, reinterpret_cast<const unsigned char*>(der.data()),
-                                                    der.size()) == 0;
-    }
-
-    ~Names() { mbedtls_x509_crt_free(&m_certificate); }
-
-    Names(const Names&) = delete;
-    Names& operator=(const Names&) = delete;
-
-    const mbedtls_x509_crt& certificate() const { return m_certificate; }
-
-    std::string common() const
-    {
-        std::string last;
-
-        for (const mbedtls_x509_name* n = first(); n; n = n->next)
-        {
-            if (key(*n) == "CN")
-            {
-                last = value(*n);
-            }
-        }
-
-        return last;
-    }
-
-    // The last part first. "" when it has a part there is no short word for.
-    std::string whole() const
-    {
-        std::string all;
-
-        for (const mbedtls_x509_name* n = first(); n; n = n->next)
-        {
-            const std::string k = key(*n);
-
-            if (k.empty())
-            {
-                return {};
-            }
-
-            all = k + "=" + quoted(value(*n)) + (all.empty() ? "" : ", ") + all;
-        }
-
-        return all;
-    }
-
-private:
-    const mbedtls_x509_name* first() const { return m_known ? &m_certificate.subject : nullptr; }
-
-    static std::string value(const mbedtls_x509_name& n)
-    {
-        return { reinterpret_cast<const char*>(n.val.p), n.val.len };
-    }
-
-    static std::string key(const mbedtls_x509_name& n)
-    {
-        const char* found = nullptr;
-
-        if (mbedtls_oid_get_attr_short_name(&n.oid, &found) != 0)
-        {
-            return {};
-        }
-
-        const std::string k = found;
-        return k == "ST" ? "S" : k == "emailAddress" ? "E" : k;
-    }
-
-    static std::string quoted(const std::string& v)
-    {
-        if (!v.empty() && v.find_first_of(",+=\"\n<>#;") == std::string::npos && v.front() != ' ' && v.back() != ' ')
-        {
-            return v;
-        }
-
-        std::string out = "\"";
-
-        for (const char c : v)
-        {
-            out += c == '"' ? "\"\"" : std::string(1, c);
-        }
-
-        return out + "\"";
-    }
-
-    mbedtls_x509_crt m_certificate;
-    bool m_known = false;
-};
+constexpr std::string_view kProgram = Names::oid("\x2B\x06\x01\x04\x01\x82\x37\x02\x01\x0F");
+constexpr std::string_view kAnother = Names::oid("\x2B\x06\x01\x04\x01\x82\x37\x02\x04\x01");
+constexpr std::string_view kStamp = Names::oid("\x2B\x06\x01\x04\x01\x82\x37\x03\x03\x01");
+constexpr std::string_view kStampInfo = Names::oid("\x2A\x86\x48\x86\xF7\x0D\x01\x09\x10\x01\x04");
+constexpr std::string_view kOnlyWhileGood = Names::oid("\x2B\x06\x01\x04\x01\x82\x37\x0A\x03\x0D");
 
 // "20260131235959Z", perhaps with parts of a second.
 bool readTime(std::string_view s, mbedtls_x509_time* out)
 {
-    if (s.size() < 15 || s.back() != 'Z' ||
-        !std::all_of(s.begin(), s.begin() + 14,
-                     [](char c)
-                     {
-                         return c >= '0' && c <= '9';
-                     }))
+    const auto matches = [](char c)
+    {
+        return c >= '0' && c <= '9';
+    };
+
+    if (s.size() < 15 || s.back() != 'Z' || !std::all_of(s.begin(), s.begin() + 14, matches))
     {
         return false;
     }
@@ -177,7 +65,8 @@ bool stamped(const Cms& cms, Authorities& authorities, mbedtls_x509_time* when)
             continue;
         }
 
-        Der all(stamp->content()), info = all.in(Der::kSequence);
+        Der all(stamp->content());
+        Der info = all.in(Der::kSequence);
         info.take(Der::kInteger);
         info.take(Der::kOid);
         Der what = info.in(Der::kSequence);
@@ -192,7 +81,7 @@ bool stamped(const Cms& cms, Authorities& authorities, mbedtls_x509_time* when)
             continue;
         }
 
-        if (!authorities.problem(stamp->chain(), oid(MBEDTLS_OID_TIME_STAMPING), t, false).empty())
+        if (!authorities.problem(stamp->chain(), Names::oid(MBEDTLS_OID_TIME_STAMPING), t, false).empty())
         {
             continue;
         }
@@ -204,7 +93,19 @@ bool stamped(const Cms& cms, Authorities& authorities, mbedtls_x509_time* when)
     return false;
 }
 
-} // namespace
+}
+
+std::uint32_t Authenticode::number(std::string_view s, std::size_t at, int bytes)
+{
+    std::uint32_t n = 0;
+
+    for (int i = bytes; i-- > 0;)
+    {
+        n = n << 8 | static_cast<unsigned char>(s[at + std::size_t(i)]);
+    }
+
+    return n;
+}
 
 // In order, a block at a time: a file here cannot be read from the middle.
 bool Authenticode::walk(const std::string& file, const std::function<void(std::uint32_t, std::string_view)>& each)
@@ -238,8 +139,13 @@ bool Authenticode::walk(const std::string& file, const std::function<void(std::u
 
 std::string Authenticode::layout(const std::string& file, Layout* at, std::string* table)
 {
-    constexpr std::size_t kHead = 4096, kMostTable = 1 << 20;
-    constexpr std::uint32_t kOptional = 24, kEntryIn32 = 128, kEntryIn64 = 144, kMachine32 = 0x10B, kMachine64 = 0x20B;
+    constexpr std::size_t kHead = 4096;
+    constexpr std::size_t kMostTable = 1 << 20;
+    constexpr std::uint32_t kOptional = 24;
+    constexpr std::uint32_t kEntryIn32 = 128;
+    constexpr std::uint32_t kEntryIn64 = 144;
+    constexpr std::uint32_t kMachine32 = 0x10B;
+    constexpr std::uint32_t kMachine64 = 0x20B;
     const std::string cannot = "Its signature cannot be read";
     std::string head;
     std::uint32_t size = 0;
@@ -266,8 +172,8 @@ std::string Authenticode::layout(const std::string& file, Layout* at, std::strin
         return cannot;
     }
 
-    const std::uint32_t kind = number(head, pe + kOptional, 2),
-                        entry = pe + kOptional + (kind == kMachine64 ? kEntryIn64 : kEntryIn32);
+    const std::uint32_t kind = number(head, pe + kOptional, 2);
+    const std::uint32_t entry = pe + kOptional + (kind == kMachine64 ? kEntryIn64 : kEntryIn32);
 
     if (kind != kMachine32 && kind != kMachine64)
     {
@@ -323,13 +229,14 @@ std::string Authenticode::digest(const std::string& file, const Layout& at, mbed
     };
 
     // All of it but what signing itself changes.
-    ok = ok && walk(file,
-                    [&](std::uint32_t from, std::string_view b)
-                    {
-                        add(from, b, 0, at.checksum);
-                        add(from, b, at.checksum + 4, at.entry);
-                        add(from, b, at.entry + 8, at.table);
-                    });
+    const auto each = [&](std::uint32_t from, std::string_view b)
+    {
+        add(from, b, 0, at.checksum);
+        add(from, b, at.checksum + 4, at.entry);
+        add(from, b, at.entry + 8, at.table);
+    };
+
+    ok = ok && walk(file, each);
     std::string out(info ? mbedtls_md_get_size(info) : 0, '\0');
     ok = ok && mbedtls_md_finish(&md, reinterpret_cast<unsigned char*>(out.data())) == 0;
     mbedtls_md_free(&md);
@@ -373,8 +280,9 @@ std::string Authenticode::problem(const std::string& file, const std::string& su
         return why;
     }
 
-    constexpr std::uint32_t kHeader = 8, kSignedData = 2;
+    constexpr std::uint32_t kHeader = 8;
 
+    constexpr std::uint32_t kSignedData = 2;
     if (table.size() < kHeader || number(table, 6, 2) != kSignedData)
     {
         return "Its signature cannot be read";
@@ -427,7 +335,8 @@ std::string Authenticode::judge(const Cms& cms, const std::string& file, const L
     }
 
     const Names names(cms.chain()[0]);
-    mbedtls_x509_time now, then;
+    mbedtls_x509_time now;
+    mbedtls_x509_time then;
 
     if (mbedtls_x509_time_gmtime(Clock::now(nullptr), &now) != 0)
     {
@@ -437,7 +346,7 @@ std::string Authenticode::judge(const Cms& cms, const std::string& file, const L
     const bool lasts = mbedtls_x509_crt_check_extended_key_usage(&names.certificate(), kOnlyWhileGood.data(),
                                                                  kOnlyWhileGood.size()) != 0;
     const mbedtls_x509_time when = lasts && stamped(cms, authorities, &then) ? then : now;
-    if (const std::string why = authorities.problem(cms.chain(), oid(MBEDTLS_OID_CODE_SIGNING), when, true);
+    if (const std::string why = authorities.problem(cms.chain(), Names::oid(MBEDTLS_OID_CODE_SIGNING), when, true);
         !why.empty())
     {
         return "Its signature is not good: " + why;

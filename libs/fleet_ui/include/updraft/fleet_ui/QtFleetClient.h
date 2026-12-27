@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtFleetClient.h                                                                     |
+// | Description: The fleet client for the console: fleet_client::FleetClient on Qt's network, with   |
+// |              its listener turned into signals and its JSON into QJson.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/FleetClient.h"
 #include "updraft/fleet_client/SignIn.h"
@@ -10,6 +17,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QUrl>
+
 #include <functional>
 #include <optional>
 
@@ -51,7 +59,8 @@ public:
 
     void setReader(Reader reader) { m_reader = std::move(reader); }
 
-    // A machine's keys as far as somebody vouched for them (certs::EnrolledMachine::keys), for what it approved; empty = nobody did.
+    // A machine's keys as far as somebody vouched for them (certs::EnrolledMachine::keys), for what it approved; empty
+    // = nobody did.
     using MachineKeys = std::function<std::vector<std::string>(const std::string& machine)>;
 
     void setMachineKeys(MachineKeys keys) { m_machineKeys = std::move(keys); }
@@ -61,7 +70,8 @@ public:
         return m_machineKeys ? m_machineKeys(machine.toStdString()) : std::vector<std::string>();
     }
 
-    // Whether automation approved a script, by its approved envelope (sealed_script::PageReader::automatic); without anybody who can tell, none is.
+    // Whether automation approved a script, by its approved envelope (sealed_script::PageReader::automatic); without
+    // anybody who can tell, none is.
     using Automatic = std::function<bool(const std::string& command, const base::Json& envelope)>;
 
     void setAutomatic(Automatic automatic) { m_automatic = std::move(automatic); }
@@ -74,13 +84,15 @@ public:
     // GET, with the answer as the std libraries take it (results::Collector).
     void get(const std::string& path, fleet_client::FleetClient::Callback done);
     void request(const QByteArray& method, const QString& path, const QByteArray& body, Callback done);
-    // Asks for a second factor when a request was refused only for want of one, and says whether the server has it now. The request is then sent once more.
+    // Asks for a second factor when a request was refused only for want of one, and says whether the server has it now.
+    // The request is then sent once more.
     using Confirm = std::function<void(std::function<void(bool)> then)>;
 
     void setConfirm(Confirm confirm) { m_confirm = std::move(confirm); }
 
     void poll(const QString& path, Callback done); // a GET made by a timer: it does not keep the session alive
-    // A topic of the live channel changed (fleet_client::FleetClient::watch); LiveTimer is the way to use it from a view.
+    // A topic of the live channel changed (fleet_client::FleetClient::watch); LiveTimer is the way to use it from a
+    // view.
     quint64 watch(const QStringList& topics, std::function<void()> changed);
 
     void unwatch(quint64 id) { m_client.unwatch(id); }
@@ -91,7 +103,8 @@ public:
 
     void noteActivity() { m_client.noteActivity(); } // someone is using the console
 
-    // Each list is turned into Qt's JSON once and kept until the next answer: with many machines that is what takes time.
+    // Each list is turned into Qt's JSON once and kept until the next answer: with many machines that is what takes
+    // time.
     QJsonArray machines() const;                  // GET /admin/machines
     QJsonObject machine(const QString& id) const; // one of them, {} = not listed
 
@@ -134,8 +147,10 @@ private:
     Reader m_reader;
     template <typename T>
     T kept(std::optional<T>& in, const base::Json& from) const;
-    mutable std::optional<QJsonArray> m_machines, m_commands;
-    mutable std::optional<QJsonObject> m_compliance, m_fleet;
+    mutable std::optional<QJsonArray> m_machines;
+    mutable std::optional<QJsonArray> m_commands;
+    mutable std::optional<QJsonObject> m_compliance;
+    mutable std::optional<QJsonObject> m_fleet;
     mutable QHash<QString, int> m_rowOf; // of m_machines, by id
     mutable quint64 m_converted = 0;
     quint64 m_round = 0;

@@ -1,5 +1,7 @@
 #include "updraft/desk/MacroRecorder.h"
 
+#include "updraft/fleet/Keys.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -20,14 +22,14 @@ int msBetween(Clock::time_point a, Clock::time_point b)
     return int(std::max<std::int64_t>(0, std::chrono::duration_cast<milliseconds>(b - a).count()));
 }
 
-double tidy(double v)
-{
-    return std::round(v * 10000) / 10000;
-} // a tenth of a pixel on a small screen
-
 constexpr int kTap = 500; // a key held longer is a press and a release
 
 }
+
+double MacroRecorder::tidy(double v)
+{
+    return std::round(v * 10000) / 10000;
+} // a tenth of a pixel on a small screen
 
 MacroStep& MacroRecorder::push(Kind kind)
 {
@@ -83,7 +85,8 @@ void MacroRecorder::add(const InputEvent& e, Clock::time_point at)
         return e.down ? keyDown(e.usage, at) : keyUp(e.usage, at);
     case InputEvent::Kind::Scroll:
     {
-        const int dx = int(std::lround(e.dx)), dy = int(std::lround(e.dy));
+        const int dx = int(std::lround(e.dx));
+        const int dy = int(std::lround(e.dy));
 
         if (dx == 0 && dy == 0)
         {
@@ -168,11 +171,12 @@ void MacroRecorder::button(const InputEvent& e, Clock::time_point at)
 
 void MacroRecorder::keyDown(std::uint16_t usage, Clock::time_point at)
 {
-    if (std::any_of(m_held.begin(), m_held.end(),
-                    [&](const Held& h)
-                    {
-                        return h.usage == usage;
-                    }))
+    const auto hasUsage = [&](const Held& h)
+    {
+        return h.usage == usage;
+    };
+
+    if (std::any_of(m_held.begin(), m_held.end(), hasUsage))
     {
         return; // auto-repeat
     }
@@ -186,11 +190,12 @@ void MacroRecorder::keyDown(std::uint16_t usage, Clock::time_point at)
 // modifier that served only such steps is then taken out: the steps already name it.
 void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
 {
-    const auto it = std::find_if(m_held.begin(), m_held.end(),
-                                 [&](const Held& h)
-                                 {
-                                     return h.usage == usage;
-                                 });
+    const auto hasUsage = [&](const Held& h)
+    {
+        return h.usage == usage;
+    };
+
+    const auto it = std::find_if(m_held.begin(), m_held.end(), hasUsage);
 
     if (it == m_held.end())
     {
@@ -220,15 +225,14 @@ void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
     }
 
     const auto from = m_steps.begin() + std::ptrdiff_t(h.step) + 1;
-    const bool onlyKeys =
-        Keys::modifier(usage) && !alone &&
-        std::all_of(from, m_steps.end(),
-                    [&](const MacroStep& s)
-                    {
-                        return s.kind == Kind::Wait ||
-                               (s.kind == Kind::Key && std::find(s.keys.modifiers.begin(), s.keys.modifiers.end(),
-                                                                 usage) != s.keys.modifiers.end());
-                    });
+    const auto matches = [&](const MacroStep& s)
+    {
+        return s.kind == Kind::Wait ||
+               (s.kind == Kind::Key &&
+                std::find(s.keys.modifiers.begin(), s.keys.modifiers.end(), usage) != s.keys.modifiers.end());
+    };
+
+    const bool onlyKeys = Keys::modifier(usage) && !alone && std::all_of(from, m_steps.end(), matches);
     if (onlyKeys)
     {
         m_steps.erase(m_steps.begin() + std::ptrdiff_t(h.step));
@@ -256,11 +260,13 @@ std::optional<Macro> MacroRecorder::finish(const std::string& name)
         keyUp(m_held.back().usage, m_last.value_or(Clock::time_point{}));
     }
 
+    const auto matches = [](const MacroStep& s)
+    {
+        return s.kind == Kind::Click && s.count == 0;
+    };
+
     std::erase_if(m_steps,
-                  [](const MacroStep& s)
-                  {
-                      return s.kind == Kind::Click && s.count == 0;
-                  }); // a button never let go
+                  matches); // a button never let go
     Macro m;
     m.name = name;
     m.display = m_display;

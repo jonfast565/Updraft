@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Issuer.h                                                                            |
+// | Description: Issues certificates with a root's private key (64 bytes, as everywhere in Updraft). |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Secret.h"
 #include "updraft/certs/Certificate.h"
@@ -7,7 +13,8 @@
 namespace updraft::certs
 {
 
-// Issues certificates with a root's private key (64 bytes, as everywhere in Updraft). It is held only as long as this object.
+// Issues certificates with a root's private key (64 bytes, as everywhere in Updraft). It is held only as long as this
+// object.
 class UPDRAFT_CERTS_EXPORT Issuer
 {
 public:
@@ -20,7 +27,8 @@ public:
 
     struct Validity
     {
-        base::TimePoint from, until;
+        base::TimePoint from;
+        base::TimePoint until;
     };
 
     // `server`: a service that may issue the certificates of machines, which is a fleet server.
@@ -39,7 +47,8 @@ public:
     // For a machine, by a fleet server; not beyond the issuer's own end.
     std::optional<Certificate> issueMachine(const std::string& machine, const std::string& key, Validity v,
                                             std::string* why) const;
-    // The same certificate from this root: name, key, purpose and dates stay. For an account that a root before this one vouched for.
+    // The same certificate from this root: name, key, purpose and dates stay. For an account that a root before this
+    // one vouched for.
     std::optional<Certificate> reissue(const Certificate& before, std::string* why) const;
     // From this root to the next, at the end of the chain; "" also when that step is there already.
     std::string handOver(const Issuer& next, RootChain* chain) const;

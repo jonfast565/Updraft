@@ -1,11 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BootDisk.h                                                                          |
+// | Description: Writes the small disks a new VM gets: an iPXE boot disk, or a cloud-init seed disk. |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The small disks a new VM gets beside its own. An iPXE boot disk: a small FAT image with iPXE's UEFI program and an autoexec.ipxe that takes an address
-// from whatever DHCP the network has (the hypervisor's own) and chains to the boot server. It needs no DHCP or TFTP
-// of ours, so a user-scope agent can install VMs on a Fusion or UTM network.
+// The small disks a new VM gets beside its own. An iPXE boot disk: a small FAT image with iPXE's UEFI program and an
+// autoexec.ipxe that takes an address from whatever DHCP the network has (the hypervisor's own) and chains to the boot
+// server. It needs no DHCP or TFTP of ours, so a user-scope agent can install VMs on a Fusion or UTM network.
 
 #include "updraft/agent/Export.h"
-#include "updraft/fleet/Netboot.h"
+#include "updraft/fleet/BootProfile.h"
 
+#include <cstddef>
 #include <string>
 
 namespace updraft::agent
@@ -23,8 +30,9 @@ public:
     static std::string write(const std::string& path, fleet::BootProfile::Arch arch, const std::string& ipxeEfi,
                              const std::string& bootUrl);
 
-    // A disk by the name CIDATA with the owner's cloud-init file, which the system in a cloud image looks for when it starts for the first time.
-    // Without a file it says only the name: enough for cloud-init to take a copied VM for a new one.
+    // A disk by the name CIDATA with the owner's cloud-init file, which the system in a cloud image looks for when it
+    // starts for the first time. Without a file it says only the name: enough for cloud-init to take a copied VM for a
+    // new one.
     static std::string writeSeed(const std::string& path, const std::string& vmName, const std::string& userDataFile);
     static constexpr std::size_t kMaxSeed = 1 << 20;
 

@@ -18,10 +18,15 @@ namespace
 {
 
 constexpr auto kTab = Contents::Tab::Software;
-constexpr Rect kWhatAt = { 52, 28, 68, 372 }, kFindAt = { 48, 384, 68, 474 }, kViewAt = { 48, 482, 68, 572 },
-               kListAt = { 76, 28, 252, 572 };
-constexpr Rect kGroupAt = { 258, 28, 346, 572 }, kTextAt = { 280, 42, 340, 448 }, kFirstAt = { 280, 462, 300, 558 },
-               kRemoveAt = { 312, 462, 332, 558 }, kAll = { 44, 24, 350, 576 };
+constexpr Rect kWhatAt = { 52, 28, 68, 372 };
+constexpr Rect kFindAt = { 48, 384, 68, 474 };
+constexpr Rect kViewAt = { 48, 482, 68, 572 };
+constexpr Rect kListAt = { 76, 28, 252, 572 };
+constexpr Rect kGroupAt = { 258, 28, 346, 572 };
+constexpr Rect kTextAt = { 280, 42, 340, 448 };
+constexpr Rect kFirstAt = { 280, 462, 300, 558 };
+constexpr Rect kRemoveAt = { 312, 462, 332, 558 };
+constexpr Rect kAll = { 44, 24, 350, 576 };
 constexpr unsigned long kPause = 60; // ticks after which typing starts a new name
 constexpr const char* kEllipsis = "\xC9";
 
@@ -64,11 +69,12 @@ ShelfPane::ShelfPane(WindowPtr window, ControlHandle tabs, Contents& contents, l
 {
     m_icons.place(kListAt);
     m_list.place(kListAt);
-    m_list.pictures(
-        [this](int row, Point at, bool chosen)
-        {
-            m_painter.draw(m_contents.shelf().at(row), SoftwareIcon::kSmall, at, Ink::paper(chosen));
-        });
+    const auto draw = [this](int row, Point at, bool chosen)
+    {
+        m_painter.draw(m_contents.shelf().at(row), SoftwareIcon::kSmall, at, Ink::paper(chosen));
+    };
+
+    m_list.pictures(draw);
     std::string why;
     const auto view =
         legacy::Files::exists(m_host, m_settings) ? legacy::Files::read(m_host, m_settings, 16, &why) : std::nullopt;
@@ -228,7 +234,8 @@ std::optional<ShelfPane::Action> ShelfPane::key(char c)
         return std::nullopt;
     };
 
-    const int line = asIcons() ? m_icons.columns() : 1, page = asIcons() ? m_icons.page() : m_list.page();
+    const int line = asIcons() ? m_icons.columns() : 1;
+    const int page = asIcons() ? m_icons.page() : m_list.page();
     switch (c)
     {
     case kUp:
@@ -325,13 +332,12 @@ void ShelfPane::find()
         true
     };
 
-    if (Question::ask(
-            Action::Get, question,
-            []
-            {
-                return base::TimePoint();
-            },
-            &answer))
+    const auto body = []
+    {
+        return base::TimePoint();
+    };
+
+    if (Question::ask(Action::Get, question, body, &answer))
     {
         m_contents.shelf().seek(answer);
     }

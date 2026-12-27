@@ -1,34 +1,24 @@
 #include "SystemTrust.h"
 
+#include "CfRelease.h"
 #include "updraft/base/Platform.h"
 
 #ifdef __APPLE__
 #include <Security/Security.h>
-#elif defined(_WIN32)
+#endif
+#if !(defined(__APPLE__)) && (defined(_WIN32))
 #include <windows.h>
-
 #include <wincrypt.h>
 #endif
-
 #include <memory>
 
 namespace updraft::ws
 {
 
-#ifdef __APPLE__
 namespace
 {
 
-struct CfRelease
-{
-    void operator()(const void* p) const
-    {
-        if (p)
-        {
-            CFRelease(p);
-        }
-    }
-};
+#ifdef __APPLE__
 template <class T>
 using Cf = std::unique_ptr<std::remove_pointer_t<T>, CfRelease>;
 
@@ -81,8 +71,11 @@ int judge(X509_STORE_CTX* ctx, void* hostName)
     return ok ? 1 : 0;
 }
 
-} // namespace
+#endif
 
+}
+
+#ifdef __APPLE__
 bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
 {
     static const int slot = SSL_CTX_get_ex_new_index(0, nullptr, nullptr, nullptr,
@@ -101,7 +94,9 @@ bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
     SSL_CTX_set_cert_verify_callback(ctx.native_handle(), &judge, name); // freed with the context
     return true;
 }
-#elif defined(_WIN32)
+
+#endif
+#if !(defined(__APPLE__)) && (defined(_WIN32))
 bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
 {
     const HCERTSTORE roots = CertOpenSystemStoreW(0, L"ROOT");
@@ -131,7 +126,9 @@ bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
     ctx.set_verify_callback(boost::asio::ssl::host_name_verification(host));
     return true;
 }
-#else
+
+#endif
+#if !(defined(__APPLE__)) && !(defined(_WIN32))
 bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
 {
     boost::system::error_code e;
@@ -149,6 +146,7 @@ bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
     ctx.set_verify_callback(boost::asio::ssl::host_name_verification(host));
     return !e;
 }
+
 #endif
 
 } // namespace updraft::ws

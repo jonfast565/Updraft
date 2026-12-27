@@ -1,11 +1,14 @@
 #include "updraft/agent/ExternalInstaller.h"
 
 #include "Authenticode.h"
-
+#include "OutputLines.h"
+#include "TypeRule.h"
 #include "updraft/agent/AppImage.h"
-
+#include "updraft/agent/ExternalResult.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/ScratchDir.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/mac_apps/CodeSign.h"
 
@@ -22,14 +25,6 @@ namespace fs = std::filesystem;
 
 namespace
 {
-
-struct TypeRule
-{
-    InstallerSpec::Type type;
-    const char* onlyOn;            // "" = anywhere
-    const char* program;           // "" = the installer file itself
-    std::vector<std::string> args; // defaults; {file} and {root} are filled in
-};
 
 const std::vector<TypeRule>& rules()
 {
@@ -59,7 +54,8 @@ const std::vector<TypeRule>& rules()
             "/usr/sbin/installer",
             { "-pkg", "{file}", "-target", "/" }
         },
-        // Qt Installer Framework: licences accepted ahead of time, every question answered with its default, no prompt to continue.
+        // Qt Installer Framework: licences accepted ahead of time, every question answered with its default, no prompt
+        // to continue.
         {
             InstallerSpec::Type::Qtifw,
             "",
@@ -77,12 +73,14 @@ const std::vector<TypeRule>& rules()
     return table;
 }
 
-bool has(const std::vector<int>& codes, int c)
-{
-    return std::find(codes.begin(), codes.end(), c) != codes.end();
 }
 
-std::string sha256Of(const std::string& path, std::int64_t* size)
+bool ExternalInstaller::has(const std::vector<int>& codes, int c)
+{
+    return std::ranges::find(codes, c) != codes.end();
+}
+
+std::string ExternalInstaller::sha256Of(const std::string& path, std::int64_t* size)
 {
     std::ifstream f(Fs::path(path), std::ios::binary);
 
@@ -118,7 +116,7 @@ std::string sha256Of(const std::string& path, std::int64_t* size)
     return base::Crypto::toHex(h.finish());
 }
 
-std::string lastLines(const std::string& output, std::size_t maxUnits)
+std::string ExternalInstaller::lastLines(const std::string& output, std::size_t maxUnits)
 {
     std::string s = Text::trimmedUnicode(Text::sanitizeUtf8(output));
 
@@ -130,51 +128,10 @@ std::string lastLines(const std::string& output, std::size_t maxUnits)
     return s;
 }
 
-std::string joined(const std::vector<std::string>& v)
+std::string ExternalInstaller::joined(const std::vector<std::string>& v)
 {
     return Text::join(v, " ");
 }
-
-// Splits the installer's output into lines for Host::line and keeps its last kMaxCapture bytes for the error message.
-class OutputLines
-{
-public:
-    explicit OutputLines(const ExternalInstaller::Host& host)
-        : m_host(host)
-    {}
-
-    void add(std::string_view b)
-    {
-        m_pending.append(b);
-        m_tail.append(b);
-
-        if (m_tail.size() > ExternalInstaller::kMaxCapture)
-        {
-            m_tail.erase(0, m_tail.size() - ExternalInstaller::kMaxCapture);
-        }
-
-        for (std::size_t nl; (nl = m_pending.find('\n')) != std::string::npos; m_pending.erase(0, nl + 1))
-        {
-            if (m_host.line)
-            {
-                m_host.line(Text::leftUtf16(Text::trimmedUnicode(Text::sanitizeUtf8(m_pending.substr(0, nl))), 400));
-            }
-        }
-
-        if (m_pending.size() > 4096)
-        {
-            m_pending.clear(); // a line with no end: not worth keeping
-        }
-    }
-
-    const std::string& tail() const { return m_tail; }
-
-private:
-    const ExternalInstaller::Host& m_host;
-    std::string m_pending, m_tail;
-};
-
-} // namespace
 
 bool ExternalInstaller::matchesManifest(const std::string& file, const std::string& sha256, std::int64_t size)
 {
@@ -294,7 +251,8 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
     return std::nullopt;
 }
 
-// Enough to run an installer, nothing that steers it: no inherited LD_PRELOAD, DYLD_*, PATH entries or proxy credentials.
+// Enough to run an installer, nothing that steers it: no inherited LD_PRELOAD, DYLD_*, PATH entries or proxy
+// credentials.
 base::Environment ExternalInstaller::cleanEnvironment(const std::string& os)
 {
     return base::Environment::scrubbed(os);

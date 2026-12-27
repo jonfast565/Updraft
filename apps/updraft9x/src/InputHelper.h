@@ -1,11 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        InputHelper.h                                                                       |
+// | Description: updinput.exe beside this program (input16/): on Windows 3.1 only a 16-bit program   |
+// |              reaches what the mouse's and the keyboard's drivers call.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
 
 namespace updraft::win9x
 {
 
-// updinput.exe beside this program (input16/): on Windows 3.1 only a 16-bit program reaches what the mouse's and the keyboard's drivers call.
-// It lives as long as a session, and ends by itself soon after this program is gone.
+// updinput.exe beside this program (input16/): on Windows 3.1 only a 16-bit program reaches what the mouse's and the
+// keyboard's drivers call. It lives as long as a session, and ends by itself soon after this program is gone.
 class InputHelper
 {
 public:

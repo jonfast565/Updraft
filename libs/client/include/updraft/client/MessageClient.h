@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MessageClient.h                                                                     |
+// | Description: The tray app's side of the agent's message socket (agent::MessageEndpoint).         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/client/Export.h"
+#include "updraft/client/ReceivedMessage.h"
 #include "updraft/fleet/UserMessage.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/io/Timer.h"
@@ -15,18 +22,8 @@
 namespace updraft::client
 {
 
-// A message a publisher sent to the people at this machine, as the agent has it.
-struct UPDRAFT_CLIENT_EXPORT ReceivedMessage
-{
-    std::string id, by;
-    fleet::UserMessage message;
-    base::TimePoint sent{};
-
-    static std::vector<ReceivedMessage> read(const base::Json& list); // what can't be read is left out
-};
-
-// The tray app's side of the agent's message socket (agent::MessageEndpoint). An agent whose owner has messages off has none:
-// then this only looks again now and then. Everything runs on the reactor's thread.
+// The tray app's side of the agent's message socket (agent::MessageEndpoint). An agent whose owner has messages off has
+// none: then this only looks again now and then. Everything runs on the reactor's thread.
 class UPDRAFT_CLIENT_EXPORT MessageClient
 {
 public:

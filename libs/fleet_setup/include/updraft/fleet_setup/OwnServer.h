@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OwnServer.h                                                                         |
+// | Description: The fleet server that was set up in the console: its program is a copy in the       |
+// |              server's own folder, one folder for each version, because the console's own files   |
+// |              are replaced under it.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_setup/Export.h"
 #include "updraft/fleet_setup/ServerService.h"
@@ -11,28 +19,32 @@
 namespace updraft::fleet_setup
 {
 
-// The fleet server that was set up in the console: its program is a copy in the server's own folder, one folder for each version, because the
-// console's own files are replaced under it. A newer console brings a newer server; one that doesn't answer gives way to the one before.
-// It belongs to the person who set it up, so the console does this and not the agent.
+// The fleet server that was set up in the console: its program is a copy in the server's own folder, one folder for
+// each version, because the console's own files are replaced under it. A newer console brings a newer server; one that
+// doesn't answer gives way to the one before. It belongs to the person who set it up, so the console does this and not
+// the agent.
 class UPDRAFT_FLEET_SETUP_EXPORT OwnServer
 {
 public:
     // The server that comes with this console: bin/ (and lib/), and a file `version`.
     struct UPDRAFT_FLEET_SETUP_EXPORT Carried
     {
-        std::string dir, version;
+        std::string dir;
+        std::string version;
         static std::optional<Carried> at(const std::string& dir);
         static std::optional<Carried> usual();
     };
 
     struct Patience
     {
-        std::chrono::milliseconds answer{ 180000 }, stays{ 5000 };
+        std::chrono::milliseconds answer{ 180000 };
+        std::chrono::milliseconds stays{ 5000 };
     }; // an answer may take a copy of the data
 
     struct Outcome
     {
-        std::string version, problem;
+        std::string version;
+        std::string problem;
     }; // the one that runs now, and why it isn't the newer one
 
     OwnServer(std::string folder, std::shared_ptr<ServerService> service);
@@ -48,6 +60,8 @@ public:
     Outcome update(const Carried& c, const std::atomic<bool>& stop); // takes seconds; for a worker thread
 
 private:
+    static std::string line(const std::string& file);
+
     std::string at(const std::string& name) const { return m_folder + "/" + name; }
 
     std::string programOf(const std::string& version) const;

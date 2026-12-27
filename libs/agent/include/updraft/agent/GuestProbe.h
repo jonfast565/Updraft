@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        GuestProbe.h                                                                        |
+// | Description: Tells whether this machine is a virtual machine, on which hypervisor, and if its    |
+// |              guest tools run.                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Whether this machine is a virtual machine, whose, and whether that hypervisor's guest tools are running. Facts, not
 // verdicts: anything the agent cannot tell is "unknown", never "none" or "running".
@@ -22,7 +29,8 @@ public:
 
     static Facts probe();
 
-    // Linux, from a root folder (/ on the machine, a fake tree in tests): DMI, PCI devices, the CPU's hypervisor flag, /proc.
+    // Linux, from a root folder (/ on the machine, a fake tree in tests): DMI, PCI devices, the CPU's hypervisor flag,
+    // /proc.
     static Facts fromRoot(const std::string& root);
     static std::string fromDmi(std::string_view vendor, std::string_view product); // "" when it does not say
     static std::string fromPci(const std::string& root);                           // "" when no device says it
@@ -33,6 +41,8 @@ public:
     windowsService(const std::string& hypervisor); // the guest tools' service on Windows, "" when none is known
 
 private:
+    static std::string firstLine(const std::string& path);
+
     static Facts mac();
     static Facts windows();
 };

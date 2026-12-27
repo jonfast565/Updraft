@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AppInstaller.h                                                                      |
+// | Description: Installs what is in a StuffIt archive or on a disk image: a package with the        |
+// |              system's installer, an application or a folder with one by putting it into the      |
+// |              Applications folder.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacOSXHost.h"
 #include "updraft/legacy/Payload.h"
@@ -8,8 +16,8 @@
 namespace updraft::macosx
 {
 
-// Installs what is in a StuffIt archive or on a disk image: a package with the system's installer, an application or a folder
-// with one by putting it into the Applications folder. What was there before is kept until the next time.
+// Installs what is in a StuffIt archive or on a disk image: a package with the system's installer, an application or a
+// folder with one by putting it into the Applications folder. What was there before is kept until the next time.
 class AppInstaller
 {
 public:
@@ -43,7 +51,10 @@ private:
 
     MacOSXHost& m_host;
     const legacy::RunRequest& m_request;
-    std::string m_area, m_image, m_replaced, m_applications;
+    std::string m_area;
+    std::string m_image;
+    std::string m_replaced;
+    std::string m_applications;
 };
 
 } // namespace updraft::macosx

@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/ScriptSource.h"
+
+#include "Indentation.h"
 #include "updraft/fleet/ScriptLanguages.h"
 
 #include <QFile>
@@ -19,19 +21,7 @@ using ui_style::Tone;
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
 constexpr int kDraftEveryMs = 1500;
-
-struct Indentation
-{
-    int width;
-    bool tabs;
-};
-
 constexpr Indentation kIndents[] =
 {
     {
@@ -52,6 +42,11 @@ constexpr Indentation kIndents[] =
     }
 }; // as indents() lists them
 
+}
+
+QString ScriptSource::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 ScriptSource::ScriptSource(const QString& draftsDir, QObject* parent)
@@ -81,8 +76,6 @@ void ScriptSource::attach(code_edit::ScriptDocument* document)
     connect(document, &code_edit::ScriptDocument::moved, this, &ScriptSource::moved);
     newScript(m_interpreter);
 }
-
-// ---- the text -------------------------------------------------------------------------------------------------------
 
 ScriptSource::Eol ScriptSource::usualEol(const QString& interpreter)
 {
@@ -235,8 +228,6 @@ QString ScriptSource::position() const
     return tr("Line %1, column %2").arg(c.blockNumber() + 1).arg(c.positionInBlock() + 1);
 }
 
-// ---- how it is written ----------------------------------------------------------------------------------------------
-
 QStringList ScriptSource::languages()
 {
     QStringList out;
@@ -328,8 +319,6 @@ QStringList ScriptSource::templates() const
     return out;
 }
 
-// ---- files ----------------------------------------------------------------------------------------------------------
-
 void ScriptSource::tell(const QString& problem)
 {
     if (!problem.isEmpty())
@@ -374,8 +363,6 @@ bool ScriptSource::saveTo(const QString& path)
     emit recentChanged();
     return true;
 }
-
-// ---- unsaved text ---------------------------------------------------------------------------------------------------
 
 void ScriptSource::answer(int unsaved)
 {

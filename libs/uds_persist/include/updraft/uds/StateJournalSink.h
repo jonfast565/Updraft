@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        StateJournalSink.h                                                                  |
+// | Description: Adapter (GoF): stores journal rows in the state database.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/state/StateDb.h"
-#include "updraft/uds/Journal.h"
+#include "updraft/uds/JournalEntry.h"
+#include "updraft/uds/JournalSink.h"
+#include "updraft/uds/RollbackReport.h"
 #include "updraft/uds_persist/Export.h"
 
 namespace updraft::uds

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Fs.h                                                                                |
+// | Description: Filesystem helpers on std::filesystem.                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -20,7 +26,8 @@ public:
     static std::optional<std::string> readFile(const std::string& path, std::size_t maxBytes,
                                                std::string* err = nullptr);
     // At most the first `n` bytes of a file, however large it is.
-    // The same of a file somebody else may have put there: a pipe or a device in its place is refused instead of waited for.
+    // The same of a file somebody else may have put there: a pipe or a device in its place is refused instead of waited
+    // for.
     static std::optional<std::string> readRegular(const std::string& path, std::size_t maxBytes,
                                                   std::string* err = nullptr);
     static std::optional<std::string> readPrefix(const std::string& path, std::size_t n);
@@ -45,7 +52,8 @@ public:
     // exist yet); "" is the current drive's root. -1 when it cannot be told.
     static std::int64_t freeBytes(const std::string& dir);
     static std::filesystem::path existingParent(const std::string& dir); // dir or its nearest existing parent
-    // UTF-8 text <-> std::filesystem::path, the same on every platform (a plain std::string is the ANSI code page on Windows).
+    // UTF-8 text <-> std::filesystem::path, the same on every platform (a plain std::string is the ANSI code page on
+    // Windows).
     static std::filesystem::path path(const std::string& utf8);
     static std::string utf8(const std::filesystem::path& p);
     // Whether the owner may run this file: its owner execute bit; on Windows, which has none (every file reports it), a
@@ -54,29 +62,16 @@ public:
     // "//server/share" ("/x" is then on the current drive). What a setting that must not be relative is checked with.
     static bool isAbsolute(const std::string& path);
     static bool ownerCanExecute(const std::filesystem::path& p, const std::filesystem::file_status& st);
-    // QDir::cleanPath's rules: '/' separators (Windows: '\\' too), no empty or "." segments, ".." folded where it can be
-    // (one that cannot be, as in "/.." or "../a", stays), no trailing '/' except the root; "" stays "". Unlike Qt, the
-    // result is always clean ("/.///x" is "/x"; Qt gave "//x").
+    // QDir::cleanPath's rules: '/' separators (Windows: '\\' too), no empty or "." segments, ".." folded where it can
+    // be (one that cannot be, as in "/.." or "../a", stays), no trailing '/' except the root; "" stays "". Unlike Qt,
+    // the result is always clean ("/.///x" is "/x"; Qt gave "//x").
     static std::string cleanPath(std::string_view path);
     // A relative path taken from the current folder, then cleaned (QFileInfo::absoluteFilePath, always cleaned).
     static std::string absolutePath(std::string_view path);
-};
-
-// A new, empty, owner-only folder under the system temp folder, removed with everything in it when this goes away.
-class UPDRAFT_BASE_EXPORT ScratchDir
-{
-public:
-    ScratchDir();
-    ~ScratchDir();
-    ScratchDir(const ScratchDir&) = delete;
-    ScratchDir& operator=(const ScratchDir&) = delete;
-
-    bool isValid() const { return !m_path.empty(); }
-
-    const std::string& path() const { return m_path; } // empty when it could not be made
 
 private:
-    std::string m_path;
+    static std::filesystem::path utf8Path(const std::string& p);
+    static bool fail(std::string* err, std::string why);
 };
 
 } // namespace updraft::base

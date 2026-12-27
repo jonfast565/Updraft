@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SitWriter.h                                                                         |
+// | Description: Writes what is in a StuffIt archive into a new folder, with resource forks, types   |
+// |              and dates.                                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/StuffIt.h"
 

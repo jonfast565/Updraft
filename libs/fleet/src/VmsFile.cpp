@@ -1,4 +1,6 @@
 // Apart from Vms.cpp, which the clients for old systems use too: they have no base::Fs.
+#include "updraft/fleet/VmsFile.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/fleet/Vms.h"
 

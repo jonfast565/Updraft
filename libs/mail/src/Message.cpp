@@ -23,11 +23,12 @@ std::string Message::header(std::string_view text)
 
     line = Text::trimmed(line);
 
-    const bool plain = std::all_of(line.begin(), line.end(),
-                                   [](char c)
-                                   {
-                                       return static_cast<unsigned char>(c) < 0x80;
-                                   });
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x80;
+    };
+
+    const bool plain = std::ranges::all_of(line, matches);
     if (plain && line.size() <= 200 && !Text::contains(line, "=?"))
     {
         return line;

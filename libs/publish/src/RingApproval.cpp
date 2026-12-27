@@ -1,13 +1,23 @@
 #include "updraft/publish/RingApproval.h"
-#include "updraft/publish/WayBack.h"
 
+#include "PolicyView.h"
 #include "updraft/base/Crypto.h"
-#include "updraft/base/Fs.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/Approver.h"
+#include "updraft/fleet/BuiltCommand.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandTarget.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/model/Policy.h"
 #include "updraft/publish/PolicyEditor.h"
+#include "updraft/publish/PolicyFile.h"
+#include "updraft/publish/RingProposal.h"
+#include "updraft/publish/RingResult.h"
+#include "updraft/publish/WayBack.h"
+#include "updraft/rollout/Judge.h"
+#include "updraft/rollout/Members.h"
 
 #include <algorithm>
 #include <set>
@@ -23,128 +33,39 @@ using rollout::Observation;
 using rollout::Plan;
 using rollout::Verdict;
 
-namespace
-{
-
-// What the policy says today about the plan's product and channel.
-class PolicyView
-{
-public:
-    PolicyView(const Policy& policy, const rollout::VersionChange& v)
-        : m_product(policy.product(v.product)),
-          m_want(*base::Version::parse(v.version)),
-          m_package(policy.packages.count(v.product) > 0)
-    {
-        if (!m_product)
-        {
-            return;
-        }
-
-        const auto it = m_product->channels.find(v.channel);
-        if (it != m_product->channels.end())
-        {
-            m_channel = &it->second;
-        }
-    }
-
-    bool package() const { return m_package; }
-
-    bool recalled() const { return m_product && m_product->isRecalled(m_want); }
-
-    const ChannelTarget* channel() const { return m_channel; }
-
-    bool targets() const { return m_channel && m_channel->version == m_want; }
-
-    const base::Version* pin(const std::string& group) const
-    {
-        if (!m_product)
-        {
-            return nullptr;
-        }
-
-        const auto it = m_product->pins.find("host-group:" + group);
-        return it == m_product->pins.end() ? nullptr : &it->second;
-    }
-
-    bool pinnedElsewhere(const std::string& group) const
-    {
-        const base::Version* v = pin(group);
-        return v && *v != m_want;
-    }
-
-    bool overridden(const std::string& channel) const
-    {
-        return m_product && std::any_of(m_product->platformOverrides.begin(), m_product->platformOverrides.end(),
-                                        [&](const auto& o)
-                                        {
-                                            return o.second.count(channel) > 0;
-                                        });
-    }
-
-private:
-    const ProductPolicy* m_product;
-    const ChannelTarget* m_channel = nullptr;
-    base::Version m_want;
-    bool m_package;
-};
-
-std::string reachText(const Members::Reach& r)
+std::string RingApproval::reachText(const Members::Reach& r)
 {
     return "adds " + r.text() + (r.machines == 1 ? " machine" : " machines");
 }
 
 // Machines on the channel that already have something newer: the policy takes them back at once, whatever the ring.
-int newerMachines(const rollout::VersionChange& v, const Inventory& inv)
+int RingApproval::newerMachines(const rollout::VersionChange& v, const Inventory& inv)
 {
     const auto want = base::Version::parse(v.version);
-    return int(std::count_if(inv.machines.begin(), inv.machines.end(),
-                             [&](const Inventory::Machine& m)
-                             {
-                                 const auto it = m.products.find(v.product);
-                                 const auto have = it == m.products.end() || it->second.channel != v.channel
-                                                       ? std::nullopt
-                                                       : base::Version::parse(it->second.installed);
-                                 return have && want && *have > *want;
-                             }));
-}
-
-// Machines of these groups that run the product on another channel: a pin reaches them, and its removal by the last ring
-// would send them back to what their own channel says.
-int elsewhere(const rollout::VersionChange& v, const std::vector<std::string>& groups, const Inventory& inv)
-{
-    return int(std::count_if(inv.machines.begin(), inv.machines.end(),
-                             [&](const Inventory::Machine& m)
-                             {
-                                 const auto it = m.products.find(v.product);
-                                 return it != m.products.end() && it->second.channel != v.channel && m.in(groups);
-                             }));
-}
-
-} // namespace
-
-std::optional<PolicyFile> PolicyFile::read(const std::string& file, std::string* why)
-{
-    const auto json = base::Fs::readFile(file, 16 * 1024 * 1024, why),
-               sig = base::Fs::readFile(file + ".sig", 4096, why);
-
-    if (json && sig)
+    const auto matches = [&](const Inventory::Machine& m)
     {
-        return PolicyFile{ *json, *sig };
-    }
+        const auto it = m.products.find(v.product);
+        const auto have = it == m.products.end() || it->second.channel != v.channel
+                              ? std::nullopt
+                              : base::Version::parse(it->second.installed);
+        return have && want && *have > *want;
+    };
 
-    if (why)
-    {
-        *why = "can't read " + file + (json ? ".sig" : "") + ": a version rollout edits an existing approved policy";
-    }
-
-    return std::nullopt;
+    return int(std::ranges::count_if(inv.machines, matches));
 }
 
-bool PolicyFile::write(const std::string& file, std::string* why) const
+// Machines of these groups that run the product on another channel: a pin reaches them, and its removal by the last
+// ring would send them back to what their own channel says.
+int RingApproval::elsewhere(const rollout::VersionChange& v, const std::vector<std::string>& groups,
+                            const Inventory& inv)
 {
-    using Access = base::Fs::Access;
-    return base::Fs::writeFileAtomic(file, json, Access::KeepOrShared, why) &&
-           base::Fs::writeFileAtomic(file + ".sig", signature, Access::KeepOrShared, why);
+    const auto matches = [&](const Inventory::Machine& m)
+    {
+        const auto it = m.products.find(v.product);
+        return it != m.products.end() && it->second.channel != v.channel && m.in(groups);
+    };
+
+    return int(std::ranges::count_if(inv.machines, matches));
 }
 
 // Why this ring can't be put into that policy. Beyond the plan's own state, somebody may have edited the policy since.
@@ -196,7 +117,8 @@ std::string RingApproval::policyProblem(const Plan& p, int ring, const std::stri
                " Use percentages, or clear the override first.";
     }
 
-    const int before = p.percentThrough(ring - 1), after = p.percentThrough(ring);
+    const int before = p.percentThrough(ring - 1);
+    const int after = p.percentThrough(ring);
 
     if (ring > 0 && !now.targets())
     {
@@ -300,7 +222,8 @@ RingProposal RingApproval::propose(const Plan& p, const Observation& o, const In
     return out;
 }
 
-// The document must already carry a good signature, and the next one has to be: a file that somebody else changed is never approved over.
+// The document must already carry a good signature, and the next one has to be: a file that somebody else changed is
+// never approved over.
 std::string RingApproval::mayEdit(const PolicyFile& f, std::string_view secretKey, const Trust& trust, bool byServer)
 {
     const std::string mine = fleet::CommandSigner::publicKeyOf(secretKey);
@@ -317,7 +240,8 @@ std::string RingApproval::mayEdit(const PolicyFile& f, std::string_view secretKe
         return "Machines would refuse a policy approved with this key: " + no + ".";
     }
 
-    // Whoever approved it last may have gone since; then the publisher approves it once again on purpose (updraftctl policy approve-again).
+    // Whoever approved it last may have gone since; then the publisher approves it once again on purpose (updraftctl
+    // policy approve-again).
     const std::string bad = trust.vouched(DocumentKind::Policy, Right::kPolicy, f.json, f.signature, now);
     return bad.empty() ? bad : "The policy file isn't approved by anybody who may (" + bad + "), so it was left alone.";
 }
@@ -346,7 +270,8 @@ bool RingApproval::approvePolicy(int ring, const PolicyFile& policy, const Inven
     changes.add(now.targets() ? Json(channel).set("do", "rollout")
                               : Json(channel).set("do", "promote").set("version", v.version));
 
-    // Host groups are pinned until the last ring, which reaches everyone; a pin left behind would hold back the next version.
+    // Host groups are pinned until the last ring, which reaches everyone; a pin left behind would hold back the next
+    // version.
     const bool last = p.rings[std::size_t(ring)].target.everyone();
     for (const std::string& g : p.groupsThrough(ring))
     {
@@ -422,8 +347,8 @@ bool RingApproval::approveCommands(const std::vector<std::string>& machines, con
         return false;
     }
 
-    const std::string key = fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(r.secretKey)),
-                      account = fleet::Approver::of(r.trust, key).account;
+    const std::string key = fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(r.secretKey));
+    const std::string account = fleet::Approver::of(r.trust, key).account;
 
     if (out->error = fleet::Rights::approvalProblem(r.trust, c.command.action, key, false, c.command.unusuallyLong());
         !out->error.empty())
@@ -553,7 +478,8 @@ bool RingApproval::carries(const PolicyFile& policy, const Plan& p)
     }
 
     const PolicyView view(*now, *p.version);
-    const int ring = int(p.approvedRings.size()) - 1, percent = p.percentThrough(ring);
+    const int ring = int(p.approvedRings.size()) - 1;
+    const int percent = p.percentThrough(ring);
 
     if (!view.targets() || view.channel()->rolloutPct < percent)
     {
@@ -561,11 +487,12 @@ bool RingApproval::carries(const PolicyFile& policy, const Plan& p)
     }
 
     const auto groups = p.groupsThrough(ring);
-    return percent == 100 || std::all_of(groups.begin(), groups.end(),
-                                         [&](const std::string& g)
-                                         {
-                                             return view.pin(g) && !view.pinnedElsewhere(g);
-                                         });
+    const auto matches = [&](const std::string& g)
+    {
+        return view.pin(g) && !view.pinnedElsewhere(g);
+    };
+
+    return percent == 100 || std::ranges::all_of(groups, matches);
 }
 
 PolicyChanges RingApproval::recallOf(const PolicyFile& current, const Plan& p)

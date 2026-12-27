@@ -1,5 +1,6 @@
 #include "updraft/settings/SettingWords.h"
 
+#include "Named.h"
 #include "updraft/base/Text.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/SettingShape.h"
@@ -15,11 +16,6 @@ using Type = SettingsSchema::Type;
 
 namespace
 {
-
-struct Named
-{
-    const char *section, *name;
-};
 
 const std::map<std::string, Named>& names()
 {
@@ -627,7 +623,7 @@ const std::map<std::string, Named>& names()
     return all;
 }
 
-} // namespace
+}
 
 SettingWords::Words SettingWords::of(const std::string& path)
 {

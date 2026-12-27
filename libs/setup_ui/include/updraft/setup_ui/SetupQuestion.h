@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupQuestion.h                                                                     |
+// | Description: A MessageBox of the script.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup_ui/Export.h"
 
@@ -49,7 +55,8 @@ private:
     void show(const QString& type, const QString& text, const QString& standard, const Pending& pending);
     void settle(const QString& id);
     Pending m_pending;
-    QString m_text, m_fallback;
+    QString m_text;
+    QString m_fallback;
     QStringList m_ids;
     int m_standard = 0;
     std::atomic<bool> m_over{ false };

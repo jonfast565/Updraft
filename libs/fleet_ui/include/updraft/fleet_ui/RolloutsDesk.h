@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RolloutsDesk.h                                                                      |
+// | Description: The Rollouts page: the staged rollouts, the commands sent, the scripts that run by  |
+// |              themselves, and what is waiting for a second signature.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CommandsDesk.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
@@ -7,7 +14,8 @@
 namespace updraft::fleet_ui
 {
 
-// The Rollouts page: the staged rollouts, the commands sent, the scripts that run by themselves, and what is waiting for a second signature.
+// The Rollouts page: the staged rollouts, the commands sent, the scripts that run by themselves, and what is waiting
+// for a second signature.
 class UPDRAFT_FLEET_UI_EXPORT RolloutsDesk : public QObject
 {
     Q_OBJECT
@@ -35,12 +43,13 @@ public:
           m_schedules(core),
           m_review(core)
     {
-        connect(&m_commands, &CommandsDesk::scheduleAsked, this,
-                [this](const QString& id)
-                {
-                    setView(Schedules);
-                    m_schedules.open(id);
-                });
+        const auto onScheduleAsked = [this](const QString& id)
+        {
+            setView(Schedules);
+            m_schedules.open(id);
+        };
+
+        connect(&m_commands, &CommandsDesk::scheduleAsked, this, onScheduleAsked);
     }
 
     StagedDesk* staged() { return &m_staged; }

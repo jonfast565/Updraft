@@ -1,6 +1,7 @@
 #include "updraft/model/AcceptedSerials.h"
 
 #include "updraft/base/Json.h"
+#include "updraft/model/KeyFingerprint.h"
 
 namespace updraft
 {

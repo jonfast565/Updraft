@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachineFilterModel.h"
+
 #include "updraft/fleet_ui/MachinesModel.h"
 
 #include <algorithm>
@@ -79,11 +80,12 @@ bool MachineFilterModel::filterAcceptsRow(int row, const QModelIndex& parent) co
 
     for (const Value& v : m_values)
     {
-        if (std::any_of(v.tags.begin(), v.tags.end(),
-                        [&](const QString& t)
-                        {
-                            return tags.contains(t);
-                        }) == v.none)
+        const auto matches = [&](const QString& t)
+        {
+            return tags.contains(t);
+        };
+
+        if (std::ranges::any_of(v.tags, matches) == v.none)
         {
             return false;
         }
@@ -103,11 +105,12 @@ bool MachineFilterModel::filterAcceptsRow(int row, const QModelIndex& parent) co
                   id = first.data(MachinesModel::IdRole).toString(),
                   seen = first.data(MachinesModel::LastSeenText).toString();
     const QStringList words = m_text.split(u' ', Qt::SkipEmptyParts); // each somewhere, as in "Send to"
-    return std::all_of(words.begin(), words.end(),
-                       [&](const QString& w)
-                       {
-                           return all.contains(w) || id.startsWith(w) || seen.contains(w, Qt::CaseInsensitive);
-                       });
+    const auto cmp = [&](const QString& w)
+    {
+        return all.contains(w) || id.startsWith(w) || seen.contains(w, Qt::CaseInsensitive);
+    };
+
+    return std::ranges::all_of(words, cmp);
 }
 
 } // namespace updraft::fleet_ui

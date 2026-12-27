@@ -1,14 +1,13 @@
 #include "updraft/uds/OpTable.h"
 
+#include "updraft/uds/OpSpec.h"
+
 #include <set>
 
 namespace updraft::uds
 {
 
-namespace
-{
-
-std::vector<OpSpec> build()
+std::vector<OpSpec> OpTable::build()
 {
     std::vector<OpSpec> t;
     auto add = [&](OpSpec s)
@@ -54,7 +53,6 @@ std::vector<OpSpec> build()
     add({ "EnvPathPrepend", 2, 2, {}, {}, {}, {}, true });
     add({ "EnvPathRemove", 2, 2, {}, {}, {}, {}, true });
 
-    // ---- M3: platform integration ----
     const std::vector<std::string> win{ "windows" };
 
     for (const char* n : { "WriteRegStr", "WriteRegExpandStr", "WriteRegDWORD", "WriteRegQWORD" })
@@ -142,7 +140,7 @@ std::vector<OpSpec> build()
     return t;
 }
 
-std::string lower(std::string_view s)
+std::string OpTable::lower(std::string_view s)
 {
     std::string r(s);
 
@@ -157,7 +155,7 @@ std::string lower(std::string_view s)
     return r;
 }
 
-const std::set<std::string, std::less<>>& controls()
+const std::set<std::string, std::less<>>& OpTable::controls()
 {
     static const std::set<std::string, std::less<>> s =
     {
@@ -168,8 +166,6 @@ const std::set<std::string, std::less<>>& controls()
 
     return s;
 }
-
-} // namespace
 
 const std::vector<OpSpec>& OpTable::all()
 {

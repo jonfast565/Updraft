@@ -1,6 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ClientGrants.h                                                                      |
+// | Description: The programs that people connected to /mcp on the sign-in page (OAuthDoor.h), and   |
+// |              their tokens: allow() somebody said yes -> a code for the program, good once and    |
+// |              for a minute token() POST /oauth/token -> an access token for 15 minutes, and a     |
+// |              refresh token that is worth one use revoke() POST /oauth/revoke holder() whose      |
+// |              access token a request shows A code or a refresh token that comes a second time has |
+// |              been copied, so its grant ends.                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/accounts/ClientGrant.h"
+#include "updraft/accounts/ClientGrantStore.h"
 #include "updraft/accounts/SsoSignIn.h"
 #include "updraft/base/FormFields.h"
 #include "updraft/base/Json.h"
@@ -15,12 +27,13 @@
 // The programs that people connected to /mcp on the sign-in page (OAuthDoor.h), and their tokens:
 //
 //   allow()     somebody said yes                 -> a code for the program, good once and for a minute
-//   token()     POST /oauth/token                 -> an access token for 15 minutes, and a refresh token that is worth one use
-//   revoke()    POST /oauth/revoke
+//   token()     POST /oauth/token                 -> an access token for 15 minutes, and a refresh token that is worth
+//   one use revoke()    POST /oauth/revoke
 //   holder()    whose access token a request shows
 //
-// A code or a refresh token that comes a second time has been copied, so its grant ends. Of a company account the provider is asked again at each
-// refresh; when it says no, the grant ends. Used under the server's lock, the workers' last steps too.
+// A code or a refresh token that comes a second time has been copied, so its grant ends. Of a company account the
+// provider is asked again at each refresh; when it says no, the grant ends. Used under the server's lock, the workers'
+// last steps too.
 class ClientGrants
 {
 public:
@@ -43,14 +56,20 @@ public:
 
     struct Asked
     {
-        std::string client, name, backTo, redirect, challenge; // as ClientGrant, and what the code is tied to
+        // as ClientGrant, and what the code is tied to
+        std::string client;
+        std::string name;
+        std::string backTo;
+        std::string redirect;
+        std::string challenge;
         std::set<updraft::accounts::KeyScope> scopes;
         bool refreshes = false; // the program can use a refresh token
     };
 
     struct Allowed
     {
-        std::string code, problem;
+        std::string code;
+        std::string problem;
     };
 
     // `s`: the sign-in it goes by, which is over with this. `provider`: the company's refresh token, "" = none.
@@ -59,7 +78,8 @@ public:
 
     struct From
     {
-        std::string address, network;
+        std::string address;
+        std::string network;
     };
 
     struct Answer
@@ -80,9 +100,15 @@ private:
 
     struct Code
     {
-        std::string grant, client, redirect, challenge;
-        std::int64_t until = 0, confirmed = 0; // confirmed: how long the sign-in behind it stands; 0 = no limit
-        bool refreshes = false, used = false;
+        std::string grant;
+        std::string client;
+        std::string redirect;
+        std::string challenge;
+        // confirmed: how long the sign-in behind it stands; 0 = no limit
+        std::int64_t until = 0;
+        std::int64_t confirmed = 0;
+        bool refreshes = false;
+        bool used = false;
     };
 
     static Answer refused(const char* error, const std::string& why, int status = 400);

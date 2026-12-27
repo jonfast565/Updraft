@@ -1,3 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        StaticLayout.h                                                                      |
+// | Description: The static layout, the same for the publisher (updraftctl release create --to dir:) |
+// |              and the agent: <base>/<policy_path> channels.json and channels.json.sig             |
+// |              <base>/releases/<product>/<tag>/index.json {"tag":..., "published":...,             |
+// |              "assets":[{"name":..., "size":...}]} <base>/releases/<product>/<tag>/<asset>        |
+// |              manifest.json, manifest.json.sig, packages, deltas index.json is not signed: it     |
+// |              only lists names.                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/github/Export.h"
 
@@ -13,7 +24,8 @@ namespace updraft
 
 // The static layout, the same for the publisher (updraftctl release create --to dir:) and the agent:
 //   <base>/<policy_path>                               channels.json and channels.json.sig
-//   <base>/releases/<product>/<tag>/index.json         {"tag":..., "published":..., "assets":[{"name":..., "size":...}]}
+//   <base>/releases/<product>/<tag>/index.json         {"tag":..., "published":..., "assets":[{"name":...,
+//   "size":...}]}
 //   <base>/releases/<product>/<tag>/<asset>            manifest.json, manifest.json.sig, packages, deltas
 // index.json is not signed: it only lists names. Asset URLs are always built from the base and a checked name.
 class UPDRAFT_GITHUB_EXPORT StaticLayout
@@ -36,8 +48,8 @@ public:
         Copy,
         Move
     }; // Move: from the same disk
-    // Copies `files` (asset name -> local file) into <root>/releases/<product>/<tag>/ and writes its index.json, adding to
-    // what is there (an existing asset is replaced).
+    // Copies `files` (asset name -> local file) into <root>/releases/<product>/<tag>/ and writes its index.json, adding
+    // to what is there (an existing asset is replaced).
     static bool writeRelease(const std::string& root, const std::string& product, const std::string& tag,
                              const std::map<std::string, std::string>& files, std::string* error,
                              Take take = Take::Copy);

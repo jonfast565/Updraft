@@ -3,6 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Url.h"
 #include "updraft/fleet/DeskEnding.h"
+#include "updraft/fleet/SessionProof.h"
 
 #include <algorithm>
 #include <map>
@@ -13,15 +14,10 @@ namespace updraft::agent
 using base::Json;
 using ipc::Reply;
 
-namespace
-{
-
-std::int64_t count(const Json& p, const char* key)
+std::int64_t DeskBroker::count(const Json& p, const char* key)
 {
     return std::clamp<std::int64_t>(p[key].asInt(0), 0, 1000000000);
 }
-
-} // namespace
 
 std::string DeskBroker::Offer::what() const
 {
@@ -45,11 +41,12 @@ DeskBroker::DeskBroker(io::Scheduler& scheduler, Options options, Host host)
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
-    m_timer.setCallback(
-        [this]
-        {
-            tick();
-        });
+    const auto callback = [this]
+    {
+        tick();
+    };
+
+    m_timer.setCallback(callback);
 }
 
 std::string DeskBroker::start(const fleet::Command& c, const std::string& envelope, const fleet::ApprovedBy& by)
@@ -146,7 +143,8 @@ std::string DeskBroker::ownerRefusal(const fleet::Command& c) const
     return relayIsOurs(c.desktop.relay) ? "" : "relay-host";
 }
 
-// What the system could do but hasn't been allowed to is not the same as what it can't: the first has a switch, on that machine.
+// What the system could do but hasn't been allowed to is not the same as what it can't: the first has a switch, on that
+// machine.
 std::string DeskBroker::lacks(const std::string& why, const char* unsupported)
 {
     return why.starts_with("allow ") ? "no-permission" : unsupported;
@@ -200,7 +198,8 @@ std::string DeskBroker::helperRefusal(const fleet::Command& c) const
 
 bool DeskBroker::relayIsOurs(const std::string& relay) const
 {
-    const auto r = base::Url::parse(relay), s = base::Url::parse(m_opt.reportUrl);
+    const auto r = base::Url::parse(relay);
+    const auto s = base::Url::parse(m_opt.reportUrl);
     return r && s && !s->host().empty() && r->host() == s->host();
 }
 
@@ -451,7 +450,8 @@ Reply DeskBroker::hello(const Json& p)
         m_offer->heldAt = m_host.clock();
     }
 
-    Json r, notices = Json::Array{};
+    Json r;
+    Json notices = Json::Array{};
 
     if (!helper)
     {

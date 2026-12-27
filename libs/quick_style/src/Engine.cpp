@@ -1,45 +1,24 @@
 #include "updraft/quick_style/Engine.h"
 
+#include "NoNetwork.h"
 #include "updraft/quick_style/Graphics.h"
 
 #include <QGuiApplication>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QObject>
 #include <QPointer>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlNetworkAccessManagerFactory>
-
-#include <algorithm>
+#include <QUrl>
+#include <QWindow>
 
 // In Qt's library: naming it keeps the library linked. Windows' linker drops one that nothing is called from.
 void qml_register_types_QtQuick_Templates();
 
 namespace updraft::quick_style
 {
-
-namespace
-{
-
-class NoNetwork : public QNetworkAccessManager
-{
-public:
-    using QNetworkAccessManager::QNetworkAccessManager;
-
-protected:
-    QNetworkReply* createRequest(Operation op, const QNetworkRequest& r, QIODevice* data) override
-    {
-        if (Engine::compiledIn(r.url()))
-        {
-            return QNetworkAccessManager::createRequest(op, r, data);
-        }
-
-        return QNetworkAccessManager::createRequest(GetOperation, QNetworkRequest(QUrl(QStringLiteral("qrc:/refused"))),
-                                                    nullptr);
-    }
-};
-
-} // namespace
 
 class Engine::Guard : public QQmlAbstractUrlInterceptor, public QQmlNetworkAccessManagerFactory
 {
@@ -66,12 +45,13 @@ bool Engine::asking()
     };
 
     const auto windows = QGuiApplication::topLevelWindows();
-    return std::any_of(windows.begin(), windows.end(),
-                       [&open](const QWindow* w)
-                       {
-                           const auto parts = w->findChildren<QObject*>();
-                           return std::any_of(parts.begin(), parts.end(), open);
-                       });
+    const auto matches = [&open](const QWindow* w)
+    {
+        const auto parts = w->findChildren<QObject*>();
+        return std::ranges::any_of(parts, open);
+    };
+
+    return std::ranges::any_of(windows, matches);
 }
 
 Engine::Engine(QObject* parent)

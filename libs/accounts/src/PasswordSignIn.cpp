@@ -2,6 +2,7 @@
 
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Secret.h"
 
 namespace updraft::accounts
 {
@@ -18,15 +19,12 @@ PasswordSignIn::PasswordSignIn(AccountStore& store, SignInGuard& guard, Exclusiv
       m_nobody(PasswordHash::make(base::Crypto::randomBytes(32), cost))
 {}
 
-namespace
-{
-
-SignInMethod::Result busy()
+SignInMethod::Result PasswordSignIn::busy()
 {
     return { .outcome = SignInMethod::Outcome::Busy, .message = "The server is busy. Try again in a moment." };
 }
 
-SignInMethod::Result tooMany(std::chrono::seconds wait)
+SignInMethod::Result PasswordSignIn::tooMany(std::chrono::seconds wait)
 {
     return
     {
@@ -35,12 +33,10 @@ SignInMethod::Result tooMany(std::chrono::seconds wait)
     };
 }
 
-} // namespace
-
 void PasswordSignIn::verify(Attempt attempt, Done done)
 {
-    const std::string typed = attempt.body["password"].asString(),
-                      user = AccountRules::userName(attempt.body["user"].asString());
+    const std::string typed = attempt.body["password"].asString();
+    const std::string user = AccountRules::userName(attempt.body["user"].asString());
 
     if (typed.empty() || typed.size() > AccountRules::kMaxPassword)
     {
@@ -110,37 +106,38 @@ void PasswordSignIn::run(const SignInGuard::Ticket& ticket, const WorkQueue::Fro
         const std::string better =
             matches && PasswordHash::outdated(hash, m_cost) ? PasswordHash::make(password, m_cost) : std::string();
         base::Secret::wipe(password);
-        m_exclusive(
-            [&]
+        const auto l1 = [&]
+        {
+            if (!matches)
             {
-                if (!matches)
+                return done(
                 {
-                    return done(
-                    {
-                        .outcome = Outcome::Refused, .message = "The user name or password is wrong.",
-                        .subject = right.subject, .detail = wrong
-                    });
-                }
+                    .outcome = Outcome::Refused, .message = "The user name or password is wrong.",
+                    .subject = right.subject, .detail = wrong
+                });
+            }
 
-                const auto now = m_store.byId(right.account);
-                if (!now || !now->enabled || now->password != hash) // changed while the worker ran
+            const auto now = m_store.byId(right.account);
+            if (!now || !now->enabled || now->password != hash) // changed while the worker ran
+            {
+                return done(
                 {
-                    return done(
-                    {
-                        .outcome = Outcome::Refused, .message = "The user name or password is wrong.",
-                        .subject = right.subject, .detail = "account changed"
-                    });
-                }
+                    .outcome = Outcome::Refused, .message = "The user name or password is wrong.",
+                    .subject = right.subject, .detail = "account changed"
+                });
+            }
 
-                m_guard.succeeded(ticket);
+            m_guard.succeeded(ticket);
 
-                if (!better.empty())
-                {
-                    m_store.rehashed(right.account, hash, better);
-                }
+            if (!better.empty())
+            {
+                m_store.rehashed(right.account, hash, better);
+            }
 
-                done(right);
-            });
+            done(right);
+        };
+
+        m_exclusive(l1);
     };
 
     if (m_queue.post(from, std::move(job)))
@@ -154,17 +151,19 @@ void PasswordSignIn::run(const SignInGuard::Ticket& ticket, const WorkQueue::Fro
 
 bool PasswordSignIn::hash(const std::string& by, std::string password, std::function<void(std::string)> done)
 {
-    return m_queue.post({ by, {}, true },
-                        [this, password = AccountRules::normalPassword(password), done = std::move(done)]() mutable
-                        {
-                            const std::string h = PasswordHash::make(password, m_cost);
-                            base::Secret::wipe(password);
-                            m_exclusive(
-                                [&]
-                                {
-                                    done(h);
-                                });
-                        });
+    auto body = [this, password = AccountRules::normalPassword(password), done = std::move(done)]() mutable
+    {
+        const std::string h = PasswordHash::make(password, m_cost);
+        base::Secret::wipe(password);
+        const auto l1 = [&]
+        {
+            done(h);
+        };
+
+        m_exclusive(l1);
+    };
+
+    return m_queue.post({ by, {}, true }, std::move(body));
 }
 
 } // namespace updraft::accounts

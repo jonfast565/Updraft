@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineKey.h                                                                        |
+// | Description: "I am this machine, and this is my key", signed with that key, and with the one     |
+// |              before it when the key is renewed.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/Export.h"
 #include "updraft/model/Signatures.h"
@@ -12,10 +18,12 @@
 namespace updraft
 {
 
-// "I am this machine, and this is my key", signed with that key, and with the one before it when the key is renewed. So the statements of a
-// machine are a chain: whoever knows an earlier key can follow it to the present one, whatever a server in between says.
+// "I am this machine, and this is my key", signed with that key, and with the one before it when the key is renewed. So
+// the statements of a machine are a chain: whoever knows an earlier key can follow it to the present one, whatever a
+// server in between says.
 //
-//   {"format": 1, "statement": "<base64 of {"machine": "<id>", "key": "<base64>"}>", "signatures": [...]}      (kind `machine`)
+//   {"format": 1, "statement": "<base64 of {"machine": "<id>", "key": "<base64>"}>", "signatures": [...]}      (kind
+//   `machine`)
 class UPDRAFT_MODEL_EXPORT MachineKey
 {
 public:
@@ -41,7 +49,8 @@ public:
 
     bool follows(std::string_view keyBefore) const; // that key signed it too
 
-    // From `known` along the chain, oldest first; statements made before `known` are passed over. The last key that follows from it, or `known`.
+    // From `known` along the chain, oldest first; statements made before `known` are passed over. The last key that
+    // follows from it, or `known`.
     static std::string latest(std::string known, const std::string& machine, const std::vector<MachineKey>& chain)
     {
         return since(std::move(known), machine, chain).back();
@@ -51,36 +60,12 @@ public:
                                           const std::vector<MachineKey>& chain); // `known` and each one after it
 
 private:
-    std::string m_statement, m_machine, m_key;
+    static std::string_view publicHalf(std::string_view secretKey);
+
+    std::string m_statement;
+    std::string m_machine;
+    std::string m_key;
     Signatures m_signatures;
-};
-
-// Who sends a request: each one is signed with the machine's key, over all that matters in it. In place of a password every machine shares.
-//
-//   Authorization: Updraft-Machine <machine>.<run>.<counter>.<signature, base64url>
-//
-// `counter` only rises, so nothing can be sent twice. `run` is new at each start of the program: two copies of one machine take turns with
-// theirs, and are found out by that. `realm` names the server, so what one was sent is of no use at another.
-class UPDRAFT_MODEL_EXPORT MachineProof
-{
-public:
-    struct Request
-    {
-        std::string_view method, path, body;
-    }; // path: from "/v1/" on counts, so a proxy may put something before it
-
-    std::string machine, run;
-    std::int64_t counter = 0;
-
-    std::string header(const Request& r, std::string_view realm,
-                       std::string_view secretKey) const; // "" when the key is not whole
-    static std::optional<MachineProof> parse(std::string_view header);
-    bool by(std::string_view publicKey, const Request& r, std::string_view realm) const;
-    static bool validRun(std::string_view run); // 16 lower-case hex digits
-
-private:
-    std::string signedText(const Request& r, std::string_view realm) const;
-    std::string m_signature;
 };
 
 } // namespace updraft

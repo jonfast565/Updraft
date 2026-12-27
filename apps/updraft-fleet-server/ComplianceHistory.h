@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ComplianceHistory.h                                                                 |
+// | Description: How many machines passed, failed, could not tell or were excepted, per rule and UTC |
+// |              day.                                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"

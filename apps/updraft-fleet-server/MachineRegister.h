@@ -1,25 +1,34 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineRegister.h                                                                   |
+// | Description: The machines of this fleet server: who may join, and which key each one has.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
 #include "ProofLedger.h"
 #include "ServerApprover.h"
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
-#include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 #include "updraft/model/MachineKey.h"
+#include "updraft/model/MachineProof.h"
 
 #include <optional>
 #include <string>
 
-// The machines of this fleet server: who may join, and which key each one has. A machine signs every request (MachineProof), so it can only
-// speak for itself. Whether a key really is that machine's is not this server's word: the console that made the code checks and vouches.
+// The machines of this fleet server: who may join, and which key each one has. A machine signs every request
+// (MachineProof), so it can only speak for itself. Whether a key really is that machine's is not this server's word:
+// the console that made the code checks and vouches.
 //
-//   POST /v1/enrol {"code", "statement", "check"}   -> {"realm", "certificate"?}      code: the open half, base64 (EnrolCode)
-//   POST /v1/renew {"statement"}                     -> {"certificate"?}              the next key, signed with the present one
-//   GET  /admin/enrolment                            -> {"codes": [...], "machines": [...]}
+//   POST /v1/enrol {"code", "statement", "check"}   -> {"realm", "certificate"?}      code: the open half, base64
+//   (EnrolCode) POST /v1/renew {"statement"}                     -> {"certificate"?}              the next key, signed
+//   with the present one GET  /admin/enrolment                            -> {"codes": [...], "machines": [...]}
 //   POST /admin/enrolment/codes {"hash", "label", "uses", "until", "machine"?, "old"?}
 //   DELETE /admin/enrolment/codes/<hash>
 //   POST /admin/machines/<id>/vouch {"vouch"}        signed by a person; kept for the other consoles, which check it
-//   POST /admin/machines/<id>/access {"access": "open" | "shut" | "again"}            again: it may join anew with a code
+//   POST /admin/machines/<id>/access {"access": "open" | "shut" | "again"}            again: it may join anew with a
+//   code
 //
 // Used under the server's lock.
 class MachineRegister
@@ -28,8 +37,10 @@ public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
     using Answer = ServerApprover::Answer;
-    static constexpr int kMostUses = 10000, kMostCodes = 500;
-    static constexpr std::chrono::hours kLongestCode{ 366 * 24 }, kLasts{ 90 * 24 };
+    static constexpr int kMostUses = 10000;
+    static constexpr int kMostCodes = 500;
+    static constexpr std::chrono::hours kLongestCode{ 366 * 24 };
+    static constexpr std::chrono::hours kLasts{ 90 * 24 };
 
     MachineRegister(updraft::db::Database& db, ServerApprover& approver, AuditLog& audit)
         : m_db(db),
@@ -49,7 +60,8 @@ public:
 
     Admission admit(const updraft::http::Request& r, TimePoint now);
     bool isOpen(const std::string& machine) const; // still in, for a line that stays open
-    // With the answer to an old client's request that was let in: what it calls its next one (ProofLedger). "" = it could not be noted.
+    // With the answer to an old client's request that was let in: what it calls its next one (ProofLedger). "" = it
+    // could not be noted.
     std::string offerRun(const std::string& machine);
 
     const std::string& realm() const
@@ -73,10 +85,22 @@ public:
 private:
     struct Row
     {
-        std::string machine, key, before; // raw keys; before: the last one, until the present one was used
-        std::string access, code, check, chain, vouch, certificate, enrolled, asked;
+        // raw keys; before: the last one, until the present one was used
+        std::string machine;
+        std::string key;
+        std::string before;
+        std::string access;
+        std::string code;
+        std::string check;
+        std::string chain;
+        std::string vouch;
+        std::string certificate;
+        std::string enrolled;
+        std::string asked;
         ProofLedger ledger;
     };
+
+    static MachineRegister::Json note(const std::string& why, const std::string& code = {});
 
     static Json shown(const updraft::db::Row& q);
     std::optional<Row> row(const std::string& machine) const;

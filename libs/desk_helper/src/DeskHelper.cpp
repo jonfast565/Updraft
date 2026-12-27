@@ -1,5 +1,7 @@
 #include "updraft/desk_helper/DeskHelper.h"
 
+#include "updraft/desk/Backends.h"
+#include "updraft/desk/SessionStates.h"
 #include "updraft/desk_helper/OfferedSession.h"
 
 namespace updraft::desk_helper
@@ -36,20 +38,22 @@ DeskHelper::DeskHelper(io::Reactor& reactor, Options options, std::function<void
 
     l.refused = [this](const std::string&)
     {
-        later(
-            [this]
-            {
-                leave();
-            });
+        const auto turn = [this]
+        {
+            leave();
+        };
+
+        later(turn);
     };
 
     l.lost = [this]
     {
-        later(
-            [this]
-            {
-                leave();
-            });
+        const auto turn = [this]
+        {
+            leave();
+        };
+
+        later(turn);
     }; // without the agent nobody keeps the limits or the history
 
     m_client.setListener(std::move(l));
@@ -61,16 +65,23 @@ DeskHelper::DeskHelper(io::Reactor& reactor, Options options, std::function<void
         m_client.setServerLookup(m_opt.serverLookup);
     }
 
-    // The agent that started this says where it listens, and may have a name of its own (`ipc_name`): it counts who answers there.
-    m_client.setSystemCheck(m_opt.systemCheck ? m_opt.systemCheck : [](const std::string &, const ipc::Peer &server) { return server.known && server.admin; });
-    m_wait.setCallback(
-        [this]
+    // The agent that started this says where it listens, and may have a name of its own (`ipc_name`): it counts who
+    // answers there.
+    const auto systemCheck = [](const std::string&, const ipc::Peer& server)
+    {
+        return server.known && server.admin;
+    };
+
+    m_client.setSystemCheck(m_opt.systemCheck ? m_opt.systemCheck : systemCheck);
+    const auto callback = [this]
+    {
+        if (!m_offer)
         {
-            if (!m_offer)
-            {
-                leave();
-            }
-        });
+            leave();
+        }
+    };
+
+    m_wait.setCallback(callback);
 }
 
 DeskHelper::~DeskHelper()
@@ -142,35 +153,39 @@ void DeskHelper::begin(const Json& offer)
 
     if (!o || o->ask || o->macro())
     {
-        m_client.answer(offer["id"].asString(), false, "denied",
-                        [this](const Json&, const std::string&)
-                        {
-                            later(
-                                [this]
-                                {
-                                    leave();
-                                });
-                        });
+        const auto cancelled = [this](const Json&, const std::string&)
+        {
+            const auto turn = [this]
+            {
+                leave();
+            };
+
+            later(turn);
+        };
+
+        m_client.answer(offer["id"].asString(), false, "denied", cancelled);
         return;
     }
 
     m_offer = std::move(o);
-    m_client.answer(m_offer->command.id, true, {},
-                    [this](const Json&, const std::string& error)
-                    {
-                        if (error.empty())
-                        {
-                            runSession();
-                        }
-                        else
-                        {
-                            later(
-                                [this]
-                                {
-                                    leave();
-                                });
-                        }
-                    });
+    const auto l1 = [this](const Json&, const std::string& error)
+    {
+        if (error.empty())
+        {
+            runSession();
+        }
+        else
+        {
+            const auto turn = [this]
+            {
+                leave();
+            };
+
+            later(turn);
+        }
+    };
+
+    m_client.answer(m_offer->command.id, true, {}, l1);
 }
 
 void DeskHelper::runSession()
@@ -180,48 +195,53 @@ void DeskHelper::runSession()
 #ifdef _WIN32
     o.attention = [this]
     {
-        later(
-            [this]
-            {
-                m_client.pressAttention();
-            });
+        const auto turn = [this]
+        {
+            m_client.pressAttention();
+        };
+
+        later(turn);
     }; // only a service may
 #endif
 
     desk::HostSession::Events e;
     e.live = [this]
     {
-        later(
-            [this]
-            {
-                m_client.started(m_offer->command.id);
-            });
+        const auto turn = [this]
+        {
+            m_client.started(m_offer->command.id);
+        };
+
+        later(turn);
     };
 
     e.ended = [this](const desk::HostSession::Summary& s)
     {
-        later(
-            [this, s]
-            {
-                ended(s);
-            });
+        auto turn = [this, s]
+        {
+            ended(s);
+        };
+
+        later(std::move(turn));
     };
 
     m_session = std::make_unique<desk::HostSession>(*m_desktop, o, std::move(e));
-    m_client.sign(m_offer->command.id, m_session->publicKey(), m_session->code(),
-                  [this](const Json& r, const std::string& error)
-                  {
-                      if (!error.empty())
-                      {
-                          return later(
-                              [this]
-                              {
-                                  ended({ "failed", 0, 0, 0, 0, 0 });
-                              });
-                      }
+    const auto done = [this](const Json& r, const std::string& error)
+    {
+        if (!error.empty())
+        {
+            const auto turn = [this]
+            {
+                ended({ "failed", 0, 0, 0, 0, 0 });
+            };
 
-                      OfferedSession::start(m_session.get(), m_offer->command.desktop, r);
-                  });
+            return later(turn);
+        }
+
+        OfferedSession::start(m_session.get(), m_offer->command.desktop, r);
+    };
+
+    m_client.sign(m_offer->command.id, m_session->publicKey(), m_session->code(), done);
 }
 
 void DeskHelper::ended(const desk::HostSession::Summary& s)
@@ -231,16 +251,18 @@ void DeskHelper::ended(const desk::HostSession::Summary& s)
         return;
     }
 
+    const auto done = [this](const Json&, const std::string&)
+    {
+        const auto turn = [this]
+        {
+            leave();
+        };
+
+        later(turn);
+    };
+
     m_client.ended(m_offer->command.id,
-                   OfferedSession::summary(s).set("state", desk::SessionStates::name(m_desktop->sessionState())),
-                   [this](const Json&, const std::string&)
-                   {
-                       later(
-                           [this]
-                           {
-                               leave();
-                           });
-                   });
+                   OfferedSession::summary(s).set("state", desk::SessionStates::name(m_desktop->sessionState())), done);
 }
 
 void DeskHelper::leave()
@@ -256,14 +278,15 @@ void DeskHelper::leave()
 
 void DeskHelper::later(std::function<void()> f)
 {
-    m_reactor.post(
-        [f = std::move(f), alive = std::weak_ptr<bool>(m_alive)]
+    auto path = [f = std::move(f), alive = std::weak_ptr<bool>(m_alive)]
+    {
+        if (!alive.expired())
         {
-            if (!alive.expired())
-            {
-                f();
-            }
-        });
+            f();
+        }
+    };
+
+    m_reactor.post(std::move(path));
 }
 
 } // namespace updraft::desk_helper

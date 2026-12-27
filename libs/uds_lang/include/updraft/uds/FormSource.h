@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FormSource.h                                                                        |
+// | Description: The custom pages and the `Requires` lines of a script as text: where each is and    |
+// |              what it says, and which lines to change to change it.                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/uds/Program.h"
+#include "updraft/uds/FieldIR.h"
 #include "updraft/uds_lang/Export.h"
 
+#include <cstddef>
 #include <map>
 #include <string>
 #include <string_view>
@@ -11,8 +19,8 @@
 namespace updraft::uds
 {
 
-// The custom pages and the `Requires` lines of a script as text: where each is and what it says, and which lines to change to change it.
-// The script stays the only source: every other line, comments included, is left as it is.
+// The custom pages and the `Requires` lines of a script as text: where each is and what it says, and which lines to
+// change to change it. The script stays the only source: every other line, comments included, is left as it is.
 class UPDRAFT_UDS_LANG_EXPORT FormSource
 {
 public:
@@ -25,8 +33,11 @@ public:
 
     struct Page
     {
-        int first = 0, last = 0; // the lines of `Page custom` and `PageEnd`
-        std::string id, title;
+        // the lines of `Page custom` and `PageEnd`
+        int first = 0;
+        int last = 0;
+        std::string id;
+        std::string title;
         std::vector<Field> fields;
         bool editable = true; // false: in a macro, or without its end
     };
@@ -106,6 +117,19 @@ public:
     ~FormSource();
     FormSource(const FormSource&) = delete;
     FormSource& operator=(const FormSource&) = delete;
+
+private:
+    static std::string utf8(std::u16string_view s);
+    static bool nameChar(char16_t c);
+    static bool validName(const std::string& s);
+    static std::string quoted(const std::string& text);
+    static std::vector<std::size_t> references(std::u16string_view code, const std::string& variable);
+    static FormSource::Change refused(std::string why);
+    static std::string fieldText(const std::string& command, const FieldIR& f);
+    static bool readsBack(const std::string& line, const std::vector<std::string>& words);
+    static std::vector<std::string> wordsOf(const FieldIR& f);
+    static std::string requirementText(const std::string& command, const FormSource::Requirement& r);
+    static std::string checkRequirement(const FormSource::Requirement& r);
 };
 
 } // namespace updraft::uds

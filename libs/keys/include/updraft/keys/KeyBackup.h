@@ -1,26 +1,23 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KeyBackup.h                                                                         |
+// | Description: All saved approval keys in one file that only the recovery code opens, so it may    |
+// |              lie in a synced folder.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/keys/KeyRing.h"
+#include "updraft/keys/SavedKey.h"
 
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace updraft::keys
 {
 
-// What a person writes down once: the secret that opens every backup made for it. 32 letters and digits and 4 that catch a typo,
-// in groups of four; I, L, O and U are left out, and 0/O and 1/I/L are read as the same.
-class UPDRAFT_KEYS_EXPORT RecoveryCode
-{
-public:
-    static std::string make();
-    static std::optional<std::string> read(std::string_view typed); // as make() wrote it; nullopt when it can't be one
-    static std::string publicKey(const std::string& code);          // what backups are sealed to: it opens nothing
-};
-
-// All saved approval keys in one file that only the recovery code opens, so it may lie in a synced folder. Making the next one needs only
-// the public half, and so no person.
+// All saved approval keys in one file that only the recovery code opens, so it may lie in a synced folder. Making the
+// next one needs only the public half, and so no person.
 class UPDRAFT_KEYS_EXPORT KeyBackup
 {
 public:

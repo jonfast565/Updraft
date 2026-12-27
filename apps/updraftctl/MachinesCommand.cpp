@@ -1,25 +1,30 @@
 #include "MachinesCommand.h"
 
+#include "FleetCommand.h"
+#include "FleetProfile.h"
 #include "NamedMachines.h"
 #include "Question.h"
-#include "Fleet.h"
-#include "FleetProfile.h"
 #include "TrustOption.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/keys/ApprovalKey.h"
-#include "updraft/secret_store/SecretStore.h"
-#include "updraft/model/MachineName.h"
+#include "updraft/model/Account.h"
+#include "updraft/model/AccountCertificate.h"
 #include "updraft/model/ApproverLabel.h"
+#include "updraft/model/KeyFingerprint.h"
+#include "updraft/model/MachineName.h"
+#include "updraft/model/Right.h"
 #include "updraft/model/SystemReport.h"
+#include "updraft/model/SystemWords.h"
 #include "updraft/model/TrustFile.h"
+#include "updraft/secret_store/MemoryStore.h"
 
+#include <algorithm>
+#include <cstdlib>
+#include <iostream>
 #include <map>
 #include <set>
-#include <cstdlib>
-#include <algorithm>
-#include <iostream>
 
 using updraft::KeyFingerprint;
 using updraft::SettingsSchema;
@@ -40,7 +45,9 @@ using updraft::keys::ApprovalKey;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 
 const char* const kText =
     "usage: updraftctl fleet enrol-code [--uses N] [--days N] [--label TEXT] [--machine ID] [--old]    a code that machines join with, shown once\n"
@@ -54,7 +61,9 @@ const char* const kText =
     "       updraftctl fleet settings approve                       with your own key: what the server may not approve\n"
     "       each with --server URL and your sign-in (fleet login) or --token-file FILE\n";
 
-CommandLine options()
+} // namespace
+
+CommandLine MachinesCommand::options()
 {
     CommandLine p("updraftctl fleet", "Machines that join, and their settings");
     p.add({ "server", "url", "Fleet server base URL", "" })
@@ -89,7 +98,7 @@ CommandLine options()
     return p;
 }
 
-std::string standing(const EnrolledMachine& m)
+std::string MachinesCommand::standing(const EnrolledMachine& m)
 {
     using S = EnrolledMachine::Standing;
 
@@ -114,13 +123,13 @@ std::string standing(const EnrolledMachine& m)
                                  : "nobody vouched yet" + (m.note.empty() ? "" : " (" + m.note + ")");
 }
 
-std::string nameOf(const EnrolledMachine& m, const std::map<std::string, std::string>& called)
+std::string MachinesCommand::nameOf(const EnrolledMachine& m, const std::map<std::string, std::string>& called)
 {
     const auto it = called.find(m.machine);
     return it == called.end() ? std::string() : it->second;
 }
 
-std::string nameNote(const EnrolledMachine& m, const std::map<std::string, std::string>& called)
+std::string MachinesCommand::nameNote(const EnrolledMachine& m, const std::map<std::string, std::string>& called)
 {
     const std::string name = nameOf(m, called);
 
@@ -137,8 +146,6 @@ std::string nameNote(const EnrolledMachine& m, const std::map<std::string, std::
     return m.name.empty() ? "; its name \"" + name + "\" is not vouched for"
                           : " as \"" + m.name + "\", now called \"" + name + "\"";
 }
-
-} // namespace
 
 std::shared_ptr<KeyRing> MachinesCommand::ringFor(const CommandLine& p, std::string* why)
 {
@@ -265,7 +272,8 @@ int MachinesCommand::code()
         m_p.isSet("old")
     };
 
-    std::int64_t uses = 0, days = 0;
+    std::int64_t uses = 0;
+    std::int64_t days = 0;
 
     if (!Text::toInt64(m_p.value("uses"), &uses) || !Text::toInt64(m_p.value("days"), &days) || uses < 1 ||
         uses > 10000 || days < 1 || days > 365)
@@ -378,15 +386,17 @@ int MachinesCommand::vouch()
         return bad("--fingerprint and --name go with one machine");
     }
 
-    int done = 0, left = 0;
+    int done = 0;
+    int left = 0;
 
     for (const EnrolledMachine& m : m_desk->read(*r))
     {
-        const bool meant = named.empty() || std::any_of(named.begin(), named.end(),
-                                                        [&](const std::string& n)
-                                                        {
-                                                            return n.size() >= 6 && m.machine.starts_with(n);
-                                                        });
+        const auto matches = [&](const std::string& n)
+        {
+            return n.size() >= 6 && m.machine.starts_with(n);
+        };
+
+        const bool meant = named.empty() || std::ranges::any_of(named, matches);
         const std::string name = nameOf(m, *called);
         const bool renamed = m.standing == EnrolledMachine::Standing::Vouched && !m.called(name);
 
@@ -496,8 +506,6 @@ int MachinesCommand::access(const char* what)
     return kOk;
 }
 
-// ---- settings -------------------------------------------------------------------------------------------------------------------
-
 int MachinesCommand::settings()
 {
     const std::vector<std::string> rest(m_p.positional().begin() + 1, m_p.positional().end());
@@ -596,7 +604,8 @@ int MachinesCommand::showMachine(const std::string& given)
 
     for (const char* part : { "everyday", "protected" })
     {
-        const Json &f = (*r)["files"][part], &no = seen["refused"][part];
+        const Json& f = (*r)["files"][part];
+        const Json& no = seen["refused"][part];
         if (no.isObject())
         {
             std::cout << part << ": the machine did not keep them: " << no["why"].asString() << "\n";
@@ -666,7 +675,8 @@ int MachinesCommand::setSettings(const std::vector<std::string>& pairs)
         return bad("name at least one setting: NAME=VALUE");
     }
 
-    std::string why, name = m_p.isSet("category") ? m_p.value("category") : m_p.value("group");
+    std::string why;
+    std::string name = m_p.isSet("category") ? m_p.value("category") : m_p.value("group");
     Json what = Json::Object{};
 
     for (const std::string& pair : pairs)
@@ -678,7 +688,8 @@ int MachinesCommand::setSettings(const std::vector<std::string>& pairs)
             return bad("\"" + pair + "\" is not NAME=VALUE");
         }
 
-        const std::string path = pair.substr(0, eq), text = pair.substr(eq + 1);
+        const std::string path = pair.substr(0, eq);
+        const std::string text = pair.substr(eq + 1);
 
         if (!SettingsSchema::find(path))
         {
@@ -790,7 +801,8 @@ int MachinesCommand::approveSettings()
         }
     }
 
-    // What waits is the server's word, and can differ from what it showed a moment ago: no yes before this has been read.
+    // What waits is the server's word, and can differ from what it showed a moment ago: no yes before this has been
+    // read.
     if (!Question::yes("Approve them?"))
     {
         return fail("not approved");

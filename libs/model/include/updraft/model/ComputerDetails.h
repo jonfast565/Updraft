@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ComputerDetails.h                                                                   |
+// | Description: What tells a computer apart from the others: its name, make, addresses and who sits |
+// |              at it.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
@@ -11,14 +18,22 @@
 namespace updraft
 {
 
-// What tells a computer apart from the others: its name, make, addresses and who sits at it. An empty field is not known.
-// A machine sends it with `report.details`, and its own window shows it.
+// What tells a computer apart from the others: its name, make, addresses and who sits at it. An empty field is not
+// known. A machine sends it with `report.details`, and its own window shows it.
 struct UPDRAFT_MODEL_EXPORT ComputerDetails
 {
     static constexpr std::size_t kMaxText = 100;
     static constexpr std::size_t kMaxList = 8;
-    std::string name, maker, model, serial, system, processor, user;
-    std::vector<std::string> addresses, macs; // IPv4, and "aa:bb:cc:dd:ee:ff"
+    std::string name;
+    std::string maker;
+    std::string model;
+    std::string serial;
+    std::string system;
+    std::string processor;
+    std::string user;
+    // IPv4, and "aa:bb:cc:dd:ee:ff"
+    std::vector<std::string> addresses;
+    std::vector<std::string> macs;
 
     base::Json toJson() const;                                       // only what is known, cut to what read() takes
     static std::optional<ComputerDetails> read(const base::Json& j); // null when any of it is not as it should be

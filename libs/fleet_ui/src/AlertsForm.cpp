@@ -15,13 +15,13 @@ using ui_style::Tone;
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
 const char* const kSecurities[] = { "starttls", "tls", "none" };
 
+}
+
+QString AlertsForm::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 static_assert(int(AlertsForm::FieldCount) == int(fleet::AlertSettings::Field::Count));
@@ -31,12 +31,13 @@ AlertsForm::AlertsForm(ConsoleCore* core, QObject* parent)
       m_core(core),
       m_rules({ "text", "on", "minutes", "problem" })
 {
-    connect(core, &ConsoleCore::rulesChanged, this,
-            [this]
-            {
-                showRules();
-                emit changed();
-            });
+    const auto onRulesChanged = [this]
+    {
+        showRules();
+        emit changed();
+    };
+
+    connect(core, &ConsoleCore::rulesChanged, this, onRulesChanged);
     connect(core->session(), &SessionController::changed, this, &AlertsForm::changed);
     fill();
 }
@@ -68,23 +69,23 @@ void AlertsForm::load()
         return empty();
     }
 
-    m_core->client()->request("GET", QStringLiteral("/admin/alerts/settings"), {},
-                              [this, self = QPointer(this)](int status, const QJsonObject& answer)
-                              {
-                                  if (!self || !m_core->client()->configured())
-                                  {
-                                      return;
-                                  }
+    auto done = [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    {
+        if (!self || !m_core->client()->configured())
+        {
+            return;
+        }
 
-                                  if (status == 200 && !edited())
-                                  {
-                                      return take(answer);
-                                  }
+        if (status == 200 && !edited())
+        {
+            return take(answer);
+        }
 
-                                  m_problem = status == 200 ? QString()
-                                                            : ServerReason::text(status, answer[u"message"].toString());
-                                  emit changed();
-                              });
+        m_problem = status == 200 ? QString() : ServerReason::text(status, answer[u"message"].toString());
+        emit changed();
+    };
+
+    m_core->client()->request("GET", QStringLiteral("/admin/alerts/settings"), {}, std::move(done));
 }
 
 void AlertsForm::empty()
@@ -171,11 +172,12 @@ void AlertsForm::showRules()
     QList<QVariantMap> rows;
     const auto add = [&](const QString& id, const QString& title)
     {
-        const auto on = std::find_if(m_now.rules.begin(), m_now.rules.end(),
-                                     [&](const AlertSettings::Rule& r)
-                                     {
-                                         return r.rule == id.toStdString();
-                                     });
+        const auto hasRule = [&](const AlertSettings::Rule& r)
+        {
+            return r.rule == id.toStdString();
+        };
+
+        const auto on = std::ranges::find_if(m_now.rules, hasRule);
         const bool watched = on != m_now.rules.end();
         const QString minutes = watched ? m_minutes.value(id, QString::number(on->minutes)) : QString();
         rows << QVariantMap
@@ -207,7 +209,8 @@ void AlertsForm::showRules()
 
     for (const QJsonValue& r : m_core->rules())
     {
-        const QString id = r[u"id"].toString(), title = r[u"title"].toString();
+        const QString id = r[u"id"].toString();
+        const QString title = r[u"title"].toString();
         there << id;
         add(id, title.isEmpty() ? id : title);
     }
@@ -349,17 +352,19 @@ QStringList AlertsForm::problems() const
 void AlertsForm::tick(const QString& rule)
 {
     const std::string id = rule.toStdString();
-    if (std::erase_if(m_now.rules,
-                      [&](const AlertSettings::Rule& r)
-                      {
-                          return r.rule == id;
-                      }) == 0)
+    const auto hasRule = [&](const AlertSettings::Rule& r)
     {
-        const auto before = std::find_if(m_saved.rules.begin(), m_saved.rules.end(),
-                                         [&](const AlertSettings::Rule& r)
-                                         {
-                                             return r.rule == id;
-                                         });
+        return r.rule == id;
+    };
+
+    if (std::erase_if(m_now.rules, hasRule) == 0)
+    {
+        const auto matches = [&](const AlertSettings::Rule& r)
+        {
+            return r.rule == id;
+        };
+
+        const auto before = std::ranges::find_if(m_saved.rules, matches);
         m_now.rules.push_back(before == m_saved.rules.end() ? AlertSettings::Rule{ id, 0 } : *before);
     }
 
@@ -383,8 +388,9 @@ void AlertsForm::setRuleMinutes(const QString& rule, const QString& minutes)
 
 QString AlertsForm::contactHint() const
 {
-    const int live = m_reach[u"live"].toInt(), others = m_reach[u"others"].toInt(),
-              most = m_reach[u"others_minutes"].toInt();
+    const int live = m_reach[u"live"].toInt();
+    const int others = m_reach[u"others"].toInt();
+    const int most = m_reach[u"others_minutes"].toInt();
 
     if (others == 0)
     {
@@ -486,26 +492,27 @@ void AlertsForm::save(const QString& password, const QString& secret)
     m_busy = true;
     say({}, Tone::Neutral);
     const std::string body = with(password, secret).toJson(true).dump();
+    auto done = [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    {
+        if (!self)
+        {
+            return;
+        }
+
+        m_busy = false;
+
+        if (status != 200)
+        {
+            return say(ServerReason::text(status, answer[u"message"].toString()), Tone::Danger);
+        }
+
+        emit wiped();
+        take(answer);
+        say(tr("Saved."), Tone::Success);
+    };
+
     m_core->client()->request("PUT", QStringLiteral("/admin/alerts/settings"), QByteArray::fromStdString(body),
-                              [this, self = QPointer(this)](int status, const QJsonObject& answer)
-                              {
-                                  if (!self)
-                                  {
-                                      return;
-                                  }
-
-                                  m_busy = false;
-
-                                  if (status != 200)
-                                  {
-                                      return say(ServerReason::text(status, answer[u"message"].toString()),
-                                                 Tone::Danger);
-                                  }
-
-                                  emit wiped();
-                                  take(answer);
-                                  say(tr("Saved."), Tone::Success);
-                              });
+                              std::move(done));
 }
 
 void AlertsForm::test(bool hook, const QString& password, const QString& secret)
@@ -532,25 +539,27 @@ void AlertsForm::test(bool hook, const QString& password, const QString& secret)
     s.quiet = {};
     s.rules.clear();
     const std::string body = base::Json().set("by", hook ? "webhook" : "mail").set("settings", s.toJson(true)).dump();
+    auto done = [this, self = QPointer(this), hook](int status, const QJsonObject& answer)
+    {
+        if (!self)
+        {
+            return;
+        }
+
+        m_busy = false;
+
+        if (status == 200)
+        {
+            return say(hook ? tr("The webhook took the test.")
+                            : tr("The mail server took the test. See whether it arrives."),
+                       Tone::Success);
+        }
+
+        say(ServerReason::text(status, answer[u"message"].toString()), Tone::Danger);
+    };
+
     m_core->client()->request("POST", QStringLiteral("/admin/alerts/test"), QByteArray::fromStdString(body),
-                              [this, self = QPointer(this), hook](int status, const QJsonObject& answer)
-                              {
-                                  if (!self)
-                                  {
-                                      return;
-                                  }
-
-                                  m_busy = false;
-
-                                  if (status == 200)
-                                  {
-                                      return say(hook ? tr("The webhook took the test.")
-                                                      : tr("The mail server took the test. See whether it arrives."),
-                                                 Tone::Success);
-                                  }
-
-                                  say(ServerReason::text(status, answer[u"message"].toString()), Tone::Danger);
-                              });
+                              std::move(done));
 }
 
 } // namespace updraft::fleet_ui

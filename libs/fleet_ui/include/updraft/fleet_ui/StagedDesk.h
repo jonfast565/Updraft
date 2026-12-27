@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        StagedDesk.h                                                                        |
+// | Description: The staged rollouts: the chosen one's rings with their counts, and what can be done |
+// |              now.                                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
@@ -78,6 +85,10 @@ signals:
     void changed();
 
 private:
+    static QString q(const std::string& s);
+    static ui_style::Tone toneOf(rollout::RingState::State s);
+    static ui_style::Tone toneOf(const std::optional<rollout::Verdict>& v);
+
     const RolloutView* view() const;
     std::optional<rollout::Verdict> verdict() const;
     bool halted() const;
@@ -86,7 +97,8 @@ private:
     void withRole(void (RolloutPlans::*what)(const QString&));
     ConsoleCore* m_core;
     RolloutPlans* m_plans = nullptr;
-    RowsModel m_list, m_rings;
+    RowsModel m_list;
+    RowsModel m_rings;
     QString m_chosen;
 };
 

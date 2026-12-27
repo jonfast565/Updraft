@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineCategories.h                                                                 |
+// | Description: What the machines of a fleet are sorted by: a few categories (Role, Site, ...),     |
+// |              each with the values an admin gave it.                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
 
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -10,9 +18,10 @@
 namespace updraft::fleet
 {
 
-// What the machines of a fleet are sorted by: a few categories (Role, Site, ...), each with the values an admin gave it. A machine has at most
-// one value of each, kept as the tag "<category>.<value>" ("role.kiosk"), so that rules, filters and commands find it like any other tag. A
-// machine without a value is "Not set": that is shown, and never guessed.
+// What the machines of a fleet are sorted by: a few categories (Role, Site, ...), each with the values an admin gave
+// it. A machine has at most one value of each, kept as the tag "<category>.<value>" ("role.kiosk"), so that rules,
+// filters and commands find it like any other tag. A machine without a value is "Not set": that is shown, and never
+// guessed.
 class UPDRAFT_FLEET_EXPORT MachineCategories
 {
 public:
@@ -22,13 +31,15 @@ public:
 
     struct Value
     {
-        std::string id, name;
+        std::string id;
+        std::string name;
         bool operator==(const Value&) const = default;
     };
 
     struct Category
     {
-        std::string id, name;
+        std::string id;
+        std::string name;
         std::vector<Value> values;
 
         std::string tag(const Value& v) const { return id + "." + v.id; }
@@ -56,6 +67,8 @@ public:
     std::string problem(const std::vector<std::string>& tags) const;
 
 private:
+    static bool only(const base::Json& o, std::initializer_list<std::string_view> names);
+
     std::vector<Category> m_all;
 };
 

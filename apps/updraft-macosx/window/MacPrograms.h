@@ -1,4 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacPrograms.h                                                                       |
+// | Description: The applications that whoever sits there has open.                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/legacy/Program.h"
 #include "updraft/legacy/Programs.h"
 
 #include <map>

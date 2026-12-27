@@ -1,7 +1,9 @@
 #include "updraft/fleet_ui/CommandOutput.h"
-#include "updraft/fleet_ui/MachinesModel.h"
+
+#include "updraft/fleet_ui/ApproverText.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ResultText.h"
 
@@ -22,14 +24,16 @@ CommandOutput::CommandOutput(ConsoleCore* core, QObject* parent)
 {
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &CommandOutput::poll);
+    const auto onMachinesChanged = [this]
+    {
+        if (!m_command.isEmpty())
+        {
+            rebuild();
+        }
+    };
+
     connect(core->client(), &QtFleetClient::machinesChanged, this,
-            [this]
-            {
-                if (!m_command.isEmpty())
-                {
-                    rebuild();
-                }
-            }); // their names
+            onMachinesChanged); // their names
 }
 
 bool CommandOutput::has(const QString& action)
@@ -131,26 +135,27 @@ void CommandOutput::poll()
         return;
     }
 
-    m_core->client()->poll(QStringLiteral("/admin/commands/%1/machines").arg(m_command),
-                           [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
-                           {
-                               if (self && generation == m_generation)
-                               {
-                                   take(status, body);
-                               }
-                           });
+    auto done = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
+    {
+        if (self && generation == m_generation)
+        {
+            take(status, body);
+        }
+    };
+
+    m_core->client()->poll(QStringLiteral("/admin/commands/%1/machines").arg(m_command), std::move(done));
 
     if (m_scheduled)
     {
-        m_core->client()->poll(
-            QStringLiteral("/admin/commands/%1/runs").arg(m_command),
-            [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
+        auto l1 = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
+        {
+            if (self && generation == m_generation)
             {
-                if (self && generation == m_generation)
-                {
-                    takeRuns(status, body);
-                }
-            });
+                takeRuns(status, body);
+            }
+        };
+
+        m_core->client()->poll(QStringLiteral("/admin/commands/%1/runs").arg(m_command), std::move(l1));
     }
 
     m_feed.poll();
@@ -175,7 +180,8 @@ QString CommandOutput::problemOf(int status, const QJsonObject& body)
                                : message;
 }
 
-// The newest come first. Machines in other time zones run at other moments, so a run is one start, on however many machines.
+// The newest come first. Machines in other time zones run at other moments, so a run is one start, on however many
+// machines.
 void CommandOutput::takeRuns(int status, const QJsonObject& body)
 {
     m_runsProblem = problemOf(status, body);
@@ -203,7 +209,8 @@ void CommandOutput::takeRuns(int status, const QJsonObject& body)
 
 QString CommandOutput::keyOf(const QJsonValue& r)
 {
-    const QString run = r[u"command"].toString(), machine = r[u"machine"].toString();
+    const QString run = r[u"command"].toString();
+    const QString machine = r[u"machine"].toString();
     return run.isEmpty() ? machine : run + u'@' + machine;
 }
 

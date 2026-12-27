@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RestartEndpoint.h                                                                   |
+// | Description: The local socket a person's tray app sees a planned restart on and puts it off      |
+// |              with.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"

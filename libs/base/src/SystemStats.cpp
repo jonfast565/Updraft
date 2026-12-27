@@ -53,7 +53,8 @@ double SystemStats::cpuPercent(const CpuTimes& before, const CpuTimes& after)
         return -1;
     }
 
-    const double busy = double(after.busy - before.busy), total = double(after.total - before.total);
+    const double busy = double(after.busy - before.busy);
+    const double total = double(after.total - before.total);
     return std::round(std::min(100.0, busy / total * 100.0) * 10.0) / 10.0;
 }
 
@@ -137,8 +138,10 @@ bool SystemStats::field(std::string_view line, std::string_view key, std::uint64
 
 SystemStats::Space SystemStats::parseMeminfo(std::string_view text)
 {
-    std::uint64_t total = 0, available = 0;
-    bool haveTotal = false, haveAvailable = false;
+    std::uint64_t total = 0;
+    std::uint64_t available = 0;
+    bool haveTotal = false;
+    bool haveAvailable = false;
 
     for (const std::string& line : Text::split(std::string(text), '\n'))
     {
@@ -162,7 +165,9 @@ SystemStats::Space SystemStats::parseMeminfo(std::string_view text)
 
 SystemStats::CpuTimes SystemStats::cpuTimes()
 {
-    FILETIME idle{}, kernel{}, user{};
+    FILETIME idle{};
+    FILETIME kernel{};
+    FILETIME user{};
     CpuTimes t;
 
     if (!GetSystemTimes(&idle, &kernel, &user))
@@ -196,7 +201,9 @@ SystemStats::Space SystemStats::disk(const std::string& dir)
 {
     Space s;
     std::filesystem::path d = Fs::existingParent(dir);
-    ULARGE_INTEGER freeToCaller{}, total{}, totalFree{};
+    ULARGE_INTEGER freeToCaller{};
+    ULARGE_INTEGER total{};
+    ULARGE_INTEGER totalFree{};
 
     if (!GetDiskFreeSpaceExW(d.c_str(), &freeToCaller, &total, &totalFree) || total.QuadPart == 0)
     {

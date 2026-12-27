@@ -1,12 +1,15 @@
 #include "updraft/legacy/Desk.h"
 
+#include "Meanwhile.h"
+#include "ShownBanner.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet/DesktopGrant.h"
+#include "updraft/fleet/SessionProof.h"
 #include "updraft/legacy/DeskSession.h"
-#include "updraft/model/Signatures.h"
+#include "updraft/model/DocumentKind.h"
+#include "updraft/model/Signature.h"
 
 #include <algorithm>
-#include <utility>
 
 namespace updraft::legacy
 {
@@ -16,50 +19,10 @@ using fleet::DesktopGrant;
 using fleet::DeskEnding;
 using sealed::Handshake;
 
-namespace
-{
-
-// While a session runs, whatever waits for the network lets the system and the person go on, and stops when the session is over.
-class Meanwhile
-{
-public:
-    Meanwhile(Host& host, std::function<bool()> goOn)
-        : m_host(host)
-    {
-        host.during(std::move(goOn));
-    }
-
-    ~Meanwhile() { m_host.during({}); }
-
-    Meanwhile(const Meanwhile&) = delete;
-    Meanwhile& operator=(const Meanwhile&) = delete;
-
-private:
-    Host& m_host;
-};
-
-class ShownBanner
-{
-public:
-    explicit ShownBanner(Screen& s)
-        : m_screen(s)
-    {}
-
-    ~ShownBanner() { m_screen.hide(); }
-
-    ShownBanner(const ShownBanner&) = delete;
-    ShownBanner& operator=(const ShownBanner&) = delete;
-
-private:
-    Screen& m_screen;
-};
-
-bool controls(const fleet::Command& c)
+bool Desk::controls(const fleet::Command& c)
 {
     return c.desktop.scope == DesktopGrant::Scope::Control;
 }
-
-} // namespace
 
 Handshake::KeyPair Desk::keysFor(const Seed& s)
 {
@@ -82,8 +45,8 @@ std::string Desk::what(const fleet::Command& c)
     return controls(c) ? "see and control this screen" : "see this screen";
 }
 
-// What the owner's settings and this system allow. The relay's address in the command is not used: the session goes through the fleet's
-// own server, like all that this client says.
+// What the owner's settings and this system allow. The relay's address in the command is not used: the session goes
+// through the fleet's own server, like all that this client says.
 std::string Desk::refusal(const fleet::Command& c) const
 {
     if (!m_config.enabled)
@@ -108,7 +71,8 @@ std::string Desk::refusal(const fleet::Command& c) const
         return "not-enrolled";
     }
 
-    // Commands::take remembers a serial before anything runs, and takes only higher ones: no session's key is worked out twice.
+    // Commands::take remembers a serial before anything runs, and takes only higher ones: no session's key is worked
+    // out twice.
     const auto& used = c.needsTwo ? m_state.commands.usedByTwo : m_state.commands.used;
     if (const auto it = used.find(c.account); it == used.end() || it->second < c.serial)
     {
@@ -187,28 +151,28 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
     Screen& screen = *m_host.screen();
     const std::string link =
         Crypto::toHex(Crypto::hmacSha256("updraft old desk link " + g.session, me.key.substr(0, 32))).substr(0, 32);
-    DeskLink line(
-        [&](const base::Json& body, int* status, base::Json* answer)
-        {
-            return relay(g.session, body, status, answer);
-        },
-        link, ticket);
+    const auto post = [&](const base::Json& body, int* status, base::Json* answer)
+    {
+        return relay(g.session, body, status, answer);
+    };
+
+    DeskLink line(post, link, ticket);
     DeskSession::Options o;
     o.control = controls(c);
     o.maxFps = m_config.maxFps;
     const int minutes = std::min(g.minutes, m_config.maxMinutes);
     o.longest = std::uint64_t(minutes) * 60 * 1000;
-    DeskSession session(screen, o, std::move(secure->channel), screen.milliseconds(),
-                        {
-                            [&line](std::string record)
-                            {
-                                line.send(std::move(record));
-                            },
-                            [&line]
-                            {
-                                return line.waiting();
-                            }
-                        });
+    const auto l1 = [&line](std::string record)
+    {
+        line.send(std::move(record));
+    };
+
+    const auto l2 = [&line]
+    {
+        return line.waiting();
+    };
+
+    DeskSession session(screen, o, std::move(secure->channel), screen.milliseconds(), { l1, l2 });
     line.send(Handshake::encode({ keys.publicKey, me.key.substr(32), proof->signature }));
     m_host.working("Showing this screen to " + by.describe());
     serve(session, line, { by.describe(), what(c), secure->code, minutes });
@@ -231,7 +195,8 @@ void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& ban
         return !session.over();
     };
 
-    std::uint64_t answered = screen.milliseconds(), took = 0;
+    std::uint64_t answered = screen.milliseconds();
+    std::uint64_t took = 0;
     {
         const Meanwhile meanwhile(m_host, goOn);
 

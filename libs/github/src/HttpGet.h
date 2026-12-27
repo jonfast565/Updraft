@@ -1,22 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HttpGet.h                                                                           |
+// | Description: A GET through any io::HttpClient (which must outlive it), redirects followed by     |
+// |              hand through base::Redirect (at most 5 hops): the Authorization header is dropped   |
+// |              once a hop leaves the first origin, and https never goes to http.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "HttpResult.h"
 #include "updraft/base/Result.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
 
 #include <cstdint>
 #include <functional>
-#include <string>
-#include <vector>
 
 namespace updraft
 {
-
-struct HttpResult
-{
-    int status = 0;
-    std::string body;
-    std::vector<io::HttpHeader> headers;
-    std::string header(std::string_view name) const; // case-insensitive; "" if absent
-};
 
 // A GET through any io::HttpClient (which must outlive it), redirects followed by hand through base::Redirect (at most
 // 5 hops): the Authorization header is dropped once a hop leaves the first origin, and https never goes to http.

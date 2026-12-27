@@ -1,6 +1,7 @@
 #include "updraft/results/Collector.h"
 
 #include "updraft/base/Url.h"
+#include "updraft/rollout/Evidence.h"
 
 #include <algorithm>
 #include <utility>
@@ -14,11 +15,14 @@ using base::Json;
 struct Collector::Fetch
 {
     std::size_t row;
-    std::string key, path; // the path without its "after"
+    // the path without its "after"
+    std::string key;
+    std::string path;
     std::int64_t after = 0;
     std::string sealed;  // how opening it went, "" when it is not encrypted
     bool looked = false; // at what was signed, because the output is clear text
-    TextStore::Writer out, err;
+    TextStore::Writer out;
+    TextStore::Writer err;
 
     Fetch(std::size_t r, std::string k, std::string p, TextStore& s)
         : row(r),
@@ -29,19 +33,14 @@ struct Collector::Fetch
     {}
 };
 
-namespace
-{
-
-std::string keyOf(const Row& r)
+std::string Collector::keyOf(const Row& r)
 {
     return r.command + "/" + r.machine;
 }
 
-std::string escape(const std::string& s)
+std::string Collector::escape(const std::string& s)
 {
     return base::Url::percentEncode(s);
-}
-
 }
 
 Collector::Collector(Get get, Request request, Automatic automatic)
@@ -56,7 +55,7 @@ Collector::Collector(Get get, Request request, Automatic automatic)
 
     for (const std::string& id : m_request.plan->commandIds())
     {
-        if (std::find(m_request.commands.begin(), m_request.commands.end(), id) == m_request.commands.end())
+        if (std::ranges::find(m_request.commands, id) == m_request.commands.end())
         {
             m_request.commands.push_back(id);
         }
@@ -150,54 +149,58 @@ void Collector::poll()
     m_sources = {};
     m_sources.plan = m_request.plan;
     m_sources.commands.reserve(m_request.commands.size());
-    ask("/admin/machines",
-        [this](int status, const Json& b)
+    const auto done = [this](int status, const Json& b)
+    {
+        if (status == 200)
         {
-            if (status == 200)
-            {
-                m_sources.machines = b["machines"];
-            }
-            else
-            {
-                failed(status);
-            }
-        });
-    ask("/admin/commands",
-        [this](int status, const Json& b)
+            m_sources.machines = b["machines"];
+        }
+        else
         {
-            if (status == 200)
-            {
-                m_sources.list = b["commands"];
-            }
-            else
-            {
-                failed(status);
-            }
-        });
+            failed(status);
+        }
+    };
+
+    ask("/admin/machines", done);
+    const auto l1 = [this](int status, const Json& b)
+    {
+        if (status == 200)
+        {
+            m_sources.list = b["commands"];
+        }
+        else
+        {
+            failed(status);
+        }
+    };
+
+    ask("/admin/commands", l1);
 
     if (m_request.plan)
     {
-        ask(rollout::Evidence::path(*m_request.plan),
-            [this](int status, const Json& b)
+        const auto l2 = [this](int status, const Json& b)
+        {
+            if (status == 200)
             {
-                if (status == 200)
-                {
-                    m_sources.rollout = b;
-                }
-            });
+                m_sources.rollout = b;
+            }
+        };
+
+        ask(rollout::Evidence::path(*m_request.plan), l2);
     }
 
     for (std::size_t i = 0; i < m_request.commands.size(); ++i)
     {
         m_sources.commands.emplace_back(m_request.commands[i], Json());
-        ask("/admin/commands/" + escape(m_request.commands[i]) + "/machines",
-            [this, i](int status, const Json& b)
+        auto l2 = [this, i](int status, const Json& b)
+        {
+            if (status == 200)
             {
-                if (status == 200)
-                {
-                    m_sources.commands[i].second = b; // 404: the server does not have it, which is an answer
-                }
-            });
+                m_sources.commands[i].second = b; // 404: the server does not have it, which is an answer
+            }
+        };
+
+        ask("/admin/commands/" + escape(m_request.commands[i]) + "/machines", std::move(l2));
     }
 
     m_then = [this]
@@ -213,7 +216,8 @@ void Collector::askInstalls()
 {
     for (const auto& [id, answer] : m_sources.commands)
     {
-        std::string product, version;
+        std::string product;
+        std::string version;
 
         if (answer["action"].asString() == "install")
         {
@@ -235,14 +239,15 @@ void Collector::askInstalls()
             continue;
         }
 
-        ask("/admin/rollout?product=" + escape(product) + "&version=" + escape(version) + "&after=0",
-            [this, id = id](int status, const Json& b)
+        auto done = [this, id = id](int status, const Json& b)
+        {
+            if (status == 200)
             {
-                if (status == 200)
-                {
-                    m_sources.installs[id] = b;
-                }
-            });
+                m_sources.installs[id] = b;
+            }
+        };
+
+        ask("/admin/rollout?product=" + escape(product) + "&version=" + escape(version) + "&after=0", std::move(done));
     }
 
     m_then = [this]
@@ -256,14 +261,16 @@ void Collector::askInstalls()
 void Collector::outcomes()
 {
     if (!m_failed && !m_refused)
-    { // half an answer would show machines as silent that are not
+    {
+        // half an answer would show machines as silent that are not
         m_report = Report::read(m_sources);
 
-        const bool none = !m_request.plan && std::none_of(m_report.pushes.begin(), m_report.pushes.end(),
-                                                          [](const Push& p)
-                                                          {
-                                                              return p.known;
-                                                          });
+        const auto matches = [](const Push& p)
+        {
+            return p.known;
+        };
+
+        const bool none = !m_request.plan && std::ranges::none_of(m_report.pushes, matches);
         if (none && !m_report.pushes.empty())
         {
             m_refused = true;
@@ -280,7 +287,8 @@ void Collector::outcomes()
             const auto it = m_got.find(keyOf(r));
 
             if (it == m_got.end() && r.hasText())
-            { // nobody may take it for what the machine printed until it is here
+            {
+                // nobody may take it for what the machine printed until it is here
                 m_wanted[i] = r.text;
                 r.text = m_request.output ? Row::Text::Fetching : Row::Text::NotFetched;
             }
@@ -445,54 +453,54 @@ void Collector::findLog(std::size_t row)
 
 void Collector::page(const std::shared_ptr<Fetch>& f)
 {
-    ask(
-        f->path + std::to_string(f->after),
-        [this, f](int status, const Json& b)
+    auto done = [this, f](int status, const Json& b)
+    {
+        if (status != 200)
         {
-            if (status != 200)
+            failed(status);
+            finished(f, false, false, false);
+            return;
+        }
+
+        f->sealed = b["sealed"].asString();
+
+        if (f->sealed == "unproven" && m_isAutomatic && !std::exchange(f->looked, true))
+        {
+            return look(f);
+        }
+
+        for (const Json& c : b["chunks"].array())
+        {
+            if (c["stream"].asString() == "sealed")
             {
-                failed(status);
-                finished(f, false, false, false);
-                return;
+                f->sealed = "no-key";
+                continue;
+            } // nothing opened it on the way
+
+            if (c["stream"].asString() != "file")
+            {
+                (c["stream"].asString() == "err" ? f->err : f->out)
+                    .add(c["data"].asString()); // collected files are not text
             }
+        }
 
-            f->sealed = b["sealed"].asString();
+        const std::int64_t after = b["next"].asInt(f->after);
+        if (b["more"].asBool(false) && after > f->after)
+        {
+            f->after = after;
+            page(f);
+            return;
+        }
 
-            if (f->sealed == "unproven" && m_isAutomatic && !std::exchange(f->looked, true))
-            {
-                return look(f);
-            }
+        const auto gone = [&b](const char* k)
+        {
+            return b[k].size() > 0 || b[k].asBool(false);
+        };
 
-            for (const Json& c : b["chunks"].array())
-            {
-                if (c["stream"].asString() == "sealed")
-                {
-                    f->sealed = "no-key";
-                    continue;
-                } // nothing opened it on the way
+        finished(f, true, b["truncated"].asBool(false), gone("removed") || gone("output_removed"));
+    };
 
-                if (c["stream"].asString() != "file")
-                {
-                    (c["stream"].asString() == "err" ? f->err : f->out)
-                        .add(c["data"].asString()); // collected files are not text
-                }
-            }
-
-            const std::int64_t after = b["next"].asInt(f->after);
-            if (b["more"].asBool(false) && after > f->after)
-            {
-                f->after = after;
-                page(f);
-                return;
-            }
-
-            const auto gone = [&b](const char* k)
-            {
-                return b[k].size() > 0 || b[k].asBool(false);
-            };
-
-            finished(f, true, b["truncated"].asBool(false), gone("removed") || gone("output_removed"));
-        },
+    ask(f->path + std::to_string(f->after), std::move(done),
         f->after > 0); // go on with an open text before starting another: at most kParallel are open
 }
 
@@ -502,7 +510,8 @@ void Collector::look(const std::shared_ptr<Fetch>& f)
     const Row& r = m_report.rows[f->row];
 
     if (const auto known = m_automatic.find(r.command); known != m_automatic.end())
-    { // another machine's output led to it
+    {
+        // another machine's output led to it
         if (known->second)
         {
             f->path = outputPath(r, true);
@@ -511,27 +520,26 @@ void Collector::look(const std::shared_ptr<Fetch>& f)
         return page(f);
     }
 
-    ask(
-        "/admin/commands/" + escape(r.command) + "/envelope",
-        [this, f](int status, const Json& b)
+    auto done = [this, f](int status, const Json& b)
+    {
+        if (status != 200 && status != 404)
         {
-            if (status != 200 && status != 404)
-            {
-                failed(status);
-                finished(f, false, false, false);
-                return;
-            }
+            failed(status);
+            finished(f, false, false, false);
+            return;
+        }
 
-            const Row& r = m_report.rows[f->row];
-            const bool automatic = m_automatic[r.command] = status == 200 && m_isAutomatic(r.command, b);
-            if (automatic)
-            {
-                f->path = outputPath(r, true);
-            }
+        const Row& r = m_report.rows[f->row];
+        const bool automatic = m_automatic[r.command] = status == 200 && m_isAutomatic(r.command, b);
+        if (automatic)
+        {
+            f->path = outputPath(r, true);
+        }
 
-            page(f);
-        },
-        true);
+        page(f);
+    };
+
+    ask("/admin/commands/" + escape(r.command) + "/envelope", std::move(done), true);
 }
 
 std::string Collector::outputPath(const Row& r, bool automatic)
@@ -584,17 +592,19 @@ void Collector::openAgain()
         return;
     }
 
-    std::erase_if(m_automatic,
-                  [](const auto& a)
-                  {
-                      return !a.second;
-                  });
-    std::erase_if(m_got,
-                  [](const auto& g)
-                  {
-                      return g.second.text == Row::Text::Sealed || g.second.text == Row::Text::Unchecked ||
-                             g.second.text == Row::Text::Unproven;
-                  });
+    const auto matches = [](const auto& a)
+    {
+        return !a.second;
+    };
+
+    std::erase_if(m_automatic, matches);
+    const auto has = [](const auto& g)
+    {
+        return g.second.text == Row::Text::Sealed || g.second.text == Row::Text::Unchecked ||
+               g.second.text == Row::Text::Unproven;
+    };
+
+    std::erase_if(m_got, has);
 }
 
 void Collector::finished(const std::shared_ptr<Fetch>& f, bool ok, bool truncated, bool removed)

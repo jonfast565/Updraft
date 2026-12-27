@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachinesModel.h"
+
 #include "updraft/ui_style/ComputerWords.h"
 
 #include <QDateTime>
@@ -28,7 +29,8 @@ void MachinesModel::update(const QJsonArray& machines)
 
     for (int i = int(m_rows.size()) - 1; i >= 0; --i)
     {
-        const QJsonObject was = m_rows[i].toObject(), is = now.take(was.value(u"id").toString());
+        const QJsonObject was = m_rows[i].toObject();
+        const QJsonObject is = now.take(was.value(u"id").toString());
         if (is.isEmpty())
         {
             beginRemoveRows({}, i, i);

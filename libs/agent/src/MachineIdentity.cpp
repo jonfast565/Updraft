@@ -20,14 +20,17 @@ using base::Time;
 namespace
 {
 
-constexpr std::size_t kMaxFile = 32 * 1024, kMaxCertificate = 8192;
+constexpr std::size_t kMaxFile = 32 * 1024;
+constexpr std::size_t kMaxCertificate = 8192;
 
-std::string secretOf(const Json& v)
+}
+
+std::string MachineIdentity::secretOf(const Json& v)
 {
     return Crypto::fromBase64(v.asString(), Crypto::kSecretKeyBytes).value_or("");
 }
 
-bool fail(std::string* why, const std::string& text)
+bool MachineIdentity::fail(std::string* why, const std::string& text)
 {
     if (why)
     {
@@ -35,8 +38,6 @@ bool fail(std::string* why, const std::string& text)
     }
 
     return false;
-}
-
 }
 
 void MachineIdentity::wipe()

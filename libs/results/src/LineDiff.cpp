@@ -29,7 +29,8 @@ Lines split(std::string_view s)
 void middle(const Lines& a, std::size_t a0, std::size_t a1, const Lines& b, std::size_t b0, std::size_t b1,
             std::vector<LineDiff::Line>* out)
 {
-    const std::size_t n = a1 - a0, m = b1 - b0;
+    const std::size_t n = a1 - a0;
+    const std::size_t m = b1 - b0;
     if (n + m <= LineDiff::kMaxMiddle && n > 0 && m > 0)
     {
         std::vector<std::uint16_t> t((n + 1) * (m + 1), 0);
@@ -47,7 +48,8 @@ void middle(const Lines& a, std::size_t a0, std::size_t a1, const Lines& b, std:
             }
         }
 
-        std::size_t i = 0, j = 0;
+        std::size_t i = 0;
+        std::size_t j = 0;
 
         while (i < n && j < m)
         {
@@ -86,8 +88,10 @@ void middle(const Lines& a, std::size_t a0, std::size_t a1, const Lines& b, std:
 
 std::vector<LineDiff::Line> LineDiff::between(std::string_view from, std::string_view to)
 {
-    const Lines a = split(from), b = split(to);
-    std::size_t head = 0, tail = 0;
+    const Lines a = split(from);
+    const Lines b = split(to);
+    std::size_t head = 0;
+    std::size_t tail = 0;
 
     while (head < a.size() && head < b.size() && a[head] == b[head])
     {
@@ -127,8 +131,8 @@ std::string LineDiff::text(const std::vector<Line>& lines, int context)
             continue;
         }
 
-        const std::size_t from = i > std::size_t(context) ? i - std::size_t(context) : 0,
-                          to = std::min(lines.size(), i + std::size_t(context) + 1);
+        const std::size_t from = i > std::size_t(context) ? i - std::size_t(context) : 0;
+        const std::size_t to = std::min(lines.size(), i + std::size_t(context) + 1);
         for (std::size_t k = from; k < to; ++k)
         {
             keep[k] = 1;

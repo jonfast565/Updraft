@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CommandEnvelope.h                                                                   |
+// | Description: How a signed command travels:                                                       |
+// |              {"payload":"<base64>","signatures":[{"key":"<fingerprint>","signature":"<base64>"}, |
+// |              ...]}.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
-#include "updraft/model/Signatures.h"
+#include "updraft/model/Signature.h"
 
 #include <optional>
 #include <string>
@@ -10,8 +18,9 @@
 namespace updraft::fleet
 {
 
-// How a signed command travels: {"payload":"<base64>","signatures":[{"key":"<fingerprint>","signature":"<base64>"}, ...]}. The payload is
-// base64 so the signed bytes are never re-serialized. Whether two people have to sign it is inside those bytes ("v":2).
+// How a signed command travels: {"payload":"<base64>","signatures":[{"key":"<fingerprint>","signature":"<base64>"},
+// ...]}. The payload is base64 so the signed bytes are never re-serialized. Whether two people have to sign it is
+// inside those bytes ("v":2).
 struct UPDRAFT_FLEET_EXPORT CommandEnvelope
 {
     std::string payload;               // the signed bytes

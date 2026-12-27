@@ -1,11 +1,12 @@
 #include "MachineChanges.h"
+
 #include "FleetFields.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/model/ComputerDetails.h"
+#include "updraft/fleet/AccountChange.h"
 #include "updraft/model/AccountReport.h"
 #include "updraft/model/AdminTerm.h"
-#include "updraft/fleet/AccountChange.h"
+#include "updraft/model/ComputerDetails.h"
 #include "updraft/model/DiskReport.h"
 #include "updraft/model/SystemReport.h"
 
@@ -26,8 +27,6 @@ bool MachineChanges::createTables() const
                "CREATE TABLE IF NOT EXISTS machine_changes (id $ID, machine TEXT NOT NULL, source TEXT NOT NULL, at TEXT NOT NULL, item TEXT NOT NULL, was TEXT NOT NULL, became TEXT NOT NULL)") &&
            m_db.execute("CREATE INDEX IF NOT EXISTS idx_changes_machine ON machine_changes(machine, id)");
 }
-
-// ---- what a report says -----------------------------------------------------------------------------------------------
 
 void MachineChanges::put(Known* k, const std::string& item, const std::string& value)
 {
@@ -153,10 +152,23 @@ void MachineChanges::state(const Json& entry, std::vector<Heard>* out) const
     out->push_back(std::move(details));
 }
 
-// The agent waits for the security settings before it sends facts, so facts without any mean that they are switched off.
+// The agent waits for the security settings before it sends facts, so facts without any mean that they are switched
+// off.
 void MachineChanges::telemetry(const Json& entry, std::vector<Heard>* out) const
 {
-    Heard load{ "telemetry", {}, true }, security{ "security", {}, true };
+    Heard load
+    {
+        "telemetry",
+        {},
+        true
+    };
+
+    Heard security
+    {
+        "security",
+        {},
+        true
+    };
 
     for (const auto& [key, value] : entry["facts"].object())
     {
@@ -319,7 +331,8 @@ void MachineChanges::events(const Json& entry, const std::string& now) const
     add(machine, "system", changes, now);
 }
 
-// Who administers the machine. One of whom that is not certain is neither new nor gone, so the list then is no whole list.
+// Who administers the machine. One of whom that is not certain is neither new nor gone, so the list then is no whole
+// list.
 void MachineChanges::accounts(const Json& entry, std::vector<Heard>* out)
 {
     using Is = updraft::AccountReport::Is;
@@ -352,8 +365,8 @@ void MachineChanges::accounts(const Json& entry, std::vector<Heard>* out)
     out->push_back(std::move(h));
 }
 
-// Times as administrator are events, not a state: each begins and ends in the history, the first ones and those that were over before
-// anybody heard of them, too.
+// Times as administrator are events, not a state: each begins and ends in the history, the first ones and those that
+// were over before anybody heard of them, too.
 void MachineChanges::terms(const Json& entry, const std::string& now) const
 {
     using updraft::AdminTerm;
@@ -432,8 +445,6 @@ void MachineChanges::software(const Json& entry, std::vector<Heard>* out) const
     out->push_back(std::move(h));
 }
 
-// ---- comparing -------------------------------------------------------------------------------------------------------
-
 // What a kernel calls all of the memory differs by a few MB from version to version.
 bool MachineChanges::same(const std::string& item, const std::string& a, const std::string& b)
 {
@@ -452,7 +463,8 @@ bool MachineChanges::same(const std::string& item, const std::string& a, const s
         return false;
     }
 
-    const double x = std::strtod(a.c_str(), nullptr), y = std::strtod(b.c_str(), nullptr);
+    const double x = std::strtod(a.c_str(), nullptr);
+    const double y = std::strtod(b.c_str(), nullptr);
     return std::fabs(x - y) < 0.03 * std::max(x, y);
 }
 
@@ -537,8 +549,6 @@ void MachineChanges::note(const Json& entry, const std::string& now) const
     }
 }
 
-// ---- the tables ------------------------------------------------------------------------------------------------------
-
 bool MachineChanges::knows(const std::string& machine, const std::string& source, const std::string& item) const
 {
     bool any = false;
@@ -575,7 +585,8 @@ MachineChanges::Known MachineChanges::known(const std::string& machine, const st
 
 void MachineChanges::keep(const std::string& machine, const std::string& source, const Known& k) const
 {
-    Json items = Json::Object{}, whole = Json::Array{};
+    Json items = Json::Object{};
+    Json whole = Json::Array{};
 
     for (const auto& [item, value] : k.items)
     {

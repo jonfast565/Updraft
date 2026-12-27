@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ProductList.h"
+
 #include "updraft/qt_convert/QtVersion.h"
 
 #include <QJsonObject>
@@ -15,7 +16,8 @@ QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
 {
     struct Has
     {
-        QString machine, channel;
+        QString machine;
+        QString channel;
     };
 
     QMap<QString, QMap<QString, QList<Has>>> counts; // product -> version -> machines
@@ -62,18 +64,20 @@ QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
             }
         }
 
-        std::stable_sort(p.versions.begin(), p.versions.end(),
-                         [](const Version& a, const Version& b)
-                         {
-                             const auto va = QtVersion::parse(a.version), vb = QtVersion::parse(b.version);
+        const auto isBefore = [](const Version& a, const Version& b)
+        {
+            const auto va = QtVersion::parse(a.version);
+            const auto vb = QtVersion::parse(b.version);
 
-                             if (va && vb)
-                             {
-                                 return *va > *vb;
-                             }
+            if (va && vb)
+            {
+                return *va > *vb;
+            }
 
-                             return bool(va) > bool(vb);
-                         });
+            return bool(va) > bool(vb);
+        };
+
+        std::ranges::stable_sort(p.versions, isBefore);
         QSet<QString> channels; // that have the newest: a machine on another one is not behind, it gets other versions
 
         for (const Has& h : it->value(p.newest))

@@ -1,16 +1,25 @@
 #include "updraft/fleet_ui/SendDesk.h"
-#include "updraft/fleet/Approvers.h"
-#include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/ScriptRun.h"
+
+#include "Period.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/fleet_ui/ActionForm.h"
 #include "updraft/fleet_ui/BootProfilesForm.h"
-#include "updraft/fleet_ui/SendForms.h"
+#include "updraft/fleet_ui/CollectForm.h"
+#include "updraft/fleet_ui/FetchForm.h"
+#include "updraft/fleet_ui/LocalAccountForm.h"
+#include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/MessageForm.h"
+#include "updraft/fleet_ui/PackagesForm.h"
+#include "updraft/fleet_ui/RunRules.h"
 #include "updraft/fleet_ui/VmListForm.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
+
+#include <QCoreApplication>
 
 #include <algorithm>
 #include <iterator>
-
-#include <QCoreApplication>
 
 namespace updraft::fleet_ui
 {
@@ -19,12 +28,6 @@ using fleet::CommandAction;
 
 namespace
 {
-
-struct Period
-{
-    int minutes;
-    const char* text;
-};
 
 const Period kPeriods[] =
 {
@@ -42,15 +45,16 @@ const Period kPeriods[] =
     }
 };
 
-} // namespace
+}
 
 SendDesk::SendDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core)
 {
     auto* plain = new ActionForm(this);
-    const char *updates = QT_TR_NOOP("Updates"), *machine = QT_TR_NOOP("Machine"),
-               *provisioning = QT_TR_NOOP("Provisioning");
+    const char* updates = QT_TR_NOOP("Updates");
+    const char* machine = QT_TR_NOOP("Machine");
+    const char* provisioning = QT_TR_NOOP("Provisioning");
     addForm(plain,
     {
         { CommandAction::Install, plain, updates, QT_TR_NOOP("Install a version") },
@@ -86,14 +90,15 @@ void SendDesk::addForm(SendForm* form, const QList<Kind>& kinds)
 {
     m_forms << form;
     m_kinds << kinds;
-    connect(form, &SendForm::changed, this,
-            [this, form]
-            {
-                if (form == m_form)
-                {
-                    edited();
-                }
-            });
+    auto onChanged = [this, form]
+    {
+        if (form == m_form)
+        {
+            edited();
+        }
+    };
+
+    connect(form, &SendForm::changed, this, std::move(onChanged));
 }
 
 void SendDesk::begin(const Request& r)
@@ -136,17 +141,19 @@ void SendDesk::begin(const Request& r)
     m_open = true;
     emit changed();
     emit asked();
-    m_core->loadFacts(
-        [this, self = QPointer(this), round = ++m_round](const QJsonArray& machines)
+    auto config = [this, self = QPointer(this), round = ++m_round](const QJsonArray& machines)
+    {
+        if (self && m_open && round == m_round)
         {
-            if (self && m_open && round == m_round)
-            {
-                know(machines);
-            }
-        });
+            know(machines);
+        }
+    };
+
+    m_core->loadFacts(std::move(config));
 }
 
-// The list the console polls does not say what machines report about themselves; that comes a moment later, for the choices.
+// The list the console polls does not say what machines report about themselves; that comes a moment later, for the
+// choices.
 void SendDesk::know(const QJsonArray& machines)
 {
     m_machines = machines;
@@ -364,11 +371,12 @@ int SendDesk::period() const
         return m_period;
     }
 
-    const auto it = std::find_if(std::begin(kPeriods), std::end(kPeriods),
-                                 [this](const Period& p)
-                                 {
-                                     return p.minutes >= m_form->validMinutes();
-                                 });
+    const auto matches = [this](const Period& p)
+    {
+        return p.minutes >= m_form->validMinutes();
+    };
+
+    const auto it = std::find_if(std::begin(kPeriods), std::end(kPeriods), matches);
     return it == std::end(kPeriods) ? int(std::size(kPeriods)) - 1 : int(it - std::begin(kPeriods));
 }
 

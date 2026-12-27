@@ -1,5 +1,6 @@
 #include "WakeCommand.h"
-#include "Fleet.h"
+
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -15,15 +16,19 @@ using updraft::fleet::WakePlan;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 
-int fail(const std::string& why)
+} // namespace
+
+int WakeCommand::fail(const std::string& why)
 {
     std::cerr << "error: " << why << "\n";
     return kFail;
 }
 
-CommandLine options()
+CommandLine WakeCommand::options()
 {
     CommandLine p("updraftctl fleet wake",
                   "Wake machines that are asleep, through one on the same network that is awake");
@@ -47,8 +52,9 @@ CommandLine options()
     return p;
 }
 
-// The push of one Send, as the arguments of `fleet push`: signing, second signatures and sending are the same as for any other.
-std::vector<std::string> pushArgs(const CommandLine& p, const WakePlan::Send& s)
+// The push of one Send, as the arguments of `fleet push`: signing, second signatures and sending are the same as for
+// any other.
+std::vector<std::string> WakeCommand::pushArgs(const CommandLine& p, const WakePlan::Send& s)
 {
     std::vector<std::string> args{ "push", "--action", "wake", "--machine", s.sender };
 
@@ -76,8 +82,6 @@ std::vector<std::string> pushArgs(const CommandLine& p, const WakePlan::Send& s)
     return args;
 }
 
-} // namespace
-
 int WakeCommand::run(const std::vector<std::string>& args)
 {
     CommandLine p = options();
@@ -103,7 +107,8 @@ int WakeCommand::run(const std::vector<std::string>& args)
         return kUsage;
     }
 
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = p.value("server");
+    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
     const auto machines = FleetCommand::machineIds(server, token, p.positional(), &why);
 
     if (!machines)

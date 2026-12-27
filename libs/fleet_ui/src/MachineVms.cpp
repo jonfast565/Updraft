@@ -73,7 +73,8 @@ void MachineVms::rebuild()
     }
 
     m_ticked.intersect(there);
-    QList<QVariantMap> rows, snapshots;
+    QList<QVariantMap> rows;
+    QList<QVariantMap> snapshots;
 
     for (const auto& vm : vms)
     {
@@ -100,11 +101,12 @@ void MachineVms::rebuild()
 
     const auto listed = VmFacts::snapshotsOf(m_facts, one());
 
-    if (std::none_of(listed.begin(), listed.end(),
-                     [this](const auto& s)
-                     {
-                         return s.name == m_snapshot;
-                     }))
+    const auto hasName = [this](const auto& s)
+    {
+        return s.name == m_snapshot;
+    };
+
+    if (std::ranges::none_of(listed, hasName))
     {
         m_snapshot.clear();
     }
@@ -159,7 +161,8 @@ QVariantList MachineVms::acts() const
 
     for (const Act& a : all())
     {
-        const auto n = fit(a.can).size(), ticked = m_ticked.size();
+        const auto n = fit(a.can).size();
+        const auto ticked = m_ticked.size();
         const QString reach = n == 0 || ticked < 2 ? QString()
                               : n == ticked        ? QStringLiteral(" %1").arg(n)
                                                    : tr(" %1 of %2").arg(n).arg(ticked);
@@ -214,12 +217,14 @@ void MachineVms::act(int op)
 {
     for (const Act& a : all())
     {
-        if (int(a.op) == op)
+        if (int(a.op) != op)
         {
-            if (const QStringList vms = fit(a.can); !vms.isEmpty())
-            {
-                return m_core->vmOp(m_machine, a.op, vms, {});
-            }
+            continue;
+        }
+
+        if (const QStringList vms = fit(a.can); !vms.isEmpty())
+        {
+            return m_core->vmOp(m_machine, a.op, vms, {});
         }
     }
 }

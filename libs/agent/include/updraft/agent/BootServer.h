@@ -1,14 +1,26 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BootServer.h                                                                        |
+// | Description: The boot server role (NetbootConfig): while the owner has it on, it runs dnsmasq    |
+// |              for the lab network (DHCP, and TFTP for the iPXE binaries) and an HTTP server for   |
+// |              iPXE scripts, kernels, initrds, ISOs and installer answer files.                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/BootFiles.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/HelperLink.h"
 #include "updraft/agent/NetbootConfig.h"
+#include "updraft/agent/NetbootPlan.h"
+#include "updraft/agent/OutputChunker.h"
+#include "updraft/agent/ScriptChunk.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/boot_net/DnsmasqRunner.h"
+#include "updraft/boot_net/Problem.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
 #include "updraft/ipc/Client.h"
+#include "updraft/ipc/Request.h"
 
 #include <atomic>
 #include <chrono>
@@ -35,7 +47,8 @@ namespace updraft::agent
 // for the iPXE binaries) and an HTTP server for iPXE scripts, kernels, initrds, ISOs and installer answer files. Signed
 // netboot commands set its plan: which MACs install what, once. Every other machine, and every machine once its
 // installer has called back, is told to boot its local disk. Progress goes out as the command's output; the command's
-// result is applied when every machine called back, failed (timeout) when the command expires first. Scheduler thread only.
+// result is applied when every machine called back, failed (timeout) when the command expires first. Scheduler thread
+// only.
 class UPDRAFT_AGENT_EXPORT BootServer
 {
 public:
@@ -67,8 +80,8 @@ public:
     BootServer(const BootServer&) = delete;
     BootServer& operator=(const BootServer&) = delete;
 
-    // Starts serving; "" or why not: unsupported (Windows), needs-system, interface, dnsmasq, file (an iPXE pin), port, io,
-    // boot-helper (it is missing, refuses, or is of another version; also until it has answered).
+    // Starts serving; "" or why not: unsupported (Windows), needs-system, interface, dnsmasq, file (an iPXE pin), port,
+    // io, boot-helper (it is missing, refuses, or is of another version; also until it has answered).
     // All but the first two are tried again every minute (the lab bridge may come up after the agent).
     std::string start();
 
@@ -89,6 +102,11 @@ public:
     const NetbootPlan* plan() const { return m_plan ? &*m_plan : nullptr; }
 
 private:
+    static std::string inDownloads(const std::string& dir, const std::string& name);
+    static std::vector<const fleet::FileRef*> profileFiles(const NetbootConfig& c, const fleet::BootProfile& p);
+    static std::string agentExtension(const fleet::BootProfile& p);
+    static bool hashMatches(const std::string& path, const std::string& sha256);
+
     void route(const std::shared_ptr<http::Responder>& r, const http::Request& q);
     void serveBoot(const std::shared_ptr<http::Responder>& r, const std::string& mac);
     void serveFile(const std::shared_ptr<http::Responder>& r, const http::Request& q, const std::string& name);
@@ -125,14 +143,17 @@ private:
     NetbootConfig m_config;
     Options m_opt;
     Host m_host;
-    std::string m_problem, m_detail;
+    std::string m_problem;
+    std::string m_detail;
     std::unique_ptr<http::HttpServer> m_http;
     std::unique_ptr<boot_net::DnsmasqRunner> m_dnsmasq;
     std::unique_ptr<HelperLink> m_link; // instead of m_dnsmasq, when the boot helper runs it
     std::optional<NetbootPlan> m_plan;
     std::unique_ptr<ScriptRunner::Options> m_chunkOptions; // the chunker keeps a reference to it
     std::unique_ptr<OutputChunker> m_chunks;
-    io::Timer m_ticker, m_expiry, m_retry;
+    io::Timer m_ticker;
+    io::Timer m_expiry;
+    io::Timer m_retry;
     std::thread m_verifier;
     std::uint64_t m_generation = 0;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Tls.h                                                                               |
+// | Description: https on a system that has none, or only one too old for today's servers: TLS 1.2   |
+// |              (Mbed TLS) over any plain connection.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/RandomPool.h"
+#include "updraft/legacy/Stream.h"
 
 #include <cstdint>
 #include <functional>
@@ -10,8 +18,8 @@
 namespace updraft::legacy
 {
 
-// https on a system that has none, or only one too old for today's servers: TLS 1.2 (Mbed TLS) over any plain connection.
-// The server must show a certificate for its name from an authority in `roots`, a file of PEM certificates.
+// https on a system that has none, or only one too old for today's servers: TLS 1.2 (Mbed TLS) over any plain
+// connection. The server must show a certificate for its name from an authority in `roots`, a file of PEM certificates.
 class Tls
 {
 public:

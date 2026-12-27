@@ -1,6 +1,7 @@
 #include "updraft/fleet/ApprovalMode.h"
 
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/Rights.h"
 
 #include <algorithm>
 
@@ -10,7 +11,16 @@ namespace updraft::fleet
 namespace
 {
 
-const std::vector<std::pair<ApprovalMode::Kind, std::string>>& names()
+// Those that can run something of the approver's choosing, or let somebody.
+constexpr CommandAction kRunsCode[] =
+{
+    CommandAction::RunScript, CommandAction::Packages, CommandAction::Vm, CommandAction::Netboot, CommandAction::Macro,
+    CommandAction::LocalAccount
+};
+
+}
+
+const std::vector<std::pair<ApprovalMode::Kind, std::string>>& ApprovalMode::names()
 {
     static const std::vector<std::pair<ApprovalMode::Kind, std::string>> all
     {
@@ -29,15 +39,6 @@ const std::vector<std::pair<ApprovalMode::Kind, std::string>>& names()
     };
 
     return all;
-}
-
-// Those that can run something of the approver's choosing, or let somebody.
-constexpr CommandAction kRunsCode[] =
-{
-    CommandAction::RunScript, CommandAction::Packages, CommandAction::Vm, CommandAction::Netboot, CommandAction::Macro,
-    CommandAction::LocalAccount
-};
-
 }
 
 std::optional<ApprovalMode::Kind> ApprovalMode::parse(std::string_view name)

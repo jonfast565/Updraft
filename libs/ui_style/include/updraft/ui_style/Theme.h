@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Theme.h                                                                             |
+// | Description: The tones of state and the colours for them that stay readable in light and dark    |
+// |              mode.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui_style/Export.h"
 

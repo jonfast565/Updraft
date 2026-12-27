@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Guard.h                                                                             |
+// | Description: What stands between another machine's output and libvterm, which trusts it: with    |
+// |              too many parameters it writes past its own state, and it can be made to repeat      |
+// |              nothing for ever.                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
 #include <string_view>
@@ -6,12 +14,15 @@ namespace updraft::terminal_screen
 {
 
 // What stands between another machine's output and libvterm, which trusts it: with too many parameters it writes past
-// its own state, and it can be made to repeat nothing for ever. Only whole sequences of a sane size come through. Titles
-// are taken out, and other strings (clipboard, device control, ...) are dropped.
+// its own state, and it can be made to repeat nothing for ever. Only whole sequences of a sane size come through.
+// Titles are taken out, and other strings (clipboard, device control, ...) are dropped.
 class Guard
 {
 public:
-    static constexpr std::size_t kMaxSequence = 256, kMaxString = 1024, kMaxValues = 16, kMaxDigits = 4;
+    static constexpr std::size_t kMaxSequence = 256;
+    static constexpr std::size_t kMaxString = 1024;
+    static constexpr std::size_t kMaxValues = 16;
+    static constexpr std::size_t kMaxDigits = 4;
 
     // What may go on. The end of a sequence that has only begun waits here for its rest. `cols`: the most a character
     // is worth repeating.
@@ -28,6 +39,10 @@ private:
         Skipped
     };
 
+    static bool controlCharacter(char c);
+    static bool finalByte(char c);
+    static bool digit(char c);
+
     void take(char c);
     void text(char c);
     void escape(char c);
@@ -39,8 +54,14 @@ private:
     static bool bounded(std::string* parameters);
 
     In m_in = In::Text;
-    std::string m_sequence, m_out, m_title, m_last; // m_last: the last whole character, for "repeat"
-    bool m_tooLong = false, m_escapeInString = false, m_hasTitle = false;
+    // m_last: the last whole character, for "repeat"
+    std::string m_sequence;
+    std::string m_out;
+    std::string m_title;
+    std::string m_last;
+    bool m_tooLong = false;
+    bool m_escapeInString = false;
+    bool m_hasTitle = false;
     int m_cols = 0;
 };
 

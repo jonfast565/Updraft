@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Winsock.h                                                                           |
+// | Description: TCP through Winsock 1.1, which all Windows versions from 95 on have.                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Host.h"
+#include "updraft/legacy/Stream.h"
 
 #include <functional>
 #include <memory>
@@ -8,8 +14,8 @@
 namespace updraft::win9x
 {
 
-// TCP through Winsock 1.1, which all Windows versions from 95 on have. It is looked up while the program runs, so a computer
-// without a network still starts the client.
+// TCP through Winsock 1.1, which all Windows versions from 95 on have. It is looked up while the program runs, so a
+// computer without a network still starts the client.
 class Winsock
 {
 public:

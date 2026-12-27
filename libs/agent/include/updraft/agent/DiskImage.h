@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DiskImage.h                                                                         |
+// | Description: Turns a listed disk image into a new VM's disk with qemu-img, refusing images that  |
+// |              refer to other files.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// A disk image the owner of a VM host listed, as the start of a new VM's disk. qemu-img does the work. The file is not trusted: its format is
-// the owner's word and never guessed from its content, and an image that refers to any other file is refused, since that could be any
-// file of this computer.
+// A disk image the owner of a VM host listed, as the start of a new VM's disk. qemu-img does the work. The file is not
+// trusted: its format is the owner's word and never guessed from its content, and an image that refers to any other
+// file is refused, since that could be any file of this computer.
 
 #include "updraft/agent/Export.h"
 #include "updraft/agent/VmHost.h"
@@ -24,7 +31,9 @@ public:
 
     struct Problem
     {
-        std::string code, detail; // code: "" = none | image-file | image-size | disk-space
+        // code: "" = none | image-file | image-size | disk-space
+        std::string code;
+        std::string detail;
     };
 
     DiskImage(std::string qemuImg, VmHost::Exec exec)
@@ -37,7 +46,8 @@ public:
     formatOf(const std::string& file); // by its extension; "" when that does not say (.img is anything)
     static std::string defaultTool();  // where qemu-img usually is on this system
 
-    // `target` becomes a disk of `gib` GiB in `targetFormat` that starts with what the image holds. A part of one is taken away.
+    // `target` becomes a disk of `gib` GiB in `targetFormat` that starts with what the image holds. A part of one is
+    // taken away.
     Problem write(const std::string& file, const std::string& format, const std::string& target,
                   const std::string& targetFormat, int gib) const;
     // What `qemu-img info --output=json` said about it: "" and its size, or why it is refused.

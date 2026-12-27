@@ -1,14 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountsDesk.h                                                                      |
+// | Description: Who may use this fleet server: the accounts, what the server asks of a sign-in, and |
+// |              (approvers()) who may approve.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/AccountForm.h"
-#include "updraft/fleet_ui/SessionsList.h"
-#include "updraft/fleet_ui/ApprovalQuestion.h"
 #include "updraft/fleet_ui/ApproversDesk.h"
+#include "updraft/fleet_ui/SessionsList.h"
+#include "updraft/fleet_ui/SureQuestion.h"
 
 namespace updraft::fleet_ui
 {
 
-// Who may use this fleet server: the accounts, what the server asks of a sign-in, and (approvers()) who may approve. A role, "disabled" and the
-// rules for signing in are only marked by a click; "Apply…" says what it ends before anything happens.
+// Who may use this fleet server: the accounts, what the server asks of a sign-in, and (approvers()) who may approve. A
+// role, "disabled" and the rules for signing in are only marked by a click; "Apply…" says what it ends before anything
+// happens.
 class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject
 {
     Q_OBJECT
@@ -143,6 +151,9 @@ signals:
 
 private:
     using Done = std::function<void(bool ok)>;
+
+    static QString message(const QJsonObject& body);
+
     void show();
     void putList();
     void look();
@@ -176,15 +187,25 @@ private:
     AccountForm m_form;
     ApproversDesk m_approvers;
     SessionsList m_sessions;
-    RowsModel m_list, m_facts, m_policy, m_companyFacts;
+    RowsModel m_list;
+    RowsModel m_facts;
+    RowsModel m_policy;
+    RowsModel m_companyFacts;
     QJsonArray m_accounts;
-    QJsonObject m_account, m_settings;
+    QJsonObject m_account;
+    QJsonObject m_settings;
     QHash<QString, bool> m_marked; // rules that are to be different
     std::optional<int> m_role;     // marked, not applied
     std::optional<bool> m_disabled;
-    QString m_chosen, m_search, m_problem, m_policyProblem, m_wanted;
-    int m_view = SigningIn, m_turn = 0;
-    bool m_known = false, m_shown = false;
+    QString m_chosen;
+    QString m_search;
+    QString m_problem;
+    QString m_policyProblem;
+    QString m_wanted;
+    int m_view = SigningIn;
+    int m_turn = 0;
+    bool m_known = false;
+    bool m_shown = false;
 };
 
 } // namespace updraft::fleet_ui

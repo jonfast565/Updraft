@@ -1,6 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupWizard.h                                                                       |
+// | Description: What the setup window shows and does for a SetupSession: the pages the script names |
+// |              (or the usual ones), which of them is up, and what its buttons do.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/setup_ui/SetupPages.h"
+#include "updraft/setup_ui/FinishPage.h"
+#include "updraft/setup_ui/FolderPage.h"
+#include "updraft/setup_ui/LicensePage.h"
+#include "updraft/setup_ui/ProgressPage.h"
 #include "updraft/setup_ui/ScriptPage.h"
+#include "updraft/setup_ui/SectionChoice.h"
+#include "updraft/setup_ui/SectionsPage.h"
+#include "updraft/setup_ui/WelcomePage.h"
 
 #include <QColor>
 #include <QImage>
@@ -8,8 +21,8 @@
 namespace updraft::setup_ui
 {
 
-// What the setup window shows and does for a SetupSession: the pages the script names (or the usual ones), which of them
-// is up, and what its buttons do. The button of the page before the run starts it.
+// What the setup window shows and does for a SetupSession: the pages the script names (or the usual ones), which of
+// them is up, and what its buttons do. The button of the page before the run starts it.
 class UPDRAFT_SETUP_UI_EXPORT SetupWizard : public QObject
 {
     Q_OBJECT
@@ -126,7 +139,8 @@ private:
     setup::SetupSession& m_session;
     SetupWords m_says;
     QString m_title;
-    QImage m_icon, m_art;
+    QImage m_icon;
+    QImage m_art;
     ActivityLog m_log;
     SetupRun m_run; // after what it reports to
     QList<SetupPage*> m_pages;

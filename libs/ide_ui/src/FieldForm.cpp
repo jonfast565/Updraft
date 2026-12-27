@@ -1,6 +1,7 @@
 #include "updraft/ide_ui/FieldForm.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace updraft::ide_ui
 {
@@ -107,11 +108,12 @@ void FieldForm::revert()
 QString FieldForm::giveUp()
 {
     leave();
-    const auto wrong = std::find_if(m_problems.cbegin(), m_problems.cend(),
-                                    [](const QString& p)
-                                    {
-                                        return !p.isEmpty();
-                                    });
+    const auto notIsEmpty = [](const QString& p)
+    {
+        return !p.isEmpty();
+    };
+
+    const auto wrong = std::find_if(m_problems.cbegin(), m_problems.cend(), notIsEmpty);
     const QString why = wrong == m_problems.cend() ? QString() : *wrong;
 
     if (!why.isEmpty())
@@ -127,8 +129,6 @@ bool FieldForm::same(const FieldIR& a, const FieldIR& b)
     return a.label == b.label && a.var == b.var && a.def == b.def && a.pattern == b.pattern && a.options == b.options &&
            a.required == b.required && a.showIf == b.showIf;
 }
-
-// ---- what is typed --------------------------------------------------------------------------------------------------
 
 void FieldForm::copy(Slot slot, const FieldIR& from, FieldIR* to) const
 {
@@ -204,7 +204,7 @@ void FieldForm::setChoices(const QString& lines)
     m_now.options = split(lines);
     m_now.def = m_was.def;
 
-    if (std::find(m_now.options.begin(), m_now.options.end(), m_now.def) == m_now.options.end())
+    if (std::ranges::find(m_now.options, m_now.def) == m_now.options.end())
     {
         m_now.def.clear(); // then it is the first
     }
@@ -251,8 +251,6 @@ bool FieldForm::put(FieldIR next, Slot last)
     emit changed();
     return false;
 }
-
-// ---- what is picked -------------------------------------------------------------------------------------------------
 
 QStringList FieldForm::options() const
 {

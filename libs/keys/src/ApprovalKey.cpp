@@ -1,9 +1,12 @@
 #include "updraft/keys/ApprovalKey.h"
 
+#include "updraft/keys/KeyRef.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Text.h"
+#include "updraft/keys/KeyRing.h"
 
 #include <cstdlib>
 
@@ -12,18 +15,14 @@ namespace updraft::keys
 
 using base::Crypto;
 
-namespace
-{
-
-std::string fromEnvironment()
+std::string ApprovalKey::fromEnvironment()
 {
     const char* env = std::getenv("UPDRAFT_APPROVAL_KEY");
     return env ? env : "";
 }
 
-}
-
-// The public half is the second half of the secret key; a pair that does not belong together approves nothing that verifies.
+// The public half is the second half of the secret key; a pair that does not belong together approves nothing that
+// verifies.
 std::string ApprovalKey::publicKeyOf(std::string_view key)
 {
     if (key.size() != Crypto::kSecretKeyBytes)

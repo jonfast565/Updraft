@@ -1,5 +1,6 @@
 #include "updraft/keys/KeyBackup.h"
 
+#include "BackupKeys.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -8,9 +9,7 @@
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/sealed/SealedBox.h"
 
-#include <algorithm>
 #include <cctype>
-#include <filesystem>
 
 namespace updraft::keys
 {
@@ -23,96 +22,9 @@ using sealed::SealedBox;
 namespace
 {
 
-constexpr std::string_view kLetters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford's base 32
-constexpr std::size_t kSecret = 32, kCheck = 4;
 constexpr const char* kType = "updraft-key-backup";
 
-std::string checkOf(const std::string& secret)
-{
-    const std::string hash = Crypto::sha256("updraft recovery check|" + secret);
-    std::string out;
-
-    for (std::size_t i = 0; i < kCheck; ++i)
-    {
-        out += kLetters[static_cast<unsigned char>(hash[i]) % 32];
-    }
-
-    return out;
 }
-
-std::optional<SealedBox::Keys> keysOf(const std::string& code)
-{
-    const auto good = RecoveryCode::read(code);
-
-    if (!good)
-    {
-        return std::nullopt;
-    }
-
-    return SealedBox::keysFor(Crypto::hmacSha256("updraft recovery 1", *good) +
-                              Crypto::hmacSha256("updraft recovery 2", *good));
-}
-
-}
-
-// ---- the code -----------------------------------------------------------------------------------------------------------
-
-std::string RecoveryCode::make()
-{
-    std::string secret;
-
-    for (const unsigned char c : Crypto::randomBytes(kSecret))
-    {
-        secret += kLetters[c % 32];
-    }
-
-    return *read(secret + checkOf(secret));
-}
-
-std::optional<std::string> RecoveryCode::read(std::string_view typed)
-{
-    std::string plain;
-
-    for (const char c : typed)
-    {
-        if (c == '-' || std::isspace(static_cast<unsigned char>(c)))
-        {
-            continue;
-        }
-
-        char u = char(std::toupper(static_cast<unsigned char>(c)));
-        u = u == 'O' ? '0' : u == 'I' || u == 'L' ? '1' : u;
-
-        if (kLetters.find(u) == std::string_view::npos)
-        {
-            return std::nullopt;
-        }
-
-        plain += u;
-    }
-
-    if (plain.size() != kSecret + kCheck || checkOf(plain.substr(0, kSecret)) != plain.substr(kSecret))
-    {
-        return std::nullopt;
-    }
-
-    std::string out;
-
-    for (std::size_t i = 0; i < plain.size(); ++i)
-    {
-        out += (i && i % 4 == 0 ? "-" : "") + std::string(1, plain[i]);
-    }
-
-    return out;
-}
-
-std::string RecoveryCode::publicKey(const std::string& code)
-{
-    const auto keys = keysOf(code);
-    return keys ? Crypto::toBase64(keys->publicKey) : std::string();
-}
-
-// ---- the file -----------------------------------------------------------------------------------------------------------
 
 std::string KeyBackup::contents(const std::vector<SavedKey>& keys)
 {
@@ -123,7 +35,7 @@ std::string KeyBackup::contents(const std::vector<SavedKey>& keys)
         lines.push_back(Crypto::toBase64(k.publicKey) + " " + KeyRing::name(k.state) + "\n");
     }
 
-    std::sort(lines.begin(), lines.end());
+    std::ranges::sort(lines);
     std::string all;
 
     for (const std::string& l : lines)
@@ -225,7 +137,7 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string& fi
         return fail("That isn't a backup of approval keys.");
     }
 
-    const auto keys = keysOf(code);
+    const auto keys = BackupKeys::keysOf(code);
 
     if (!keys)
     {

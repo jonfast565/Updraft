@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RolloutResults.h                                                                    |
+// | Description: What the machines reported about one staged rollout, read-only, for the console and |
+// |              updraftctl to judge.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -10,7 +17,8 @@
 // keeps no plan, decides nothing and cannot advance a ring: it holds no key.
 //
 //   GET /admin/rollout?product=P&version=V&after=N
-//     -> {"now", "mark", "results":[{machine, first, outcome: succeeded|failed|rolledback|awaiting-approval, code, at}]}
+//     -> {"now", "mark", "results":[{machine, first, outcome: succeeded|failed|rolledback|awaiting-approval, code,
+//     at}]}
 //        each machine's latest attempt at V (or its going back from V) among the reports after number N. "first" is the
 //        number of its first one, "mark" the newest report there is.
 //   GET /admin/rollout?commands=a,b,c

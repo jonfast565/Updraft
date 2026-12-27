@@ -3,7 +3,7 @@
 #include "MachineAbout.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
 #include "updraft/fleet/MachineTags.h"
 
 #include <algorithm>
@@ -40,8 +40,6 @@ void AlertDesk::heard(const std::string& machine, TimePoint now)
     m_heard[machine] = now;
     m_asked.insert(machine);
 }
-
-// ---- judging --------------------------------------------------------------------------------------------------------
 
 void AlertDesk::tick(TimePoint now)
 {
@@ -86,17 +84,18 @@ void AlertDesk::end(const Alert& a, bool tell, TimePoint now)
 
 void AlertDesk::endAll(const std::function<bool(const Alert&)>& which, TimePoint now)
 {
-    std::erase_if(m_open,
-                  [&](const auto& entry)
-                  {
-                      if (!which(entry.second))
-                      {
-                          return false;
-                      }
+    const auto matches = [&](const auto& entry)
+    {
+        if (!which(entry.second))
+        {
+            return false;
+        }
 
-                      end(entry.second, false, now);
-                      return true;
-                  });
+        end(entry.second, false, now);
+        return true;
+    };
+
+    std::erase_if(m_open, matches);
 }
 
 AlertDesk::TimePoint AlertDesk::lastHeard(const MachineStore::Contact& c) const
@@ -122,7 +121,8 @@ int AlertDesk::silentMinutes(const MachineStore::Contact& c) const
                : std::max(chosen, kMissedChecks * (c.intervalMinutes > 0 ? c.intervalMinutes : kUnknownInterval));
 }
 
-// A server that was off heard of nobody: its machines get the whole time again. An open alert ends only when the machine is back.
+// A server that was off heard of nobody: its machines get the whole time again. An open alert ends only when the
+// machine is back.
 void AlertDesk::judgeContact(TimePoint now)
 {
     for (const auto& c : m_contacts)
@@ -165,12 +165,12 @@ void AlertDesk::judgeContact(TimePoint now)
         }
     }
 
-    endAll(
-        [&](const Alert& a)
-        {
-            return a.rule.empty() && !watched.contains(a.machine);
-        },
-        now);
+    const auto which = [&](const Alert& a)
+    {
+        return a.rule.empty() && !watched.contains(a.machine);
+    };
+
+    endAll(which, now);
 
     for (const auto& [id, c] : watched)
     {
@@ -200,11 +200,12 @@ void AlertDesk::judgeContact(TimePoint now)
 
 int AlertDesk::waitFor(const std::string& rule) const
 {
-    const auto it = std::find_if(m_settings.rules.begin(), m_settings.rules.end(),
-                                 [&](const AlertSettings::Rule& r)
-                                 {
-                                     return r.rule == rule;
-                                 });
+    const auto hasRule = [&](const AlertSettings::Rule& r)
+    {
+        return r.rule == rule;
+    };
+
+    const auto it = std::ranges::find_if(m_settings.rules, hasRule);
     return it == m_settings.rules.end() ? -1 : it->minutes;
 }
 
@@ -219,13 +220,13 @@ void AlertDesk::judgeRules(TimePoint now)
         known.insert(c.id);
     }
 
-    endAll(
-        [&](const Alert& a)
-        {
-            return !a.rule.empty() && eventTitle(a.rule).empty() &&
-                   (waitFor(a.rule) < 0 || !rules.contains(a.rule) || !known.contains(a.machine));
-        },
-        now);
+    const auto which = [&](const Alert& a)
+    {
+        return !a.rule.empty() && eventTitle(a.rule).empty() &&
+               (waitFor(a.rule) < 0 || !rules.contains(a.rule) || !known.contains(a.machine));
+    };
+
+    endAll(which, now);
 
     constexpr std::size_t kOneByOne = 50;
     const bool all = m_all || m_asked.size() > kOneByOne;
@@ -259,8 +260,6 @@ void AlertDesk::judgeRules(TimePoint now)
     m_all = false;
     m_asked.clear();
 }
-
-// ---- events ---------------------------------------------------------------------------------------------------------
 
 std::string AlertDesk::eventTitle(const std::string& rule)
 {
@@ -314,12 +313,12 @@ void AlertDesk::judgeEvents(TimePoint now)
         }
     }
 
-    endAll(
-        [&](const Alert& a)
-        {
-            return !eventTitle(a.rule).empty() && !there.contains({ a.rule, a.machine });
-        },
-        now);
+    const auto which = [&](const Alert& a)
+    {
+        return !eventTitle(a.rule).empty() && !there.contains({ a.rule, a.machine });
+    };
+
+    endAll(which, now);
 
     for (const auto& [key, e] : there)
     {
@@ -394,8 +393,6 @@ void AlertDesk::raiseDue(TimePoint now)
     }
 }
 
-// ---- telling --------------------------------------------------------------------------------------------------------
-
 void AlertDesk::takeResults(TimePoint now)
 {
     std::vector<Result> results;
@@ -441,11 +438,12 @@ std::set<std::string> AlertDesk::silenced(TimePoint now) const
     const auto all = m_store.silences(now);
     for (const auto& c : m_contacts)
     {
-        if (std::any_of(all.begin(), all.end(),
-                        [&](const AlertStore::Silence& s)
-                        {
-                            return s.tag.empty() ? s.machine == c.id : c.tags.contains(s.tag);
-                        }))
+        const auto matches = [&](const AlertStore::Silence& s)
+        {
+            return s.tag.empty() ? s.machine == c.id : c.tags.contains(s.tag);
+        };
+
+        if (std::ranges::any_of(all, matches))
         {
             out.insert(c.id);
         }
@@ -469,23 +467,25 @@ void AlertDesk::tell(int which, TimePoint now)
         return;
     }
 
-    std::vector<Alert> news = m_store.untold(r.name), quiet;
+    std::vector<Alert> news = m_store.untold(r.name);
+    std::vector<Alert> quiet;
     const auto hushed = silenced(now);
-    std::erase_if(news,
-                  [&](const Alert& a)
-                  {
-                      if (!hushed.contains(a.machine))
-                      {
-                          return false;
-                      }
+    const auto matches = [&](const Alert& a)
+    {
+        if (!hushed.contains(a.machine))
+        {
+            return false;
+        }
 
-                      if (!a.ended.empty())
-                      {
-                          quiet.push_back(a); // over before anybody was told: nobody will be
-                      }
+        if (!a.ended.empty())
+        {
+            quiet.push_back(a); // over before anybody was told: nobody will be
+        }
 
-                      return true;
-                  });
+        return true;
+    };
+
+    std::erase_if(news, matches);
 
     if (!quiet.empty())
     {
@@ -498,11 +498,12 @@ void AlertDesk::tell(int which, TimePoint now)
     }
 
     const auto open = m_store.open();
-    const AlertMessage message(lines(news), std::size_t(std::count_if(open.begin(), open.end(),
-                                                                      [](const Alert& a)
-                                                                      {
-                                                                          return !a.raised.empty();
-                                                                      })));
+    const auto l1 = [](const Alert& a)
+    {
+        return !a.raised.empty();
+    };
+
+    const AlertMessage message(lines(news), std::size_t(std::ranges::count_if(open, l1)));
     AlertSender::Job job;
     job.to = m_settings;
     job.webhook = which == 1;
@@ -574,15 +575,14 @@ std::vector<AlertMessage::Line> AlertDesk::lines(const std::vector<Alert>& alert
     return out;
 }
 
-// ---- the API --------------------------------------------------------------------------------------------------------
-
 bool AlertDesk::handle(const ResponderPtr& s, const Request& r, const std::string& who)
 {
     using Handler = void (AlertDesk::*)(const ResponderPtr&, const Request&, const std::string&);
 
     struct Route
     {
-        const char *method, *path;
+        const char* method;
+        const char* path;
         Handler handler;
     };
 
@@ -650,13 +650,14 @@ void AlertDesk::list(const ResponderPtr& s, const Request&, const std::string&)
 {
     const TimePoint now = Time::now();
     std::vector<Alert> open = m_store.open();
-    std::erase_if(open,
-                  [](const Alert& a)
-                  {
-                      return a.raised.empty();
-                  });
+    const auto matches = [](const Alert& a)
+    {
+        return a.raised.empty();
+    };
+
+    std::erase_if(open, matches);
     const auto total = std::int64_t(open.size());
-    std::reverse(open.begin(), open.end()); // the newest first
+    std::ranges::reverse(open); // the newest first
 
     if (open.size() > kMostListed)
     {
@@ -664,7 +665,8 @@ void AlertDesk::list(const ResponderPtr& s, const Request&, const std::string&)
     }
 
     const auto hushed = silenced(now);
-    Json all = Json::Array{}, silences = Json::Array{};
+    Json all = Json::Array{};
+    Json silences = Json::Array{};
 
     for (const auto& l : lines(open))
     {
@@ -759,11 +761,12 @@ void AlertDesk::silence(const ResponderPtr& s, const Request& r, const std::stri
         return refuse(s, r, 400, "that is not a tag");
     }
 
-    if (!one.machine.empty() && std::none_of(m_contacts.begin(), m_contacts.end(),
-                                             [&](const auto& c)
-                                             {
-                                                 return c.id == one.machine;
-                                             }))
+    const auto hasId = [&](const auto& c)
+    {
+        return c.id == one.machine;
+    };
+
+    if (!one.machine.empty() && std::ranges::none_of(m_contacts, hasId))
     {
         return refuse(s, r, 404, "unknown machine");
     }
@@ -791,10 +794,12 @@ void AlertDesk::silence(const ResponderPtr& s, const Request& r, const std::stri
     answer(s);
 }
 
-// How soon silence is noticed, which depends on the machine: those with a live line are missed at once, the others when they don't ask.
+// How soon silence is noticed, which depends on the machine: those with a live line are missed at once, the others when
+// they don't ask.
 AlertDesk::Json AlertDesk::reach() const
 {
-    std::int64_t live = 0, others = 0;
+    std::int64_t live = 0;
+    std::int64_t others = 0;
     int longest = 0;
 
     for (const auto& c : m_contacts)

@@ -1,7 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Macro.h                                                                             |
+// | Description: Mouse and keyboard input played back with exact timing.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
-#include "updraft/fleet/Keys.h"
+#include "updraft/fleet/MacroStep.h"
 
 #include <cstdint>
 #include <optional>
@@ -11,34 +17,6 @@
 
 namespace updraft::fleet
 {
-
-// One step of a macro. Positions are 0..1 of the macro's display.
-struct UPDRAFT_FLEET_EXPORT MacroStep
-{
-    enum class Kind
-    {
-        Move,
-        Click,
-        Wait,
-        Key,
-        Text,
-        Press,
-        Release,
-        Scroll,
-        Drag
-    };
-    Kind kind = Kind::Wait;
-    double x = 0, y = 0;                    // Move, and where a Drag starts
-    double toX = 0, toY = 0;                // Drag
-    int ms = 0;                             // Move, Drag: how long it takes; Wait
-    MouseButton button = MouseButton::Left; // Click
-    int count = 1;                          // Click: 1 to 3
-    KeyCombo keys;                          // Key; Press and Release use its key alone
-    std::string text;                       // Text (UTF-8; it is never logged)
-    int dx = 0, dy = 0;                     // Scroll, in lines; up and left are negative
-
-    int durationMs() const;
-};
 
 // Mouse and keyboard input played back with exact timing. It travels whole inside a signed command, so what runs is
 // what was signed. The parser reads everything first and refuses the macro if any part is wrong.
@@ -70,7 +48,8 @@ struct UPDRAFT_FLEET_EXPORT Macro
 
     struct UPDRAFT_FLEET_EXPORT Range
     {
-        double low = 0, high = 0;
+        double low = 0;
+        double high = 0;
         bool whole = true;
         bool holds(double v) const; // not for NaN either
     };
@@ -100,6 +79,9 @@ struct UPDRAFT_FLEET_EXPORT Macro
     static std::optional<Macro> parse(std::string_view json, std::string* why); // a macro file
     static base::Json toJson(const Macro& m);
     static std::string pretty(const Macro& m); // for editing: one step a line
+
+    static base::Json pointJson(double x, double y);
+    static base::Json stepJson(const MacroStep& s);
 };
 
 } // namespace updraft::fleet

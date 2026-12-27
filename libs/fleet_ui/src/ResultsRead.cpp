@@ -1,6 +1,9 @@
 #include "updraft/fleet_ui/ResultsRead.h"
+
 #include "updraft/base/Text.h"
+#include "updraft/results/Groups.h"
 #include "updraft/results/LineDiff.h"
+#include "updraft/results/PlainText.h"
 
 namespace updraft::fleet_ui
 {
@@ -10,14 +13,9 @@ using results::ResultFile;
 using results::Row;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString ResultsRead::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 QString ResultsRead::clean(const std::string& s)
@@ -70,7 +68,8 @@ std::shared_ptr<ResultsRead::Answer> ResultsRead::answer(const results::Report& 
 {
     auto a = std::make_shared<Answer>();
 
-    const std::string find = f.find.toStdString(), name = base::Text::lower(find);
+    const std::string find = f.find.toStdString();
+    const std::string name = base::Text::lower(find);
     for (const std::size_t i : candidates(r, f))
     {
         if (cancelled)
@@ -86,12 +85,13 @@ std::shared_ptr<ResultsRead::Answer> ResultsRead::answer(const results::Report& 
         }
     }
 
-    a->groups = Groups::outputFirst(r) ? Groups::byOutput(r, a->which, texts, f.ignore,
-                                                          [&cancelled]
-                                                          {
-                                                              return cancelled.load();
-                                                          })
-                                       : Groups::byOutcome(r, a->which);
+    const auto l1 = [&cancelled]
+    {
+        return cancelled.load();
+    };
+
+    a->groups =
+        Groups::outputFirst(r) ? Groups::byOutput(r, a->which, texts, f.ignore, l1) : Groups::byOutcome(r, a->which);
     a->table = results::ValueTable::of(r, a->which, texts);
     return a;
 }
@@ -166,12 +166,13 @@ QString ResultsRead::copied(const results::Report& r, const results::TextStore& 
 {
     std::string out;
     constexpr std::size_t kMost = 8 * 1024 * 1024; // a clipboard, not an archive
-    ResultFile::write(r, texts, o,
-                      [&out](std::string_view s)
-                      {
-                          out.append(s);
-                          return out.size() < kMost;
-                      });
+    const auto why = [&out](std::string_view s)
+    {
+        out.append(s);
+        return out.size() < kMost;
+    };
+
+    ResultFile::write(r, texts, o, why);
 
     if (out.size() >= kMost)
     {

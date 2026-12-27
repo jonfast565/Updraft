@@ -3,6 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/certs/Renewal.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/secret_store/FileStore.h"
 
 #include <algorithm>
@@ -23,11 +24,11 @@ namespace
 
 constexpr std::size_t kMaxNames = 4096;
 
-std::string newKey()
-{
-    return Crypto::generateKeyPair().secretKey;
 }
 
+std::string OwnKey::newKey()
+{
+    return Crypto::generateKeyPair().secretKey;
 }
 
 bool OwnKey::apart(const std::string& folder, const std::string& other)
@@ -38,7 +39,8 @@ bool OwnKey::apart(const std::string& folder, const std::string& other)
         return std::filesystem::weakly_canonical(Fs::path(Fs::absolutePath(p)), ec);
     };
 
-    const auto a = real(folder), b = real(other);
+    const auto a = real(folder);
+    const auto b = real(other);
     const auto inside = [](const std::filesystem::path& what, const std::filesystem::path& where)
     {
         return std::mismatch(where.begin(), where.end(), what.begin(), what.end()).first == where.end();
@@ -67,7 +69,8 @@ bool OwnKey::start(const Options& o, TimePoint now, std::string* err)
 
     Names n = names();
     const auto mine = m_ring->approver();
-    // Another name than last time, and nobody knows the key there is: it may have been given up for a reason, so it gets no second chance.
+    // Another name than last time, and nobody knows the key there is: it may have been given up for a reason, so it
+    // gets no second chance.
     const bool fresh = !mine || (n.askedAs != o.account && !listed(mine->publicKey));
 
     if (fresh && (!m_ring->add(newKey(), err)))
@@ -183,11 +186,12 @@ void OwnKey::tick(TimePoint now)
     }
 
     const std::string fingerprint = KeyFingerprint::of(key->publicKey);
-    const auto c = std::find_if(me->certificates.begin(), me->certificates.end(),
-                                [&](const AccountCertificate& x)
-                                {
-                                    return KeyFingerprint::of(x.key) == fingerprint;
-                                });
+    const auto matches = [&](const AccountCertificate& x)
+    {
+        return KeyFingerprint::of(x.key) == fingerprint;
+    };
+
+    const auto c = std::ranges::find_if(me->certificates, matches);
     if (!m_ring->next() && c != me->certificates.end() && now >= c->until - me->renewBefore())
     {
         prepare(me->id, &m_problem);
@@ -202,8 +206,9 @@ std::string OwnKey::waiting() const
     }
 
     const Names n = names();
-    const auto key = m_ring->approver(), next = m_ring->next();
+    const auto key = m_ring->approver();
 
+    const auto next = m_ring->next();
     if (next)
     {
         const std::string present =
@@ -219,14 +224,15 @@ std::string OwnKey::waiting() const
     }
 
     const auto& file = m_trust.now().file();
-    const bool gone = file && (std::find(file->revoked.begin(), file->revoked.end(), n.account) != file->revoked.end());
+    const bool gone = file && (std::ranges::find(file->revoked, n.account) != file->revoked.end());
     return gone ? std::string() : Renewal::make(n.account, m_ring->secretOf(key->publicKey).key, {});
 }
 
 Json OwnKey::state(const std::string& other) const
 {
     const Names n = names();
-    const auto key = m_ring->approver(), next = m_ring->next();
+    const auto key = m_ring->approver();
+    const auto next = m_ring->next();
     const Account* me = account();
     Json o = Json()
                  .set("account", me ? me->id : n.account)
@@ -255,8 +261,7 @@ Json OwnKey::state(const std::string& other) const
 OwnKey::Answer OwnKey::replace(const std::string& newId, TimePoint now)
 {
     const auto& file = m_trust.now().file();
-    const bool used = file && (file->find(newId) ||
-                               std::find(file->revoked.begin(), file->revoked.end(), newId) != file->revoked.end());
+    const bool used = file && (file->find(newId) || std::ranges::find(file->revoked, newId) != file->revoked.end());
     if (!Account::validId(newId) || used)
     {
         return

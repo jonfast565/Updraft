@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ListPane.h                                                                          |
+// | Description: A list with columns as the Finder's: Mac OS 9 draws its frame, headings and scroll  |
+// |              bar, and has no control for all of it.                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ScrollBar.h"
 #include "updraft/legacy/Contents.h"
@@ -8,7 +15,8 @@
 namespace updraft::macos9
 {
 
-// A list with columns as the Finder's: Mac OS 9 draws its frame, headings and scroll bar, and has no control for all of it.
+// A list with columns as the Finder's: Mac OS 9 draws its frame, headings and scroll bar, and has no control for all of
+// it.
 class ListPane
 {
 public:

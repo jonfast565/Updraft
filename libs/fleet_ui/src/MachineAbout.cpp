@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachineAbout.h"
+
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 
@@ -34,11 +35,12 @@ void MachineAbout::begin(const QStringList& machines)
             continue;
         }
 
-        const int on = int(std::count_if(m_machines.begin(), m_machines.end(),
-                                         [&](const QJsonValue& m)
-                                         {
-                                             return m.toObject().value(u"tags").toArray().contains(tag);
-                                         }));
+        const auto matches = [&](const QJsonValue& m)
+        {
+            return m.toObject().value(u"tags").toArray().contains(tag);
+        };
+
+        const int on = int(std::ranges::count_if(m_machines, matches));
         m_tags << Tag
         {
             tag,
@@ -105,11 +107,12 @@ int MachineAbout::now(const Category& c) const
     for (const QJsonValue& m : m_machines)
     {
         const QJsonArray tags = m.toObject().value(u"tags").toArray();
-        const auto it = std::find_if(c.values.begin(), c.values.end(),
-                                     [&](const auto& v)
-                                     {
-                                         return tags.contains(QString::fromStdString(c.tag(v)));
-                                     });
+        const auto matches = [&](const auto& v)
+        {
+            return tags.contains(QString::fromStdString(c.tag(v)));
+        };
+
+        const auto it = std::ranges::find_if(c.values, matches);
         const int at = it == c.values.end() ? 0 : int(it - c.values.begin()) + 1;
 
         if (all != -2 && at != all)
@@ -181,7 +184,8 @@ void MachineAbout::setValue(const QString& category, int option)
             continue;
         }
 
-        const int is = now(c), to = option - (is < 0 ? 1 : 0);
+        const int is = now(c);
+        const int to = option - (is < 0 ? 1 : 0);
         if (to == is || to > int(c.values.size()))
         {
             m_set.remove(category);
@@ -218,12 +222,12 @@ QStringList MachineAbout::suggestions(const QString& typed) const
     const QString start = typed.trimmed().toLower();
     for (const QString& t : MachinesModel::tagsOf(m_core->client()->machines()))
     {
-        if (t.startsWith(start) && !m_core->sorting()->isValue(t) &&
-            std::none_of(m_tags.begin(), m_tags.end(),
-                         [&](const Tag& had)
-                         {
-                             return had.name == t;
-                         }))
+        const auto hasName = [&](const Tag& had)
+        {
+            return had.name == t;
+        };
+
+        if (t.startsWith(start) && !m_core->sorting()->isValue(t) && std::ranges::none_of(m_tags, hasName))
         {
             out << t;
         }
@@ -262,11 +266,12 @@ bool MachineAbout::add(const QString& typed)
     }
 
     const QString tag = QString::fromStdString(MachineTags::tidy(typed.toStdString()));
-    const auto had = std::find_if(m_tags.begin(), m_tags.end(),
-                                  [&](const Tag& t)
-                                  {
-                                      return t.name == tag;
-                                  });
+    const auto hasName = [&](const Tag& t)
+    {
+        return t.name == tag;
+    };
+
+    const auto had = std::ranges::find_if(m_tags, hasName);
     if (had == m_tags.end())
     {
         m_tags << Tag
@@ -287,11 +292,12 @@ bool MachineAbout::add(const QString& typed)
 
 void MachineAbout::flip(const QString& tag)
 {
-    const auto t = std::find_if(m_tags.begin(), m_tags.end(),
-                                [&](const Tag& x)
-                                {
-                                    return x.name == tag;
-                                });
+    const auto hasName = [&](const Tag& x)
+    {
+        return x.name == tag;
+    };
+
+    const auto t = std::ranges::find_if(m_tags, hasName);
 
     if (t == m_tags.end())
     {
@@ -340,23 +346,24 @@ void MachineAbout::save(const QString& note)
         return saveTags(note);
     }
 
-    m_core->sorting()->setValues(ids(), set,
-                                 [this, self = QPointer(this), note,
-                                  tags = !of(Added).isEmpty() || !of(Removed).isEmpty() ||
-                                         (!several() && note.trimmed() != this->note())](const QString& why)
-                                 {
-                                     if (!self)
-                                     {
-                                         return;
-                                     }
+    auto done = [this, self = QPointer(this), note,
+                 tags = !of(Added).isEmpty() || !of(Removed).isEmpty() ||
+                        (!several() && note.trimmed() != this->note())](const QString& why)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                                     if (!why.isEmpty())
-                                     {
-                                         return m_core->showNotice(why, ui_style::Tone::Danger);
-                                     }
+        if (!why.isEmpty())
+        {
+            return m_core->showNotice(why, ui_style::Tone::Danger);
+        }
 
-                                     tags ? saveTags(note) : m_core->showNotice(tr("Saved."), ui_style::Tone::Success);
-                                 });
+        tags ? saveTags(note) : m_core->showNotice(tr("Saved."), ui_style::Tone::Success);
+    };
+
+    m_core->sorting()->setValues(ids(), set, std::move(done));
 }
 
 void MachineAbout::saveTags(const QString& note)

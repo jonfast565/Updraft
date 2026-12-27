@@ -1,5 +1,9 @@
 #include "updraft/ui_style/Notifier.h"
 
+#include "updraft/ui_style/Notification.h"
+#include "updraft/ui_style/NotificationCategory.h"
+#include "updraft/ui_style/NotificationSink.h"
+
 namespace updraft::notify
 {
 
@@ -21,19 +25,14 @@ private:
     QSettings* m_s;
 };
 
-namespace
-{
-
-std::string s(const QString& q)
+std::string Notifier::s(const QString& q)
 {
     return q.toStdString();
 }
 
-QString q(const std::string& s)
+QString Notifier::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 Notifier::Notifier(NotificationSink* sink, QSettings* settings, QObject* parent)

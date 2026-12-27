@@ -68,11 +68,12 @@ void Contents::show(View view)
 void Contents::reselect(const std::string& name)
 {
     const auto shown = products();
-    const auto same = std::find_if(shown.begin(), shown.end(),
-                                   [&](const View::Software* s)
-                                   {
-                                       return s->name == name;
-                                   });
+    const auto hasName = [&](const View::Software* s)
+    {
+        return s->name == name;
+    };
+
+    const auto same = std::find_if(shown.begin(), shown.end(), hasName);
     m_row = same == shown.end() ? 0 : int(same - shown.begin());
 }
 
@@ -224,12 +225,12 @@ void Contents::look(Programs& programs)
 
     if (all && !m_view.programs)
     {
-        all->erase(std::remove_if(all->begin(), all->end(),
-                                  [](const Program& p)
-                                  {
-                                      return !p.service;
-                                  }),
-                   all->end());
+        const auto matches = [](const Program& p)
+        {
+            return !p.service;
+        };
+
+        all->erase(std::remove_if(all->begin(), all->end(), matches), all->end());
     }
 
     m_running.fill(std::move(all));
@@ -483,7 +484,8 @@ Contents::Task Contents::task(Action action, const std::string& answer) const
 {
     const std::string name = selected();
     const View::Package* p = m_shelf.chosen();
-    const std::string id = p ? p->id : std::string(), about = p ? p->name : std::string();
+    const std::string id = p ? p->id : std::string();
+    const std::string about = p ? p->name : std::string();
     std::string time = answer;
     std::replace(time.begin(), time.end(), ' ', 'T'); // one word on a command line
 
@@ -713,11 +715,12 @@ std::string Contents::problem(Action action, const std::string& answer, base::Ti
 
 int Contents::ready() const
 {
-    return int(std::count_if(m_view.software.begin(), m_view.software.end(),
-                             [](const View::Software& s)
-                             {
-                                 return s.canInstall && !s.skipped;
-                             }));
+    const auto matches = [](const View::Software& s)
+    {
+        return s.canInstall && !s.skipped;
+    };
+
+    return int(std::count_if(m_view.software.begin(), m_view.software.end(), matches));
 }
 
 bool Contents::passes(const View::Event& e) const

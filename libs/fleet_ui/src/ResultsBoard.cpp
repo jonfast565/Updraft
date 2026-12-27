@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ResultsBoard.h"
+
 #include "updraft/base/Text.h"
 
 #include <QClipboard>
@@ -15,14 +16,9 @@ using results::ResultFile;
 using results::Row;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString ResultsBoard::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 ResultsBoard::ResultsBoard(QObject* parent)
@@ -111,8 +107,6 @@ void ResultsBoard::onlyMachines(const QStringList& ids)
     }
 }
 
-// ---- filters ----
-
 QStringList ResultsBoard::outcomes()
 {
     QStringList out{ tr("Every outcome") };
@@ -191,29 +185,29 @@ void ResultsBoard::work()
     }
 
     m_working = true;
-    m_job.start(
-        [this, report = m_incoming, texts = m_texts, filter = m_filter](const std::atomic<bool>& cancelled)
+    auto err = [this, report = m_incoming, texts = m_texts, filter = m_filter](const std::atomic<bool>& cancelled)
+    {
+        const auto a = ResultsRead::answer(report, *texts, filter, cancelled);
+
+        if (!a)
         {
-            const auto a = ResultsRead::answer(report, *texts, filter, cancelled);
+            return BackgroundJob::Finish();
+        }
 
-            if (!a)
-            {
-                return BackgroundJob::Finish();
-            }
+        auto l1 = [this, a, report]
+        {
+            m_report = report; // together with the rows and groups that point into it
+            m_answer = std::move(*a);
+            m_working = false;
+            m_ready = true;
+            render();
+        };
 
-            return BackgroundJob::Finish(
-                [this, a, report]
-                {
-                    m_report = report; // together with the rows and groups that point into it
-                    m_answer = std::move(*a);
-                    m_working = false;
-                    m_ready = true;
-                    render();
-                });
-        });
+        return BackgroundJob::Finish(std::move(l1));
+    };
+
+    m_job.start(std::move(err));
 }
-
-// ---- what it is, in one of five ways ----
 
 int ResultsBoard::state() const
 {
@@ -289,11 +283,12 @@ QString ResultsBoard::note() const
 
 bool ResultsBoard::has(Row::Text t) const
 {
-    return std::any_of(m_report.rows.begin(), m_report.rows.end(),
-                       [t](const Row& r)
-                       {
-                           return r.text == t;
-                       });
+    auto hasText = [t](const Row& r)
+    {
+        return r.text == t;
+    };
+
+    return std::ranges::any_of(m_report.rows, std::move(hasText));
 }
 
 QString ResultsBoard::sealNote() const
@@ -328,8 +323,6 @@ int ResultsBoard::sealTone() const
                : locked() || has(Row::Text::Unchecked) || has(Row::Text::Unproven) ? Tone::Warning
                                                                                    : Tone::Neutral);
 }
-
-// ---- the parts ----
 
 void ResultsBoard::render()
 {
@@ -602,13 +595,13 @@ void ResultsBoard::renderValues()
     m_values.put(m_valueTable.sorted());
 }
 
-// ---- tables ----
-
 // Numbers before text, and as numbers.
 bool ResultsBoard::before(const QString& a, const QString& b)
 {
-    bool an = false, bn = false;
-    const double x = a.toDouble(&an), y = b.toDouble(&bn);
+    bool an = false;
+    bool bn = false;
+    const double x = a.toDouble(&an);
+    const double y = b.toDouble(&bn);
     return an && bn ? x < y : an != bn ? an : a.localeAwareCompare(b) < 0;
 }
 
@@ -632,18 +625,20 @@ QList<QVariantMap> ResultsBoard::Table::sorted() const
         return r.value(QStringLiteral("cells")).toStringList().value(sort);
     };
 
-    std::stable_sort(out.begin(), out.end(),
-                     [&](const QVariantMap& l, const QVariantMap& r)
-                     {
-                         const QString a = cell(l), b = cell(r);
+    const auto isBefore = [&](const QVariantMap& l, const QVariantMap& r)
+    {
+        const QString a = cell(l);
+        const QString b = cell(r);
 
-                         if (a.isEmpty() != b.isEmpty())
-                         {
-                             return b.isEmpty(); // nothing known is last either way
-                         }
+        if (a.isEmpty() != b.isEmpty())
+        {
+            return b.isEmpty(); // nothing known is last either way
+        }
 
-                         return down ? before(b, a) : before(a, b);
-                     });
+        return down ? before(b, a) : before(a, b);
+    };
+
+    std::ranges::stable_sort(out, isBefore);
     return out;
 }
 
@@ -693,8 +688,6 @@ void ResultsBoard::sortValues(int column)
     m_values.put(m_valueTable.sorted());
     emit changed();
 }
-
-// ---- taking it along ----
 
 void ResultsBoard::say(const QString& text, Tone tone)
 {
@@ -751,18 +744,20 @@ void ResultsBoard::saveTo(const QString& path, ResultFile::Format format)
 
     ResultFile::Options o = options();
     o.format = format;
-    m_saving.start(
-        [this, report = m_report, texts = m_texts, o, path](const std::atomic<bool>&)
+    auto err = [this, report = m_report, texts = m_texts, o, path](const std::atomic<bool>&)
+    {
+        bool ok = false;
+        const QString message = ResultsRead::save(path, report, *texts, o, &ok);
+        auto cancelled = [this, ok, message]
         {
-            bool ok = false;
-            const QString message = ResultsRead::save(path, report, *texts, o, &ok);
-            return BackgroundJob::Finish(
-                [this, ok, message]
-                {
-                    say(message, ok ? Tone::Success : Tone::Danger);
-                    emit saved(ok, message);
-                });
-        });
+            say(message, ok ? Tone::Success : Tone::Danger);
+            emit saved(ok, message);
+        };
+
+        return BackgroundJob::Finish(std::move(cancelled));
+    };
+
+    m_saving.start(std::move(err));
 }
 
 } // namespace updraft::fleet_ui

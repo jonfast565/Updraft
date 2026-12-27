@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MessageEndpoint.h                                                                   |
+// | Description: The local socket the tray app gets messages for the person at the screen from, and  |
+// |              says on that it has shown them.                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
@@ -10,8 +17,9 @@ namespace updraft::agent
 
 class MessageKeeper;
 
-// The local socket the tray app gets messages for the person at the screen from, and says on that it has shown them. Like the restart's
-// (RestartEndpoint) it is apart from the agent's main one, which a machine-wide agent closes to ordinary users.
+// The local socket the tray app gets messages for the person at the screen from, and says on that it has shown them.
+// Like the restart's (RestartEndpoint) it is apart from the agent's main one, which a machine-wide agent closes to
+// ordinary users.
 class UPDRAFT_AGENT_EXPORT MessageEndpoint
 {
 public:

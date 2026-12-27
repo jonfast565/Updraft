@@ -23,7 +23,7 @@ std::vector<std::string> Elevation::childArguments(const std::vector<std::string
     std::vector<std::string> full{ "--elevated" };
 
     // the child re-checks its own copy against what the parent saw; an explicit --sha256 is kept as given
-    const bool given = std::find(args.begin(), args.end(), "--sha256") != args.end();
+    const bool given = std::ranges::find(args, "--sha256") != args.end();
     if (!packageSha256.empty() && !given)
     {
         full.insert(full.end(), { "--sha256", packageSha256 });

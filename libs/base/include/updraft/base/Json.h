@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Json.h                                                                              |
+// | Description: A JSON value (RFC 8259).                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
+#include "updraft/base/JsonParseOptions.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,12 +19,6 @@
 
 namespace updraft::base
 {
-
-struct JsonParseOptions
-{
-    int maxDepth = 256;              // nesting of arrays/objects
-    bool refuseDuplicateKeys = true; // {"a":1,"a":2} is an error rather than "last one wins"
-};
 
 // A JSON value (RFC 8259). Numbers are doubles; objects keep their keys sorted, so dump() is deterministic.
 // Reading an absent key or a value of the wrong type yields a null/empty value or the caller's default, never throws.

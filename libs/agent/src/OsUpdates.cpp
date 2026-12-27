@@ -33,7 +33,8 @@ std::optional<std::vector<OsUpdates::MacItem>> OsUpdates::macList(std::string_vi
     for (const std::string& raw : Text::split(std::string(text), '\n'))
     {
         const std::string line = Text::trimmed(raw);
-        const bool star = line.starts_with("* Label: "), dash = line.starts_with("- Label: ");
+        const bool star = line.starts_with("* Label: ");
+        const bool dash = line.starts_with("- Label: ");
         if (star || dash)
         {
             const std::string label = Text::trimmed(line.substr(9));
@@ -93,7 +94,8 @@ PostureFact OsUpdates::macWaiting(std::string_view count, std::string_view lastC
     return now - *at > std::chrono::hours(24 * kFreshDays) ? PostureFact::unknown("stale") : PostureFact::of(double(n));
 }
 
-// Left out on purpose: what asks questions, what has a licence nobody here accepted, and new versions of Windows (their category).
+// Left out on purpose: what asks questions, what has a licence nobody here accepted, and new versions of Windows (their
+// category).
 const char* const OsUpdates::kWindowsInstall = R"PS($ErrorActionPreference = 'Stop'
 $only = @($env:UPDRAFT_WU_ONLY -split ';' | Where-Object { $_ })
 $skip = @($env:UPDRAFT_WU_SKIP -split ';' | Where-Object { $_ })
@@ -147,8 +149,8 @@ if ($todo.Count -gt 0) {
 
 const char* const OsUpdates::kWindowsPolicy = "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate";
 
-// The pause is the one group policy sets, for monthly fixes (Quality) and new versions (Feature) alike. A setting that is
-// not one of OURS belongs to somebody else and stays as it is.
+// The pause is the one group policy sets, for monthly fixes (Quality) and new versions (Feature) alike. A setting that
+// is not one of OURS belongs to somebody else and stays as it is.
 const char* const OsUpdates::kWindowsHolds = R"PS($ErrorActionPreference = 'Stop'
 $hide = @($env:UPDRAFT_WU_HIDE -split ';' | Where-Object { $_ })
 $show = @($env:UPDRAFT_WU_SHOW -split ';' | Where-Object { $_ })
@@ -219,11 +221,8 @@ std::vector<std::string> OsUpdates::powerShellArgs(const std::string& script)
     return { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script };
 }
 
-namespace
-{
-
 // "name=12" off the front of `words`; nullopt for anything else.
-std::optional<int> numbered(const std::string& word, const std::string& name)
+std::optional<int> OsUpdates::numbered(const std::string& word, const std::string& name)
 {
     std::int64_t n = 0;
 
@@ -235,14 +234,12 @@ std::optional<int> numbered(const std::string& word, const std::string& name)
     return int(n);
 }
 
-std::string lastLine(std::string_view output)
+std::string OsUpdates::lastLine(std::string_view output)
 {
     const std::string all = Text::trimmed(std::string(output));
     const std::size_t nl = all.find_last_of('\n');
     return Text::trimmed(nl == std::string::npos ? all : all.substr(nl + 1));
 }
-
-} // namespace
 
 std::optional<OsUpdates::WindowsResult> OsUpdates::windowsResult(std::string_view output)
 {
@@ -253,9 +250,11 @@ std::optional<OsUpdates::WindowsResult> OsUpdates::windowsResult(std::string_vie
         return std::nullopt;
     }
 
-    const auto installed = numbered(words[1], "installed"), failed = numbered(words[2], "failed"),
-               left = numbered(words[3], "left"), missing = numbered(words[4], "missing"),
-               restart = numbered(words[5], "restart");
+    const auto installed = numbered(words[1], "installed");
+    const auto failed = numbered(words[2], "failed");
+    const auto left = numbered(words[3], "left");
+    const auto missing = numbered(words[4], "missing");
+    const auto restart = numbered(words[5], "restart");
 
     if (!installed || !failed || !left || !missing || !restart || *restart > 1)
     {
@@ -281,8 +280,9 @@ std::optional<OsUpdates::WindowsHolds> OsUpdates::windowsHolds(std::string_view 
         return std::nullopt;
     }
 
-    const auto held = numbered(words[1], "held"), waiting = numbered(words[2], "waiting"),
-               failed = numbered(words[3], "failed");
+    const auto held = numbered(words[1], "held");
+    const auto waiting = numbered(words[2], "waiting");
+    const auto failed = numbered(words[3], "failed");
     const std::string pause = words[4].substr(6);
 
     if (!held || !waiting || !failed || (pause != "none" && pause != "set" && pause != "cleared" && pause != "managed"))
@@ -322,7 +322,8 @@ PostureFact OsUpdates::windowsWaitingKbs(int exitCode, std::string_view output)
 
     for (const std::string& raw : Text::split(std::string(output), '\n'))
     {
-        const std::string line = Text::trimmed(raw), head = "updraft-kb ";
+        const std::string line = Text::trimmed(raw);
+        const std::string head = "updraft-kb ";
         if (line.starts_with(head) && fleet::Packages::validKb(line.substr(head.size())) && kbs.size() < kMaxKbs)
         {
             kbs.insert(line.substr(head.size()));

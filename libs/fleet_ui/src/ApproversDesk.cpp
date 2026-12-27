@@ -27,13 +27,9 @@ using ui_style::Tone;
 namespace
 {
 
-const QString kFleet = QStringLiteral("fleet"), kTrust = QStringLiteral("trust");
+const QString kFleet = QStringLiteral("fleet");
+const QString kTrust = QStringLiteral("trust");
 constexpr std::size_t kMostLate = 50; // shown; the figure says how many there are
-
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
 
 QString pick(bool save)
 {
@@ -43,6 +39,11 @@ QString pick(bool save)
                 : QFileDialog::getOpenFileName(nullptr, ApproversDesk::tr("Open answer"), {}, filter);
 }
 
+}
+
+QString ApproversDesk::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 ApproversDesk::ApproversDesk(ConsoleCore* core, QObject* parent)
@@ -59,14 +60,15 @@ ApproversDesk::ApproversDesk(ConsoleCore* core, QObject* parent)
     connect(&m_work, &ApprovalsDesk::said, core, &ConsoleCore::showNotice);
     connect(&m_work, &ApprovalsDesk::trustTaken, core->fleetTrust(), &FleetTrust::refresh);
     connect(core->fleetTrust(), &FleetTrust::changed, this, &ApproversDesk::show);
-    connect(core->client(), &QtFleetClient::machinesChanged, this,
-            [this]
-            {
-                if (m_work.round())
-                {
-                    show();
-                }
-            });
+    const auto onMachinesChanged = [this]
+    {
+        if (m_work.round())
+        {
+            show();
+        }
+    };
+
+    connect(core->client(), &QtFleetClient::machinesChanged, this, onMachinesChanged);
     connect(&m_rights, &RightsForm::wanted, this, &ApproversDesk::ask);
 }
 
@@ -79,9 +81,8 @@ void ApproversDesk::empty()
     m_work.forget();
 }
 
-// ---- the list
-
-// Whether the root chosen on this computer approved what the server handed out. Nothing it says about anybody counts before that.
+// Whether the root chosen on this computer approved what the server handed out. Nothing it says about anybody counts
+// before that.
 void ApproversDesk::check()
 {
     m_doubt.clear();
@@ -145,33 +146,35 @@ void ApproversDesk::show()
     const auto add = [&](const QString& key, const QString& group, const QString& text, const QString& line,
                          Tone tone = Tone::Neutral)
     {
-        if (m_search.isEmpty() || text.contains(m_search.trimmed(), Qt::CaseInsensitive) ||
-            line.contains(m_search.trimmed(), Qt::CaseInsensitive))
+        if (!m_search.isEmpty() && !text.contains(m_search.trimmed(), Qt::CaseInsensitive) &&
+            !line.contains(m_search.trimmed(), Qt::CaseInsensitive))
         {
-            rows << QVariantMap
-            {
-                {
-                    "key",
-                    key
-                },
-                {
-                    "group",
-                    group
-                },
-                {
-                    "text",
-                    text
-                },
-                {
-                    "line",
-                    line
-                },
-                {
-                    "tone",
-                    int(tone)
-                }
-            };
+            return;
         }
+
+        rows << QVariantMap
+        {
+            {
+                "key",
+                key
+            },
+            {
+                "group",
+                group
+            },
+            {
+                "text",
+                text
+            },
+            {
+                "line",
+                line
+            },
+            {
+                "tone",
+                int(tone)
+            }
+        };
     };
 
     if (m_work.round())
@@ -251,8 +254,6 @@ void ApproversDesk::setChosen(const QString& key)
     m_mode.reset();
     look();
 }
-
-// ---- what is chosen
 
 void ApproversDesk::look()
 {
@@ -501,8 +502,8 @@ QString ApproversDesk::about() const
         return {};
     }
 
-    const QString state = ApproverChange::stateOf(*m_account, Time::now()),
-                  kind = ApproverChange::kindName(m_account->kind);
+    const QString state = ApproverChange::stateOf(*m_account, Time::now());
+    const QString kind = ApproverChange::kindName(m_account->kind);
     return state.isEmpty() ? kind : tr("%1 · %2").arg(kind, state);
 }
 
@@ -547,8 +548,6 @@ QString ApproversDesk::advice() const
 
     return tr("Nothing proves who asked. Have them read out the fingerprint, by phone for example.");
 }
-
-// ---- what can be done, and why not
 
 QString ApproversDesk::whyNot() const
 {
@@ -656,8 +655,6 @@ QString ApproversDesk::whyNotMode() const
     return m_mode ? QString() : tr("Nothing is different.");
 }
 
-// ---- doing it
-
 // A list this computer can't vouch for is said once more where the root's key is asked for.
 void ApproversDesk::ask(ApproverChange change)
 {
@@ -666,28 +663,28 @@ void ApproversDesk::ask(ApproverChange change)
         change.warning = change.warning.isEmpty() ? m_doubt : m_doubt + u' ' + change.warning;
     }
 
-    m_root.ask(change,
-               [this, change](const std::string& root)
-               {
-                   const auto then = [self = QPointer(this)](bool ok)
-                   {
-                       if (self && ok)
-                       {
-                           self->m_mode.reset();
-                           self->look();
-                       }
-                   };
+    auto peer = [this, change](const std::string& root)
+    {
+        const auto then = [self = QPointer(this)](bool ok)
+        {
+            if (self && ok)
+            {
+                self->m_mode.reset();
+                self->look();
+            }
+        };
 
-                   if (change.edit)
-                   {
-                       m_work.change(root, change.lasting ? change.lasting(m_root.shorter()) : change.edit, change.done,
-                                     then);
-                   }
-                   else
-                   {
-                       m_work.renewAll(root, then);
-                   }
-               });
+        if (change.edit)
+        {
+            m_work.change(root, change.lasting ? change.lasting(m_root.shorter()) : change.edit, change.done, then);
+        }
+        else
+        {
+            m_work.renewAll(root, then);
+        }
+    };
+
+    m_root.ask(change, std::move(peer));
 }
 
 void ApproversDesk::renewAll()
@@ -747,13 +744,12 @@ void ApproversDesk::changeRights()
 
 void ApproversDesk::offerMachines()
 {
-    m_rights.offer(
-        m_core->client()->machines(),
-        [this](const QString& id)
-        {
-            return m_core->joinDesk()->doubt(id);
-        },
-        m_core->client()->server().host());
+    const auto body = [this](const QString& id)
+    {
+        return m_core->joinDesk()->doubt(id);
+    };
+
+    m_rights.offer(m_core->client()->machines(), body, m_core->client()->server().host());
 }
 
 void ApproversDesk::dropOld()
@@ -821,8 +817,7 @@ QString ApproversDesk::newNameProblem() const
     }
 
     const auto& gone = m_work.file()->revoked;
-    return std::find(gone.begin(), gone.end(), id) == gone.end() ? QString()
-                                                                 : tr("That name was revoked and is never used again.");
+    return std::ranges::find(gone, id) == gone.end() ? QString() : tr("That name was revoked and is never used again.");
 }
 
 void ApproversDesk::replaceServer()
@@ -835,8 +830,6 @@ void ApproversDesk::replaceServer()
     const std::string name = m_newName.trimmed().toStdString();
     m_forAutomation ? m_work.replaceAutomation(name) : m_work.replaceServer(name);
 }
-
-// ---- a root on another computer
 
 void ApproversDesk::saveRequests()
 {

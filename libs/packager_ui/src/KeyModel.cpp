@@ -1,5 +1,8 @@
 #include "updraft/packager_ui/KeyModel.h"
 
+#include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRing.h"
+
 #include <QFileDialog>
 #include <QFileInfo>
 

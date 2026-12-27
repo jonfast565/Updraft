@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AsOf.h                                                                              |
+// | Description: What is said over a list that could not be asked for again: from when it is.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QCoreApplication>
 #include <QDateTime>

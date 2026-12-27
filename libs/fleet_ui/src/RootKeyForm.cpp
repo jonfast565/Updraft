@@ -2,8 +2,9 @@
 
 #include "updraft/base/Secret.h"
 #include "updraft/fleet_ui/Recent.h"
-#include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
+#include "updraft/keys/KnownFleet.h"
 
 #include <QFileDialog>
 
@@ -17,12 +18,12 @@ namespace
 
 const QString kKind = QStringLiteral("root-key");
 
-std::string rootKeyId()
+}
+
+std::string RootKeyForm::rootKeyId()
 {
     const auto root = keys::KnownFleet::shared().root();
     return root ? root->key() : std::string();
-}
-
 }
 
 RootKeyForm::RootKeyForm(QObject* parent)
@@ -144,7 +145,8 @@ void RootKeyForm::approve()
         return;
     }
 
-    std::string why, key = load(&why);
+    std::string why;
+    std::string key = load(&why);
 
     if (why.empty())
     {

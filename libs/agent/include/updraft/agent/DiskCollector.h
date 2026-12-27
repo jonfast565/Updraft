@@ -1,7 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DiskCollector.h                                                                     |
+// | Description: Reports each local volume and the health of its disks, only reading and never       |
+// |              waking a sleeping one.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Every local volume of the machine and the health of its disks, for report.disks. It only reads: the system's own calls, and tools by
-// absolute path with fixed arguments and a time limit, as PostureCollector. Network and pseudo file systems are left out before anything
-// asks them for their size: a server that is gone would hold the question up. What can't be found out is unknown with a reason.
+#include "updraft/base/XmlElement.h"
+// Every local volume of the machine and the health of its disks, for report.disks. It only reads: the system's own
+// calls, and tools by absolute path with fixed arguments and a time limit, as PostureCollector. Network and pseudo file
+// systems are left out before anything asks them for their size: a server that is gone would hold the question up. What
+// can't be found out is unknown with a reason.
 
 #include "updraft/agent/Export.h"
 #include "updraft/agent/PostureCollector.h"
@@ -29,7 +38,10 @@ public:
     // Linux, "" or a fake tree. A place to mount and what is mounted there; the size comes from `space`.
     struct Mount
     {
-        std::string device, type, source, at;
+        std::string device;
+        std::string type;
+        std::string source;
+        std::string at;
     };
 
     static std::vector<Mount> localMounts(std::string_view mountinfo); // each file system once, by its shortest path
@@ -43,6 +55,12 @@ public:
     static bool isVirtual(std::string_view model); // its health would be the hypervisor's word for nothing
 
 private:
+    static const base::XmlElement* valueOf(const base::XmlElement& dict, std::string_view key);
+    static std::optional<base::XmlElement> rootDict(std::string_view plist);
+    static std::string textOf(const base::XmlElement& dict, std::string_view key);
+    static std::string unescaped(std::string_view s);
+    static std::string poolOf(const DiskCollector::Mount& m);
+
     static std::vector<Disk> mac(const Exec& exec);
     static void systemVolumes(DiskReport* out); // macOS, Windows, Haiku
     static std::vector<Disk> windows();         // DiskWindows.cpp

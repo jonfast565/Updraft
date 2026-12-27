@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/CommandDraft.h"
 
 using updraft::base::Crypto;

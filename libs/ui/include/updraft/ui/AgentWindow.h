@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AgentWindow.h                                                                       |
+// | Description: The agent's window (qml/AgentMain.qml) on an AgentDesk.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/AgentDesk.h"
 #include "updraft/ui/Export.h"

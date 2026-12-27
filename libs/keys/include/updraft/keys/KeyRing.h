@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KeyRing.h                                                                           |
+// | Description: The approval keys kept on this computer.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/keys/Export.h"
+#include "updraft/keys/SavedKey.h"
+#include "updraft/keys/State.h"
 #include "updraft/secret_store/SecretStore.h"
 
 #include <chrono>
@@ -10,30 +18,15 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace updraft::keys
 {
 
-enum class State
-{
-    Active,
-    Retired,
-    Next
-}; // retired: approves nothing any more, but still opens what was sealed to it; next: approves nothing yet
-
-// One of this person's keys. What it may approve is in the trust file, under their account. What is known without asking the system for its secret.
-struct UPDRAFT_KEYS_EXPORT SavedKey
-{
-    std::string publicKey; // 32 raw bytes
-    State state = State::Active;
-    std::string added; // RFC 3339, UTC
-};
-
-// The approval keys kept on this computer. The secrets are in the system's secret store; which there are, and what for, is
-// in a file, so asking "is one saved?" never brings up the system's own prompt. A secret is read when first needed and then
-// held in memory until the program ends. Safe to use from several threads, and from several programs one after the other.
+// The approval keys kept on this computer. The secrets are in the system's secret store; which there are, and what for,
+// is in a file, so asking "is one saved?" never brings up the system's own prompt. A secret is read when first needed
+// and then held in memory until the program ends. Safe to use from several threads, and from several programs one after
+// the other.
 class UPDRAFT_KEYS_EXPORT KeyRing
 {
 public:
@@ -57,8 +50,10 @@ public:
 
     struct Loaded
     {
-        std::string key, error; // 64 raw bytes, or why not in one sentence
-        bool refused = false;   // the store would not hand it out
+        // 64 raw bytes, or why not in one sentence
+        std::string key;
+        std::string error;
+        bool refused = false; // the store would not hand it out
 
         bool ok() const { return !key.empty(); }
     };
@@ -72,7 +67,8 @@ public:
     // Saves `key` as the one that approves. The one it takes the place of is retired.
     bool add(const std::string& key, std::string* why);
     bool remove(const std::string& publicKey, std::string* why);
-    // The second slot, while a key waits for its certificate: saved, but approver() goes on giving the one before. One at a time.
+    // The second slot, while a key waits for its certificate: saved, but approver() goes on giving the one before. One
+    // at a time.
     bool addNext(const std::string& key, std::string* why);
     std::optional<SavedKey> next() const;
     bool activateNext(std::string* why);           // it approves from now on, and the one before is retired
@@ -84,7 +80,8 @@ public:
         std::string key;
     };
 
-    // Takes keys back from a backup. What is here already stays as it is, and a key in use stays in use: how many were new.
+    // Takes keys back from a backup. What is here already stays as it is, and a key in use stays in use: how many were
+    // new.
     std::optional<int> restore(const std::vector<Entry>& entries, std::string* why);
 
     // The GitHub token used to publish, one for each API address; "" when none is saved. It approves nothing.
@@ -98,9 +95,9 @@ public:
     // Whether the key with that fingerprint is one this computer approves with or waits to: its owner sits here.
     bool holds(const std::string& fingerprint) const;
 
-    // The fleet's root key, for whoever chose to keep it here rather than offline. By the root's public key; one at a time. It is never among
-    // the keys above: it approves trust files only. It stays 30 days, and the only copy there is stays until there is another: a fleet
-    // without its root key can't be changed any more.
+    // The fleet's root key, for whoever chose to keep it here rather than offline. By the root's public key; one at a
+    // time. It is never among the keys above: it approves trust files only. It stays 30 days, and the only copy there
+    // is stays until there is another: a fleet without its root key can't be changed any more.
     static constexpr std::chrono::hours kRootStays{ 30 * 24 };
 
     struct SavedRoot
@@ -128,9 +125,12 @@ private:
     {
         std::vector<SavedKey> keys;
         std::vector<std::string> github;
-        std::string root, rootSaved;
+        std::string root;
+        std::string rootSaved;
         bool rootCopied = false;
     };
+
+    static std::unique_ptr<KeyRing>& current();
 
     std::optional<Index> readIndex(std::string* why) const;
     bool writeIndex(const Index& index, std::string* why);
@@ -147,7 +147,9 @@ private:
     mutable std::recursive_mutex m_mutex;
     std::shared_ptr<secret_store::SecretStore> m_store;
     std::function<base::TimePoint()> m_clock = base::Time::now;
-    std::string m_file, m_text;                  // m_text: the index when there is no file
+    // m_text: the index when there is no file
+    std::string m_file;
+    std::string m_text;
     std::map<std::string, std::string> m_loaded; // by public key
     std::map<std::string, Loaded> m_failed;
     std::map<std::string, std::string> m_tokens; // by API address

@@ -1,6 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HelperLink.h                                                                        |
+// | Description: The boot server's line to the boot helper (libs/boot_helper): asks which network it |
+// |              has, then lets it run dnsmasq there.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/boot_net/DnsmasqRunner.h"
+#include "updraft/boot_net/BootHost.h"
+#include "updraft/boot_net/BootNetwork.h"
+#include "updraft/boot_net/DhcpLease.h"
+#include "updraft/boot_net/Problem.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/io/Timer.h"
 #include "updraft/ipc/AsyncClient.h"
@@ -14,8 +24,9 @@
 namespace updraft::agent
 {
 
-// The boot server's line to the boot helper (libs/boot_helper): asks which network it has, then lets it run dnsmasq there. A helper that is
-// missing, refuses or goes away is tried again until this goes away; dnsmasq ends with the connection. Reactor's thread only.
+// The boot server's line to the boot helper (libs/boot_helper): asks which network it has, then lets it run dnsmasq
+// there. A helper that is missing, refuses or goes away is tried again until this goes away; dnsmasq ends with the
+// connection. Reactor's thread only.
 class UPDRAFT_AGENT_EXPORT HelperLink
 {
 public:

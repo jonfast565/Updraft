@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApprovalMode.h                                                                      |
+// | Description: How much needs a person: three starting points for the rights in a trust file.      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
+#include "updraft/model/Account.h"
 #include "updraft/model/TrustFile.h"
 
 #include <optional>
@@ -11,10 +18,11 @@
 namespace updraft::fleet
 {
 
-// How much needs a person: three starting points for the rights in a trust file. Each account can be changed afterwards.
+// How much needs a person: three starting points for the rights in a trust file. Each account can be changed
+// afterwards.
 //   central     the fleet server approves everyday work; one person's key for the rest
-//   two-people  the same, but what runs code on a machine needs two; live sessions are off, because one person in one could do all of it alone
-//   people      the fleet server approves nothing
+//   two-people  the same, but what runs code on a machine needs two; live sessions are off, because one person in one
+//   could do all of it alone people      the fleet server approves nothing
 class UPDRAFT_FLEET_EXPORT ApprovalMode
 {
 public:
@@ -36,6 +44,9 @@ public:
 
     static Change change(Kind to, const TrustFile& file);
     static bool fleetServer(const Account& a); // a service that is neither a build nor an activation server
+
+private:
+    static const std::vector<std::pair<ApprovalMode::Kind, std::string>>& names();
 };
 
 } // namespace updraft::fleet

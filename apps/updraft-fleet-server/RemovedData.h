@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RemovedData.h                                                                       |
+// | Description: What the sweep took away, so an answer can say "removed after 30 days" instead of   |
+// |              "unknown" or an empty log.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "RetentionPolicy.h"
 #include "updraft/base/Json.h"
@@ -34,13 +41,14 @@ public:
     // left out, so they neither come back nor start over. *dropped says how many; the agent is told they arrived.
     Json withoutLate(const Json& reports, int* dropped) const;
 
-    // The admin API's answers, completed: "output_removed" on each job, machine or install whose text is gone, "removed"
-    // on a page of output, and "kept_days" where a list only goes back that far.
+    // The admin API's answers, completed: "output_removed" on each job, machine or install whose text is gone,
+    // "removed" on a page of output, and "kept_days" where a list only goes back that far.
     void annotateJobs(Json* answer) const;                                 // GET /admin/jobs
     void annotateMachines(const std::string& command, Json* answer) const; // GET /admin/commands/<id>/machines
     void annotateInstalls(const std::string& machine, Json* answer) const; // GET /admin/machines/<id>/installs
     void annotateOutput(const std::string& id, const std::string& machine, Json* answer) const;
-    // What GET /admin/commands/<id>/... or .../installs/<log>/output says about something removed; nullopt = never known.
+    // What GET /admin/commands/<id>/... or .../installs/<log>/output says about something removed; nullopt = never
+    // known.
     std::optional<Json> commandAnswer(const std::string& id) const;
     std::optional<Json> installAnswer(const std::string& machine, const std::string& log) const;
 

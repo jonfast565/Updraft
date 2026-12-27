@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Controller.h                                                                        |
+// | Description: The one window, and updraft-client doing the work.                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientTask.h"
 #include "MacPrograms.h"
@@ -16,7 +22,9 @@
     NSWindow* m_window;
     MainView* m_view;
     updraft::macosx::MacPrograms* m_programs;
-    NSTimer *m_timer, *m_looks; // the second: while the programs are open
+    // the second: while the programs are open
+    NSTimer* m_timer;
+    NSTimer* m_looks;
 }
 - (id)initWithFolder:(NSString*)folder;
 - (updraft::legacy::Contents*)contents;

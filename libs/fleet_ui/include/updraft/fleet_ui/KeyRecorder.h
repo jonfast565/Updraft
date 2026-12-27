@@ -1,9 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KeyRecorder.h                                                                       |
+// | Description: Hears one key combination while it has the keyboard.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
+#include <QKeyEvent>
 #include <QQuickItem>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace updraft::fleet_ui
@@ -33,6 +41,8 @@ protected:
     void focusOutEvent(QFocusEvent* e) override;
 
 private:
+    static std::optional<std::uint16_t> named(const QKeyEvent& e);
+
     void finish(std::uint16_t key);
     bool m_listening = false;
     std::vector<std::uint16_t> m_held; // modifiers, in the order they went down

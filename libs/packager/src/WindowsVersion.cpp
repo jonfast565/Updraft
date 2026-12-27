@@ -40,7 +40,8 @@ void WindowsVersion::parse(std::string_view block)
     }
 
     const Bytes b(block);
-    const auto high = b.u32(fixed + 16), low = b.u32(fixed + 20);
+    const auto high = b.u32(fixed + 16);
+    const auto low = b.u32(fixed + 20);
 
     if (!high || !low)
     {

@@ -1,5 +1,7 @@
 #include "updraft/legacy/SoftwareIcons.h"
 
+#include "Corner.h"
+#include "Drawn.h"
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/Release.h"
@@ -13,15 +15,6 @@ namespace updraft::legacy
 
 namespace
 {
-
-constexpr int kGlyph = 12;
-
-struct Drawn
-{
-    std::string_view category;
-    std::uint8_t red, green, blue;
-    std::array<std::string_view, kGlyph> rows;
-};
 
 constexpr Drawn kDrawn[] =
 {
@@ -117,15 +110,6 @@ constexpr Drawn kDrawn[] =
     }, // a gear
 };
 
-constexpr int kMark = 13;
-
-struct Corner
-{
-    SoftwareOffer::Mark mark;
-    std::uint8_t red, green, blue;
-    std::array<std::string_view, kMark> rows;
-};
-
 constexpr Corner kCorners[] =
 {
     // in colours that every screen has
@@ -162,8 +146,9 @@ void draw(const Drawn& d, int side, std::string* out)
     {
         for (int x = 0; x < side; ++x)
         {
-            const int row = y / scale - 2, column = x / scale - 2;
-            const bool inside = row >= 0 && row < kGlyph && column >= 0 && column < kGlyph;
+            const int row = y / scale - 2;
+            const int column = x / scale - 2;
+            const bool inside = row >= 0 && row < Drawn::kGlyph && column >= 0 && column < Drawn::kGlyph;
             const bool dark = x == 0 || y == 0 || x == side - 1 || y == side - 1 ||
                               (inside && d.rows[std::size_t(row)][std::size_t(column)] == '#');
             out->append(dark ? std::string_view(ink, 4) : std::string_view("\xff\xff\xff\xff", 4));
@@ -171,7 +156,7 @@ void draw(const Drawn& d, int side, std::string* out)
     }
 }
 
-} // namespace
+}
 
 SoftwareIcons::SoftwareIcons(Host& host, const Config& config, const std::string& folder)
     : m_host(host),
@@ -206,7 +191,9 @@ void SoftwareIcons::fetch(const std::vector<std::string>& wanted)
         }
     }
 
-    int fetched = 0, failed = 0; // two in a row: the server is slow or has none, and each costs patience
+    // two in a row: the server is slow or has none, and each costs patience
+    int fetched = 0;
+    int failed = 0;
     for (const std::string& hash : wanted)
     {
         std::string why;
@@ -254,18 +241,20 @@ std::string SoftwareIcons::picture(const std::string& bytes, const std::string& 
 // At the lower right, with a white line around it that keeps it apart from the picture.
 std::string SoftwareIcons::marked(std::string picture, SoftwareOffer::Mark mark)
 {
-    const auto it = std::find_if(std::begin(kCorners), std::end(kCorners),
-                                 [mark](const Corner& c)
-                                 {
-                                     return c.mark == mark;
-                                 });
+    auto hasMark = [mark](const Corner& c)
+    {
+        return c.mark == mark;
+    };
+
+    const auto it = std::find_if(std::begin(kCorners), std::end(kCorners), std::move(hasMark));
 
     if (it == std::end(kCorners) || picture.size() != SoftwareIcon::kPlainBytes)
     {
         return picture;
     }
 
-    constexpr int side = SoftwareIcon::kLarge, from = side - kMark;
+    constexpr int side = SoftwareIcon::kLarge;
+    constexpr int from = side - Corner::kMark;
     const char ink[] = { char(it->red), char(it->green), char(it->blue), char(0xff) };
     for (int y = from - 1; y < side; ++y)
     {
@@ -294,7 +283,8 @@ void SoftwareIcons::nearest(int (&rgb)[3], Colours colours)
         return;
     }
 
-    int best[3] = {}, least = -1;
+    int best[3] = {};
+    int least = -1;
     const auto offer = [&](int r, int g, int b)
     {
         const int away = (rgb[0] - r) * (rgb[0] - r) + (rgb[1] - g) * (rgb[1] - g) + (rgb[2] - b) * (rgb[2] - b);
@@ -338,8 +328,10 @@ std::string SoftwareIcons::on(const std::string& picture, int side, SoftwareIcon
         for (int x = 0; x < side; ++x)
         {
             const SoftwareIcon::Pixel p = SoftwareIcon::at(picture, side, x, y);
-            const int from[3] = { p.red, p.green, p.blue }, below[3] = { paper.red, paper.green, paper.blue };
-            int wanted[3], got[3];
+            const int from[3] = { p.red, p.green, p.blue };
+            const int below[3] = { paper.red, paper.green, paper.blue };
+            int wanted[3];
+            int got[3];
 
             for (int c = 0; c < 3; ++c)
             {
@@ -351,9 +343,9 @@ std::string SoftwareIcons::on(const std::string& picture, int side, SoftwareIcon
 
             for (int c = 0; c < 3; ++c)
             {
-                const int all = wanted[c] - got[c], error = colours == Colours::Sixteen
-                                                                ? all * 3 / 4
-                                                                : all; // with so few colours, less of it is calmer
+                // with so few colours, less of it is calmer
+                const int all = wanted[c] - got[c];
+                const int error = colours == Colours::Sixteen ? all * 3 / 4 : all;
                 at(0, x + 1)[c] += 7 * error;
                 at(1, x - 1)[c] += 3 * error;
                 at(1, x)[c] += 5 * error;
@@ -371,11 +363,12 @@ std::string SoftwareIcons::on(const std::string& picture, int side, SoftwareIcon
 
 std::string SoftwareIcons::drawn(const std::string& category)
 {
-    const auto it = std::find_if(std::begin(kDrawn), std::end(kDrawn),
-                                 [&](const Drawn& d)
-                                 {
-                                     return d.category == category;
-                                 });
+    const auto hasCategory = [&](const Drawn& d)
+    {
+        return d.category == category;
+    };
+
+    const auto it = std::find_if(std::begin(kDrawn), std::end(kDrawn), hasCategory);
     const Drawn& d = it == std::end(kDrawn) ? kDrawn[0] : *it;
     std::string out;
     out.reserve(SoftwareIcon::kPlainBytes);

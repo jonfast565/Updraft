@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskConsent.h                                                                       |
+// | Description: Asks the person at this machine whether someone may see or control it.              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 #include "updraft/ui/Notice.h"
@@ -8,7 +14,8 @@
 namespace updraft::ui
 {
 
-// Asks the person at this machine whether someone may see or control it. Closing it, Esc, Return and no answer all mean Deny.
+// Asks the person at this machine whether someone may see or control it. Closing it, Esc, Return and no answer all mean
+// Deny.
 class UPDRAFT_UI_EXPORT DeskConsent : public Notice
 {
     Q_OBJECT
@@ -26,7 +33,8 @@ public:
         bool control = false; // else only seeing
         int minutes = 0;
         QString macro; // set: play this macro instead of sharing the screen
-        int steps = 0, seconds = 0;
+        int steps = 0;
+        int seconds = 0;
         bool pausesForYou = true;    // a macro stops when the person uses the mouse; false where that cannot be told
         bool desktopAsksToo = false; // Wayland: the desktop's own dialog follows
         bool holds = false;          // their own mouse and keyboard may do nothing meanwhile
@@ -61,10 +69,13 @@ private:
     static QString askerText(const Ask& a);
     static QString detailText(const Ask& a);
     void end(bool allowed);
-    QString m_title, m_question, m_details;
+    QString m_title;
+    QString m_question;
+    QString m_details;
     QTimer m_timer;
     int m_left;
-    bool m_allowed = false, m_ended = false;
+    bool m_allowed = false;
+    bool m_ended = false;
 };
 
 } // namespace updraft::ui

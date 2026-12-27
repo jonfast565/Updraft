@@ -1,31 +1,47 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachinesCommand.h                                                                   |
+// | Description: updraftctl fleet enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings:     |
+// |              which machines belong to the fleet, and what they are set to.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
 #include "updraft/keys/MachineDesk.h"
 
 #include <map>
-
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
-// updraftctl fleet enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings: which machines belong to the fleet, and what they are set to.
+// updraftctl fleet enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings: which machines belong to the fleet,
+// and what they are set to.
 class MachinesCommand
 {
 public:
     static bool owns(const std::string& verb);
     static int run(const std::vector<std::string>& args); // the verb and its arguments
 
-    // A value as typed, by what the setting holds: true, 60, ask, "a,b" for a list, JSON for the rest. nullopt and why when it does not fit.
+    // A value as typed, by what the setting holds: true, 60, ask, "a,b" for a list, JSON for the rest. nullopt and why
+    // when it does not fit.
     static std::optional<updraft::base::Json> valueOf(const std::string& path, const std::string& text,
                                                       std::string* why);
 
-    // The key --key or UPDRAFT_APPROVAL_KEY names, in a ring of its own, else this computer's saved ones. nullptr and *why when it can't be read.
+    // The key --key or UPDRAFT_APPROVAL_KEY names, in a ring of its own, else this computer's saved ones. nullptr and
+    // *why when it can't be read.
     static std::shared_ptr<updraft::keys::KeyRing> ringFor(const updraft::base::CommandLine& p, std::string* why);
 
 private:
     using Json = updraft::base::Json;
+
+    static updraft::base::CommandLine options();
+    static std::string standing(const updraft::certs::EnrolledMachine& m);
+    static std::string nameOf(const updraft::certs::EnrolledMachine& m,
+                              const std::map<std::string, std::string>& called);
+    static std::string nameNote(const updraft::certs::EnrolledMachine& m,
+                                const std::map<std::string, std::string>& called);
 
     explicit MachinesCommand(const updraft::base::CommandLine& p)
         : m_p(p)

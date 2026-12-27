@@ -2,6 +2,9 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/results/Group.h"
+#include "updraft/results/Groups.h"
+#include "updraft/results/PlainText.h"
 
 #include <algorithm>
 #include <fstream>
@@ -54,8 +57,8 @@ public:
 private:
     void put(std::string_view s) { m_ok = m_ok && m_sink(s); }
 
-    // A machine's text without anything a terminal would act on. Whole lines are cleaned at a time, so a sequence cut by
-    // the edge of a piece is still seen; a very long line goes out in parts.
+    // A machine's text without anything a terminal would act on. Whole lines are cleaned at a time, so a sequence cut
+    // by the edge of a piece is still seen; a very long line goes out in parts.
     void body(const std::string& key, bool csvQuotes = false)
     {
         std::string held;
@@ -72,22 +75,23 @@ private:
             put(csvQuotes ? Text::replaceAll(t, "\"", "\"\"") : t);
         };
 
-        m_texts.read(key,
-                     [&](std::string_view p)
-                     {
-                         held.append(p);
-                         const std::size_t end = held.rfind('\n');
+        const auto out = [&](std::string_view p)
+        {
+            held.append(p);
+            const std::size_t end = held.rfind('\n');
 
-                         if (end == std::string::npos && held.size() < 1024 * 1024)
-                         {
-                             return m_ok;
-                         }
+            if (end == std::string::npos && held.size() < 1024 * 1024)
+            {
+                return m_ok;
+            }
 
-                         const std::size_t n = end == std::string::npos ? held.size() : end + 1;
-                         send(std::string_view(held).substr(0, n));
-                         held.erase(0, n);
-                         return m_ok;
-                     });
+            const std::size_t n = end == std::string::npos ? held.size() : end + 1;
+            send(std::string_view(held).substr(0, n));
+            held.erase(0, n);
+            return m_ok;
+        };
+
+        m_texts.read(key, out);
         send(held);
 
         if (!csvQuotes && last != '\n')
@@ -223,7 +227,10 @@ private:
     void json()
     {
         const Summary s = m_r.summary();
-        Json pushes = Json::Array{}, rings = Json::Array{}, by = Json::Object{}, exits = Json::Object{};
+        Json pushes = Json::Array{};
+        Json rings = Json::Array{};
+        Json by = Json::Object{};
+        Json exits = Json::Object{};
 
         for (const Push& p : m_r.pushes)
         {
@@ -307,7 +314,8 @@ private:
             return Json(key);
         };
 
-        Json checks = Json::Array{}, o;
+        Json checks = Json::Array{};
+        Json o;
 
         for (const std::string& c : r.failedChecks)
         {
@@ -403,11 +411,12 @@ bool ResultFile::save(const std::string& path, const Report& r, const TextStore&
     }
 
     std::ofstream out(base::Fs::path(part), std::ios::binary | std::ios::app);
-    const bool written = write(r, texts, o,
-                               [&out](std::string_view s)
-                               {
-                                   return bool(out.write(s.data(), std::streamsize(s.size())));
-                               });
+    const auto sink = [&out](std::string_view s)
+    {
+        return bool(out.write(s.data(), std::streamsize(s.size())));
+    };
+
+    const bool written = write(r, texts, o, sink);
     out.close();
     std::error_code ec;
 

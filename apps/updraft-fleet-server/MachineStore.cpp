@@ -1,18 +1,26 @@
 #include "MachineStore.h"
-#include "ComplianceHistory.h"
+
 #include "AccountStore.h"
 #include "AdminTermStore.h"
+#include "ComplianceHistory.h"
 #include "DiskStore.h"
-#include "SystemStore.h"
-#include "SoftwareStore.h"
-#include "WakeStore.h"
 #include "FleetFields.h"
+#include "SoftwareStore.h"
+#include "SystemStore.h"
+#include "WakeStore.h"
 
-#include "updraft/fleet/Approvers.h"
 #include "updraft/base/Text.h"
-#include "updraft/model/ComputerDetails.h"
+#include "updraft/db/Transaction.h"
+#include "updraft/fleet/ApprovedBy.h"
+#include "updraft/fleet/Approver.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/Presence.h"
+#include "updraft/fleet/PresenceClassifier.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/fleet/RuleEngine.h"
+#include "updraft/fleet/RuleParser.h"
+#include "updraft/model/ComputerDetails.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <set>
 
@@ -129,8 +137,9 @@ bool MachineStore::createTables(std::string* err) const
 
 bool MachineStore::storeTelemetry(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &label = o["label"].asString(),
-                      &hostname = o["hostname"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& label = o["label"].asString();
+    const std::string& hostname = o["hostname"].asString();
     Facts facts;
     std::vector<std::string> groups;
 
@@ -177,8 +186,9 @@ bool MachineStore::validName(const Json& report)
 // What it is called comes with what is installed. A machine that says no name any more has none.
 bool MachineStore::storeName(const Json& report) const
 {
-    const std::string &machine = report["machine"].asString(), &label = report["label"].asString(),
-                      &hostname = report["hostname"].asString();
+    const std::string& machine = report["machine"].asString();
+    const std::string& label = report["label"].asString();
+    const std::string& hostname = report["hostname"].asString();
 
     if (label.empty() && hostname.empty())
     {
@@ -264,7 +274,8 @@ void MachineStore::addNames(std::map<std::string, Row>& rows, const std::string&
 
 bool MachineStore::storeTrust(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &problem = o["problem"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& problem = o["problem"].asString();
     const auto serial = o["serial"].integer();
 
     if (!FleetFields::machineId(machine) || !serial || *serial < 0 ||
@@ -422,7 +433,8 @@ std::set<std::string> MachineStore::known() const
     std::set<std::string> out;
 
     const auto rows = m_db.query(
-        "SELECT machine FROM machine_telemetry UNION SELECT machine FROM machine_state"); // what makes a row in loadRows()
+        // what makes a row in loadRows()
+        "SELECT machine FROM machine_telemetry UNION SELECT machine FROM machine_state");
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
         out.insert(q.text(0));
@@ -451,28 +463,31 @@ std::vector<MachineStore::Contact> MachineStore::contacts() const
         }
     };
 
-    each("SELECT machine, received, interval_min, label, hostname FROM machine_telemetry",
-         [&](const updraft::db::Row& q)
-         {
-             Contact& c = all[q.text(0)];
-             c.lastSeen = q.text(1);
-             c.intervalMinutes = int(q.integer(2));
-             named(c, q.text(3), q.text(4));
-         });
-    each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine",
-         [&](const updraft::db::Row& q)
-         {
-             Contact& c = all[q.text(0)];
-             c.lastSeen = std::max(c.lastSeen, q.text(1));
-         });
-    each("SELECT machine, label, hostname FROM machine_names",
-         [&](const updraft::db::Row& q)
-         {
-             if (const auto it = all.find(q.text(0)); it != all.end())
-             {
-                 named(it->second, q.text(1), q.text(2));
-             }
-         });
+    const auto from = [&](const updraft::db::Row& q)
+    {
+        Contact& c = all[q.text(0)];
+        c.lastSeen = q.text(1);
+        c.intervalMinutes = int(q.integer(2));
+        named(c, q.text(3), q.text(4));
+    };
+
+    each("SELECT machine, received, interval_min, label, hostname FROM machine_telemetry", from);
+    const auto l1 = [&](const updraft::db::Row& q)
+    {
+        Contact& c = all[q.text(0)];
+        c.lastSeen = std::max(c.lastSeen, q.text(1));
+    };
+
+    each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine", l1);
+    const auto l2 = [&](const updraft::db::Row& q)
+    {
+        if (const auto it = all.find(q.text(0)); it != all.end())
+        {
+            named(it->second, q.text(1), q.text(2));
+        }
+    };
+
+    each("SELECT machine, label, hostname FROM machine_names", l2);
 
     for (const auto& [id, about] : MachineAbout(m_db).all({}))
     {
@@ -527,11 +542,12 @@ updraft::FleetAdvice MachineStore::advice(const std::string& machine, TimePoint 
 {
     updraft::FleetAdvice out;
     auto rules = loadRules();
-    std::erase_if(rules,
-                  [](const ComplianceRule& r)
-                  {
-                      return !r.notice;
-                  });
+    const auto matches = [](const ComplianceRule& r)
+    {
+        return !r.notice;
+    };
+
+    std::erase_if(rules, matches);
 
     if (rules.empty())
     {
@@ -644,7 +660,9 @@ void MachineStore::addSnapshots(std::map<std::string, Row>& rows, const std::str
             r.groups = Text::split(s.text(4), ',');
         }
 
-        const std::string p = s.text(5), ready = s.text(9), delivery = s.text(10);
+        const std::string p = s.text(5);
+        const std::string ready = s.text(9);
+        const std::string delivery = s.text(10);
 
         if (p.empty())
         {
@@ -740,7 +758,10 @@ std::vector<ComplianceRule> MachineStore::loadRules() const
 Json MachineStore::findingsJson(const std::string& machine, std::vector<Finding> findings,
                                 const ExceptionStore::Map& exceptions, Json* counts)
 {
-    int pass = 0, fail = 0, unknown = 0, excepted = 0;
+    int pass = 0;
+    int fail = 0;
+    int unknown = 0;
+    int excepted = 0;
 
     Json fa
     {
@@ -1073,8 +1094,19 @@ Json MachineStore::compliance(TimePoint now) const
 
     for (const ComplianceRule& rule : rules)
     {
-        int pass = 0, fail = 0, unknown = 0;
-        Json failing{ Json::Array{} }, allowed{ Json::Array{} };
+        int pass = 0;
+        int fail = 0;
+        int unknown = 0;
+
+        Json failing
+        {
+            Json::Array{}
+        };
+
+        Json allowed
+        {
+            Json::Array{}
+        };
 
         for (std::size_t i = 0; i < rows.size(); ++i)
         {

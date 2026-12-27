@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/VmListForm.h"
-#include "updraft/fleet_ui/VmFacts.h"
+
 #include "updraft/base/Text.h"
+#include "updraft/fleet_ui/VmFacts.h"
 
 #include <QHash>
 
@@ -12,14 +13,9 @@ namespace updraft::fleet_ui
 using fleet::VmEntry;
 using fleet::Vms;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString VmListForm::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 VmListForm::VmListForm(QObject* parent)
@@ -127,8 +123,6 @@ QString VmListForm::opName(Op op)
 
     return names.value(q(Vms::opName(op)), q(Vms::opName(op)));
 }
-
-// ---- one entry ----
 
 VmListForm::Draft VmListForm::draftOf(const VmEntry& e)
 {
@@ -302,7 +296,7 @@ void VmListForm::settle(Draft& d)
     }
 
     const auto boots = bootsOf(d);
-    if (std::find(boots.begin(), boots.end(), d.e.boot) == boots.end())
+    if (std::ranges::find(boots, d.e.boot) == boots.end())
     {
         d.e.boot = boots.front();
     }
@@ -405,11 +399,13 @@ fleet::FieldProblems VmListForm::check(int index) const
 
     if (d.e.op == Op::Create && d.from == "from_vm" && d.e.fromVm.empty())
     {
+        const auto hasField = [](const fleet::FieldProblem& p)
+        {
+            return p.field == "template";
+        };
+
         std::erase_if(out,
-                      [](const fleet::FieldProblem& p)
-                      {
-                          return p.field == "template";
-                      }); // read as a template without a name
+                      hasField); // read as a template without a name
         out.push_back({ "from_vm", "must be the name of a VM on the host" });
     }
 
@@ -492,7 +488,9 @@ QVariantMap VmListForm::choices() const
         return out;
     };
 
-    QVariantList ops, hosts, from;
+    QVariantList ops;
+    QVariantList hosts;
+    QVariantList from;
 
     for (const Op op : Vms::ops())
     {
@@ -603,8 +601,6 @@ QVariantMap VmListForm::offers() const
     return out;
 }
 
-// ---- the list ----
-
 Vms VmListForm::vms() const
 {
     Vms v;
@@ -703,8 +699,6 @@ QString VmListForm::read(const QString& path)
     m_all.put(all);
     return {};
 }
-
-// ---- the command ----
 
 QString VmListForm::sentence() const
 {
@@ -818,7 +812,8 @@ QString VmListForm::refusal(const QJsonObject& machine) const
     const bool all = has.size() >= total.toInt();
     for (const VmEntry& e : vms().vms)
     {
-        const QString name = q(e.name), snapshots = facts.value(QStringLiteral("vmsnaps.") + name).toString();
+        const QString name = q(e.name);
+        const QString snapshots = facts.value(QStringLiteral("vmsnaps.") + name).toString();
 
         if (name.isEmpty())
         {

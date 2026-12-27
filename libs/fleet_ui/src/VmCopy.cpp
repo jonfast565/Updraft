@@ -1,7 +1,8 @@
 #include "updraft/fleet_ui/VmCopy.h"
-#include "updraft/qt_convert/QtText.h"
+
 #include "updraft/fleet_ui/RecordForm.h"
 #include "updraft/fleet_ui/VmFacts.h"
+#include "updraft/qt_convert/QtText.h"
 
 #include <algorithm>
 
@@ -77,8 +78,9 @@ void VmCopy::setStart(bool start)
 
 QStringList VmCopy::names() const
 {
-    QStringList out{ m_name }, taken = m_taken;
+    QStringList out{ m_name };
 
+    QStringList taken = m_taken;
     while (out.size() < m_count && !m_name.isEmpty())
     {
         taken << out.last();
@@ -101,11 +103,12 @@ QString VmCopy::nameProblem() const
     }
 
     const QStringList all = names();
-    const bool good = std::all_of(all.begin(), all.end(),
-                                  [](const QString& n)
-                                  {
-                                      return fleet::Vms::validName(n.toStdString());
-                                  });
+    const auto matches = [](const QString& n)
+    {
+        return fleet::Vms::validName(n.toStdString());
+    };
+
+    const bool good = std::ranges::all_of(all, matches);
     return good ? QString() : tr("At most 40 lower-case letters, digits and dashes, starting with a letter.");
 }
 

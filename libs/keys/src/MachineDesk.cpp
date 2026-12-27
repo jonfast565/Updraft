@@ -2,7 +2,10 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/certs/MachineVouch.h"
+#include "updraft/model/AssignedSoftware.h"
 #include "updraft/model/EnrolCode.h"
+#include "updraft/model/Signatures.h"
 
 #include <algorithm>
 #include <map>
@@ -45,16 +48,18 @@ std::optional<MachineDesk::Me> MachineDesk::me(std::string_view right, TimePoint
 
     for (const AccountCertificate& c : account->certificates)
     {
-        if (c.key == active->publicKey)
+        if (c.key != active->publicKey)
         {
-            if (auto mine = Certificate::parse(c.x509, why))
+            continue;
+        }
+
+        if (auto mine = Certificate::parse(c.x509, why))
+        {
+            return Me
             {
-                return Me
-                {
-                    key.key,
-                    std::move(*mine)
-                };
-            }
+                key.key,
+                std::move(*mine)
+            };
         }
     }
 
@@ -214,7 +219,8 @@ std::string MachineDesk::list(const std::vector<std::string>& machines, const Na
             break;
         }
 
-        const std::string name = names ? names(m) : std::string(), id = m.substr(0, 8);
+        const std::string name = names ? names(m) : std::string();
+        const std::string id = m.substr(0, 8);
         said.push_back(name.empty() || m.starts_with(name) ? id : name + " (" + id + ")");
     }
 
@@ -250,12 +256,14 @@ std::vector<std::string> MachineDesk::describe(const std::vector<Waiting>& all, 
 
     for (const Waiting& w : all)
     {
-        if (w.file.part == SettingsSchema::Part::Software)
+        if (w.file.part != SettingsSchema::Part::Software)
         {
-            for (const std::string& line : software(w))
-            {
-                changes[line].push_back(w.file.machine);
-            }
+            continue;
+        }
+
+        for (const std::string& line : software(w))
+        {
+            changes[line].push_back(w.file.machine);
         }
     }
 
@@ -273,7 +281,8 @@ std::vector<std::string> MachineDesk::describe(const std::vector<Waiting>& all, 
 // `before` is the server's word, so what a file leaves out can't be listed: it is said that it goes.
 std::vector<std::string> MachineDesk::rest(const std::vector<Waiting>& all, const Names& names, std::size_t named)
 {
-    std::vector<std::string> lines, empty;
+    std::vector<std::string> lines;
+    std::vector<std::string> empty;
     std::set<SettingsSchema::Part> parts;
 
     for (const Waiting& w : all)
@@ -281,12 +290,12 @@ std::vector<std::string> MachineDesk::rest(const std::vector<Waiting>& all, cons
         parts.insert(w.file.part);
 
         const auto& entries = SettingsSchema::entries();
-        const bool some =
-            std::any_of(entries.begin(), entries.end(),
-                        [&](const auto& e)
-                        {
-                            return e.part == w.file.part && !SettingsSchema::at(w.file.settings, e.path).isNull();
-                        });
+        const auto matches = [&](const auto& e)
+        {
+            return e.part == w.file.part && !SettingsSchema::at(w.file.settings, e.path).isNull();
+        };
+
+        const bool some = std::ranges::any_of(entries, matches);
         if (!some)
         {
             empty.push_back(w.file.machine);
@@ -335,11 +344,12 @@ std::optional<Json> MachineDesk::approve(const std::vector<Waiting>& all, TimePo
 
     for (const auto part : SettingsSchema::parts())
     {
-        if (std::none_of(all.begin(), all.end(),
-                         [&](const Waiting& w)
-                         {
-                             return w.file.part == part;
-                         }))
+        const auto matches = [&](const Waiting& w)
+        {
+            return w.file.part == part;
+        };
+
+        if (std::ranges::none_of(all, matches))
         {
             continue;
         }

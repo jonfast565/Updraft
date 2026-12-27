@@ -1,9 +1,23 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        GitHubClient.h                                                                      |
+// | Description: Asynchronous GitHub REST client on an io::HttpClient (not owned; it must outlive    |
+// |              this client).                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Error.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
 #include "updraft/github/Export.h"
+#include "updraft/github/FetchedFile.h"
+#include "updraft/github/GitHubConfig.h"
+#include "updraft/github/RateLimit.h"
 #include "updraft/github/Release.h"
-#include "updraft/io/Http.h"
+#include "updraft/github/ReleaseAsset.h"
+#include "updraft/github/RepoRef.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
 
 #include <cstdint>
 #include <functional>
@@ -12,26 +26,6 @@
 
 namespace updraft
 {
-
-struct UPDRAFT_GITHUB_EXPORT GitHubConfig
-{
-    std::string apiBase = "https://api.github.com"; // or GHE: https://ghe.example/api/v3
-    std::string token;                              // optional; required for private repos
-    std::string userAgent = "Updraft/0.1";
-    int timeoutMs = 30000;
-    std::int64_t maxJsonBytes = 8 * 1024 * 1024;
-};
-
-// The request every GitHub call starts from: API headers, and the token only when `url` is on the API's own origin.
-class UPDRAFT_GITHUB_EXPORT GitHubApi
-{
-public:
-    static io::HttpRequest request(const GitHubConfig& config, const std::string& url, const std::string& accept);
-    static std::string url(const GitHubConfig& config, const std::string& path); // apiBase + path
-    static bool onApiOrigin(const GitHubConfig& config, const std::string& url);
-    static std::string repoPath(const RepoRef& repo);                      // "/repos/<owner>/<repo>", encoded
-    static std::string encode(std::string_view s, bool keepSlash = false); // all but unreserved characters as %XX
-};
 
 // Asynchronous GitHub REST client on an io::HttpClient (not owned; it must outlive this client). Callbacks run where
 // the HTTP client runs them. Redirects are followed by hand so the Authorization header never reaches another host
@@ -76,7 +70,8 @@ private:
     // ETag cache for release JSON: 304s don't count against the rate limit.
     struct Cached
     {
-        std::string etag, body;
+        std::string etag;
+        std::string body;
     };
 
     std::map<std::string, Cached> m_etagCache;

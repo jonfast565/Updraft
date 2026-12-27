@@ -1,9 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PagesDesk.h                                                                         |
+// | Description: The custom pages of a script, drawn and changed.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ide_ui/Export.h"
 #include "updraft/ide_ui/FieldForm.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/uds/FormSource.h"
 
+#include <QString>
 #include <QVariantList>
 
 #include <memory>
@@ -11,8 +18,8 @@
 namespace updraft::ide_ui
 {
 
-// The custom pages of a script, drawn and changed. It holds no script of its own: it reads the one it is given and asks for
-// line changes, and is given the changed script back.
+// The custom pages of a script, drawn and changed. It holds no script of its own: it reads the one it is given and asks
+// for line changes, and is given the changed script back.
 class UPDRAFT_IDE_UI_EXPORT PagesDesk : public QObject
 {
     Q_OBJECT
@@ -94,6 +101,8 @@ signals:
     void lineWanted(int line); // a page or field was picked here
 
 private:
+    static QString q(const std::string& s);
+
     const uds::FormSource::Page* at() const;
     const uds::FormSource::Field* fieldAt() const;
     QString whyByHand() const;
@@ -109,8 +118,14 @@ private:
 
     Judge m_judge;
     std::unique_ptr<uds::FormSource> m_source;
-    QString m_script, m_title, m_titleProblem, m_said;
-    int m_page = -1, m_field = -1, m_shownPage = -1, m_shownField = -1;
+    QString m_script;
+    QString m_title;
+    QString m_titleProblem;
+    QString m_said;
+    int m_page = -1;
+    int m_field = -1;
+    int m_shownPage = -1;
+    int m_shownField = -1;
     FieldForm m_form;
     setup::SetupSession m_session; // the wizard's fields ask one; it has no program
     std::vector<uds::FormSource::Field> m_drawn;

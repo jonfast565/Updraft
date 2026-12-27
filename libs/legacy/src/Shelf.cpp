@@ -23,11 +23,12 @@ void Shelf::refill(By by, std::vector<std::string> names)
 {
     Filter& f = m_filters[int(by)];
     const std::string before = f.names[std::size_t(f.chosen)];
-    std::sort(names.begin(), names.end(),
-              [](const std::string& a, const std::string& b)
-              {
-                  return Text::lower(a) < Text::lower(b);
-              });
+    const auto isBefore = [](const std::string& a, const std::string& b)
+    {
+        return Text::lower(a) < Text::lower(b);
+    };
+
+    std::sort(names.begin(), names.end(), isBefore);
     names.erase(std::unique(names.begin(), names.end()), names.end());
     f.names.resize(1);
 
@@ -46,7 +47,8 @@ void Shelf::refill(By by, std::vector<std::string> names)
 void Shelf::fill(std::vector<Package> packages)
 {
     m_all = std::move(packages);
-    std::vector<std::string> categories, publishers;
+    std::vector<std::string> categories;
+    std::vector<std::string> publishers;
 
     for (const Package& p : m_all)
     {
@@ -184,7 +186,8 @@ int Shelf::compare(const Package& a, const Package& b, int column)
         return text(a.name, b.name);
     }
 
-    const auto x = Version::parse(a.version), y = Version::parse(b.version);
+    const auto x = Version::parse(a.version);
+    const auto y = Version::parse(b.version);
     if (x && y)
     {
         return *x < *y ? -1 : *y < *x ? 1 : 0;
@@ -205,13 +208,15 @@ void Shelf::arrange()
         }
     }
 
-    std::stable_sort(m_shown.begin(), m_shown.end(),
-                     [this](std::size_t x, std::size_t y)
-                     {
-                         const Package &a = m_all[x], &b = m_all[y];
-                         const int c = compare(a, b, m_column);
-                         return c != 0 ? (m_descending ? c > 0 : c < 0) : compare(a, b, Name) < 0;
-                     });
+    const auto isBefore = [this](std::size_t x, std::size_t y)
+    {
+        const Package& a = m_all[x];
+        const Package& b = m_all[y];
+        const int c = compare(a, b, m_column);
+        return c != 0 ? (m_descending ? c > 0 : c < 0) : compare(a, b, Name) < 0;
+    };
+
+    std::stable_sort(m_shown.begin(), m_shown.end(), isBefore);
 }
 
 int Shelf::row() const

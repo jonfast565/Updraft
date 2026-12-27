@@ -173,8 +173,6 @@ void ViewerSession::consumed(std::size_t bytes)
     post(a);
 }
 
-// ---------- the link's thread ----------
-
 void ViewerSession::received(const std::string& plain)
 {
     const auto m = Wire::decode(plain);
@@ -184,12 +182,12 @@ void ViewerSession::received(const std::string& plain)
         return m_line.end("protocol");
     }
 
-    std::visit(
-        [this](const auto& x)
-        {
-            on(x);
-        },
-        *m);
+    const auto l1 = [this](const auto& x)
+    {
+        on(x);
+    };
+
+    std::visit(l1, *m);
 }
 
 void ViewerSession::on(const M::Welcome& m)

@@ -1,6 +1,7 @@
 #include "updraft/agent/TartHost.h"
 
 #include "updraft/agent/VmFolder.h"
+#include "updraft/base/Arch.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -46,12 +47,12 @@ bool TartHost::validNetwork(std::string_view network)
 
     const std::string_view name = network.substr(8);
     // "list" makes Tart print the interfaces instead of running the VM
-    return !name.empty() && name.size() <= 15 && name != "list" &&
-           std::all_of(name.begin(), name.end(),
-                       [](char c)
-                       {
-                           return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-                       });
+    const auto matches = [](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    };
+
+    return !name.empty() && name.size() <= 15 && name != "list" && std::ranges::all_of(name, matches);
 }
 
 std::string TartHost::defaultHome()
@@ -201,11 +202,12 @@ std::string TartHost::sourceProblem(const VmCreate& c, const std::vector<Machine
     }
 
     const std::string original = sourceName(c);
-    const auto source = std::find_if(all.begin(), all.end(),
-                                     [&](const Machine& m)
-                                     {
-                                         return m.name == original;
-                                     });
+    const auto hasName = [&](const Machine& m)
+    {
+        return m.name == original;
+    };
+
+    const auto source = std::ranges::find_if(all, hasName);
 
     if (!c.sourceId.empty() && original.empty())
     {
@@ -231,11 +233,12 @@ VmCreated TartHost::create(const VmCreate& c)
         return { {}, {}, "tool", why };
     }
 
-    if (Fs::existsAny(folder(name)) || std::any_of(all->begin(), all->end(),
-                                                   [&](const Machine& m)
-                                                   {
-                                                       return m.name == name;
-                                                   }))
+    const auto hasName = [&](const Machine& m)
+    {
+        return m.name == name;
+    };
+
+    if (Fs::existsAny(folder(name)) || std::ranges::any_of(*all, hasName))
     {
         return { {}, {}, "exists", "Tart already has a VM called " + name };
     }
@@ -257,7 +260,8 @@ VmCreated TartHost::create(const VmCreate& c)
         return { {}, {}, "tool", failed(c.entry.spec ? "tart create" : "tart clone", o) };
     }
 
-    const std::string mark = base::Crypto::toHex(base::Crypto::randomBytes(16)), id = name + ":" + mark;
+    const std::string mark = base::Crypto::toHex(base::Crypto::randomBytes(16));
+    const std::string id = name + ":" + mark;
 
     if (!VmFolder::mark(folder(name), mark))
     {
@@ -361,9 +365,9 @@ std::string TartHost::start(const std::string& id)
     return waitUntilRunning(name, *s, log);
 }
 
-// Tart calls a VM running once it holds the VM's lock, a moment before the VM really starts, which can still fail (macOS
-// allows only so many Macs at once). So it has to stay running, and the MAC has to be the one the VM was made with: Tart
-// gives a VM another one when a running VM has the same.
+// Tart calls a VM running once it holds the VM's lock, a moment before the VM really starts, which can still fail
+// (macOS allows only so many Macs at once). So it has to stay running, and the MAC has to be the one the VM was made
+// with: Tart gives a VM another one when a running VM has the same.
 std::string TartHost::waitUntilRunning(const std::string& name, const Settings& s, const std::string& log)
 {
     int steady = 0;
@@ -446,8 +450,8 @@ std::string TartHost::remove(const std::string& id)
     return o.ok() ? std::string() : failed("tart delete", o);
 }
 
-// Tart counts in units of 1000^3 bytes. Its copy shares the disk's blocks until one of the two changes them, so what the
-// files take is the most a copy needs.
+// Tart counts in units of 1000^3 bytes. Its copy shares the disk's blocks until one of the two changes them, so what
+// the files take is the most a copy needs.
 VmSource TartHost::source(const std::string& id)
 {
     const std::string name = ownedName(id);

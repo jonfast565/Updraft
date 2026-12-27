@@ -1,12 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ServerProcess.h                                                                     |
+// | Description: Runs the fleet server program from a thread in place of the system service that     |
+// |              setup installs.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Runs a fleet server for a test in place of launchd or systemd, and ends it with the test.
 #include "updraft/base/Process.h"
 #include "updraft/fleet_setup/ServerService.h"
-#include "updraft/secret_store/SecretStore.h"
 
 #include <atomic>
 #include <thread>
-
 #ifndef _WIN32
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -14,6 +18,7 @@
 #include <unistd.h>
 #endif
 
+// Runs a fleet server for a test in place of launchd or systemd, and ends it with the test.
 namespace updraft::test
 {
 
@@ -32,19 +37,20 @@ public:
         }
 
         m_stop = false;
-        m_thread = std::thread(
-            [this, s]
+        auto work = [this, s]
+        {
+            base::Process::Options o;
+            o.timeoutMs = 120000;
+            o.discardOutput = true;
+            o.cancelled = [this]
             {
-                base::Process::Options o;
-                o.timeoutMs = 120000;
-                o.discardOutput = true;
-                o.cancelled = [this]
-                {
-                    return m_stop.load();
-                };
+                return m_stop.load();
+            };
 
-                base::Process::run(s.program, { "--config", s.config }, o);
-            });
+            base::Process::run(s.program, { "--config", s.config }, o);
+        };
+
+        m_thread = std::thread(std::move(work));
         return {};
     }
 
@@ -67,7 +73,8 @@ public:
 
     bool running() const { return m_thread.joinable(); }
 
-    std::string why, refuses;
+    std::string why;
+    std::string refuses;
     int stops = 0;
 
     static int freePort()
@@ -86,20 +93,6 @@ public:
 private:
     std::atomic<bool> m_stop{ false };
     std::thread m_thread;
-};
-
-// A key store that says it lasts, as the system's does.
-class LastingStore : public secret_store::MemoryStore
-{
-public:
-    bool persistent() const override { return true; }
-
-    bool keep(const std::string& name, const std::string& secret, const std::string& label) override
-    {
-        return !full && MemoryStore::keep(name, secret, label);
-    }
-
-    bool full = false;
 };
 
 } // namespace updraft::test

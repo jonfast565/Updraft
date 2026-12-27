@@ -1,0 +1,48 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Lang.h                                                                              |
+// | Description: The compliance rule language behind plain types of the tests: parse, tokenize,      |
+// |              print and complete.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
+#pragma once
+#include "Compl.h"
+#include "Diag.h"
+#include "Parsed.h"
+#include "Tok.h"
+#include "updraft/fleet/Diagnostic.h"
+#include "updraft/fleet/FieldType.h"
+#include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/RuleSchema.h"
+
+#include <cassert>
+#include <string>
+#include <vector>
+
+using namespace updraft::fleet;
+
+class Lang
+{
+public:
+    static Diag diag(const Diagnostic& d) { return { d.offset, d.length, d.line, d.column, d.message }; }
+
+    static Parsed parse(const std::string& t);
+
+    static std::vector<Tok> tokenize(const std::string& t);
+
+    static std::string print(const std::vector<ComplianceRule>& rules, std::vector<std::string>* unwritable = nullptr);
+
+    static std::optional<std::string> printRule(const ComplianceRule& r)
+    {
+        const auto s = RuleLanguage::printRule(r);
+        return s ? std::optional<std::string>(*s) : std::nullopt;
+    }
+
+    static Compl complete(const std::string& before);
+
+    static std::string markdown() { return RuleSchema::markdown(); }
+
+    static std::vector<std::string> keywords();
+
+    static bool allows(FieldType t, const std::string& op) { return RuleSchema::allows(t, op); }
+};

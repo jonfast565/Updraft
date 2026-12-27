@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WinInput.h                                                                          |
+// | Description: The viewer's mouse and keys, given to Windows as if they came from this computer's  |
+// |              own.                                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InputHelper.h"
-#include "updraft/desk/Types.h"
+#include "updraft/desk/InputEvent.h"
 
 #include <array>
 #include <string>
@@ -20,6 +27,8 @@ public:
     bool inject(const desk::InputEvent& event, int width, int height); // false: this Windows can't do that
 
 private:
+    static bool isOn(int toggle);
+
     static bool byItself(); // Windows has functions for it
     bool mouse(DWORD what, LONG x = 0, LONG y = 0, LONG data = 0) const;
     bool press(BYTE key, bool down, BYTE scan = 0, bool extended = false) const;

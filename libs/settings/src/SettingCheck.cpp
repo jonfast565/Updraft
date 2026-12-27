@@ -1,24 +1,30 @@
 #include "updraft/settings/SettingCheck.h"
 
+#include "Numeric.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet/Wake.h"
 #include "updraft/model/InstallSchedule.h"
+#include "updraft/model/MaintenanceWindow.h"
+#include "updraft/settings/SettingsFor.h"
 #include "updraft/settings/SettingShape.h"
-#ifndef UPDRAFT_SETTINGS_PLAIN // the old clients have neither these libraries nor the settings they check
+#ifndef UPDRAFT_SETTINGS_PLAIN
 #include "updraft/base/Idn.h"
 #include "updraft/bundle/OwnFile.h"
-#include "updraft/github/Release.h"
+#include "updraft/github/RepoRef.h"
 #include "updraft/github/StaticLayout.h"
-#include "updraft/manage/Items.h"
+#include "updraft/manage/Limits.h"
 #endif
 
 #include <algorithm>
 #include <functional>
 #include <map>
 
+#ifndef UPDRAFT_SETTINGS_PLAIN
+// the old clients have neither these libraries nor the settings they check
+#endif
 namespace updraft::settings
 {
 
@@ -29,126 +35,31 @@ using base::Url;
 namespace
 {
 
-bool digit(char c)
-{
-    return c >= '0' && c <= '9';
+constexpr const char* kPath = "The whole path, such as /var/log or C:\\Logs.";
+
 }
 
-bool letter(char c)
+bool SettingCheck::letter(char c)
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
-bool drive(std::string_view p)
+bool SettingCheck::drive(std::string_view p)
 {
     return p.size() > 2 && letter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/');
 }
 
-bool share(std::string_view p)
+bool SettingCheck::share(std::string_view p)
 {
     return p.size() > 2 && p[0] == '\\' && p[1] == '\\' && p[2] != '\\';
 }
 
-constexpr const char* kPath = "The whole path, such as /var/log or C:\\Logs.";
-
-// Numeric addresses, as the agent's own functions of the system take them.
-class Numeric
-{
-public:
-    static bool four(const std::string& t, bool* any)
-    {
-        const auto parts = Text::split(t, '.');
-        *any = t == "0.0.0.0";
-        return parts.size() == 4 && std::all_of(parts.begin(), parts.end(),
-                                                [](const std::string& p)
-                                                {
-                                                    return !p.empty() && p.size() <= 3 &&
-                                                           std::all_of(p.begin(), p.end(), digit) &&
-                                                           (p.size() == 1 || p[0] != '0') && std::stoi(p) <= 255;
-                                                });
-    }
-
-    static bool six(const std::string& t, bool* any)
-    {
-        const std::size_t gap = t.find("::");
-
-        if (gap != std::string::npos && t.find("::", gap + 1) != std::string::npos)
-        {
-            return false;
-        }
-
-        std::vector<int> head, tail;
-        bool good = groups(gap == std::string::npos ? t : t.substr(0, gap), &head);
-
-        if (gap != std::string::npos)
-        {
-            good = good && groups(t.substr(gap + 2), &tail);
-        }
-
-        const std::size_t count = head.size() + tail.size();
-        if (!good || (gap == std::string::npos ? count != 8 : count > 7))
-        {
-            return false;
-        }
-
-        head.resize(8 - tail.size());
-        head.insert(head.end(), tail.begin(), tail.end());
-        const bool nothing = std::all_of(head.begin(), head.begin() + 5,
-                                         [](int g)
-                                         {
-                                             return g == 0;
-                                         }) &&
-                             head[6] == 0 && head[7] == 0;
-        *any = nothing && (head[5] == 0 || head[5] == 0xffff);
-        return true;
-    }
-
-private:
-    static bool groups(const std::string& t, std::vector<int>* out)
-    {
-        if (t.empty())
-        {
-            return true;
-        }
-
-        const auto parts = Text::split(t, ':');
-        for (std::size_t i = 0; i < parts.size(); ++i)
-        {
-            const std::string& p = parts[i];
-
-            bool ignored = false;
-            if (i + 1 == parts.size() && four(p, &ignored))
-            {
-                const auto n = Text::split(p, '.');
-                out->push_back(std::stoi(n[0]) * 256 + std::stoi(n[1]));
-                out->push_back(std::stoi(n[2]) * 256 + std::stoi(n[3]));
-                continue;
-            }
-
-            const bool hex = !p.empty() && p.size() <= 4 &&
-                             std::all_of(p.begin(), p.end(),
-                                         [](char c)
-                                         {
-                                             return digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-                                         });
-            if (!hex)
-            {
-                return false;
-            }
-
-            out->push_back(std::stoi(p, nullptr, 16));
-        }
-
-        return true;
-    }
-};
-
-std::string program(const std::string& t)
+std::string SettingCheck::program(const std::string& t)
 {
     return SettingCheck::path(t);
 }
 
-std::string service(const std::string& t)
+std::string SettingCheck::service(const std::string& t)
 {
 #ifndef UPDRAFT_SETTINGS_PLAIN
     if (manage::Limits::serviceName(t))
@@ -165,20 +76,18 @@ std::string service(const std::string& t)
     return "One line of at most 200 characters.";
 }
 
-std::string api(const std::string& t)
+std::string SettingCheck::api(const std::string& t)
 {
     const auto u = Url::parse(t);
     const bool here = u && (u->host() == "127.0.0.1" || u->host() == "localhost");
     return u && u->userInfo().empty() && (u->scheme() == "https" || here) ? "" : "An https address.";
 }
 
-std::string interfaceName(const std::string& t)
+std::string SettingCheck::interfaceName(const std::string& t)
 {
     return t.size() <= 15 && SettingCheck::word(t, "._-", 15, "._-") ? ""
                                                                      : "The name of a network interface, such as en0.";
 }
-
-} // namespace
 
 std::string SettingCheck::sentence(std::string why)
 {
@@ -202,16 +111,17 @@ bool SettingCheck::word(std::string_view t, std::string_view more, std::size_t m
         return false;
     }
 
-    if (!letter(t[0]) && !digit(t[0]) && first.find(t[0]) == std::string_view::npos)
+    if (!letter(t[0]) && !Numeric::digit(t[0]) && first.find(t[0]) == std::string_view::npos)
     {
         return false;
     }
 
-    return std::all_of(t.begin(), t.end(),
-                       [&](char c)
-                       {
-                           return letter(c) || digit(c) || more.find(c) != std::string_view::npos;
-                       });
+    const auto matches = [&](char c)
+    {
+        return letter(c) || Numeric::digit(c) || more.find(c) != std::string_view::npos;
+    };
+
+    return std::all_of(t.begin(), t.end(), matches);
 }
 
 bool SettingCheck::absolute(const std::string& p)

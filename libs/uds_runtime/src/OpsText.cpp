@@ -3,7 +3,8 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/Files.h"
-#include "updraft/uds/TextEdit.h"
+#include "updraft/uds/IniText.h"
+#include "updraft/uds/JsonPath.h"
 
 #include <filesystem>
 
@@ -71,8 +72,9 @@ OpOutcome opFileWrite(OpEnv& env, const OpArgs& a)
         return out;
     }
 
-    std::string data, err;
+    std::string data;
 
+    std::string err;
     if (a.flag("append") && existed && !loadText(p, &data, &err))
     {
         return fail(err);
@@ -91,7 +93,8 @@ OpOutcome opFileReplace(OpEnv& env, const OpArgs& a)
         return fail("FileReplace: the text to find is empty");
     }
 
-    std::string data, err;
+    std::string data;
+    std::string err;
 
     if (!isFile(p))
     {
@@ -128,8 +131,9 @@ OpOutcome opWriteIni(OpEnv& env, const OpArgs& a)
         return fail("WriteINIStr needs a section and a key");
     }
 
-    std::string raw, err;
+    std::string raw;
 
+    std::string err;
     if (isFile(p) && !loadText(p, &raw, &err))
     {
         return fail(err);
@@ -151,7 +155,8 @@ OpOutcome opWriteIni(OpEnv& env, const OpArgs& a)
 OpOutcome opDeleteIni(OpEnv& env, const OpArgs& a)
 {
     const std::string p = env.path(a.a[0]);
-    std::string raw, err;
+    std::string raw;
+    std::string err;
 
     if (!isFile(p))
     {
@@ -185,7 +190,8 @@ OpOutcome opDeleteIni(OpEnv& env, const OpArgs& a)
 OpOutcome opReadIni(OpEnv& env, const OpArgs& a)
 {
     const std::string p = env.path(a.a[1]);
-    std::string raw, err;
+    std::string raw;
+    std::string err;
     std::optional<std::string> v;
 
     if (isFile(p) && loadText(p, &raw, &err))

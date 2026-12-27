@@ -1,17 +1,15 @@
 #include "updraft/fleet/RuleException.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
+#include "updraft/fleet/RuleParser.h"
 
 namespace updraft::fleet
 {
 
 using base::Json;
 
-namespace
-{
-
-bool refuse(std::string* why, const std::string& reason)
+bool RuleException::refuse(std::string* why, const std::string& reason)
 {
     if (why)
     {
@@ -20,8 +18,6 @@ bool refuse(std::string* why, const std::string& reason)
 
     return false;
 }
-
-} // namespace
 
 std::string RuleException::day(base::TimePoint t)
 {
@@ -52,7 +48,8 @@ bool RuleException::read(const Json& body, base::TimePoint now, RuleException* o
         return refuse(why, "expected {\"reason\": \"...\", \"until\": \"YYYY-MM-DD\"}");
     }
 
-    const std::string &reason = body["reason"].asString(), &until = body["until"].asString();
+    const std::string& reason = body["reason"].asString();
+    const std::string& until = body["until"].asString();
 
     if (!validReason(reason))
     {

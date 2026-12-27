@@ -1,40 +1,89 @@
 #include "updraft/base/Xml.h"
 
+#include "StringWriter.h"
+#include "updraft/base/XmlElement.h"
+
 #include <pugixml.hpp>
 
 namespace updraft::base
 {
 
-XmlElement& XmlElement::add(std::string childName, std::string childText)
-{
-    children.push_back({ std::move(childName), {}, std::move(childText), {} });
-    return children.back();
-}
-
-XmlElement& XmlElement::set(std::string attr, std::string value)
-{
-    attributes.emplace_back(std::move(attr), std::move(value));
-    return *this;
-}
-
-const std::string* XmlElement::attribute(std::string_view attr) const
-{
-    for (const auto& [k, v] : attributes)
-    {
-        if (k == attr)
-        {
-            return &v;
-        }
-    }
-
-    return nullptr;
-}
-
 namespace
 {
 
+void build(pugi::xml_node parent, const XmlElement& e)
+{
+    pugi::xml_node n = parent.append_child(e.name.c_str());
+
+    for (const auto& [k, v] : e.attributes)
+    {
+        n.append_attribute(k.c_str()).set_value(v.c_str());
+    }
+
+    if (!e.text.empty())
+    {
+        n.append_child(pugi::node_pcdata).set_value(e.text.c_str());
+    }
+
+    for (const XmlElement& c : e.children)
+    {
+        build(n, c);
+    }
+}
+
+// pugixml accepts a repeated attribute; XML does not, so that is checked here.
+bool fromNode(const pugi::xml_node& n, XmlElement* e, std::string* error)
+{
+    *e = XmlElement
+    {
+        n.name(),
+        {},
+        {},
+        {}
+    };
+
+    for (const pugi::xml_attribute& a : n.attributes())
+    {
+        if (e->attribute(a.name()))
+        {
+            if (error)
+            {
+                *error = std::string("attribute ") + a.name() + " repeated on <" + n.name() + ">";
+            }
+
+            return false;
+        }
+
+        e->attributes.emplace_back(a.name(), a.value());
+    }
+
+    for (const pugi::xml_node& c : n.children())
+    {
+        if (c.type() == pugi::node_pcdata || c.type() == pugi::node_cdata)
+        {
+            e->text += c.value();
+        }
+
+        if (c.type() != pugi::node_element)
+        {
+            continue;
+        }
+
+        e->children.emplace_back();
+
+        if (!fromNode(c, &e->children.back(), error))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+}
+
 // Decodes one UTF-8 sequence at s[i]; false on an invalid, overlong or surrogate encoding.
-bool nextCodePoint(std::string_view s, std::size_t& i, char32_t& cp)
+bool Xml::nextCodePoint(std::string_view s, std::size_t& i, char32_t& cp)
 {
     const auto b = [&](std::size_t k)
     {
@@ -71,14 +120,14 @@ bool nextCodePoint(std::string_view s, std::size_t& i, char32_t& cp)
     return true;
 }
 
-bool isXmlChar(char32_t c)
+bool Xml::isXmlChar(char32_t c)
 {
     return c == 0x9 || c == 0xA || c == 0xD || (c >= 0x20 && c <= 0xD7FF) || (c >= 0xE000 && c <= 0xFFFD) ||
            c >= 0x10000;
 }
 
 // Validates the whole tree before anything is written.
-bool checkTree(const XmlElement& e, std::string* error)
+bool Xml::checkTree(const XmlElement& e, std::string* error)
 {
     const auto fail = [error](const std::string& why)
     {
@@ -146,37 +195,9 @@ bool checkTree(const XmlElement& e, std::string* error)
     return true;
 }
 
-// pugixml's output as a string, without its stream functions (cmake/ports/pugixml leaves them out on Windows).
-struct StringWriter final : pugi::xml_writer
-{
-    std::string text;
-
-    void write(const void* data, std::size_t size) override { text.append(static_cast<const char*>(data), size); }
-};
-
-void build(pugi::xml_node parent, const XmlElement& e)
-{
-    pugi::xml_node n = parent.append_child(e.name.c_str());
-
-    for (const auto& [k, v] : e.attributes)
-    {
-        n.append_attribute(k.c_str()).set_value(v.c_str());
-    }
-
-    if (!e.text.empty())
-    {
-        n.append_child(pugi::node_pcdata).set_value(e.text.c_str());
-    }
-
-    for (const XmlElement& c : e.children)
-    {
-        build(n, c);
-    }
-}
-
 // pugixml keeps an unknown entity (&bogus;) as text; XML only has the five predefined ones and character references.
 // Comments and CDATA sections may hold a bare '&'.
-bool entitiesKnown(std::string_view d, std::string* error)
+bool Xml::entitiesKnown(std::string_view d, std::string* error)
 {
     for (std::size_t i = 0; i < d.size(); ++i)
     {
@@ -204,70 +225,21 @@ bool entitiesKnown(std::string_view d, std::string* error)
                          name.find_first_not_of("0123456789abcdefABCDEF", 2) == std::string_view::npos;
         const bool dec =
             name.size() > 1 && name[0] == '#' && name.find_first_not_of("0123456789", 1) == std::string_view::npos;
-        if (!(name == "amp" || name == "lt" || name == "gt" || name == "quot" || name == "apos" || hex || dec))
-        {
-            if (error)
-            {
-                *error = "unknown entity at offset " + std::to_string(i);
-            }
-
-            return false;
-        }
-    }
-
-    return true;
-}
-
-// pugixml accepts a repeated attribute; XML does not, so that is checked here.
-bool fromNode(const pugi::xml_node& n, XmlElement* e, std::string* error)
-{
-    *e = XmlElement
-    {
-        n.name(),
-        {},
-        {},
-        {}
-    };
-
-    for (const pugi::xml_attribute& a : n.attributes())
-    {
-        if (e->attribute(a.name()))
-        {
-            if (error)
-            {
-                *error = std::string("attribute ") + a.name() + " repeated on <" + n.name() + ">";
-            }
-
-            return false;
-        }
-
-        e->attributes.emplace_back(a.name(), a.value());
-    }
-
-    for (const pugi::xml_node& c : n.children())
-    {
-        if (c.type() == pugi::node_pcdata || c.type() == pugi::node_cdata)
-        {
-            e->text += c.value();
-        }
-
-        if (c.type() != pugi::node_element)
+        if (name == "amp" || name == "lt" || name == "gt" || name == "quot" || name == "apos" || hex || dec)
         {
             continue;
         }
 
-        e->children.emplace_back();
-
-        if (!fromNode(c, &e->children.back(), error))
+        if (error)
         {
-            return false;
+            *error = "unknown entity at offset " + std::to_string(i);
         }
+
+        return false;
     }
 
     return true;
 }
-
-} // namespace
 
 bool Xml::isName(std::string_view s)
 {

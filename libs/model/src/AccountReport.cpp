@@ -13,10 +13,7 @@ using base::Json;
 using Is = AccountReport::Is;
 using Fixed = AccountReport::Fixed;
 
-namespace
-{
-
-std::optional<Is> isFrom(const Json& j)
+std::optional<Is> AccountReport::isFrom(const Json& j)
 {
     for (const Is i : { Is::Yes, Is::No, Is::Unknown })
     {
@@ -29,19 +26,22 @@ std::optional<Is> isFrom(const Json& j)
     return std::nullopt;
 }
 
-bool validReason(const std::string& s)
+bool AccountReport::validReason(const std::string& s)
 {
-    return s.size() <= 40 && std::all_of(s.begin(), s.end(),
-                                         [](char c)
-                                         {
-                                             return (c >= 'a' && c <= 'z') || c == '-';
-                                         });
+    const auto matches = [](char c)
+    {
+        return (c >= 'a' && c <= 'z') || c == '-';
+    };
+
+    return s.size() <= 40 && std::all_of(s.begin(), s.end(), matches);
 }
 
-bool readAccount(const Json& j, AccountReport::Account* a)
+bool AccountReport::readAccount(const Json& j, AccountReport::Account* a)
 {
-    const auto enabled = isFrom(j["enabled"]), admin = isFrom(j["admin"]);
-    const Json &last = j["last"], &fixed = j["fixed"];
+    const auto enabled = isFrom(j["enabled"]);
+    const auto admin = isFrom(j["admin"]);
+    const Json& last = j["last"];
+    const Json& fixed = j["fixed"];
 
     if (!enabled || !admin || !j["name"].isString() || !AccountReport::validName(j["name"].asString()))
     {
@@ -68,8 +68,6 @@ bool readAccount(const Json& j, AccountReport::Account* a)
 
     return true;
 }
-
-} // namespace
 
 std::string AccountReport::isName(Is i)
 {
@@ -99,21 +97,23 @@ void AccountReport::add(Account a)
         return;
     }
 
-    const auto at = std::lower_bound(accounts.begin(), accounts.end(), a,
-                                     [](const Account& x, const Account& y)
-                                     {
-                                         return x.name < y.name;
-                                     });
+    const auto byName = [](const Account& x, const Account& y)
+    {
+        return x.name < y.name;
+    };
+
+    const auto at = std::lower_bound(accounts.begin(), accounts.end(), a, byName);
     accounts.insert(at, std::move(a));
 }
 
 const AccountReport::Account* AccountReport::find(std::string_view name) const
 {
-    const auto it = std::find_if(accounts.begin(), accounts.end(),
-                                 [name](const Account& a)
-                                 {
-                                     return a.name == name;
-                                 });
+    auto hasName = [name](const Account& a)
+    {
+        return a.name == name;
+    };
+
+    const auto it = std::find_if(accounts.begin(), accounts.end(), std::move(hasName));
     return it == accounts.end() ? nullptr : &*it;
 }
 
@@ -155,7 +155,8 @@ Json AccountReport::toJson() const
 
 std::optional<AccountReport> AccountReport::read(const Json& j)
 {
-    const Json &more = j["more"], &reason = j["reason"];
+    const Json& more = j["more"];
+    const Json& reason = j["reason"];
 
     if (!j.isObject() || !j["accounts"].isArray() || j["accounts"].size() > kMost || (!more.isNull() && !more.isBool()))
     {
@@ -188,8 +189,10 @@ std::optional<AccountReport> AccountReport::read(const Json& j)
 
 std::map<std::string, Json> AccountReport::facts() const
 {
-    int admins = 0, enabled = 0;
-    bool sureAdmins = whole && reason.empty(), sureEnabled = sureAdmins;
+    int admins = 0;
+    int enabled = 0;
+    bool sureAdmins = whole && reason.empty();
+    bool sureEnabled = sureAdmins;
 
     for (const Account& a : accounts)
     {

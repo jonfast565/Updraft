@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacMaker.h                                                                          |
+// | Description: Small Mac applications, and disk images of them, made with the system's own tools   |
+// |              and signed without a certificate.                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -29,7 +36,8 @@ public:
     static std::string app(const std::string& folder, const std::string& name, const std::string& id,
                            const std::string& version, bool sign = true)
     {
-        const std::string path = folder + "/" + name + ".app", program = path + "/Contents/MacOS/" + name;
+        const std::string path = folder + "/" + name + ".app";
+        const std::string program = path + "/Contents/MacOS/" + name;
         base::Fs::makeDirs(path + "/Contents/MacOS");
         base::Fs::makeDirs(path + "/Contents/Resources");
         std::error_code ec;
@@ -58,8 +66,9 @@ public:
     // Written into an empty image: "hdiutil create -srcfolder" does the same and takes ten seconds.
     std::string image(const std::string& name) const
     {
-        const std::string out = m_root + "/" + name + ".dmg", blank = m_root + "/" + name + "-blank.dmg",
-                          disk = m_root + "/" + name + "-disk";
+        const std::string out = m_root + "/" + name + ".dmg";
+        const std::string blank = m_root + "/" + name + "-blank.dmg";
+        const std::string disk = m_root + "/" + name + "-disk";
         const char* hdiutil = "/usr/bin/hdiutil";
         base::Fs::makeDirs(disk);
 

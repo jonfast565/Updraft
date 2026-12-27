@@ -1,19 +1,21 @@
 #include "ReportStore.h"
-#include "AccountStore.h"
-#include "DiskStore.h"
-#include "SystemStore.h"
-#include "AdminTermStore.h"
-#include "HelpStore.h"
-#include "ForgottenMachines.h"
-#include "MachineChanges.h"
-#include "SoftwareStore.h"
-#include "WakeStore.h"
 
+#include "AccountStore.h"
+#include "AdminTermStore.h"
+#include "DiskStore.h"
 #include "FleetFields.h"
+#include "ForgottenMachines.h"
+#include "HelpStore.h"
+#include "MachineChanges.h"
+#include "Product.h"
+#include "SoftwareStore.h"
+#include "SystemStore.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/db/Savepoint.h"
+#include "updraft/db/Transaction.h"
+#include "WakeStore.h"
 
-#include <algorithm>
 #include <array>
 #include <set>
 
@@ -25,79 +27,9 @@ using updraft::base::Version;
 namespace
 {
 
-template <std::size_t N>
-bool oneOf(const std::string& s, const std::array<const char*, N>& set)
-{
-    return std::find(set.begin(), set.end(), s) != set.end();
-}
-
 constexpr std::array<const char*, 4> kOutcomes = { "succeeded", "failed", "rolledback", "awaiting-approval" };
-constexpr std::array<const char*, 7> kReasons =
-{
-    "approval", "window", "scheduled", "rollout", "next", "attended", "in-use"
-};
-constexpr std::array<const char*, 3> kModes = { "auto", "ask", "download-only" };
 
-struct Product
-{
-    std::string product, installed, channel, mode, ready, reason, at, delivery;
-
-    static std::optional<Product> of(const Json& p)
-    {
-        Product r
-        {
-            p["product"].asString(),
-            p["installed"].asString(),
-            FleetFields::left(p["channel"].asString(), 40),
-            p["install_mode"].asString(),
-            p["ready"].asString(),
-            p["ready_reason"].asString(),
-            p["install_at"].asString(),
-            p["delivery"].asString()
-        };
-
-        if (r.product.empty() || !FleetFields::plainText(r.product, 100))
-        {
-            return std::nullopt;
-        }
-
-        if (!r.installed.empty() && !Version::parse(r.installed))
-        {
-            return std::nullopt;
-        }
-
-        if (!r.mode.empty() && !oneOf(r.mode, kModes))
-        {
-            return std::nullopt;
-        }
-
-        if (!r.delivery.empty() && r.delivery != "vendor")
-        {
-            return std::nullopt;
-        }
-
-        if (r.ready.empty())
-        {
-            r.reason.clear();
-            r.at.clear();
-            return r;
-        }
-
-        if (!Version::parse(r.ready) || !oneOf(r.reason, kReasons))
-        {
-            return std::nullopt;
-        }
-
-        if (!r.at.empty() && !FleetFields::isoTime(r.at))
-        {
-            return std::nullopt;
-        }
-
-        return r;
-    }
-};
-
-} // namespace
+}
 
 bool ReportStore::createTables(std::string* err) const
 {
@@ -124,7 +56,8 @@ bool ReportStore::createTables(std::string* err) const
     }
 
     m_db.execute(
-        "ALTER TABLE machine_state ADD COLUMN delivery TEXT"); // databases from before vendor installers; fails harmlessly when it exists
+        // databases from before vendor installers; fails harmlessly when it exists
+        "ALTER TABLE machine_state ADD COLUMN delivery TEXT");
     return true;
 }
 
@@ -239,16 +172,18 @@ bool ReportStore::storeOne(const Json& o, const std::string& now) const
 
 bool ReportStore::storeReport(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &product = o["product"].asString(),
-                      &version = o["version"].asString(), &outcome = o["outcome"].asString(),
-                      &from = o["from"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& product = o["product"].asString();
+    const std::string& version = o["version"].asString();
+    const std::string& outcome = o["outcome"].asString();
+    const std::string& from = o["from"].asString();
 
     if (!FleetFields::machineId(machine) || product.empty() || !FleetFields::plainText(product, 100))
     {
         return false;
     }
 
-    if (!Version::parse(version) || !oneOf(outcome, kOutcomes))
+    if (!Version::parse(version) || !Product::oneOf(outcome, kOutcomes))
     {
         return false;
     }
@@ -273,8 +208,8 @@ bool ReportStore::storeReport(const Json& o, const std::string& now) const
         });
 }
 
-// A state snapshot replaces everything known about that machine's products. Returns whether it was valid. A machine without any keeps one row
-// with no product: its last one may just have been removed, and it is still there.
+// A state snapshot replaces everything known about that machine's products. Returns whether it was valid. A machine
+// without any keeps one row with no product: its last one may just have been removed, and it is still there.
 bool ReportStore::storeState(const Json& o, const std::string& now) const
 {
     const std::string& machine = o["machine"].asString();
@@ -323,8 +258,9 @@ bool ReportStore::storeState(const Json& o, const std::string& now) const
 
     m_db.execute("DELETE FROM machine_state WHERE machine = ?", { machine });
 
-    const std::string platform = FleetFields::left(o["platform"].asString(), 40),
-                      agent = FleetFields::left(o["agent"].asString(), 40), joined = Text::join(groups, ",");
+    const std::string platform = FleetFields::left(o["platform"].asString(), 40);
+    const std::string agent = FleetFields::left(o["agent"].asString(), 40);
+    const std::string joined = Text::join(groups, ",");
     for (const Product& r : rows)
     {
         m_db.execute(

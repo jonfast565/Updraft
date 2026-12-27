@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SharedLibrary.h                                                                     |
+// | Description: A library of the system's that may be missing: looked up while the program runs, so |
+// |              Updraft opens without it.                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacFile.h"
 
@@ -15,7 +22,8 @@ public:
 #ifdef __m68k__
         (void)library; // 68K programs reach the system through traps
 #else
-        Str255 name, error;
+        Str255 name;
+        Str255 error;
         Ptr entry;
         MacFile::pstring(library, name);
         m_there = GetSharedLibrary(name, 'pwpc', kReferenceCFrag, &m_library, &entry, error) == noErr;

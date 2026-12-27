@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HelpKeeper.h                                                                        |
+// | Description: The requests for help from whoever sits at the machine, and what became of them.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Requests for help from whoever sits at this machine (self_service.help), and what became of them. One's own are shown, never another
-// account's; what is sent is exactly what was shown. Where the system doesn't say who asks, everybody at the machine sees them all.
+// Requests for help from whoever sits at this machine (self_service.help), and what became of them. One's own are
+// shown, never another account's; what is sent is exactly what was shown. Where the system doesn't say who asks,
+// everybody at the machine sees them all.
 //   methods: help -> {requests, left, shared}; helpProblems -> {token, problems}; askForHelp {subject, note, token?}
 //   event  : helpChanged
 
@@ -59,7 +66,8 @@ private:
     {
         HelpRequest request;
         std::string who;
-        std::string state, changed;
+        std::string state;
+        std::string changed;
     }; // state: "" = it has not said that it has it
 
     static std::string account(const ipc::Peer& peer) { return peer.known ? peer.user : std::string(); }

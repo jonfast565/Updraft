@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ComputerProbe.h                                                                     |
+// | Description: Asks the operating system what this computer is (ComputerDetails).                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/model/ComputerDetails.h"

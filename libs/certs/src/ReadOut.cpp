@@ -1,6 +1,6 @@
 #include "updraft/certs/ReadOut.h"
 
-#include "updraft/model/Signatures.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <algorithm>
 
@@ -24,11 +24,12 @@ ReadOut::Says ReadOut::compare(std::string_view typed, std::string_view fingerpr
         return Says::Nothing;
     }
 
-    if (!std::all_of(text.begin(), text.end(),
-                     [](char c)
-                     {
-                         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                     }))
+    const auto matches = [](char c)
+    {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    };
+
+    if (!std::ranges::all_of(text, matches))
     {
         return Says::NoDigits;
     }

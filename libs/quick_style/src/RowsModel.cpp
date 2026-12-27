@@ -109,7 +109,8 @@ void RowsModel::put(const QList<QVariantMap>& rows)
     }
 
     if (count() > rows.size())
-    { // the same key twice
+    {
+        // the same key twice
         beginRemoveRows({}, int(rows.size()), count() - 1);
         m_rows.resize(rows.size());
         endRemoveRows();

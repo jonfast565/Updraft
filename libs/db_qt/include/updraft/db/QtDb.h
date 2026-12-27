@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtDb.h                                                                              |
+// | Description: QString <-> db values for code that still holds Qt strings; goes away as callers    |
+// |              move to std strings.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/db/Value.h"
+#include "updraft/db/Row.h"
 
 #include <QString>
 

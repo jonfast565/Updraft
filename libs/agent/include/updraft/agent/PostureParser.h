@@ -1,36 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PostureParser.h                                                                     |
+// | Description: Strictly reads what system tools and files say about protection settings; anything  |
+// |              unclear is unknown.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// What the operating system's own tools and files say about its protection settings, read strictly: "on" and "off" both
-// need text the parser knows in full. Anything else (localised, cut off, a newer version's wording) is unknown with a
-// reason. Nothing here runs a program or touches the disk, so every OS's parser is tested on every platform.
-
 #include "updraft/agent/Export.h"
-#include "updraft/base/Json.h"
+#include "updraft/agent/PostureFact.h"
 
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 
+// What the operating system's own tools and files say about its protection settings, read strictly: "on" and "off" both
+// need text the parser knows in full. Anything else (localised, cut off, a newer version's wording) is unknown with a
+// reason. Nothing here runs a program or touches the disk, so every OS's parser is tested on every platform.
+
 namespace updraft::agent
 {
-
-// One answer: a value ("on", "off", "yes", "no", a count), or null with a short code saying why there is none.
-struct UPDRAFT_AGENT_EXPORT PostureFact
-{
-    base::Json value;
-    std::string
-        reason; // permission, timeout, no-tool, failed, output, unsupported, in-progress, custom, rules, stale or stopped
-
-    bool known() const { return !value.isNull(); }
-
-    static PostureFact of(base::Json v) { return { std::move(v), {} }; }
-
-    static PostureFact onOff(bool on) { return of(on ? "on" : "off"); }
-
-    static PostureFact yesNo(bool yes) { return of(yes ? "yes" : "no"); }
-
-    static PostureFact unknown(std::string why) { return { {}, std::move(why) }; }
-};
 
 class UPDRAFT_AGENT_EXPORT PostureParser
 {
@@ -66,6 +55,11 @@ public:
     static PostureFact windowsSecureBoot(std::optional<std::int64_t> enabled, bool legacyBios);
 
 private:
+    static std::vector<std::string> linesOf(std::string_view text);
+    static std::vector<std::string> words(std::string_view line);
+    static std::optional<std::int64_t> numberBetween(std::string_view s, std::string_view before,
+                                                     std::string_view after);
+
     static PostureFact inputChain(std::string_view header, std::string_view rules);
 };
 

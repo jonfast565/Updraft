@@ -1,10 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ServerAccount.h                                                                     |
+// | Description: Whether the fleet server has an account of its own and may approve policies: then   |
+// |              versions and rollouts go through it, and nobody's key is asked for.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/FleetTrust.h"
 
 namespace updraft::fleet_ui
 {
 
-// Whether the fleet server has an account of its own and may approve policies: then versions and rollouts go through it, and nobody's key is asked for.
+// Whether the fleet server has an account of its own and may approve policies: then versions and rollouts go through
+// it, and nobody's key is asked for.
 class UPDRAFT_FLEET_UI_EXPORT ServerAccount : public QObject
 {
     Q_OBJECT

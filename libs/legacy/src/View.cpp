@@ -1,5 +1,7 @@
 #include "updraft/legacy/View.h"
 
+#include "Ini.h"
+#include "IniReader.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -16,92 +18,7 @@ namespace
 constexpr std::size_t kNotes = 600;        // enough to read before installing
 constexpr std::string_view kBreak = "\\n"; // a line break inside an ini value
 
-class Ini
-{
-public:
-    void section(const std::string& name) { m_out += "[" + name + "]\r\n"; }
-
-    void value(const char* key, const std::string& v) { m_out += std::string(key) + "=" + v + "\r\n"; }
-
-    void value(const char* key, bool v) { value(key, std::string(v ? "1" : "0")); }
-
-    void badge(const char* key, const View::Badge& b)
-    {
-        value(key, std::to_string(int(b.tone)) + b.text);
-    } // "2Up to date"
-
-    std::string take() { return std::move(m_out); }
-
-private:
-    std::string m_out;
-};
-
-// Its own reader: Windows' GetPrivateProfileString reads the whole file again for every value.
-class IniReader
-{
-public:
-    explicit IniReader(std::string_view text)
-    {
-        std::map<std::string, std::string>* section = nullptr;
-        for (std::string line : Text::split(text, '\n'))
-        {
-            if (!line.empty() && line.back() == '\r')
-            {
-                line.pop_back();
-            }
-
-            const std::size_t equals = line.find('=');
-            if (line.size() > 2 && line[0] == '[' && line.back() == ']')
-            {
-                section = &m_sections[line.substr(1, line.size() - 2)];
-            }
-            else if (section && equals != std::string::npos)
-            {
-                (*section)[line.substr(0, equals)] = line.substr(equals + 1);
-            }
-        }
-    }
-
-    std::string text(const std::string& section, const char* key) const
-    {
-        const auto s = m_sections.find(section);
-
-        if (s == m_sections.end())
-        {
-            return {};
-        }
-
-        const auto v = s->second.find(key);
-        return v == s->second.end() ? std::string() : v->second;
-    }
-
-    bool flag(const std::string& section, const char* key) const { return text(section, key) == "1"; }
-
-    int number(const std::string& section, const char* key) const
-    {
-        std::int64_t n = 0;
-        return Text::toInt64(text(section, key), &n) && n >= 0 && n < 100 ? int(n) : 0;
-    }
-
-    View::Badge badge(const std::string& section, const char* key) const
-    {
-        const std::string v = text(section, key);
-
-        if (v.empty() || v[0] < '0' || v[0] > '4')
-        {
-            return {};
-        }
-
-        return { View::Tone(v[0] - '0'), v.substr(1) };
-    }
-
-    bool has(const std::string& section) const { return m_sections.count(section) > 0; }
-
-private:
-    std::map<std::string, std::map<std::string, std::string>> m_sections;
-};
-
-} // namespace
+}
 
 View::Tone View::toneOf(ProductStatus::Kind kind)
 {
@@ -166,7 +83,8 @@ std::string View::plain(std::string_view markdown)
 
         for (std::size_t open; (open = line.find("](")) != std::string::npos;)
         {
-            const std::size_t start = line.rfind('[', open), end = line.find(')', open);
+            const std::size_t start = line.rfind('[', open);
+            const std::size_t end = line.find(')', open);
 
             if (start == std::string::npos || end == std::string::npos)
             {

@@ -136,11 +136,12 @@ std::string AccountChange::refusal(const AccountReport& now) const
         return {}; // nobody administers this computer with it
     }
 
-    const bool another = std::any_of(now.accounts.begin(), now.accounts.end(),
-                                     [a](const auto& o)
-                                     {
-                                         return &o != a && o.enabled == Is::Yes && o.admin == Is::Yes;
-                                     });
+    auto matches = [a](const auto& o)
+    {
+        return &o != a && o.enabled == Is::Yes && o.admin == Is::Yes;
+    };
+
+    const bool another = std::any_of(now.accounts.begin(), now.accounts.end(), std::move(matches));
     return another ? std::string() : "last-admin";
 }
 

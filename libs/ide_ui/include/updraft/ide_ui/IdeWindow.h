@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        IdeWindow.h                                                                         |
+// | Description: The IDE's window (qml/IdeMain.qml), and the wizard's while it is previewed.         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ide_ui/IdeTabs.h"
 
@@ -13,7 +19,8 @@ class SetupWindow;
 namespace updraft::ide_ui
 {
 
-// The IDE's window (qml/IdeMain.qml), and the wizard's while it is previewed. A script dropped on the app's icon is opened in it.
+// The IDE's window (qml/IdeMain.qml), and the wizard's while it is previewed. A script dropped on the app's icon is
+// opened in it.
 class UPDRAFT_IDE_UI_EXPORT IdeWindow : public QObject
 {
     Q_OBJECT

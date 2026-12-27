@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Packager.h                                                                          |
+// | Description: Makes what a recipe says: a file agents install, on its own or as a signed release  |
+// |              in an update folder.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager/Export.h"
 #include "updraft/packager/Recipe.h"
-#include "updraft/publish/ManifestBuilder.h"
+#include "updraft/publish/ExternalInput.h"
+#include "updraft/publish/ManifestInput.h"
 #include "updraft/publish/ServerPublisher.h"
 
 #include <functional>
@@ -42,7 +50,8 @@ public:
     Made release(const Finding& found, const Recipe& recipe, const std::string& updates, const std::string& key,
                  const std::string& notes = {}) const;
 
-    // The same into the update folder of a fleet server. Stopped or cancelled, the next try goes on where it was. `folder` stays "".
+    // The same into the update folder of a fleet server. Stopped or cancelled, the next try goes on where it was.
+    // `folder` stays "".
     Made toServer(const Finding& found, const Recipe& recipe, const publish::ServerPublisher::Place& to,
                   const std::string& key, const std::string& notes = {}) const;
 

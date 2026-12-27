@@ -4,11 +4,12 @@ using updraft::base::Time;
 
 void Housekeeper::start()
 {
-    m_thread = std::thread(
-        [this]
-        {
-            run();
-        });
+    const auto work = [this]
+    {
+        run();
+    };
+
+    m_thread = std::thread(work);
 }
 
 Housekeeper::~Housekeeper()
@@ -31,11 +32,12 @@ Housekeeper::~Housekeeper()
 bool Housekeeper::sleep(std::chrono::milliseconds howLong)
 {
     std::unique_lock lock(m_lock);
-    return !m_wake.wait_for(lock, howLong,
-                            [this]
-                            {
-                                return m_stop;
-                            });
+    const auto l1 = [this]
+    {
+        return m_stop;
+    };
+
+    return !m_wake.wait_for(lock, howLong, l1);
 }
 
 void Housekeeper::run()

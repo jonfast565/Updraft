@@ -141,7 +141,8 @@ void CorpusRecorder::record(const Compile& c)
         return;
     }
 
-    Json inc, pay;
+    Json inc;
+    Json pay;
 
     if (!c.customReader && !snapshot(c.includeRoot, &inc))
     {
@@ -153,7 +154,9 @@ void CorpusRecorder::record(const Compile& c)
         return;
     }
 
-    Json defines = Json::Object(), reads = Json::Object(), diags = Json::Array();
+    Json defines = Json::Object();
+    Json reads = Json::Object();
+    Json diags = Json::Array();
 
     for (const auto& [k, v] : c.defines)
     {

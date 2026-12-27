@@ -4,6 +4,7 @@
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Lexer.h"
 #include "updraft/uds/ScriptWords.h"
+#include "updraft/uds/Token.h"
 
 #include <algorithm>
 
@@ -18,28 +19,31 @@ using base::Text;
 using Tokens = std::vector<Lexer::Token16>;
 using View = std::u16string_view;
 
-std::string utf8(View s)
+} // namespace
+
+std::string FormSource::utf8(View s)
 {
     return Text::fromUtf16(s);
 }
 
-bool nameChar(char16_t c)
+bool FormSource::nameChar(char16_t c)
 {
     return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') || c == u'_';
 }
 
-bool validName(const std::string& s)
+bool FormSource::validName(const std::string& s)
 {
-    return !s.empty() && !T::asciiDigit(s[0]) &&
-           std::all_of(s.begin(), s.end(),
-                       [](char c)
-                       {
-                           return T::asciiLetter(c) || T::asciiDigit(c) || c == '_';
-                       });
+    const auto matches = [](char c)
+    {
+        return T::asciiLetter(c) || T::asciiDigit(c) || c == '_';
+    };
+
+    return !s.empty() && !T::asciiDigit(s[0]) && std::all_of(s.begin(), s.end(), matches);
 }
 
-// `text` between the quotes that need the fewest escapes. A text no quotes can hold comes out wrong, which written() notices.
-std::string quoted(const std::string& text)
+// `text` between the quotes that need the fewest escapes. A text no quotes can hold comes out wrong, which written()
+// notices.
+std::string FormSource::quoted(const std::string& text)
 {
     const auto holds = [&text](char quote)
     {
@@ -72,7 +76,7 @@ std::string quoted(const std::string& text)
 }
 
 // The places in `code` that name the variable: $NAME and $(NAME), not $$NAME or an escape.
-std::vector<std::size_t> references(View code, const std::string& variable)
+std::vector<std::size_t> FormSource::references(View code, const std::string& variable)
 {
     std::vector<std::size_t> out;
 
@@ -113,8 +117,6 @@ std::vector<std::size_t> references(View code, const std::string& variable)
 
     return out;
 }
-
-} // namespace
 
 struct FormSource::Line
 {
@@ -306,7 +308,9 @@ FormSource::~FormSource() = default;
 
 void FormSource::read()
 {
-    bool comment = false, continued = false, macro = false;
+    bool comment = false;
+    bool continued = false;
+    bool macro = false;
     int conditions = 0;
     for (Line& l : m_lines)
     {
@@ -422,7 +426,8 @@ void FormSource::readField(int line, Page* page) const
 
     for (std::size_t i = 1; i < l.tokens.size(); ++i)
     {
-        const std::string w = l.word(i), flag = T::lower(w);
+        const std::string w = l.word(i);
+        const std::string flag = T::lower(w);
         const bool value = i + 1 < l.tokens.size();
         if (l.tokens[i].startsQuoted || !w.starts_with('/'))
         {
@@ -534,7 +539,8 @@ std::string FormSource::shown(const std::string& text) const
     std::string out = text;
 
     for (int depth = 0; depth < 4 && Text::contains(out, "$"); ++depth)
-    { // one define may be made of another
+    {
+        // one define may be made of another
         const std::string before = out;
 
         for (const auto& [variable, command] : { std::pair{ "$NAME", "name" }, std::pair{ "$VERSION", "version" } })
@@ -562,28 +568,27 @@ std::string FormSource::shown(const std::string& text) const
     return out;
 }
 
-// ---- names ----------------------------------------------------------------------------------------------------------
-
 bool FormSource::declared(const std::string& variable) const
 {
-    return std::any_of(m_lines.begin(), m_lines.end(),
-                       [&](const Line& l)
-                       {
-                           if (l.command != "var" && l.command != "langstring")
-                           {
-                               return false;
-                           }
+    const auto matches = [&](const Line& l)
+    {
+        if (l.command != "var" && l.command != "langstring")
+        {
+            return false;
+        }
 
-                           for (std::size_t i = 1; i < l.tokens.size(); ++i)
-                           {
-                               if (T::ieq(l.word(i), variable))
-                               {
-                                   return true;
-                               }
-                           }
+        for (std::size_t i = 1; i < l.tokens.size(); ++i)
+        {
+            if (T::ieq(l.word(i), variable))
+            {
+                return true;
+            }
+        }
 
-                           return false;
-                       });
+        return false;
+    };
+
+    return std::any_of(m_lines.begin(), m_lines.end(), matches);
 }
 
 std::string FormSource::freeVariable(const std::string& kind) const
@@ -627,11 +632,12 @@ std::string FormSource::freePageId() const
     for (int n = 1;; ++n)
     {
         const std::string id = n == 1 ? "options" : "options" + std::to_string(n);
-        if (std::none_of(m_pages.begin(), m_pages.end(),
-                         [&](const Page& p)
-                         {
-                             return T::ieq(p.id, id);
-                         }))
+        const auto matches = [&](const Page& p)
+        {
+            return T::ieq(p.id, id);
+        };
+
+        if (std::none_of(m_pages.begin(), m_pages.end(), matches))
         {
             return id;
         }
@@ -652,17 +658,19 @@ const FormSource::Field* FormSource::fieldAt(int page, int field) const
 namespace
 {
 
-FormSource::Change refused(std::string why)
+const char* const kByHand = "Change this one in the script.";
+
+} // namespace
+
+FormSource::Change FormSource::refused(std::string why)
 {
     FormSource::Change c;
     c.error = std::move(why);
     return c;
 }
 
-const char* const kByHand = "Change this one in the script.";
-
 // A field as a line of script, without its indent.
-std::string fieldText(const std::string& command, const FieldIR& f)
+std::string FormSource::fieldText(const std::string& command, const FieldIR& f)
 {
     std::string s = command + " " + f.kind + " " + f.var + " " + quoted(f.label);
 
@@ -695,7 +703,7 @@ std::string fieldText(const std::string& command, const FieldIR& f)
 }
 
 // Whether a line reads back as the words it was made of: some texts, like one that ends in "$\", can't be written.
-bool readsBack(const std::string& line, const std::vector<std::string>& words)
+bool FormSource::readsBack(const std::string& line, const std::vector<std::string>& words)
 {
     std::string open;
     const auto tokens = Lexer::tokenize(line, &open);
@@ -712,7 +720,7 @@ bool readsBack(const std::string& line, const std::vector<std::string>& words)
     return open.empty() && line.find('\n') == std::string::npos && found == words.size();
 }
 
-std::vector<std::string> wordsOf(const FieldIR& f)
+std::vector<std::string> FormSource::wordsOf(const FieldIR& f)
 {
     std::vector<std::string> w = { f.kind, f.var, f.label };
 
@@ -733,8 +741,6 @@ std::vector<std::string> wordsOf(const FieldIR& f)
 
     return w;
 }
-
-} // namespace
 
 std::string FormSource::checkField(const FieldIR& f) const
 {
@@ -762,12 +768,11 @@ std::string FormSource::checkField(const FieldIR& f) const
     return {};
 }
 
-// ---- changes --------------------------------------------------------------------------------------------------------
-
 // After the last variable that is always declared, else before the first page or section.
 void FormSource::declare(const std::string& variable, Draft* d) const
 {
-    int after = 0, before = 0;
+    int after = 0;
+    int before = 0;
 
     for (int i = 1; i <= int(m_lines.size()); ++i)
     {
@@ -887,7 +892,8 @@ void FormSource::rename(const std::string& from, const std::string& to, Draft* d
 
 FormSource::Change FormSource::addPage(const std::string& title) const
 {
-    const std::string id = freePageId(), variable = freeVariable("text");
+    const std::string id = freePageId();
+    const std::string variable = freeVariable("text");
     FieldIR f;
     f.kind = "text";
     f.var = variable;
@@ -901,7 +907,9 @@ FormSource::Change FormSource::addPage(const std::string& title) const
 
     std::vector<std::string> block = { head, "  " + fieldText("Field", f), "PageEnd" };
 
-    int install = 0, lastPage = 0, firstBlock = 0;
+    int install = 0;
+    int lastPage = 0;
+    int firstBlock = 0;
 
     for (int i = 1; i <= int(m_lines.size()); ++i)
     {
@@ -929,7 +937,8 @@ FormSource::Change FormSource::addPage(const std::string& title) const
     }
 
     if (!lastPage)
-    { // the pages a script without any gets, which naming one would take away
+    {
+        // the pages a script without any gets, which naming one would take away
         block.insert(block.begin(), { "Page welcome", "Page directory", "Page components" });
         block.insert(block.end(), { "Page instfiles", "Page finish", "" });
     }
@@ -1111,7 +1120,8 @@ FormSource::Change FormSource::change(int page, int field, const FieldIR& to) co
 
 FormSource::Change FormSource::move(int page, int field, int by) const
 {
-    const Field *a = fieldAt(page, field), *b = fieldAt(page, field + by);
+    const Field* a = fieldAt(page, field);
+    const Field* b = fieldAt(page, field + by);
 
     if (!a || !b)
     {
@@ -1184,21 +1194,16 @@ FormSource::Change FormSource::removeField(int page, int field) const
     return d.done();
 }
 
-// ---- requirements ---------------------------------------------------------------------------------------------------
-
-namespace
-{
-
-std::string requirementText(const std::string& command, const FormSource::Requirement& r)
+std::string FormSource::requirementText(const std::string& command, const FormSource::Requirement& r)
 {
     const auto plain = [](const std::string& s)
     {
-        return !s.empty() && std::all_of(s.begin(), s.end(),
-                                         [](char c)
-                                         {
-                                             return T::asciiLetter(c) || T::asciiDigit(c) || c == '.' || c == '-' ||
-                                                    c == '_';
-                                         });
+        const auto matches = [](char c)
+        {
+            return T::asciiLetter(c) || T::asciiDigit(c) || c == '.' || c == '-' || c == '_';
+        };
+
+        return !s.empty() && std::all_of(s.begin(), s.end(), matches);
     };
 
     std::string s = command + " " + r.kind;
@@ -1217,7 +1222,7 @@ std::string requirementText(const std::string& command, const FormSource::Requir
 }
 
 // What the compiler has against the line, by itself; "" when nothing.
-std::string checkRequirement(const FormSource::Requirement& r)
+std::string FormSource::checkRequirement(const FormSource::Requirement& r)
 {
     if (r.kind == "check")
     {
@@ -1247,8 +1252,6 @@ std::string checkRequirement(const FormSource::Requirement& r)
     return {};
 }
 
-} // namespace
-
 // After the last one that always counts, else after the lines that say what the program is.
 FormSource::Change FormSource::addRequirement(const Requirement& r) const
 {
@@ -1263,7 +1266,8 @@ FormSource::Change FormSource::addRequirement(const Requirement& r) const
         "macbundleid"
     };
 
-    int after = 0, last = 0;
+    int after = 0;
+    int last = 0;
 
     for (int i = 1; i <= int(m_lines.size()); ++i)
     {

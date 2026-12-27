@@ -1,8 +1,9 @@
 #include "updraft/packager_ui/Maker.h"
 
 #include "updraft/base/Fs.h"
-#include "updraft/github/Release.h"
-#include "updraft/publish/PolicyPublisher.h"
+#include "updraft/base/ScratchDir.h"
+#include "updraft/github/RepoRef.h"
+#include "updraft/publish/Destination.h"
 
 #include <filesystem>
 
@@ -56,7 +57,8 @@ std::string Maker::upload(const std::string& folder, const Order& o) const
     std::error_code ec;
     for (const auto& e : std::filesystem::directory_iterator(Fs::path(folder), ec))
     {
-        const std::string file = Fs::utf8(e.path()), name = Fs::utf8(e.path().filename());
+        const std::string file = Fs::utf8(e.path());
+        const std::string name = Fs::utf8(e.path().filename());
         if (name == "manifest.json")
         {
             u.manifest = Fs::readFile(file, 16 * 1024 * 1024).value_or(std::string());

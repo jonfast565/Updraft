@@ -14,14 +14,9 @@ using software_ui::SoftwareShelf;
 using ui_style::Tone;
 using Standing = SoftwareOffer::Standing;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString CatalogDesk::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 CatalogDesk::CatalogDesk(ConsoleCore* core, QObject* parent)
@@ -35,13 +30,14 @@ CatalogDesk::CatalogDesk(ConsoleCore* core, QObject* parent)
     connect(core->client(), &QtFleetClient::machinesChanged, this, &CatalogDesk::refresh);
     connect(&m_shelf, &SoftwareShelf::currentChanged, this, &CatalogDesk::changed);
     connect(m_store->pictures(), &quick_style::PictureShelf::came, this, &CatalogDesk::changed);
-    connect(&m_form, &PackageForm::finished, this,
-            [this](const QString& id)
-            {
-                m_shelf.clearFilters(); // so that it is seen
-                m_shelf.select(id);
-                said(tr("Published."))({});
-            });
+    const auto onFinished = [this](const QString& id)
+    {
+        m_shelf.clearFilters(); // so that it is seen
+        m_shelf.select(id);
+        said(tr("Published."))({});
+    };
+
+    connect(&m_form, &PackageForm::finished, this, onFinished);
 }
 
 QString CatalogDesk::machinesText(const ProductList::Product& p)
@@ -111,7 +107,8 @@ void CatalogDesk::refresh()
 {
     m_products = ProductList::of(m_core->client()->machines());
     const auto& c = m_store->catalog();
-    QList<SoftwareShelf::Group> categories, collections;
+    QList<SoftwareShelf::Group> categories;
+    QList<SoftwareShelf::Group> collections;
 
     for (const auto& one : c.categories)
     {
@@ -147,11 +144,12 @@ void CatalogDesk::refresh()
 
         for (const auto& p : c.packages)
         {
-            const auto it = std::find_if(m_products.cbegin(), m_products.cend(),
-                                         [id = q(p.id)](const auto& on)
-                                         {
-                                             return on.name == id;
-                                         });
+            auto hasName = [id = q(p.id)](const auto& on)
+            {
+                return on.name == id;
+            };
+
+            const auto it = std::find_if(m_products.cbegin(), m_products.cend(), std::move(hasName));
             all << item(q(p.id), it == m_products.cend() ? nullptr : &*it);
         }
 
@@ -185,20 +183,22 @@ QVariantList CatalogDesk::facts() const
     QVariantList out;
     const auto fact = [&](const QString& label, const QString& value)
     {
-        if (!value.isEmpty())
+        if (value.isEmpty())
         {
-            out << QVariantMap
-            {
-                {
-                    "label",
-                    label
-                },
-                {
-                    "value",
-                    value
-                }
-            };
+            return;
         }
+
+        out << QVariantMap
+        {
+            {
+                "label",
+                label
+            },
+            {
+                "value",
+                value
+            }
+        };
     };
 
     const auto words = [](const std::vector<std::string>& all)
@@ -287,13 +287,12 @@ std::string CatalogDesk::systemName() const
     }
 
     const std::string& name = g->names.begin()->second;
-    return std::ranges::all_of(g->names,
-                               [&](const auto& n)
-                               {
-                                   return n.second == name;
-                               })
-               ? name
-               : std::string();
+    const auto matches = [&](const auto& n)
+    {
+        return n.second == name;
+    };
+
+    return std::ranges::all_of(g->names, matches) ? name : std::string();
 }
 
 QString CatalogDesk::emptyTitle() const
@@ -325,8 +324,6 @@ void CatalogDesk::startEmpty()
         offer();
     }
 }
-
-// ---- doing something
 
 CatalogStore::Done CatalogDesk::said(const QString& done)
 {
@@ -390,7 +387,8 @@ void CatalogDesk::remove()
           });
 }
 
-// A package of the operating system goes by the name that each package manager has for it, so that one is not sent as a product.
+// A package of the operating system goes by the name that each package manager has for it, so that one is not sent as a
+// product.
 void CatalogDesk::send()
 {
     if (!whyNotSend().isEmpty())

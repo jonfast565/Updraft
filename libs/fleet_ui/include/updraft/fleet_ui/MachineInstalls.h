@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineInstalls.h                                                                   |
+// | Description: One machine's recent installs and the chosen one's log, asked for from where the    |
+// |              last page ended while it is looked at.                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -8,7 +15,8 @@
 namespace updraft::fleet_ui
 {
 
-// One machine's recent installs and the chosen one's log, asked for from where the last page ended while it is looked at.
+// One machine's recent installs and the chosen one's log, asked for from where the last page ended while it is looked
+// at.
 class UPDRAFT_FLEET_UI_EXPORT MachineInstalls : public QObject
 {
     Q_OBJECT
@@ -54,10 +62,15 @@ private:
     QtFleetClient* m_client;
     LiveTimer m_timer;
     RowsModel m_rows;
-    QString m_machine, m_log, m_note, m_kept;
+    QString m_machine;
+    QString m_log;
+    QString m_note;
+    QString m_kept;
     QJsonArray m_chunks;
     qint64 m_after = 0;
-    bool m_known = false, m_final = false, m_inFlight = false;
+    bool m_known = false;
+    bool m_final = false;
+    bool m_inFlight = false;
     int m_generation = 0;
 };
 

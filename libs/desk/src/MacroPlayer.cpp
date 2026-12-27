@@ -1,208 +1,16 @@
 #include "updraft/desk/MacroPlayer.h"
 
+#include "updraft/desk/MacroTimeline.h"
+
 #include <algorithm>
-#include <set>
 
 namespace updraft::desk
 {
 
-using fleet::Keys;
 using fleet::Macro;
 using fleet::MacroStep;
 using Kind = MacroStep::Kind;
 using std::chrono::milliseconds;
-
-namespace
-{
-
-// Turns steps into entries, one after another.
-class Expander
-{
-public:
-    explicit Expander(std::optional<MacroTimeline::Point> from)
-        : m_at(from)
-    {}
-
-    void step(const Macro& m, const MacroStep& s, int index)
-    {
-        m_display = m.display;
-        m_step = index;
-
-        switch (s.kind)
-        {
-        case Kind::Move:
-            glide(m_at, { s.x, s.y }, 0, s.ms);
-            break;
-        case Kind::Click:
-            click(s);
-            break;
-        case Kind::Wait:
-            break;
-        case Kind::Key:
-            combo(s.keys);
-            break;
-        case Kind::Text:
-            type(s.text);
-            break;
-        case Kind::Press:
-            m_held.insert(s.keys.key);
-            add(0, InputEvent::key(s.keys.key, true));
-            break;
-        case Kind::Release:
-            m_held.erase(s.keys.key);
-            add(0, InputEvent::key(s.keys.key, false));
-            break;
-        case Kind::Scroll:
-            add(0, InputEvent::scroll(s.dx, s.dy));
-            break;
-        case Kind::Drag:
-            drag(s);
-            break;
-        }
-
-        m_now += s.durationMs();
-    }
-
-    std::vector<MacroTimeline::Entry> take() { return std::move(m_out); }
-
-private:
-    void add(int after, InputEvent e) { m_out.push_back({ m_now + after, m_step, std::move(e) }); }
-
-    void glide(std::optional<MacroTimeline::Point> from, MacroTimeline::Point to, int start, int ms)
-    {
-        for (int t = MacroTimeline::kMoveEveryMs; from && t < ms; t += MacroTimeline::kMoveEveryMs)
-        {
-            const double part = double(t) / ms;
-            add(start + t, InputEvent::move(m_display, from->first + (to.first - from->first) * part,
-                                            from->second + (to.second - from->second) * part));
-        }
-
-        add(start + ms, InputEvent::move(m_display, to.first, to.second));
-        m_at = to;
-    }
-
-    void click(const MacroStep& s)
-    {
-        for (int i = 0; i < s.count; ++i)
-        {
-            const int at = i * (Macro::kHoldMs + Macro::kGapMs);
-            add(at, InputEvent::press(s.button, true));
-            add(at + Macro::kHoldMs, InputEvent::press(s.button, false));
-        }
-    }
-
-    void drag(const MacroStep& s)
-    {
-        const int hold = Macro::kDragHoldMs;
-        add(0, InputEvent::move(m_display, s.x, s.y));
-        add(hold / 2, InputEvent::press(MouseButton::Left, true));
-        glide(MacroTimeline::Point
-        {
-            s.x,
-            s.y
-        }, { s.toX, s.toY }, hold, s.ms);
-        add(hold + s.ms + hold / 2, InputEvent::press(MouseButton::Left, false));
-    }
-
-    // A modifier an earlier press step holds stays down: the combination neither presses nor releases it.
-    void combo(const fleet::KeyCombo& c)
-    {
-        std::vector<std::uint16_t> mine;
-
-        for (const std::uint16_t m : c.modifiers)
-        {
-            if (!m_held.contains(m))
-            {
-                mine.push_back(m);
-            }
-        }
-
-        for (const std::uint16_t m : mine)
-        {
-            add(0, InputEvent::key(m, true));
-        }
-
-        add(Macro::kKeyMs / 4, InputEvent::key(c.key, true));
-        add(Macro::kKeyMs / 2, InputEvent::key(c.key, false));
-
-        for (auto m = mine.rbegin(); m != mine.rend(); ++m)
-        {
-            add(Macro::kKeyMs * 3 / 4, InputEvent::key(*m, false));
-        }
-    }
-
-    void type(const std::string& text)
-    {
-        int at = 0;
-        for (std::size_t i = 0; i < text.size(); at += Macro::kCharMs)
-        {
-            std::size_t n = 1;
-
-            while (i + n < text.size() && (static_cast<unsigned char>(text[i + n]) & 0xC0) == 0x80)
-            {
-                ++n;
-            }
-
-            const std::string one = text.substr(i, n);
-            i += n;
-
-            if (one != "\n" && one != "\t")
-            {
-                add(at, InputEvent::type(one));
-                continue;
-            }
-
-            const std::uint16_t key = *Keys::usage(one == "\n" ? "enter" : "tab");
-            add(at, InputEvent::key(key, true));
-            add(at + Macro::kCharMs / 2, InputEvent::key(key, false));
-        }
-    }
-
-    std::optional<MacroTimeline::Point> m_at;
-    int m_now = 0, m_step = 0, m_display = 0;
-    std::set<std::uint16_t> m_held;
-    std::vector<MacroTimeline::Entry> m_out;
-};
-
-} // namespace
-
-std::vector<MacroTimeline::Entry> MacroTimeline::expand(const Macro& m, std::optional<Point> from)
-{
-    Expander x(from);
-
-    for (std::size_t i = 0; i < m.steps.size(); ++i)
-    {
-        x.step(m, m.steps[i], int(i));
-    }
-
-    return x.take();
-}
-
-std::optional<MacroTimeline::Point> MacroTimeline::endsAt(const Macro& m)
-{
-    for (auto s = m.steps.rbegin(); s != m.steps.rend(); ++s)
-    {
-        if (s->kind == Kind::Move)
-        {
-            return Point
-            {
-                s->x,
-                s->y
-            };
-        }
-
-        if (s->kind == Kind::Drag)
-        {
-            return Point
-            {
-                s->toX,
-                s->toY
-            };
-        }
-    }
-
-    return std::nullopt;
-}
 
 MacroPlayer::Progress MacroPlayer::play(const Macro& m)
 {
@@ -320,11 +128,12 @@ bool MacroPlayer::send(const MacroTimeline::Entry& e)
     }
     else
     {
-        std::erase_if(m_down,
-                      [&](const InputEvent& d)
-                      {
-                          return d.kind == i.kind && d.usage == i.usage && d.button == i.button;
-                      });
+        const auto matches = [&](const InputEvent& d)
+        {
+            return d.kind == i.kind && d.usage == i.usage && d.button == i.button;
+        };
+
+        std::erase_if(m_down, matches);
     }
 
     return true;
@@ -369,11 +178,12 @@ bool MacroPlayer::waitUntil(Clock::time_point due)
             return true;
         }
 
-        m_wake.wait_until(lock, std::min(due, now + milliseconds(40)),
-                          [this]
-                          {
-                              return !m_reason.empty();
-                          });
+        const auto l1 = [this]
+        {
+            return !m_reason.empty();
+        };
+
+        m_wake.wait_until(lock, std::min(due, now + milliseconds(40)), l1);
     }
 }
 
@@ -393,11 +203,12 @@ bool MacroPlayer::pause()
         m_resume = false;
 
         const auto limit = Clock::now() + m_pauseLimit;
-        const bool answered = m_wake.wait_until(lock, std::min(limit, m_until),
-                                                [this]
-                                                {
-                                                    return m_resume || !m_reason.empty();
-                                                });
+        const auto l1 = [this]
+        {
+            return m_resume || !m_reason.empty();
+        };
+
+        const bool answered = m_wake.wait_until(lock, std::min(limit, m_until), l1);
         if (!answered)
         {
             m_reason = limit <= m_until ? "interrupted" : "expired";
@@ -457,76 +268,6 @@ void MacroPlayer::report()
     if (m_progress)
     {
         m_progress(m_state);
-    }
-}
-
-MacroRun::MacroRun(Desktop& desktop, Macro macro, milliseconds longest, MacroPlayer::ProgressFn progress,
-                   std::function<void(const MacroPlayer::Progress&)> ended)
-    : m_desktop(desktop),
-      m_macro(std::move(macro)),
-      m_ended(std::move(ended)),
-      m_player(desktop, std::move(progress)),
-      m_longest(longest)
-{}
-
-MacroRun::~MacroRun()
-{
-    end("ended-here");
-
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
-}
-
-void MacroRun::start()
-{
-    m_started = Clock::now();
-    m_thread = std::thread(
-        [this]
-        {
-            run();
-        });
-}
-
-void MacroRun::end(const std::string& reason)
-{
-    m_player.stop(reason);
-    m_desktop.interrupt();
-}
-
-void MacroRun::run()
-{
-    MacroPlayer::Progress r;
-    r.of = int(m_macro.steps.size()) * m_macro.repeat;
-
-    std::string why;
-    if (!m_desktop.open(Scope::Control, &why))
-    {
-        r.reason = m_desktop.refusal();
-    }
-    else if (std::size_t(m_macro.display) >= m_desktop.displays().size())
-    {
-        r.reason = "unsupported";
-    }
-    else
-    {
-        m_desktop.onEnded(
-            [this](const std::string& reason)
-            {
-                m_player.stop(reason);
-            });
-        const auto left = m_longest - std::chrono::duration_cast<milliseconds>(Clock::now() - m_started);
-        m_player.setLimit(std::max(left, milliseconds(1)));
-        r = m_player.play(m_macro);
-        m_desktop.onEnded({});
-    }
-
-    m_desktop.close();
-
-    if (m_ended)
-    {
-        m_ended(r);
     }
 }
 

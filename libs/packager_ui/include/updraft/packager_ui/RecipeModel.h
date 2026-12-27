@@ -1,4 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RecipeModel.h                                                                       |
+// | Description: How something found is packaged, filled in as far as it can be: what of it counts   |
+// |              for that kind of file, and what is wrong with each field as it stands.              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include <QString>
 #include "updraft/packager/Recipe.h"
 #include "updraft/packager_ui/Export.h"
 
@@ -137,6 +145,8 @@ signals:
     void changed();
 
 private:
+    static QString qs(const std::string& s);
+
     template <class T>
     void put(T* field, const T& value)
     {
@@ -157,13 +167,26 @@ private:
     static QString title(Field f);
 
     packager::Finding m_found;
-    packager::Recipe m_suggested, m_recipe;
+    packager::Recipe m_suggested;
+    packager::Recipe m_recipe;
     std::vector<packager::Recipe::Way> m_ways;
     std::vector<std::string> m_starts; // the first is "", for nothing
-    QString m_name, m_product, m_version, m_folder, m_arguments, m_lastTime, m_missing;
-    QStringList m_problems, m_hints;
-    int m_system = 0, m_way = 0, m_start = 0;
-    bool m_attended = false, m_offer = true, m_guessed = false, m_ownProduct = false;
+    QString m_name;
+    QString m_product;
+    QString m_version;
+    QString m_folder;
+    QString m_arguments;
+    QString m_lastTime;
+    QString m_missing;
+    QStringList m_problems;
+    QStringList m_hints;
+    int m_system = 0;
+    int m_way = 0;
+    int m_start = 0;
+    bool m_attended = false;
+    bool m_offer = true;
+    bool m_guessed = false;
+    bool m_ownProduct = false;
 };
 
 } // namespace updraft::packager_ui

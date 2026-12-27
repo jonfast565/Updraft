@@ -1,9 +1,11 @@
 #include "updraft/agent/SystemdMachine.h"
 
+#include "updraft/agent/ServiceSpec.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
+#include "updraft/manage/Limits.h"
 
 #include <algorithm>
 #include <chrono>
@@ -20,17 +22,18 @@ using manage::LogLevel;
 namespace
 {
 
-constexpr const char *kSystemctl = "systemctl", *kJournalctl = "journalctl";
+constexpr const char* kSystemctl = "systemctl";
+constexpr const char* kJournalctl = "journalctl";
 constexpr const char* kProperties =
     "--property=Id,Description,LoadState,ActiveState,SubState,UnitFileState,MainPID,RefuseManualStop,InvocationID";
 
-std::int64_t number(std::string_view s, std::int64_t otherwise = 0)
+} // namespace
+
+std::int64_t SystemdMachine::number(std::string_view s, std::int64_t otherwise)
 {
     std::int64_t n = 0;
     return Text::toInt64(s, &n) ? n : otherwise;
 }
-
-} // namespace
 
 bool SystemdMachine::validName(std::string_view unit)
 {
@@ -41,12 +44,12 @@ bool SystemdMachine::validName(std::string_view unit)
         return false;
     }
 
-    return std::all_of(unit.begin(), unit.end(),
-                       [](unsigned char c)
-                       {
-                           return std::isalnum(c) ||
-                                  std::string_view(":-_.\\@").find(char(c)) != std::string_view::npos;
-                       });
+    const auto matches = [](unsigned char c)
+    {
+        return std::isalnum(c) || std::string_view(":-_.\\@").find(char(c)) != std::string_view::npos;
+    };
+
+    return std::ranges::all_of(unit, matches);
 }
 
 bool SystemdMachine::systemd()
@@ -267,8 +270,6 @@ base::Process::Outcome SystemdMachine::tell(ServiceOp op, const std::string& id)
     return m_tools.run(kSystemctl, { kVerbs[std::size_t(op)], "--no-block", "--no-ask-password", "--", id });
 }
 
-// ---------- the journal ----------
-
 manage::Machine::Found<std::string> SystemdMachine::sources()
 {
     std::set<std::string> all;
@@ -382,39 +383,41 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
         return sink.stopped() || sink.enough() || past.cut || std::chrono::steady_clock::now() > until;
     };
 
-    const auto o = m_tools.stream(
-        kJournalctl, with({ "-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60) }),
-        [&](std::string_view line)
+    const auto l1 = [&](std::string_view line)
+    {
+        const auto e = past.cut ? std::nullopt : entry(line);
+
+        if (!e)
         {
-            const auto e = past.cut ? std::nullopt : entry(line);
+            return;
+        }
 
-            if (!e)
-            {
-                return;
-            }
+        if (newest.empty())
+        {
+            newest = e->cursor;
+        }
 
-            if (newest.empty())
-            {
-                newest = e->cursor;
-            }
+        sink.reached(e->line.ms);
 
-            sink.reached(e->line.ms);
+        if (!filter.matches(e->line, e->unit))
+        {
+            return;
+        }
 
-            if (!filter.matches(e->line, e->unit))
-            {
-                return;
-            }
+        if (past.lines.size() >= past.most)
+        {
+            past.cut = true;
+        }
+        else
+        {
+            past.lines.push_front(manage::Limits::tidy(e->line));
+        }
+    };
 
-            if (past.lines.size() >= past.most)
-            {
-                past.cut = true;
-            }
-            else
-            {
-                past.lines.push_front(manage::Limits::tidy(e->line));
-            }
-        },
-        [] {}, enough);
+    const auto l2 = [] {};
+    const auto o = m_tools.stream(kJournalctl,
+                                  with({ "-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60) }),
+                                  l1, l2, enough);
 
     if (!o.started)
     {
@@ -439,17 +442,18 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
         return {};
     }
 
+    const auto l3 = [&](std::string_view line)
+    {
+        if (auto e = entry(line); e && filter.matches(e->line, e->unit))
+        {
+            sink.line(std::move(e->line));
+        }
+    };
+
     const auto live = m_tools.stream(
         kJournalctl,
         with({ "-f", "--no-tail", newest.empty() ? "--since=@" + std::to_string(now) : "--after-cursor=" + newest }),
-        [&](std::string_view line)
-        {
-            if (auto e = entry(line); e && filter.matches(e->line, e->unit))
-            {
-                sink.line(std::move(e->line));
-            }
-        },
-        sink.flush, sink.stopped);
+        l3, sink.flush, sink.stopped);
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }
 

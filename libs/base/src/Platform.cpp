@@ -1,5 +1,8 @@
 #include "updraft/base/Platform.h"
 
+#include "updraft/base/Arch.h"
+#include "updraft/base/Os.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -87,7 +90,8 @@ std::string keptId(const std::string& file)
     }
 
     if (FILE* f = std::fopen(file.c_str(), "wx"))
-    { // only the first of two programs makes it
+    {
+        // only the first of two programs makes it
         std::fputs((Crypto::sha256Hex(Crypto::randomBytes(32)) + "\n").c_str(), f);
         std::fclose(f);
     }
@@ -279,11 +283,8 @@ std::string Platform::machineId()
     return Crypto::sha256Hex(id).substr(0, 32);
 }
 
-namespace
-{
-
 // QDir::cleanPath for an absolute path: no "." or ".." parts, no doubled or trailing '/'.
-std::string withoutTrailingSlash(std::string p)
+std::string Platform::withoutTrailingSlash(std::string p)
 {
     if (!p.empty())
     {
@@ -298,13 +299,11 @@ std::string withoutTrailingSlash(std::string p)
     return p;
 }
 
-std::string envValue(const char* name)
+std::string Platform::envValue(const char* name)
 {
     const char* v = std::getenv(name);
     return v ? std::string(v) : std::string();
 }
-
-} // namespace
 
 std::string Platform::homeDir()
 {
@@ -341,7 +340,8 @@ std::string Platform::tempDir()
 
 #if defined(__APPLE__)
     if (t.empty())
-    { // NSTemporaryDirectory: the per-user folder under /var/folders
+    {
+        // NSTemporaryDirectory: the per-user folder under /var/folders
         char buf[1024];
         if (const std::size_t n = ::confstr(_CS_DARWIN_USER_TEMP_DIR, buf, sizeof buf); n > 0 && n <= sizeof buf)
         {

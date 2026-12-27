@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/model/MachineKey.h"
+#include "updraft/model/MachineProof.h"
 #include "updraft/model/SealedPost.h"
 
 using updraft::MachineKey;
@@ -15,11 +16,6 @@ using updraft::http::Request;
 namespace
 {
 
-updraft::base::Json note(const char* code, const char* why)
-{
-    return updraft::base::Json().set("ok", false).set("code", code).set("message", why);
-}
-
 void seal(const updraft::http::ResponderPtr& s, int status, updraft::base::Json body, const std::string& run,
           const std::string& answerKey)
 {
@@ -30,6 +26,11 @@ void seal(const updraft::http::ResponderPtr& s, int status, updraft::base::Json 
                 { { "Cache-Control", "no-store" } });
 }
 
+}
+
+updraft::base::Json OldClients::note(const char* code, const char* why)
+{
+    return updraft::base::Json().set("ok", false).set("code", code).set("message", why);
 }
 
 bool OldClients::start(const std::string& bind, int port, const updraft::http::TrustedProxies& proxies,
@@ -51,11 +52,12 @@ bool OldClients::start(const std::string& bind, int port, const updraft::http::T
     o.port = std::uint16_t(port);
     o.maxRequest = SealedPost::kMaxBytes;
     o.proxies = proxies;
-    m_http = std::make_unique<HttpServer>(o,
-                                          [this](const auto& s, const auto& r)
-                                          {
-                                              serve(s, r);
-                                          });
+    const auto l1 = [this](const auto& s, const auto& r)
+    {
+        serve(s, r);
+    };
+
+    m_http = std::make_unique<HttpServer>(o, l1);
     return m_http->start(err);
 }
 
@@ -98,7 +100,8 @@ void OldClients::serve(const updraft::http::ResponderPtr& s, const Request& r)
 
 void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
 {
-    std::string why, answerKey;
+    std::string why;
+    std::string answerKey;
     const auto e = SealedPost::parse(r.body, &why);
 
     if (!e)
@@ -155,8 +158,8 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
     seal(s, a.status, a.body, run, answerKey);
 }
 
-// Under the lock, but the answer may come later without it. It offers no new run: these come several a second, and the machine would have to
-// write each one to its disk.
+// Under the lock, but the answer may come later without it. It offers no new run: these come several a second, and the
+// machine would have to write each one to its disk.
 void OldClients::share(const updraft::http::ResponderPtr& s, const Request& inner, const std::string& answerKey)
 {
     const auto path = updraft::desk_relay::RelayPath::parse(inner.path);
@@ -167,9 +170,10 @@ void OldClients::share(const updraft::http::ResponderPtr& s, const Request& inne
         return seal(s, who.machine.empty() ? who.answer.status : 404, who.answer.body, {}, answerKey);
     }
 
-    m_desk.exchange(path->session, HttpServer::parseObject(inner.body).value_or(Json()),
-                    [s, answerKey](int status, Json body)
-                    {
-                        seal(s, status, std::move(body), {}, answerKey);
-                    });
+    auto count = [s, answerKey](int status, Json body)
+    {
+        seal(s, status, std::move(body), {}, answerKey);
+    };
+
+    m_desk.exchange(path->session, HttpServer::parseObject(inner.body).value_or(Json()), std::move(count));
 }

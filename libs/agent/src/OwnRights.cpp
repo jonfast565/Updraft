@@ -114,7 +114,8 @@ std::string OwnRights::refusal(const std::string& account) const
 
 Json OwnRights::view(const ipc::Peer& peer)
 {
-    const std::string account = m_host.account(peer), no = refusal(account);
+    const std::string account = m_host.account(peer);
+    const std::string no = refusal(account);
     m_accounts.refresh(base::Time::now());
     const auto* a = m_accounts.last() ? m_accounts.last()->find(account) : nullptr;
     const AdminTerm* t = account.empty() ? nullptr : m_host.terms->of(account);
@@ -146,7 +147,8 @@ Json OwnRights::view(const ipc::Peer& peer)
 
 std::string OwnRights::become(const Json& p, const ipc::Peer& peer)
 {
-    const std::string account = m_host.account(peer), reason = base::Text::trimmed(p["reason"].asString());
+    const std::string account = m_host.account(peer);
+    const std::string reason = base::Text::trimmed(p["reason"].asString());
     const std::int64_t minutes = p["minutes"].integer().value_or(0);
 
     if (const std::string why = refusal(account); !why.empty())
@@ -176,18 +178,19 @@ std::string OwnRights::become(const Json& p, const ipc::Peer& peer)
 
     m_doing = account;
     m_results.erase(account);
-    return m_host.terms->give({ account, int(minutes), "ahead", {}, reason }, {},
-                              [this, account](const AdminTerms::Outcome& o)
-                              {
-                                  m_doing.clear();
+    auto automatic = [this, account](const AdminTerms::Outcome& o)
+    {
+        m_doing.clear();
 
-                                  if (o.outcome != "applied" || !o.code.empty())
-                                  {
-                                      m_results[account] = o.code.empty() ? "failed" : o.code;
-                                  }
+        if (o.outcome != "applied" || !o.code.empty())
+        {
+            m_results[account] = o.code.empty() ? "failed" : o.code;
+        }
 
-                                  changed();
-                              });
+        changed();
+    };
+
+    return m_host.terms->give({ account, int(minutes), "ahead", {}, reason }, {}, std::move(automatic));
 }
 
 std::string OwnRights::ask(const Json& p, const ipc::Peer& peer)

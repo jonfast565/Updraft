@@ -9,14 +9,9 @@ using setup_ui::ScriptField;
 using uds::FieldIR;
 using uds::FormSource;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString PagesDesk::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 PagesDesk::PagesDesk(Judge judge, QObject* parent)
@@ -47,8 +42,6 @@ const FormSource::Field* PagesDesk::fieldAt() const
     const auto* p = at();
     return p && m_field >= 0 && m_field < int(p->fields.size()) ? &p->fields[std::size_t(m_field)] : nullptr;
 }
-
-// ---- from the script ------------------------------------------------------------------------------------------------
 
 void PagesDesk::setScript(const QString& script)
 {
@@ -111,7 +104,8 @@ void PagesDesk::fill()
 {
     m_page = qBound(-1, m_page < 0 ? 0 : m_page, int(m_source->pages().size()) - 1);
     m_field = count() == 0 ? -1 : qBound(0, m_field, count() - 1);
-    const bool samePage = m_page == m_shownPage, sameField = samePage && m_field == m_shownField;
+    const bool samePage = m_page == m_shownPage;
+    const bool sameField = samePage && m_field == m_shownField;
 
     if (!samePage || m_titleProblem.isEmpty())
     {
@@ -156,7 +150,8 @@ void PagesDesk::draw()
 
     for (const FormSource::Field& f : now)
     {
-        QStringList notes, name{ tr("%1: %2").arg(FieldForm::kindName(f.ir.kind), q(f.ir.label)) };
+        QStringList notes;
+        QStringList name{ tr("%1: %2").arg(FieldForm::kindName(f.ir.kind), q(f.ir.label)) };
 
         if (!f.ir.showIf.empty())
         {
@@ -222,8 +217,6 @@ QString PagesDesk::heading() const
     return at() ? q(m_source->shown(at()->title)) : QString();
 }
 
-// ---- what may be done -----------------------------------------------------------------------------------------------
-
 QString PagesDesk::whyByHand() const
 {
     return fieldAt() && fieldAt()->editable ? QString() : tr("Change this one in the script.");
@@ -245,8 +238,6 @@ QString PagesDesk::whyNotRemove() const
            : count() < 2          ? tr("A page needs a field. Remove the page instead.")
                                   : QString();
 }
-
-// ---- to the script --------------------------------------------------------------------------------------------------
 
 void PagesDesk::say(const QString& why)
 {
@@ -332,8 +323,6 @@ void PagesDesk::leaveTitle()
 
     ask(m_source->retitle(m_page, m_title.toStdString()));
 }
-
-// ---- pages and fields -----------------------------------------------------------------------------------------------
 
 void PagesDesk::showPage(int page)
 {
@@ -447,7 +436,8 @@ void PagesDesk::moveTo(int field)
 
     FormSource::Change all;
 
-    const QStringList was = m_script.split(u'\n'), is = q(text).split(u'\n');
+    const QStringList was = m_script.split(u'\n');
+    const QStringList is = q(text).split(u'\n');
     for (int i = 0; i < was.size(); ++i)
     {
         if (was[i] != is[i])

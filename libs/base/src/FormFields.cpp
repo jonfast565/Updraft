@@ -32,11 +32,12 @@ bool FormFields::decode(std::string_view raw, std::string* out)
     }
 
     *out = Url::percentDecode(spaced);
-    const bool shown = std::none_of(out->begin(), out->end(),
-                                    [](unsigned char c)
-                                    {
-                                        return c < 0x20 || c == 0x7f;
-                                    });
+    const auto matches = [](unsigned char c)
+    {
+        return c < 0x20 || c == 0x7f;
+    };
+
+    const bool shown = std::none_of(out->begin(), out->end(), matches);
     return shown && Text::sanitizeUtf8(*out) == *out;
 }
 
@@ -66,7 +67,8 @@ std::optional<FormFields> FormFields::parse(std::string_view raw, std::string* w
         }
 
         const std::size_t eq = std::min(item.find('='), item.size());
-        std::string name, value;
+        std::string name;
+        std::string value;
 
         if (!decode(item.substr(0, eq), &name) || !decode(item.substr(std::min(item.size(), eq + 1)), &value))
         {

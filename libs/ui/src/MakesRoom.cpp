@@ -21,19 +21,20 @@ MakesRoom::MakesRoom(QtAgentClient* agent, Facts facts, int everyMs, QObject* pa
 bool MakesRoom::waitsFor(const QJsonArray& products, const QString& program)
 {
     const QString mine = QFileInfo(program).canonicalFilePath();
-    return !mine.isEmpty() &&
-           std::any_of(products.begin(), products.end(),
-                       [&](const QJsonValue& v)
-                       {
-                           const QJsonObject p = v.toObject(), waiting = p.value(u"pending").toObject();
-                           const QString folder = QFileInfo(waiting.value(u"app").toString()).canonicalFilePath();
-                           return p.value(u"name").toString() == QLatin1String(kProduct) &&
-                                  waiting.value(u"reason").toString() == u"in-use" && !folder.isEmpty() &&
-                                  mine.startsWith(folder + u'/');
-                       });
+    const auto matches = [&](const QJsonValue& v)
+    {
+        const QJsonObject p = v.toObject();
+        const QJsonObject waiting = p.value(u"pending").toObject();
+        const QString folder = QFileInfo(waiting.value(u"app").toString()).canonicalFilePath();
+        return p.value(u"name").toString() == QLatin1String(kProduct) &&
+               waiting.value(u"reason").toString() == u"in-use" && !folder.isEmpty() && mine.startsWith(folder + u'/');
+    };
+
+    return !mine.isEmpty() && std::ranges::any_of(products, matches);
 }
 
-// Twice in a row, so that it doesn't go between two windows. Once the agent is back, the whole of a new version is there.
+// Twice in a row, so that it doesn't go between two windows. Once the agent is back, the whole of a new version is
+// there.
 void MakesRoom::look()
 {
     constexpr int kQuiet = 2;

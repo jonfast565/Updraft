@@ -1,47 +1,15 @@
 #include "LiveChannel.h"
+
+#include "EntryTopics.h"
 #include "FleetFields.h"
+#include "LiveChannelAgent.h"
 #include "updraft/base/Crypto.h"
 
 using updraft::base::Crypto;
-using updraft::base::Json;
 using updraft::live::Hello;
 using updraft::live::Hub;
 
-namespace
-{
-
-struct Agent
-{
-    std::string machine; // "" when it is not a machine's id
-    std::vector<std::string> groups;
-
-    static Agent of(const Json& fields)
-    {
-        Agent a;
-
-        if (const std::string& m = fields["machine"].asString(); FleetFields::machineId(m))
-        {
-            a.machine = m;
-        }
-
-        for (const Json& g : fields["host_groups"].array())
-        {
-            a.groups.push_back(g.asString());
-        }
-
-        return a;
-    }
-};
-
-// What a report's entry changes for a console, by its type; the rest are about installs of products.
-struct EntryTopics
-{
-    const char* type;
-    std::vector<const char*> lists;
-    bool command = false, installs = false;
-};
-
-const EntryTopics& topicsOf(const std::string& type)
+const EntryTopics& LiveChannel::topicsOf(const std::string& type)
 {
     static const EntryTopics products
     {
@@ -120,8 +88,6 @@ const EntryTopics& topicsOf(const std::string& type)
     return products;
 }
 
-} // namespace
-
 LiveChannel::LiveChannel(Hub::Options options, Access access)
     : m_access(std::move(access)),
       m_run(Crypto::toHex(Crypto::randomBytes(4))),
@@ -150,7 +116,7 @@ void LiveChannel::serveConsole(const updraft::http::ResponderPtr& s, const updra
 // The version is what waits for it, so a command it cannot take is told once.
 std::optional<Hub::Now> LiveChannel::agentNow(const Hub::Who& who, const Hello& h) const
 {
-    const Agent a = Agent::of(h.fields);
+    const LiveChannelAgent a = LiveChannelAgent::of(h.fields);
 
     if (a.machine.empty() || a.machine != who.id || !m_access.isOpen(a.machine))
     {
@@ -225,7 +191,8 @@ std::string LiveChannel::version(const std::string& topic) const
     return m_run + '.' + std::to_string(it == m_versions.end() ? 0 : it->second);
 }
 
-// Machines name topics too. When there are too many, all begin anew under another run: every console looks once more, and none misses anything.
+// Machines name topics too. When there are too many, all begin anew under another run: every console looks once more,
+// and none misses anything.
 void LiveChannel::bump(const std::string& topic)
 {
     if (m_versions.size() >= kMostTopics)
@@ -244,29 +211,31 @@ void LiveChannel::changed(std::initializer_list<std::string> topics)
         bump(t);
     }
 
-    m_hub.changed("console",
-                  [&](const Hello& h)
-                  {
-                      for (const std::string& t : topics)
-                      {
-                          if (h.topics.contains(t))
-                          {
-                              return true;
-                          }
-                      }
+    const auto change = [&](const Hello& h)
+    {
+        for (const std::string& t : topics)
+        {
+            if (h.topics.contains(t))
+            {
+                return true;
+            }
+        }
 
-                      return false;
-                  });
+        return false;
+    };
+
+    m_hub.changed("console", change);
 }
 
 void LiveChannel::queued(const updraft::fleet::Command& c)
 {
-    m_hub.changed("agent",
-                  [&c](const Hello& h)
-                  {
-                      const Agent a = Agent::of(h.fields);
-                      return c.targets(a.machine, a.groups);
-                  });
+    const auto change = [&c](const Hello& h)
+    {
+        const LiveChannelAgent a = LiveChannelAgent::of(h.fields);
+        return c.targets(a.machine, a.groups);
+    };
+
+    m_hub.changed("agent", change);
 }
 
 // `machine` proved who it is; what it says about others is left out, as in what is stored.

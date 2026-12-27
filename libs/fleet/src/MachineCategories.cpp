@@ -15,23 +15,15 @@ using base::Text;
 namespace
 {
 
-bool only(const Json& o, std::initializer_list<std::string_view> names)
-{
-    return o.isObject() && std::all_of(o.object().begin(), o.object().end(),
-                                       [&](const auto& m)
-                                       {
-                                           return std::find(names.begin(), names.end(), m.first) != names.end();
-                                       });
-}
-
 template <typename T>
 const T* withId(const std::vector<T>& all, std::string_view id)
 {
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [&](const T& one)
-                                 {
-                                     return one.id == id;
-                                 });
+    const auto hasId = [&](const T& one)
+    {
+        return one.id == id;
+    };
+
+    const auto it = std::find_if(all.begin(), all.end(), hasId);
     return it == all.end() ? nullptr : &*it;
 }
 
@@ -68,6 +60,16 @@ std::string read(const Json& o, const std::string& what, std::vector<T>* all)
 }
 
 } // namespace
+
+bool MachineCategories::only(const Json& o, std::initializer_list<std::string_view> names)
+{
+    const auto matches = [&](const auto& m)
+    {
+        return std::find(names.begin(), names.end(), m.first) != names.end();
+    };
+
+    return o.isObject() && std::all_of(o.object().begin(), o.object().end(), matches);
+}
 
 bool MachineCategories::validId(std::string_view id)
 {

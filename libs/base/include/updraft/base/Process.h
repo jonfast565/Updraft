@@ -1,10 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Process.h                                                                           |
+// | Description: Runs other programs with limits on time and output, and can cancel, pause or leave  |
+// |              them.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Environment.h"
 #include "updraft/base/Export.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,28 +20,6 @@
 
 namespace updraft::base
 {
-
-// Runs a program to completion and collects what it printed. The child reads nothing (stdin is the null device).
-// A set of environment variables for a child process. Names compare case-insensitively on Windows, as the OS does.
-class UPDRAFT_BASE_EXPORT Environment
-{
-public:
-    static Environment system(); // this process's environment, as it is now
-    // Only the machine's own facts and a fixed PATH: nothing that could change what a tool or an installer does. `os` as in Platform::osName.
-    static Environment scrubbed(const std::string& os);
-    bool contains(const std::string& name) const;
-    std::string value(const std::string& name) const; // "" when absent
-    void insert(const std::string& name, const std::string& value);
-    void remove(const std::string& name);
-    std::vector<std::string> entries() const; // "NAME=value", sorted by name
-private:
-    struct UPDRAFT_BASE_EXPORT Less
-    {
-        bool operator()(const std::string& a, const std::string& b) const;
-    };
-
-    std::map<std::string, std::string, Less> m_vars;
-};
 
 class UPDRAFT_BASE_EXPORT Process
 {
@@ -58,12 +44,12 @@ public:
         // The child and everything it starts are one unit: POSIX, its own process group (cancel, timeout and pause
         // reach the whole group); Windows, a job object (TerminateJobObject; every process in it is suspended).
         bool processGroup = false;
-        // Polled with `cancelled` (about every 100 ms); while true the child is stopped (SIGSTOP / SIGCONT to its group,
-        // or NtSuspendProcess on each process in its job) and the time does not count against timeoutMs. Only the thread
-        // that runs the child signals it, so a reaped child's process id is never signalled.
+        // Polled with `cancelled` (about every 100 ms); while true the child is stopped (SIGSTOP / SIGCONT to its
+        // group, or NtSuspendProcess on each process in its job) and the time does not count against timeoutMs. Only
+        // the thread that runs the child signals it, so a reaped child's process id is never signalled.
         std::function<bool()> paused;
-        // Polled like `cancelled`; once true, run() returns at once and the child goes on by itself: for a program that is
-        // ending and must neither wait for a long tool nor cut it off half way. Its result is lost.
+        // Polled like `cancelled`; once true, run() returns at once and the child goes on by itself: for a program that
+        // is ending and must neither wait for a long tool nor cut it off half way. Its result is lost.
         std::function<bool()> leave;
         std::function<void(bool paused)>
             onPauseChanged; // on the running thread, once the child is stopped or going again
@@ -100,8 +86,8 @@ public:
     static bool startDetached(const std::string& program, const std::vector<std::string>& args,
                               const std::string& workingDir, const Environment& env, std::string* err);
 
-    // The same for a program that runs for long: what it prints goes to `logFile` (made anew, for the owner only) and it
-    // gets none of this process's other open files (macOS), so it holds no port of ours. Windows: no log.
+    // The same for a program that runs for long: what it prints goes to `logFile` (made anew, for the owner only) and
+    // it gets none of this process's other open files (macOS), so it holds no port of ours. Windows: no log.
     static bool startDetached(const std::string& program, const std::vector<std::string>& args,
                               const std::string& workingDir, const Environment& env, const std::string& logFile,
                               std::string* err);
@@ -110,10 +96,12 @@ public:
     // group, three double quotes in a row are one literal quote. Single quotes are ordinary characters.
     static std::vector<std::string> splitCommand(std::string_view command);
     // Where Windows finds a program given by its bare name: the system's folders, then those of `path` (PATH) that are
-    // whole; never the folder of this program nor the current one. "" when it is nowhere. Pure, so that it is tested anywhere.
+    // whole; never the folder of this program nor the current one. "" when it is nowhere. Pure, so that it is tested
+    // anywhere.
     static std::string windowsProgram(const std::string& name, const std::string& systemFolder, const std::string& path,
                                       const std::function<bool(const std::string&)>& isFile);
-    // The first executable file called `name` in PATH (or `name` itself when it has a folder and is executable); "" if none.
+    // The first executable file called `name` in PATH (or `name` itself when it has a folder and is executable); "" if
+    // none.
     static std::string findExecutable(const std::string& name);
     // The running program and its folder, symlinks resolved; "" when the OS does not say.
     static std::string executablePath();
@@ -128,6 +116,10 @@ public:
     static bool canPause();
     // One Windows command line from argv, quoted the way CommandLineToArgvW / the MSVC runtime split it back.
     static std::string windowsCommandLine(const std::vector<std::string>& args);
+
+private:
+    static bool isExecutableFile(const std::filesystem::path& p);
+    static std::vector<std::filesystem::path> candidates(const std::filesystem::path& p);
 };
 
 } // namespace updraft::base

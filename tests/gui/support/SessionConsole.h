@@ -1,13 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SessionConsole.h                                                                    |
+// | Description: The operator's side of an end-to-end session test: the console and the window it    |
+// |              opens for one machine.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The operator's side of a session's end-to-end test: the Qt Quick console and the window it opens for one machine.
-#include "Fetch.h"
 #include "Me.h"
 #include "QuickLook.h"
-#include "Vouching.h"
+#include "support/Fetch.h"
+#include "support/Vouching.h"
 
 #include "updraft/fleet_ui/FleetWindow.h"
-#include "updraft/keys/MachineDesk.h"
 #include "updraft/fleet_ui/SessionWindows.h"
+#include "updraft/keys/MachineDesk.h"
 
 #include <QSettings>
 
@@ -23,7 +30,8 @@ public:
     std::unique_ptr<fleet_ui::FleetWindow> console;
     QSettings settings;
     Kind kind;
-    QString machine, name;
+    QString machine;
+    QString name;
 
     SessionConsole(Kind k, const std::string& url, const QString& ini, const QString& machineId,
                    const QString& machineName)

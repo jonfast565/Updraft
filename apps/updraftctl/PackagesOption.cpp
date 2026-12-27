@@ -1,5 +1,7 @@
 #include "PackagesOption.h"
 
+#include "Way.h"
+
 #include <array>
 
 using updraft::base::CommandLine;
@@ -7,14 +9,6 @@ using updraft::fleet::Packages;
 
 namespace
 {
-
-struct Way
-{
-    const char* option;
-    Packages::Op op;
-    bool names;
-    const char* help;
-};
 
 constexpr std::array<Way, 11> kWays =
 {

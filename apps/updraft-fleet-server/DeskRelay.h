@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskRelay.h                                                                         |
+// | Description: The relay for desktops and terminals: off unless --desk (on this server's own port) |
+// |              or --desk-port is given.                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
+#include "updraft/desk_relay/Relay.h"
 #include "updraft/desk_relay/RelayServer.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include <functional>
 #include <map>
@@ -10,8 +19,9 @@
 #include <string>
 #include <vector>
 
-// The relay for desktops and terminals: off unless --desk (on this server's own port) or --desk-port is given. It admits the session of each signed desktop or terminal
-// command the server queues, and tells the console where the relay is (GET /admin/desk).
+// The relay for desktops and terminals: off unless --desk (on this server's own port) or --desk-port is given. It
+// admits the session of each signed desktop or terminal command the server queues, and tells the console where the
+// relay is (GET /admin/desk).
 class DeskRelay
 {
 public:
@@ -26,7 +36,8 @@ public:
     // Who asked for a session: an account and its sign-in; both "" = the shared admin token.
     struct Holder
     {
-        std::string account, session;
+        std::string account;
+        std::string session;
         friend bool operator==(const Holder&, const Holder&) = default;
     };
 
@@ -68,9 +79,12 @@ public:
     updraft::base::Json describe(std::uint16_t serverPort) const;         // {"enabled", "scheme", "port", "url"?}
 
 private:
-    std::string m_url, m_viewerKey, m_agentKey;
+    std::string m_url;
+    std::string m_viewerKey;
+    std::string m_agentKey;
     std::map<std::string, Holder> m_holders; // by session
-    bool m_shared = false, m_tls = false;
+    bool m_shared = false;
+    bool m_tls = false;
     std::unique_ptr<updraft::desk_relay::Relay> m_relay;
     std::unique_ptr<updraft::desk_relay::RelayServer> m_door; // the port of its own
 };

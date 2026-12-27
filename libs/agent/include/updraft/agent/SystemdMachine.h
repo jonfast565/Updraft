@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemdMachine.h                                                                    |
+// | Description: Linux: systemd's services and its journal.                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/ManagedSystem.h"
 
@@ -20,7 +26,8 @@ public:
     struct Entry
     {
         manage::LogLine line;
-        std::string unit, cursor;
+        std::string unit;
+        std::string cursor;
     };
 
     static std::optional<Entry> entry(std::string_view json); // one line of journalctl -o json
@@ -31,6 +38,9 @@ protected:
 
 private:
     using Properties = std::map<std::string, std::string>;
+
+    static std::int64_t number(std::string_view s, std::int64_t otherwise = 0);
+
     bool systemd();
     Seen seen(const Properties& p) const;
     std::vector<Seen> show(const std::vector<std::string>& names);

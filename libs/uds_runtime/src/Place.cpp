@@ -154,13 +154,15 @@ Place::Place(const std::string& path, Missing folders, LastLink last)
         return;
     }
 
-    if (folders == Missing::Create)
+    if (folders != Missing::Create)
     {
-        const std::size_t slash = path.rfind('/');
-        if (slash != std::string::npos && slash > 0 && !Fs::makeDirs(path.substr(0, slash)))
-        {
-            fail("cannot create directory " + path.substr(0, slash));
-        }
+        return;
+    }
+
+    const std::size_t slash = path.rfind('/');
+    if (slash != std::string::npos && slash > 0 && !Fs::makeDirs(path.substr(0, slash)))
+    {
+        fail("cannot create directory " + path.substr(0, slash));
     }
 }
 

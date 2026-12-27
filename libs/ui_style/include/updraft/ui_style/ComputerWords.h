@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ComputerWords.h                                                                     |
+// | Description: The details of a computer (model: ComputerDetails) as rows of a name and a value,   |
+// |              for its own window and the console.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui_style/Export.h"
 

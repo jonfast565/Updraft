@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        GopherServer.h                                                                      |
+// | Description: One request per connection: a line with the selector comes in, the file goes out,   |
+// |              byte for byte.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/gopher_server/Export.h"
 
@@ -12,8 +19,8 @@
 namespace updraft::gopher
 {
 
-// One request per connection: a line with the selector comes in, the file goes out, byte for byte. Gopher has no encryption and
-// no way to say who is asking, so it is only for files anyone may have.
+// One request per connection: a line with the selector comes in, the file goes out, byte for byte. Gopher has no
+// encryption and no way to say who is asking, so it is only for files anyone may have.
 class UPDRAFT_GOPHER_SERVER_EXPORT GopherServer
 {
 public:
@@ -26,8 +33,8 @@ public:
         std::chrono::milliseconds patience{ 30'000 }; // for the request, and for each block of the answer
     };
 
-    // The path of the file a selector stands for; nullopt = there is none. The selector is untrusted. Called on the server's
-    // own thread.
+    // The path of the file a selector stands for; nullopt = there is none. The selector is untrusted. Called on the
+    // server's own thread.
     using Find = std::function<std::optional<std::string>(const std::string& selector)>;
 
     GopherServer(Options options, Find find);

@@ -1,9 +1,11 @@
 #include "updraft/fleet_ui/MachineDetail.h"
+
 #include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/ChartItem.h"
 #include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/SecurityFacts.h"
 #include "updraft/model/SystemReport.h"
+#include "updraft/model/SystemWords.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/ui_style/ComputerWords.h"
 
@@ -192,7 +194,9 @@ void MachineDetail::put()
         }
     };
 
-    QList<QVariantMap> security, software, findings;
+    QList<QVariantMap> security;
+    QList<QVariantMap> software;
+    QList<QVariantMap> findings;
 
     for (const auto& [name, value] : SecurityFacts::described(facts()))
     {
@@ -215,8 +219,8 @@ void MachineDetail::put()
 
     for (const QJsonValue& v : (known() ? m_detail : m_listed).value(u"products").toArray())
     {
-        const QString product = v.toObject().value(u"product").toString(),
-                      version = v.toObject().value(u"installed").toString();
+        const QString product = v.toObject().value(u"product").toString();
+        const QString version = v.toObject().value(u"installed").toString();
         software << QVariantMap
         {
             {
@@ -237,7 +241,8 @@ void MachineDetail::put()
     for (const QJsonValue& v : m_detail.value(u"findings").toArray())
     {
         const QJsonObject f = v.toObject();
-        const QString rule = f.value(u"rule").toString(), result = f.value(u"verdict").toString();
+        const QString rule = f.value(u"rule").toString();
+        const QString result = f.value(u"verdict").toString();
         findings << QVariantMap
         {
             {
@@ -263,11 +268,13 @@ void MachineDetail::put()
         };
     }
 
-    std::stable_sort(findings.begin(), findings.end(),
-                     [](const QVariantMap& a, const QVariantMap& b)
-                     {
-                         return a["tone"].toInt() > b["tone"].toInt();
-                     }); // what fails first
+    const auto isBefore = [](const QVariantMap& a, const QVariantMap& b)
+    {
+        return a["tone"].toInt() > b["tone"].toInt();
+    };
+
+    std::ranges::stable_sort(findings,
+                             isBefore); // what fails first
     putComputer();
     putDisks();
     putSystem();
@@ -354,7 +361,9 @@ void MachineDetail::putDisks()
 
     for (const QJsonValue& v : m_detail.value(u"disks").toObject().value(u"disks").toArray())
     {
-        const QString health = v[u"health"].toString(), name = v[u"name"].toString(), model = v[u"model"].toString();
+        const QString health = v[u"health"].toString();
+        const QString name = v[u"name"].toString();
+        const QString model = v[u"model"].toString();
         const QString said = health == u"good"      ? tr("Good")
                              : health == u"failing" ? tr("Failing")
                                                     : reasons.value(v[u"reason"].toString(), tr("Unknown"));
@@ -428,7 +437,8 @@ QVariantList MachineDetail::volumes() const
 
     for (const QJsonValue& v : m_detail.value(u"disks").toObject().value(u"volumes").toArray())
     {
-        const double total = v[u"total_gb"].toDouble(), used = v[u"used_gb"].toDouble();
+        const double total = v[u"total_gb"].toDouble();
+        const double used = v[u"used_gb"].toDouble();
 
         if (total <= 0)
         {
@@ -507,11 +517,12 @@ QString MachineDetail::lastSeen() const
 int MachineDetail::failing() const
 {
     const auto& rows = m_findings.rows();
-    return int(std::count_if(rows.begin(), rows.end(),
-                             [](const QVariantMap& r)
-                             {
-                                 return r["tone"].toInt() == int(Tone::Danger);
-                             }));
+    const auto matches = [](const QVariantMap& r)
+    {
+        return r["tone"].toInt() == int(Tone::Danger);
+    };
+
+    return int(std::ranges::count_if(rows, matches));
 }
 
 // Only what the machine reports: a figure that is missing has no row.
@@ -523,7 +534,8 @@ QVariantList MachineDetail::load() const
         return QLocale().toString(v, 'f', 1);
     };
 
-    const double memory = f.value(u"memory.total_gb").toDouble(), disk = f.value(u"disk.total_gb").toDouble();
+    const double memory = f.value(u"memory.total_gb").toDouble();
+    const double disk = f.value(u"disk.total_gb").toDouble();
     QVariantList out;
 
     if (f.value(u"cpu.percent").isDouble())
@@ -589,7 +601,8 @@ QVariantList MachineDetail::load() const
     }
 
     if (disk > 0 && f.value(u"disk.used_gb").isDouble() && volumes().isEmpty())
-    { // else it is among them
+    {
+        // else it is among them
         const double used = f.value(u"disk.used_gb").toDouble();
         out << QVariantMap
         {

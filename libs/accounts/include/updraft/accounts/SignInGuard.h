@@ -1,3 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SignInGuard.h                                                                       |
+// | Description: Slows password and code guessing without giving anyone a way to lock an owner's     |
+// |              known devices out: - the address (an IPv6 /64): 20 tries, then one every 45 s,      |
+// |              whatever names it tries; the /48 around it, which one customer may hold whole: 60,  |
+// |              then one every 15 s; - the account, over all addresses: 30 tries, then one every 30 |
+// |              s.                                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/RateLimiter.h"
 
@@ -12,9 +22,10 @@ namespace updraft::accounts
 // Slows password and code guessing without giving anyone a way to lock an owner's known devices out:
 //   - the address (an IPv6 /64): 20 tries, then one every 45 s, whatever names it tries; the /48 around it, which one
 //     customer may hold whole: 60, then one every 15 s;
-//   - the account, over all addresses: 30 tries, then one every 30 s. Once a crowd has used that up, an address that has
-//     not tried this name lately still gets 3 of its own, so the owner at another address gets in; all such newcomers
-//     together get 100 an hour, so a very large crowd can keep a new device waiting, though never a known one;
+//   - the account, over all addresses: 30 tries, then one every 30 s. Once a crowd has used that up, an address that
+//     has not tried this name lately still gets 3 of its own, so the owner at another address gets in; all such
+//     newcomers together get 100 an hour, so a very large crowd can keep a new device waiting, though never a known
+//     one;
 //   - a device that signed in to this account before (it holds a random token) has 10 tries of its own that nobody else
 //     can use up, also behind an address shared with the attacker.
 // A try is taken before the work and given back when it succeeds, so parallel tries count too.

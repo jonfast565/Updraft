@@ -25,18 +25,21 @@ ProductPage::ProductPage(QtAgentClient* agent, UpdatesModel* updates, QObject* p
     m_tick.setInterval(1000);
     connect(&m_waiting, &QTimer::timeout, this, &ProductPage::changed);
     connect(&m_tick, &QTimer::timeout, this, &ProductPage::changed);
+    const auto onProductsChanged = [this]
+    {
+        m_waiting.stop();
+        emit changed();
+    };
+
     connect(agent, &QtAgentClient::productsChanged, this,
-            [this]
-            {
-                m_waiting.stop();
-                emit changed();
-            }); // the answer
-    connect(agent, &QtAgentClient::requestFailed, this,
-            [this]
-            {
-                m_waiting.stop();
-                emit changed();
-            });
+            onProductsChanged); // the answer
+    const auto onRequestFailed = [this]
+    {
+        m_waiting.stop();
+        emit changed();
+    };
+
+    connect(agent, &QtAgentClient::requestFailed, this, onRequestFailed);
     connect(agent, &QtAgentClient::progressChanged, this, &ProductPage::follow);
     connect(updates, &UpdatesModel::refreshed, this, &ProductPage::refresh);
     connect(updates, &UpdatesModel::currentChanged, this, &ProductPage::refresh);
@@ -568,9 +571,9 @@ QDateTime ProductPage::moment(int day, const QString& time)
 
 QDateTime ProductPage::suggested() const
 {
-    const QDateTime now = QDateTime::currentDateTime(),
-                    set = Moments::parse(m_question.product.pending().value(u"installAt").toString());
+    const QDateTime now = QDateTime::currentDateTime();
 
+    const QDateTime set = Moments::parse(m_question.product.pending().value(u"installAt").toString());
     if (set.isValid() && set > now && now.date().daysTo(set.date()) < Moments::kDays)
     {
         return set;
@@ -643,11 +646,12 @@ QString ProductPage::channelProblem(const QString& typed) const
         return tr("At most 64 characters.");
     }
 
-    if (!std::all_of(channel.begin(), channel.end(),
-                     [](QChar c)
-                     {
-                         return c.isPrint();
-                     }))
+    const auto isPrint = [](QChar c)
+    {
+        return c.isPrint();
+    };
+
+    if (!std::ranges::all_of(channel, isPrint))
     {
         return tr("Letters, digits and symbols only.");
     }

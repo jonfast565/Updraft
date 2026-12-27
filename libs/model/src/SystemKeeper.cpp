@@ -1,5 +1,7 @@
 #include "updraft/model/SystemKeeper.h"
 
+#include "updraft/model/SystemPart.h"
+
 #include "updraft/model/SettingsSchema.h"
 
 #include <algorithm>
@@ -203,9 +205,8 @@ SystemKeeper::Outcome SystemKeeper::pass(const Wish& wish, std::int64_t now)
     return m_out;
 }
 
-// ---- back ---------------------------------------------------------------------------------------------------------------------------
-
-// The settings on trial failed. What they changed goes back to what was there just before, if it is still as they left it.
+// The settings on trial failed. What they changed goes back to what was there just before, if it is still as they left
+// it.
 void SystemKeeper::undoTrial()
 {
     for (const auto& [id, e] : std::map(m_record.all()))
@@ -347,7 +348,8 @@ void SystemKeeper::takeBackDropped(const Wish& wish)
     }
 }
 
-// The owner decides now what this name stands for. What the fleet did under it stays, and has no name any more to be taken back by.
+// The owner decides now what this name stands for. What the fleet did under it stays, and has no name any more to be
+// taken back by.
 void SystemKeeper::forgetLocked(const Wish& wish, const std::vector<const SystemItem*>& items)
 {
     for (const SystemItem* i : items)
@@ -369,11 +371,12 @@ void SystemKeeper::giveBack(const Wish& wish)
 {
     for (const std::string& id : wish.items.giveBack)
     {
-        const bool wanted = std::any_of(wish.items.items.begin(), wish.items.items.end(),
-                                        [&](const SystemItem& i)
-                                        {
-                                            return i.id() == id;
-                                        });
+        const auto hasId = [&](const SystemItem& i)
+        {
+            return i.id() == id;
+        };
+
+        const bool wanted = std::any_of(wish.items.items.begin(), wish.items.items.end(), hasId);
         const auto item = SystemItem::of(id, Json(), m_system);
         if (!wanted && item && !wish.locked.contains(item->kind))
         {
@@ -410,8 +413,6 @@ void SystemKeeper::sameUnderOtherNames(const std::vector<const SystemItem*>& ite
     }
 }
 
-// ---- one of them --------------------------------------------------------------------------------------------------------------------
-
 SystemState SystemKeeper::one(const SystemItem& item, const Wish& wish)
 {
     SystemPart* p = part(item.kind);
@@ -425,7 +426,8 @@ SystemState SystemKeeper::one(const SystemItem& item, const Wish& wish)
     const std::string id = item.id();
     Entry* e = m_record.find(id);
 
-    // It had another one's name until now, and that one couldn't be given back yet: what was there before must not get mixed up.
+    // It had another one's name until now, and that one couldn't be given back yet: what was there before must not get
+    // mixed up.
     const auto was = e ? SystemItem::of(id, e->wanted, m_system) : std::nullopt;
     if (was && !was->readyMade() && was->about() != item.about())
     {
@@ -442,7 +444,8 @@ SystemState SystemKeeper::one(const SystemItem& item, const Wish& wish)
     if (inPlace(seen.state))
     {
         if (e && (!same || !e->set))
-        { // it was changed and nobody wrote down that it worked, or somebody else did it
+        {
+            // it was changed and nobody wrote down that it worked, or somebody else did it
             e->wanted = item.wanted();
             e->ours = seen.now;
             e->set = true;
@@ -522,7 +525,8 @@ SystemState SystemKeeper::change(const SystemItem& item, const SystemPart::Seen&
     }
 
     if (!save())
-    { // without the value from before nothing is changed
+    {
+        // without the value from before nothing is changed
         m_record = before;
         return failed("not-written-down");
     }

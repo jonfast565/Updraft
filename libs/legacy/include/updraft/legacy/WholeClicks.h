@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WholeClicks.h                                                                       |
+// | Description: For systems on which one program at a time has the processor until it gives it      |
+// |              back.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/desk/Types.h"
+#include "updraft/desk/InputEvent.h"
 #include "updraft/legacy/Export.h"
 
 #include <cstddef>
@@ -8,9 +15,10 @@
 namespace updraft::legacy
 {
 
-// For systems on which one program at a time has the processor until it gives it back. A program that follows the mouse keeps it until the
-// button is up, and the message that lets go of the button would never be read. So a press waits here until its release has come, and
-// then all of it is done at once: a click at the same speed, a drag as one movement.
+// For systems on which one program at a time has the processor until it gives it back. A program that follows the mouse
+// keeps it until the button is up, and the message that lets go of the button would never be read. So a press waits
+// here until its release has come, and then all of it is done at once: a click at the same speed, a drag as one
+// movement.
 class UPDRAFT_LEGACY_EXPORT WholeClicks
 {
 public:

@@ -120,7 +120,8 @@ std::string PackageProducts::installNow(const ProductConfig& pc, const PackageTa
     return move.held.empty() ? submit(pc, move, now, std::move(done)) : "goes-back";
 }
 
-// "" when it is newer, or a person allowed going back. Two versions that can't be compared count as going back: not known is no.
+// "" when it is newer, or a person allowed going back. Two versions that can't be compared count as going back: not
+// known is no.
 std::string PackageProducts::heldBack(const ProductConfig& pc, const Move& m) const
 {
     const std::string had = m.from.empty() ? m_host.setting(hadKey(pc.name)) : m.from;
@@ -278,19 +279,19 @@ void PackageProducts::rollBack(const ProductConfig& pc, const std::string& from,
         { { pc.package, from } }
     };
 
-    const bool queued = m_runner.submit(
-        pc.name, p, x,
-        [this, pc, from](const PackageJob::Result& r)
+    auto done = [this, pc, from](const PackageJob::Result& r)
+    {
+        if (r.outcome == "applied")
         {
-            if (r.outcome == "applied")
-            {
-                return m_host.log("info", pc.name, "rolled back " + pc.package + " to " + from);
-            }
+            return m_host.log("info", pc.name, "rolled back " + pc.package + " to " + from);
+        }
 
-            m_host.log("error", pc.name,
-                       "rollback-unavailable: " + pc.package + " " + from + " could not be installed again (" + r.code +
-                           (r.detail.empty() ? "" : ": " + r.detail) + "); it may no longer be in the repositories");
-        });
+        m_host.log("error", pc.name,
+                   "rollback-unavailable: " + pc.package + " " + from + " could not be installed again (" + r.code +
+                       (r.detail.empty() ? "" : ": " + r.detail) + "); it may no longer be in the repositories");
+    };
+
+    const bool queued = m_runner.submit(pc.name, p, x, std::move(done));
     if (!queued)
     {
         m_host.log("error", pc.name, "rollback-unavailable: " + m_runner.refusal(p));

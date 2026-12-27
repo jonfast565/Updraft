@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ScriptNames.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet_ui/SentCommand.h"
@@ -24,11 +25,12 @@ void ScriptNames::keepIn(const QString& file)
 QString ScriptNames::cleaned(const QString& name)
 {
     QString out = name.simplified();
-    out.removeIf(
-        [](QChar c)
-        {
-            return !c.isPrint();
-        });
+    const auto l1 = [](QChar c)
+    {
+        return !c.isPrint();
+    };
+
+    out.removeIf(l1);
     return out.left(kLongest);
 }
 
@@ -94,11 +96,12 @@ void ScriptNames::remember(const QString& command, const QString& name)
         return;
     }
 
-    m_entries.removeIf(
-        [&](const Entry& old)
-        {
-            return old.command == command;
-        });
+    const auto l1 = [&](const Entry& old)
+    {
+        return old.command == command;
+    };
+
+    m_entries.removeIf(l1);
     m_entries << e;
 
     if (m_entries.size() > kMost)
@@ -111,11 +114,12 @@ void ScriptNames::remember(const QString& command, const QString& name)
 
 QString ScriptNames::of(const QString& command) const
 {
-    const auto it = std::find_if(m_entries.begin(), m_entries.end(),
-                                 [&](const Entry& e)
-                                 {
-                                     return e.command == command;
-                                 });
+    const auto hasCommand = [&](const Entry& e)
+    {
+        return e.command == command;
+    };
+
+    const auto it = std::ranges::find_if(m_entries, hasCommand);
     return it == m_entries.end() ? QString() : it->name;
 }
 

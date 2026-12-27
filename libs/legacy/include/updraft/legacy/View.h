@@ -1,7 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        View.h                                                                              |
+// | Description: What the small clients' windows show, worded like the Qt agent's (libs/ui): a       |
+// |              status, and the tabs Updates, History and This computer.                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Engine.h"
 #include "updraft/legacy/Export.h"
+#include "updraft/legacy/ProductStatus.h"
+#include "updraft/legacy/SoftwareStatus.h"
 #include "updraft/model/SoftwareOffer.h"
 
 #include <string>
@@ -33,17 +42,28 @@ struct UPDRAFT_LEGACY_EXPORT View
 
     struct Software
     {
-        std::string name, installed, target, channel;
+        std::string name;
+        std::string installed;
+        std::string target;
+        std::string channel;
         Badge state;
-        std::string title, text, notes; // about it, when it is selected
+        // about it, when it is selected
+        std::string title;
+        std::string text;
+        std::string notes;
         bool canInstall = false;
-        bool canLater = false, canWindow = false, canReinstall = false, skipped = false;
+        bool canLater = false;
+        bool canWindow = false;
+        bool canReinstall = false;
+        bool skipped = false;
         std::string previous; // to roll back to; "" = nothing
     };
 
     struct Event
     {
-        std::string when, product, version;
+        std::string when;
+        std::string product;
+        std::string version;
         Badge result;
         std::string note;
     };
@@ -51,14 +71,23 @@ struct UPDRAFT_LEGACY_EXPORT View
     // Of the software in the fleet's catalogue, which somebody here can get.
     struct Package
     {
-        std::string id, name, version, category, publisher, summary;
-        std::string tags;      // with spaces between them
-        std::string top, icon; // for its picture: SoftwareIcons::picture
+        std::string id;
+        std::string name;
+        std::string version;
+        std::string category;
+        std::string publisher;
+        std::string summary;
+        std::string tags; // with spaces between them
+                          // for its picture: SoftwareIcons::picture
+        std::string top;
+        std::string icon;
         Badge state;
         int rank = 0;      // of the state: SoftwareOffer::Standing
         std::string text;  // about it, when it is selected: publisher, version, and why something can't be done
         std::string first; // what the main button does: "Install", "Update" or "Ask...", "" = nothing
-        bool can = false, canRemove = false, isInstalled = false;
+        bool can = false;
+        bool canRemove = false;
+        bool isInstalled = false;
 
         SoftwareOffer::Mark mark() const { return SoftwareOffer::mark(SoftwareOffer::Standing(rank)); }
 

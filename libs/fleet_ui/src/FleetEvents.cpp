@@ -1,6 +1,9 @@
 #include "updraft/fleet_ui/FleetEvents.h"
+
+#include "updraft/fleet_ui/FleetSnapshot.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/SentCommand.h"
+#include "updraft/ui_style/Notifier.h"
 
 #include <algorithm>
 
@@ -11,15 +14,12 @@ using notify::Notification;
 using notify::Notifier;
 using notify::Severity;
 
-namespace
-{
-
-bool down(const QString& p)
+bool FleetEvents::down(const QString& p)
 {
     return p == u"Stale" || p == u"Offline";
 }
 
-QStringList namesOf(const FleetSnapshot& s, QStringList ids)
+QStringList FleetEvents::namesOf(const FleetSnapshot& s, QStringList ids)
 {
     ids.sort();
     QStringList out;
@@ -30,8 +30,6 @@ QStringList namesOf(const FleetSnapshot& s, QStringList ids)
     }
 
     return out;
-}
-
 }
 
 FleetSnapshot FleetEvents::snapshot(const QJsonArray& machines, const QJsonObject& compliance,
@@ -80,7 +78,8 @@ QList<Notification> FleetEvents::diff(const FleetSnapshot& before, const FleetSn
 
 void FleetEvents::presenceEvents(const FleetSnapshot& a, const FleetSnapshot& b, QList<Notification>* out)
 {
-    QStringList stopped, back;
+    QStringList stopped;
+    QStringList back;
 
     for (auto it = b.presence.cbegin(); it != b.presence.cend(); ++it)
     {

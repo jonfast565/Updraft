@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/KeyRecorder.h"
+
 #include "updraft/fleet/Keys.h"
-#include "updraft/fleet_ui/DeskPane.h"
+#include "updraft/fleet_ui/DeskKeys.h"
 
 #include <algorithm>
 #include <optional>
@@ -10,19 +11,14 @@ namespace updraft::fleet_ui
 
 using fleet::Keys;
 
-namespace
-{
-
 // A macro does not tell the right Shift from the left one.
-std::optional<std::uint16_t> named(const QKeyEvent& e)
+std::optional<std::uint16_t> KeyRecorder::named(const QKeyEvent& e)
 {
     const auto usage = DeskKeys::usage(e);
     return usage && *usage >= Keys::kRightCtrl && *usage <= Keys::kRightMeta
                ? std::optional<std::uint16_t>(*usage - (Keys::kRightCtrl - Keys::kCtrl))
                : usage;
 }
-
-} // namespace
 
 KeyRecorder::KeyRecorder(QQuickItem* parent)
     : QQuickItem(parent)
@@ -72,7 +68,7 @@ void KeyRecorder::keyPressEvent(QKeyEvent* e)
         return finish(*usage);
     }
 
-    if (std::find(m_held.begin(), m_held.end(), *usage) == m_held.end())
+    if (std::ranges::find(m_held, *usage) == m_held.end())
     {
         m_held.push_back(*usage);
     }

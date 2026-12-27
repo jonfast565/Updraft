@@ -1,161 +1,15 @@
 #include "updraft/client/AgentClient.h"
-#include "updraft/base/Progress.h"
+
 #include "updraft/base/Text.h"
 
 #include <algorithm>
-#include <map>
 #include <cmath>
+#include <map>
 
 namespace updraft::client
 {
 
 using base::Json;
-
-TrayState TrayText::stateFor(bool connected, const Json& st, const Json& products)
-{
-    if (!connected)
-    {
-        return TrayState::Offline;
-    }
-
-    if (!st["lastCheckError"].asString().empty() && st["state"].asString() == "idle")
-    {
-        return TrayState::Error;
-    }
-
-    if (st["paused"].asBool())
-    {
-        return TrayState::Paused;
-    }
-
-    if (st["state"].asString() == "working")
-    {
-        return TrayState::Working;
-    }
-
-    if (st["checking"].asBool())
-    {
-        return TrayState::Checking;
-    }
-
-    for (const Json& o : products.array())
-    {
-        const std::string& act = o["action"].asString();
-        if (act == "upgrade" || act == "install" || act == "downgrade")
-        {
-            return TrayState::UpdateAvailable;
-        }
-
-        if (o.contains("pending"))
-        {
-            return TrayState::UpdateAvailable; // downloaded, waiting for approval
-        }
-    }
-
-    return TrayState::Idle;
-}
-
-std::string TrayText::humanEta(double s)
-{
-    if (!(s >= 0) || std::isinf(s))
-    {
-        return "--";
-    }
-
-    const auto t = std::int64_t(std::ceil(s));
-
-    if (t < 60)
-    {
-        return std::to_string(t) + " s";
-    }
-
-    if (t < 3600)
-    {
-        return std::to_string(t / 60) + " min " + std::to_string(t % 60) + " s";
-    }
-
-    return std::to_string(t / 3600) + " h " + std::to_string((t % 3600) / 60) + " min";
-}
-
-std::string TrayText::progressTimeText(const Json& p)
-{
-    if (!p.contains("elapsed"))
-    {
-        return {};
-    }
-
-    std::string t = base::ProgressText::duration(p["elapsed"].asNumber()) + " elapsed";
-
-    const double left = p["remaining"].asNumber(-1);
-    if (left >= 1)
-    {
-        t += " · about " + base::ProgressText::duration(left) + " left";
-    }
-    else if (left >= 0 && p["progress"].asNumber() >= 0.9)
-    {
-        t += " · almost done";
-    }
-
-    return t;
-}
-
-std::string TrayText::working(const Json& p)
-{
-    std::string t = "Updraft: " + p["kind"].asString() + " " + p["product"].asString() + " " + p["version"].asString() +
-                    " (" + std::to_string(int(p["progress"].asNumber() * 100)) + "%)";
-
-    if (p["of"].asInt() > 1)
-    {
-        t += " · " + std::to_string(p["number"].asInt()) + " of " + std::to_string(p["of"].asInt());
-    }
-
-    const bool download = p["phase"].asString() == "download";
-
-    if (download && p.contains("rate"))
-    {
-        t += " · " + base::Text::bytesIec(p["rate"].asNumber()) + "/s";
-    }
-
-    const double left = p["remaining"].asNumber(-1);
-    if (left >= 1)
-    {
-        t += " · about " + base::ProgressText::duration(left) + " left";
-    }
-    else if (download && p.contains("eta"))
-    {
-        t += " · download ETA " + humanEta(p["eta"].asNumber(-1));
-    }
-
-    return t;
-}
-
-std::string TrayText::tooltip(TrayState s, const Json& st, const Json& p)
-{
-    if (s == TrayState::Idle && st["nothingPublished"].asBool())
-    {
-        return "Updraft: nothing published yet";
-    }
-
-    switch (s)
-    {
-    case TrayState::Offline:
-        return "Updraft: update agent not running";
-    case TrayState::Idle:
-        return "Updraft: up to date";
-    case TrayState::Checking:
-        return "Updraft: checking for updates…";
-    case TrayState::Paused:
-        return "Updraft: updates paused";
-    case TrayState::UpdateAvailable:
-        return "Updraft: updates available";
-    case TrayState::Error:
-        return "Updraft: " + st["lastCheckError"].asString();
-    case TrayState::Working:
-        return working(p);
-    }
-
-    return {};
-}
 
 AgentClient::AgentClient(io::Reactor& reactor, std::vector<std::string> candidates)
     : m_reactor(reactor),
@@ -163,11 +17,12 @@ AgentClient::AgentClient(io::Reactor& reactor, std::vector<std::string> candidat
       m_retry(reactor)
 {
     m_retry.setRepeating(true);
-    m_retry.setCallback(
-        [this]
-        {
-            tryConnect();
-        });
+    const auto callback = [this]
+    {
+        tryConnect();
+    };
+
+    m_retry.setCallback(callback);
 }
 
 AgentClient::~AgentClient() = default;
@@ -238,24 +93,25 @@ void AgentClient::controlWork(const std::string& op, std::int64_t job, const std
         return;
     }
 
-    m_ipc->call(it->second, p,
-                [this, op, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r)
-                {
-                    if (alive.expired())
-                    {
-                        return;
-                    }
+    auto body = [this, op, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r)
+    {
+        if (alive.expired())
+        {
+            return;
+        }
 
-                    if (m_listener.workAnswered)
-                    {
-                        m_listener.workAnswered(op, r.error, r.error.empty() && r.result["pending"].asBool());
-                    }
+        if (m_listener.workAnswered)
+        {
+            m_listener.workAnswered(op, r.error, r.error.empty() && r.result["pending"].asBool());
+        }
 
-                    if (!alive.expired())
-                    {
-                        loadWork();
-                    }
-                });
+        if (!alive.expired())
+        {
+            loadWork();
+        }
+    };
+
+    m_ipc->call(it->second, p, std::move(body));
 }
 
 void AgentClient::setChannel(const std::string& product, const std::string& channel)
@@ -285,23 +141,26 @@ void AgentClient::tryConnect()
         return;
     }
 
-    ipc->onEvent(
-        [this](const std::string& n, const Json& p)
+    const auto l1 = [this](const std::string& n, const Json& p)
+    {
+        onEvent(n, p);
+    };
+
+    ipc->onEvent(l1);
+    const auto onClosed = [this]
+    {
+        auto path = [this, alive = std::weak_ptr<bool>(m_alive)]
         {
-            onEvent(n, p);
-        });
-    ipc->onClosed(
-        [this]
-        {
-            m_reactor.post(
-                [this, alive = std::weak_ptr<bool>(m_alive)]
-                {
-                    if (!alive.expired())
-                    {
-                        lost();
-                    }
-                });
-        });
+            if (!alive.expired())
+            {
+                lost();
+            }
+        };
+
+        m_reactor.post(std::move(path));
+    };
+
+    ipc->onClosed(onClosed);
     m_ipc = std::move(ipc);
     connectedNow();
 }
@@ -380,14 +239,15 @@ void AgentClient::send(const std::string& method, const Json& params)
         return;
     }
 
-    m_ipc->call(method, params,
-                [this, method, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r)
-                {
-                    if (!alive.expired() && !r.error.empty() && m_listener.requestFailed)
-                    {
-                        m_listener.requestFailed(method, r.error);
-                    }
-                });
+    auto body = [this, method, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r)
+    {
+        if (!alive.expired() && !r.error.empty() && m_listener.requestFailed)
+        {
+            m_listener.requestFailed(method, r.error);
+        }
+    };
+
+    m_ipc->call(method, params, std::move(body));
 }
 
 void AgentClient::fetch(const std::string& method, const Json& params, const char* key, Json AgentClient::* into,
@@ -398,17 +258,18 @@ void AgentClient::fetch(const std::string& method, const Json& params, const cha
         return;
     }
 
-    m_ipc->call(method, params,
-                [=, this, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r)
-                {
-                    if (alive.expired() || !r.error.empty())
-                    {
-                        return;
-                    }
+    auto body = [=, this, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r)
+    {
+        if (alive.expired() || !r.error.empty())
+        {
+            return;
+        }
 
-                    this->*into = key ? r.result[key] : r.result;
-                    fire(m_listener.*changed);
-                });
+        this->*into = key ? r.result[key] : r.result;
+        fire(m_listener.*changed);
+    };
+
+    m_ipc->call(method, params, std::move(body));
 }
 
 void AgentClient::refresh()
@@ -496,52 +357,57 @@ void AgentClient::onEvent(const std::string& name, const Json& p)
 
         if (newJob)
         {
-            then(
-                [&]
-                {
-                    loadJobs();
-                }); // the running job appears in the list
+            const auto seen = [&]
+            {
+                loadJobs();
+            };
+
+            then(seen); // the running job appears in the list
         }
 
         if (newPhase)
         {
-            then(
-                [&]
-                {
-                    loadWork();
-                }); // what may be paused or stopped depends on the phase
+            const auto seen = [&]
+            {
+                loadWork();
+            };
+
+            then(seen); // what may be paused or stopped depends on the phase
         }
     }
     else if (name == "jobFinished")
     {
         m_progress = Json::Object();
         fire(m_listener.progressChanged);
-        then(
-            [&]
+        const auto seen = [&]
+        {
+            if (m_listener.jobFinished)
             {
-                if (m_listener.jobFinished)
-                {
-                    m_listener.jobFinished(p);
-                }
-            });
-        then(
-            [&]
-            {
-                refresh();
-                loadHistory();
-                loadJobs();
-                loadWork();
-            });
+                m_listener.jobFinished(p);
+            }
+        };
+
+        then(seen);
+        const auto l1 = [&]
+        {
+            refresh();
+            loadHistory();
+            loadJobs();
+            loadWork();
+        };
+
+        then(l1);
     }
     else if (name == "stateChanged")
     {
         m_status = p;
         fire(m_listener.statusChanged);
-        then(
-            [&]
-            {
-                fetch("listProducts", Json::Object(), "products", &AgentClient::m_products, &Listener::productsChanged);
-            });
+        const auto seen = [&]
+        {
+            fetch("listProducts", Json::Object(), "products", &AgentClient::m_products, &Listener::productsChanged);
+        };
+
+        then(seen);
     }
     else if (name == "updateReady" || name == "approvalNeeded")
     {
@@ -551,20 +417,22 @@ void AgentClient::onEvent(const std::string& name, const Json& p)
             f(p);
         }
 
-        then(
-            [&]
-            {
-                refresh();
-            });
+        const auto seen = [&]
+        {
+            refresh();
+        };
+
+        then(seen);
     }
     else if (name == "log")
     {
         loadHistory();
-        then(
-            [&]
-            {
-                loadWork();
-            }); // scripts and fetches from the fleet say what they do in the log
+        const auto seen = [&]
+        {
+            loadWork();
+        };
+
+        then(seen); // scripts and fetches from the fleet say what they do in the log
     }
     else if (name == "sessionNotice")
     {
@@ -574,7 +442,8 @@ void AgentClient::onEvent(const std::string& name, const Json& p)
         }
     }
     else if (name == "workChanged")
-    { // paused, held or going again
+    {
+        // paused, held or going again
         loadWork();
     }
     else if (name == "schedulesChanged")

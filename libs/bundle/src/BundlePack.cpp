@@ -2,7 +2,7 @@
 
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
-#include "updraft/package/Tar.h"
+#include "updraft/package/TarWriter.h"
 
 namespace updraft::bundle
 {
@@ -12,8 +12,11 @@ using base::Json;
 // Goes back to the last * when the rest does not fit: linear for one star, and never recursive.
 bool BundlePack::matches(std::string_view p, std::string_view s)
 {
-    std::size_t i = 0, j = 0, star = std::string_view::npos, from = 0;
+    std::size_t i = 0;
 
+    std::size_t j = 0;
+    std::size_t star = std::string_view::npos;
+    std::size_t from = 0;
     while (j < s.size())
     {
         if (i < p.size() && p[i] == '*')
@@ -105,11 +108,12 @@ std::string BundlePack::list(const std::vector<Entry>& entries, const std::strin
 bool BundlePack::write(const std::vector<Entry>& entries, const std::string& command, const std::string& machine,
                        base::TimePoint now, const Sink& to)
 {
-    pkg::TarWriter tar(
-        [&to](const char* d, std::int64_t n)
-        {
-            return to({ d, std::size_t(n) });
-        });
+    const auto sink = [&to](const char* d, std::int64_t n)
+    {
+        return to({ d, std::size_t(n) });
+    };
+
+    pkg::TarWriter tar(sink);
     const auto add = [&tar](const std::string& path, const std::string& data)
     {
         std::string why;

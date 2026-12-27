@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ResultsDesk.h                                                                       |
+// | Description: Opens the one Results window for any push, and says once when a push of several     |
+// |              machines is complete.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ResultsWatcher.h"
 #include "updraft/fleet_ui/ScriptNames.h"
-#include "updraft/ui_style/Notifier.h"
+#include "updraft/rollout/Plan.h"
+#include "updraft/ui_style/Notification.h"
 
 #include <QHash>
 #include <QSet>
@@ -23,7 +31,8 @@ public:
     // What a window shows: these commands on these machines, or the rollout `plan` gives.
     struct Wanted
     {
-        QStringList commands, machines;
+        QStringList commands;
+        QStringList machines;
         ResultsWatcher::Plan plan;
         QString called = {};
     }; // called: "Script: cleanup.sh", for one this computer named
@@ -37,7 +46,8 @@ public:
     // The pushes that were for every one of `machines`, newest first: id and what each did.
     struct Shared
     {
-        QString command, title;
+        QString command;
+        QString title;
     };
 
     QList<Shared> shared(const QStringList& machines) const;

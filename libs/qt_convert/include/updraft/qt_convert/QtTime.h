@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtTime.h                                                                            |
+// | Description: QDateTime <-> base::TimePoint for code that still holds Qt times; goes away as      |
+// |              callers move to base::Time.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 

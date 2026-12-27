@@ -1,10 +1,10 @@
 #include "AssignCommand.h"
 
-#include "Fleet.h"
+#include "Chooser.h"
+#include "FleetCommand.h"
 #include "FleetProfile.h"
-
 #include "updraft/base/Text.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
 #include "updraft/model/SoftwareOffer.h"
 
 #include <iostream>
@@ -19,9 +19,11 @@ using updraft::fleet::AuditEntry;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
-const std::string kAssignments = "/admin/assignments", kRequests = "/admin/software-requests";
-
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
+const std::string kAssignments = "/admin/assignments";
+const std::string kRequests = "/admin/software-requests";
 const char* const kText =
     "usage: updraftctl fleet assign                                  which software is put on which machines\n"
     "       updraftctl fleet assign show NUMBER                       and what became of it on each of them\n"
@@ -33,11 +35,6 @@ const char* const kText =
     "       updraftctl fleet requests                                 what people at machines asked for\n"
     "       updraftctl fleet requests approve|deny NUMBER\n"
     "       each with --server URL and your sign-in (fleet login); changes need an admin\n";
-
-struct Chooser
-{
-    const char *option, *key;
-};
 
 constexpr Chooser kChoosers[] =
 {
@@ -59,7 +56,9 @@ constexpr Chooser kChoosers[] =
     }
 };
 
-CommandLine options()
+}
+
+CommandLine AssignCommand::options()
 {
     CommandLine p("updraftctl fleet", "Software for machines, and requests for it");
     p.add({ "server", "url", "Fleet server base URL", "" })
@@ -85,12 +84,12 @@ CommandLine options()
     return p;
 }
 
-std::string machines(std::int64_t n)
+std::string AssignCommand::machines(std::int64_t n)
 {
     return n == 1 ? "1 machine" : std::to_string(n) + " machines";
 }
 
-std::string joined(const Json& list)
+std::string AssignCommand::joined(const Json& list)
 {
     std::vector<std::string> all;
 
@@ -102,13 +101,11 @@ std::string joined(const Json& list)
     return Text::join(all, ", ");
 }
 
-bool number(const std::string& s)
+bool AssignCommand::number(const std::string& s)
 {
     std::int64_t n = 0;
     return Text::toInt64(s, &n) && n > 0;
 }
-
-} // namespace
 
 bool AssignCommand::owns(const std::string& verb)
 {
@@ -234,8 +231,6 @@ bool AssignCommand::agreed(const std::string& question) const
     return std::getline(std::cin, typed) && (typed == "y" || typed == "yes");
 }
 
-// ---- assignments ----------------------------------------------------------------------------------------------------------------
-
 std::string AssignCommand::who(const Json& target)
 {
     const auto part = [](const Json& p)
@@ -263,7 +258,8 @@ std::string AssignCommand::who(const Json& target)
 
 std::string AssignCommand::what(const Json& a)
 {
-    const std::string packages = joined(a["packages"]), collection = a["collection"].asString();
+    const std::string packages = joined(a["packages"]);
+    const std::string collection = a["collection"].asString();
     return (collection.empty() ? packages : "collection " + collection + " (" + packages + ")") + "   for " +
            who(a["target"]) + "   " +
            (a["required"].asBool()   ? "required"
@@ -317,7 +313,8 @@ int AssignCommand::show(const std::string& id) const
 
     for (const Json& r : (*a)["rows"].array())
     {
-        const std::string &state = r["state"].asString(), &reason = r["why"].asString();
+        const std::string& state = r["state"].asString();
+        const std::string& reason = r["why"].asString();
         untold = untold || state == "unknown";
         std::cout << "  " << r["machine"].asString().substr(0, 12) << "   " << r["package"].asString() << "   "
                   << (state == "has"       ? "installed"
@@ -400,7 +397,8 @@ int AssignCommand::add(const std::vector<std::string>& packages) const
         return fail(why);
     }
 
-    const auto n = std::int64_t((*seen)["machines"].size()), unsure = (*seen)["undetermined"].asInt();
+    const auto n = std::int64_t((*seen)["machines"].size());
+    const auto unsure = (*seen)["undetermined"].asInt();
     std::cout << (m_p.isSet("collection") ? "Collection " + m_p.value("collection") : Text::join(packages, ", "))
               << " for " << who(t) << "\n";
 
@@ -497,8 +495,6 @@ int AssignCommand::end(const std::string& id) const
     std::cout << "ended: what is installed stays\n";
     return kOk;
 }
-
-// ---- requests -------------------------------------------------------------------------------------------------------------------
 
 int AssignCommand::requests() const
 {

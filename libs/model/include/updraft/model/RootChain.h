@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RootChain.h                                                                         |
+// | Description: roots.json: how a fleet got from one root certificate to the next                   |
+// |              (docs/central-control.md).                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
-#include "updraft/model/Signatures.h"
+#include "updraft/model/Signature.h"
 
 #include <optional>
 #include <string>
@@ -10,8 +18,9 @@
 namespace updraft
 {
 
-// roots.json: how a fleet got from one root certificate to the next (docs/central-control.md). One line of steps, without forks, each signed
-// by the old root and by the new one. It changes nothing by itself: a machine follows it only together with a trust file of the new root.
+// roots.json: how a fleet got from one root certificate to the next (docs/central-control.md). One line of steps,
+// without forks, each signed by the old root and by the new one. It changes nothing by itself: a machine follows it
+// only together with a trust file of the new root.
 class UPDRAFT_MODEL_EXPORT RootChain
 {
 public:
@@ -30,7 +39,8 @@ public:
         bool approvedBy(std::string_view publicKey) const;
     };
 
-    // The whole of it is checked but the old root's signatures: only its fingerprint is in here. "" is a chain without steps.
+    // The whole of it is checked but the old root's signatures: only its fingerprint is in here. "" is a chain without
+    // steps.
     static std::optional<RootChain> parse(std::string_view text, std::string* why);
     std::string dump() const;
     // The roots after the one with this key, in order, as far as the signatures hold.

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Shelf.h                                                                             |
+// | Description: The software somebody can get, as the small clients' windows show it: what of it is |
+// |              looked for, in which order, as icons or as a list, and which one is chosen.         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/View.h"
@@ -9,8 +16,9 @@
 namespace updraft::legacy
 {
 
-// The software somebody can get, as the small clients' windows show it: what of it is looked for, in which order, as icons or as a list, and
-// which one is chosen. Both views show the same rows. The Qt windows have the same in software_ui::SoftwareShelf.
+// The software somebody can get, as the small clients' windows show it: what of it is looked for, in which order, as
+// icons or as a list, and which one is chosen. Both views show the same rows. The Qt windows have the same in
+// software_ui::SoftwareShelf.
 class UPDRAFT_LEGACY_EXPORT Shelf
 {
 public:
@@ -72,7 +80,8 @@ public:
     void choose(int row);
     const Package* chosen() const;
     int starting(const std::string& text) const; // the first row whose name starts so, -1 = none
-    // A name in two lines at most, broken at a space where the first is full. What is too long even so is for the caller to cut.
+    // A name in two lines at most, broken at a space where the first is full. What is too long even so is for the
+    // caller to cut.
     static std::vector<std::string> wrapped(const std::string& name,
                                             const std::function<bool(const std::string&)>& fits);
     std::string nothing() const; // what to say when there is no row
@@ -106,8 +115,11 @@ private:
         }
     }; // the states as SoftwareOffer::Wanted
     int m_column = Name;
-    bool m_descending = false, m_icons = true;
-    std::string m_sought, m_chosen; // m_chosen: its id
+    bool m_descending = false;
+    bool m_icons = true;
+    // m_chosen: its id
+    std::string m_sought;
+    std::string m_chosen;
 };
 
 } // namespace updraft::legacy

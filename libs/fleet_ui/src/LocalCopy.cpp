@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/LocalCopy.h"
+
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Sha256.h"
 
 #include <QFile>
 #include <QFileDialog>
@@ -23,11 +25,12 @@ LocalCopy::LocalCopy(QObject* parent)
 
 QString LocalCopy::shaProblem(const QString& typed)
 {
-    const bool hex = std::all_of(typed.begin(), typed.end(),
-                                 [](QChar c)
-                                 {
-                                     return (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f');
-                                 });
+    const auto matches = [](QChar c)
+    {
+        return (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f');
+    };
+
+    const bool hex = std::ranges::all_of(typed, matches);
     return typed.isEmpty() || (hex && typed.size() == 64) ? QString()
            : hex                                          ? tr("64 digits, this has %1.").arg(typed.size())
                                                           : tr("Only the digits 0-9 and a-f.");
@@ -57,14 +60,13 @@ LocalCopy::Identity LocalCopy::hash(const QString& path)
 
         sum.add({ part.constData(), std::size_t(part.size()) });
         out.size += part.size();
-        QMetaObject::invokeMethod(
-            this,
-            [this, done = double(out.size) / total]
-            {
-                m_progress = done;
-                emit progressed();
-            },
-            Qt::QueuedConnection);
+        auto l1 = [this, done = double(out.size) / total]
+        {
+            m_progress = done;
+            emit progressed();
+        };
+
+        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
     }
 
     out.name = QFileInfo(path).fileName();
@@ -75,15 +77,16 @@ LocalCopy::Identity LocalCopy::hash(const QString& path)
 
 bool LocalCopy::read(const QString& path, Took took)
 {
-    const bool started = m_job.start(
-        [this, path, took = std::move(took)]() -> std::function<void()>
+    auto err = [this, path, took = std::move(took)]() -> std::function<void()>
+    {
+        const Identity i = hash(path);
+        return [took, i]
         {
-            const Identity i = hash(path);
-            return [took, i]
-            {
-                took(i);
-            };
-        });
+            took(i);
+        };
+    };
+
+    const bool started = m_job.start(std::move(err));
     if (!started)
     {
         return false;

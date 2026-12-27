@@ -16,19 +16,15 @@ using fleet::SmartGroups;
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
 template <typename List>
 auto at(List& list, const std::string& id)
 {
-    return std::find_if(list.begin(), list.end(),
-                        [&](const auto& one)
-                        {
-                            return one.id == id;
-                        });
+    const auto hasId = [&](const auto& one)
+    {
+        return one.id == id;
+    };
+
+    return std::ranges::find_if(list, hasId);
 }
 
 template <typename List>
@@ -37,6 +33,11 @@ bool has(const List& list, const std::string& id)
     return at(list, id) != list.end();
 }
 
+}
+
+QString SortingForm::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 SortingForm::SortingForm(ConsoleCore* core, CatalogStore* store, QObject* parent)
@@ -52,12 +53,13 @@ SortingForm::SortingForm(ConsoleCore* core, CatalogStore* store, QObject* parent
 {
     connect(&m_packages, &PickModel::changed, this, &SortingForm::touched);
     connect(store, &CatalogStore::changed, this, &SortingForm::changed);
-    connect(core->sorting(), &FleetSorting::changed, this,
-            [this]
-            {
-                showValues();
-                emit changed();
-            });
+    const auto onChanged = [this]
+    {
+        showValues();
+        emit changed();
+    };
+
+    connect(core->sorting(), &FleetSorting::changed, this, onChanged);
 }
 
 void SortingForm::begin(Kind kind, const QString& id)
@@ -117,13 +119,15 @@ void SortingForm::fill()
         }
     }
 
-    if (m_kind == Smart)
+    if (m_kind != Smart)
     {
-        if (const auto* g = m_core->sorting()->groups().find(id))
-        {
-            m_name = q(g->name);
-            m_where = q(g->where);
-        }
+        return;
+    }
+
+    if (const auto* g = m_core->sorting()->groups().find(id))
+    {
+        m_name = q(g->name);
+        m_where = q(g->where);
     }
 }
 
@@ -155,8 +159,6 @@ QString SortingForm::title() const
 
     return existing() ? tr("Edit %1").arg(m_before.section(QChar(0), 0, 0)) : fresh[m_kind];
 }
-
-// ---- its id
 
 bool SortingForm::taken(const QString& id) const
 {
@@ -208,8 +210,6 @@ QString SortingForm::freshId() const
     return id;
 }
 
-// ---- its fields
-
 QString SortingForm::nameProblem() const
 {
     if (m_name.trimmed().isEmpty())
@@ -224,12 +224,12 @@ QString SortingForm::nameProblem() const
 
     const auto same = [this](const auto& all)
     {
-        return std::any_of(all.begin(), all.end(),
-                           [this](const auto& one)
-                           {
-                               return q(one.id) != m_id &&
-                                      q(one.name).compare(m_name.trimmed(), Qt::CaseInsensitive) == 0;
-                           });
+        const auto matches = [this](const auto& one)
+        {
+            return q(one.id) != m_id && q(one.name).compare(m_name.trimmed(), Qt::CaseInsensitive) == 0;
+        };
+
+        return std::ranges::any_of(all, matches);
     };
 
     const bool there = m_kind == Software     ? same(m_store->catalog().categories)
@@ -299,13 +299,12 @@ QString SortingForm::parentProblem() const
     }
 
     const auto& all = m_store->catalog().categories;
-    return std::any_of(all.begin(), all.end(),
-                       [this](const auto& c)
-                       {
-                           return q(c.parent) == m_id;
-                       })
-               ? tr("It has categories under it, so it stays at the top.")
-               : QString();
+    const auto matches = [this](const auto& c)
+    {
+        return q(c.parent) == m_id;
+    };
+
+    return std::ranges::any_of(all, matches) ? tr("It has categories under it, so it stays at the top.") : QString();
 }
 
 QString SortingForm::summaryProblem() const
@@ -344,8 +343,6 @@ QString SortingForm::whereProblem() const
                ? QString()
                : RuleForm::said(SmartGroups::whereProblem(m_where.trimmed().toStdString()));
 }
-
-// ---- the values of a machine category
 
 void SortingForm::showValues()
 {
@@ -426,13 +423,12 @@ QString SortingForm::valueProblem(const QString& name) const
         return tr("One line of at most %1 characters.").arg(int(MachineCategories::kMaxNameChars));
     }
 
-    return std::any_of(m_values.begin(), m_values.end(),
-                       [&](const auto& v)
-                       {
-                           return q(v.name).compare(name.trimmed(), Qt::CaseInsensitive) == 0;
-                       })
-               ? tr("It is there already.")
-               : QString();
+    const auto matches = [&](const auto& v)
+    {
+        return q(v.name).compare(name.trimmed(), Qt::CaseInsensitive) == 0;
+    };
+
+    return std::ranges::any_of(m_values, matches) ? tr("It is there already.") : QString();
 }
 
 bool SortingForm::addValue(const QString& name)
@@ -498,16 +494,15 @@ void SortingForm::removeValue(const QString& id)
         return;
     }
 
-    std::erase_if(m_values,
-                  [s = id.toStdString()](const auto& v)
-                  {
-                      return v.id == s;
-                  });
+    auto hasId = [s = id.toStdString()](const auto& v)
+    {
+        return v.id == s;
+    };
+
+    std::erase_if(m_values, std::move(hasId));
     showValues();
     touched();
 }
-
-// ---- saving
 
 SortingForm::Category SortingForm::category() const
 {

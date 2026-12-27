@@ -1,7 +1,13 @@
 #include "updraft/fleet/RuleSchema.h"
 
+#include "OpDef.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/FieldDef.h"
+#include "updraft/fleet/FieldType.h"
 #include "updraft/fleet/MachineTags.h"
+#include "updraft/fleet/ObjectDef.h"
+#include "updraft/fleet/ResolvedField.h"
+#include "updraft/fleet/Unit.h"
 
 #include <algorithm>
 
@@ -10,9 +16,15 @@ namespace updraft::fleet
 
 const std::vector<ObjectDef>& RuleSchema::objects()
 {
-    static const std::vector<std::string> kOnOff{ "on", "off" }, kYesNo{ "yes", "no" },
-        kInstalled{ "installed", "absent" },
-        kStates{ "in-place", "differs", "failed", "changed-back", "elsewhere", "impossible", "restart" };
+    static const std::vector<std::string> kOnOff{ "on", "off" };
+    static const std::vector<std::string> kYesNo{ "yes", "no" };
+    static const std::vector<std::string> kInstalled{ "installed", "absent" };
+
+    static const std::vector<std::string> kStates
+    {
+        "in-place", "differs", "failed", "changed-back", "elsewhere", "impossible", "restart"
+    };
+
     static const std::vector<ObjectDef> defs =
     {
         {
@@ -400,13 +412,6 @@ namespace
 {
 
 using base::Text;
-
-struct OpDef
-{
-    const char* text;
-    RuleOp op;
-};
-
 const OpDef kCompare[] =
 {
     {
@@ -434,6 +439,7 @@ const OpDef kCompare[] =
         RuleOp::Ge
     }
 };
+
 const OpDef kVersion[] =
 {
     {
@@ -461,6 +467,7 @@ const OpDef kVersion[] =
         RuleOp::VersionGe
     }
 };
+
 const OpDef kPackage[] =
 {
     {
@@ -496,6 +503,7 @@ const OpDef kPackage[] =
         RuleOp::StartsWith
     }
 };
+
 const OpDef kText[] =
 {
     {
@@ -515,6 +523,7 @@ const OpDef kText[] =
         RuleOp::StartsWith
     }
 };
+
 const OpDef kBool[] =
 {
     {
@@ -555,10 +564,13 @@ std::vector<OpDef> defsFor(FieldType t)
     return list(kCompare);
 }
 
+}
+
 // Edit distance in UTF-16 units, small strings only.
-int distance(const std::u16string& a, const std::u16string& word)
+int RuleSchema::distance(const std::u16string& a, const std::u16string& word)
 {
-    std::vector<int> prev(word.size() + 1), cur(word.size() + 1);
+    std::vector<int> prev(word.size() + 1);
+    std::vector<int> cur(word.size() + 1);
 
     for (size_t j = 0; j <= word.size(); ++j)
     {
@@ -580,7 +592,7 @@ int distance(const std::u16string& a, const std::u16string& word)
     return prev[word.size()];
 }
 
-std::string nearest(std::string_view word, const std::vector<std::string>& choices)
+std::string RuleSchema::nearest(std::string_view word, const std::vector<std::string>& choices)
 {
     const std::u16string w = Text::toUtf16(word);
     std::string best;
@@ -598,23 +610,23 @@ std::string nearest(std::string_view word, const std::vector<std::string>& choic
     return best;
 }
 
-std::string suggest(std::string_view word, const std::vector<std::string>& choices)
+std::string RuleSchema::suggest(std::string_view word, const std::vector<std::string>& choices)
 {
     const std::string n = nearest(word, choices);
     return n.empty() ? "; choices are " + Text::join(choices, ", ") : "; did you mean '" + n + "'?";
 }
 
-bool startsWith(std::string_view s, std::string_view p)
+bool RuleSchema::startsWith(std::string_view s, std::string_view p)
 {
     return s.substr(0, p.size()) == p;
 }
 
-bool endsWith(std::string_view s, std::string_view p)
+bool RuleSchema::endsWith(std::string_view s, std::string_view p)
 {
     return s.size() >= p.size() && s.substr(s.size() - p.size()) == p;
 }
 
-std::vector<std::string> unitNames(const std::vector<Unit>& units)
+std::vector<std::string> RuleSchema::unitNames(const std::vector<Unit>& units)
 {
     std::vector<std::string> n;
 
@@ -625,8 +637,6 @@ std::vector<std::string> unitNames(const std::vector<Unit>& units)
 
     return n;
 }
-
-} // namespace
 
 std::vector<std::string> RuleSchema::operatorsFor(FieldType t)
 {
@@ -796,8 +806,8 @@ std::string RuleSchema::pathFor(std::string_view factKey)
             }
 
             const size_t mark = f.factKey.find("%1");
-            const std::string_view pre = std::string_view(f.factKey).substr(0, mark),
-                                   post = std::string_view(f.factKey).substr(mark + 2);
+            const std::string_view pre = std::string_view(f.factKey).substr(0, mark);
+            const std::string_view post = std::string_view(f.factKey).substr(mark + 2);
             if (startsWith(factKey, pre) && endsWith(factKey, post) && factKey.size() > pre.size() + post.size())
             {
                 return o.name + "." +

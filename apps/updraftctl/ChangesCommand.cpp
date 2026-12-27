@@ -1,5 +1,6 @@
 #include "ChangesCommand.h"
-#include "Fleet.h"
+
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -19,18 +20,21 @@ using updraft::fleet::ChangeWords;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
-constexpr std::int64_t kPage = 1000, kMost = 100000;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
+constexpr std::int64_t kPage = 1000;
+constexpr std::int64_t kMost = 100000;
 const char* const kText =
     "usage: updraftctl fleet changes --server URL [--token-file FILE] [--machine ID] [--limit N] [--csv | --json]\n";
 
-int bad(const std::string& why)
+} // namespace
+
+int ChangesCommand::bad(const std::string& why)
 {
     std::cerr << "error: " << why << "\n" << kText;
     return kUsage;
 }
-
-} // namespace
 
 int ChangesCommand::run(const std::vector<std::string>& args)
 {
@@ -60,7 +64,8 @@ int ChangesCommand::run(const std::vector<std::string>& args)
     }
 
     FleetProfile::fill(&p);
-    std::int64_t limit = 0, before = 0;
+    std::int64_t limit = 0;
+    std::int64_t before = 0;
 
     if (!p.isSet("server"))
     {
@@ -77,7 +82,8 @@ int ChangesCommand::run(const std::vector<std::string>& args)
         return bad("--limit must be a number from 1 to " + std::to_string(kMost));
     }
 
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = p.value("server");
+    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
     const std::string machine =
         p.isSet("machine") ? "&machine=" + updraft::base::Url::percentEncode(p.value("machine")) : std::string();
     Json all = Json::Array{};

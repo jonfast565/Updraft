@@ -7,15 +7,10 @@ namespace updraft::fleet
 
 using base::Json;
 
-namespace
-{
-
-std::string nameOf(const Json& m)
+std::string WakePlan::nameOf(const Json& m)
 {
     return m["name"].asString().empty() ? m["id"].asString().substr(0, 12) : m["name"].asString();
 }
-
-} // namespace
 
 bool WakePlan::read(const Json& answer, WakePlan* out)
 {
@@ -42,7 +37,8 @@ bool WakePlan::read(const Json& answer, WakePlan* out)
 
 void WakePlan::add(const Json& m)
 {
-    const std::string &id = m["id"].asString(), &network = m["network"].asString();
+    const std::string& id = m["id"].asString();
+    const std::string& network = m["network"].asString();
     const auto miss = [&](const std::string& why)
     {
         missing.push_back({ id, nameOf(m), why });
@@ -68,12 +64,13 @@ void WakePlan::add(const Json& m)
         return miss("has no machine online on the network " + network + " that may wake others (wake.send)");
     }
 
-    auto to = std::find_if(sends.begin(), sends.end(),
-                           [&](const Send& s)
-                           {
-                               return s.sender == sender["id"].asString() && s.network == network &&
-                                      s.wake.macs.size() + wake.macs.size() <= Wake::kMaxAddresses;
-                           });
+    const auto matches = [&](const Send& s)
+    {
+        return s.sender == sender["id"].asString() && s.network == network &&
+               s.wake.macs.size() + wake.macs.size() <= Wake::kMaxAddresses;
+    };
+
+    auto to = std::find_if(sends.begin(), sends.end(), matches);
 
     if (to == sends.end())
     {

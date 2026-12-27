@@ -47,11 +47,12 @@ void Termination::request()
 int Termination::wait()
 {
     std::unique_lock l(g_lock);
-    g_stop.wait(l,
-                []
-                {
-                    return g_signal != 0;
-                });
+    const auto rule = []
+    {
+        return g_signal != 0;
+    };
+
+    g_stop.wait(l, rule);
     return g_signal;
 }
 #else

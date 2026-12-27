@@ -1,8 +1,10 @@
 #include "updraft/fleet/MachineSelector.h"
 
+#include "List.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/MachineCategories.h"
 #include "updraft/fleet/MachineTags.h"
+#include "updraft/fleet/RuleEngine.h"
 
 #include <algorithm>
 #include <cctype>
@@ -16,33 +18,20 @@ using base::Text;
 namespace
 {
 
-bool among(const std::vector<std::string>& all, const std::string& one)
-{
-    return std::find(all.begin(), all.end(), one) != all.end();
-}
-
 bool validGroup(const std::string& g)
 {
-    return !g.empty() && g.size() <= 40 &&
-           std::all_of(g.begin(), g.end(),
-                       [](unsigned char c)
-                       {
-                           return c < 0x80 && (std::isalnum(c) || c == '.' || c == '_' || c == '-');
-                       });
+    const auto matches = [](unsigned char c)
+    {
+        return c < 0x80 && (std::isalnum(c) || c == '.' || c == '_' || c == '-');
+    };
+
+    return !g.empty() && g.size() <= 40 && std::all_of(g.begin(), g.end(), matches);
 }
 
 bool validMachine(const std::string& m)
 {
     return m.size() >= 8 && m.size() <= 64 && m.find_first_not_of("0123456789abcdef") == std::string::npos;
 }
-
-struct List
-{
-    const char* key;
-    std::vector<std::string> MachineSelector::Part::* list;
-    bool (*valid)(const std::string&);
-    std::size_t most;
-};
 
 const List kLists[] =
 {
@@ -78,15 +67,23 @@ const List kLists[] =
     },
 };
 
-bool readPart(const Json& o, MachineSelector::Part* out, std::string* why)
+}
+
+bool MachineSelector::among(const std::vector<std::string>& all, const std::string& one)
+{
+    return std::find(all.begin(), all.end(), one) != all.end();
+}
+
+bool MachineSelector::readPart(const Json& o, MachineSelector::Part* out, std::string* why)
 {
     for (const auto& [key, value] : o.object())
     {
-        const auto l = std::find_if(std::begin(kLists), std::end(kLists),
-                                    [&](const List& x)
-                                    {
-                                        return key == x.key;
-                                    });
+        const auto matches = [&](const List& x)
+        {
+            return key == x.key;
+        };
+
+        const auto l = std::find_if(std::begin(kLists), std::end(kLists), matches);
 
         if (l == std::end(kLists))
         {
@@ -118,7 +115,7 @@ bool readPart(const Json& o, MachineSelector::Part* out, std::string* why)
     return true;
 }
 
-Json partJson(const MachineSelector::Part& p)
+Json MachineSelector::partJson(const MachineSelector::Part& p)
 {
     Json o = Json::Object{};
 
@@ -138,7 +135,7 @@ Json partJson(const MachineSelector::Part& p)
     return o;
 }
 
-void tagsIn(const Json& node, std::set<std::string>* out)
+void MachineSelector::tagsIn(const Json& node, std::set<std::string>* out)
 {
     for (const char* key : { "all", "any" })
     {
@@ -160,8 +157,6 @@ void tagsIn(const Json& node, std::set<std::string>* out)
                                 fact.size() - MachineTags::kFactPrefix.size() - MachineTags::kFactSuffix.size()));
     }
 }
-
-} // namespace
 
 std::optional<MachineSelector> MachineSelector::parse(const Json& given, std::string* why)
 {
@@ -249,11 +244,12 @@ Verdict MachineSelector::in(const Part& p, const Subject& m, const SmartGroups::
 {
     const auto shares = [](const std::vector<std::string>& wanted, const std::vector<std::string>& has)
     {
-        return std::any_of(wanted.begin(), wanted.end(),
-                           [&](const std::string& w)
-                           {
-                               return among(has, w);
-                           });
+        const auto matches = [&](const std::string& w)
+        {
+            return among(has, w);
+        };
+
+        return std::any_of(wanted.begin(), wanted.end(), matches);
     };
 
     if (p.all || among(p.machines, m.id) || shares(p.groups, m.groups) || shares(p.tags, m.tags))
@@ -281,7 +277,8 @@ Verdict MachineSelector::in(const Part& p, const Subject& m, const SmartGroups::
 
 Verdict MachineSelector::matches(const Subject& m, const SmartGroups::Conditions& smart) const
 {
-    const Verdict yes = in(include, m, smart), no = in(except, m, smart);
+    const Verdict yes = in(include, m, smart);
+    const Verdict no = in(except, m, smart);
 
     if (yes == Verdict::Fail || no == Verdict::Pass)
     {

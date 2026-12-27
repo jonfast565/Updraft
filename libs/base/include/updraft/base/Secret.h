@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Secret.h                                                                            |
+// | Description: Handling secret text: comparing without a timing signal, wiping, and sealing one    |
+// |              secret under another (libsodium).                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -23,22 +30,10 @@ public:
     // XChaCha20-Poly1305 with a random nonce in front. `context` must be the same to open it.
     static std::string seal(std::string_view plain, std::string_view key, std::string_view context);
     static std::optional<std::string> open(std::string_view sealed, std::string_view key, std::string_view context);
-};
 
-// Argon2id password hashes in libsodium's text form, which carries its own salt and cost.
-class UPDRAFT_BASE_EXPORT PasswordHash
-{
-public:
-    struct Cost
-    {
-        unsigned long long operations = 3;
-        std::size_t memoryBytes = 64 * 1024 * 1024;
-    };
-
-    static Cost cheapest();                                               // tests: libsodium's minimum
-    static std::string make(std::string_view password, const Cost& cost); // "" when the memory is not to be had
-    static bool matches(const std::string& hash, std::string_view password);
-    static bool outdated(const std::string& hash, const Cost& cost);
+private:
+    static const unsigned char* u(std::string_view s);
+    static unsigned char* u(std::string& s);
 };
 
 } // namespace updraft::base

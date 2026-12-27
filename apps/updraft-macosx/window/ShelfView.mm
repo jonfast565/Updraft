@@ -158,8 +158,11 @@ NSString* const kViewKey = @"SoftwareView";
     self = [super initWithFrame:frame];
     m_controller = controller;
     m_pictures = [[NSMutableDictionary alloc] init];
-    constexpr float kGap = 10, kDetail = 88, kTop = 20;
-    const float width = float(frame.size.width) - 2 * kGap, top = float(frame.size.height) - kGap - kTop + 4;
+    constexpr float kGap = 10;
+    constexpr float kDetail = 88;
+    constexpr float kTop = 20;
+    const float width = float(frame.size.width) - 2 * kGap;
+    const float top = float(frame.size.height) - kGap - kTop + 4;
     const NSRect middle = NSMakeRect(kGap, kGap + kDetail + 6, width, top - 6 - (kGap + kDetail + 6));
     [self addTop:NSMakeRect(kGap, top, width, kTop)];
     m_grid = [[[PackageGrid alloc] initWithWidth:width - 19 finder:self] autorelease];
@@ -290,7 +293,8 @@ NSString* const kViewKey = @"SoftwareView";
     [m_list reloadData];
 
     for (NSUInteger i = 0; i < [[m_list tableColumns] count]; ++i)
-    { // no `in`: Mac OS X 10.4 does not have what it needs
+    {
+        // no `in`: Mac OS X 10.4 does not have what it needs
         NSTableColumn* column = [[m_list tableColumns] objectAtIndex:i];
         const bool sorted = [[column identifier] intValue] == shelf.sorted();
         [m_list setIndicatorImage:sorted ? [NSImage imageNamed:shelf.descending() ? @"NSDescendingSortIndicator"

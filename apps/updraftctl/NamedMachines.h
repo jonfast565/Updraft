@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NamedMachines.h                                                                     |
+// | Description: Which machine a name means is the fleet server's word until a person vouched for    |
+// |              it.                                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "SealedCommand.h"
 
@@ -5,8 +12,9 @@
 #include <string>
 #include <vector>
 
-// Which machine a name means is the fleet server's word until a person vouched for it. So before a key approves something for machines
-// that the server picked, by a name, a tag or a list, the person sees which those are, and what nobody vouched for.
+// Which machine a name means is the fleet server's word until a person vouched for it. So before a key approves
+// something for machines that the server picked, by a name, a tag or a list, the person sees which those are, and what
+// nobody vouched for.
 class NamedMachines
 {
 public:

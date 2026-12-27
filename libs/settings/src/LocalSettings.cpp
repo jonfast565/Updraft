@@ -1,17 +1,18 @@
 #include "updraft/settings/LocalSettings.h"
 
+#include "ProxyAddress.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/settings/SettingCheck.h"
 
 #include <algorithm>
+#include <functional>
 #include <map>
 
 namespace updraft::settings
 {
 
 using base::Json;
-using base::Url;
 using Entry = LocalSettings::Entry;
 
 namespace
@@ -19,15 +20,8 @@ namespace
 
 constexpr auto P = SettingsSchema::Part::Protected;
 using T = SettingsSchema::Type;
-
 constexpr const char* kJoined = "Set when this computer joins a fleet.";
 constexpr const char* kInstalled = "Set when Updraft is installed.";
-
-Entry one(const char* path, T type, std::int64_t least = 0, std::int64_t most = 0,
-          std::vector<std::string> choices = {})
-{
-    return { { path, P, type, least, most, std::move(choices) }, false, "" };
-}
 
 Entry secret(const char* path, T type, std::int64_t most = 0)
 {
@@ -39,99 +33,13 @@ Entry fixed(const char* path, const char* why)
     return { { path, P, T::Text, 0, 2000, {} }, false, why };
 }
 
-// http://user:password@host:port and socks5://..., in parts.
-class ProxyAddress
+}
+
+Entry LocalSettings::one(const char* path, T type, std::int64_t least, std::int64_t most,
+                         std::vector<std::string> choices)
 {
-public:
-    static Json parts(const std::string& address)
-    {
-        if (address.empty())
-        {
-            return {};
-        }
-
-        if (address == "none")
-        {
-            return Json().set("kind", "none");
-        }
-
-        const auto u = Url::parse(address);
-
-        if (!u || u->host().empty())
-        {
-            return Json().set("kind", "http").set("host", ""); // it is wrong in the file: to be filled in again
-        }
-
-        Json o = Json().set("kind", u->scheme()).set("host", u->host());
-
-        if (u->port() >= 0)
-        {
-            o.set("port", u->port());
-        }
-
-        const std::string& info = u->userInfo();
-        const std::size_t colon = info.find(':');
-
-        if (const std::string user = Url::percentDecode(info.substr(0, colon)); !user.empty())
-        {
-            o.set("user", user);
-        }
-
-        if (colon != std::string::npos)
-        {
-            o.set("password", Url::percentDecode(info.substr(colon + 1)));
-        }
-
-        return o;
-    }
-
-    static std::string address(const Json& o)
-    {
-        const std::string &kind = o["kind"].asString(), &host = o["host"].asString();
-
-        if (kind == "none")
-        {
-            return "none";
-        }
-
-        std::string who;
-
-        if (o["user"].isString())
-        {
-            who = encoded(o["user"].asString()) +
-                  (o["password"].isString() ? ":" + encoded(o["password"].asString()) : "") + "@";
-        }
-
-        const std::string at = host.find(':') == std::string::npos || host.starts_with('[') ? host : "[" + host + "]";
-        return kind + "://" + who + at + (o["port"].integer() ? ":" + std::to_string(*o["port"].integer()) : "");
-    }
-
-private:
-    static std::string encoded(const std::string& s)
-    {
-        static constexpr char kHex[] = "0123456789ABCDEF";
-        std::string out;
-
-        for (const char ch : s)
-        {
-            const auto c = static_cast<unsigned char>(ch);
-            const bool plain = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' ||
-                               c == '.' || c == '_' || c == '~';
-            if (plain)
-            {
-                out += ch;
-            }
-            else
-            {
-                (out += '%').append({ kHex[c >> 4], kHex[c & 15] });
-            }
-        }
-
-        return out;
-    }
-};
-
-} // namespace
+    return { { path, P, type, least, most, std::move(choices) }, false, "" };
+}
 
 const std::vector<Entry>& LocalSettings::entries()
 {
@@ -222,11 +130,12 @@ const std::vector<LocalSettings::Hidden>& LocalSettings::hidden()
 const Entry* LocalSettings::find(std::string_view path)
 {
     const auto& all = entries();
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [&](const Entry& e)
-                                 {
-                                     return path == e.schema.path;
-                                 });
+    const auto matches = [&](const Entry& e)
+    {
+        return path == e.schema.path;
+    };
+
+    const auto it = std::find_if(all.begin(), all.end(), matches);
     return it == all.end() ? nullptr : &*it;
 }
 
@@ -330,18 +239,13 @@ LocalSettings::Look LocalSettings::look(std::string_view path)
     return it == all.end() ? Look::No : it->second;
 }
 
-namespace
-{
-
 // The member of an object that nobody gets to see.
-const char* secretIn(std::string_view path)
+const char* LocalSettings::secretIn(std::string_view path)
 {
     return path == "proxy"             ? "password"
            : path == "vms.proxmox"     ? "token"
            : path == "netboot.windows" ? "share_password"
                                        : nullptr;
-}
-
 }
 
 Json LocalSettings::shown(std::string_view path, const Json& stored)

@@ -1,7 +1,11 @@
 #include "ServerApprover.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
+#include "updraft/model/KeyFingerprint.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/publish/CatalogChanges.h"
 #include "updraft/publish/PolicyChanges.h"
 #include "updraft/publish/PolicyEditor.h"
@@ -31,7 +35,16 @@ namespace
 {
 
 using Rule = updraft::accounts::RateLimiter::Rule;
-const Rule kPerPerson{ 20, std::chrono::seconds(30) }, kForAll{ 60, std::chrono::seconds(15) };
+const Rule kPerPerson
+{
+    20,
+    std::chrono::seconds(30)
+};
+const Rule kForAll
+{
+    60,
+    std::chrono::seconds(15)
+};
 constexpr std::size_t kMaxRecorded = 400;
 
 }
@@ -95,21 +108,23 @@ PolicyPublisher ServerApprover::folder() const
     return PolicyPublisher(to, {});
 }
 
-// ---- what it approves -------------------------------------------------------------------------------------------------------
-
-// What it publishes for people: a kind of document, what gives the right to approve it, and how changes to one are made.
+// What it publishes for people: a kind of document, what gives the right to approve it, and how changes to one are
+// made.
 struct ServerApprover::Paper
 {
     struct Made
     {
-        std::string json, signature;
+        std::string json;
+        std::string signature;
         std::int64_t serial = 0;
         std::string changes;
         std::vector<std::string> warnings;
     };
 
     DocumentKind kind;
-    const char *right, *name, *recordedAs;
+    const char* right;
+    const char* name;
+    const char* recordedAs;
     updraft::base::Result<PolicyFile> (*current)(const PolicyPublisher&);
     PolicyPublisher::Outcome (*publish)(const PolicyPublisher&, const PolicyFile&, const updraft::Trust&);
     // From the one that is there, "" for none; *status: what to answer when it can't be made.
@@ -227,8 +242,6 @@ const ServerApprover::Paper& ServerApprover::Paper::catalog()
     return p;
 }
 
-// ---- its own certificate -------------------------------------------------------------------------------------------------
-
 void ServerApprover::tick(TimePoint now)
 {
     if (!on())
@@ -239,17 +252,20 @@ void ServerApprover::tick(TimePoint now)
     m_problem.clear();
     m_key.tick(now);
 
-    if (m_key.account())
+    if (!m_key.account())
     {
-        for (const Paper* paper : { &Paper::policy(), &Paper::catalog() })
-        {
-            approveAgain(*paper, now);
-        }
+        return;
+    }
+
+    for (const Paper* paper : { &Paper::policy(), &Paper::catalog() })
+    {
+        approveAgain(*paper, now);
     }
 }
 
-// A policy ends with the certificate that approved it, and so does a catalogue. One this server approved with an earlier key of its own, and that
-// still counts, is approved once more with the present one: the same words, the next number. So is one whose own date is near.
+// A policy ends with the certificate that approved it, and so does a catalogue. One this server approved with an
+// earlier key of its own, and that still counts, is approved once more with the present one: the same words, the next
+// number. So is one whose own date is near.
 void ServerApprover::approveAgain(const Paper& paper, TimePoint now)
 {
     const updraft::Trust& trust = m_trust.now();
@@ -269,16 +285,17 @@ void ServerApprover::approveAgain(const Paper& paper, TimePoint now)
     const auto signatures = updraft::Signatures::parse(there->signature, nullptr);
     const auto by = [&](const SavedKey& k)
     {
-        return std::any_of(signatures->list.begin(), signatures->list.end(),
-                           [&](const updraft::Signature& s)
-                           {
-                               return s.key == KeyFingerprint::of(k.publicKey);
-                           });
+        const auto hasKey = [&](const updraft::Signature& s)
+        {
+            return s.key == KeyFingerprint::of(k.publicKey);
+        };
+
+        return std::ranges::any_of(signatures->list, hasKey);
     };
 
     const auto all = m_key.all();
     const bool ending = PolicyEditor::renewalDue(there->json, now);
-    if ((by(*active) && !ending) || std::none_of(all.begin(), all.end(), by))
+    if ((by(*active) && !ending) || std::ranges::none_of(all, by))
     {
         return; // current, or a person's
     }
@@ -337,8 +354,6 @@ ServerApprover::Answer ServerApprover::replace(const std::string& newId, TimePoi
     return a;
 }
 
-// ---- certificates of machines --------------------------------------------------------------------------------------------
-
 std::optional<updraft::certs::Certificate> ServerApprover::own(TimePoint now) const
 {
     const auto active = m_key.active();
@@ -381,8 +396,6 @@ bool ServerApprover::issued(const updraft::certs::Certificate& c, TimePoint now)
     const auto mine = own(now);
     return mine && c.issuedBy(*mine);
 }
-
-// ---- approving for people --------------------------------------------------------------------------------------------------
 
 ServerApprover::Answer ServerApprover::refuse(int status, const std::string& why, TimePoint now)
 {
@@ -506,7 +519,8 @@ ServerApprover::Answer ServerApprover::change(const Paper& paper, const Json& bo
         return refuse(409, "Someone changed the " + name + ". Review it again.", now);
     }
 
-    // What somebody changed without a signature that counts is never approved over, unless a person looked through it and says so.
+    // What somebody changed without a signature that counts is never approved over, unless a person looked through it
+    // and says so.
     const bool resign = body["changes"].size() == 1 && body["changes"][0]["do"].asString() == "resign";
 
     if (!there->json.empty() && !resign)

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Palette.h                                                                           |
+// | Description: The colours of one mode, made from its main colour and its gray.                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Export.h"
 
@@ -41,8 +47,19 @@ public:
     static constexpr double kReadable = 4.5; // WCAG AA for text
     bool operator==(const Palette&) const = default;
 
-    QColor ground, page, raised, line, edge, selected, ink, muted, accent, onAccent;
-    QColor quiet, soft; // behind a neutral word, and behind one in the main colour
+    QColor ground;
+    QColor page;
+    QColor raised;
+    QColor line;
+    QColor edge;
+    QColor selected;
+    QColor ink;
+    QColor muted;
+    QColor accent;
+    QColor onAccent;
+    // behind a neutral word, and behind one in the main colour
+    QColor quiet;
+    QColor soft;
 
 private:
     static QColor withLuminance(const QColor& hue, double saturation, double luminance);

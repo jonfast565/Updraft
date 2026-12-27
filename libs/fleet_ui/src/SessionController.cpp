@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/SessionController.h"
 
+#include "updraft/fleet_client/SavedSession.h"
+
 #include <QApplication>
 #include <QDesktopServices>
 #include <QEvent>
@@ -47,8 +49,8 @@ bool SessionController::openInBrowser(const QUrl& url)
 
 void SessionController::moveOutOfSettings(QSettings& settings, secret_store::SecretStore& store)
 {
-    const std::string token = settings.value("token").toString().toStdString(),
-                      server = settings.value("server").toString().toStdString();
+    const std::string token = settings.value("token").toString().toStdString();
+    const std::string server = settings.value("server").toString().toStdString();
 
     if (token.empty())
     {
@@ -79,8 +81,6 @@ void SessionController::rememberServer(QSettings& settings, const QUrl& server, 
 
     settings.setValue("server", server.toString());
 }
-
-// ---- signing in and out ----
 
 void SessionController::signedIn(const QUrl& server, const Session& session)
 {
@@ -135,43 +135,43 @@ void SessionController::useSharedToken(const QUrl& server, const QByteArray& tok
 void SessionController::identify()
 {
     const std::string token = m_client->token();
-    m_client->request("GET", QStringLiteral("/admin/session"), {},
-                      [this, self = QPointer(this), token](int status, const QJsonObject& body)
-                      {
-                          if (!self || token != m_client->token())
-                          {
-                              return;
-                          }
+    auto done = [this, self = QPointer(this), token](int status, const QJsonObject& body)
+    {
+        if (!self || token != m_client->token())
+        {
+            return;
+        }
 
-                          if (status != 200 && status != 404)
-                          {
-                              return;
-                          }
+        if (status != 200 && status != 404)
+        {
+            return;
+        }
 
-                          Session s = QtFleetClient::sessionOf(body);
-                          s.token = token;
+        Session s = QtFleetClient::sessionOf(body);
+        s.token = token;
 
-                          if (status == 404)
-                          {
-                              s.shared = true;
-                              s.role = "admin";
-                          }
+        if (status == 404)
+        {
+            s.shared = true;
+            s.role = "admin";
+        }
 
-                          if (s.shared)
-                          {
-                              m_client->setServer(
-                                  m_client->server(),
-                                  QByteArray::fromStdString(token)); // a refusal is about the token then, not a session
-                              SavedSession::keepShared(*m_store, m_client->server().toEncoded().toStdString(), token);
-                          }
-                          else if (s.renewIn)
-                          {
-                              m_client->setSession(m_client->server(), s);
-                          }
+        if (s.shared)
+        {
+            m_client->setServer(m_client->server(),
+                                QByteArray::fromStdString(token)); // a refusal is about the token then, not a session
+            SavedSession::keepShared(*m_store, m_client->server().toEncoded().toStdString(), token);
+        }
+        else if (s.renewIn)
+        {
+            m_client->setSession(m_client->server(), s);
+        }
 
-                          setSession(s);
-                          settleWhatIsOwed();
-                      });
+        setSession(s);
+        settleWhatIsOwed();
+    };
+
+    m_client->request("GET", QStringLiteral("/admin/session"), {}, std::move(done));
 }
 
 void SessionController::askToSignIn(const QUrl& server, const QString& reason)
@@ -216,17 +216,16 @@ void SessionController::signOut()
         return finish({});
     }
 
-    m_client->request("DELETE", QStringLiteral("/admin/session"), {},
-                      [self = QPointer(this), finish](int, const QJsonObject& body)
-                      {
-                          if (self)
-                          {
-                              finish(QUrl(body.value(u"sign_out_url").toString()));
-                          }
-                      });
-}
+    auto done = [self = QPointer(this), finish](int, const QJsonObject& body)
+    {
+        if (self)
+        {
+            finish(QUrl(body.value(u"sign_out_url").toString()));
+        }
+    };
 
-// ---- who it is, and what that allows ----
+    m_client->request("DELETE", QStringLiteral("/admin/session"), {}, std::move(done));
+}
 
 void SessionController::setSession(const std::optional<Session>& session)
 {
@@ -266,7 +265,8 @@ void SessionController::showAccount()
     }
 }
 
-// A password an admin chose, or a second factor the owner requires: the server refuses everything else until it is done.
+// A password an admin chose, or a second factor the owner requires: the server refuses everything else until it is
+// done.
 void SessionController::settleWhatIsOwed()
 {
     if (!m_session || m_session->owes.empty() || m_askedOwed)
@@ -281,8 +281,6 @@ void SessionController::settleWhatIsOwed()
         m_askOwed(m_session->owes);
     }
 }
-
-// ---- when it ends ----
 
 void SessionController::onEnded(const QString& why)
 {
@@ -320,16 +318,18 @@ void SessionController::offerUnsent()
         return; // someone else signed in: it was not theirs
     }
 
-    if (m_askUnsent)
+    if (!m_askUnsent)
     {
-        m_askUnsent(
-        {
-            QStringLiteral("Not done yet"),
-            QStringLiteral("%1 was not sent, because your session had ended. Send it now?").arg(u.what),
-            QStringLiteral("Send")
-        },
-                    u.again);
+        return;
     }
+
+    m_askUnsent(
+    {
+        QStringLiteral("Not done yet"),
+        QStringLiteral("%1 was not sent, because your session had ended. Send it now?").arg(u.what),
+        QStringLiteral("Send")
+    },
+                u.again);
 }
 
 } // namespace updraft::fleet_ui

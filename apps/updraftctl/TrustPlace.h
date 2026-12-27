@@ -1,3 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TrustPlace.h                                                                        |
+// | Description: Where `updraftctl cert` finds a fleet's trust file and puts the next one: --server  |
+// |              URL a fleet server, which also has the requests that wait --round FILE --out FILE   |
+// |              the same, carried to the computer with the root and back (cert status --out, cert   |
+// |              publish) --trust FILE a file, its signature and roots.json beside it                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/certs/RenewalRound.h"
@@ -7,7 +16,8 @@
 
 // Where `updraftctl cert` finds a fleet's trust file and puts the next one:
 //   --server URL              a fleet server, which also has the requests that wait
-//   --round FILE --out FILE   the same, carried to the computer with the root and back (cert status --out, cert publish)
+//   --round FILE --out FILE   the same, carried to the computer with the root and back (cert status --out, cert
+//   publish)
 //   --trust FILE              a file, its signature and roots.json beside it
 class TrustPlace
 {

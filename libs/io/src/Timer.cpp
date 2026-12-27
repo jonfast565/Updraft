@@ -9,11 +9,12 @@ void Timer::start(std::chrono::milliseconds interval)
 {
     stop();
     m_interval = std::max(interval, std::chrono::milliseconds(0));
-    m_id = m_scheduler.after(m_interval,
-                             [this]
-                             {
-                                 fire();
-                             });
+    const auto callback = [this]
+    {
+        fire();
+    };
+
+    m_id = m_scheduler.after(m_interval, callback);
 }
 
 void Timer::stop()
@@ -34,11 +35,12 @@ void Timer::fire()
 
     if (m_repeating)
     {
-        m_id = m_scheduler.after(m_interval,
-                                 [this]
-                                 {
-                                     fire();
-                                 });
+        const auto callback = [this]
+        {
+            fire();
+        };
+
+        m_id = m_scheduler.after(m_interval, callback);
     }
 
     if (m_callback)

@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Reactor.h                                                                           |
+// | Description: A Scheduler that can also watch file descriptors (sockets): what a curl multi       |
+// |              handle needs to run. io::EventLoop is one (poll); io::QtReactor runs on a Qt event  |
+// |              loop.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Export.h"
 #include "updraft/io/Scheduler.h"

@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DesktopDesk.h                                                                       |
+// | Description: One machine's screen without its window: asks for a session (an approved desktop    |
+// |              command), waits for the machine and the person at it, then shows and, when allowed, |
+// |              controls it.                                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/MacroRecorder.h"
 #include "updraft/desk/ViewerSession.h"
@@ -13,8 +21,8 @@
 namespace updraft::fleet_ui
 {
 
-// One machine's screen without its window: asks for a session (an approved desktop command), waits for the machine and the
-// person at it, then shows and, when allowed, controls it. Macros are recorded, edited and played here, or sent.
+// One machine's screen without its window: asks for a session (an approved desktop command), waits for the machine and
+// the person at it, then shows and, when allowed, controls it. Macros are recorded, edited and played here, or sent.
 class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk
 {
     Q_OBJECT
@@ -114,6 +122,10 @@ protected:
     QString liveHint(bool capturing) const override;
 
 private:
+    static QString clean(const std::string& s);
+    static QString spaced(const QString& code);
+    static QString steps(std::size_t n);
+
     desk::ViewerSession::Events events();
     void onWelcome(const desk::Messages::Welcome& w);
     void onPicture(const desk::ViewerSession::Shown& s); // on the session's thread
@@ -131,13 +143,21 @@ private:
     DeskPane m_pane;
     MacroForm m_macro;
     QTimer m_tick;
-    QString m_code, m_stats, m_note;
+    QString m_code;
+    QString m_stats;
+    QString m_note;
     QStringList m_displays;
     int m_display = 0;
     std::string m_backend;
     std::optional<desk::LocalInput> m_held; // as the machine says; nothing until something was done there
-    bool m_askControl = false, m_live = false, m_canControl = false, m_macrosAllowed = false, m_playing = false;
-    bool m_lighter = false, m_welcomed = false, m_watched = true;
+    bool m_askControl = false;
+    bool m_live = false;
+    bool m_canControl = false;
+    bool m_macrosAllowed = false;
+    bool m_playing = false;
+    bool m_lighter = false;
+    bool m_welcomed = false;
+    bool m_watched = true;
     std::optional<desk::MacroRecorder> m_recorder;
     std::mutex m_pictureLock;
     desk::ImagePtr m_newest; // decoded, not shown yet

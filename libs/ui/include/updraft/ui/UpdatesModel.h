@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        UpdatesModel.h                                                                      |
+// | Description: The list of the Updates page: every product, and the fleet's scripts and downloads  |
+// |              while they run, in groups.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 #include "updraft/ui/ProductView.h"
@@ -44,7 +51,10 @@ public:
 
     struct Row
     {
-        QString key, name, line, version;
+        QString key;
+        QString name;
+        QString line;
+        QString version;
         Group group = Group::Other;
         ui_style::Tone tone = ui_style::Tone::Neutral;
         double progress = -1; // 0..1 while it is being installed
@@ -92,8 +102,11 @@ private:
     void show();
     void put(QList<Row> rows);
     QtAgentClient* m_agent;
-    QList<Row> m_all, m_rows; // m_rows: what the search shows
-    QString m_current, m_search;
+    // m_rows: what the search shows
+    QList<Row> m_all;
+    QList<Row> m_rows;
+    QString m_current;
+    QString m_search;
 };
 
 } // namespace updraft::ui

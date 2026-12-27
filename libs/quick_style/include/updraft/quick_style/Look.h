@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Look.h                                                                              |
+// | Description: The main colour and the gray of light and dark mode while they are being chosen.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Palette.h"
 #include "updraft/quick_style/Theme.h"

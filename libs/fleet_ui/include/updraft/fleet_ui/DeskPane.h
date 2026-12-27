@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskPane.h                                                                          |
+// | Description: The other machine's screen without a window: the picture it draws, and what keys    |
+// |              and the mouse send there while it may be controlled.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/desk/Types.h"
+#include "updraft/desk/InputEvent.h"
+#include "updraft/desk/Pointer.h"
 #include "updraft/fleet_ui/Export.h"
 
 #include <QCursor>
@@ -11,22 +19,17 @@
 #include <QTimer>
 #include <QWheelEvent>
 #include <QtQml/qqmlregistration.h>
-
 #include <optional>
+#include <QColor>
+#include <QObject>
+#include <QPoint>
+#include <QString>
 
 namespace updraft::fleet_ui
 {
 
-// Which key was pressed, as a USB HID usage: by its place on the keyboard where the platform says, else by its name.
-class UPDRAFT_FLEET_UI_EXPORT DeskKeys
-{
-public:
-    static std::optional<std::uint16_t> usage(const QKeyEvent& e);
-    static std::optional<std::uint16_t> byName(int qtKey, bool keypad);
-};
-
-// The other machine's screen without a window: the picture it draws, and what keys and the mouse send there while it may
-// be controlled. The view around it only passes events on and draws when asked.
+// The other machine's screen without a window: the picture it draws, and what keys and the mouse send there while it
+// may be controlled. The view around it only passes events on and draws when asked.
 class UPDRAFT_FLEET_UI_EXPORT DeskPane : public QObject
 {
     Q_OBJECT
@@ -66,9 +69,10 @@ public:
     void release(const QMouseEvent& e);
     void move(QPointF at);
     bool wheel(const QWheelEvent& e);
-    // What this computer's pointer looks like over the picture; nothing: as always. While that machine is controlled, its pointer is the one that
-    // counts. Mostly it is in the picture, so this one is not shown: but it is when no picture answers a movement, so that nobody looks for it.
-    // In a lighter session it comes by itself, and this one takes its looks: it is where the hand is, without waiting.
+    // What this computer's pointer looks like over the picture; nothing: as always. While that machine is controlled,
+    // its pointer is the one that counts. Mostly it is in the picture, so this one is not shown: but it is when no
+    // picture answers a movement, so that nobody looks for it. In a lighter session it comes by itself, and this one
+    // takes its looks: it is where the hand is, without waiting.
     std::optional<QCursor> cursor() const;
 
     bool hidesPointer() const { return m_shows == Shows::Nothing; }
@@ -108,7 +112,8 @@ private:
     QString m_text;
     QSizeF m_size{ 640, 400 };
     qreal m_ratio = 1;
-    bool m_control = false, m_fit = true;
+    bool m_control = false;
+    bool m_fit = true;
     int m_display = 0;
     QPoint m_wheel;              // parts of a notch not sent yet
     QPointF m_pointer{ -1, -1 }; // where it was last
@@ -118,7 +123,10 @@ private:
 
     struct Theirs
     {
-        bool apart = false, visible = true, strayed = false; // strayed: it is where this hand did not put it
+        // strayed: it is where this hand did not put it
+        bool apart = false;
+        bool visible = true;
+        bool strayed = false;
         QImage image;
         QPoint hot;
         QPointF at{ 0.5, 0.5 }; // 0..1 of the picture
@@ -126,7 +134,9 @@ private:
 
     int m_displayWidth = 0;
     std::optional<QCursor> m_cursor; // its looks, at the size the picture has here
-    QSet<int> m_keys, m_buttons;     // down on the other machine because of us
+    // down on the other machine because of us
+    QSet<int> m_keys;
+    QSet<int> m_buttons;
 };
 
 } // namespace updraft::fleet_ui

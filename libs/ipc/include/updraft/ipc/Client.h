@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Client.h                                                                            |
+// | Description: A blocking IPC client for command-line tools: one connection, calls answered in     |
+// |              order, events delivered to onEvent while a call or wait() is in progress.           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ipc/Export.h"
+#include "updraft/ipc/LineSplitter.h"
 #include "updraft/ipc/Peer.h"
-#include "updraft/ipc/Protocol.h"
+#include "updraft/ipc/Reply.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -42,8 +51,8 @@ public:
     // Reads events until `done()` holds, the server closes the connection, or `timeoutMs` (< 0: no limit) passes.
     Wait wait(const std::function<bool()>& done, int timeoutMs = -1);
 
-    // Windows: exactly what a client needs of a pipe. GENERIC_WRITE would also ask for the right to add an instance of the
-    // pipe (0x4), which the agent gives to nobody but the system.
+    // Windows: exactly what a client needs of a pipe. GENERIC_WRITE would also ask for the right to add an instance of
+    // the pipe (0x4), which the agent gives to nobody but the system.
     static constexpr unsigned long kPipeAccess =
         0x0012018B; // FILE_GENERIC_READ, FILE_WRITE_DATA, FILE_WRITE_ATTRIBUTES
 
@@ -80,6 +89,9 @@ private:
         Closed,
         TimedOut
     };
+
+    static int remaining(std::chrono::steady_clock::time_point end);
+
     Read readSome(int timeoutMs);
     void dispatch(const std::string& line);
 

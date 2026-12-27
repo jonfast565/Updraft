@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WinSystem.h                                                                         |
+// | Description: What the fleet's settings can keep of Windows itself: files, the registry, and from |
+// |              NT on services.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "WinComputer.h"
 #include "updraft/legacy/SystemAccess.h"
+#include "WinRegistry.h"
 
 #include <string>
 
@@ -31,6 +38,8 @@ public:
     std::string run(const std::string& name, bool up) const override;
 
 private:
+    static std::string descriptorIn(const std::string& rights);
+
     mutable WinRegistry m_registry{ true };
 };
 

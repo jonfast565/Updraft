@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/FleetTray.h"
+
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/TrayMenu.h"
@@ -26,7 +27,8 @@ FleetTray::FleetTray(QObject* parent)
     static constexpr struct
     {
         Glyph glyph;
-        const char *text, *page;
+        const char* text;
+        const char* page;
     } places[] =
     {
         { Glyph::Computer, QT_TR_NOOP("Machines"), "page:machines" },
@@ -57,11 +59,12 @@ FleetTray::FleetTray(QObject* parent)
     connect(m_send, &QAction::triggered, this, &FleetTray::sendRequested);
     connect(m_refresh, &QAction::triggered, this, &FleetTray::refreshRequested);
     connect(m_mute, &QAction::toggled, this, &FleetTray::muteToggled);
-    ui_style::TrayMenu::attach(&m_tray, &m_menu,
-                               [this]
-                               {
-                                   emit openRequested();
-                               });
+    const auto openWindow = [this]
+    {
+        emit openRequested();
+    };
+
+    ui_style::TrayMenu::attach(&m_tray, &m_menu, openWindow);
     setStatus(false, false, 0);
 }
 
@@ -97,7 +100,8 @@ QString FleetTray::tooltipFor(State s, int attention)
     return tr("Updraft Fleet: all machines healthy");
 }
 
-// A tile over three machines, so that its outline is not the agent's square, whatever the state. In the tile the up arrow; a bang for attention, a cross when the server can't be reached, a dash when not set up.
+// A tile over three machines, so that its outline is not the agent's square, whatever the state. In the tile the up
+// arrow; a bang for attention, a cross when the server can't be reached, a dash when not set up.
 // `monochrome` cuts the glyph out of it so macOS can draw it as a template image.
 QIcon FleetTray::iconFor(State s, bool monochrome)
 {
@@ -157,38 +161,42 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
 void FleetTray::serve(ConsoleCore* core, std::function<void(const QString&)> go)
 {
     connect(core, &ConsoleCore::statusChanged, this, &FleetTray::setStatus);
-    connect(this, &FleetTray::openRequested, core,
-            [go]
-            {
-                go(QStringLiteral("open"));
-            });
-    connect(this, &FleetTray::attentionRequested, core,
-            [go]
-            {
-                go(QStringLiteral("attention"));
-            });
+    auto onOpenRequested = [go]
+    {
+        go(QStringLiteral("open"));
+    };
+
+    connect(this, &FleetTray::openRequested, core, std::move(onOpenRequested));
+    auto onAttentionRequested = [go]
+    {
+        go(QStringLiteral("attention"));
+    };
+
+    connect(this, &FleetTray::attentionRequested, core, std::move(onAttentionRequested));
     connect(this, &FleetTray::pageRequested, core, go);
     connect(this, &FleetTray::refreshRequested, core->client(), &QtFleetClient::refresh);
-    connect(this, &FleetTray::signInRequested, core,
-            [core, go]
-            {
-                go(QStringLiteral("open"));
+    auto onSignInRequested = [core, go]
+    {
+        go(QStringLiteral("open"));
 
-                if (!QApplication::activeModalWidget())
-                {
-                    core->session()->askToSignIn(); // the menu works while a dialog is open
-                }
-            });
-    connect(this, &FleetTray::sendRequested, core,
-            [core, go]
-            {
-                go(QStringLiteral("open"));
+        if (!QApplication::activeModalWidget())
+        {
+            core->session()->askToSignIn(); // the menu works while a dialog is open
+        }
+    };
 
-                if (!QApplication::activeModalWidget())
-                {
-                    core->openPush(fleet::CommandAction::Install, {});
-                }
-            });
+    connect(this, &FleetTray::signInRequested, core, std::move(onSignInRequested));
+    auto onSendRequested = [core, go]
+    {
+        go(QStringLiteral("open"));
+
+        if (!QApplication::activeModalWidget())
+        {
+            core->openPush(fleet::CommandAction::Install, {});
+        }
+    };
+
+    connect(this, &FleetTray::sendRequested, core, std::move(onSendRequested));
 }
 
 void FleetTray::setStatus(bool configured, bool connected, int attention)

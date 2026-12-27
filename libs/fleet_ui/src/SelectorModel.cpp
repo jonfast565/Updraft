@@ -1,6 +1,10 @@
 #include "updraft/fleet_ui/SelectorModel.h"
 
+#include "SelectorModelKind.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+
+#include <QJsonValue>
+#include <QList>
 
 #include <algorithm>
 
@@ -10,18 +14,7 @@ namespace updraft::fleet_ui
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
-struct Kind
-{
-    const char* key;
-    std::vector<std::string> SelectorModel::Part::* list;
-};
-
-constexpr Kind kKinds[] =
+constexpr SelectorModelKind kKinds[] =
 {
     {
         "group:",
@@ -43,6 +36,11 @@ constexpr Kind kKinds[] =
 
 }
 
+QString SelectorModel::q(const std::string& s)
+{
+    return QString::fromStdString(s);
+}
+
 SelectorModel::SelectorModel(QObject* parent)
     : QObject(parent),
       m_rows({ "group", "text", "ticked" })
@@ -51,7 +49,8 @@ SelectorModel::SelectorModel(QObject* parent)
 // Every value of a category, also one that no machine has yet: a standing assignment can wait for it.
 QList<SelectorModel::One> SelectorModel::known(const QJsonArray& machines, const FleetSorting& sorting)
 {
-    QMap<QString, int> groups, tags;
+    QMap<QString, int> groups;
+    QMap<QString, int> tags;
     QList<One> single;
 
     for (const QJsonValue& v : machines)
@@ -127,11 +126,12 @@ QList<SelectorModel::One> SelectorModel::known(const QJsonArray& machines, const
         };
     }
 
-    std::sort(single.begin(), single.end(),
-              [](const One& a, const One& b)
-              {
-                  return a.text.compare(b.text, Qt::CaseInsensitive) < 0;
-              });
+    const auto isBefore = [](const One& a, const One& b)
+    {
+        return a.text.compare(b.text, Qt::CaseInsensitive) < 0;
+    };
+
+    std::ranges::sort(single, isBefore);
     return all + single;
 }
 
@@ -139,7 +139,7 @@ QStringList SelectorModel::keysOf(const Part& part)
 {
     QStringList out;
 
-    for (const Kind& k : kKinds)
+    for (const SelectorModelKind& k : kKinds)
     {
         for (const std::string& one : part.*k.list)
         {
@@ -153,15 +153,17 @@ QStringList SelectorModel::keysOf(const Part& part)
 void SelectorModel::offer(const QJsonArray& machines, const FleetSorting& sorting)
 {
     m_all = known(machines, sorting);
-    m_on.removeIf(
-        [this](const QString& key)
+    const auto l1 = [this](const QString& key)
+    {
+        const auto hasKey = [&](const One& o)
         {
-            return std::none_of(m_all.cbegin(), m_all.cend(),
-                                [&](const One& o)
-                                {
-                                    return o.key == key;
-                                });
-        });
+            return o.key == key;
+        };
+
+        return std::none_of(m_all.cbegin(), m_all.cend(), hasKey);
+    };
+
+    m_on.removeIf(l1);
     put();
 }
 
@@ -178,7 +180,7 @@ SelectorModel::Part SelectorModel::part() const
 
     for (const QString& key : m_on)
     {
-        for (const Kind& k : kKinds)
+        for (const SelectorModelKind& k : kKinds)
         {
             if (key.startsWith(QLatin1String(k.key)))
             {
@@ -219,32 +221,35 @@ void SelectorModel::put()
     for (const One& o : m_all)
     {
         const QString all = o.group + u' ' + o.text + u' ' + o.key;
-        if (std::all_of(wanted.begin(), wanted.end(),
-                        [&](const QString& w)
-                        {
-                            return all.contains(w, Qt::CaseInsensitive);
-                        }))
+        const auto matches = [&](const QString& w)
         {
-            rows << QVariantMap
-            {
-                {
-                    "key",
-                    o.key
-                },
-                {
-                    "group",
-                    o.group
-                },
-                {
-                    "text",
-                    o.text
-                },
-                {
-                    "ticked",
-                    m_on.contains(o.key)
-                }
-            };
+            return all.contains(w, Qt::CaseInsensitive);
+        };
+
+        if (!std::ranges::all_of(wanted, matches))
+        {
+            continue;
         }
+
+        rows << QVariantMap
+        {
+            {
+                "key",
+                o.key
+            },
+            {
+                "group",
+                o.group
+            },
+            {
+                "text",
+                o.text
+            },
+            {
+                "ticked",
+                m_on.contains(o.key)
+            }
+        };
     }
 
     m_rows.put(rows);
@@ -300,11 +305,12 @@ QString SelectorModel::said(const Part& part, const QJsonArray& machines, const 
 
     for (const std::string& m : part.machines)
     {
-        const auto it = std::find_if(machines.begin(), machines.end(),
-                                     [id = q(m)](const QJsonValue& one)
-                                     {
-                                         return one[u"id"].toString() == id;
-                                     });
+        auto matches = [id = q(m)](const QJsonValue& one)
+        {
+            return one[u"id"].toString() == id;
+        };
+
+        const auto it = std::ranges::find_if(machines, std::move(matches));
         names << (it == machines.end() ? q(m).left(12) : MachinesModel::displayName((*it).toObject()));
     }
 

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Ipv4.h                                                                              |
+// | Description: Dotted-quad IPv4 addresses as numbers, for the subnet checks.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/boot_net/Export.h"
 

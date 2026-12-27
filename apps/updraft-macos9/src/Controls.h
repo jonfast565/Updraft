@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Controls.h                                                                          |
+// | Description: Makes the window's controls and says what they show.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Platinum.h"
 
@@ -15,7 +21,9 @@ class Controls
 public:
     struct Kind
     {
-        short kind, value = 0, most = 1;
+        short kind;
+        short value = 0;
+        short most = 1;
         bool small = false;
     }; // small: the small system font
 

@@ -72,10 +72,12 @@ std::string MachineCopy::fromRoot(const std::string& root)
     return hashed(Text::trimmed(Fs::readFile(root + "/sys/class/dmi/id/product_uuid", 256).value_or("")));
 }
 
-// Each structure: type, length, two bytes of handle, its fields, then strings up to two zero bytes. Type 1 has the UUID at 8.
+// Each structure: type, length, two bytes of handle, its fields, then strings up to two zero bytes. Type 1 has the UUID
+// at 8.
 std::string MachineCopy::fromSmbios(std::string_view t)
 {
-    constexpr std::size_t kUuidAt = 8, kUuid = 16;
+    constexpr std::size_t kUuidAt = 8;
+    constexpr std::size_t kUuid = 16;
     while (t.size() >= 4)
     {
         const std::size_t length = static_cast<unsigned char>(t[1]);
@@ -114,7 +116,9 @@ std::string MachineCopy::hardware()
         return {};
     }
 
-    constexpr DWORD kRaw = 'RSMB', kHeader = 8, kMost = 1 << 20;
+    constexpr DWORD kRaw = 'RSMB';
+    constexpr DWORD kHeader = 8;
+    constexpr DWORD kMost = 1 << 20;
     const DWORD size = GetSystemFirmwareTable(kRaw, 0, nullptr, 0);
 
     if (size <= kHeader || size > kMost)
@@ -158,7 +162,8 @@ std::string MachineCopy::idOf(const AgentConfig& config, const Json& record)
 void MachineCopy::settle(AgentConfig* config, bool starting, const Log& log, const std::string& hardware)
 {
     const Json record = read(config->stateDir);
-    const std::string before = record["hardware"].asString(), had = idOf(*config, record);
+    const std::string before = record["hardware"].asString();
+    const std::string had = idOf(*config, record);
 
     if (hardware.empty() || before.empty() || before == hardware)
     {

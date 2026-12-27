@@ -1,6 +1,6 @@
 #include "updraft/ui/HistoryModel.h"
 
-#include "updraft/base/Progress.h"
+#include "updraft/base/ProgressText.h"
 #include "updraft/software_ui/SoftwareShelf.h"
 #include "updraft/ui/Moments.h"
 #include "updraft/ui/WorkWords.h"
@@ -62,9 +62,11 @@ HistoryModel::Entry HistoryModel::install(const QJsonObject& j, const QJsonArray
     };
 
     Entry e;
-    const QString state = j.value(u"state").toString(), from = j.value(u"from").toString(),
-                  product = j.value(u"product").toString();
-    const QString kind = j.value(u"kind").toString(), version = j.value(u"version").toString();
+    const QString state = j.value(u"state").toString();
+    const QString from = j.value(u"from").toString();
+    const QString product = j.value(u"product").toString();
+    const QString kind = j.value(u"kind").toString();
+    const QString version = j.value(u"version").toString();
     const auto r = results.find(state);
     e.at = Moments::parse(j.value(u"started").toString());
     e.result = r == results.end() ? state : tr(r->second.first);
@@ -109,9 +111,11 @@ HistoryModel::Entry HistoryModel::install(const QJsonObject& j, const QJsonArray
 HistoryModel::Entry HistoryModel::note(const QJsonObject& o)
 {
     Entry e;
-    const QString level = o.value(u"level").toString().toLower(), product = o.value(u"product").toString(),
-                  message = o.value(u"message").toString();
-    const bool error = level.startsWith(u"err"), warning = level.startsWith(u"warn");
+    const QString level = o.value(u"level").toString().toLower();
+    const QString product = o.value(u"product").toString();
+    const QString message = o.value(u"message").toString();
+    const bool error = level.startsWith(u"err");
+    const bool warning = level.startsWith(u"warn");
     e.at = Moments::parse(o.value(u"ts").toString());
     e.result = error ? tr("Error") : warning ? tr("Warning") : tr("Note");
     e.tone = error ? Tone::Danger : warning ? Tone::Warning : Tone::Neutral;
@@ -147,27 +151,30 @@ QList<HistoryModel::Entry> HistoryModel::merged(const QJsonArray& jobs, const QJ
 
     if (show == Installs)
     {
-        all.removeIf(
-            [](const Entry& e)
-            {
-                return e.fetched;
-            });
+        const auto l1 = [](const Entry& e)
+        {
+            return e.fetched;
+        };
+
+        all.removeIf(l1);
     }
 
     if (show == Problems)
     {
-        all.removeIf(
-            [](const Entry& e)
-            {
-                return !e.problem;
-            });
+        const auto l1 = [](const Entry& e)
+        {
+            return !e.problem;
+        };
+
+        all.removeIf(l1);
     }
 
-    std::stable_sort(all.begin(), all.end(),
-                     [](const Entry& a, const Entry& b)
-                     {
-                         return a.at > b.at;
-                     });
+    const auto byAt = [](const Entry& a, const Entry& b)
+    {
+        return a.at > b.at;
+    };
+
+    std::ranges::stable_sort(all, byAt);
     return all;
 }
 
@@ -220,11 +227,12 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
 void HistoryModel::refresh()
 {
     QList<Entry> next = merged(m_agent->jobs(), m_agent->history(), m_agent->work(), m_show);
-    next.removeIf(
-        [this](const Entry& e)
-        {
-            return !software_ui::SoftwareShelf::has({ e.title, e.result, e.text }, m_search);
-        });
+    const auto l1 = [this](const Entry& e)
+    {
+        return !software_ui::SoftwareShelf::has({ e.title, e.result, e.text }, m_search);
+    };
+
+    next.removeIf(l1);
 
     if (next != m_entries)
     {

@@ -2,10 +2,9 @@
 
 #include <algorithm>
 #include <charconv>
-#include <iterator>
-
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 
 namespace updraft::base
 {
@@ -30,7 +29,7 @@ std::string Text::shellQuote(std::string_view s)
     return q;
 }
 
-static std::string formatted(const char* fmt, double v, const char* unit)
+std::string Text::formatted(const char* fmt, double v, const char* unit)
 {
     char buf[64];
     std::snprintf(buf, sizeof buf, fmt, v, unit);
@@ -92,7 +91,8 @@ std::size_t Text::utf16Length(std::string_view utf8)
 
 std::string Text::leftUtf16(std::string_view s, std::size_t n)
 {
-    std::size_t units = 0, i = 0;
+    std::size_t units = 0;
+    std::size_t i = 0;
 
     while (i < s.size())
     {
@@ -119,7 +119,8 @@ std::string Text::leftUtf16(std::string_view s, std::size_t n)
 
 std::string Text::rightUtf16(std::string_view s, std::size_t n)
 {
-    std::size_t units = 0, i = s.size();
+    std::size_t units = 0;
+    std::size_t i = s.size();
 
     while (i > 0)
     {
@@ -248,11 +249,8 @@ std::string Text::replaceAll(std::string_view s, std::string_view from, std::str
     return out.append(s.substr(pos));
 }
 
-namespace
-{
-
 // One code point from `s` at `i` (advanced past it), or U+FFFD for a malformed sequence (one byte consumed).
-char32_t decodeUtf8(std::string_view s, std::size_t& i)
+char32_t Text::decodeUtf8(std::string_view s, std::size_t& i)
 {
     const auto b = [&](std::size_t k)
     {
@@ -298,7 +296,7 @@ char32_t decodeUtf8(std::string_view s, std::size_t& i)
     return cp;
 }
 
-void appendUtf8(std::string& out, char32_t cp)
+void Text::appendUtf8(std::string& out, char32_t cp)
 {
     if (cp < 0x80)
     {
@@ -326,8 +324,6 @@ void appendUtf8(std::string& out, char32_t cp)
     out += char(0x80 | ((cp >> 6) & 0x3F));
     out += char(0x80 | (cp & 0x3F));
 }
-
-} // namespace
 
 std::u16string Text::toUtf16(std::string_view utf8)
 {
@@ -359,7 +355,8 @@ std::string Text::fromUtf16(std::u16string_view s)
     for (std::size_t i = 0; i < s.size(); ++i)
     {
         const char16_t u = s[i];
-        const bool high = u >= 0xD800 && u <= 0xDBFF, low = u >= 0xDC00 && u <= 0xDFFF;
+        const bool high = u >= 0xD800 && u <= 0xDBFF;
+        const bool low = u >= 0xDC00 && u <= 0xDFFF;
         if (high && i + 1 < s.size() && s[i + 1] >= 0xDC00 && s[i + 1] <= 0xDFFF)
         {
             appendUtf8(out, 0x10000 + ((char32_t(u) - 0xD800) << 10) + (s[i + 1] - 0xDC00));
@@ -382,7 +379,8 @@ bool Text::isUnicodeSpace(char32_t c)
 
 std::string Text::trimmedUnicode(std::string_view s)
 {
-    size_t begin = 0, end = s.size();
+    size_t begin = 0;
+    size_t end = s.size();
 
     while (begin < end)
     {
@@ -443,7 +441,8 @@ bool Text::fixedDigits(std::string_view s, std::size_t at, std::size_t n, int* o
 bool Text::toInt64(std::string_view s, std::int64_t* out, int base)
 {
     const std::string t = trimmed(s);
-    const char *begin = t.data(), *end = t.data() + t.size();
+    const char* begin = t.data();
+    const char* end = t.data() + t.size();
 
     if (begin != end && *begin == '+')
     {
@@ -475,7 +474,8 @@ bool Text::toInt64(std::string_view s, std::int64_t* out, int base)
 bool Text::toUInt64(std::string_view s, std::uint64_t* out)
 {
     const std::string t = trimmed(s);
-    const char *begin = t.data(), *end = t.data() + t.size();
+    const char* begin = t.data();
+    const char* end = t.data() + t.size();
 
     if (begin != end && *begin == '+')
     {
@@ -508,7 +508,8 @@ std::string Text::qtArg(std::string_view s, std::string_view a)
 
     struct Escape
     {
-        std::size_t at, len;
+        std::size_t at;
+        std::size_t len;
         int n;
     };
 
@@ -577,7 +578,8 @@ std::vector<std::string> Text::splitCommand(std::string_view command)
     std::vector<std::string> args;
     std::u16string tmp;
     int quoteCount = 0;
-    bool inQuote = false, quoted = false;
+    bool inQuote = false;
+    bool quoted = false;
     const auto flush = [&]
     {
         // unlike Qt, "" is an empty word: dropping it would give the next word its place
@@ -595,7 +597,8 @@ std::vector<std::string> Text::splitCommand(std::string_view command)
         if (c == u'"')
         {
             if (++quoteCount == 3)
-            { // the third consecutive quote is a literal one
+            {
+                // the third consecutive quote is a literal one
                 quoteCount = 0;
                 tmp += c;
             }

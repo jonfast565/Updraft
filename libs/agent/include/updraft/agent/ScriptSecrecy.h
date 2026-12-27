@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptSecrecy.h                                                                     |
+// | Description: The machine's side of encrypted scripts: opens the script of a verified command     |
+// |              with this machine's own key, and seals its output for whoever signed it.            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineIdentity.h"
+#include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/model/SealedFiles.h"
 #include "updraft/model/SealedOutput.h"
 
 #include <cstdint>
@@ -12,8 +20,8 @@
 namespace updraft::agent
 {
 
-// The machine's side of encrypted scripts: opens the script of a verified command with this machine's own key, and seals its output for
-// whoever signed it. Engine thread only.
+// The machine's side of encrypted scripts: opens the script of a verified command with this machine's own key, and
+// seals its output for whoever signed it. Engine thread only.
 class UPDRAFT_AGENT_EXPORT ScriptSecrecy
 {
 public:
@@ -38,7 +46,8 @@ public:
 
 private:
     const MachineIdentity& m_identity;
-    std::string m_machine, m_command;
+    std::string m_machine;
+    std::string m_command;
     std::vector<std::string> m_readers;
     std::int64_t m_seq = 0;
 };

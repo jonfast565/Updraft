@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Pty.h                                                                               |
+// | Description: A program on a pseudoterminal of its own. read() and write() block and are for one  |
+// |              thread each; the rest is for any thread.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/base/Process.h"
+#include "updraft/base/Environment.h"
 #include "updraft/terminal/Export.h"
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,20 +18,6 @@
 
 namespace updraft::terminal
 {
-
-// Which shell a terminal gets: the owner's choice, else the login shell of the agent's account (Windows: PowerShell).
-struct UPDRAFT_TERMINAL_EXPORT Shell
-{
-    std::string program;
-    std::vector<std::string> args;
-    std::string account; // whom it runs as
-    std::string home;    // where it starts
-
-    // `configured`: "" or an absolute path. nullopt when there is no shell to run.
-    static std::optional<Shell> find(const std::string& configured, std::string* why);
-    // `clean` with what a terminal needs added: TERM, a UTF-8 locale, and the account's HOME, USER and SHELL.
-    base::Environment environment(base::Environment clean) const;
-};
 
 // A program on a pseudoterminal of its own. read() and write() block and are for one thread each; the rest is for any
 // thread. The program and what it left in the foreground end with this object.
@@ -36,13 +30,15 @@ public:
         std::vector<std::string> args;
         base::Environment environment;
         std::string workingDir;
-        int cols = 80, rows = 24;
+        int cols = 80;
+        int rows = 24;
     };
 
     static std::unique_ptr<Pty> start(const Options& o, std::string* why);
     virtual ~Pty() = default;
 
-    // The next piece of output, at most `max` bytes; false when the program has ended and everything was read, or after hangUp().
+    // The next piece of output, at most `max` bytes; false when the program has ended and everything was read, or after
+    // hangUp().
     virtual bool read(std::string* out, std::size_t max) = 0;
     virtual bool write(std::string_view data) = 0; // false after hangUp() or when nobody can read it any more
     virtual void resize(int cols, int rows) = 0;

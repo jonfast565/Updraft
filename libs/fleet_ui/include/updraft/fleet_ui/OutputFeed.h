@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OutputFeed.h                                                                        |
+// | Description: What one machine printed for one command: asked for from where the last page ended  |
+// |              until it is over, and what has to be said about it.                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CollectedFiles.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
@@ -9,8 +16,8 @@
 namespace updraft::fleet_ui
 {
 
-// What one machine printed for one command: asked for from where the last page ended until it is over, and what has to be
-// said about it. Whoever owns it says when to ask again.
+// What one machine printed for one command: asked for from where the last page ended until it is over, and what has to
+// be said about it. Whoever owns it says when to ask again.
 class UPDRAFT_FLEET_UI_EXPORT OutputFeed : public QObject
 {
     Q_OBJECT
@@ -83,17 +90,23 @@ private:
     void take(const QJsonObject& page);
 
     QtFleetClient* m_client;
-    QString m_command, m_machine, m_sealed, m_removed, m_problem;
+    QString m_command;
+    QString m_machine;
+    QString m_sealed;
+    QString m_removed;
+    QString m_problem;
     QJsonObject m_job;
     QJsonArray m_chunks;
     QByteArray m_files;
     qint64 m_after = 0;
     bool m_tried = false; // keys were added while this was open
-    bool
-        m_judged = false,
-        m_automatic =
-            false; // whether automation approved it, once that was looked at: then only the server can open what it wrote
-    bool m_known = false, m_final = false, m_cut = false, m_inFlight = false;
+    // whether automation approved it, once that was looked at: then only the server can open what it wrote
+    bool m_judged = false;
+    bool m_automatic = false;
+    bool m_known = false;
+    bool m_final = false;
+    bool m_cut = false;
+    bool m_inFlight = false;
     int m_generation = 0; // answers about something else are dropped
 };
 

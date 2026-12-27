@@ -1,71 +1,31 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        State.h                                                                             |
+// | Description: What must survive: which policy was accepted (an older one is never accepted        |
+// |              again), and what was installed.                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Export.h"
-#include "updraft/legacy/Host.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
-#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/SerialsJson.h"
+#include "updraft/legacy/Attempt.h"
+#include "updraft/legacy/Export.h"
+#include "updraft/legacy/ProductState.h"
 #include "updraft/model/AcceptedSerials.h"
-#include "updraft/model/Catalog.h"
-#include "updraft/model/CatalogKeeper.h"
+#include "updraft/model/CheckedGrants.h"
 #include "updraft/model/FleetAdvice.h"
+#include "updraft/model/GrantNumbers.h"
 
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace updraft::legacy
 {
-
-// The last thing that happened to a product.
-struct UPDRAFT_LEGACY_EXPORT Attempt
-{
-    // Started is written before anything runs: found again later, it means the machine stopped halfway.
-    // Opened: a person had to finish it, or this system cannot tell how it ended; never counted as installed.
-    enum class Result
-    {
-        None,
-        Started,
-        Opened,
-        Installed,
-        Failed,
-        Removed
-    };
-    Result result = Result::None;
-    base::Version version;
-    base::TimePoint at{};
-    std::string message;
-
-    static std::string name(Result r);
-    static std::optional<Result> fromName(std::string_view name);
-};
-
-// A person's "install it later": at a time of their choice, or (none) when the settings' schedule next allows it.
-struct UPDRAFT_LEGACY_EXPORT Later
-{
-    base::Version version;
-    std::optional<base::TimePoint> at;
-};
-
-struct UPDRAFT_LEGACY_EXPORT ProductState
-{
-    std::optional<base::Version> installed;
-    std::optional<base::TimePoint> installedAt; // none = not known: then nobody undoes it
-    std::optional<base::Version> previous;      // what `installed` replaced
-    std::optional<base::Version> skipped;       // not offered; a newer one is
-    std::optional<Later> later;
-    std::optional<base::Version> offered; // what is on offer...
-    std::optional<base::TimePoint> since; // ...and since when: a publisher may force it after a while
-    std::string channel;                  // chosen here, "" = the settings'
-    Attempt last;
-    std::optional<base::TimePoint> restartAsked; // a restart after this moment settles it
-    std::string
-        installer; // a vendor's: its part of the manifest, which says how it goes away again; "" = an Updraft package
-    bool removing = false; // written before anything is taken away
-};
 
 // What must survive: which policy was accepted (an older one is never accepted again), and what was installed.
 struct UPDRAFT_LEGACY_EXPORT State
@@ -97,9 +57,13 @@ struct UPDRAFT_LEGACY_EXPORT State
     // This computer in its fleet (Membership). The secret keys are why the file is private.
     struct Member
     {
-        std::string machine, realm, key, next; // the keys as Crypto::KeyPair::secretKey, "" = none
-        std::string code;                      // the hash of the enrolment code that was used
-        base::TimePoint made{};                // when the key was made
+        // the keys as Crypto::KeyPair::secretKey, "" = none
+        std::string machine;
+        std::string realm;
+        std::string key;
+        std::string next;
+        std::string code;       // the hash of the enrolment code that was used
+        base::TimePoint made{}; // when the key was made
         std::int64_t counter = 0;
         std::string before; // the key it had before this one: what was sealed to that still opens
         std::string run;    // of the next request: the server's last answer said it
@@ -111,20 +75,26 @@ struct UPDRAFT_LEGACY_EXPORT State
     std::string kept;     // what was done about the system's own settings (SystemRecord::dump), "" = nothing
     std::string system;   // how they stand (SystemReport), "" = none are kept
 
+    // signed ones that were taken here (legacy::Commands)
     struct Commands
-    { // signed ones that were taken here (legacy::Commands)
-        fleet::Serials used, usedByTwo;
+    {
+        fleet::Serials used;
+        fleet::Serials usedByTwo;
         std::vector<std::string> open; // their results are not known yet
         std::string last;              // what the last one was, for a person to read
-        std::string replacing,
-            replacingWith; // the open one that replaces this client, and the version it is to be then
+                                       // the open one that replaces this client, and the version it is to be then
+        std::string replacing;
+        std::string replacingWith;
     } commands;
 
     std::string tasks; // scripts that run at times of their own (fleet::TaskBook::dump), "" = none
 
     struct Message
     {
-        std::string id, by, title, text;
+        std::string id;
+        std::string by;
+        std::string title;
+        std::string text;
         base::TimePoint expires{};
     };
 
@@ -138,12 +108,14 @@ struct UPDRAFT_LEGACY_EXPORT State
         std::optional<base::TimePoint> at;
     } advice;
 
-    // What somebody here asked for help with, oldest first. The note is not kept: others may read this computer's records.
+    // What somebody here asked for help with, oldest first. The note is not kept: others may read this computer's
+    // records.
     struct Help
     {
         std::string id;
         base::TimePoint at{};
-        std::string subject, state;
+        std::string subject;
+        std::string state;
     }; // state: HelpState's, "" = it is on its way
 
     static constexpr std::size_t kMaxHelp = 20;
@@ -166,24 +138,6 @@ struct UPDRAFT_LEGACY_EXPORT State
 
     std::string toJson() const;
     static std::optional<State> fromJson(std::string_view json, std::string* error);
-};
-
-// One file and its backup. The old systems cannot replace a file in one step, so the new state is written beside the old
-// one, the old one is kept as the backup, and then the new one takes its name. A machine that stops at any point is left
-// with at least one whole file.
-class UPDRAFT_LEGACY_EXPORT StateFile
-{
-public:
-    StateFile(Host& host, std::string folder);
-    // A machine without any state file starts empty. One whose files are all damaged gets nullopt: starting empty would
-    // accept an old policy again.
-    std::optional<State> load(std::string* why) const;
-    bool save(const State& state, std::string* why) const;
-
-private:
-    std::string path(std::string_view name) const;
-    Host& m_host;
-    std::string m_folder;
 };
 
 } // namespace updraft::legacy

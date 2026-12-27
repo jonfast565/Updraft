@@ -1,7 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BootHelper.h                                                                        |
+// | Description: The service: answers one agent, that of the account its config names, over a local  |
+// |              socket (boot_net::HelperWire), and runs dnsmasq for it. dnsmasq runs only while     |
+// |              that agent is connected and asked for it: when the agent goes, DHCP goes.           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/boot_helper/Export.h"
 #include "updraft/boot_helper/HelperConfig.h"
+#include "updraft/boot_helper/HelperPlaces.h"
 #include "updraft/boot_net/DnsmasqRunner.h"
+#include "updraft/boot_net/Problem.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/ipc/Server.h"
 
@@ -13,8 +23,9 @@
 namespace updraft::boot_helper
 {
 
-// The service: answers one agent, that of the account its config names, over a local socket (boot_net::HelperWire), and runs dnsmasq for it.
-// dnsmasq runs only while that agent is connected and asked for it: when the agent goes, DHCP goes. Reactor's thread only.
+// The service: answers one agent, that of the account its config names, over a local socket (boot_net::HelperWire), and
+// runs dnsmasq for it. dnsmasq runs only while that agent is connected and asked for it: when the agent goes, DHCP
+// goes. Reactor's thread only.
 class UPDRAFT_BOOT_HELPER_EXPORT BootHelper
 {
 public:
@@ -40,6 +51,8 @@ public:
     bool serving() const { return m_runner != nullptr; }
 
 private:
+    static base::Json worded(const boot_net::Problem& p);
+
     ipc::Reply answer(const std::string& method, const base::Json& params);
     ipc::Reply serve(const base::Json& params);
     boot_net::Problem begin(const std::vector<boot_net::BootHost>& hosts);

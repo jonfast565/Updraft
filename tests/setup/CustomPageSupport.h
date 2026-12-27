@@ -1,10 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CustomPageSupport.h                                                                 |
+// | Description: The source of a tiny installer with one custom page, shared by the setup suites.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "../support/TestUtil.h"
-#include "updraft/package/Package.h"
-#include "updraft/uds/Compiler.h"
-#include "ContainerOps.h"
-#include "Utility.h"
+#include "support/ListOps.h"
+#include "support/Sys.h"
+#include "support/TestUtil.h"
 #include "updraft/base/Text.h"
+#include "updraft/package/Package.h"
+#include "updraft/package/PackageInfo.h"
+#include "updraft/uds/CompileOptions.h"
+#include "updraft/uds/Compiler.h"
+#include "updraft/uds/Target.h"
+
 #include <string>
 #include <vector>
 

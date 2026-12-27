@@ -1,8 +1,12 @@
 #include "AuditLog.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet/Command.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/base/Sha256.h"
+#include "updraft/fleet/ApprovedBy.h"
+#include "updraft/fleet/Approver.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <algorithm>
 #include <iostream>
@@ -104,8 +108,6 @@ void AuditLog::account(const updraft::accounts::AccountEvent& e)
     }
 }
 
-// ---- what admins did ------------------------------------------------------------------------------------------------
-
 Json AuditLog::shortList(const std::vector<std::string>& names)
 {
     Json out = Json::Array{};
@@ -128,7 +130,8 @@ void AuditLog::command(const std::string& event, std::string_view envelope, cons
         return; // the queue took it, so it decodes
     }
 
-    Json targets, detail;
+    Json targets;
+    Json detail;
     targets.set("all", c->allMachines)
         .set("host_groups", shortList(c->hostGroups))
         .set("machines", shortList(c->machines))
@@ -167,7 +170,8 @@ void AuditLog::command(const std::string& event, std::string_view envelope, cons
 
 void AuditLog::rulesChanged(const Json& before, const Json& after, TimePoint now)
 {
-    std::map<std::string, std::string> was, is;
+    std::map<std::string, std::string> was;
+    std::map<std::string, std::string> is;
 
     for (const Json& r : before["rules"].array())
     {
@@ -179,7 +183,9 @@ void AuditLog::rulesChanged(const Json& before, const Json& after, TimePoint now
         is[r["id"].asString()] = r.dump();
     }
 
-    std::vector<std::string> added, changed, removed;
+    std::vector<std::string> added;
+    std::vector<std::string> changed;
+    std::vector<std::string> removed;
 
     for (const auto& [id, text] : is)
     {
@@ -240,19 +246,21 @@ void AuditLog::read(const std::string& event, const std::string& subject, const 
         return;
     }
 
-    std::erase_if(m_reads,
-                  [&](const auto& r)
-                  {
-                      return now < r.second || now - r.second >= kReadWindow;
-                  });
+    const auto matches = [&](const auto& r)
+    {
+        return now < r.second || now - r.second >= kReadWindow;
+    };
+
+    std::erase_if(m_reads, matches);
 
     if (m_reads.size() >= kMaxReadsRemembered) // forgetting one early only means it may be listed again
     {
-        m_reads.erase(std::min_element(m_reads.begin(), m_reads.end(),
-                                       [](const auto& a, const auto& b)
-                                       {
-                                           return a.second < b.second;
-                                       }));
+        const auto isBefore = [](const auto& a, const auto& b)
+        {
+            return a.second < b.second;
+        };
+
+        m_reads.erase(std::ranges::min_element(m_reads, isBefore));
     }
 
     m_reads[key] = now;
@@ -269,8 +277,6 @@ void AuditLog::read(const std::string& event, const std::string& subject, const 
 
     add(event, "ok", subject, byWhom(std::move(detail)), now);
 }
-
-// ---- refusals -------------------------------------------------------------------------------------------------------
 
 Json AuditLog::reasonOf(const std::string& reason)
 {
@@ -383,8 +389,6 @@ void AuditLog::close(Refusal group, TimePoint now)
     }
 }
 
-// ---- what the server did by itself ----------------------------------------------------------------------------------
-
 void AuditLog::swept(const Json& counts, const std::string& error, TimePoint now)
 {
     Json detail = counts;
@@ -402,8 +406,6 @@ void AuditLog::exportFailed(std::int64_t dropped, const std::string& reason, Tim
     add("export-failed", "failed", {}, reasonOf(reason).set("dropped", dropped), now);
 }
 
-// ---- reading it back ------------------------------------------------------------------------------------------------
-
 std::optional<AuditPage> AuditLog::page(const AuditQuery& q) const
 {
     const std::string columns = "SELECT id, ts, event, outcome, subject, detail FROM server_audit ";
@@ -418,7 +420,7 @@ std::optional<AuditPage> AuditLog::page(const AuditQuery& q) const
 
     if (!q.after)
     {
-        std::reverse(rows->begin(), rows->end());
+        std::ranges::reverse(*rows);
     }
 
     AuditPage p;

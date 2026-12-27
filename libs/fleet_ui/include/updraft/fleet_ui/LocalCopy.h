@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LocalCopy.h                                                                         |
+// | Description: A copy of a file on this computer, read for the hash and the size that are the      |
+// |              file's identity elsewhere: off the window's thread, one at a time.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/ui_style/BackgroundJob.h"
@@ -13,7 +20,8 @@ class UPDRAFT_FLEET_UI_EXPORT LocalCopy : public QObject
 public:
     struct Identity
     {
-        QString name, sha;
+        QString name;
+        QString sha;
         qint64 size = 0;
         bool ok = false;
     };

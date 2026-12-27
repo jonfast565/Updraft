@@ -1,14 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetDesk.h                                                                         |
+// | Description: "Fleet" in Settings: the root certificate a person chose for this computer, and who |
+// |              may approve by the newest trust file it approved.                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/FleetTrust.h"
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/SureQuestion.h"
 #include "updraft/ui_style/Theme.h"
 
 namespace updraft::fleet_ui
 {
 
-// "Fleet" in Settings: the root certificate a person chose for this computer, and who may approve by the newest trust file it approved. What is
-// shown is what keys::KnownFleet checked, never what a server only says.
+// "Fleet" in Settings: the root certificate a person chose for this computer, and who may approve by the newest trust
+// file it approved. What is shown is what keys::KnownFleet checked, never what a server only says.
 class UPDRAFT_FLEET_UI_EXPORT FleetDesk : public QObject
 {
     Q_OBJECT
@@ -62,6 +69,8 @@ signals:
     void changed();
 
 private:
+    static QString q(const std::string& s);
+
     void look();
     void say(const QString& problem, const QString& said = {});
     void take(const certs::Certificate& root,
@@ -74,7 +83,8 @@ private:
     SureQuestion::Ask m_ask;
     std::optional<certs::Certificate> m_root;
     RowsModel m_accounts;
-    QString m_problem, m_said;
+    QString m_problem;
+    QString m_said;
 };
 
 } // namespace updraft::fleet_ui

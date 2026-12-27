@@ -1,6 +1,7 @@
 #include "updraft/certs/RenewalRound.h"
 
 #include "updraft/model/Catalog.h"
+#include "updraft/model/Grant.h"
 
 namespace updraft::certs
 {
@@ -19,7 +20,9 @@ std::optional<RenewalRound> RenewalRound::parse(const Json& o, std::string* why)
         return std::nullopt;
     };
 
-    const Json &t = o["trust"], &requests = o["requests"], &releases = o["releases"];
+    const Json& t = o["trust"];
+    const Json& requests = o["requests"];
+    const Json& releases = o["releases"];
 
     if (!o.isObject() || o["format"].integer() != 1 || !t.isObject() || !requests.isArray() || !releases.isArray())
     {
@@ -76,8 +79,10 @@ void RenewalRound::addGrants(std::string_view catalog)
 
 Json RenewalRound::toJson() const
 {
-    Json trust = Json().set("file", json).set("signature", signature), asked = Json::Array{},
-         approvedOnes = Json::Array{}, grants = Json::Array{};
+    Json trust = Json().set("file", json).set("signature", signature);
+    Json asked = Json::Array{};
+    Json approvedOnes = Json::Array{};
+    Json grants = Json::Array{};
 
     if (!roots.empty())
     {

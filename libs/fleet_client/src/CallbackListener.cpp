@@ -13,11 +13,12 @@ bool CallbackListener::start(const std::vector<int>& ports, std::string* why)
         o.bindAddress = "127.0.0.1";
         o.port = std::uint16_t(port);
         o.maxRequest = 16 * 1024;
-        m_server = std::make_unique<http::HttpServer>(o,
-                                                      [this](const http::ResponderPtr& s, const http::Request& r)
-                                                      {
-                                                          serve(s, r);
-                                                      });
+        const auto l1 = [this](const http::ResponderPtr& s, const http::Request& r)
+        {
+            serve(s, r);
+        };
+
+        m_server = std::make_unique<http::HttpServer>(o, l1);
 
         if (m_server->start(why))
         {

@@ -1,10 +1,12 @@
 #include "updraft/fleet/CommandReview.h"
 
+#include "Leaves.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/Rights.h"
 
 #include <algorithm>
-#include <functional>
 
 namespace updraft::fleet
 {
@@ -16,7 +18,11 @@ using base::Text;
 namespace
 {
 
-bool refuse(std::string* why, const std::string& message)
+constexpr const char* kSealed = "script.sealed";
+
+}
+
+bool CommandReview::refuse(std::string* why, const std::string& message)
 {
     if (why)
     {
@@ -26,48 +32,8 @@ bool refuse(std::string* why, const std::string& message)
     return false;
 }
 
-// Every value inside a payload with the path to it ("script.checks[0].name").
-class Leaves
-{
-public:
-    using Visit = std::function<void(const std::string& path, const Json& value)>;
-
-    static void walk(const Json& v, const std::string& path, const Visit& visit)
-    {
-        if (v.isObject() && v.size() > 0)
-        {
-            for (const auto& [key, member] : v.object())
-            {
-                walk(member, path.empty() ? key : path + "." + key, visit);
-            }
-
-            return;
-        }
-
-        if (v.isArray() && v.size() > 0)
-        {
-            for (std::size_t i = 0; i < v.size(); ++i)
-            {
-                walk(v[i], path + "[" + std::to_string(i) + "]", visit);
-            }
-
-            return;
-        }
-
-        visit(path, v);
-    }
-
-    static bool isLong(const std::string& path, const Json& v)
-    {
-        return v.isString() &&
-               (path == "script.body" || v.asString().size() > 120 || Text::contains(v.asString(), "\n"));
-    }
-};
-
-constexpr const char* kSealed = "script.sealed";
-
 // Shown on their own lines, in words.
-bool isHeader(const std::string& path)
+bool CommandReview::isHeader(const std::string& path)
 {
     static const std::vector<std::string> names =
     {
@@ -77,8 +43,6 @@ bool isHeader(const std::string& path)
     return std::find(names.begin(), names.end(), path) != names.end() || path.starts_with("machines[") ||
            path.starts_with("host_groups[");
 }
-
-} // namespace
 
 std::optional<CommandReview> CommandReview::open(std::string_view envelope, const Trust& trust, base::TimePoint now,
                                                  std::string* why)
@@ -140,11 +104,12 @@ std::vector<CommandReview> CommandReview::openAll(const Json& answer, const Trus
         }
     }
 
-    std::sort(out.begin(), out.end(),
-              [](const CommandReview& a, const CommandReview& b)
-              {
-                  return a.m_command.serial < b.m_command.serial;
-              });
+    const auto isBefore = [](const CommandReview& a, const CommandReview& b)
+    {
+        return a.m_command.serial < b.m_command.serial;
+    };
+
+    std::sort(out.begin(), out.end(), isBefore);
     return out;
 }
 
@@ -203,28 +168,28 @@ std::vector<CommandReview::Fact> CommandReview::content(const Command& c, const 
         }
     };
 
-    Leaves::walk(payload, {},
-                 [&](const std::string& path, const Json& v)
-                 {
-                     if (isHeader(path))
-                     {
-                         return;
-                     }
+    const auto visit = [&](const std::string& path, const Json& v)
+    {
+        if (isHeader(path))
+        {
+            return;
+        }
 
-                     if (path == kSealed)
-                     {
-                         return out.push_back({ "script", "encrypted: your key opens it" }), void();
-                     }
+        if (path == kSealed)
+        {
+            return out.push_back({ "script", "encrypted: your key opens it" }), void();
+        }
 
-                     const std::string text = v.isString() ? v.asString() : v.dump();
-                     out.push_back(
-                     {
-                         ApproverLabel::revealed(path),
-                         Leaves::isLong(path, v)
-                             ? std::to_string(text.size()) + " bytes, shown in full below"
-                             : ApproverLabel::revealed(text)
-                     });
-                 });
+        const std::string text = v.isString() ? v.asString() : v.dump();
+        out.push_back(
+        {
+            ApproverLabel::revealed(path), Leaves::isLong(path, v)
+                                               ? std::to_string(text.size()) + " bytes, shown in full below"
+                                               : ApproverLabel::revealed(text)
+        });
+    };
+
+    Leaves::walk(payload, {}, visit);
     return out;
 }
 
@@ -281,14 +246,15 @@ std::vector<CommandReview::Fact> CommandReview::facts() const
 std::vector<CommandReview::Fact> CommandReview::longTexts(const Json& payload)
 {
     std::vector<Fact> out;
-    Leaves::walk(payload, {},
-                 [&](const std::string& path, const Json& v)
-                 {
-                     if (!isHeader(path) && path != kSealed && Leaves::isLong(path, v))
-                     {
-                         out.push_back({ ApproverLabel::revealed(path), ApproverLabel::revealed(v.asString()) });
-                     }
-                 });
+    const auto visit = [&](const std::string& path, const Json& v)
+    {
+        if (!isHeader(path) && path != kSealed && Leaves::isLong(path, v))
+        {
+            out.push_back({ ApproverLabel::revealed(path), ApproverLabel::revealed(v.asString()) });
+        }
+    };
+
+    Leaves::walk(payload, {}, visit);
     return out;
 }
 
@@ -384,11 +350,12 @@ bool CommandReview::mayOverlap(const Command& a, const Command& b)
         return true;
     }
 
-    return std::any_of(a.machines.begin(), a.machines.end(),
-                       [&](const std::string& m)
-                       {
-                           return std::find(b.machines.begin(), b.machines.end(), m) != b.machines.end();
-                       });
+    const auto matches = [&](const std::string& m)
+    {
+        return std::find(b.machines.begin(), b.machines.end(), m) != b.machines.end();
+    };
+
+    return std::any_of(a.machines.begin(), a.machines.end(), matches);
 }
 
 std::vector<std::string> CommandReview::overtakes(const std::vector<CommandReview>& waiting) const

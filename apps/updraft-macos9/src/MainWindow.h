@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MainWindow.h                                                                        |
+// | Description: The one window: Mac OS 9's own controls, filled from legacy::Contents.              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ListPane.h"
 #include "MacPrograms.h"
@@ -96,8 +102,19 @@ private:
     bool m_active = true;
     WindowPtr m_window;
     Boolean m_unknown = false; // how the progress bar is set
-    ControlHandle m_root = nullptr, m_tabs, m_what, m_find, m_group, m_text, m_about, m_said, m_act, m_status, m_place,
-                  m_progress, m_all;
+    ControlHandle m_root = nullptr;
+    ControlHandle m_tabs;
+    ControlHandle m_what;
+    ControlHandle m_find;
+    ControlHandle m_group;
+    ControlHandle m_text;
+    ControlHandle m_about;
+    ControlHandle m_said;
+    ControlHandle m_act;
+    ControlHandle m_status;
+    ControlHandle m_place;
+    ControlHandle m_progress;
+    ControlHandle m_all;
     Button m_buttons[3];
     ListPane m_list;
     MacPrograms m_programs;

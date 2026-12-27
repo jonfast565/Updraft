@@ -1,42 +1,29 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RuleHighlighter.h                                                                   |
+// | Description: Colours the rule language from the schema: keywords, the object and field of a      |
+// |              path, operators, values and units, and underlines what the strict parser refuses.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/Diagnostic.h"
+#include "updraft/fleet/Token.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/RuleSpan.h"
+#include "updraft/fleet_ui/RuleToken.h"
 
+#include <QList>
 #include <QPalette>
+#include <QString>
 #include <QSyntaxHighlighter>
+#include <QTextCharFormat>
+#include <QTextDocument>
 
 #include <optional>
 #include <vector>
 
 namespace updraft::fleet_ui
 {
-
-enum class RuleToken
-{
-    Plain,
-    Keyword,
-    Object,
-    Name,
-    Field,
-    Operator,
-    Number,
-    Unit,
-    String,
-    Version,
-    Comment,
-    Punct
-};
-
-struct RuleSpan
-{
-    int offset, length;
-    RuleToken kind;
-
-    friend bool operator==(const RuleSpan& a, const RuleSpan& b)
-    {
-        return a.offset == b.offset && a.length == b.length && a.kind == b.kind;
-    }
-};
 
 // Colours the rule language from the schema: keywords, the object and field of a path, operators, values and units, and
 // underlines what the strict parser refuses. The parse runs once per document revision, not once per line.
@@ -54,10 +41,14 @@ protected:
     void highlightBlock(const QString& line) override;
 
 private:
+    static bool isUnitWord(const std::string& w);
+    static void pathSpans(const fleet::Token& t, QList<RuleSpan>* out);
+
     void analyze();
     QPalette palette() const;
     std::optional<bool> m_dark;
-    bool m_stale = true, m_repainting = false;
+    bool m_stale = true;
+    bool m_repainting = false;
     QList<RuleSpan> m_spans;
     std::vector<fleet::Diagnostic> m_errors;
 };

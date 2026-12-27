@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TerminalDesk.h                                                                      |
+// | Description: A shell on one machine, as its agent's account, without its window: asked for with  |
+// |              an approved terminal command, which the machine's owner must allow.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/SessionDesk.h"
 #include "updraft/fleet_ui/TerminalPane.h"
@@ -12,8 +19,8 @@
 namespace updraft::fleet_ui
 {
 
-// A shell on one machine, as its agent's account, without its window: asked for with an approved terminal command, which the
-// machine's owner must allow. Deleting it ends the shell and what runs in it.
+// A shell on one machine, as its agent's account, without its window: asked for with an approved terminal command,
+// which the machine's owner must allow. Deleting it ends the shell and what runs in it.
 class UPDRAFT_FLEET_UI_EXPORT TerminalDesk : public SessionDesk
 {
     Q_OBJECT
@@ -95,6 +102,8 @@ protected:
     QString liveHint(bool capturing) const override;
 
 private:
+    static QString clean(const std::string& s);
+
     terminal::ViewerSession::Events events();
     void onWelcome(const terminal::Messages::Welcome& w);
     void onOutput(const std::string& data); // on the session's thread
@@ -106,11 +115,18 @@ private:
 
     TerminalPane m_pane;
     QTimer m_tick;
-    QString m_programsTitle, m_who, m_shell, m_stats, m_note, m_pasteQuestion;
+    QString m_programsTitle;
+    QString m_who;
+    QString m_shell;
+    QString m_stats;
+    QString m_note;
+    QString m_pasteQuestion;
     QString m_pending; // to be pasted, once someone looked at it
     std::optional<int> m_exitCode;
-    std::int64_t m_ends = 0;              // when the time allowed is up, in ms since the epoch
-    bool m_live = false, m_shown = false; // m_shown: it was live, and what it showed is still there
+    std::int64_t m_ends = 0; // when the time allowed is up, in ms since the epoch
+    // m_shown: it was live, and what it showed is still there
+    bool m_live = false;
+    bool m_shown = false;
     std::mutex m_outputLock;
     std::string m_output;                               // not shown yet
     std::unique_ptr<terminal::ViewerSession> m_session; // last: its thread uses the ones above

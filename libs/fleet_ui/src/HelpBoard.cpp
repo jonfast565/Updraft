@@ -2,8 +2,8 @@
 
 #include "updraft/fleet/AccountChange.h"
 #include "updraft/fleet_ui/ServerReason.h"
-#include "updraft/model/HelpRequest.h"
 #include "updraft/model/ApproverLabel.h"
+#include "updraft/model/HelpRequest.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QCoreApplication>
@@ -17,20 +17,15 @@ namespace updraft::fleet_ui
 using base::Json;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString HelpBoard::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-QString moment(const Json& iso)
+QString HelpBoard::moment(const Json& iso)
 {
     const QDateTime at = QDateTime::fromString(q(iso.asString()), Qt::ISODate);
     return at.isValid() ? QLocale().toString(at.toLocalTime(), QLocale::ShortFormat) : QString();
-}
-
 }
 
 HelpBoard::HelpBoard(ConsoleCore* core, QObject* parent)
@@ -43,14 +38,15 @@ HelpBoard::HelpBoard(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(15000);
     m_timer.setTopics({ QStringLiteral("help") });
     connect(&m_timer, &LiveTimer::timeout, this, &HelpBoard::fetch);
-    connect(core->client(), &QtFleetClient::connectionChanged, this,
-            [this](bool on)
-            {
-                if (on)
-                {
-                    fetch();
-                }
-            });
+    const auto onConnectionChanged = [this](bool on)
+    {
+        if (on)
+        {
+            fetch();
+        }
+    };
+
+    connect(core->client(), &QtFleetClient::connectionChanged, this, onConnectionChanged);
     connect(core->session(), &SessionController::changed, this, &HelpBoard::changed);
     connect(&m_settings, &FleetSettings::machineLoaded, this, &HelpBoard::changed);
     m_timer.start();
@@ -69,34 +65,35 @@ void HelpBoard::fetch()
         return;
     }
 
-    m_core->client()->poll(QStringLiteral("/admin/help"),
-                           [this, self = QPointer(this)](int status, const QJsonObject& answer)
-                           {
-                               if (!self || !m_core->client()->configured())
-                               {
-                                   return;
-                               }
+    auto done = [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    {
+        if (!self || !m_core->client()->configured())
+        {
+            return;
+        }
 
-                               m_problem = status == 200
-                                               ? QString()
-                                               : tr("Requests for help can't be read: %1")
-                                                     .arg(ServerReason::text(status, answer[u"message"].toString()));
+        m_problem = status == 200 ? QString()
+                                  : tr("Requests for help can't be read: %1")
+                                        .arg(ServerReason::text(status, answer[u"message"].toString()));
 
-                               if (status == 200)
-                               {
-                                   put(QtJson::fromQt(answer));
-                               }
-                               else
-                               {
-                                   emit changed();
-                               }
-                           });
+        if (status == 200)
+        {
+            put(QtJson::fromQt(answer));
+        }
+        else
+        {
+            emit changed();
+        }
+    };
+
+    m_core->client()->poll(QStringLiteral("/admin/help"), std::move(done));
 }
 
 QString HelpBoard::nameOf(const std::string& machine) const
 {
     const QJsonObject m = m_core->machineById(q(machine));
-    const QString label = m[u"label"].toString(), host = m[u"hostname"].toString();
+    const QString label = m[u"label"].toString();
+    const QString host = m[u"hostname"].toString();
     return !label.isEmpty() ? label : !host.isEmpty() ? host : q(machine).left(12);
 }
 
@@ -124,8 +121,8 @@ void HelpBoard::put(const Json& answer)
     {
         const bool fresh = r["state"].asString() == "sent";
 
-        const QString by = q(r["by"].asString()),
-                      note = q(ApproverLabel::revealed(r["request"]["note"].asString())).simplified();
+        const QString by = q(r["by"].asString());
+        const QString note = q(ApproverLabel::revealed(r["request"]["note"].asString())).simplified();
         QStringList line
         {
             fresh ? tr("Since %1").arg(moment(r["received"])) : tr("Taken by %1").arg(by),
@@ -317,23 +314,25 @@ void HelpBoard::send(const QString& key, const char* state)
         return;
     }
 
+    auto done = [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    {
+        if (!self)
+        {
+            return;
+        }
+
+        if (status != 200 && status != 409)
+        {
+            m_core->showNotice(ServerReason::text(status, answer[u"message"].toString()), Tone::Danger);
+        }
+
+        fetch();
+    };
+
     m_core->client()->request(
         "POST", QStringLiteral("/admin/help/") + key,
         QJsonDocument(QJsonObject{ { "state", QLatin1String(state) } }).toJson(QJsonDocument::Compact),
-        [this, self = QPointer(this)](int status, const QJsonObject& answer)
-        {
-            if (!self)
-            {
-                return;
-            }
-
-            if (status != 200 && status != 409)
-            {
-                m_core->showNotice(ServerReason::text(status, answer[u"message"].toString()), Tone::Danger);
-            }
-
-            fetch();
-        });
+        std::move(done));
 }
 
 void HelpBoard::take(const QString& key)

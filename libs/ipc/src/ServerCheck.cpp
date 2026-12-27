@@ -66,7 +66,8 @@ std::string ServerCheck::nameProblem(const std::string& name)
         return {};
     }
 
-    const std::string path = Client::socketPath(name), dir = path.substr(0, path.find_last_of('/') + 1);
+    const std::string path = Client::socketPath(name);
+    const std::string dir = path.substr(0, path.find_last_of('/') + 1);
 
     struct stat st{};
     if (::stat(dir.c_str(), &st) != 0 || !(st.st_mode & S_IWOTH))

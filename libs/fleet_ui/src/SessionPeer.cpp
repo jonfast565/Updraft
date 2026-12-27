@@ -1,8 +1,10 @@
 #include "updraft/fleet_ui/SessionPeer.h"
+
 #include "updraft/base/Time.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/MachineDesk.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/MachineName.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -25,21 +27,22 @@ SessionPeer::SessionPeer(QtFleetClient* client, QString machine, QString name, Q
 
 void SessionPeer::look(Known then)
 {
-    m_client->request("GET", QStringLiteral("/admin/enrolment"), {},
-                      [self = QPointer(this), then = std::move(then)](int status, const QJsonObject& list)
-                      {
-                          if (!self)
-                          {
-                              return;
-                          }
+    auto done = [self = QPointer(this), then = std::move(then)](int status, const QJsonObject& list)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                          if (status != 200)
-                          {
-                              return then(tr("The fleet server does not say which key this machine has."), {});
-                          }
+        if (status != 200)
+        {
+            return then(tr("The fleet server does not say which key this machine has."), {});
+        }
 
-                          self->read(list, then);
-                      });
+        self->read(list, then);
+    };
+
+    m_client->request("GET", QStringLiteral("/admin/enrolment"), {}, std::move(done));
 }
 
 // The list is the server's; what it says of a key counts only as far as it can be checked here.
@@ -47,11 +50,12 @@ void SessionPeer::read(const QJsonObject& enrolment, const Known& then)
 {
     const auto all =
         keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).read(QtJson::fromQt(enrolment));
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [id = m_machine.toStdString()](const certs::EnrolledMachine& m)
-                                 {
-                                     return m.machine == id;
-                                 });
+    auto hasMachine = [id = m_machine.toStdString()](const certs::EnrolledMachine& m)
+    {
+        return m.machine == id;
+    };
+
+    const auto it = std::ranges::find_if(all, std::move(hasMachine));
 
     if (it == all.end())
     {
@@ -122,8 +126,9 @@ void SessionPeer::vouch()
                           .vouch(m_enrolled, reported(), base::Time::now(), &why);
     if (body)
     {
+        const auto done = [](int, const QJsonObject&) {};
         m_client->request("POST", QStringLiteral("/admin/machines/%1/vouch").arg(m_machine),
-                          QByteArray::fromStdString(body->dump()), [](int, const QJsonObject&) {});
+                          QByteArray::fromStdString(body->dump()), done);
     }
 }
 

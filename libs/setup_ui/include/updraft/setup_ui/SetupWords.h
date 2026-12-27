@@ -1,19 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupWords.h                                                                        |
+// | Description: What is said, by what setup was started for.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup/SetupSession.h"
 #include "updraft/setup_ui/Export.h"
+#include "updraft/setup_ui/Mode.h"
 
 #include <QString>
 
 namespace updraft::setup_ui
 {
-
-enum class Mode
-{
-    Install,
-    Uninstall,
-    Modify,
-    Repair
-}; // Modify / Repair: the session was loaded with loadForMaintenance()
 
 // What is said, by what setup was started for.
 class UPDRAFT_SETUP_UI_EXPORT SetupWords

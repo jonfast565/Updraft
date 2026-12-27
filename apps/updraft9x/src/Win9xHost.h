@@ -1,12 +1,23 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Win9xHost.h                                                                         |
+// | Description: Windows 3.1 to Me (updraft9x.exe) and NT 3.1 to 8.1 (updraftnt.exe): programs       |
+// |              through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "NtSystem.h"
 #include "NtFeatures.h"
+#include "NtSystem.h"
 #include "Tls.h"
-#include "updraft/legacy/Progress.h"
+#include "updraft/legacy/Host.h"
+#include "updraft/legacy/ProgressFile.h"
+#include "updraft/legacy/RunRequest.h"
+#include "updraft/legacy/RunResult.h"
+#include "updraft/legacy/Step.h"
+#include "updraft/legacy/Stream.h"
 #include "WinComputer.h"
 #include "WinScreen.h"
 #include "WinSystem.h"
-#include "updraft/legacy/Host.h"
 
 #include <memory>
 #include <string>
@@ -15,7 +26,8 @@
 namespace updraft::win9x
 {
 
-// Windows 3.1 to Me (updraft9x.exe) and NT 3.1 to 8.1 (updraftnt.exe): programs through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.
+// Windows 3.1 to Me (updraft9x.exe) and NT 3.1 to 8.1 (updraftnt.exe): programs through CreateProcess, scripts through
+// COMMAND.COM or, from NT on, cmd.exe.
 class Win9xHost : public legacy::Host
 {
 public:
@@ -108,7 +120,8 @@ protected:
 private:
     struct Ended
     {
-        bool started = false, inTime = false;
+        bool started = false;
+        bool inTime = false;
         unsigned long code = 0;
         std::string error;
     };

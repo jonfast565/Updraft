@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RunReview.h                                                                         |
+// | Description: The one question before a script is approved: exactly what will run, where, and     |
+// |              with which key.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/PrivateScripts.h"
+#include "updraft/fleet_ui/RunRules.h"
 #include "updraft/fleet_ui/ScriptDesk.h"
 #include "updraft/fleet_ui/TimesForm.h"
 #include "updraft/packager_ui/KeyModel.h"
@@ -96,6 +104,8 @@ signals:
     void finished();
 
 private:
+    static QString q(const std::string& s);
+
     void look(); // who can be sent it now
     QString language() const;
     void finish(const ScriptDesk::Confirmation& c);
@@ -105,7 +115,9 @@ private:
     PrivateScripts::Offer m_offer; // as it would be sent, with or without them
     packager_ui::KeyModel m_key;
     TimesForm m_times;
-    QString m_counted, m_missed, m_problem;
+    QString m_counted;
+    QString m_missed;
+    QString m_problem;
     bool m_leaveOut = false;
 };
 

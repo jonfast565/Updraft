@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskBanners.h                                                                       |
+// | Description: The same banner on every screen, so there is one on whichever is being shared.      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/DeskBanner.h"
 #include "updraft/ui/Export.h"
@@ -12,8 +18,8 @@ class QScreen;
 namespace updraft::ui
 {
 
-// The same banner on every screen, so there is one on whichever is being shared. Screens that come and go while it is up
-// get and lose theirs.
+// The same banner on every screen, so there is one on whichever is being shared. Screens that come and go while it is
+// up get and lose theirs.
 class UPDRAFT_UI_EXPORT DeskBanners : public QObject
 {
     Q_OBJECT
@@ -39,8 +45,10 @@ private:
     void add(QScreen* screen);
     void remove(QScreen* screen);
     QList<DeskBanner*> m_all;
-    QString m_text, m_code;
-    bool m_live = false, m_paused = false;
+    QString m_text;
+    QString m_code;
+    bool m_live = false;
+    bool m_paused = false;
 };
 
 } // namespace updraft::ui

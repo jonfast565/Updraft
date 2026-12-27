@@ -53,7 +53,9 @@ void FleetSummary::addReports(Products& products, const Filter& f) const
 void FleetSummary::addReport(Product& p, const updraft::db::Row& q)
 {
     Machine& m = p.machines[q.text(1)];
-    const std::string version = q.text(2), outcome = q.text(5), kind = q.text(8);
+    const std::string version = q.text(2);
+    const std::string outcome = q.text(5);
+    const std::string kind = q.text(8);
 
     if (m.version.empty())
     {
@@ -85,7 +87,8 @@ void FleetSummary::addReport(Product& p, const updraft::db::Row& q)
     }
 
     if (kind == "uninstall")
-    { // `m` ends here: that machine no longer has the product
+    {
+        // `m` ends here: that machine no longer has the product
         if (outcome == "succeeded")
         {
             p.machines.erase(q.text(1));
@@ -198,7 +201,16 @@ Json FleetSummary::failuresJson(const Product& p)
 
 Json FleetSummary::productJson(const std::string& name, const Product& p, const Filter& f, TimePoint staleBefore)
 {
-    Json versions{ Json::Array{} }, stale{ Json::Array{} };
+    Json versions
+    {
+        Json::Array{}
+    };
+
+    Json stale
+    {
+        Json::Array{}
+    };
+
     const int count = machinesJson(p, f, staleBefore, &versions, &stale);
 
     if (count == 0)
@@ -251,7 +263,15 @@ void FleetSummary::addReady(Json& product, const Product& p, const Filter& f)
         }
     }
 
-    Json ra{ Json::Array{} }, sa{ Json::Array{} };
+    Json ra
+    {
+        Json::Array{}
+    };
+
+    Json sa
+    {
+        Json::Array{}
+    };
 
     for (const auto& [key, n] : ready)
     {

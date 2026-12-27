@@ -235,7 +235,8 @@ int Cli::run(const std::vector<std::string>& args)
     return code;
 }
 
-// Before anything else is read: a file that is no good is changed like any other. The check that follows works with the new one.
+// Before anything else is read: a file that is no good is changed like any other. The check that follows works with the
+// new one.
 int Cli::change(const std::vector<std::string>& args)
 {
     const std::string why = (args[0] == "join" ? &OwnFile::join : &OwnFile::apply)(m_host, m_folder, args[1], args[2]);
@@ -336,7 +337,8 @@ int Cli::work(const std::vector<std::string>& args)
     return code;
 }
 
-// As the C library over there takes it apart: a quote in a word has a backslash before it, and so has every backslash right before a quote.
+// As the C library over there takes it apart: a quote in a word has a backslash before it, and so has every backslash
+// right before a quote.
 std::string Cli::commandLine(const std::vector<std::string>& words)
 {
     std::string line;

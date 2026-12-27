@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NetNames.h                                                                          |
+// | Description: What a machine is called on a network, checked the same way wherever it is read.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <algorithm>
 #include <cstddef>
@@ -6,7 +12,8 @@
 namespace updraft::base
 {
 
-// What a machine is called on a network, checked the same way wherever it is read. Header only: the clients for old systems use it too.
+// What a machine is called on a network, checked the same way wherever it is read. Header only: the clients for old
+// systems use it too.
 class NetNames
 {
 public:

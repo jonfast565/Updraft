@@ -17,11 +17,12 @@ ChartItem::ChartItem(QQuickItem* parent)
 {
     setImplicitSize(160, 28);
     setAntialiasing(true);
-    connect(this, &ChartItem::changed, this,
-            [this]
-            {
-                update();
-            });
+    const auto onChanged = [this]
+    {
+        update();
+    };
+
+    connect(this, &ChartItem::changed, this, onChanged);
 }
 
 QVariantList ChartItem::pointsOf(const QJsonArray& history)
@@ -92,11 +93,12 @@ QString ChartItem::summary() const
         return tr("%1: nothing yet").arg(m_name);
     }
 
-    const auto [lo, hi] = std::minmax_element(m_at.begin(), m_at.end(),
-                                              [](const Point& a, const Point& b)
-                                              {
-                                                  return a.value < b.value;
-                                              });
+    const auto byValue = [](const Point& a, const Point& b)
+    {
+        return a.value < b.value;
+    };
+
+    const auto [lo, hi] = std::minmax_element(m_at.begin(), m_at.end(), byValue);
     return tr("%1: now %2, lowest %3, highest %4")
         .arg(m_name, valueText(m_at.last().value), valueText(lo->value), valueText(hi->value));
 }
@@ -108,11 +110,12 @@ std::pair<double, double> ChartItem::scale() const
         return { m_low, m_high };
     }
 
-    const auto [lo, hi] = std::minmax_element(m_at.begin(), m_at.end(),
-                                              [](const Point& a, const Point& b)
-                                              {
-                                                  return a.value < b.value;
-                                              });
+    const auto byValue = [](const Point& a, const Point& b)
+    {
+        return a.value < b.value;
+    };
+
+    const auto [lo, hi] = std::minmax_element(m_at.begin(), m_at.end(), byValue);
     return hi->value - lo->value < 1e-9 ? std::pair(lo->value - 1, hi->value + 1)
                                         : std::pair(lo->value, hi->value); // a flat line sits in the middle
 }

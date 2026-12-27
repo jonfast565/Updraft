@@ -1,12 +1,14 @@
 #include "updraft/agent/GuestProbe.h"
 
+#include "PciRule.h"
+#include "ToolsRule.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "VendorRule.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <system_error>
-
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
@@ -22,11 +24,6 @@ using base::Text;
 
 namespace
 {
-
-struct VendorRule
-{
-    const char *vendor, *product, *hypervisor;
-}; // substrings of DMI sys_vendor / product_name
 
 const VendorRule kVendors[] =
 {
@@ -62,24 +59,12 @@ const VendorRule kVendors[] =
     },
 };
 
-struct PciRule
-{
-    const char *vendor, *hypervisor;
-}; // makers of virtual devices only
-
 const PciRule kPci[] =
 {
     {
         "0x80ee",
         "virtualbox"
     }
-};
-
-struct ToolsRule
-{
-    const char* hypervisor;
-    std::vector<std::string> processes;
-    const char* windowsService;
 };
 
 const ToolsRule kTools[] =
@@ -106,13 +91,13 @@ const ToolsRule kTools[] =
     },
 };
 
-std::string firstLine(const std::string& path)
+}
+
+std::string GuestProbe::firstLine(const std::string& path)
 {
     const auto text = base::Fs::readFile(path, 4096);
     return text ? Text::trimmed(text->substr(0, text->find('\n'))) : std::string();
 }
-
-} // namespace
 
 std::string GuestProbe::fromDmi(std::string_view vendor, std::string_view product)
 {
@@ -133,7 +118,8 @@ std::string GuestProbe::fromDmi(std::string_view vendor, std::string_view produc
 std::string GuestProbe::fromPci(const std::string& root)
 {
     std::error_code ec;
-    fs::directory_iterator it(base::Fs::path(root + "/sys/bus/pci/devices"), ec), end;
+    fs::directory_iterator it(base::Fs::path(root + "/sys/bus/pci/devices"), ec);
+    fs::directory_iterator end;
     for (; !ec && it != end; it.increment(ec))
     {
         const std::string vendor = firstLine(it->path().string() + "/vendor");
@@ -171,11 +157,12 @@ std::string GuestProbe::fromMacModel(bool vmmPresent, std::string_view model)
 
 std::string GuestProbe::windowsService(const std::string& hypervisor)
 {
-    const auto* rule = std::find_if(std::begin(kTools), std::end(kTools),
-                                    [&](const ToolsRule& t)
-                                    {
-                                        return hypervisor == t.hypervisor;
-                                    });
+    const auto matches = [&](const ToolsRule& t)
+    {
+        return hypervisor == t.hypervisor;
+    };
+
+    const auto* rule = std::find_if(std::begin(kTools), std::end(kTools), matches);
     return rule == std::end(kTools) ? std::string() : rule->windowsService;
 }
 
@@ -186,27 +173,29 @@ std::string GuestProbe::toolsFrom(const std::string& hypervisor, const std::vect
         return "absent";
     }
 
-    const auto* rule = std::find_if(std::begin(kTools), std::end(kTools),
-                                    [&](const ToolsRule& t)
-                                    {
-                                        return hypervisor == t.hypervisor;
-                                    });
+    const auto matches = [&](const ToolsRule& t)
+    {
+        return hypervisor == t.hypervisor;
+    };
+
+    const auto* rule = std::find_if(std::begin(kTools), std::end(kTools), matches);
 
     if (rule == std::end(kTools) || !listed)
     {
         return "unknown";
     }
 
-    const bool running =
-        std::any_of(processes.begin(), processes.end(),
-                    [&](const std::string& p)
-                    {
-                        return std::find(rule->processes.begin(), rule->processes.end(), p) != rule->processes.end();
-                    });
+    const auto files = [&](const std::string& p)
+    {
+        return std::ranges::find(rule->processes, p) != rule->processes.end();
+    };
+
+    const bool running = std::ranges::any_of(processes, files);
     return running ? "running" : "absent";
 }
 
-// A known DMI vendor or virtual PCI device names the hypervisor; otherwise only an x86 CPU without the hypervisor flag says "none".
+// A known DMI vendor or virtual PCI device names the hypervisor; otherwise only an x86 CPU without the hypervisor flag
+// says "none".
 GuestProbe::Facts GuestProbe::fromRoot(const std::string& root)
 {
     Facts f;
@@ -227,17 +216,19 @@ GuestProbe::Facts GuestProbe::fromRoot(const std::string& root)
 
     std::vector<std::string> names;
     std::error_code ec;
-    fs::directory_iterator it(base::Fs::path(root + "/proc"), ec), end;
+    fs::directory_iterator it(base::Fs::path(root + "/proc"), ec);
+    fs::directory_iterator end;
     const bool listed = !ec;
 
     for (; !ec && it != end; it.increment(ec))
     {
         const std::string pid = it->path().filename().string();
-        if (!pid.empty() && std::all_of(pid.begin(), pid.end(),
-                                        [](char c)
-                                        {
-                                            return c >= '0' && c <= '9';
-                                        }))
+        const auto matches = [](char c)
+        {
+            return c >= '0' && c <= '9';
+        };
+
+        if (!pid.empty() && std::ranges::all_of(pid, matches))
         {
             names.push_back(firstLine(it->path().string() + "/comm"));
         }
@@ -273,10 +264,10 @@ GuestProbe::Facts GuestProbe::mac()
     return f;
 }
 
-#ifdef _WIN32
 namespace
 {
 
+#ifdef _WIN32
 std::string biosString(const wchar_t* name)
 {
     wchar_t buf[256] = {};
@@ -326,8 +317,9 @@ std::string serviceState(const std::string& name)
     return state;
 }
 
-} // namespace
 #endif
+
+}
 
 // Windows: the BIOS strings the registry keeps (the same DMI fields), and the guest tools' service.
 GuestProbe::Facts GuestProbe::windows()

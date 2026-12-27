@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LinuxSession.h                                                                      |
+// | Description: Whether this user's session is on screen and unlocked, from systemd-logind          |
+// |              (loginctl).                                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/desk/Types.h"
+#include "updraft/desk/Frame.h"
+#include "updraft/desk/SessionState.h"
 
 #include <condition_variable>
 #include <mutex>
@@ -17,8 +25,8 @@ class LinuxSession
 public:
     SessionState state();
     static SessionState parse(std::string_view properties); // "Active=yes\nLockedHint=no\n..."
-    // logind only knows of a lock if the locker tells it, and i3lock, slock or xscreensaver do not. So "unlocked" counts
-    // only on desktops whose own locker does (`desktop`: XDG_CURRENT_DESKTOP); elsewhere it is not known.
+    // logind only knows of a lock if the locker tells it, and i3lock, slock or xscreensaver do not. So "unlocked"
+    // counts only on desktops whose own locker does (`desktop`: XDG_CURRENT_DESKTOP); elsewhere it is not known.
     static SessionState judge(SessionState logind, std::string_view desktop);
     ~LinuxSession();
 
@@ -28,7 +36,8 @@ private:
     std::mutex m_lock;
     std::condition_variable m_wake;
     std::thread m_thread;
-    bool m_watching = false, m_over = false;
+    bool m_watching = false;
+    bool m_over = false;
     Clock::time_point m_asked{}; // by state()
     SessionState m_state = SessionState::Unknown;
 };

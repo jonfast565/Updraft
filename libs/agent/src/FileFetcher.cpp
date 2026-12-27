@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Url.h"
 
 #include <algorithm>
@@ -17,12 +18,6 @@ namespace fs = std::filesystem;
 namespace
 {
 
-std::int64_t nowSec()
-{
-    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
-
 // Whether the file at `path` is exactly the signed one (size first, so a different file costs no read).
 bool matches(const std::string& path, const fleet::Fetch& f)
 {
@@ -37,6 +32,12 @@ bool matches(const std::string& path, const fleet::Fetch& f)
 }
 
 } // namespace
+
+std::int64_t FileFetcher::nowSec()
+{
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
 
 ScriptRunner::Options FileFetcher::chunkOptions(const Options& options, std::function<void(ScriptChunk)> onChunk)
 {
@@ -90,11 +91,12 @@ FileFetcher::FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, AgentCo
 
     m_downloads.setEvents(std::move(ev));
     m_ticker.setRepeating(true);
-    m_ticker.setCallback(
-        [this]
-        {
-            m_chunks.tick();
-        });
+    const auto callback = [this]
+    {
+        m_chunks.tick();
+    };
+
+    m_ticker.setCallback(callback);
 }
 
 FileFetcher::~FileFetcher()
@@ -117,7 +119,7 @@ std::string FileFetcher::refusal(const AgentConfig::Downloads& config, const fle
     const auto url = base::Url::parse(fetch.url);
     const std::string host = url ? url->host() : std::string();
     // an empty list allows nothing (DownloadManager would read it as "any host")
-    if (host.empty() || std::find(config.hosts.begin(), config.hosts.end(), host) == config.hosts.end())
+    if (host.empty() || std::ranges::find(config.hosts, host) == config.hosts.end())
     {
         return "host";
     }
@@ -173,19 +175,21 @@ void FileFetcher::checkExisting()
 {
     line(m_fetch.name + ": already in the downloads folder; checking it");
     std::weak_ptr<bool> alive = m_alive;
-    m_hasher = std::thread(
-        [this, alive, path = dest(), f = m_fetch]
+    auto work = [this, alive, path = dest(), f = m_fetch]
+    {
+        const bool same = matches(path, f);
+        auto l1 = [this, alive, same]
         {
-            const bool same = matches(path, f);
-            m_scheduler.post(
-                [this, alive, same]
-                {
-                    if (const auto a = alive.lock(); a && *a)
-                    {
-                        onExisting(same);
-                    }
-                });
-        });
+            if (const auto a = alive.lock(); a && *a)
+            {
+                onExisting(same);
+            }
+        };
+
+        m_scheduler.post(std::move(l1));
+    };
+
+    m_hasher = std::thread(std::move(work));
 }
 
 void FileFetcher::onExisting(bool same)

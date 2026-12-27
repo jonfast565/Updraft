@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <set>
+#include <span>
 
 namespace updraft::ide_ui
 {
@@ -44,11 +46,12 @@ void BuildForm::begin(const ScriptBuild::Script& script, const QString& platform
     m_script = script;
     m_payload = QString::fromStdString(script.payload);
     m_folder = folder;
-    const auto at = std::find_if(std::begin(kPlatforms), std::end(kPlatforms),
-                                 [&](const char* id)
-                                 {
-                                     return platform == QLatin1String(id);
-                                 });
+    const auto matches = [&](const char* id)
+    {
+        return platform == QLatin1String(id);
+    };
+
+    const auto at = std::find_if(std::begin(kPlatforms), std::end(kPlatforms), matches);
     m_platform = at == std::end(kPlatforms) ? 0 : int(at - std::begin(kPlatforms));
     name();
 }

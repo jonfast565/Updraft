@@ -21,11 +21,11 @@ namespace
 
 constexpr std::size_t kMaxFile = 1024 * 1024;
 
-bool here(const base::Url& u)
-{
-    return u.scheme() == "http" && (u.host() == "localhost" || u.host() == "127.0.0.1" || u.host() == "::1");
 }
 
+bool JoinForm::here(const base::Url& u)
+{
+    return u.scheme() == "http" && (u.host() == "localhost" || u.host() == "127.0.0.1" || u.host() == "::1");
 }
 
 JoinForm::JoinForm(QObject* parent)
@@ -254,33 +254,32 @@ void JoinForm::send()
     m_busy = true;
     m_refused.clear();
     emit changed();
-    AgentHelper::start(m_run, std::move(job),
-                       [self = QPointer(this)](const AgentHelper::Result& r)
-                       {
-                           if (!self)
-                           {
-                               return;
-                           }
+    auto err = [self = QPointer(this)](const AgentHelper::Result& r)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                           self->m_busy = false;
-                           self->m_refused = r.ok || r.denied ? QString()
-                                             : r.output.empty()
-                                                 ? tr("It did not work. The agent's own record says why.")
-                                                 : QString::fromStdString(r.output);
+        self->m_busy = false;
+        self->m_refused = r.ok || r.denied   ? QString()
+                          : r.output.empty() ? tr("It did not work. The agent's own record says why.")
+                                             : QString::fromStdString(r.output);
 
-                           if (r.ok)
-                           {
-                               self->m_code.clear();
-                           }
+        if (r.ok)
+        {
+            self->m_code.clear();
+        }
 
-                           emit self->changed();
+        emit self->changed();
 
-                           if (r.ok)
-                           {
-                               emit self->joined(r.output.empty() ? tr("This computer has joined.")
-                                                                  : QString::fromStdString(r.output));
-                           }
-                       });
+        if (r.ok)
+        {
+            emit self->joined(r.output.empty() ? tr("This computer has joined.") : QString::fromStdString(r.output));
+        }
+    };
+
+    AgentHelper::start(m_run, std::move(job), std::move(err));
 }
 
 } // namespace updraft::ui

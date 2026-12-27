@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Socket.h                                                                            |
+// | Description: The few socket calls the std transport makes, on POSIX and Windows.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Peer.h"
 
 #include <cstddef>
 #include <cstdint>

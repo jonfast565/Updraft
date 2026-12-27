@@ -2,9 +2,10 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Progress.h"
-#include "updraft/package/Gzip.h"
+#include "updraft/package/GzipDecompressor.h"
 #include "updraft/package/Package.h"
-#include "updraft/package/Tar.h"
+#include "updraft/package/TarEntry.h"
+#include "updraft/package/TarReader.h"
 
 #include <cstdio>
 #include <memory>
@@ -27,21 +28,22 @@ public:
     std::string run(Stream& in)
     {
         pkg::GzipDecompressor gz;
-        pkg::TarReader tar(
+        const auto l1 = [this](const pkg::TarEntry& e)
         {
-            [this](const pkg::TarEntry& e)
-            {
-                return entry(e);
-            },
-            [this](const char* d, std::int64_t n)
-            {
-                return data(d, n);
-            },
-            [this]
-            {
-                return end();
-            }
-        });
+            return entry(e);
+        };
+
+        const auto l2 = [this](const char* d, std::int64_t n)
+        {
+            return data(d, n);
+        };
+
+        const auto l3 = [this]
+        {
+            return end();
+        };
+
+        pkg::TarReader tar({ l1, l2, l3 });
         std::vector<char> block(32 * 1024);
         std::ptrdiff_t n = 0;
 
@@ -54,12 +56,13 @@ public:
                 return "This package is not compressed with gzip, the only kind this client opens";
             }
 
-            const auto broken = gz.feed(bytes,
-                                        [&](std::string_view part)
-                                        {
-                                            const auto e = tar.feed(part.data(), std::int64_t(part.size()));
-                                            return e ? fail(e->message) : m_why.empty();
-                                        });
+            const auto sink = [&](std::string_view part)
+            {
+                const auto e = tar.feed(part.data(), std::int64_t(part.size()));
+                return e ? fail(e->message) : m_why.empty();
+            };
+
+            const auto broken = gz.feed(bytes, sink);
 
             if (!m_why.empty())
             {
@@ -208,7 +211,10 @@ private:
 
     PackageFile& m_out;
     Ground& m_ground;
-    std::string m_folder, m_why, m_info, m_script;
+    std::string m_folder;
+    std::string m_why;
+    std::string m_info;
+    std::string m_script;
     std::string* m_text = nullptr;
     std::unique_ptr<Stream> m_file;
     int m_count = 0;

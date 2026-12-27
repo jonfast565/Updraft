@@ -1,5 +1,6 @@
 #include "updraft/agent/StoredValues.h"
 
+#include "updraft/base/LocalDateTime.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 
@@ -31,7 +32,8 @@ std::optional<minutes> StoredValues::offset(std::string_view z, bool* local)
         return std::nullopt;
     }
 
-    int h = 0, m = 0;
+    int h = 0;
+    int m = 0;
 
     if (z.size() == 3 && Text::fixedDigits(z, 1, 2, &h))
     {
@@ -58,7 +60,13 @@ std::optional<minutes> StoredValues::offset(std::string_view z, bool* local)
 
 std::optional<base::TimePoint> StoredValues::time(std::string_view s)
 {
-    int y, mo, d, h, mi, sec = 0, ms = 0;
+    int y;
+    int mo;
+    int d;
+    int h;
+    int mi;
+    int sec = 0;
+    int ms = 0;
 
     if (s.size() < 16 || s[4] != '-' || s[7] != '-' || (s[10] != 'T' && s[10] != ' ') || s[13] != ':')
     {

@@ -1,10 +1,10 @@
 #include "BundleCommand.h"
 
+#include "SealedCommand.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Url.h"
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/keys/ApprovalKey.h"
-#include "SealedCommand.h"
 
 #include <iostream>
 
@@ -15,7 +15,9 @@ using updraft::base::Url;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 
 int fail(const std::string& why, int code = kFail)
 {
@@ -67,7 +69,8 @@ std::optional<std::string> BundleCommand::pieces(const std::string& command, con
 
 int BundleCommand::save(const updraft::base::CommandLine& p, const Call& call)
 {
-    const std::string command = p.value("command"), out = p.value("out");
+    const std::string command = p.value("command");
+    const std::string out = p.value("out");
     const auto machines = p.values("machine");
 
     if (command.empty() || machines.size() != 1 || out.empty())

@@ -58,7 +58,7 @@ void HowLong::setMinutes(const QString& text)
 
 void HowLong::set(int minutes)
 {
-    const auto it = std::find(m_usual.begin(), m_usual.end(), minutes);
+    const auto it = std::ranges::find(m_usual, minutes);
     m_minutes = minutes > 0 ? QString::number(minutes) : QString();
     m_chosen = minutes == 0 && m_ends == Ends::OrNever ? int(m_usual.size()) + 1 : int(it - m_usual.begin());
     emit changed();

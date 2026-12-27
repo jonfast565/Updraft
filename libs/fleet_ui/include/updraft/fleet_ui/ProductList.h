@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ProductList.h                                                                       |
+// | Description: What machines report as installed, a product at a time.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
@@ -24,7 +30,8 @@ public:
         QString name;
         QList<Version> versions;
         QString newest;
-        int machines = 0, behind = 0;
+        int machines = 0;
+        int behind = 0;
         int vendorMachines = 0;
         QStringList late;
     }; // vendorMachines: installed by the vendor's own installer; late: which machines are behind

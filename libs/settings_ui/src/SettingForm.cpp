@@ -22,12 +22,16 @@ using Type = SettingsSchema::Type;
 namespace
 {
 
-QString q(const std::string& s)
+constexpr std::size_t kMaxFile = 1024 * 1024;
+
+} // namespace
+
+QString SettingForm::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-QStringList list(const std::vector<std::string>& all)
+QStringList SettingForm::list(const std::vector<std::string>& all)
 {
     QStringList out;
 
@@ -38,10 +42,6 @@ QStringList list(const std::vector<std::string>& all)
 
     return out;
 }
-
-constexpr std::size_t kMaxFile = 1024 * 1024;
-
-} // namespace
 
 SettingForm::SettingForm(QObject* parent, For whom)
     : QObject(parent),
@@ -60,19 +60,20 @@ SettingForm::SettingForm(QObject* parent, For whom)
                                      : QFileDialog::getOpenFileName(nullptr, tr("Choose file"));
           })
 {
-    connect(&m_names, &PickModel::changed, this,
-            [this]
-            {
-                std::vector<std::string> names;
+    const auto onChanged = [this]
+    {
+        std::vector<std::string> names;
 
-                for (const QString& n : m_names.chosen())
-                {
-                    names.push_back(n.toStdString());
-                }
+        for (const QString& n : m_names.chosen())
+        {
+            names.push_back(n.toStdString());
+        }
 
-                m_editor.setNames(std::move(names));
-                emit changed();
-            });
+        m_editor.setNames(std::move(names));
+        emit changed();
+    };
+
+    connect(&m_names, &PickModel::changed, this, onChanged);
 }
 
 void SettingForm::begin(const SettingsSchema::Entry& entry, const Json& now, const QString& where,
@@ -201,7 +202,8 @@ QStringList SettingForm::options() const
 
     QStringList words = list(m_editor.optionWords());
 
-    const QStringList raw = list(m_editor.options()), here = known();
+    const QStringList raw = list(m_editor.options());
+    const QStringList here = known();
     if (!here.isEmpty())
     {
         for (qsizetype i = 0; i < words.size(); ++i)
@@ -279,7 +281,8 @@ void SettingForm::showParts()
         }
     };
 
-    QList<QVariantMap> rows, fields;
+    QList<QVariantMap> rows;
+    QList<QVariantMap> fields;
 
     for (const auto& r : m_editor.rows())
     {

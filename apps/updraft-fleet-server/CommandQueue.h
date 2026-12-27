@@ -1,10 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CommandQueue.h                                                                      |
+// | Description: The server's side of signed commands.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandEnvelope.h"
-#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/SerialsJson.h"
 
 #include <cstdint>
 #include <map>
@@ -19,40 +25,53 @@
 //
 //   POST /admin/commands   a CommandSigner envelope   -> {"ok":true,"id":...}
 //   GET  /admin/commands                              -> {"commands":[{id, serial, action, product, version, expires,
-//                                                         applied, refused, failed, running, open}]}   open: took it, more to come
-//                                                     one with times of its own also has schedule, runs_until, active and holding: how
-//                                                     many machines still hold it (ScheduleList)
-//   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":{account:N}, "after_cosigned":{account:N}, "refused"?:[sha256, ...]}
-//                                                     -> {"commands":[envelope, ...]}  (serial > after of its account, not expired, addressed to it)
-//                                                     commands two people signed (PendingCommands.h) count their serials apart;
-//                                                     refused names envelopes it will not take
-//   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, started, ...}],
+//                                                         applied, refused, failed, running, open}]}   open: took it,
+//                                                         more to come
+//                                                     one with times of its own also has schedule, runs_until, active
+//                                                     and holding: how many machines still hold it (ScheduleList)
+//   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":{account:N},
+//   "after_cosigned":{account:N}, "refused"?:[sha256, ...]}
+//                                                     -> {"commands":[envelope, ...]}  (serial > after of its account,
+//                                                     not expired, addressed to it) commands two people signed
+//                                                     (PendingCommands.h) count their serials apart; refused names
+//                                                     envelopes it will not take
+//   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code,
+//   checks, started, ...}],
 //                                                         action, subject, version, sent, expires, expired, targets}
-//                                                         "automatic": true here and with output: no person signed it (AutomationApprover.h opens the output)
+//                                                         "automatic": true here and with output: no person signed it
+//                                                         (AutomationApprover.h opens the output)
 //   GET  /admin/commands/<id>/output?machine=hex&after=N
 //                                                     -> {"chunks":[{seq, stream, data}], "next":N, "final":bool}
-//   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the counts;
-//   a run-script's final result adds final, exit_code, timed_out, bytes, truncated and checks.
-//   signers (at most 4 key fingerprints) says whose signatures the agent verified, or for a refusal which keys the envelope
-//   names; a result may name its command by payload_sha256 when the agent would not read the payload.
+//   a {"type":"command_result", machine, command, outcome: applied|refused|failed, code?} report entry feeds the
+//   counts; a run-script's final result adds final, exit_code, timed_out, bytes, truncated and checks.
+//   signers (at most 4 key fingerprints) says whose signatures the agent verified, or for a refusal which keys the
+//   envelope names; a result may name its command by payload_sha256 when the agent would not read the payload.
 //   a fetch command keeps its file name in the product column; the list shows it as "file".
 //   a netboot command keeps its host names there ("web01, web02"); the list shows them as "hosts".
-//   a {"type":"command_output", machine, command, seq, stream: out|err|file, data} entry is one chunk of a script's output, or of
-//   an install log (command is then the log id).
-//   a {"type":"install_log", machine, log, product, version, kind, state: running|succeeded|failed|rolledback|held|handed-off} entry
-//   starts or ends an install log (report.install_logs). A job a fleet command started uses the command's id as its log.
-//   GET  /admin/machines/<id>/installs                -> {"installs":[{log, product, version, kind, state, started, updated, ...}]}
-//   GET  /admin/machines/<id>/installs/<log>/output?after=N   -> as the command output above
-//   GET  /admin/jobs[?machine=hex]                    -> {"jobs":[{command, machine, action, subject, version, interpreter?, sent, updated, outcome,
-//                                                         code, final, exit_code?, checks?, output_bytes, install?}]}   newest first, at most 200;
-//                                                         what the agents reported for every signed command except check-now/pause/resume
-//   GET  /admin/commands/<id>/script                  -> {"command", "action", "sent", "source":"server", "verified":false,
-//                                                         "script":{interpreter, body, args, timeout_sec, checks[]} | null, "body_sha256"}
-//                                                         the body of the stored envelope: the server's copy, which the reader checks
-//   GET  /admin/commands/<id>/runs[?machine=hex]      -> {"name", "schedule", "runs_until", "runs":[{command, machine, outcome, code, exit_code?, checks?, ...}]}
-//                                                         of a script with times of its own: each run reports under an id of its own,
-//                                                         "<id>.<slot>", which output and script take too; jobs names its "task"
-//   GET  /admin/commands/<id>/envelope                -> {"command", "envelope": as it was signed}: for signing it again; the reader checks it
+//   a {"type":"command_output", machine, command, seq, stream: out|err|file, data} entry is one chunk of a script's
+//   output, or of an install log (command is then the log id).
+//   a {"type":"install_log", machine, log, product, version, kind, state:
+//   running|succeeded|failed|rolledback|held|handed-off} entry starts or ends an install log (report.install_logs). A
+//   job a fleet command started uses the command's id as its log. GET  /admin/machines/<id>/installs                ->
+//   {"installs":[{log, product, version, kind, state, started, updated, ...}]} GET
+//   /admin/machines/<id>/installs/<log>/output?after=N   -> as the command output above GET  /admin/jobs[?machine=hex]
+//   /                  -> {"jobs":[{command, machine, action, subject, version, interpreter?, sent, updated, outcome,
+//                                                         code, final, exit_code?, checks?, output_bytes, install?}]}
+//                                                         newest first, at most 200; what the agents reported for every
+//                                                         signed command except check-now/pause/resume
+//   GET  /admin/commands/<id>/script                  -> {"command", "action", "sent", "source":"server",
+//   "verified":false,
+//                                                         "script":{interpreter, body, args, timeout_sec, checks[]} |
+//                                                         null, "body_sha256"} the body of the stored envelope: the
+//                                                         server's copy, which the reader checks
+//   GET  /admin/commands/<id>/runs[?machine=hex]      -> {"name", "schedule", "runs_until", "runs":[{command, machine,
+//   outcome, code, exit_code?, checks?, ...}]}
+//                                                         of a script with times of its own: each run reports under an
+//                                                         id of its own,
+//                                                         "<id>.<slot>", which output and script take too; jobs names
+//                                                         its "task"
+//   GET  /admin/commands/<id>/envelope                -> {"command", "envelope": as it was signed}: for signing it
+//   again; the reader checks it
 class CommandQueue
 {
 public:
@@ -79,8 +98,9 @@ public:
     // What an agent says it has already taken or refused, from its report.
     struct Seen
     {
-        updraft::fleet::Serials after,
-            afterByTwo;                // the highest serial it accepted of each account; apart for two signatures
+        // the highest serial it accepted of each account; apart for two signatures
+        updraft::fleet::Serials after;
+        updraft::fleet::Serials afterByTwo;
         std::set<std::string> refused; // SHA-256 of envelopes it has refused
         static Seen of(const updraft::base::Json& report);
     };
@@ -100,7 +120,8 @@ public:
     std::optional<updraft::base::Json> machines(const std::string& id) const;
     std::optional<updraft::base::Json> output(const std::string& id, const std::string& machine,
                                               std::int64_t after) const;
-    // The runs of a scheduled script, newest first, at most kMaxJobs; machine "" = on all of them. nullopt: no such command, or it has no schedule.
+    // The runs of a scheduled script, newest first, at most kMaxJobs; machine "" = on all of them. nullopt: no such
+    // command, or it has no schedule.
     std::optional<updraft::base::Json> runs(const std::string& id, const std::string& machine) const;
     static constexpr int kMaxInstallLogs = 50; // listed per machine, newest first
     bool storeInstallLog(const updraft::base::Json& entry, const std::string& now) const;

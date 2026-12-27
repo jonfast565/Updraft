@@ -1,10 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Config.h                                                                            |
+// | Description: The machine owner's settings: the agent's own key names (README), as many as this   |
+// |              client can honour.                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Paths.h"
+#include "updraft/legacy/Product.h"
 #include "updraft/legacy/Proxy.h"
-#include "updraft/model/SystemItems.h"
 #include "updraft/model/InstallSchedule.h"
+#include "updraft/model/MaintenanceWindow.h"
+#include "updraft/model/SystemItems.h"
 #include "updraft/model/UndoRule.h"
 
 #include <cstdint>
@@ -17,21 +26,8 @@
 namespace updraft::legacy
 {
 
-struct UPDRAFT_LEGACY_EXPORT Product
-{
-    bool self = false;   // this client itself
-    bool chosen = false; // from the catalogue (State::chosen), not from the settings
-    std::string name;
-    std::string channel = "stable";
-    std::string tagPrefix = "v";          // release folder = tagPrefix + version
-    bool automatic = false;               // install_mode "auto": installs without being asked
-    InstallSchedule schedule;             // its own instead of the settings'
-    std::vector<std::string> healthCheck; // a program and its arguments, run after an install; it has to end with 0
-    int healthCheckSeconds = 60;
-};
-
-// The machine owner's settings: the agent's own key names (README), as many as this client can honour. Any other key is an
-// error, so nobody believes in a setting that does nothing here.
+// The machine owner's settings: the agent's own key names (README), as many as this client can honour. Any other key is
+// an error, so nobody believes in a setting that does nothing here.
 struct UPDRAFT_LEGACY_EXPORT Config
 {
     static constexpr std::size_t kMaxBytes = 256 * 1024;
@@ -52,10 +48,12 @@ struct UPDRAFT_LEGACY_EXPORT Config
     MaintenanceWindow window;
     std::optional<Proxy> proxy; // instead of the system's
 
-    // Vendors' installers: which ones is said by the catalogue's grants. withoutGrant: the products of these settings need none.
+    // Vendors' installers: which ones is said by the catalogue's grants. withoutGrant: the products of these settings
+    // need none.
     struct ExternalInstallers
     {
-        bool enabled = true, withoutGrant = false;
+        bool enabled = true;
+        bool withoutGrant = false;
     } external;
 
     struct Portal
@@ -63,7 +61,8 @@ struct UPDRAFT_LEGACY_EXPORT Config
         bool enabled = true;
     } portal; // people here may install, remove and ask for software of the catalogue
 
-    // Its fleet server, when it has one that old clients can reach (updraftfleetd --old-clients-port): http://server:port
+    // Its fleet server, when it has one that old clients can reach (updraftfleetd --old-clients-port):
+    // http://server:port
     struct Report
     {
         std::optional<Address> server;
@@ -77,8 +76,9 @@ struct UPDRAFT_LEGACY_EXPORT Config
         bool requests = false;  // what somebody here asks for
     } report;
 
+    // of signed commands: off until they are turned on and their languages named
     struct Scripts
-    { // of signed commands: off until they are turned on and their languages named
+    {
         bool enabled = false;
         std::vector<std::string> interpreters;
         int maxOutputKib = 1024;
@@ -88,15 +88,17 @@ struct UPDRAFT_LEGACY_EXPORT Config
     SystemItems system;      // how the operating system is to be
     bool automation = false; // takes commands that no person signed (Account::Kind::Automation)
 
+    // files a signed command may ask for, by name
     struct Collect
-    { // files a signed command may ask for, by name
+    {
         bool enabled = false;
         std::map<std::string, std::vector<std::string>> entries; // name -> full paths, * and ? in the file name
         int maxKib = 2048;
     } collect;
 
+    // the agent's keys, but for macros: a person elsewhere sees this screen (legacy::Desk)
     struct Desktop
-    { // the agent's keys, but for macros: a person elsewhere sees this screen (legacy::Desk)
+    {
         bool enabled = false;
         bool control = false; // and moves the mouse and types
         bool ask = true;      // the person here has to allow each session
@@ -104,8 +106,9 @@ struct UPDRAFT_LEGACY_EXPORT Config
         int maxFps = 60;
     } desktop;
 
+    // what whoever sits there can see and do without an administrator
     struct SelfService
-    {                         // what whoever sits there can see and do without an administrator
+    {
         bool health = true;   // how the computer is, and the fleet's rules it fails
         bool programs = true; // what runs for them, and ending it
         bool help = false;    // asking the fleet for help
@@ -117,7 +120,8 @@ struct UPDRAFT_LEGACY_EXPORT Config
     std::vector<std::string> locks; // settings the fleet can't change here
     std::string own;                // the file as it is; "" = the fleet decides nothing here
 
-    // The settings of the fleet that this client can follow (SettingsSchema's names); the others are said to be ignored.
+    // The settings of the fleet that this client can follow (SettingsSchema's names); the others are said to be
+    // ignored.
     static const std::vector<std::string_view>& followed();
 
     const Product* product(std::string_view name) const;

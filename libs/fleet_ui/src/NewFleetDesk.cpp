@@ -4,10 +4,10 @@
 #include "updraft/fleet_ui/MyAccountDesk.h"
 #include "updraft/fleet_ui/Recent.h"
 
+#include <QFileDialog>
 #include <QHostAddress>
 #include <QHostInfo>
 #include <QNetworkInterface>
-#include <QFileDialog>
 #include <QPointer>
 #include <QTimer>
 
@@ -23,22 +23,22 @@ namespace
 constexpr int kTries = 60; // of a server that has just been started
 constexpr std::chrono::milliseconds kBetween{ 250 };
 
-QString q(const std::string& s)
+}
+
+QString NewFleetDesk::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-std::string plain(const QString& s)
+std::string NewFleetDesk::plain(const QString& s)
 {
     return s.trimmed().toStdString();
 }
 
-QString pickFile(const QString& title, bool save)
+QString NewFleetDesk::pickFile(const QString& title, bool save)
 {
     return save ? QFileDialog::getSaveFileName(nullptr, title, QStringLiteral("root.key"))
                 : QFileDialog::getOpenFileName(nullptr, title);
-}
-
 }
 
 NewFleetDesk::NewFleetDesk(ConsoleCore* core, MyAccountDesk* me, QObject* parent)
@@ -99,8 +99,6 @@ void NewFleetDesk::begin()
     emit asked();
 }
 
-// ---- the form
-
 QString NewFleetDesk::fleetProblem() const
 {
     return q(NewFleet::fleetProblem(plain(m_fleet)));
@@ -118,7 +116,8 @@ QString NewFleetDesk::personProblem() const
 
 QStringList NewFleetDesk::hosts()
 {
-    const QString name = QHostInfo::localHostName(), domain = QHostInfo::localDomainName();
+    const QString name = QHostInfo::localHostName();
+    const QString domain = QHostInfo::localDomainName();
     QStringList out;
 
     if (!name.isEmpty())
@@ -211,8 +210,6 @@ void NewFleetDesk::chooseKey()
     }
 }
 
-// ---- making it
-
 void NewFleetDesk::say(const QString& doing)
 {
     m_doing = doing;
@@ -267,74 +264,78 @@ void NewFleetDesk::make(const QString& password, const QString& again)
     }
 
     say(tr("Making the keys and starting the server"));
-    m_job.start(
-        [this, w, made = m_new.get()](const std::atomic<bool>&) -> BackgroundJob::Finish
+    auto err = [this, w, made = m_new.get()](const std::atomic<bool>&) -> BackgroundJob::Finish
+    {
+        const std::string why = made->serve(w);
+        return [this, why]
         {
-            const std::string why = made->serve(w);
-            return [this, why]
+            if (!why.empty())
             {
-                if (!why.empty())
-                {
-                    return fail(q(why));
-                }
+                return fail(q(why));
+            }
 
-                m_approving = m_core->client()->newSignIn();
+            m_approving = m_core->client()->newSignIn();
 
-                if (const std::string bad = m_approving->setServer(m_new->url()); !bad.empty())
-                {
-                    return fail(q(bad));
-                }
+            if (const std::string bad = m_approving->setServer(m_new->url()); !bad.empty())
+            {
+                return fail(q(bad));
+            }
 
-                waitForServer(kTries);
-            };
-        });
+            waitForServer(kTries);
+        };
+    };
+
+    m_job.start(std::move(err));
 }
 
 void NewFleetDesk::waitForServer(int tries)
 {
-    m_approving->options(
-        [this, self = QPointer(this), tries](const SignIn::Options& o)
+    auto m_offer = [this, self = QPointer(this), tries](const SignIn::Options& o)
+    {
+        if (!self || m_step != Working)
         {
-            if (!self || m_step != Working)
-            {
-                return;
-            }
+            return;
+        }
 
-            if (o.reached)
-            {
-                return signIn();
-            }
+        if (o.reached)
+        {
+            return signIn();
+        }
 
-            if (tries <= 1)
-            {
-                return fail(
-                    m_open ? tr("The server started, but can't be reached at %1. Check the name and the certificate.")
-                                 .arg(q(m_new->url()))
-                           : tr("The server started, but does not answer."));
-            }
+        if (tries <= 1)
+        {
+            return fail(m_open
+                            ? tr("The server started, but can't be reached at %1. Check the name and the certificate.")
+                                  .arg(q(m_new->url()))
+                            : tr("The server started, but does not answer."));
+        }
 
-            QTimer::singleShot(kBetween, this,
-                               [this, tries]
-                               {
-                                   if (m_step == Working)
-                                   {
-                                       waitForServer(tries - 1);
-                                   }
-                               });
-        });
+        auto l1 = [this, tries]
+        {
+            if (m_step == Working)
+            {
+                waitForServer(tries - 1);
+            }
+        };
+
+        QTimer::singleShot(kBetween, this, std::move(l1));
+    };
+
+    m_approving->options(std::move(m_offer));
 }
 
 void NewFleetDesk::signIn()
 {
     say(tr("Signing you in"));
-    m_approving->password(m_new->user(), m_password.toStdString(), {},
-                          [this, self = QPointer(this)](const Answer& a)
-                          {
-                              if (self && m_step == Working)
-                              {
-                                  signedIn(a);
-                              }
-                          });
+    auto done = [this, self = QPointer(this)](const Answer& a)
+    {
+        if (self && m_step == Working)
+        {
+            signedIn(a);
+        }
+    };
+
+    m_approving->password(m_new->user(), m_password.toStdString(), {}, std::move(done));
 }
 
 // From here on the fleet is there to stay: its keys are saved, and only then this computer changes over to it.
@@ -366,7 +367,8 @@ bool NewFleetDesk::secondFactor() const
     return m_me->secondFactor();
 }
 
-// On the last page, and not required there: without one the server approves nothing for this person. My account takes over, and gives back.
+// On the last page, and not required there: without one the server approves nothing for this person. My account takes
+// over, and gives back.
 void NewFleetDesk::setUpFactor()
 {
     if (m_step != Ready)
@@ -389,17 +391,16 @@ void NewFleetDesk::backFromAccount()
 
     m_atFactor = false;
     emit changed(); // there may be a second factor now
-    QTimer::singleShot(0, this,
-                       [this]
-                       {
-                           if (m_step == Ready)
-                           {
-                               emit asked();
-                           }
-                       });
-}
+    const auto l1 = [this]
+    {
+        if (m_step == Ready)
+        {
+            emit asked();
+        }
+    };
 
-// ---- the last page
+    QTimer::singleShot(0, this, l1);
+}
 
 void NewFleetDesk::saveCopy()
 {

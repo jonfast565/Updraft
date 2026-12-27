@@ -95,14 +95,16 @@ int InstallLogs::removeStale(const InstallLog& oldLog, const InstallLog& newLog)
         }
     }
 
-    std::sort(dirs.begin(), dirs.end(),
-              [](const std::string& a, const std::string& b)
-              {
-                  return a.size() > b.size();
-              });
+    const auto bySize = [](const std::string& a, const std::string& b)
+    {
+        return a.size() > b.size();
+    };
+
+    std::ranges::sort(dirs, bySize);
 
     for (const std::string& d : dirs)
-    { // only empty folders go
+    {
+        // only empty folders go
         std::error_code ec;
         if (std::filesystem::is_directory(std::filesystem::symlink_status(base::Fs::path(d), ec)))
         {

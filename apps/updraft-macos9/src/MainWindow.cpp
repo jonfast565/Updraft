@@ -20,18 +20,32 @@ namespace
 {
 
 constexpr short kWindow = 128;
-constexpr Rect kTabsAt = { 12, 12, 356, 588 }, kWhatAt = { 49, 28, 65, 464 }, kFindAt = { 45, 476, 65, 572 },
-               kListAt = { 70, 28, 196, 572 }, kLongListAt = { 70, 28, 340, 572 }, kWholeAt = { 50, 28, 340, 572 },
-               kGroupAt = { 204, 28, 344, 572 };
-constexpr Rect kIconAt = { 230, 42, 262, 74 }, kTextAt = { 230, 88, 274, 452 }, kNotesAt = { 278, 88, 336, 558 },
-               kInstallAt = { 230, 462, 250, 558 };
-constexpr Rect kShortListAt = { 70, 28, 272, 572 }, kShortWholeAt = { 50, 28, 272, 572 },
-               kAboutAt = { 280, 28, 344, 572 }, kAboutIconAt = { 302, 42, 334, 74 }, kSaidAt = { 300, 88, 341, 446 },
-               kActAt = { 308, 452, 328, 558 };
-constexpr unsigned long kLookAgain = 3 * 60, kLookSoon = 40; // ticks
-constexpr Rect kStatusAt = { 364, 14, 378, 366 }, kPlaceAt = { 380, 14, 394, 366 }, kProgressAt = { 381, 14, 393, 184 },
-               kAllAt = { 381, 196, 393, 366 };
-constexpr Rect kCheckAt = { 369, 382, 389, 478 }, kUpdateAt = { 369, 490, 389, 586 };
+constexpr Rect kTabsAt = { 12, 12, 356, 588 };
+constexpr Rect kWhatAt = { 49, 28, 65, 464 };
+constexpr Rect kFindAt = { 45, 476, 65, 572 };
+constexpr Rect kListAt = { 70, 28, 196, 572 };
+constexpr Rect kLongListAt = { 70, 28, 340, 572 };
+constexpr Rect kWholeAt = { 50, 28, 340, 572 };
+constexpr Rect kGroupAt = { 204, 28, 344, 572 };
+constexpr Rect kIconAt = { 230, 42, 262, 74 };
+constexpr Rect kTextAt = { 230, 88, 274, 452 };
+constexpr Rect kNotesAt = { 278, 88, 336, 558 };
+constexpr Rect kInstallAt = { 230, 462, 250, 558 };
+constexpr Rect kShortListAt = { 70, 28, 272, 572 };
+constexpr Rect kShortWholeAt = { 50, 28, 272, 572 };
+constexpr Rect kAboutAt = { 280, 28, 344, 572 };
+constexpr Rect kAboutIconAt = { 302, 42, 334, 74 };
+constexpr Rect kSaidAt = { 300, 88, 341, 446 };
+constexpr Rect kActAt = { 308, 452, 328, 558 };
+// ticks
+constexpr unsigned long kLookAgain = 3 * 60;
+constexpr unsigned long kLookSoon = 40;
+constexpr Rect kStatusAt = { 364, 14, 378, 366 };
+constexpr Rect kPlaceAt = { 380, 14, 394, 366 };
+constexpr Rect kProgressAt = { 381, 14, 393, 184 };
+constexpr Rect kAllAt = { 381, 196, 393, 366 };
+constexpr Rect kCheckAt = { 369, 382, 389, 478 };
+constexpr Rect kUpdateAt = { 369, 490, 389, 586 };
 
 short iconOf(View::Tone tone) // the system's own: 0 stop, 1 note, 2 caution
 {
@@ -142,7 +156,8 @@ void MainWindow::openTab(int tab)
 // Below the list, a product with notes has more room than the short text that the other tabs have there, too.
 void MainWindow::arrange()
 {
-    const bool seeks = Contents::canSeek(m_tab), notes = m_tab == Tab::Updates && !isBrief();
+    const bool seeks = Contents::canSeek(m_tab);
+    const bool notes = m_tab == Tab::Updates && !isBrief();
     SetControlVisibility(m_group, notes, false);
     SetControlVisibility(m_about, isBrief(), false);
 
@@ -436,7 +451,8 @@ void MainWindow::idle()
     look();
 
     if (m_contents.rows(m_tab) != m_running)
-    { // or it would flicker
+    {
+        // or it would flicker
         showList();
         redraw(kShortListAt);
     }
@@ -480,19 +496,20 @@ void MainWindow::settings()
         return;
     }
 
-    SettingsWindow::run(m_cli, m_host, m_folder,
-                        [this](EventRecord& e)
-                        {
-                            if (e.what == updateEvt)
-                            {
-                                update();
-                            }
+    const auto prompt = [this](EventRecord& e)
+    {
+        if (e.what == updateEvt)
+        {
+            update();
+        }
 
-                            if (e.what == activateEvt)
-                            {
-                                activate(e.modifiers & activeFlag);
-                            }
-                        });
+        if (e.what == activateEvt)
+        {
+            activate(e.modifiers & activeFlag);
+        }
+    };
+
+    SettingsWindow::run(m_cli, m_host, m_folder, prompt);
     m_contents.show(m_cli.view()); // saving them checks as well
     m_shelf.read();
     showList();
@@ -618,7 +635,8 @@ void MainWindow::click(const EventRecord& event)
     }
 }
 
-// Up and down choose, left, right and Tab change the tab, and Return presses the button with the ring. Among the icons, all arrows choose.
+// Up and down choose, left, right and Tab change the tab, and Return presses the button with the ring. Among the icons,
+// all arrows choose.
 void MainWindow::key(char c)
 {
     const auto move = [this](int by)

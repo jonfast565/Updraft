@@ -1,14 +1,23 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HelpStore.h                                                                         |
+// | Description: The requests for help from people at the machines ({"type":"help_request", machine, |
+// |              "request":HelpRequest}, with self_service.help on), and what became of each.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
 #include "updraft/model/HelpRequest.h"
+#include "updraft/model/HelpState.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-// The requests for help from people at the machines ({"type":"help_request", machine, "request":HelpRequest}, with self_service.help on), and
-// what became of each. A console takes and closes them; answering is a signed message, which this server can't make up.
+// The requests for help from people at the machines ({"type":"help_request", machine, "request":HelpRequest}, with
+// self_service.help on), and what became of each. A console takes and closes them; answering is a signed message, which
+// this server can't make up.
 class HelpStore
 {
 public:
@@ -18,7 +27,11 @@ public:
     struct Item
     {
         std::int64_t number = 0;
-        std::string machine, received, by, changed; // by: who took or closed it; changed: when
+        // by: who took or closed it; changed: when
+        std::string machine;
+        std::string received;
+        std::string by;
+        std::string changed;
         updraft::HelpRequest request;
         updraft::HelpState::State state = updraft::HelpState::State::Sent;
         updraft::base::Json toJson() const;

@@ -1,5 +1,7 @@
 #include "updraft/agent/ReportFacts.h"
+
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Sha256.h"
 
 #include <array>
 

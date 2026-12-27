@@ -1,5 +1,9 @@
 #include "updraft/rollout/Judge.h"
 
+#include "updraft/rollout/Phase.h"
+#include "updraft/rollout/RingState.h"
+#include "updraft/rollout/Verdict.h"
+
 #include <algorithm>
 
 namespace updraft::rollout
@@ -7,77 +11,6 @@ namespace updraft::rollout
 
 using std::chrono::seconds;
 using State = RingState::State;
-
-std::string RingState::stateText() const
-{
-    switch (state)
-    {
-    case State::Planned:
-        return "Not approved";
-    case State::Next:
-        return "Next";
-    case State::Waiting:
-        return "Waiting";
-    case State::Soaking:
-        return "Soaking";
-    case State::Passed:
-        return "Passed";
-    case State::Halted:
-        return "Halted";
-    }
-
-    return {};
-}
-
-std::vector<int> Verdict::failures() const
-{
-    std::vector<int> out;
-
-    for (int i = 0; i <= current; ++i)
-    {
-        out.push_back(rings[std::size_t(i)].failed);
-    }
-
-    return out;
-}
-
-std::string Verdict::phaseName() const
-{
-    switch (phase)
-    {
-    case Phase::Ready:
-        return "ready";
-    case Phase::Waiting:
-        return "waiting";
-    case Phase::Soaking:
-        return "soaking";
-    case Phase::Halted:
-        return "halted";
-    case Phase::Done:
-        return "done";
-    }
-
-    return {};
-}
-
-std::string Verdict::phaseText() const
-{
-    switch (phase)
-    {
-    case Phase::Ready:
-        return current < 0 ? "Not started" : "Ready for ring " + std::to_string(next + 1);
-    case Phase::Waiting:
-        return "Waiting for results";
-    case Phase::Soaking:
-        return "Soaking";
-    case Phase::Halted:
-        return "Halted";
-    case Phase::Done:
-        return "Done";
-    }
-
-    return {};
-}
 
 std::string Judge::haltNote(const Plan& p)
 {
@@ -192,7 +125,7 @@ std::optional<base::TimePoint> Judge::judgedSince(const Plan& p, int ring, const
         return std::nullopt;
     }
 
-    std::sort(times.begin(), times.end());
+    std::ranges::sort(times);
     return std::max(times[need - 1], p.approvedRings[std::size_t(ring)].at);
 }
 
@@ -323,7 +256,7 @@ bool Judge::settleSends(Plan* p, const Observation& o)
 
     for (Send& s : last.sends)
     {
-        if (s.confirmed || std::find(o.known.begin(), o.known.end(), s.command) == o.known.end())
+        if (s.confirmed || std::ranges::find(o.known, s.command) == o.known.end())
         {
             continue;
         }
@@ -364,12 +297,12 @@ void Judge::forgetSends(Plan* p, const std::vector<std::string>& commands, base:
 
     ApprovedRing& last = p->approvedRings.back();
     const int ring = int(p->approvedRings.size()) - 1;
-    const std::size_t lost =
-        std::erase_if(last.sends,
-                      [&](const Send& s)
-                      {
-                          return std::find(commands.begin(), commands.end(), s.command) != commands.end();
-                      });
+    const auto matches = [&](const Send& s)
+    {
+        return std::ranges::find(commands, s.command) != commands.end();
+    };
+
+    const std::size_t lost = std::erase_if(last.sends, matches);
 
     if (lost == 0)
     {

@@ -1,10 +1,13 @@
 #include "ClientGrants.h"
 
 #include "updraft/accounts/AuthorizeRequest.h"
+#include "updraft/accounts/OAuthAddress.h"
+#include "updraft/accounts/Roles.h"
+#include "updraft/base/Base64Url.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Result.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/TextCodec.h"
 
 #include <algorithm>
 
@@ -19,7 +22,8 @@ namespace
 {
 
 const std::string kPurpose = "updraft fleet: company refresh token of a connected program";
-constexpr std::int64_t kRememberCode = 600, kTouchEvery = 60;
+constexpr std::int64_t kRememberCode = 600;
+constexpr std::int64_t kTouchEvery = 60;
 constexpr const char* kDead = "This connection has ended. Connect again.";
 
 }
@@ -104,27 +108,30 @@ ClientGrants::Allowed ClientGrants::allow(const Account& a, const Session& s, co
         return { {}, "That can't be allowed here." };
     }
 
-    if (std::any_of(asked.scopes.begin(), asked.scopes.end(),
-                    [&](KeyScope k)
-                    {
-                        return !Roles::covers(a.role, KeyScopes::least(k));
-                    }))
+    const auto matches = [&](KeyScope k)
+    {
+        return !Roles::covers(a.role, KeyScopes::least(k));
+    };
+
+    if (std::ranges::any_of(asked.scopes, matches))
     {
         return { {}, "Your role can't allow that." };
     }
 
     m_grants.dropOver(now);
-    std::erase_if(m_codes,
-                  [now](const auto& c)
-                  {
-                      return c.second.until + kRememberCode <= now;
-                  });
+    auto has = [now](const auto& c)
+    {
+        return c.second.until + kRememberCode <= now;
+    };
+
+    std::erase_if(m_codes, std::move(has));
     auto mine = m_grants.of(a.id);
-    std::sort(mine.begin(), mine.end(),
-              [](const ClientGrant& x, const ClientGrant& y)
-              {
-                  return x.lastUsed > y.lastUsed;
-              });
+    const auto byLastUsed = [](const ClientGrant& x, const ClientGrant& y)
+    {
+        return x.lastUsed > y.lastUsed;
+    };
+
+    std::ranges::sort(mine, byLastUsed);
 
     for (std::size_t i = ClientGrant::kMaxEach - 1; i < mine.size(); ++i)
     {
@@ -200,7 +207,8 @@ void ClientGrants::redeem(const FormFields& f, const From& from, const Done& don
     const auto g = m_grants.byId(c.grant);
 
     if (std::exchange(c.used, true))
-    { // somebody else has it too
+    {
+        // somebody else has it too
         if (g)
         {
             end(*g, "server", "its code was used twice", from);
@@ -308,7 +316,8 @@ void ClientGrants::refresh(const FormFields& f, const From& from, const Done& do
     const ClientGrant& g = shown->grant;
 
     if (!shown->current)
-    { // two have it: the program and somebody else
+    {
+        // two have it: the program and somebody else
         end(g, "server", "a used refresh token came again", from);
         return done(refused("invalid_grant", kDead));
     }
@@ -358,50 +367,49 @@ void ClientGrants::askCompany(const ClientGrant& g, const Account& a, const std:
     s.method = g.method;
     s.amr = g.amr;
     const std::int64_t span = m_around.company()->config().sessionMinutes * 60;
-    m_around.company()->renew(
-        s, a, provider,
-        [this, g, token, from, done, provider, span](const SignInMethod::Result& r)
+    auto checked = [this, g, token, from, done, provider, span](const SignInMethod::Result& r)
+    {
+        m_renewing.erase(g.id);
+        const auto now = m_grants.byRefresh(token); // it may have ended meanwhile
+
+        if (r.outcome == Outcome::Refused)
         {
-            m_renewing.erase(g.id);
-            const auto now = m_grants.byRefresh(token); // it may have ended meanwhile
-
-            if (r.outcome == Outcome::Refused)
+            if (now)
             {
-                if (now)
-                {
-                    end(now->grant, "company sign-in", r.detail, from);
-                }
-
-                return done(refused("invalid_grant", r.message));
+                end(now->grant, "company sign-in", r.detail, from);
             }
 
-            if (!now || !now->current || !accountOf(now->grant))
-            {
-                return done(refused("invalid_grant", kDead));
-            }
+            return done(refused("invalid_grant", r.message));
+        }
 
-            if (r.outcome == Outcome::Unavailable && !r.refresh.empty())
-            {
-                m_grants.keepProviders(
-                    g.id, sealed(r.refresh, token, g.account)); // it was replaced before something else failed
-            }
+        if (!now || !now->current || !accountOf(now->grant))
+        {
+            return done(refused("invalid_grant", kDead));
+        }
 
-            if (r.outcome != Outcome::Ok)
-            {
-                return done(refused("temporarily_unavailable", r.message, 503));
-            }
+        if (r.outcome == Outcome::Unavailable && !r.refresh.empty())
+        {
+            m_grants.keepProviders(g.id,
+                                   sealed(r.refresh, token, g.account)); // it was replaced before something else failed
+        }
 
-            const SsoConfig& config = m_around.company()->config();
-            if (g.scopes.contains(KeyScope::Sign) && config.provesSecondFactor(g.amr) &&
-                !config.provesSecondFactor(r.amr))
-            {
-                end(now->grant, "company sign-in", "no second factor from the provider any more", from);
-                return done(refused("invalid_grant", kDead));
-            }
+        if (r.outcome != Outcome::Ok)
+        {
+            return done(refused("temporarily_unavailable", r.message, 503));
+        }
 
-            done(issue(now->grant, ClientGrantStore::nextTurn(token), r.refresh.empty() ? provider : r.refresh,
-                       m_around.now() + span));
-        });
+        const SsoConfig& config = m_around.company()->config();
+        if (g.scopes.contains(KeyScope::Sign) && config.provesSecondFactor(g.amr) && !config.provesSecondFactor(r.amr))
+        {
+            end(now->grant, "company sign-in", "no second factor from the provider any more", from);
+            return done(refused("invalid_grant", kDead));
+        }
+
+        done(issue(now->grant, ClientGrantStore::nextTurn(token), r.refresh.empty() ? provider : r.refresh,
+                   m_around.now() + span));
+    };
+
+    m_around.company()->renew(s, a, provider, std::move(checked));
 }
 
 void ClientGrants::revoke(const FormFields& f, const From& from)

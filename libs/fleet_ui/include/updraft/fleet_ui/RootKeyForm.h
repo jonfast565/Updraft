@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RootKeyForm.h                                                                       |
+// | Description: Asks for the root's key for one change to the trust file, with what will be         |
+// |              approved in plain words, and for the fingerprint of a key that nothing proves: it   |
+// |              is typed as its owner reads it out, and shown only once that fits.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/ReadOut.h"
 #include "updraft/fleet_ui/ApproverChange.h"
@@ -8,9 +16,10 @@
 namespace updraft::fleet_ui
 {
 
-// Asks for the root's key for one change to the trust file, with what will be approved in plain words, and for the fingerprint of a key that
-// nothing proves: it is typed as its owner reads it out, and shown only once that fits. The key is held only while it is
-// handed to whoever asked, unless a person chooses to keep it in this computer's key store.
+// Asks for the root's key for one change to the trust file, with what will be approved in plain words, and for the
+// fingerprint of a key that nothing proves: it is typed as its owner reads it out, and shown only once that fits. The
+// key is held only while it is handed to whoever asked, unless a person chooses to keep it in this computer's key
+// store.
 class UPDRAFT_FLEET_UI_EXPORT RootKeyForm : public QObject
 {
     Q_OBJECT
@@ -107,6 +116,8 @@ signals:
     void ringChanged(); // the root's key is kept here now, or no longer
 
 private:
+    static std::string rootKeyId();
+
     std::string load(std::string* why) const;
     void say(const QString& problem);
 
@@ -117,7 +128,9 @@ private:
     ApproverChange m_what;
     Answer m_answer;
     Pick m_pick;
-    QString m_file, m_problem, m_print;
+    QString m_file;
+    QString m_problem;
+    QString m_print;
     bool m_keep = false;
 };
 

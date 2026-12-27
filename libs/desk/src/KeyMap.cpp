@@ -1,19 +1,14 @@
 #include "updraft/desk/KeyMap.h"
 
+#include "KeyMapRow.h"
+
 namespace updraft::desk
 {
 
 namespace
 {
 
-// Usage (HID keyboard page), macOS virtual key, Windows set-1 scan code (0x100 = the E0 prefix), Linux evdev code, Haiku key code.
-// Windows reports Num Lock as 0x145 and Pause as 0x45.
-struct Row
-{
-    std::uint16_t usage, mac, scan, evdev, haiku;
-};
-
-constexpr Row kRows[] =
+constexpr KeyMapRow kRows[] =
 {
     {
         0x04,
@@ -752,9 +747,9 @@ constexpr Row kRows[] =
     },
 };
 
-std::optional<std::uint16_t> find(std::uint32_t value, std::uint16_t Row::* from, std::uint16_t Row::* to)
+std::optional<std::uint16_t> find(std::uint32_t value, std::uint16_t KeyMapRow::* from, std::uint16_t KeyMapRow::* to)
 {
-    for (const Row& r : kRows)
+    for (const KeyMapRow& r : kRows)
     {
         if (r.*from == value)
         {
@@ -765,41 +760,41 @@ std::optional<std::uint16_t> find(std::uint32_t value, std::uint16_t Row::* from
     return std::nullopt;
 }
 
-} // namespace
+}
 
 std::optional<std::uint16_t> KeyMap::macKey(std::uint16_t usage)
 {
-    return find(usage, &Row::usage, &Row::mac);
+    return find(usage, &KeyMapRow::usage, &KeyMapRow::mac);
 }
 
 std::optional<std::uint16_t> KeyMap::windowsScan(std::uint16_t usage)
 {
-    return find(usage, &Row::usage, &Row::scan);
+    return find(usage, &KeyMapRow::usage, &KeyMapRow::scan);
 }
 
 std::optional<std::uint16_t> KeyMap::evdev(std::uint16_t usage)
 {
-    return find(usage, &Row::usage, &Row::evdev);
+    return find(usage, &KeyMapRow::usage, &KeyMapRow::evdev);
 }
 
 std::optional<std::uint16_t> KeyMap::haikuKey(std::uint16_t usage)
 {
-    return find(usage, &Row::usage, &Row::haiku);
+    return find(usage, &KeyMapRow::usage, &KeyMapRow::haiku);
 }
 
 std::optional<std::uint16_t> KeyMap::fromMac(std::uint32_t code)
 {
-    return find(code, &Row::mac, &Row::usage);
+    return find(code, &KeyMapRow::mac, &KeyMapRow::usage);
 }
 
 std::optional<std::uint16_t> KeyMap::fromWindowsScan(std::uint32_t code)
 {
-    return find(code, &Row::scan, &Row::usage);
+    return find(code, &KeyMapRow::scan, &KeyMapRow::usage);
 }
 
 std::optional<std::uint16_t> KeyMap::fromEvdev(std::uint32_t code)
 {
-    return find(code, &Row::evdev, &Row::usage);
+    return find(code, &KeyMapRow::evdev, &KeyMapRow::usage);
 }
 
 } // namespace updraft::desk

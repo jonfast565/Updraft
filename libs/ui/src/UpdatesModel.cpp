@@ -1,6 +1,6 @@
 #include "updraft/ui/UpdatesModel.h"
 
-#include "updraft/quick_style/Items.h"
+#include "updraft/quick_style/IconItem.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/software_ui/SoftwareShelf.h"
 #include "updraft/ui/WorkWords.h"
@@ -149,7 +149,8 @@ UpdatesModel::Row UpdatesModel::row(const ProductView& p) const
         p.asks()
     };
 
-    const QJsonObject work = workOn(p.name()), now = m_agent->progress();
+    const QJsonObject work = workOn(p.name());
+    const QJsonObject now = m_agent->progress();
 
     if (work.isEmpty())
     {
@@ -209,22 +210,24 @@ QList<UpdatesModel::Row> UpdatesModel::rows() const
         }
     }
 
-    std::stable_sort(all.begin(), all.end(),
-                     [](const Row& a, const Row& b)
-                     {
-                         return std::pair(a.group, !a.asks) < std::pair(b.group, !b.asks);
-                     });
+    const auto isBefore = [](const Row& a, const Row& b)
+    {
+        return std::pair(a.group, !a.asks) < std::pair(b.group, !b.asks);
+    };
+
+    std::ranges::stable_sort(all, isBefore);
     return all;
 }
 
 // Rows that are still the same ones in the same order are changed in place, so the list keeps its place and its focus.
 void UpdatesModel::put(QList<Row> rows)
 {
-    const bool same = std::equal(rows.begin(), rows.end(), m_rows.begin(), m_rows.end(),
-                                 [](const Row& a, const Row& b)
-                                 {
-                                     return a.key == b.key && a.group == b.group;
-                                 });
+    const auto l1 = [](const Row& a, const Row& b)
+    {
+        return a.key == b.key && a.group == b.group;
+    };
+
+    const bool same = std::equal(rows.begin(), rows.end(), m_rows.begin(), m_rows.end(), l1);
     if (!same)
     {
         beginResetModel();
@@ -268,11 +271,12 @@ QList<UpdatesModel::Row> UpdatesModel::found() const
 
 bool UpdatesModel::holds(const QList<Row>& rows, const QString& key)
 {
-    return std::any_of(rows.begin(), rows.end(),
-                       [&key](const Row& r)
-                       {
-                           return r.key == key;
-                       });
+    const auto hasKey = [&key](const Row& r)
+    {
+        return r.key == key;
+    };
+
+    return std::ranges::any_of(rows, hasKey);
 }
 
 void UpdatesModel::show()
@@ -317,11 +321,12 @@ void UpdatesModel::select(const QString& key)
 
 int UpdatesModel::ready() const
 {
-    return int(std::count_if(m_all.begin(), m_all.end(),
-                             [](const Row& r)
-                             {
-                                 return r.group == Group::Ready;
-                             }));
+    const auto hasGroup = [](const Row& r)
+    {
+        return r.group == Group::Ready;
+    };
+
+    return int(std::ranges::count_if(m_all, hasGroup));
 }
 
 ProductView UpdatesModel::product() const

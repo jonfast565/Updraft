@@ -1,31 +1,28 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PostureCollector.h                                                                  |
+// | Description: Reads the machine's protection settings for compliance, without elevation or        |
+// |              changing anything.                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The machine's protection settings, for compliance rules (report.posture, off by default: they tell an attacker where to
-// aim). It only reads: tools run by absolute path with fixed arguments, a time limit and an output limit, never through a
-// shell, never elevated and never asking for a password. What it may not read is unknown (permission).
-
 #include "updraft/agent/Export.h"
-#include "updraft/agent/PostureParser.h"
+#include "updraft/agent/Posture.h"
+#include "updraft/agent/PostureFact.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Time.h"
 
 #include <functional>
-#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
+// The machine's protection settings, for compliance rules (report.posture, off by default: they tell an attacker where
+// to aim). It only reads: tools run by absolute path with fixed arguments, a time limit and an output limit, never
+// through a shell, never elevated and never asking for a password. What it may not read is unknown (permission).
+
 namespace updraft::agent
 {
-
-// Fact key -> answer. A fact that does not apply to this platform is not in it.
-struct UPDRAFT_AGENT_EXPORT Posture
-{
-    std::map<std::string, PostureFact> facts;
-    std::optional<base::TimePoint> bootedAt;
-
-    // As reported: "security.firewall":"on", or "unknown" with "security.firewall.reason"; os.last_boot in seconds before `now`.
-    base::Json toJson(base::TimePoint now) const;
-};
 
 class UPDRAFT_AGENT_EXPORT PostureCollector
 {
@@ -49,6 +46,8 @@ public:
                            const Parse& parse);
 
 private:
+    static bool refused(const base::Process::Outcome& o);
+
     static PostureFact macUpdates(const Exec& exec, base::TimePoint now);
     static std::optional<base::TimePoint> macBootTime();
 };

@@ -1,12 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineDesk.h                                                                       |
+// | Description: What a person's own key does about machines: codes they join with, vouching for     |
+// |              them, and settings a server may not approve.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/base/Secret.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Secret.h"
 #include "updraft/base/Time.h"
-#include "updraft/certs/MachineVouch.h"
+#include "updraft/certs/EnrolledMachine.h"
 #include "updraft/keys/Export.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/model/MachineSettings.h"
+#include "updraft/model/SettingsFile.h"
 
 #include <functional>
 #include <optional>
@@ -16,8 +23,9 @@
 namespace updraft::keys
 {
 
-// What a person's own key does about machines: codes they join with, vouching for them, and settings a server may not approve. The keys stay here;
-// what comes out is what the fleet server is sent (MachineRegister.h, SettingsDesk.h). For the console and updraftctl alike.
+// What a person's own key does about machines: codes they join with, vouching for them, and settings a server may not
+// approve. The keys stay here; what comes out is what the fleet server is sent (MachineRegister.h, SettingsDesk.h). For
+// the console and updraftctl alike.
 class UPDRAFT_KEYS_EXPORT MachineDesk
 {
 public:
@@ -31,9 +39,12 @@ public:
 
     struct CodeFor
     {
-        int uses = 1, days = 7;
-        std::string label, machine; // machine: only for this one, "" = whoever has it
-        bool old = false;           // for an old system, whose key is made from the code
+        int uses = 1;
+        int days = 7;
+        // machine: only for this one, "" = whoever has it
+        std::string label;
+        std::string machine;
+        bool old = false; // for an old system, whose key is made from the code
     };
 
     struct Code
@@ -44,17 +55,20 @@ public:
 
     std::optional<Code> newCode(const CodeFor& what, TimePoint now, std::string* why);
 
-    // The least an agent.json needs to join by itself; for an old system its config.jsn, with the server's address for those (http, --old-clients-port).
+    // The least an agent.json needs to join by itself; for an old system its config.jsn, with the server's address for
+    // those (http, --old-clients-port).
     static Json settingsFile(const certs::Certificate& root, const std::string& server, const std::string& code,
                              bool old);
 
     // The answer of /admin/enrolment, checked with what this computer knows.
     std::vector<certs::EnrolledMachine> read(const Json& list);
-    // For /admin/machines/<id>/vouch: that this is its key, and `name` what it is called (MachineName::reported). nullopt and why when this person can't.
+    // For /admin/machines/<id>/vouch: that this is its key, and `name` what it is called (MachineName::reported).
+    // nullopt and why when this person can't.
     std::optional<Json> vouch(const certs::EnrolledMachine& m, const std::string& name, TimePoint now,
                               std::string* why);
 
-    // The answer of /admin/machine-settings/waiting: what would be approved. Show it to the person first: the server could have put anything in it.
+    // The answer of /admin/machine-settings/waiting: what would be approved. Show it to the person first: the server
+    // could have put anything in it.
     static constexpr std::chrono::hours kMaxAhead{ 24 };
 
     struct Waiting
@@ -65,7 +79,8 @@ public:
     };
 
     static std::optional<std::vector<Waiting>> waiting(const Json& answer, std::string* why);
-    // Each value that would change, and for how many machines: "terminal.shell: /bin/sh (3 machines)", "install fix, required (1 machine)".
+    // Each value that would change, and for how many machines: "terminal.shell: /bin/sh (3 machines)", "install fix,
+    // required (1 machine)".
     using Names = std::function<std::string(const std::string& machine)>; // what a person calls it
     static std::vector<std::string> describe(const std::vector<Waiting>& all, const Names& names = {},
                                              std::size_t named = kNamed);

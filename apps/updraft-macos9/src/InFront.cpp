@@ -44,7 +44,8 @@ InFront::~InFront()
 
 bool InFront::ours()
 {
-    ProcessSerialNumber self = {}, front = {};
+    ProcessSerialNumber self = {};
+    ProcessSerialNumber front = {};
     Boolean same = false;
     return GetCurrentProcess(&self) == noErr && GetFrontProcess(&front) == noErr &&
            SameProcess(&self, &front, &same) == noErr && same;

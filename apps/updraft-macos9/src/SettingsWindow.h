@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingsWindow.h                                                                    |
+// | Description: legacy::SettingsBook in the Mac's own controls: a list, and below it the check box, |
+// |              the pop-up menu or the line of the chosen setting.                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "LinePane.h"
 #include "ListPane.h"
@@ -14,8 +21,8 @@
 namespace updraft::macos9
 {
 
-// legacy::SettingsBook in the Mac's own controls: a list, and below it the check box, the pop-up menu or the line of the chosen
-// setting. It has the keyboard and the mouse until it is closed.
+// legacy::SettingsBook in the Mac's own controls: a list, and below it the check box, the pop-up menu or the line of
+// the chosen setting. It has the keyboard and the mouse until it is closed.
 class SettingsWindow
 {
 public:
@@ -32,8 +39,11 @@ private:
     {
         Do what;
         ControlHandle control;
-        bool there = false, can = false;
+        bool there = false;
+        bool can = false;
     };
+
+    static std::string dots(const std::string& s);
 
     SettingsWindow(legacy::Cli& cli, legacy::Host& host, const std::string& folder);
     ~SettingsWindow();
@@ -69,15 +79,21 @@ private:
     Book m_book{ legacy::Charset::Name::MacRoman };
     Book::Field m_field;
     WindowPtr m_window;
-    ControlHandle m_root = nullptr, m_where, m_label, m_check, m_said;
-    Button m_buttons[Book::kMostButtons], m_foot[4];
+    ControlHandle m_root = nullptr;
+    ControlHandle m_where;
+    ControlHandle m_label;
+    ControlHandle m_check;
+    ControlHandle m_said;
+    Button m_buttons[Book::kMostButtons];
+    Button m_foot[4];
     ListPane m_list;
     LinePane m_line;
     int m_rows = -1; // that the list has, and of which list
     std::string m_title;
     unsigned long m_clicked = 0; // when, in ticks, and on which line
     int m_clickedRow = -1;
-    bool m_active = true, m_done = false;
+    bool m_active = true;
+    bool m_done = false;
 };
 
 } // namespace updraft::macos9

@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PortalEndpoint.h                                                                    |
+// | Description: The local socket "Get software" works through, for whoever sits at this machine: a  |
+// |              machine-wide agent's main socket is closed to ordinary users.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/ProductConfig.h"
 #include "updraft/ipc/Server.h"
 
 #include <string>
@@ -10,10 +18,11 @@ namespace updraft::agent
 
 class AgentEngine;
 
-// The local socket "Get software" works through, for whoever sits at this machine: a machine-wide agent's main socket is closed to ordinary
-// users. It names packages of the catalogue and nothing else; versions, sources and what is allowed come from what was signed.
-//   methods: portal {offset}, portalPackage {id}, portalIcon {icon}, portalInstall {id}, portalRemove {id}, portalRequest {id, note}, checkNow
-//   and what SelfService answers
+// The local socket "Get software" works through, for whoever sits at this machine: a machine-wide agent's main socket
+// is closed to ordinary users. It names packages of the catalogue and nothing else; versions, sources and what is
+// allowed come from what was signed.
+//   methods: portal {offset}, portalPackage {id}, portalIcon {icon}, portalInstall {id}, portalRemove {id},
+//   portalRequest {id, note}, checkNow and what SelfService answers
 //   events : portalChanged, portalProgress {id, phase, progress, remaining}, portalIcon {icon, ok}
 class UPDRAFT_AGENT_EXPORT PortalEndpoint
 {

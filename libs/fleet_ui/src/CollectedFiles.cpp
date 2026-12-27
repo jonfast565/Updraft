@@ -3,13 +3,15 @@
 #include "updraft/base/Fs.h"
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
 
 #include "updraft/fleet/Collect.h"
+#include "updraft/keys/KeyRing.h"
 
 #include <QBuffer>
 #include <QCoreApplication>
-#include <QDir>
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QStandardPaths>
@@ -17,15 +19,10 @@
 namespace updraft::fleet_ui
 {
 
-namespace
-{
-
-std::vector<std::string> one(const keys::ApprovalKey& k, std::string* why)
+std::vector<std::string> CollectedFiles::one(const keys::ApprovalKey& k, std::string* why)
 {
     *why = k.error;
     return k.ok() ? std::vector<std::string>{ k.key } : std::vector<std::string>();
-}
-
 }
 
 std::optional<bundle::BundleReader::Bundle> CollectedFiles::open(const keys::KeyRef& key, QString* why) const

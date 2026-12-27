@@ -1,5 +1,7 @@
 #include "updraft/publish/ReleaseJoin.h"
 
+#include "updraft/model/DocumentKind.h"
+#include "updraft/model/Manifest.h"
 #include "updraft/model/Signatures.h"
 
 #include <map>
@@ -10,15 +12,12 @@ namespace updraft::publish
 using base::Json;
 using Kind = base::Error::Kind;
 
-namespace
-{
-
-std::string named(const Json& m)
+std::string ReleaseJoin::named(const Json& m)
 {
     return m["product"].asString() + " " + m["version"].asString();
 }
 
-std::map<std::string, std::string> systems(const Json& m)
+std::map<std::string, std::string> ReleaseJoin::systems(const Json& m)
 {
     std::map<std::string, std::string> out;
 
@@ -29,8 +28,6 @@ std::map<std::string, std::string> systems(const Json& m)
 
     return out;
 }
-
-} // namespace
 
 base::Result<BuiltManifest> ReleaseJoin::add(const std::string& there, const std::string& signature,
                                              BuiltManifest built, std::string_view secretKey)
@@ -107,7 +104,8 @@ base::Result<BuiltManifest> ReleaseJoin::add(const std::string& there, const std
 
 std::string ReleaseJoin::problem(const std::string& there, const std::string& next)
 {
-    const auto old = Json::parse(there), now = Json::parse(next);
+    const auto old = Json::parse(there);
+    const auto now = Json::parse(next);
 
     if (!old || !now)
     {

@@ -1,12 +1,14 @@
 #include "WinSystem.h"
 
 #include "NtSystem.h"
+#include "Open.h"
+#include "Restoring.h"
 #include "SystemDll.h"
+#include "WinSystemCalls.h"
 #include "updraft/base/Text.h"
 #include "updraft/legacy/NtRights.h"
 
 #include <winsvc.h>
-
 #include <vector>
 
 namespace updraft::win9x
@@ -18,7 +20,6 @@ using legacy::NtRights;
 namespace
 {
 
-constexpr char kAdvapi[] = "advapi32.dll";
 constexpr std::size_t kAttributes = 4;
 constexpr DWORD kKept =
     FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_ARCHIVE;
@@ -47,147 +48,6 @@ DWORD attributesIn(const std::string& rights)
     return n & kKept;
 }
 
-std::string descriptorIn(const std::string& rights)
-{
-    return rights.size() > kAttributes ? rights.substr(kAttributes) : std::string();
-}
-
-// SYSTEM may give a file back to its owner, but has to ask for it.
-class Restoring
-{
-public:
-    Restoring()
-    {
-        const auto open = SystemDll::find<decltype(::OpenProcessToken)>(kAdvapi, "OpenProcessToken");
-        const auto look = SystemDll::find<decltype(::LookupPrivilegeValueA)>(kAdvapi, "LookupPrivilegeValueA");
-        m_adjust = SystemDll::find<decltype(::AdjustTokenPrivileges)>(kAdvapi, "AdjustTokenPrivileges");
-        TOKEN_PRIVILEGES want = {};
-        want.PrivilegeCount = 1;
-        want.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
-
-        if (!open || !look || !m_adjust || !open(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &m_token))
-        {
-            return;
-        }
-
-        DWORD size = sizeof m_before;
-        m_on = look(nullptr, "SeRestorePrivilege", &want.Privileges[0].Luid) &&
-               m_adjust(m_token, FALSE, &want, sizeof m_before, &m_before, &size);
-    }
-
-    ~Restoring()
-    {
-        if (m_on)
-        {
-            m_adjust(m_token, FALSE, &m_before, 0, nullptr, nullptr);
-        }
-
-        if (m_token)
-        {
-            CloseHandle(m_token);
-        }
-    }
-
-    Restoring(const Restoring&) = delete;
-    Restoring& operator=(const Restoring&) = delete;
-
-private:
-    decltype(::AdjustTokenPrivileges)* m_adjust = nullptr;
-    HANDLE m_token = nullptr;
-    TOKEN_PRIVILEGES m_before = {};
-    bool m_on = false;
-};
-
-struct Calls
-{
-    static const Calls* get()
-    {
-        static Calls c;
-        static const bool there = NtSystem::version() > 0 && c.load();
-        return there ? &c : nullptr;
-    }
-
-    decltype(::OpenSCManagerA)* manager = nullptr;
-    decltype(::OpenServiceA)* open = nullptr;
-    decltype(::QueryServiceStatus)* ask = nullptr;
-    decltype(::QueryServiceConfigA)* config = nullptr;
-    decltype(::ChangeServiceConfigA)* change = nullptr;
-    decltype(::ControlService)* tell = nullptr;
-    decltype(::StartServiceA)* start = nullptr;
-    decltype(::CloseServiceHandle)* close = nullptr;
-
-private:
-    bool load()
-    {
-        const auto find = [](auto*& f, const char* name)
-        {
-            return SystemDll::find(f, kAdvapi, name);
-        };
-
-        return find(manager, "OpenSCManagerA") && find(open, "OpenServiceA") && find(ask, "QueryServiceStatus") &&
-               find(config, "QueryServiceConfigA") && find(change, "ChangeServiceConfigA") &&
-               find(tell, "ControlService") && find(start, "StartServiceA") && find(close, "CloseServiceHandle");
-    }
-};
-
-class Open
-{
-public:
-    Open(const std::string& name, DWORD rights)
-        : m_c(Calls::get())
-    {
-        m_manager = m_c ? m_c->manager(nullptr, nullptr, SC_MANAGER_CONNECT) : nullptr;
-        m_service = m_manager ? m_c->open(m_manager, name.c_str(), rights) : nullptr;
-        m_error = m_service ? 0 : GetLastError();
-    }
-
-    ~Open()
-    {
-        if (m_service)
-        {
-            m_c->close(m_service);
-        }
-
-        if (m_manager)
-        {
-            m_c->close(m_manager);
-        }
-    }
-
-    Open(const Open&) = delete;
-    Open& operator=(const Open&) = delete;
-
-    explicit operator bool() const { return m_service != nullptr; }
-
-    operator SC_HANDLE() const { return m_service; }
-
-    const Calls* operator->() const { return m_c; }
-
-    DWORD error() const { return m_error; }
-
-    bool status(SERVICE_STATUS* s) const { return m_c->ask(m_service, s) != 0; }
-
-    bool comesTo(DWORD wanted) const
-    {
-        constexpr int kPatience = 300; // tenths of a second
-        SERVICE_STATUS s = {};
-        for (int i = 0; i < kPatience; ++i, Sleep(100))
-        {
-            if (status(&s) && s.dwCurrentState == wanted)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-private:
-    const Calls* m_c;
-    SC_HANDLE m_manager = nullptr, m_service = nullptr;
-    DWORD m_error = 0;
-};
-
 std::string reason(DWORD e)
 {
     if (e == ERROR_ACCESS_DENIED)
@@ -208,9 +68,12 @@ std::string reason(DWORD e)
     return "failed";
 }
 
-} // namespace
+}
 
-// ---- files ------------------------------------------------------------------------------------------------------------------------------
+std::string WinSystem::descriptorIn(const std::string& rights)
+{
+    return rights.size() > kAttributes ? rights.substr(kAttributes) : std::string();
+}
 
 // A 64-bit Windows shows this program another System32; from Vista on the real one has a name of its own.
 std::string WinSystem::real(const std::string& path) const
@@ -269,8 +132,9 @@ std::string WinSystem::rights(const std::string& path) const
     }
 
     const std::string plain = bytesOf(attributes & kKept);
-    const auto get =
-        restricts(path) ? SystemDll::find<decltype(::GetFileSecurityA)>(kAdvapi, "GetFileSecurityA") : nullptr;
+    const auto get = restricts(path)
+                         ? SystemDll::find<decltype(::GetFileSecurityA)>(Restoring::kAdvapi, "GetFileSecurityA")
+                         : nullptr;
     constexpr SECURITY_INFORMATION kWhat =
         OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
     DWORD size = 0;
@@ -290,7 +154,7 @@ bool WinSystem::setRights(const std::string& path, const std::string& rights) co
     std::string d = descriptorIn(rights);
     if (!d.empty() && restricts(path))
     {
-        const auto set = SystemDll::find<decltype(::SetFileSecurityA)>(kAdvapi, "SetFileSecurityA");
+        const auto set = SystemDll::find<decltype(::SetFileSecurityA)>(Restoring::kAdvapi, "SetFileSecurityA");
 
         if (!set)
         {
@@ -330,7 +194,8 @@ std::string WinSystem::rightsFor(Readers who, const std::string& rights) const
     return NtSystem::version() > 0 ? attributes + NtRights::make(who, NtSystem::version() >= 5) : attributes;
 }
 
-// Windows 95 has no way to put a file in the place of another in one step. When it stops in between, the next run writes it again.
+// Windows 95 has no way to put a file in the place of another in one step. When it stops in between, the next run
+// writes it again.
 bool WinSystem::put(const std::string& from, const std::string& to) const
 {
     const DWORD there = GetFileAttributesA(to.c_str());
@@ -354,11 +219,9 @@ bool WinSystem::put(const std::string& from, const std::string& to) const
     return ok;
 }
 
-// ---- services ---------------------------------------------------------------------------------------------------------------------------
-
 bool WinSystem::services() const
 {
-    return Calls::get() != nullptr;
+    return WinSystemCalls::get() != nullptr;
 }
 
 legacy::SystemAccess::Service WinSystem::service(const std::string& name) const

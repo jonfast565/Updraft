@@ -164,7 +164,8 @@ Peer Socket::peerOf(int fd)
 
 Peer Socket::peerOf(const sockaddr_storage& a)
 {
-    unsigned char four[4], sixteen[16];
+    unsigned char four[4];
+    unsigned char sixteen[16];
 
     if (a.ss_family == AF_INET)
     {

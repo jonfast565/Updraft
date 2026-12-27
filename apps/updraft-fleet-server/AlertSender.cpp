@@ -1,10 +1,10 @@
 #include "AlertSender.h"
 
-#include "Webhook.h"
 #include "updraft/base/Url.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/mail/Smtp.h"
+#include "Webhook.h"
 
 using namespace updraft;
 
@@ -43,11 +43,12 @@ bool AlertSender::send(Job j)
 
     if (!m_thread.joinable())
     {
-        m_thread = std::thread(
-            [this]
-            {
-                run();
-            });
+        const auto work = [this]
+        {
+            run();
+        };
+
+        m_thread = std::thread(work);
     }
 
     m_wake.notify_all();
@@ -62,11 +63,12 @@ void AlertSender::run()
 
         {
             std::unique_lock lock(m_lock);
-            m_wake.wait(lock,
-                        [this]
-                        {
-                            return m_stop || !m_jobs.empty();
-                        });
+            const auto rule = [this]
+            {
+                return m_stop || !m_jobs.empty();
+            };
+
+            m_wake.wait(lock, rule);
 
             if (m_stop)
             {
@@ -102,11 +104,12 @@ std::string AlertSender::deliver(const Job& j)
     const Security how = m.security == "tls"    ? Security::Tls
                          : m.security == "none" ? Security::None
                                                 : Security::StartTls;
-    return mail::Smtp::send({ m.server, m.port, how, m.user, m.password, m_opt.caFile, most }, j.mail,
-                            [this]
-                            {
-                                return stopping();
-                            });
+    const auto body = [this]
+    {
+        return stopping();
+    };
+
+    return mail::Smtp::send({ m.server, m.port, how, m.user, m.password, m_opt.caFile, most }, j.mail, body);
 }
 
 std::string AlertSender::post(const Job& j)
@@ -116,11 +119,12 @@ std::string AlertSender::post(const Job& j)
 
     if (const auto u = base::Url::parse(j.to.webhook.url); u && u->scheme() == "http")
     {
-        http.setProxyResolver(
-            [](const std::string&)
-            {
-                return io::ProxyChoice::direct();
-            });
+        const auto resolver = [](const std::string&)
+        {
+            return io::ProxyChoice::direct();
+        };
+
+        http.setProxyResolver(resolver);
     }
 
     if (!m_opt.caFile.empty())

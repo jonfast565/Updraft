@@ -1,26 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CommandBuilder.h                                                                    |
+// | Description: Fills in what a publisher should not type by hand (id, serial, times) and checks    |
+// |              the rest, so the console and `updraftctl fleet push` make the same commands.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/Command.h"
-
 #include "updraft/base/Json.h"
+#include "updraft/fleet/BuiltCommand.h"
+#include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandAction.h"
+#include "updraft/fleet/CommandTarget.h"
+#include "updraft/fleet/Fetch.h"
+#include "updraft/fleet/JobControl.h"
+#include "updraft/fleet/Script.h"
 
 namespace updraft::fleet
 {
-
-// Who a command is aimed at: everybody, some host groups, or named machines.
-struct CommandTarget
-{
-    bool all = false;
-    std::vector<std::string> groups;
-    std::vector<std::string> machines;
-
-    bool isEmpty() const { return !all && groups.empty() && machines.empty(); }
-};
-
-struct BuiltCommand
-{
-    std::optional<Command> command;
-    std::string error; // plain sentence when command is empty
-};
 
 // Fills in what a publisher should not type by hand (id, serial, times) and checks the rest, so the console and
 // `updraftctl fleet push` make the same commands.
@@ -53,15 +49,16 @@ public:
     // A collect command: names of the owners' lists.
     static BuiltCommand buildCollect(const Collect& collect, const CommandTarget& target, base::TimePoint now,
                                      std::int64_t lastSerial, int validForMinutes = 24 * 60);
-    // A wake command, for a machine that is awake on the sleeping ones' network. One that comes hours late helps nobody.
+    // A wake command, for a machine that is awake on the sleeping ones' network. One that comes hours late helps
+    // nobody.
     static constexpr int kWakeMinutes = 120;
     static BuiltCommand buildWake(const Wake& wake, const CommandTarget& target, base::TimePoint now,
                                   std::int64_t lastSerial, int validForMinutes = kWakeMinutes);
     // A job command: stop, pause or resume the work of the command `job.command` (one id, as push printed it).
     static BuiltCommand buildJob(const JobControl& job, const CommandTarget& target, base::TimePoint now,
                                  std::int64_t lastSerial, int validForMinutes = 24 * 60);
-    // A vm command for VMs this publisher's agent already made: one op (start, stop, suspend, resume, delete) on each name, or
-    // a snapshot op (snapshot, revert, delete-snapshot) with the snapshot's exact name.
+    // A vm command for VMs this publisher's agent already made: one op (start, stop, suspend, resume, delete) on each
+    // name, or a snapshot op (snapshot, revert, delete-snapshot) with the snapshot's exact name.
     static BuiltCommand buildVmOp(VmEntry::Op op, const std::vector<std::string>& names, const CommandTarget& target,
                                   base::TimePoint now, std::int64_t lastSerial, int validForMinutes = 24 * 60,
                                   std::string_view snapshot = {});
@@ -85,17 +82,23 @@ public:
     // A message for the people at the machines. A machine nobody uses in that time never shows it.
     static BuiltCommand buildMessage(const UserMessage& message, const CommandTarget& target, base::TimePoint now,
                                      std::int64_t lastSerial, int validForMinutes = 24 * 60);
-    // `sent` once more, for `target` and valid as long as it was: a new id, serial and times. Only what makes sense twice.
+    // `sent` once more, for `target` and valid as long as it was: a new id, serial and times. Only what makes sense
+    // twice.
     static bool repeatable(CommandAction a);
     static BuiltCommand again(const Command& sent, const CommandTarget& target, base::TimePoint now,
                               std::int64_t lastSerial);
     // The same command made for two signatures (Command::cosign), checked again: it is one more thing the codec reads.
     static BuiltCommand byTwoPeople(BuiltCommand built);
-    // `commands`: the array from GET /admin/commands. `account`: whose serials; every account counts its own. Those above `ceiling` are left
-    // out: machines refused them (CommandVerifier::highestAllowedSerial), and counting on from one would get every later command refused.
+    // `commands`: the array from GET /admin/commands. `account`: whose serials; every account counts its own. Those
+    // above `ceiling` are left out: machines refused them (CommandVerifier::highestAllowedSerial), and counting on from
+    // one would get every later command refused.
     static std::int64_t highestSerial(const base::Json& commands, std::string_view account, std::int64_t ceiling);
 
 private:
+    static BuiltCommand refuse(std::string why);
+    static std::string fillAction(Command& c, std::string_view product, std::string_view version, bool overrideWindow,
+                                  std::string_view acceptLicense);
+
     static std::string wireOf(Command c);
     static BuiltCommand finish(Command c, const CommandTarget& target, base::TimePoint now, std::int64_t lastSerial,
                                int validForMinutes);

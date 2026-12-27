@@ -19,10 +19,16 @@ enum
 static void toWhole(Whole w, const Field f)
 {
     /* eight times 2^255 - 19 more, so nothing is negative */
-    uint32_t h0 = (uint32_t)f[0] + 8 * (kLow26 - 18u), h1 = (uint32_t)f[1] + 8u * kLow25,
-             h2 = (uint32_t)f[2] + 8u * kLow26, h3 = (uint32_t)f[3] + 8u * kLow25, h4 = (uint32_t)f[4] + 8u * kLow26;
-    uint32_t h5 = (uint32_t)f[5] + 8u * kLow25, h6 = (uint32_t)f[6] + 8u * kLow26, h7 = (uint32_t)f[7] + 8u * kLow25,
-             h8 = (uint32_t)f[8] + 8u * kLow26, h9 = (uint32_t)f[9] + 8u * kLow25;
+    uint32_t h0 = (uint32_t)f[0] + 8 * (kLow26 - 18u);
+    uint32_t h1 = (uint32_t)f[1] + 8u * kLow25;
+    uint32_t h2 = (uint32_t)f[2] + 8u * kLow26;
+    uint32_t h3 = (uint32_t)f[3] + 8u * kLow25;
+    uint32_t h4 = (uint32_t)f[4] + 8u * kLow26;
+    uint32_t h5 = (uint32_t)f[5] + 8u * kLow25;
+    uint32_t h6 = (uint32_t)f[6] + 8u * kLow26;
+    uint32_t h7 = (uint32_t)f[7] + 8u * kLow25;
+    uint32_t h8 = (uint32_t)f[8] + 8u * kLow26;
+    uint32_t h9 = (uint32_t)f[9] + 8u * kLow25;
     h0 += 19 * (h9 >> 25);
     h9 &= kLow25;
     h1 += h0 >> 26;
@@ -70,7 +76,9 @@ static void fromWhole(Field h, const Whole w)
 
 void updraft_fe_mul(Field h, const Field f, const Field g)
 {
-    Whole a, b, product;
+    Whole a;
+    Whole b;
+    Whole product;
     toWhole(a, f);
     toWhole(b, g);
     updraft_product16(product, a, b);
@@ -79,7 +87,8 @@ void updraft_fe_mul(Field h, const Field f, const Field g)
 
 void updraft_fe_sq(Field h, const Field f)
 {
-    Whole a, product;
+    Whole a;
+    Whole product;
     toWhole(a, f);
     updraft_square16(product, a);
     fromWhole(h, product);

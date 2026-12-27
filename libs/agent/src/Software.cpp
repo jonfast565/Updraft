@@ -1,4 +1,5 @@
-// The software portal's side of the engine: what the catalogue offers this machine, choosing, removing and asking for it.
+// The software portal's side of the engine: what the catalogue offers this machine, choosing, removing and asking for
+// it.
 #include "EngineJob.h"
 
 #include "updraft/agent/AgentEngine.h"
@@ -10,7 +11,7 @@
 #include "updraft/agent/StoredValues.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
-#include "updraft/base/Progress.h"
+#include "updraft/base/ProgressText.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/SoftwareIcon.h"
 
@@ -68,8 +69,6 @@ Json collectionsOf(const Catalog& c)
 }
 
 } // namespace
-
-// ---------------------------------------------------------------- the products the engine works with
 
 bool AgentEngine::managed(const std::string& name) const
 {
@@ -139,45 +138,43 @@ std::string AgentEngine::systemManager() const
     return m_packages && m_packages->kind() ? PackageManager::name(*m_packages->kind()) : std::string();
 }
 
-// ---------------------------------------------------------------- the catalogue
-
 // Most fleets have none at first: that one is missing is nothing to report.
 void AgentEngine::fetchCatalogue(std::function<void()> then)
 {
     const std::string path = Catalog::beside(m_config.policyPath);
-    m_source->fetchPolicyFile(path, m_catalogue->etag(),
-                              [this, path, then = std::move(then)](base::Result<FetchedFile> f)
-                              {
-                                  if (!f && f.error().kind != base::Error::Kind::NotFound)
-                                  {
-                                      log("warn", {}, "no catalogue from the update source: " + f.error().message);
-                                  }
+    auto callback = [this, path, then = std::move(then)](base::Result<FetchedFile> f)
+    {
+        if (!f && f.error().kind != base::Error::Kind::NotFound)
+        {
+            log("warn", {}, "no catalogue from the update source: " + f.error().message);
+        }
 
-                                  if (!f || f->notModified)
-                                  {
-                                      return then();
-                                  }
+        if (!f || f->notModified)
+        {
+            return then();
+        }
 
-                                  m_source->fetchPolicyFile(
-                                      path + ".sig", {},
-                                      [this, file = *f, then](base::Result<FetchedFile> sig)
-                                      {
-                                          const std::string why =
-                                              sig ? m_catalogue->take(file.bytes, sig->bytes, file.etag, m_now())
-                                                  : "no signature of the catalogue: " + sig.error().message;
-                                          if (!why.empty())
-                                          {
-                                              log("warn", {}, why);
-                                          }
-                                          else
-                                          {
-                                              refreshChoices();
-                                              m_icons->keepOnly(m_catalogue->icons());
-                                          }
+        auto l1 = [this, file = *f, then](base::Result<FetchedFile> sig)
+        {
+            const std::string why = sig ? m_catalogue->take(file.bytes, sig->bytes, file.etag, m_now())
+                                        : "no signature of the catalogue: " + sig.error().message;
+            if (!why.empty())
+            {
+                log("warn", {}, why);
+            }
+            else
+            {
+                refreshChoices();
+                m_icons->keepOnly(m_catalogue->icons());
+            }
 
-                                          then();
-                                      });
-                              });
+            then();
+        };
+
+        m_source->fetchPolicyFile(path + ".sig", {}, std::move(l1));
+    };
+
+    m_source->fetchPolicyFile(path, m_catalogue->etag(), std::move(callback));
 }
 
 // Names, and where releases come from, may have changed in the catalogue.
@@ -260,7 +257,8 @@ void AgentEngine::noteOwnVersion()
     m_db.upsertProduct(rec);
 }
 
-// One that is here is kept up to date once it is granted; one that isn't comes only when somebody chooses or assigns it.
+// One that is here is kept up to date once it is granted; one that isn't comes only when somebody chooses or assigns
+// it.
 void AgentEngine::refreshParts()
 {
     m_parts.clear();
@@ -383,8 +381,8 @@ void AgentEngine::bringWindowBack()
 std::string AgentEngine::staysUp(const std::string& folder, const std::atomic<bool>& stop) const
 {
     using Clock = std::chrono::steady_clock;
-    const auto lasts = std::chrono::milliseconds(m_config.ownUpdate.confirmMs),
-               most = std::chrono::milliseconds(m_config.ownUpdate.timeoutMs);
+    const auto lasts = std::chrono::milliseconds(m_config.ownUpdate.confirmMs);
+    const auto most = std::chrono::milliseconds(m_config.ownUpdate.timeoutMs);
     const auto start = Clock::now();
     auto since = start;
     std::vector<std::int64_t> before;
@@ -393,11 +391,12 @@ std::string AgentEngine::staysUp(const std::string& folder, const std::atomic<bo
     {
         const std::vector<std::int64_t> now = OpenPrograms::in(folder);
 
-        const bool same = std::ranges::any_of(now,
-                                              [&](std::int64_t pid)
-                                              {
-                                                  return std::ranges::find(before, pid) != before.end();
-                                              });
+        const auto matches = [&](std::int64_t pid)
+        {
+            return std::ranges::find(before, pid) != before.end();
+        };
+
+        const bool same = std::ranges::any_of(now, matches);
         if (!same)
         {
             since = Clock::now();
@@ -454,15 +453,14 @@ bool AgentEngine::installLater(const fleet::Command& command)
     }
 
     m_late.push_back({ command, m_commandApprovedBy, m_checking });
-    m_scheduler->post(
-        [this]
-        {
-            checkNow();
-        });
+    const auto path = [this]
+    {
+        checkNow();
+    };
+
+    m_scheduler->post(path);
     return true;
 }
-
-// ---------------------------------------------------------------- choosing
 
 std::string AgentEngine::choose(const std::string& product, Chosen::By by)
 {
@@ -576,7 +574,8 @@ bool AgentEngine::systemInstalled(const std::string& product, const std::string&
     return true;
 }
 
-// A signed packages command changed something the catalogue has: from now on it is one of this machine's packages, or no longer.
+// A signed packages command changed something the catalogue has: from now on it is one of this machine's packages, or
+// no longer.
 void AgentEngine::systemChanged(const fleet::Packages& p, const PackageJob::Result& r)
 {
     rememberVersions(r);
@@ -615,8 +614,6 @@ void AgentEngine::systemChanged(const fleet::Packages& p, const PackageJob::Resu
 
     softwareChanged();
 }
-
-// ---------------------------------------------------------------- what a person here may do
 
 AgentEngine::Here AgentEngine::here() const
 {
@@ -704,7 +701,8 @@ AgentEngine::Offer AgentEngine::offerOf(const std::string& id, const Here& h) co
         f.target = targetOf(*f.package, *f.grant, h, &o.version);
     }
 
-    const auto now = Version::parse(o.installed), next = Version::parse(o.version);
+    const auto now = Version::parse(o.installed);
+    const auto next = Version::parse(o.version);
     f.newer = !o.system && now && next && *now < *next && f.target.empty();
 
     if (f.grant && f.grant->kind == Grant::Kind::System)
@@ -864,7 +862,8 @@ Json AgentEngine::portal(std::size_t offset) const
     const Here h = here();
     const std::vector<std::string> ids = shownPackages(h);
     Json packages = Json::Array{};
-    std::size_t bytes = 0, at = std::min(offset, ids.size());
+    std::size_t bytes = 0;
+    std::size_t at = std::min(offset, ids.size());
 
     for (; at < ids.size() && bytes < kPageBytes; ++at)
     {
@@ -1045,8 +1044,6 @@ std::string AgentEngine::portalRequest(const std::string& id, const std::string&
     return {};
 }
 
-// ---------------------------------------------------------------- what the fleet puts here
-
 AssignedRecord AgentEngine::assignedRecord() const
 {
     return AssignedRecord::parse(m_db.setting(kAssigned));
@@ -1155,8 +1152,6 @@ void AgentEngine::putAssigned(const std::string& id, const Offer& offer)
     }
 }
 
-// ---------------------------------------------------------------- removing
-
 std::string AgentEngine::portalRemove(const std::string& id)
 {
     if (const std::string why = removeRefusal(id, true); !why.empty())
@@ -1210,38 +1205,38 @@ void AgentEngine::removeSystem(const std::string& product, const std::string& co
         { { m_chosen->find(product)->product.package, {} } }
     };
 
-    m_packages->submit(product, p, x,
-                       [this, product, command](const PackageJob::Result& r)
-                       {
-                           const bool ok = r.outcome == "applied";
-                           rememberVersions(r);
+    auto done = [this, product, command](const PackageJob::Result& r)
+    {
+        const bool ok = r.outcome == "applied";
+        rememberVersions(r);
 
-                           if (ok)
-                           {
-                               m_chosen->forget(product);
-                               m_systemVersions.erase(product);
-                           }
-                           else
-                           {
-                               softwareFailed(product, "remove");
-                           }
+        if (ok)
+        {
+            m_chosen->forget(product);
+            m_systemVersions.erase(product);
+        }
+        else
+        {
+            softwareFailed(product, "remove");
+        }
 
-                           record(ok ? "info" : "warn", product,
-                                  ok ? "removed"
-                                     : "not removed: " + r.code + (r.detail.empty() ? "" : " (" + r.detail + ")"));
+        record(ok ? "info" : "warn", product,
+               ok ? "removed" : "not removed: " + r.code + (r.detail.empty() ? "" : " (" + r.detail + ")"));
 
-                           if (!command.empty())
-                           {
-                               reportPackages(command, r);
-                           }
+        if (!command.empty())
+        {
+            reportPackages(command, r);
+        }
 
-                           softwareChanged();
+        softwareChanged();
 
-                           if (!busy())
-                           {
-                               notifyIdle();
-                           }
-                       });
+        if (!busy())
+        {
+            notifyIdle();
+        }
+    };
+
+    m_packages->submit(product, p, x, std::move(done));
     softwareChanged();
 }
 
@@ -1271,36 +1266,39 @@ void AgentEngine::phaseRemove(Job& j)
         &j.cancel
     };
 
-    j.thread = std::thread(
-        [this, w = std::move(w)]
+    auto work = [this, w = std::move(w)]
+    {
+        Removal::Host host;
+        host.line = [this, id = w.job](const std::string& l)
         {
-            Removal::Host host;
-            host.line = [this, id = w.job](const std::string& l)
+            auto l1 = [this, l](Job& j)
             {
-                postToJob(id,
-                          [this, l](Job& j)
-                          {
-                              jobLine(j, l);
-                          });
+                jobLine(j, l);
             };
 
-            host.progress = [this, id = w.job](int i, int n, const std::string& d)
+            postToJob(id, std::move(l1));
+        };
+
+        host.progress = [this, id = w.job](int i, int n, const std::string& d)
+        {
+            auto l1 = [this, i, n, d](Job& j)
             {
-                postToJob(id,
-                          [this, i, n, d](Job& j)
-                          {
-                              progress(j, "remove", n > 0 ? double(i) / n : 0, d,
-                                       Json().set("opIndex", i).set("opCount", n));
-                          });
+                progress(j, "remove", n > 0 ? double(i) / n : 0, d, Json().set("opIndex", i).set("opCount", n));
             };
 
-            const Removal::Result r = Removal::run(w, host);
-            postToJob(w.job,
-                      [this, r](Job&)
-                      {
-                          finishRemoval(r);
-                      });
-        });
+            postToJob(id, std::move(l1));
+        };
+
+        const Removal::Result r = Removal::run(w, host);
+        auto l2 = [this, r](Job&)
+        {
+            finishRemoval(r);
+        };
+
+        postToJob(w.job, std::move(l2));
+    };
+
+    j.thread = std::thread(std::move(work));
 }
 
 // When it worked, the worker has already forgotten the product, in one step with the job: here it is only said.
@@ -1323,11 +1321,12 @@ void AgentEngine::finishRemoval(const Removal::Result& r)
 
     m_pauseUntil.erase(leaseKey({ j.spec.logId, 0 }));
     m_pauseUntil.erase(leaseKey({ {}, j.id }));
-    std::erase_if(m_queue,
-                  [&](const Spec& s)
-                  {
-                      return s.product == product;
-                  });
+    const auto hasProduct = [&](const Spec& s)
+    {
+        return s.product == product;
+    };
+
+    std::erase_if(m_queue, hasProduct);
     m_targetInfo.erase(product);
     m_lastResolution.erase(product);
     m_failedTarget.erase(product);
@@ -1349,8 +1348,6 @@ void AgentEngine::finishRemoval(const Removal::Result& r)
         notifyIdle();
     }
 }
-
-// ---------------------------------------------------------------- report.software
 
 // What was chosen here and which catalogue this machine has, when that changed and once a day.
 void AgentEngine::maybeQueueSoftware()

@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HelpRequest.h                                                                       |
+// | Description: Somebody at a computer asks whoever looks after it for help: a subject from a short |
+// |              list, a note, and, only when they ticked it, the last problems of Updraft's own     |
+// |              history.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -13,9 +21,10 @@
 namespace updraft
 {
 
-// Somebody at a computer asks whoever looks after it for help: a subject from a short list, a note, and, only when they ticked it, the last
-// problems of Updraft's own history. It goes to the fleet server like a report ({"type":"help_request", machine, "request":{...}}); an answer
-// is a signed message. What became of it comes back with the answer to a report (HelpState). Server, agents and old clients share it.
+// Somebody at a computer asks whoever looks after it for help: a subject from a short list, a note, and, only when they
+// ticked it, the last problems of Updraft's own history. It goes to the fleet server like a report
+// ({"type":"help_request", machine, "request":{...}}); an answer is a signed message. What became of it comes back with
+// the answer to a report (HelpState). Server, agents and old clients share it.
 struct UPDRAFT_MODEL_EXPORT HelpRequest
 {
     static constexpr std::size_t kNote = 1000; // characters
@@ -25,12 +34,15 @@ struct UPDRAFT_MODEL_EXPORT HelpRequest
 
     struct Subject
     {
-        const char *code, *text;
+        const char* code;
+        const char* text;
     };
 
     struct Problem
     {
-        std::string at, text; // ISO, and one line
+        // ISO, and one line
+        std::string at;
+        std::string text;
         bool operator==(const Problem&) const = default;
     };
 
@@ -39,8 +51,8 @@ struct UPDRAFT_MODEL_EXPORT HelpRequest
     std::string subject; // a code of subjects()
     std::string note;    // may be empty unless the subject is "other"
     std::vector<Problem> problems;
-    // A wish to administer the computer for a time has the subject "rights", which is not in subjects(). The agent fills these in: the
-    // account by the system's word, never the window's.
+    // A wish to administer the computer for a time has the subject "rights", which is not in subjects(). The agent
+    // fills these in: the account by the system's word, never the window's.
     std::string account;
     std::int64_t minutes = 0;
 
@@ -59,29 +71,9 @@ struct UPDRAFT_MODEL_EXPORT HelpRequest
     base::Json toJson() const;
     static std::optional<HelpRequest> read(const base::Json& j); // null when any of it is not as it should be
     bool operator==(const HelpRequest&) const = default;
-};
 
-// What became of a request, by the fleet server's word: shown, and nothing follows from it.
-struct UPDRAFT_MODEL_EXPORT HelpState
-{
-    static constexpr std::size_t kMost = 20;
-    enum class State
-    {
-        Sent,
-        Taken,
-        Closed
-    };
-    std::string id;
-    State state = State::Sent;
-    std::string at; // since when
-
-    static const char* name(State s);
-    static std::optional<State> stateOf(std::string_view name);
-    base::Json toJson() const;
-    static std::optional<std::vector<HelpState>> read(const base::Json& list);
-    static std::string
-    seen(const base::Json& list); // a short mark of a list, to tell whether there is news; "" for an empty one
-    bool operator==(const HelpState&) const = default;
+    static bool control(char c, bool lines);
+    static bool plain(const std::string& s, std::size_t most, bool lines);
 };
 
 } // namespace updraft

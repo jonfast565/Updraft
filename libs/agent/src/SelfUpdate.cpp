@@ -5,6 +5,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/swap/Phases.h"
 
 #include <filesystem>
 
@@ -20,16 +21,18 @@ SelfUpdate::SelfUpdate(const AgentConfig& config, StateDb& db, io::Scheduler& sc
       m_confirm(scheduler),
       m_poll(scheduler)
 {
-    m_confirm.setCallback(
-        [this]
-        {
-            confirm();
-        });
-    m_poll.setCallback(
-        [this]
-        {
-            poll();
-        });
+    const auto callback = [this]
+    {
+        confirm();
+    };
+
+    m_confirm.setCallback(callback);
+    const auto l1 = [this]
+    {
+        poll();
+    };
+
+    m_poll.setCallback(l1);
     m_poll.setRepeating(true);
 }
 
@@ -120,9 +123,9 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
     return true;
 }
 
-// What the helper needs and a fresh system may lack goes with its copy, and it looks for that beside itself. Windows: the MSVC runtime,
-// from the agent's own folder. A Mac: the libraries of others that the agent's package brings, from lib/ beside bin/. Elsewhere none.
-// Our own libraries are in the helper itself: it is about to replace them.
+// What the helper needs and a fresh system may lack goes with its copy, and it looks for that beside itself. Windows:
+// the MSVC runtime, from the agent's own folder. A Mac: the libraries of others that the agent's package brings, from
+// lib/ beside bin/. Elsewhere none. Our own libraries are in the helper itself: it is about to replace them.
 std::vector<std::string> SelfUpdate::runtimeFiles(const std::string& dir)
 {
     std::vector<std::string> out;
@@ -337,7 +340,9 @@ void SelfUpdate::reconcile()
 void SelfUpdate::recordCommitted(const SwapPlan& plan, const SwapState& st, const std::optional<JobRecord>& job,
                                  ProductRecord& rec)
 {
-    const std::string &product = plan.product, &from = plan.from, &to = plan.to;
+    const std::string& product = plan.product;
+    const std::string& from = plan.from;
+    const std::string& to = plan.to;
     const InstallLog oldLog = from.empty() ? InstallLog() : InstallLogs::read(m_db, product, from);
     InstallLogs::replace(m_db, product, to, st.installLog);
 

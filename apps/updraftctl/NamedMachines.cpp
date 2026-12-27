@@ -1,9 +1,9 @@
 #include "NamedMachines.h"
 
-#include "Fleet.h"
+#include "FleetCommand.h"
 #include "Question.h"
-#include "updraft/model/MachineName.h"
 #include "updraft/model/ApproverLabel.h"
+#include "updraft/model/MachineName.h"
 
 #include <algorithm>
 #include <iostream>
@@ -54,11 +54,12 @@ std::string NamedMachines::doubtThat(const std::string& id, const std::string& t
         return "it can't be told here whether anybody vouched for this name";
     }
 
-    const auto it = std::find_if(m_enrolled.begin(), m_enrolled.end(),
-                                 [&](const auto& m)
-                                 {
-                                     return m.machine == id;
-                                 });
+    const auto hasMachine = [&](const auto& m)
+    {
+        return m.machine == id;
+    };
+
+    const auto it = std::ranges::find_if(m_enrolled, hasMachine);
     return it != m_enrolled.end() && it->believed() && it->called(typed)
                ? std::string()
                : "nobody vouched for this name: the fleet server says so";
@@ -68,7 +69,8 @@ void NamedMachines::show(const std::vector<std::string>& ids) const
 {
     for (const std::string& id : ids)
     {
-        const std::string called = name(id), why = doubt(id);
+        const std::string called = name(id);
+        const std::string why = doubt(id);
         std::cerr << "  " << ApproverLabel::revealed(id) << "  "
                   << (called.empty() ? "-" : ApproverLabel::revealed(called)) << (why.empty() ? "" : "  (" + why + ")")
                   << "\n";

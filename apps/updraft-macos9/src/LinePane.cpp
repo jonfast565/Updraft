@@ -57,7 +57,8 @@ LinePane::LinePane(WindowPtr window, const Rect& frame)
       m_frame(frame)
 {
     constexpr short kEndless = 8000; // the line goes on to the right, and TextEdit scrolls it
-    Rect view = frame, text;
+    Rect view = frame;
+    Rect text;
     InsetRect(&view, 4, 3);
     text = view;
     text.right = short(text.left + kEndless);

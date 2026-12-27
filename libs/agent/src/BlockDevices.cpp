@@ -31,7 +31,7 @@ std::vector<std::string> BlockDevices::list(const std::string& dir) const
         out.push_back(Fs::utf8(it->path().filename()));
     }
 
-    std::sort(out.begin(), out.end());
+    std::ranges::sort(out);
     return out;
 }
 
@@ -98,8 +98,9 @@ std::string BlockDevices::byNumber(const std::string& majorMinor) const
 
 std::string BlockDevices::byPath(const std::string& source) const
 {
-    const std::string mapper = "/dev/mapper/", dev = "/dev/";
+    const std::string mapper = "/dev/mapper/";
 
+    const std::string dev = "/dev/";
     if (!source.starts_with(mapper))
     {
         return source.starts_with(dev) && !dirOf(source.substr(dev.size())).empty() ? source.substr(dev.size())
@@ -122,7 +123,7 @@ std::vector<std::string> BlockDevices::btrfsMembers(const std::string& name) con
     for (const std::string& volume : list("/sys/fs/btrfs"))
     {
         const std::vector<std::string> members = list("/sys/fs/btrfs/" + volume + "/devices");
-        if (std::find(members.begin(), members.end(), name) != members.end())
+        if (std::ranges::find(members, name) != members.end())
         {
             return members;
         }
@@ -188,13 +189,12 @@ BlockDevices::Luks BlockDevices::luks(const std::string& name, int depth) const
     }
 
     static const char* const kDisks[] = { "sd", "nvme", "vd", "hd", "xvd", "mmcblk" };
-    return std::any_of(std::begin(kDisks), std::end(kDisks),
-                       [&](const char* p)
-                       {
-                           return name.starts_with(p);
-                       })
-               ? Luks::No
-               : Luks::Unknown;
+    const auto matches = [&](const char* p)
+    {
+        return name.starts_with(p);
+    };
+
+    return std::any_of(std::begin(kDisks), std::end(kDisks), matches) ? Luks::No : Luks::Unknown;
 }
 
 } // namespace updraft::agent

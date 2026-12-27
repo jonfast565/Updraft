@@ -1,5 +1,8 @@
 #include "updraft/fleet_ui/SecurityFacts.h"
 
+#include "Shown.h"
+
+#include <QJsonValue>
 #include <QLocale>
 #include <QMap>
 
@@ -10,12 +13,6 @@ namespace updraft::fleet_ui
 
 namespace
 {
-
-struct Shown
-{
-    const char *fact, *name;
-    bool macOnly;
-};
 
 const Shown kShown[] =
 {
@@ -71,7 +68,7 @@ const Shown kShown[] =
     },
 };
 
-} // namespace
+}
 
 QString SecurityFacts::unknownText(const QString& reason)
 {
@@ -129,7 +126,8 @@ QString SecurityFacts::ageText(double seconds)
     struct Step
     {
         double seconds;
-        const char *one, *many;
+        const char* one;
+        const char* many;
     };
 
     static const Step steps[] =
@@ -263,11 +261,12 @@ QList<std::pair<QString, QString>> SecurityFacts::described(const QJsonObject& f
 {
     QList<std::pair<QString, QString>> out;
 
-    if (std::none_of(std::begin(kShown), std::end(kShown),
-                     [&](const Shown& s)
-                     {
-                         return facts.contains(QLatin1String(s.fact));
-                     }))
+    const auto matches = [&](const Shown& s)
+    {
+        return facts.contains(QLatin1String(s.fact));
+    };
+
+    if (std::none_of(std::begin(kShown), std::end(kShown), matches))
     {
         return out;
     }

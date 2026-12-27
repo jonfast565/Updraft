@@ -27,11 +27,12 @@ ExceptionStore::Map ExceptionStore::all() const
 ExceptionStore::Map ExceptionStore::inForce(TimePoint now) const
 {
     Map out = all();
-    std::erase_if(out,
-                  [&](const auto& e)
-                  {
-                      return !e.second.inForce(now);
-                  });
+    const auto matches = [&](const auto& e)
+    {
+        return !e.second.inForce(now);
+    };
+
+    std::erase_if(out, matches);
     return out;
 }
 
@@ -78,11 +79,12 @@ bool ExceptionStore::dropChanged(const std::vector<ComplianceRule>& before,
 {
     for (const ComplianceRule& old : before)
     {
-        const auto now = std::find_if(after.begin(), after.end(),
-                                      [&](const ComplianceRule& r)
-                                      {
-                                          return r.id == old.id;
-                                      });
+        const auto hasId = [&](const ComplianceRule& r)
+        {
+            return r.id == old.id;
+        };
+
+        const auto now = std::ranges::find_if(after, hasId);
         if (now != after.end() && RuleException::sameTest(old, *now))
         {
             continue;

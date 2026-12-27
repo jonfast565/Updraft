@@ -56,17 +56,18 @@ void IconPane::draw(bool active) const
 
 void IconPane::drawItem(int index) const
 {
-    const int row = index / columns() - m_bar.value(), left = m_frame.left + 1 + index % columns() * kWide,
-              top = m_frame.top + 2 + row * kHigh;
+    const int row = index / columns() - m_bar.value();
+    const int left = m_frame.left + 1 + index % columns() * kWide;
+    const int top = m_frame.top + 2 + row * kHigh;
     const Item& item = m_items[std::size_t(index)];
     m_picture(index, { short(top + 1), short(left + (kWide - kIcon) / 2) });
-    const std::vector<std::string> lines = item.state.empty()
-                                               ? legacy::Shelf::wrapped(item.name,
-                                                                        [](const std::string& s)
-                                                                        {
-                                                                            return Ink::width(s) <= kWide - 8;
-                                                                        })
-                                               : std::vector{ item.name };
+    const auto fits = [](const std::string& s)
+    {
+        return Ink::width(s) <= kWide - 8;
+    };
+
+    const std::vector<std::string> lines =
+        item.state.empty() ? legacy::Shelf::wrapped(item.name, fits) : std::vector{ item.name };
     const int first = top + kIcon + kLine;
 
     if (!item.state.empty())
@@ -114,7 +115,8 @@ void IconPane::drawItems() const
     Ink::use(Ink::kWhite);
     PaintRect(&r);
 
-    const int first = m_bar.value() * columns(), end = std::min(int(m_items.size()), first + page() + columns());
+    const int first = m_bar.value() * columns();
+    const int end = std::min(int(m_items.size()), first + page() + columns());
     for (int i = first; i < end; ++i)
     {
         drawItem(i);
@@ -127,8 +129,8 @@ void IconPane::drawItems() const
 
 void IconPane::click(Point at)
 {
-    const int column = (at.h - m_frame.left - 1) / kWide,
-              index = ((at.v - m_frame.top - 2) / kHigh + m_bar.value()) * columns() + column;
+    const int column = (at.h - m_frame.left - 1) / kWide;
+    const int index = ((at.v - m_frame.top - 2) / kHigh + m_bar.value()) * columns() + column;
     m_chosen = column < columns() && index < int(m_items.size()) ? index : -1;
     drawItems();
 }

@@ -1,8 +1,11 @@
 #include "updraft/agent/PackageManager.h"
 
+#include "Backend.h"
 #include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent/PostureFact.h"
 #include "updraft/agent/PostureParser.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -17,13 +20,6 @@ using base::Text;
 
 namespace
 {
-
-struct Backend
-{
-    Kind kind;
-    const char *name, *tool; // `tool` tells that it is installed
-    bool root, versions;
-};
 
 const Backend kBackends[] =
 {
@@ -80,22 +76,25 @@ const Backend kBackends[] =
 
 const Backend& backend(Kind k)
 {
-    return *std::find_if(std::begin(kBackends), std::end(kBackends),
-                         [k](const Backend& b)
-                         {
-                             return b.kind == k;
-                         });
-}
+    auto hasKind = [k](const Backend& b)
+    {
+        return b.kind == k;
+    };
 
-bool rpmFamily(Kind k)
-{
-    return k == Kind::Dnf || k == Kind::Yum || k == Kind::Zypper;
+    return *std::find_if(std::begin(kBackends), std::end(kBackends), std::move(hasKind));
 }
 
 const Argv kAptLock = { "-o", "DPkg::Lock::Timeout=300" };
 
+}
+
+bool PackageManager::rpmFamily(Kind k)
+{
+    return k == Kind::Dnf || k == Kind::Yum || k == Kind::Zypper;
+}
+
 // name=version (apt, zypper), name-version (dnf, yum), or the name alone.
-std::string spec(Kind k, const fleet::PackageRef& r)
+std::string PackageManager::spec(Kind k, const fleet::PackageRef& r)
 {
     if (r.version.empty())
     {
@@ -105,7 +104,7 @@ std::string spec(Kind k, const fleet::PackageRef& r)
     return r.name + (k == Kind::Dnf || k == Kind::Yum ? "-" : "=") + r.version;
 }
 
-Argv withRefs(Argv head, Kind k, const std::vector<fleet::PackageRef>& refs)
+Argv PackageManager::withRefs(Argv head, Kind k, const std::vector<fleet::PackageRef>& refs)
 {
     for (const auto& r : refs)
     {
@@ -116,7 +115,7 @@ Argv withRefs(Argv head, Kind k, const std::vector<fleet::PackageRef>& refs)
 }
 
 // Rows of "<system>    bash  5.3.015-1  x86_64" below a heading, or "No matching packages found."
-std::optional<std::string> pkgmanVersion(const std::string& output, const std::string& name)
+std::optional<std::string> PackageManager::pkgmanVersion(const std::string& output, const std::string& name)
 {
     if (output.starts_with("No matching packages"))
     {
@@ -139,8 +138,6 @@ std::optional<std::string> pkgmanVersion(const std::string& output, const std::s
 
     return std::string();
 }
-
-} // namespace
 
 std::string PackageManager::name(Kind k)
 {
@@ -233,12 +230,12 @@ std::vector<int> PackageManager::appInstallerVersion(const std::string& folder)
 
     for (const std::string& part : Text::split(rest.substr(0, rest.find('_')), '.'))
     {
-        if (part.empty() || part.size() > 9 ||
-            !std::all_of(part.begin(), part.end(),
-                         [](char c)
-                         {
-                             return c >= '0' && c <= '9';
-                         }))
+        const auto matches = [](char c)
+        {
+            return c >= '0' && c <= '9';
+        };
+
+        if (part.empty() || part.size() > 9 || !std::ranges::all_of(part, matches))
         {
             return {};
         }
@@ -448,7 +445,8 @@ Argv PackageManager::upgrade(Kind k, const std::vector<fleet::PackageRef>& refs)
     case Kind::Pkgman:
         return withRefs({ "pkgman", "update", "-y" }, k, refs);
     case Kind::Winget:
-    { // machine-wide and from the community source, as install does; never --allow-reboot
+    {
+        // machine-wide and from the community source, as install does; never --allow-reboot
         Argv a =
         {
             "winget", "upgrade", "--silent", "--disable-interactivity", "--accept-package-agreements",
@@ -574,7 +572,8 @@ std::optional<int> PackageManager::compareEpochs(Kind k, const std::string& a, c
         return std::nullopt;
     }
 
-    std::int64_t x = 0, y = 0;
+    std::int64_t x = 0;
+    std::int64_t y = 0;
     const auto read = [](const std::string& v, std::int64_t* n)
     {
         const auto colon = v.find(':');
@@ -630,10 +629,12 @@ std::optional<int> PackageManager::compareFrom(Kind k, const std::string& output
 
 std::optional<int> PackageManager::compareNumbers(const std::string& a, const std::string& b)
 {
-    const auto x = Text::split(a, '.'), y = Text::split(b, '.');
+    const auto x = Text::split(a, '.');
+    const auto y = Text::split(b, '.');
     for (std::size_t i = 0; i < std::max(x.size(), y.size()); ++i)
     {
-        std::int64_t m = 0, n = 0;
+        std::int64_t m = 0;
+        std::int64_t n = 0;
 
         if ((i < x.size() && !Text::toInt64(x[i], &m)) || (i < y.size() && !Text::toInt64(y[i], &n)) || m < 0 || n < 0)
         {

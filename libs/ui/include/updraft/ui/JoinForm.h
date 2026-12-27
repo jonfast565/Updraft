@@ -1,4 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        JoinForm.h                                                                          |
+// | Description: This computer becomes a machine of a fleet: its server, the fleet's root            |
+// |              certificate, whose fingerprint a person compares, and a code.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Url.h"
 #include "updraft/ui/AgentHelper.h"
 #include "updraft/ui/Export.h"
 
@@ -11,8 +19,8 @@
 namespace updraft::ui
 {
 
-// This computer becomes a machine of a fleet: its server, the fleet's root certificate, whose fingerprint a person compares, and a code. The
-// settings file the console saves for a code has all three.
+// This computer becomes a machine of a fleet: its server, the fleet's root certificate, whose fingerprint a person
+// compares, and a code. The settings file the console saves for a code has all three.
 class UPDRAFT_UI_EXPORT JoinForm : public QObject
 {
     Q_OBJECT
@@ -72,14 +80,24 @@ signals:
     void joined(const QString& text);
 
 private:
+    static bool here(const base::Url& u);
+
     void take(const std::string& text);
     void put(QString* field, const QString& text);
     std::string request() const;
     Pick m_pick;
     AgentHelper::Run m_run = &AgentHelper::run;
-    std::string m_program, m_config, m_pem;
-    QString m_server, m_code, m_print, m_rootProblem, m_refused;
-    bool m_everybody = true, m_compared = false, m_busy = false;
+    std::string m_program;
+    std::string m_config;
+    std::string m_pem;
+    QString m_server;
+    QString m_code;
+    QString m_print;
+    QString m_rootProblem;
+    QString m_refused;
+    bool m_everybody = true;
+    bool m_compared = false;
+    bool m_busy = false;
 };
 
 } // namespace updraft::ui

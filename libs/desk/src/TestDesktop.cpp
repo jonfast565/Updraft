@@ -1,5 +1,10 @@
 #include "updraft/desk/TestDesktop.h"
 
+#include "Arrow.h"
+#include "Page.h"
+#include "Parts.h"
+#include "TestPaint.h"
+#include "updraft/desk/Pixels.h"
 #include "updraft/desk/PointerPack.h"
 
 #include <algorithm>
@@ -80,11 +85,12 @@ bool TestDesktop::startCapture(int display, int maxFps, FrameSink sink, std::str
     }
 
     m_capturing = true;
-    m_thread = std::thread(
-        [this, display, fps = std::min(maxFps, m_opt.fps), sink = std::move(sink)]
-        {
-            draw(display, fps, sink);
-        });
+    auto work = [this, display, fps = std::min(maxFps, m_opt.fps), sink = std::move(sink)]
+    {
+        draw(display, fps, sink);
+    };
+
+    m_thread = std::thread(std::move(work));
     return true;
 }
 
@@ -142,130 +148,6 @@ void TestDesktop::draw(int display, int fps, FrameSink sink)
         sink(std::move(f));
     }
 }
-
-namespace
-{
-
-// The moving parts: a window crossing the screen, a block of scrolling "text" and a small clock.
-struct Parts
-{
-    int w, h;
-
-    Rect window(int frame) const { return { w / 10 + frame * w / 160, h / 6 + frame * h / 240, w * 2 / 5, h * 2 / 5 }; }
-
-    Rect text() const { return { w * 11 / 20, h / 8, w * 2 / 5, h / 2 }; }
-
-    Rect clock() const { return { w - 200, h - 60, 180, 40 }; }
-};
-
-void fill(Picture& p, Rect r, std::uint32_t colour)
-{
-    r = r.clipped(p.width(), p.height());
-
-    for (int y = r.y; y < r.y + r.height; ++y)
-    {
-        auto* row = reinterpret_cast<std::uint32_t*>(p.data() + std::ptrdiff_t(y) * p.stride());
-        std::fill(row + r.x, row + r.x + r.width, colour);
-    }
-}
-
-} // namespace
-
-namespace
-{
-
-// The pointer everybody knows, 12 by 19.
-struct Arrow
-{
-    static PointerShape shape()
-    {
-        PointerShape p;
-        p.width = 12;
-        p.height = 19;
-
-        for (int y = 0; y < p.height; ++y)
-        {
-            for (int x = 0; x < p.width; ++x)
-            {
-                p.argb.push_back(x > y || y > 16 || (y > 11 && x > 6) ? 0
-                                 : x == 0 || x == y || y == 16        ? 0xFF000000u
-                                                                      : 0xFFFFFFFFu);
-            }
-        }
-
-        return p;
-    }
-};
-
-// A desk with a window of text on it.
-class Page
-{
-public:
-    Page(int width, int height)
-        : m_picture(TestDesktop::pattern(width, height, 0, 0)),
-          m_text{ width / 12, height / 10, width * 5 / 6, height * 4 / 5 }
-    {
-        fill(0);
-    }
-
-    std::shared_ptr<Picture> picture() const { return std::make_shared<Picture>(*m_picture); }
-
-    std::vector<Rect> typeLetter(int n)
-    {
-        const int across = m_text.width / 9 - 4, down = m_text.height / kLine - 2;
-        const Rect at{ m_text.x + 12 + n % across * 9, m_text.y + (n / across % down) * kLine + 4, 9, 13 };
-        letter(at.x, at.y, std::uint32_t(n) * 2654435761u);
-        return { at };
-    }
-
-    std::vector<Rect> scroll(int lines) { return fill(m_first += lines); }
-
-    std::vector<Rect> otherWindow(bool second) { return fill(second ? 5000 : 0); }
-
-private:
-    static constexpr int kLine = 18;
-
-    std::vector<Rect> fill(int first)
-    {
-        updraft::desk::fill(*m_picture, m_text, 0xFFFBFBFAu);
-
-        for (int line = 0; (line + 1) * kLine < m_text.height; ++line)
-        {
-            std::uint32_t seed = std::uint32_t(first + line) * 2654435761u + 17;
-            const int length = int(seed >> 24) % (m_text.width / 9 - 4);
-            for (int i = 0; i < length; ++i)
-            {
-                seed = seed * 1664525u + 1013904223u;
-
-                if ((seed >> 28) >= 3)
-                {
-                    letter(m_text.x + 12 + i * 9, m_text.y + line * kLine + 4, seed);
-                }
-            }
-        }
-
-        return { m_text };
-    }
-
-    void letter(int x, int y, std::uint32_t seed)
-    {
-        for (int dy = 0; dy < 11; dy += 2)
-        {
-            if ((seed >> dy) & 1)
-            {
-                updraft::desk::fill(*m_picture,
-                                    { x + int(seed >> (12 + dy) & 1), y + dy, int(2 + ((seed >> 20) & 5)), 2 },
-                                    0xFF202428u);
-            }
-        }
-    }
-
-    std::shared_ptr<Picture> m_picture;
-    Rect m_text;
-    int m_first = 0;
-};
-
-} // namespace
 
 void TestDesktop::perform(int fps, const FrameSink& sink)
 {
@@ -412,7 +294,7 @@ std::shared_ptr<Picture> TestDesktop::pattern(int width, int height, int frame, 
     }
 
     const Rect text = parts.text();
-    fill(*out, text, 0xFFF7F7F5u);
+    TestPaint::fill(*out, text, 0xFFF7F7F5u);
 
     for (int line = 0; line * 18 < text.height; ++line)
     {
@@ -430,18 +312,19 @@ std::shared_ptr<Picture> TestDesktop::pattern(int width, int height, int frame, 
             {
                 if ((seed >> dy) & 1)
                 {
-                    fill(*out, Rect{ text.x + x, text.y + line * 18 + dy + 3, int(2 + ((seed >> 20) & 5)), 2 },
-                         0xFF202428u);
+                    TestPaint::fill(*out,
+                                    Rect{ text.x + x, text.y + line * 18 + dy + 3, int(2 + ((seed >> 20) & 5)), 2 },
+                                    0xFF202428u);
                 }
             }
         }
     }
 
     const Rect win = parts.window(frame);
-    fill(*out, win, 0xFFE9EDF2u);
-    fill(*out, Rect{ win.x, win.y, win.width, 28 }, 0xFF2563EBu);
-    fill(*out, Rect{ win.x + 20, win.y + 50, (win.width - 40) * (frame + 1) / 24, 16 }, 0xFF16A34Au);
-    fill(*out, parts.clock(), (frame & 1) ? 0xFFFFFFFFu : 0xFFFFD166u);
+    TestPaint::fill(*out, win, 0xFFE9EDF2u);
+    TestPaint::fill(*out, Rect{ win.x, win.y, win.width, 28 }, 0xFF2563EBu);
+    TestPaint::fill(*out, Rect{ win.x + 20, win.y + 50, (win.width - 40) * (frame + 1) / 24, 16 }, 0xFF16A34Au);
+    TestPaint::fill(*out, parts.clock(), (frame & 1) ? 0xFFFFFFFFu : 0xFFFFD166u);
     return out;
 }
 
@@ -453,7 +336,8 @@ std::vector<Rect> TestDesktop::changed(int width, int height, int frame)
         height
     };
 
-    const Rect a = parts.window(frame - 1), b = parts.window(frame);
+    const Rect a = parts.window(frame - 1);
+    const Rect b = parts.window(frame);
     return { { a.x, a.y, b.x + b.width - a.x, b.y + b.height - a.y }, parts.text(), parts.clock() };
 }
 
@@ -488,17 +372,18 @@ bool TestDesktop::inject(const InputEvent& e, std::string* err)
 void TestDesktop::releaseAll()
 {
     const std::lock_guard lock(m_lock);
-    m_held.release(
-        [this](const InputEvent& e)
+    const auto version = [this](const InputEvent& e)
+    {
+        if (m_keepsKeys)
         {
-            if (m_keepsKeys)
-            {
-                return false;
-            }
+            return false;
+        }
 
-            m_injected.push_back({ e, Clock::now() });
-            return true;
-        });
+        m_injected.push_back({ e, Clock::now() });
+        return true;
+    };
+
+    m_held.release(version);
 }
 
 void TestDesktop::onEnded(EndedFn f)

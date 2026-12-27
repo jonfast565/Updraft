@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Collector.h                                                                         |
+// | Description: The files of a signed collect command: which ones the names mean is in the settings |
+// |              (collect.entries).                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/bundle/BundlePack.h"
 #include "updraft/fleet/Collect.h"
@@ -11,14 +18,16 @@
 namespace updraft::legacy
 {
 
-// The files of a signed collect command: which ones the names mean is in the settings (collect.entries). Not compressed, so of long logs it
-// sends a shorter end than the agent does.
+// The files of a signed collect command: which ones the names mean is in the settings (collect.entries). Not
+// compressed, so of long logs it sends a shorter end than the agent does.
 class UPDRAFT_LEGACY_EXPORT Collector
 {
 public:
     struct Made
     {
-        std::string code, archive, summary;
+        std::string code;
+        std::string archive;
+        std::string summary;
     }; // code: "" | nothing | too-large
 
     // `folder`: this client's own, which nothing is taken from: its key is there.
@@ -34,8 +43,10 @@ public:
 private:
     struct Found
     {
-        std::string path, name;
-        std::int64_t size = 0, changed = 0;
+        std::string path;
+        std::string name;
+        std::int64_t size = 0;
+        std::int64_t changed = 0;
     };
 
     struct Entry

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HistoryModel.h                                                                      |
+// | Description: What happened on this computer, newest first and by day: the installs, and what the |
+// |              agent noted.                                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 #include "updraft/ui/QtAgentClient.h"
@@ -51,9 +58,13 @@ public:
     struct Entry
     {
         QDateTime at;
-        QString result, title, took, text;
+        QString result;
+        QString title;
+        QString took;
+        QString text;
         ui_style::Tone tone = ui_style::Tone::Neutral;
-        bool install = false, problem = false;
+        bool install = false;
+        bool problem = false;
         bool fetched = false; // only downloaded so far: not among the installs
         QString key;          // the same entry after a refresh
         bool operator==(const Entry&) const = default;
@@ -111,7 +122,8 @@ private:
     QtAgentClient* m_agent;
     QList<Entry> m_entries;
     Show m_show = Installs;
-    QString m_current, m_search;
+    QString m_current;
+    QString m_search;
     bool m_picked = false; // an older one was picked; else the newest is shown
 };
 

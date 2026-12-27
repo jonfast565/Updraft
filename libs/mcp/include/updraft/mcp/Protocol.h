@@ -1,4 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Protocol.h                                                                          |
+// | Description: The messages of the Model Context Protocol over HTTP, for a server with tools and   |
+// |              nothing else.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/mcp/Outcome.h"
 #include "updraft/mcp/Tool.h"
 
 #include <functional>
@@ -11,12 +19,13 @@
 namespace updraft::mcp
 {
 
-// The messages of the Model Context Protocol over HTTP, for a server with tools and nothing else. Each POST holds one message and is answered with
-// one JSON object; nothing is remembered between two of them.
+// The messages of the Model Context Protocol over HTTP, for a server with tools and nothing else. Each POST holds one
+// message and is answered with one JSON object; nothing is remembered between two of them.
 //
-// Two generations of the protocol share the address. Since 2026-07-28 every request says itself which version it speaks and what the client can
-// do (params._meta), and repeats its method and tool in headers, which have to agree. Before that a client introduced itself first (initialize):
-// it is answered, without a session, so what follows stands for itself here too.
+// Two generations of the protocol share the address. Since 2026-07-28 every request says itself which version it speaks
+// and what the client can do (params._meta), and repeats its method and tool in headers, which have to agree. Before
+// that a client introduced itself first (initialize): it is answered, without a session, so what follows stands for
+// itself here too.
 class UPDRAFT_MCP_EXPORT Protocol
 {
 public:
@@ -31,7 +40,9 @@ public:
 
     struct About
     {
-        std::string name, version, instructions;
+        std::string name;
+        std::string version;
+        std::string instructions;
     };
 
     struct Answer
@@ -81,6 +92,10 @@ private:
         base::Json params;
         bool modern = false;
     };
+
+    static base::Json words(const std::vector<std::string>& all);
+    static base::Json who(const Protocol::About& a);
+    static bool isId(const base::Json& id);
 
     static Answer error(const base::Json& id, int code, const std::string& why, int status = 400, base::Json data = {});
     static Answer unsupported(const Asked& a, const std::string& version);

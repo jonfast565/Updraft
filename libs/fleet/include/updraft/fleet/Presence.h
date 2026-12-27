@@ -1,9 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Presence.h                                                                          |
+// | Description: Whether a machine has been heard from lately, a while ago or never.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/Export.h"
 #include "updraft/base/Time.h"
-
-#include <optional>
-#include <string>
+#include "updraft/fleet/Export.h"
 
 namespace updraft::fleet
 {
@@ -14,18 +17,6 @@ enum class Presence
     Stale,
     Offline,
     NeverSeen
-};
-
-// Classifies a machine by how long ago it last reported, in multiples of its check interval:
-// Stale after 3 intervals, Offline after 10.
-class UPDRAFT_FLEET_EXPORT PresenceClassifier
-{
-public:
-    static constexpr int kStaleIntervals = 3;
-    static constexpr int kOfflineIntervals = 10;
-
-    static Presence classify(const std::optional<base::TimePoint>& lastSeen, base::TimePoint now, int intervalMinutes);
-    static std::string label(Presence p); // "Online", "Stale", "Offline", "Never seen"
 };
 
 } // namespace updraft::fleet

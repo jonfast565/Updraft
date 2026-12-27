@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Method13Tables.h                                                                    |
+// | Description: The ready-made Huffman code lengths that are part of the format of StuffIt's method |
+// |              13.                                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The ready-made codes of StuffIt's method 13: how many bits each symbol takes. They are part of the format; the numbers are from
-// https://github.com/mietek/theunarchiver/wiki/StuffItAlgorithm13. tst_stuffit checks that each is a complete code.
+// The ready-made codes of StuffIt's method 13: how many bits each symbol takes. They are part of the format; the
+// numbers are from https://github.com/mietek/theunarchiver/wiki/StuffItAlgorithm13. tst_stuffit checks that each is a
+// complete code.
 #include <cstdint>
 
 namespace updraft::legacy::stuffit
@@ -8,7 +16,10 @@ namespace updraft::legacy::stuffit
 
 struct Method13Tables
 {
-    static constexpr int kSets = 5, kSymbols = 321, kMostDistances = 14, kMeta = 37;
+    static constexpr int kSets = 5;
+    static constexpr int kSymbols = 321;
+    static constexpr int kMostDistances = 14;
+    static constexpr int kMeta = 37;
     static constexpr int kDistances[kSets] = { 11, 13, 14, 11, 11 }; // how many of a row in kDistance count
     static constexpr std::uint8_t kFirst[kSets][kSymbols] =
     {

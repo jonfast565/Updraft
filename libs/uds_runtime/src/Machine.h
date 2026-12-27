@@ -1,28 +1,33 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Machine.h                                                                           |
+// | Description: The state of one script run as it executes: variables, install log, current error   |
+// |              and step counts.                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Internal: the execution engine behind Interpreter (not installed).
-#include "updraft/uds/Interpreter.h"
+#include "Flow.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/Files.h"
-#include "updraft/uds/OpApi.h"
+#include "updraft/uds/Host.h"
+#include "updraft/uds/OpArgs.h"
+#include "updraft/uds/OpEnv.h"
+#include "updraft/uds/OpOutcome.h"
+#include "updraft/uds/OpRegistry.h"
+#include "updraft/uds/OpSpec.h"
 #include "updraft/uds/OpTable.h"
+#include "updraft/uds/RunOptions.h"
 #include "updraft/uds/Strings.h"
+#include "updraft/uds/TraceEvent.h"
+
 #include <algorithm>
 #include <limits>
 #include <set>
 
+// Internal: the execution engine behind Interpreter (not installed).
 namespace updraft::uds::internal
 {
-
-enum class Flow
-{
-    Next,
-    Return,
-    Quit,
-    Fail,
-    Crash,
-    Cancel
-};
 
 inline bool isControlOp(std::string_view op)
 {
@@ -207,29 +212,29 @@ public:
     template <class Each>
     static void eachVariable(const std::string& s, Each&& each)
     {
-        Strings::validateInterpolation(
-            s,
-            [&](const std::string& n)
-            {
-                each(n);
-                return true;
-            },
-            nullptr);
+        const auto onVar = [&](const std::string& n)
+        {
+            each(n);
+            return true;
+        };
+
+        Strings::validateInterpolation(s, onVar, nullptr);
     }
 
     bool fromAnswers(const std::string& raw) const
     {
         bool any = false;
-        eachVariable(raw,
-                     [&](const std::string& n)
-                     {
-                         any = any || answers.contains(n);
-                     });
+        const auto each = [&](const std::string& n)
+        {
+            any = any || answers.contains(n);
+        };
+
+        eachVariable(raw, each);
         return any;
     }
 
-    // What Delete, RMDir and Rename may touch when an answer is part of the path: the program's own folder, the temporary
-    // one, what this run installed, and below the folder the script itself wrote in front of the answer.
+    // What Delete, RMDir and Rename may touch when an answer is part of the path: the program's own folder, the
+    // temporary one, what this run installed, and below the folder the script itself wrote in front of the answer.
     std::string answerProblem(const std::string& op, const std::string& raw, const std::string& value)
     {
         if ((op != "Delete" && op != "RMDir" && op != "Rename") || !fromAnswers(raw))
@@ -329,7 +334,6 @@ public:
 
     std::string sourceName(int file) const { return Files::fileName(sourcePath(file)); }
 
-    // ---------- conditions ----------
     std::optional<bool> eval(const base::Json& c, std::string* err)
     {
         const std::string& k = c["k"].asString();
@@ -431,7 +435,6 @@ public:
         return std::nullopt;
     }
 
-    // ---------- tracing ----------
     TraceEvent traceBase(const Instr& in, const std::string& kind) const
     {
         TraceEvent e;
@@ -469,7 +472,6 @@ public:
         host.trace(e);
     }
 
-    // ---------- execution ----------
     Flow executeOp(const Instr& in)
     {
         const std::string& op = in.op;
@@ -693,7 +695,8 @@ public:
 
             if (in.op == "Abort")
             {
-                std::string err, msg = "aborted by script";
+                std::string err;
+                std::string msg = "aborted by script";
 
                 if (!in.args.empty())
                 {

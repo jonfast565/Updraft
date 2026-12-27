@@ -1,6 +1,7 @@
 #include "updraft/fleet/CommandDraft.h"
 
 #include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandCodec.h"
 
 #include <algorithm>
 
@@ -17,11 +18,12 @@ std::string CommandDraft::problem(const Command& c)
         return "a draft can't be for '" + CommandCodec::actionName(c.action) + "': a person does that in the console";
     }
 
-    if (std::any_of(c.vms.vms.begin(), c.vms.vms.end(),
-                    [](const VmEntry& e)
-                    {
-                        return e.op == VmEntry::Op::Delete || Vms::needsConfirmation(e.op);
-                    }))
+    const auto matches = [](const VmEntry& e)
+    {
+        return e.op == VmEntry::Op::Delete || Vms::needsConfirmation(e.op);
+    };
+
+    if (std::any_of(c.vms.vms.begin(), c.vms.vms.end(), matches))
     {
         return "that deletes data for good: a person does it in the console";
     }

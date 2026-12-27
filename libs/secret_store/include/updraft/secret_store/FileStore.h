@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileStore.h                                                                         |
+// | Description: Secrets in one file that only this account can read, for a service: nobody is there |
+// |              to unlock the system's store.                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/secret_store/SecretStore.h"
 
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>

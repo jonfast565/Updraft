@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LocalTime.h                                                                         |
+// | Description: Conversions between UTC instants and the machine's local wall time, on the C        |
+// |              library (<ctime>), so they follow the zone the OS is configured with (TZ on POSIX). |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
+#include "updraft/base/LocalDateTime.h"
 #include "updraft/base/Time.h"
 
 #include <optional>
@@ -8,17 +16,6 @@
 
 namespace updraft::base
 {
-
-// A wall-clock date and time in the machine's own time zone (what "Sundays at 03:00" means).
-struct UPDRAFT_BASE_EXPORT LocalDateTime
-{
-    int year = 1970, month = 1, day = 1, hour = 0, minute = 0, second = 0;
-    int weekday() const; // 1 = Monday .. 7 = Sunday
-
-    int minuteOfDay() const { return hour * 60 + minute; }
-
-    friend bool operator==(const LocalDateTime&, const LocalDateTime&) = default;
-};
 
 // Conversions between UTC instants and the machine's local wall time, on the C library (<ctime>), so they follow the
 // zone the OS is configured with (TZ on POSIX). On Windows the C++ zone database instead, following TZ when it names

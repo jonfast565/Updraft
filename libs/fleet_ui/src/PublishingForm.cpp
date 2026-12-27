@@ -11,14 +11,9 @@ using packager_ui::PathPicker;
 using publish::Destination;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString PublishingForm::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 PublishingForm::PublishingForm(QObject* parent)
@@ -41,11 +36,12 @@ void PublishingForm::setPublishing(Publishing* publishing)
 {
     m_publishing = publishing;
     // What a person is in the middle of typing is not taken away.
-    connect(publishing, &Publishing::changed, this,
-            [this]
-            {
-                m_edited ? emit changed() : fill();
-            });
+    const auto onChanged = [this]
+    {
+        m_edited ? emit changed() : fill();
+    };
+
+    connect(publishing, &Publishing::changed, this, onChanged);
     fill();
 }
 
@@ -245,14 +241,15 @@ void PublishingForm::save(const QString& token)
 
     m_busy = true;
     say({}, Tone::Neutral);
-    m_publishing->bringUpToDate(
-        [this, self = QPointer(this)](const QString& problem)
+    auto file = [this, self = QPointer(this)](const QString& problem)
+    {
+        if (self)
         {
-            if (self)
-            {
-                answered(problem);
-            }
-        });
+            answered(problem);
+        }
+    };
+
+    m_publishing->bringUpToDate(std::move(file));
 }
 
 void PublishingForm::answered(const QString& problem)

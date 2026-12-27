@@ -1,7 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Trust.h                                                                             |
+// | Description: Whether a signature may allow something on this machine: the root it was set up     |
+// |              with, and the newest trust file of that root.                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
+#include "updraft/model/Account.h"
+#include "updraft/model/AccountCertificate.h"
+#include "updraft/model/DocumentKind.h"
 #include "updraft/model/Export.h"
-#include "updraft/model/Signatures.h"
+#include "updraft/model/Right.h"
+#include "updraft/model/Signature.h"
 #include "updraft/model/TrustFile.h"
 
 #include <functional>
@@ -13,14 +24,17 @@
 namespace updraft
 {
 
-// Whether a signature may allow something on this machine: the root it was set up with, and the newest trust file of that root. Used by the
-// agent, the consoles and the small clients; nothing else compares keys. It holds no secret and does no input or output.
+// Whether a signature may allow something on this machine: the root it was set up with, and the newest trust file of
+// that root. Used by the agent, the consoles and the small clients; nothing else compares keys. It holds no secret and
+// does no input or output.
 class UPDRAFT_MODEL_EXPORT Trust
 {
 public:
-    // Whether a certificate is what the trust file says of it: "" or why not. Given by libs/certs; the small clients have none.
+    // Whether a certificate is what the trust file says of it: "" or why not. Given by libs/certs; the small clients
+    // have none.
     using CertificateCheck = std::function<std::string(const Account&, const AccountCertificate&)>;
-    // The same for another root, from its certificate (DER); an empty one when that is not a root certificate. Without it, only its key is read.
+    // The same for another root, from its certificate (DER); an empty one when that is not a root certificate. Without
+    // it, only its key is read.
     using CheckUnder = std::function<CertificateCheck(std::string_view rootCertificate)>;
 
     Trust() = default; // no root: trusts nothing
@@ -41,14 +55,15 @@ public:
         return t;
     }
 
-    // The key in a root certificate (DER), for clients without X.509: its only Ed25519 key. "" when there is none. It is the owner who
-    // chose that certificate; nothing about it is checked here.
+    // The key in a root certificate (DER), for clients without X.509: its only Ed25519 key. "" when there is none. It
+    // is the owner who chose that certificate; nothing about it is checked here.
     static std::string rootKeyIn(std::string_view certificate);
     // The same from a PEM file, or from what stands between its BEGIN and END lines.
     static std::string rootKeyInText(std::string_view pem);
 
-    // What toJson() gave last time, "" = nothing yet. A record that can't be read trusts nothing, rather than a file that may have been
-    // replaced since: see problem(). One made under another root is left behind: the owner starts afresh.
+    // What toJson() gave last time, "" = nothing yet. A record that can't be read trusts nothing, rather than a file
+    // that may have been replaced since: see problem(). One made under another root is left behind: the owner starts
+    // afresh.
     void restore(std::string_view saved);
     std::string toJson() const; // what to keep; "" while there is no trust file
 
@@ -77,8 +92,10 @@ public:
         Changed,
         Refused
     };
-    // Takes over a trust file, from wherever it came: signed by the root, and newer than the one known. An older one changes nothing.
-    // `roots`: the text of roots.json, needed when the fleet has another root by now. The new root and its file are taken over together.
+    // Takes over a trust file, from wherever it came: signed by the root, and newer than the one known. An older one
+    // changes nothing.
+    // `roots`: the text of roots.json, needed when the fleet has another root by now. The new root and its file are
+    // taken over together.
     Taken take(std::string_view json, std::string_view sigFile, std::string* why, std::string_view roots = {});
     bool rootSigned(std::string_view json, std::string_view sigFile) const; // false: roots.json may explain it
     // What names these files when asking for newer ones.
@@ -97,7 +114,8 @@ public:
     Verdict approversOf(DocumentKind kind, std::string_view document, const std::vector<Signature>& signatures,
                         base::TimePoint now) const;
     // "" when an account with this right over this machine signed the document. `sigFile`: the text of the .sig file.
-    // `signer`: that account's id, a person's before a server's when both signed. A release or grant the root vouches for by its hash needs no signature any more.
+    // `signer`: that account's id, a person's before a server's when both signed. A release or grant the root vouches
+    // for by its hash needs no signature any more.
     std::string verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile,
                        std::string_view machineId, base::TimePoint now, std::string* signer = nullptr) const;
 
@@ -116,8 +134,9 @@ public:
     // For whoever publishes: the same without asking for which machines. A machine never uses this.
     std::string vouched(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile,
                         base::TimePoint now) const;
-    // Whether this is the key of one of the fleet's servers, for a machine that is about to tell it something: a service account that holds no
-    // right a server may not have, for this machine, with a certificate that is valid now. "" or why not.
+    // Whether this is the key of one of the fleet's servers, for a machine that is about to tell it something: a
+    // service account that holds no right a server may not have, for this machine, with a certificate that is valid
+    // now. "" or why not.
     std::string serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const;
     // Why a document signed now with this key would count nowhere, "" = it would. `publicKey`: 32 raw bytes.
     std::string approvalProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const;
@@ -130,8 +149,14 @@ private:
     bool follow(std::string_view json, std::string_view sigFile, std::string_view roots, std::string* why);
     Verdict nobody(const std::vector<Signature>& signatures, bool bad, base::TimePoint now) const;
 
-    std::string m_home, m_root, m_moved, m_problem, m_json, m_sig;
-    CertificateCheck m_homeCheck, m_check;
+    std::string m_home;
+    std::string m_root;
+    std::string m_moved;
+    std::string m_problem;
+    std::string m_json;
+    std::string m_sig;
+    CertificateCheck m_homeCheck;
+    CertificateCheck m_check;
     CheckUnder m_under;
     std::optional<TrustFile> m_file;
 };

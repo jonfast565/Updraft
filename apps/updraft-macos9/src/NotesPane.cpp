@@ -1,6 +1,7 @@
 #include "NotesPane.h"
 
 #include "MacSystem.h"
+#include "WhitePaper.h"
 
 #include <Quickdraw.h>
 
@@ -8,52 +9,6 @@ namespace updraft::macos9
 {
 
 using namespace platinum;
-
-namespace
-{
-
-constexpr RGBColor kWhite = { 0xffff, 0xffff, 0xffff };
-
-// TextEdit wipes with the window's background, which is Platinum's grey: white for as long as this lives.
-class WhitePaper
-{
-public:
-    explicit WhitePaper(WindowPtr window, bool active)
-        : m_window(window),
-          m_active(active)
-    {
-        if (!MacSystem::color())
-        {
-            return;
-        }
-
-        RGBColor white = kWhite;
-        GetBackColor(&m_before);
-        BackPat(&qd.white);
-        RGBBackColor(&white);
-    }
-
-    ~WhitePaper()
-    {
-        if (!MacSystem::color())
-        {
-            return;
-        }
-
-        RGBBackColor(&m_before);
-        SetThemeWindowBackground(m_window, m_active ? kDialogBackground : kInactiveDialogBackground, false);
-    }
-
-    WhitePaper(const WhitePaper&) = delete;
-    WhitePaper& operator=(const WhitePaper&) = delete;
-
-private:
-    WindowPtr m_window;
-    bool m_active;
-    RGBColor m_before;
-};
-
-} // namespace
 
 NotesPane::NotesPane(WindowPtr window, ControlHandle inside, const Rect& frame)
     : m_window(window),
@@ -115,7 +70,8 @@ void NotesPane::draw(bool active) const
 
 void NotesPane::scrolled()
 {
-    const int line = (**m_text).lineHeight, now = (m_inside.top - (**m_text).destRect.top) / line;
+    const int line = (**m_text).lineHeight;
+    const int now = (m_inside.top - (**m_text).destRect.top) / line;
     const WhitePaper white(m_window, true);
     TEScroll(0, short((now - m_bar.value()) * line), m_text);
 }

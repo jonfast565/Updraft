@@ -1,13 +1,19 @@
 #include "updraft/agent/VmRunner.h"
 
+#include "SimpleOp.h"
 #include "updraft/agent/BootDisk.h"
 #include "updraft/agent/DiskImage.h"
+#include "updraft/agent/FusionHost.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
+#include "updraft/agent/OwnedVm.h"
 #include "updraft/agent/ProxmoxHost.h"
 #include "updraft/agent/QemuHost.h"
 #include "updraft/agent/TartHost.h"
+#include "updraft/agent/UtmHost.h"
 #include "updraft/agent/VirtualBoxHost.h"
+#include "updraft/agent/VmSnapshots.h"
+#include "updraft/base/Arch.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -86,35 +92,37 @@ void VmRunner::look()
         }
     }
 
-    m_looker = std::thread(
-        [this, alive = m_alive, hosts]
-        {
-            std::map<std::string, std::vector<std::string>> found;
+    auto work = [this, alive = m_alive, hosts]
+    {
+        std::map<std::string, std::vector<std::string>> found;
 
-            for (const auto& [hypervisor, host] : hosts)
+        for (const auto& [hypervisor, host] : hosts)
+        {
+            std::string why;
+            for (const VmOther& o : host->others(&why).value_or(std::vector<VmOther>{}))
             {
-                std::string why;
-                for (const VmOther& o : host->others(&why).value_or(std::vector<VmOther>{}))
+                if (fleet::Vms::validOtherName(o.name))
                 {
-                    if (fleet::Vms::validOtherName(o.name))
-                    {
-                        found[hypervisor].push_back(o.name);
-                    }
+                    found[hypervisor].push_back(o.name);
                 }
             }
+        }
 
-            m_scheduler.post(
-                [this, alive, found]
-                {
-                    if (!*alive)
-                    {
-                        return;
-                    }
+        auto path = [this, alive, found]
+        {
+            if (!*alive)
+            {
+                return;
+            }
 
-                    m_others = found;
-                    m_looking = false;
-                });
-        });
+            m_others = found;
+            m_looking = false;
+        };
+
+        m_scheduler.post(std::move(path));
+    };
+
+    m_looker = std::thread(std::move(work));
 }
 
 VmRunner::~VmRunner()
@@ -202,11 +210,12 @@ std::string VmRunner::registryJson(const std::vector<OwnedVm>& owned)
 
 const OwnedVm* VmRunner::find(const std::string& name) const
 {
-    const auto it = std::find_if(m_owned.begin(), m_owned.end(),
-                                 [&](const OwnedVm& v)
-                                 {
-                                     return v.name == name;
-                                 });
+    const auto hasName = [&](const OwnedVm& v)
+    {
+        return v.name == name;
+    };
+
+    const auto it = std::ranges::find_if(m_owned, hasName);
     return it == m_owned.end() ? nullptr : &*it;
 }
 
@@ -232,7 +241,8 @@ bool VmRunner::mayDrive(const std::string& hypervisor) const
     return m_opt.userScope || fleet::Vms::overNetwork(hypervisor);
 }
 
-// An image on Proxmox is a volume of the server. Hyper-V reads its own format only, and a seed disk can be made for neither.
+// An image on Proxmox is a volume of the server. Hyper-V reads its own format only, and a seed disk can be made for
+// neither.
 std::string VmRunner::imageRefusal(const fleet::VmEntry& e) const
 {
     const auto it = m_opt.config.images.find(e.image);
@@ -293,7 +303,7 @@ std::string VmRunner::createRefusal(const fleet::VmEntry& e, int* creates) const
         return "needs-user";
     }
 
-    if (std::find(c.hypervisors.begin(), c.hypervisors.end(), e.hypervisor) == c.hypervisors.end())
+    if (std::ranges::find(c.hypervisors, e.hypervisor) == c.hypervisors.end())
     {
         return "hypervisor-off";
     }
@@ -361,7 +371,7 @@ std::string VmRunner::ownedRefusal(const fleet::VmEntry& e) const
     const auto& on = m_opt.config.hypervisors;
     const VmHost* host = hostFor(vm->hypervisor);
 
-    if (!host || std::find(on.begin(), on.end(), vm->hypervisor) == on.end())
+    if (!host || std::ranges::find(on, vm->hypervisor) == on.end())
     {
         return "hypervisor-off";
     }
@@ -421,7 +431,7 @@ std::string VmRunner::picture(const std::string& name, Picture* out) const
     const auto it = m_opt.hosts.find(vm->hypervisor);
 
     const auto& on = m_opt.config.hypervisors;
-    if (it == m_opt.hosts.end() || std::find(on.begin(), on.end(), vm->hypervisor) == on.end())
+    if (it == m_opt.hosts.end() || std::ranges::find(on, vm->hypervisor) == on.end())
     {
         return "hypervisor-off";
     }
@@ -508,73 +518,76 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
     m_workerView = m_owned;
     m_workerBoot = { m_opt.bootUrl, m_opt.ipxeFor };
     const auto alive = m_alive;
-    m_worker = std::thread(
-        [this, alive, id, vms]
+    auto work = [this, alive, id, vms]
+    {
+        ScriptRunner::Options o;
+        o.maxOutput = m_opt.maxOutput;
+        o.lastSeq = 1; // after the "started" result
+        o.onChunk = [this, alive, id](ScriptChunk c)
         {
-            ScriptRunner::Options o;
-            o.maxOutput = m_opt.maxOutput;
-            o.lastSeq = 1; // after the "started" result
-            o.onChunk = [this, alive, id](ScriptChunk c)
+            auto path = [this, alive, id, c]
             {
-                m_scheduler.post(
-                    [this, alive, id, c]
-                    {
-                        if (*alive && m_host.chunk)
-                        {
-                            m_host.chunk(id, c);
-                        }
-                    });
-            };
-
-            OutputChunker out(o);
-
-            Step last
-            {
-                "applied",
-                {},
-                {}
-            };
-
-            const auto wrong = preflight(vms.vms, out);
-
-            if (wrong)
-            {
-                last = *wrong;
-            }
-
-            for (const fleet::VmEntry& e : wrong ? std::vector<fleet::VmEntry>{} : vms.vms)
-            {
-                if (last.outcome != "applied")
+                if (*alive && m_host.chunk)
                 {
-                    out.add("out", e.name + ": skipped\n");
-                    continue;
+                    m_host.chunk(id, c);
                 }
+            };
 
-                last = runEntry(e, out);
+            m_scheduler.post(std::move(path));
+        };
+
+        OutputChunker out(o);
+
+        Step last
+        {
+            "applied",
+            {},
+            {}
+        };
+
+        const auto wrong = preflight(vms.vms, out);
+
+        if (wrong)
+        {
+            last = *wrong;
+        }
+
+        for (const fleet::VmEntry& e : wrong ? std::vector<fleet::VmEntry>{} : vms.vms)
+        {
+            if (last.outcome != "applied")
+            {
+                out.add("out", e.name + ": skipped\n");
+                continue;
             }
 
-            out.finish();
-            m_scheduler.post(
-                [this, alive, id, last]
-                {
-                    if (!*alive)
-                    {
-                        return;
-                    }
+            last = runEntry(e, out);
+        }
 
-                    m_running = false;
+        out.finish();
+        auto l1 = [this, alive, id, last]
+        {
+            if (!*alive)
+            {
+                return;
+            }
 
-                    if (m_host.running)
-                    {
-                        m_host.running({});
-                    }
+            m_running = false;
 
-                    if (m_host.result)
-                    {
-                        m_host.result(id, last.outcome, last.code, last.detail);
-                    }
-                });
-        });
+            if (m_host.running)
+            {
+                m_host.running({});
+            }
+
+            if (m_host.result)
+            {
+                m_host.result(id, last.outcome, last.code, last.detail);
+            }
+        };
+
+        m_scheduler.post(std::move(l1));
+    };
+
+    m_worker = std::thread(std::move(work));
 
     if (m_host.log)
     {
@@ -620,11 +633,12 @@ VmRunner::Step VmRunner::runEntry(const fleet::VmEntry& e, OutputChunker& out)
 
 const OwnedVm* VmRunner::seen(const std::string& name) const
 {
-    const auto it = std::find_if(m_workerView.begin(), m_workerView.end(),
-                                 [&](const OwnedVm& v)
-                                 {
-                                     return v.name == name;
-                                 });
+    const auto hasName = [&](const OwnedVm& v)
+    {
+        return v.name == name;
+    };
+
+    const auto it = std::ranges::find_if(m_workerView, hasName);
     return it == m_workerView.end() ? nullptr : &*it;
 }
 
@@ -711,11 +725,12 @@ std::optional<VmRunner::Step> VmRunner::findOther(VmHost& host, const fleet::VmE
         return no("tool", why);
     }
 
-    std::erase_if(*all,
-                  [&](const VmOther& o)
-                  {
-                      return o.name != e.fromVm;
-                  });
+    const auto matches = [&](const VmOther& o)
+    {
+        return o.name != e.fromVm;
+    };
+
+    std::erase_if(*all, matches);
 
     if (all->size() != 1)
     {
@@ -950,14 +965,6 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& e, OutputChunker& out)
 namespace
 {
 
-// Each op on a VM the agent made: the host call and what the output and the record say once it is done.
-struct SimpleOp
-{
-    Op op;
-    std::string (VmHost::*call)(const std::string&);
-    const char* done;
-};
-
 const SimpleOp kSimpleOps[] =
 {
     {
@@ -987,16 +994,16 @@ const SimpleOp kSimpleOps[] =
     },
 };
 
-} // namespace
+}
 
 bool VmRunner::knownLastOp(const std::string& op)
 {
-    return op == "created" || op == "reverted" ||
-           std::any_of(std::begin(kSimpleOps), std::end(kSimpleOps),
-                       [&](const SimpleOp& s)
-                       {
-                           return op == s.done && s.op != Op::Delete;
-                       });
+    const auto matches = [&](const SimpleOp& s)
+    {
+        return op == s.done && s.op != Op::Delete;
+    };
+
+    return op == "created" || op == "reverted" || std::any_of(std::begin(kSimpleOps), std::end(kSimpleOps), matches);
 }
 
 std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEntry>& entries, OutputChunker& out)
@@ -1008,11 +1015,12 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
             continue;
         }
 
-        const auto it = std::find_if(m_workerView.begin(), m_workerView.end(),
-                                     [&](const OwnedVm& v)
-                                     {
-                                         return v.name == e.name;
-                                     });
+        const auto hasName = [&](const OwnedVm& v)
+        {
+            return v.name == e.name;
+        };
+
+        const auto it = std::ranges::find_if(m_workerView, hasName);
         VmHost* host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
 
         if (!host)
@@ -1054,11 +1062,12 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
 // come back claiming to know them.
 VmRunner::Step VmRunner::snapshotOp(const fleet::VmEntry& e, OutputChunker& out)
 {
-    const auto it = std::find_if(m_workerView.begin(), m_workerView.end(),
-                                 [&](const OwnedVm& v)
-                                 {
-                                     return v.name == e.name;
-                                 });
+    const auto hasName = [&](const OwnedVm& v)
+    {
+        return v.name == e.name;
+    };
+
+    const auto it = std::ranges::find_if(m_workerView, hasName);
     VmHost* host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
 
     if (!host)
@@ -1100,11 +1109,12 @@ VmRunner::Step VmRunner::snapshotOp(const fleet::VmEntry& e, OutputChunker& out)
 
 VmRunner::Step VmRunner::simpleOp(const fleet::VmEntry& e, OutputChunker& out)
 {
-    const auto it = std::find_if(m_workerView.begin(), m_workerView.end(),
-                                 [&](const OwnedVm& v)
-                                 {
-                                     return v.name == e.name;
-                                 });
+    const auto hasName = [&](const OwnedVm& v)
+    {
+        return v.name == e.name;
+    };
+
+    const auto it = std::ranges::find_if(m_workerView, hasName);
 
     if (it == m_workerView.end())
     {
@@ -1147,11 +1157,12 @@ void VmRunner::record(OwnedVm vm, bool add)
 {
     const auto drop = [&](std::vector<OwnedVm>& list)
     {
-        std::erase_if(list,
-                      [&](const OwnedVm& v)
-                      {
-                          return v.name == vm.name;
-                      });
+        const auto hasName = [&](const OwnedVm& v)
+        {
+            return v.name == vm.name;
+        };
+
+        std::erase_if(list, hasName);
     };
 
     drop(m_workerView);
@@ -1161,30 +1172,32 @@ void VmRunner::record(OwnedVm vm, bool add)
         m_workerView.push_back(vm);
     }
 
-    m_scheduler.post(
-        [this, alive = m_alive, vm, add]
+    auto path = [this, alive = m_alive, vm, add]
+    {
+        if (!*alive)
         {
-            if (!*alive)
-            {
-                return;
-            }
+            return;
+        }
 
-            std::erase_if(m_owned,
-                          [&](const OwnedVm& v)
-                          {
-                              return v.name == vm.name;
-                          });
+        const auto hasName = [&](const OwnedVm& v)
+        {
+            return v.name == vm.name;
+        };
 
-            if (add)
-            {
-                m_owned.push_back(vm);
-            }
+        std::erase_if(m_owned, hasName);
 
-            if (m_host.save)
-            {
-                m_host.save(registryJson(m_owned));
-            }
-        });
+        if (add)
+        {
+            m_owned.push_back(vm);
+        }
+
+        if (m_host.save)
+        {
+            m_host.save(registryJson(m_owned));
+        }
+    };
+
+    m_scheduler.post(std::move(path));
 }
 
 } // namespace updraft::agent

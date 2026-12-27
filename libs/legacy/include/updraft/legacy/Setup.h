@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Setup.h                                                                             |
+// | Description: Installs Updraft packages (.upkg).                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
@@ -8,8 +14,8 @@
 namespace updraft::legacy
 {
 
-// Installs Updraft packages (.upkg). All of it or nothing: an install that fails, or that the computer did not live to finish,
-// is put back as it was.
+// Installs Updraft packages (.upkg). All of it or nothing: an install that fails, or that the computer did not live to
+// finish, is put back as it was.
 class UPDRAFT_LEGACY_EXPORT Setup
 {
 public:
@@ -18,7 +24,8 @@ public:
 
     struct Order
     {
-        std::string product, version;
+        std::string product;
+        std::string version;
         std::string previous;          // what is installed now, "" = nothing
         std::string mode;              // install | upgrade | downgrade | repair | uninstall
         std::string applications = {}; // the owner's folder for them, "" = the system's

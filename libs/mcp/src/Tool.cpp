@@ -9,12 +9,12 @@ using base::Json;
 
 bool Tool::validName(std::string_view n)
 {
-    return !n.empty() && n.size() <= 64 &&
-           std::all_of(n.begin(), n.end(),
-                       [](char c)
-                       {
-                           return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
-                       });
+    const auto matches = [](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+    };
+
+    return !n.empty() && n.size() <= 64 && std::ranges::all_of(n, matches);
 }
 
 Json Tool::toJson() const

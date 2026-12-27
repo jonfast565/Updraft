@@ -43,13 +43,14 @@ WakeLine::WakeLine(io::Scheduler& scheduler, std::unique_ptr<io::HttpClient> htt
              })
 {
     m_line.watch({ "commands", "settings", "help", "trust", "updates" });
-    m_timer.setCallback(
-        [this]
-        {
-            m_waking = true;
-            m_before = seen();
-            m_hooks.wake(m_updates);
-        });
+    const auto callback = [this]
+    {
+        m_waking = true;
+        m_before = seen();
+        m_hooks.wake(m_updates);
+    };
+
+    m_timer.setCallback(callback);
 }
 
 void WakeLine::told(const live::Topics& topics, milliseconds after)

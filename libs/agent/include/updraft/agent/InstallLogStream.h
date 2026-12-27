@@ -1,5 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        InstallLogStream.h                                                                  |
+// | Description: One install job's log on its way to the fleet server (report.install_logs): an      |
+// |              "install_log" record when the job starts and when it ends, and its lines in between |
+// |              as "command_output" chunks under the same log id.                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
+#include "updraft/agent/OutputChunker.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/base/Json.h"
 
@@ -10,8 +19,8 @@ namespace updraft::agent
 {
 
 // One install job's log on its way to the fleet server (report.install_logs): an "install_log" record when the job
-// starts and when it ends, and its lines in between as "command_output" chunks under the same log id. A job started by a
-// fleet command uses the command's id, so the console shows the log under that command. Engine thread only.
+// starts and when it ends, and its lines in between as "command_output" chunks under the same log id. A job started by
+// a fleet command uses the command's id, so the console shows the log under that command. Engine thread only.
 class UPDRAFT_AGENT_EXPORT InstallLogStream
 {
 public:
@@ -19,7 +28,11 @@ public:
 
     struct Job
     {
-        std::string machine, log, product, version, kind;
+        std::string machine;
+        std::string log;
+        std::string product;
+        std::string version;
+        std::string kind;
     };
 
     InstallLogStream(Job job, std::size_t maxOutput, Sink sink);
@@ -34,6 +47,8 @@ public:
     static std::string newLogId(); // "job-" and 16 hex digits
 
 private:
+    static ScriptRunner::Options optionsFor(std::size_t maxOutput, const std::function<void(ScriptChunk)>& onChunk);
+
     base::Json record(const std::string& state) const;
     Job m_job;
     Sink m_sink;

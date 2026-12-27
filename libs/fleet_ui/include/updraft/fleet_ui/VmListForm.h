@@ -1,5 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VmListForm.h                                                                        |
+// | Description: What a VM host does to its virtual machines: a list of operations, each with only   |
+// |              its own fields.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet/VmsFile.h"
 #include "updraft/fleet_ui/RecordForm.h"
+#include "updraft/fleet_ui/Records.h"
 
 namespace updraft::fleet_ui
 {
@@ -71,13 +80,19 @@ protected:
 private:
     using Op = fleet::VmEntry::Op;
 
+    // an entry with what other choices would need, and numbers as typed
     struct Draft
-    { // an entry with what other choices would need, and numbers as typed
+    {
         fleet::VmEntry e;
         std::string from = "spec"; // spec, image, template, copy_of or from_vm
-        std::string arch, guest = "debian";
-        QString cpus = QStringLiteral("2"), memory = QStringLiteral("2048"), disk = QStringLiteral("20");
+        std::string arch;
+        std::string guest = "debian";
+        QString cpus = QStringLiteral("2");
+        QString memory = QStringLiteral("2048");
+        QString disk = QStringLiteral("20");
     };
+
+    static QString q(const std::string& s);
 
     static Draft draftOf(const fleet::VmEntry& e);
     static fleet::VmEntry entryOf(const Draft& d);

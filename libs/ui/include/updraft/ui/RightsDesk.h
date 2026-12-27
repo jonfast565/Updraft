@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RightsDesk.h                                                                        |
+// | Description: Being this computer's administrator for a time: at once where that was allowed      |
+// |              beforehand, else by asking for it; how much of it is left, and its end.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/ui/Export.h"
@@ -15,8 +22,8 @@
 namespace updraft::ui
 {
 
-// Being this computer's administrator for a time: at once where that was allowed beforehand, else by asking for it; how much of it is
-// left, and its end. The agent gives and takes the rights; this only shows what it says.
+// Being this computer's administrator for a time: at once where that was allowed beforehand, else by asking for it; how
+// much of it is left, and its end. The agent gives and takes the rights; this only shows what it says.
 class UPDRAFT_UI_EXPORT RightsDesk : public QObject
 {
     Q_OBJECT
@@ -98,9 +105,14 @@ private:
     base::Json m_now;
     QElapsedTimer m_since; // when m_now was told
     QTimer m_tick;
-    QString m_reason, m_refused;
+    QString m_reason;
+    QString m_refused;
     int m_length = 0;
-    bool m_offered = false, m_online = false, m_asking = false, m_sending = false, m_warned = false;
+    bool m_offered = false;
+    bool m_online = false;
+    bool m_asking = false;
+    bool m_sending = false;
+    bool m_warned = false;
 };
 
 } // namespace updraft::ui

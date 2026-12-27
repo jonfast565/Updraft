@@ -11,27 +11,29 @@ ServerAccount::ServerAccount(QtFleetClient* client, const FleetTrust* trust, QOb
       m_client(client),
       m_trust(trust)
 {
-    connect(client, &QtFleetClient::connectionChanged, this,
-            [this](bool ok)
-            {
-                if (ok)
-                {
-                    ask();
-                }
-            });
+    const auto onConnectionChanged = [this](bool ok)
+    {
+        if (ok)
+        {
+            ask();
+        }
+    };
+
+    connect(client, &QtFleetClient::connectionChanged, this, onConnectionChanged);
     connect(trust, &FleetTrust::changed, this, &ServerAccount::changed);
 }
 
 void ServerAccount::ask()
 {
-    m_client->request("GET", QStringLiteral("/admin/signer"), {},
-                      [this, self = QPointer(this)](int status, const QJsonObject& body)
-                      {
-                          if (self && status == 200)
-                          {
-                              set(body.value(u"signer").toObject().value(u"account").toString());
-                          }
-                      });
+    auto done = [this, self = QPointer(this)](int status, const QJsonObject& body)
+    {
+        if (self && status == 200)
+        {
+            set(body.value(u"signer").toObject().value(u"account").toString());
+        }
+    };
+
+    m_client->request("GET", QStringLiteral("/admin/signer"), {}, std::move(done));
 }
 
 void ServerAccount::set(const QString& account)

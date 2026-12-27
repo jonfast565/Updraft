@@ -1,18 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemHost.h                                                                        |
+// | Description: Programs and settings files of a Mac or of Linux.                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// What the parts of SystemKeeper reach a system through. Tests give their own, so every system's part is tried on every system.
-
 #include "updraft/agent/Export.h"
 #include "updraft/agent/PostureCollector.h"
 #include "updraft/agent/SystemRecordFile.h"
 #include "updraft/base/Json.h"
-#include "updraft/uds/Registry.h"
 
-#include <functional>
-#include <map>
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+// What the parts of SystemKeeper reach a system through. Tests give their own, so every system's part is tried on every
+// system.
 
 namespace updraft::agent
 {
@@ -48,61 +51,6 @@ public:
 private:
     PostureCollector::Exec m_exec;
     std::string m_root;
-};
-
-// Settings files made of groups and `key=value` lines.
-class UPDRAFT_AGENT_EXPORT IniText
-{
-public:
-    using Groups = std::map<std::string, std::map<std::string, std::string>>;
-    static Groups read(const std::string& text);
-    static std::string with(const std::string& text, const std::string& group, const std::string& key,
-                            const std::string& value); // the rest stays as it is
-};
-
-// /Library/Preferences through `defaults`, so that programs that run see it at once.
-class UPDRAFT_AGENT_EXPORT MacPreferences
-{
-public:
-    explicit MacPreferences(const SystemHost& host)
-        : m_host(host)
-    {}
-
-    struct Value
-    {
-        bool read = true;
-        base::Json now;
-    }; // {"type", "value"}, or null when there is none; read: false = that can't be told
-
-    Value get(const std::string& file, const std::string& key) const;
-    std::string set(const std::string& file, const std::string& key, const base::Json& value) const; // null removes it
-    bool managed(const std::string& file, const std::string& key) const; // a profile decides it
-
-private:
-    static bool saysNone(const std::string& said);
-    const SystemHost& m_host;
-};
-
-// The registry of a Windows computer, and what else has to be known of it.
-struct UPDRAFT_AGENT_EXPORT WindowsHost
-{
-    std::shared_ptr<uds::RegistryStore> registry;
-    bool managed = false; // in a domain or under device management, whose rules use the same values
-    std::function<bool()> restartDue = []
-    {
-        return false;
-    }; // wantRestart() was called since Windows started
-    std::function<void()> wantRestart = [] {};
-    std::function<bool()> updatesOff = []
-    {
-        return false;
-    }; // the service of Windows Update is switched off
-
-    base::Json get(const std::string& key,
-                   const std::string& name) const; // {"type", "data"} or {"none": whether the key is there}
-    std::string put(const std::string& key, const std::string& name,
-                    const base::Json& value) const; // what get() said before
-    std::optional<std::int64_t> number(const std::string& key, const std::string& name) const;
 };
 
 } // namespace updraft::agent

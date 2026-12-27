@@ -1,16 +1,21 @@
 #include "CertCommand.h"
+
 #include "TrustOption.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/ReadOut.h"
-#include "updraft/fleet/Approvers.h"
 #include "updraft/fleet/ApprovalMode.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/fleet/TrustReach.h"
+#include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/State.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <algorithm>
 #include <iostream>
@@ -35,7 +40,11 @@ namespace
 {
 
 constexpr std::chrono::hours kEarly{ 24 }; // for clocks that are behind: old computers often don't know their time zone
-constexpr int kOk = 0, kFail = 1, kUsage = 2, kDays = 90, kRootDays = 3650;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
+constexpr int kDays = 90;
+constexpr int kRootDays = 3650;
 const char* const kText =
     "usage: updraftctl cert root NAME [--out root.pem] [--key-out root.key]        the fleet's root; its key belongs offline, with a copy\n"
     "       updraftctl cert request ID [--server URL | --out ID.csr] [--key-out FILE]   make a key of your own and ask for its certificate\n"
@@ -58,7 +67,14 @@ const char* const kText =
     "All that is given is compared, so give the whole one where much depends on it.\n"
     "RIGHT is policy, release, command:run-script, ... or commands for every command.\n";
 
-CommandLine options()
+std::string day(base::TimePoint t)
+{
+    return Time::toIso(t).substr(0, 10);
+}
+
+} // namespace
+
+CommandLine CertCommand::options()
 {
     CommandLine p("updraftctl cert", "Certificates, accounts and the trust file");
     TrustOption::add(&p);
@@ -102,31 +118,24 @@ CommandLine options()
     return p;
 }
 
-std::string day(base::TimePoint t)
-{
-    return Time::toIso(t).substr(0, 10);
-}
-
-int daysOf(Account::Kind k)
+int CertCommand::daysOf(Account::Kind k)
 {
     return int(Account::lasts(k).count() / 24);
 }
 
-int daysOf(const Account& a)
+int CertCommand::daysOf(const Account& a)
 {
     return int(a.nextLasts().count() / 24);
 }
 
 // What a person has to know who takes a key away: not every machine hears of it.
-std::string atTheLatest(const Account* a)
+std::string CertCommand::atTheLatest(const Account* a)
 {
     return !a || a->until() <= Time::now()
                ? std::string()
                : ". Machines that are off hear of it when they are back. For those that never do, the key ends on " +
                      day(a->until());
 }
-
-} // namespace
 
 int CertCommand::fail(const std::string& why) const
 {
@@ -235,8 +244,6 @@ int CertCommand::run(const std::vector<std::string>& args, const World& w)
     return (CertCommand(p, w).*verb->second)();
 }
 
-// ---- making keys --------------------------------------------------------------------------------------------------------
-
 std::optional<Issuer::Validity> CertCommand::validity(int days, std::string* why) const
 {
     std::int64_t n = days;
@@ -257,8 +264,9 @@ std::optional<Issuer::Validity> CertCommand::validity(int days, std::string* why
 
 int CertCommand::root() const
 {
-    const std::string name = word(1), out = m_p.isSet("out") ? m_p.value("out") : "root.pem",
-                      keyOut = m_p.isSet("key-out") ? m_p.value("key-out") : "root.key";
+    const std::string name = word(1);
+    const std::string out = m_p.isSet("out") ? m_p.value("out") : "root.pem";
+    const std::string keyOut = m_p.isSet("key-out") ? m_p.value("key-out") : "root.key";
     std::string why;
     const auto v = validity(kRootDays, &why);
 
@@ -325,8 +333,9 @@ std::optional<std::string> CertCommand::ownKey(std::string* why) const
     }
 
     // Asked again before there was a certificate: the same key, so that a request on its way stays good.
-    const auto active = ring.approver(), next = ring.next();
+    const auto active = ring.approver();
 
+    const auto next = ring.next();
     const auto waits = next ? next : active && !KnownFleet::shared().holder(active->publicKey) ? active : std::nullopt;
     if (waits)
     {
@@ -346,7 +355,8 @@ std::optional<std::string> CertCommand::ownKey(std::string* why) const
 
 int CertCommand::request() const
 {
-    const std::string id = word(1), out = m_p.isSet("out") ? m_p.value("out") : id + ".csr";
+    const std::string id = word(1);
+    const std::string out = m_p.isSet("out") ? m_p.value("out") : id + ".csr";
 
     if (!Account::validId(id))
     {
@@ -395,8 +405,6 @@ int CertCommand::request() const
     return kOk;
 }
 
-// ---- the trust file -----------------------------------------------------------------------------------------------------
-
 std::vector<std::string> CertCommand::rights(std::string* why) const
 {
     std::vector<std::string> out;
@@ -418,8 +426,8 @@ std::vector<std::string> CertCommand::rights(std::string* why) const
             continue;
         }
 
-        const bool command = r.starts_with("command:"),
-                   known = command ? fleet::CommandCodec::actionFromName(r.substr(8)).has_value() : Right::known(r);
+        const bool command = r.starts_with("command:");
+        const bool known = command ? fleet::CommandCodec::actionFromName(r.substr(8)).has_value() : Right::known(r);
         if (!known)
         {
             *why = "\"" + r + "\" is not a right";
@@ -429,7 +437,7 @@ std::vector<std::string> CertCommand::rights(std::string* why) const
         out.push_back(r);
     }
 
-    std::sort(out.begin(), out.end());
+    std::ranges::sort(out);
     out.erase(std::unique(out.begin(), out.end()), out.end());
 
     if (out.empty())
@@ -481,11 +489,12 @@ std::optional<Renewal> CertCommand::readRequest(std::string* why) const
 
     if (those.size() > 1)
     {
-        std::erase_if(those,
-                      [&](const Renewal& one)
-                      {
-                          return ReadOut::compare(m_p.value("fingerprint"), one.fingerprint()) != ReadOut::Says::Same;
-                      });
+        const auto matches = [&](const Renewal& one)
+        {
+            return ReadOut::compare(m_p.value("fingerprint"), one.fingerprint()) != ReadOut::Says::Same;
+        };
+
+        std::erase_if(those, matches);
     }
 
     if (those.size() == 1)
@@ -493,11 +502,12 @@ std::optional<Renewal> CertCommand::readRequest(std::string* why) const
         return those.front();
     }
 
-    *why = std::none_of(r->requests.begin(), r->requests.end(),
-                        [&](const Renewal& one)
-                        {
-                            return one.account() == what;
-                        })
+    const auto hasAccount = [&](const Renewal& one)
+    {
+        return one.account() == what;
+    };
+
+    *why = std::ranges::none_of(r->requests, hasAccount)
                ? "no request of " + what + " waits"
                : "more than one key waits as " + what +
                      ", and one may be a thief's: say which with --fingerprint, as its owner reads it out";
@@ -572,7 +582,8 @@ std::optional<TrustEditor> CertCommand::editor(std::string* why) const
     }
 
     m_from = std::move(*from);
-    // What this computer has seen is the measure, if it is this fleet it knows: an older file may leave out that somebody was revoked.
+    // What this computer has seen is the measure, if it is this fleet it knows: an older file may leave out that
+    // somebody was revoked.
     const Trust given = Certificate::trustIn(root->certificate());
     const std::string& key = given.root();
     Trust seen = KnownFleet::shared().trust();
@@ -597,7 +608,8 @@ std::optional<TrustEditor> CertCommand::editor(std::string* why) const
 
 int CertCommand::save(TrustEditor& e, const std::string& said, const std::string& roots) const
 {
-    std::string why, next;
+    std::string why;
+    std::string next;
     const auto s = e.finish(Time::now(), &why);
 
     if (!s)
@@ -1040,7 +1052,8 @@ void CertCommand::printReach(std::int64_t serial) const
 
 int CertCommand::drop() const
 {
-    std::string why, whole;
+    std::string why;
+    std::string whole;
     auto e = editor(&why);
 
     if (!e)
@@ -1175,8 +1188,6 @@ int CertCommand::twoPeople() const
     return save(*e, actions.empty() ? "no command needs two people"
                                     : "two people have to approve: " + Text::join(actions, ", "));
 }
-
-// ---- looking ------------------------------------------------------------------------------------------------------------
 
 void CertCommand::print(const TrustFile& f, std::ostream& out)
 {

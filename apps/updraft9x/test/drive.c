@@ -68,8 +68,11 @@ static HWND asked(HWND main)
 
 static int shot(const char* file)
 {
-    HDC screen = GetDC(NULL), dc = CreateCompatibleDC(screen);
-    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), stride = (w * 3 + 3) / 4 * 4;
+    HDC screen = GetDC(NULL);
+    HDC dc = CreateCompatibleDC(screen);
+    int w = GetSystemMetrics(SM_CXSCREEN);
+    int h = GetSystemMetrics(SM_CYSCREEN);
+    int stride = (w * 3 + 3) / 4 * 4;
     HBITMAP picture = CreateCompatibleBitmap(screen, w, h);
     HGDIOBJ old = SelectObject(dc, picture);
     BITMAPINFOHEADER info;
@@ -93,11 +96,13 @@ static int shot(const char* file)
     info.biSizeImage = stride * h;
 
     if (GetDeviceCaps(screen, RASTERCAPS) & RC_PALETTE)
-    { // with 256 colours, the numbers mean what the screen shows now
+    {
+        // with 256 colours, the numbers mean what the screen shows now
 
         struct
         {
-            WORD version, count;
+            WORD version;
+            WORD count;
             PALETTEENTRY entries[256];
         } p = { 0x300, 256, { { 0, 0, 0, 0 } } };
 
@@ -119,8 +124,11 @@ static int shot(const char* file)
 
 int main(int argc, char** argv)
 {
-    HWND main = updraft(), w = main;
-    int i, x, y;
+    HWND main = updraft();
+    HWND w = main;
+    int i;
+    int x;
+    int y;
 
     if (!w)
     {
@@ -130,7 +138,8 @@ int main(int argc, char** argv)
 
     for (i = 1; i < argc; ++i)
     {
-        const char *a = argv[i], *v = strchr(a, ':') ? strchr(a, ':') + 1 : "";
+        const char* a = argv[i];
+        const char* v = strchr(a, ':') ? strchr(a, ':') + 1 : "";
         if (!strncmp(a, "wait:", 5))
         {
             Sleep(atoi(v));
@@ -200,7 +209,8 @@ int main(int argc, char** argv)
         {
             char kind[64];
             const char* text = strchr(v, ',');
-            HWND other, edit;
+            HWND other;
+            HWND edit;
             sprintf(kind, "%.*s", (int)(text ? text - v : (long)strlen(v)), v);
             other = FindWindowA(kind, NULL);
             edit = other && text ? FindWindowExA(other, NULL, "Edit", NULL) : NULL;

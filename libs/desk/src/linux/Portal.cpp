@@ -1,8 +1,10 @@
 #include "Portal.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/desk/Display.h"
 
 #include <algorithm>
+#include <chrono>
 
 namespace updraft::desk
 {
@@ -58,7 +60,8 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
     // The request's path is known beforehand, so its answer cannot come before anyone listens.
     std::string sender = m_bus->name().substr(1);
     std::replace(sender.begin(), sender.end(), '.', '_');
-    std::string token, path;
+    std::string token;
+    std::string path;
 
     {
         const std::lock_guard lock(m_lock);
@@ -82,11 +85,12 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
     }
 
     std::unique_lock lock(m_lock);
-    const bool answered = m_wake.wait_for(lock, std::chrono::milliseconds(timeoutMs),
-                                          [&]
-                                          {
-                                              return m_responses.contains(path) || m_interrupted || m_gone;
-                                          });
+    const auto l1 = [&]
+    {
+        return m_responses.contains(path) || m_interrupted || m_gone;
+    };
+
+    const bool answered = m_wake.wait_for(lock, std::chrono::milliseconds(timeoutMs), l1);
 
     if (m_gone && !m_interrupted)
     {
@@ -123,11 +127,12 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
 
     if (!std::exchange(m_listening, true))
     {
-        m_bus->listen("type='signal',sender='org.freedesktop.portal.Desktop'",
-                      [this](const std::string& path, const std::string& member, const Json& args)
-                      {
-                          onSignal(path, member, args);
-                      });
+        const auto l1 = [this](const std::string& path, const std::string& member, const Json& args)
+        {
+            onSignal(path, member, args);
+        };
+
+        m_bus->listen("type='signal',sender='org.freedesktop.portal.Desktop'", l1);
         // a portal that crashed closes no session
         m_bus->call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch",
                     {
@@ -171,7 +176,13 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
         handle
     };
 
-    BusArg::Options sources{ { "types", std::uint32_t(PortalFacts::Monitor) }, { "multiple", true } }, devices;
+    BusArg::Options sources
+    {
+        { "types", std::uint32_t(PortalFacts::Monitor) },
+        { "multiple", true }
+    };
+
+    BusArg::Options devices;
 
     if (facts.cursors & PortalFacts::CursorEmbedded)
     {
@@ -363,8 +374,8 @@ void Portal::onClosed(std::function<void()> f)
     m_closed = std::move(f);
 }
 
-// Waits for the answer (under a millisecond): the portal takes calls on several threads, so a release sent right behind its
-// press can overtake it, and the key or button stays down.
+// Waits for the answer (under a millisecond): the portal takes calls on several threads, so a release sent right behind
+// its press can overtake it, and the key or button stays down.
 bool Portal::notify(const char* method, BusArgs rest)
 {
     const std::string handle = session();

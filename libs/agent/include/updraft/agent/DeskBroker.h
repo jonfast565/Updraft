@@ -1,13 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskBroker.h                                                                        |
+// | Description: The agent's half of screen sharing, control and macros.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineIdentity.h"
-#include "updraft/agent/ScriptRunner.h"
+#include "updraft/agent/ScriptChunk.h"
+#include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/CommandAction.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
-#include "updraft/ipc/Protocol.h"
+#include "updraft/ipc/Reply.h"
 
 #include <chrono>
 #include <functional>
@@ -21,11 +28,11 @@ namespace updraft::agent
 // The agent's half of screen sharing, control and macros. The agent cannot see a user's screen, so it checks a signed
 // desktop or macro command against the owner's settings and offers it to the tray app, which asks the person and does
 // the work. One offer at a time. The tray app's side of the conversation is handle(): deskHello (its state and which
-// offer it is busy with, sent every few seconds), deskAnswer, deskSign, deskStarted and deskEnded. When no tray app is there, the agent opens
-// one for the person at the screen and offers the command once it has said hello.
-// On a machine whose owner allows sessions without anybody there (`unattended`), a session goes to a helper instead, which the agent starts
-// for it alone (SessionHelper). It speaks the same words, each with the pass it was started with, and nobody else gets that
-// offer: the tray app is only told what to put on its banner, and may ask for the end.
+// offer it is busy with, sent every few seconds), deskAnswer, deskSign, deskStarted and deskEnded. When no tray app is
+// there, the agent opens one for the person at the screen and offers the command once it has said hello.
+// On a machine whose owner allows sessions without anybody there (`unattended`), a session goes to a helper instead,
+// which the agent starts for it alone (SessionHelper). It speaks the same words, each with the pass it was started
+// with, and nobody else gets that offer: the tray app is only told what to put on its banner, and may ask for the end.
 class UPDRAFT_AGENT_EXPORT DeskBroker
 {
 public:
@@ -112,9 +119,12 @@ private:
         Clock::time_point stageAt{};
         Clock::time_point heldAt{}; // when a tray app last said that it has this one
         bool started = false;
-        std::string pass;                                        // the helper's; empty: the tray app does it
-        std::string code;                                        // for the banner
-        bool wasShut = false, opened = false, endWanted = false; // shut: locked, or nobody signed in
+        std::string pass; // the helper's; empty: the tray app does it
+        std::string code; // for the banner
+                          // shut: locked, or nobody signed in
+        bool wasShut = false;
+        bool opened = false;
+        bool endWanted = false;
 
         bool helper() const { return !pass.empty(); }
 
@@ -127,8 +137,13 @@ private:
     struct Tray
     {
         Clock::time_point seen{};
-        std::string state, view, control; // view and control: "" = possible, else the reason
+        // view and control: "" = possible, else the reason
+        std::string state;
+        std::string view;
+        std::string control;
     };
+
+    static std::int64_t count(const base::Json& p, const char* key);
 
     std::string refusal(const fleet::Command& c) const;
     std::string open(Offer* o);          // starts who has to do it; "" or why not
@@ -168,7 +183,8 @@ private:
     Options m_opt;
     Host m_host;
     io::Timer m_timer;
-    Tray m_tray, m_helper;
+    Tray m_tray;
+    Tray m_helper;
     std::optional<Offer> m_offer;
     std::vector<std::string> m_notices; // waiting for the tray app
 };

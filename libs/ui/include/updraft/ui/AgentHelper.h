@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AgentHelper.h                                                                       |
+// | Description: Runs updraftd for something this window may not do itself: with an administrator's  |
+// |              rights where the agent is the whole computer's.                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 
@@ -9,8 +16,9 @@
 namespace updraft::ui
 {
 
-// Runs updraftd for something this window may not do itself: with an administrator's rights where the agent is the whole computer's. What it is
-// to do travels in a file only this person can read, with its hash as an argument, so nobody can put another one in its place.
+// Runs updraftd for something this window may not do itself: with an administrator's rights where the agent is the
+// whole computer's. What it is to do travels in a file only this person can read, with its hash as an argument, so
+// nobody can put another one in its place.
 class UPDRAFT_UI_EXPORT AgentHelper
 {
 public:
@@ -27,7 +35,8 @@ public:
 
     struct Result
     {
-        bool ok = false, denied = false;
+        bool ok = false;
+        bool denied = false;
         int code = -1;
         std::string output; // what it said, or why it did not run
     };

@@ -95,18 +95,18 @@ std::string AgentHelper::installed()
 
 void AgentHelper::start(const Run& run, Job job, std::function<void(const Result&)> then)
 {
-    QThreadPool::globalInstance()->start(
-        [run, job = std::move(job), then = std::move(then)]
+    auto l1 = [run, job = std::move(job), then = std::move(then)]
+    {
+        const Result r = run(job);
+        auto l2 = [then, r]
         {
-            const Result r = run(job);
-            QMetaObject::invokeMethod(
-                qApp,
-                [then, r]
-                {
-                    then(r);
-                },
-                Qt::QueuedConnection);
-        });
+            then(r);
+        };
+
+        QMetaObject::invokeMethod(qApp, std::move(l2), Qt::QueuedConnection);
+    };
+
+    QThreadPool::globalInstance()->start(std::move(l1));
 }
 
 } // namespace updraft::ui

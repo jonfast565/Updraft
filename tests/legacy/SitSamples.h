@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SitSamples.h                                                                        |
+// | Description: StuffIt archives and packed bytes of each method, for the unpacking and fuzz tests. |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Archives and packed bytes for tst_stuffit and tst_fuzz_legacy. The samples of the older methods are from a small encoder and Unix's
-// compress; unar 1.10.7 reads every one of them the same way.
+// Archives and packed bytes for tst_stuffit and tst_fuzz_legacy. The samples of the older methods are from a small
+// encoder and Unix's compress; unar 1.10.7 reads every one of them the same way.
 #include "updraft/base/Crypto.h"
 
 #include <cstdint>
@@ -45,7 +51,8 @@ struct SitSamples
 
     static std::string bytes(const char* base64) { return *base::Crypto::fromBase64Up(base64, 1 << 20); }
 
-    // DropStuff 6.0 on Mac OS 9.2 made this one from our own test application (apps/updraft-macos9/test/testsetup.c): StuffIt 5, method 15.
+    // DropStuff 6.0 on Mac OS 9.2 made this one from our own test application (apps/updraft-macos9/test/testsetup.c):
+    // StuffIt 5, method 15.
     static constexpr const char* kDemoData = "6fede8eb0e3f34570aadf8f9ec1cf4a8f267fdb5cf3a5c317e22275e868906dd";
     static constexpr const char* kDemoResources =
         "3b2e3f7c9463d2fe320c4423d7a067dd202c795a1d3a3b5e3130c5a966300a6a"; // SHA-256

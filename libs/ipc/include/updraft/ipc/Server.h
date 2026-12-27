@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Server.h                                                                            |
+// | Description: The server end of the local-socket RPC (updraftd, and the tray app's embedded       |
+// |              agent), on an io::Reactor: an io::EventLoop in the daemon, io::QtReactor under Qt.  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Reactor.h"
 #include "updraft/ipc/Export.h"
+#include "updraft/ipc/LineSplitter.h"
 #include "updraft/ipc/Peer.h"
 #include "updraft/ipc/Protocol.h"
+#include "updraft/ipc/Reply.h"
 
 #include <cstdint>
 #include <functional>
@@ -49,7 +58,8 @@ public:
     // Who may be connected at all ("" = may), and how many: a peer over a limit, or refused, is hung up on at once.
     using Admission = std::function<std::string(const Peer& peer)>;
 
-    // `spareOwners`: administrators and the server's own account are neither counted nor turned away, so nobody can lock them out.
+    // `spareOwners`: administrators and the server's own account are neither counted nor turned away, so nobody can
+    // lock them out.
     void setAdmission(Admission a, std::size_t perUser, std::size_t total, bool spareOwners = false)
     {
         m_spareOwners = spareOwners;
@@ -110,7 +120,9 @@ private:
     Admission m_admit;
     std::function<void()> m_gone;
     bool m_spareOwners = false;
-    std::size_t m_perUser = 0, m_total = 0; // 0 = no limit
+    // 0 = no limit
+    std::size_t m_perUser = 0;
+    std::size_t m_total = 0;
     std::intptr_t m_listener = -1;
     io::Reactor::Id m_listenWatch = 0;
     std::uint64_t m_socketInode = 0; // POSIX: the socket file this server made, removed again on close

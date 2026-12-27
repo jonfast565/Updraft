@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CareCommand.h                                                                       |
+// | Description: updraftctl fleet tag|note|except|forget: looking after machines on the fleet        |
+// |              server.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
@@ -6,7 +13,8 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet tag|note|except|forget: looking after machines on the fleet server. Nothing here is signed or reaches a machine.
+// updraftctl fleet tag|note|except|forget: looking after machines on the fleet server. Nothing here is signed or
+// reaches a machine.
 class CareCommand
 {
 public:
@@ -14,6 +22,9 @@ public:
     static int run(const std::vector<std::string>& args); // the verb and its arguments
 
 private:
+    static updraft::base::CommandLine options();
+    static updraft::base::Json listOf(const std::vector<std::string>& v);
+
     explicit CareCommand(const updraft::base::CommandLine& p)
         : m_p(p)
     {}

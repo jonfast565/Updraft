@@ -1,10 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Text.h                                                                              |
+// | Description: UTF-8 text helpers shared by every layer.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 #include <string_view>
+#include <vector>
 
 namespace updraft::base
 {
@@ -71,6 +78,11 @@ public:
 
     // Decimal units, whole numbers (KB, MB) with one decimal from GB up: what installers print for disk space.
     static std::string bytesSi(std::int64_t bytes);
+
+private:
+    static std::string formatted(const char* fmt, double v, const char* unit);
+    static char32_t decodeUtf8(std::string_view s, std::size_t& i);
+    static void appendUtf8(std::string& out, char32_t cp);
 };
 
 } // namespace updraft::base

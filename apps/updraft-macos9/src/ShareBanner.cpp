@@ -6,10 +6,9 @@
 #include "MacFile.h"
 #include "MacInput.h"
 #include "MacSystem.h"
+#include "PortKept.h"
 
 #include <LowMem.h>
-
-#include <algorithm>
 #include <optional>
 
 namespace updraft::macos9
@@ -18,29 +17,20 @@ namespace updraft::macos9
 namespace
 {
 
-constexpr short kWide = 372, kHigh = 42, kFixedWindow = 4; // Apple's noGrowDocProc
+// Apple's noGrowDocProc
+constexpr short kWide = 372;
+
+constexpr short kHigh = 42;
+constexpr short kFixedWindow = 4;
 constexpr Rect kEnd = { 11, 300, 31, 362 };
 
-class PortKept
-{
-public:
-    PortKept() { GetPort(&m_before); }
-
-    ~PortKept() { SetPort(m_before); }
-
-    PortKept(const PortKept&) = delete;
-    PortKept& operator=(const PortKept&) = delete;
-
-private:
-    GrafPtr m_before = nullptr;
-};
-
-} // namespace
+}
 
 void ShareBanner::open()
 {
     const Rect screen = qd.screenBits.bounds;
-    const short top = short(LMGetMBarHeight() + 22), left = short(screen.right - kWide - 8);
+    const short top = short(LMGetMBarHeight() + 22);
+    const short left = short(screen.right - kWide - 8);
     const Rect at = { top, left, short(top + kHigh), short(left + kWide) };
     m_window = MacSystem::color()
                    ? NewCWindow(nullptr, &at, "\pScreen Sharing", true, kFixedWindow, WindowPtr(-1), false, 0)
@@ -204,13 +194,15 @@ void ShareBanner::refresh()
         return;
     }
 
-    // Where the button is now, for a click that comes while another program has the processor. In the window it is the system's own button.
+    // Where the button is now, for a click that comes while another program has the processor. In the window it is the
+    // system's own button.
     const bool under = covered();
     MacInput::watch(under ? button(true) : Rect{});
     constexpr unsigned long kEvery = 12; // ticks
 
     if (!under && m_isOver)
-    { // in front again: as a window looks
+    {
+        // in front again: as a window looks
         m_isOver = false;
         paint(true);
     }

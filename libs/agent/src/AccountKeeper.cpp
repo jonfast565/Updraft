@@ -37,25 +37,28 @@ void AccountKeeper::abandon(const std::string& saved, const std::function<void(c
 
 std::string AccountKeeper::add(const std::string& id, const fleet::AccountChange& c)
 {
+    auto l1 = [c](AccountSystem& system)
+    {
+        return AccountSystem::carryOut(system, c);
+    };
+
     return add(Job
     {
         id,
         {},
-        [c](AccountSystem& system)
-        {
-            return AccountSystem::carryOut(system, c);
-        },
+        std::move(l1),
         {}
     });
 }
 
 std::string AccountKeeper::add(Job job)
 {
-    if (!job.id.empty() && std::count_if(m_waiting.begin(), m_waiting.end(),
-                                         [](const Job& j)
-                                         {
-                                             return !j.id.empty();
-                                         }) >= std::ptrdiff_t(kMostWaiting))
+    const auto matches = [](const Job& j)
+    {
+        return !j.id.empty();
+    };
+
+    if (!job.id.empty() && std::ranges::count_if(m_waiting, matches) >= std::ptrdiff_t(kMostWaiting))
     {
         return "too-many";
     }
@@ -73,18 +76,20 @@ void AccountKeeper::run(std::function<Then()> onThread)
         m_worker.join(); // the last one has already posted its answer
     }
 
-    m_worker = std::thread(
-        [this, alive = m_alive, onThread = std::move(onThread)]
+    auto work = [this, alive = m_alive, onThread = std::move(onThread)]
+    {
+        auto path = [alive, then = onThread()]
         {
-            m_scheduler.post(
-                [alive, then = onThread()]
-                {
-                    if (*alive)
-                    {
-                        then();
-                    }
-                });
-        });
+            if (*alive)
+            {
+                then();
+            }
+        };
+
+        m_scheduler.post(std::move(path));
+    };
+
+    m_worker = std::thread(std::move(work));
 }
 
 void AccountKeeper::next()
@@ -101,47 +106,50 @@ void AccountKeeper::next()
         return work();
     }
 
-    run(
-        [this]
+    const auto l1 = [this]
+    {
+        const auto l2 = [this]
         {
-            const AccountReport now = m_make(
-                                          [this]
-                                          {
-                                              return m_cancel.load();
-                                          })
-                                          ->read();
-            return [this, now]
+            return m_cancel.load();
+        };
+
+        const AccountReport now = m_make(l2)->read();
+        return [this, now]
+        {
+            if (const auto over = m_waiting.front().before(now))
             {
-                if (const auto over = m_waiting.front().before(now))
-                {
-                    finish(*over, now);
-                }
-                else
-                {
-                    work();
-                }
-            };
-        });
+                finish(*over, now);
+            }
+            else
+            {
+                work();
+            }
+        };
+    };
+
+    run(l1);
 }
 
 void AccountKeeper::work()
 {
     const bool looks = bool(m_waiting.front().done);
-    run(
-        [this, looks, work = m_waiting.front().work]
+    auto now = [this, looks, work = m_waiting.front().work]
+    {
+        const auto l1 = [this]
         {
-            const auto system = m_make(
-                [this]
-                {
-                    return m_cancel.load();
-                });
-            const Outcome o = work(*system);
-            const AccountReport after = looks ? system->read() : AccountReport();
-            return [this, o, after]
-            {
-                finish(o, after);
-            };
-        });
+            return m_cancel.load();
+        };
+
+        const auto system = m_make(l1);
+        const Outcome o = work(*system);
+        const AccountReport after = looks ? system->read() : AccountReport();
+        return [this, o, after]
+        {
+            finish(o, after);
+        };
+    };
+
+    run(std::move(now));
 }
 
 void AccountKeeper::finish(const Outcome& o, const AccountReport& after)

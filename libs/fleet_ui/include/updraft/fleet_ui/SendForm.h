@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SendForm.h                                                                          |
+// | Description: One kind of command while it is filled in: what is missing, what it will do, and    |
+// |              the command itself.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/PushPlanner.h"
 
@@ -8,8 +15,8 @@
 namespace updraft::fleet_ui
 {
 
-// One kind of command while it is filled in: what is missing, what it will do, and the command itself. SendDesk asks who
-// it is for and approves it; a new kind of command is a new form, listed in SendDesk::forms.
+// One kind of command while it is filled in: what is missing, what it will do, and the command itself. SendDesk asks
+// who it is for and approves it; a new kind of command is a new form, listed in SendDesk::forms.
 class UPDRAFT_FLEET_UI_EXPORT SendForm : public QObject
 {
     Q_OBJECT

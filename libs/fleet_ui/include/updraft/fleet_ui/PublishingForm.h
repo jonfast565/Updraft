@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PublishingForm.h                                                                    |
+// | Description: "Publishing" in Settings: where approved policies go.                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/ui_style/Theme.h"
@@ -10,8 +16,8 @@
 namespace updraft::fleet_ui
 {
 
-// "Publishing" in Settings: where approved policies go. Each field is checked by publish::Destination as it is edited. A GitHub token comes in
-// with save() and goes to the secret store; it is never kept here.
+// "Publishing" in Settings: where approved policies go. Each field is checked by publish::Destination as it is edited.
+// A GitHub token comes in with save() and goes to the secret store; it is never kept here.
 class UPDRAFT_FLEET_UI_EXPORT PublishingForm : public QObject
 {
     Q_OBJECT
@@ -112,6 +118,8 @@ signals:
     void wiped(); // the field for the token is to be emptied
 
 private:
+    static QString q(const std::string& s);
+
     void fill();
     void edit(Field field, const QString& text);
     void say(const QString& text, ui_style::Tone tone);
@@ -124,9 +132,11 @@ private:
     Kind m_kind = Kind::None;
     QStringList m_texts = QStringList(FieldCount);
     QSet<int> m_touched;
-    QString m_server, m_said;
+    QString m_server;
+    QString m_said;
     ui_style::Tone m_tone = ui_style::Tone::Neutral;
-    bool m_edited = false, m_busy = false;
+    bool m_edited = false;
+    bool m_busy = false;
 };
 
 } // namespace updraft::fleet_ui

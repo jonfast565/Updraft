@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ScriptDrafts.h"
+
 #include "updraft/base/Fs.h"
+#include "updraft/fleet_ui/ScriptDraft.h"
 
 #include <QDir>
 #include <QFile>

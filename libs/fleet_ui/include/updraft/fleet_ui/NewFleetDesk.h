@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NewFleetDesk.h                                                                      |
+// | Description: "Set up a fleet": a few names and a password, and there is a fleet server on this   |
+// |              computer, a root, an approval key and an admin, who is approved in.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_setup/NewFleet.h"
@@ -12,9 +19,10 @@ namespace updraft::fleet_ui
 
 class MyAccountDesk;
 
-// "Set up a fleet": a few names and a password, and there is a fleet server on this computer, a root, an approval key and an admin, who is approved
-// in. The last page keeps a copy of the root's key, recommends a second factor and adds a machine. When something goes wrong before the end,
-// nothing is left. Passwords come in with the call that uses them; this one is kept until the person is signed in.
+// "Set up a fleet": a few names and a password, and there is a fleet server on this computer, a root, an approval key
+// and an admin, who is approved in. The last page keeps a copy of the root's key, recommends a second factor and adds a
+// machine. When something goes wrong before the end, nothing is left. Passwords come in with the call that uses them;
+// this one is kept until the person is signed in.
 class UPDRAFT_FLEET_UI_EXPORT NewFleetDesk : public QObject
 {
     Q_OBJECT
@@ -142,6 +150,11 @@ signals:
 
 private:
     using Answer = fleet_client::SignIn::Answer;
+
+    static QString q(const std::string& s);
+    static std::string plain(const QString& s);
+    static QString pickFile(const QString& title, bool save);
+
     void set(QString* field, const QString& value);
     void say(const QString& doing);
     void fail(const QString& why);
@@ -157,9 +170,23 @@ private:
     std::unique_ptr<fleet_setup::NewFleet> m_new;
     std::unique_ptr<fleet_client::SignIn> m_approving;
     Step m_step = Form;
-    QString m_whyNotHere, m_replaces, m_fleet, m_user, m_person, m_host, m_certificate, m_certificateKey, m_doing,
-        m_problem, m_address, m_copy, m_copyProblem, m_password;
-    bool m_open = false, m_replaceIt = false, m_atFactor = false;
+    QString m_whyNotHere;
+    QString m_replaces;
+    QString m_fleet;
+    QString m_user;
+    QString m_person;
+    QString m_host;
+    QString m_certificate;
+    QString m_certificateKey;
+    QString m_doing;
+    QString m_problem;
+    QString m_address;
+    QString m_copy;
+    QString m_copyProblem;
+    QString m_password;
+    bool m_open = false;
+    bool m_replaceIt = false;
+    bool m_atFactor = false;
     BackgroundJob m_job; // last: it ends before what it works on
 };
 

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AutoDelta.h                                                                         |
+// | Description: Builds the upgrade shortcuts of a release: one delta per older version and          |
+// |              platform, as `updraftctl delta` makes them, for ManifestInput::deltas.              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/publish/Export.h"
 
@@ -8,8 +15,9 @@
 namespace updraft::publish
 {
 
-// Builds the upgrade shortcuts of a release: one delta per older version and platform, as `updraftctl delta` makes them,
-// for ManifestInput::deltas. An agent uses only the one from the version it has, so older versions are not chained.
+// Builds the upgrade shortcuts of a release: one delta per older version and platform, as `updraftctl delta` makes
+// them, for ManifestInput::deltas. An agent uses only the one from the version it has, so older versions are not
+// chained.
 class UPDRAFT_PUBLISH_EXPORT AutoDelta
 {
 public:
@@ -18,8 +26,12 @@ public:
 
     struct Made
     {
-        std::string from, platform, path; // the older version, and the .udelta file
-        std::int64_t size = 0, fullSize = 0;
+        // the older version, and the .udelta file
+        std::string from;
+        std::string platform;
+        std::string path;
+        std::int64_t size = 0;
+        std::int64_t fullSize = 0;
     };
 
     struct Outcome

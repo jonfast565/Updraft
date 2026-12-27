@@ -1,7 +1,9 @@
 #include "updraft/agent/SelfService.h"
 
+#include "updraft/agent/BootMark.h"
 #include "updraft/agent/Reboot.h"
 #include "updraft/base/Time.h"
+#include "updraft/manage/Limits.h"
 #include "updraft/model/FleetAdvice.h"
 
 #include <algorithm>
@@ -153,17 +155,15 @@ std::optional<Reply> SelfService::handle(const std::string& method, const Json& 
     return why.empty() ? Reply::ok() : Reply::fail(why);
 }
 
-// ---------- services ----------
-
 std::vector<manage::Service> SelfService::listed(const manage::Machine::Stopped& stopped) const
 {
     auto all = m_host.machine(stopped)->services().items;
-    std::erase_if(all,
-                  [this](const manage::Service& s)
-                  {
-                      return std::find(m_config.services.begin(), m_config.services.end(), s.name) ==
-                             m_config.services.end();
-                  });
+    const auto matches = [this](const manage::Service& s)
+    {
+        return std::ranges::find(m_config.services, s.name) == m_config.services.end();
+    };
+
+    std::erase_if(all, matches);
     return all;
 }
 
@@ -211,11 +211,12 @@ Json SelfService::services()
 
         if (const auto& all = m_services.last())
         {
-            const auto it = std::find_if(all->begin(), all->end(),
-                                         [&](const manage::Service& s)
-                                         {
-                                             return s.name == name;
-                                         });
+            const auto hasName = [&](const manage::Service& s)
+            {
+                return s.name == name;
+            };
+
+            const auto it = std::ranges::find_if(*all, hasName);
             one.set("state", it == all->end() ? "missing" : states.at(it->state))
                 .set("title", it == all->end() ? std::string() : manage::Limits::tidy(*it).title);
         }
@@ -228,8 +229,7 @@ Json SelfService::services()
 
 std::string SelfService::restart(const std::string& name, const ipc::Peer& peer)
 {
-    if (!m_host.machine ||
-        std::find(m_config.services.begin(), m_config.services.end(), name) == m_config.services.end())
+    if (!m_host.machine || std::ranges::find(m_config.services, name) == m_config.services.end())
     {
         return "not-listed";
     }
@@ -255,15 +255,14 @@ std::string SelfService::restart(const std::string& name, const ipc::Peer& peer)
 
 void SelfService::restarted()
 {
-    const std::string name = std::exchange(m_restarting, {}), code = *m_restart.last();
+    const std::string name = std::exchange(m_restarting, {});
+    const std::string code = *m_restart.last();
     m_restarts[name] = { code, std::chrono::steady_clock::now() };
     m_host.record(code.empty() ? "info" : "warn",
                   m_by + " restarted the service " + name + (code.empty() ? "" : ": " + code));
     m_services.forget();
     m_host.tell("servicesChanged");
 }
-
-// ---------- health ----------
 
 // Over a moment: what the processors did since the machine started says nothing about now.
 double SelfService::load(const std::function<bool()>& cancelled)

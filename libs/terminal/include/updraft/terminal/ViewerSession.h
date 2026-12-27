@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ViewerSession.h                                                                     |
+// | Description: The console's side of one terminal.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/session/ViewerLine.h"
+#include "updraft/terminal/Messages.h"
 #include "updraft/terminal/Wire.h"
 
 #include <functional>
@@ -12,8 +19,8 @@
 namespace updraft::terminal
 {
 
-// The console's side of one terminal. It checks which machine answered before the shell is started there. Events come on
-// the session's threads.
+// The console's side of one terminal. It checks which machine answered before the shell is started there. Events come
+// on the session's threads.
 class UPDRAFT_TERMINAL_EXPORT ViewerSession
 {
 public:
@@ -21,10 +28,12 @@ public:
 
     struct Options
     {
-        std::string session, machineId;
+        std::string session;
+        std::string machineId;
         sealed::Handshake::KeyPair keys; // the one the grant names
         std::string expectedKey;         // the machine's, when it is known whose it is; "" = it isn't: see confirm()
-        int cols = 80, rows = 24;
+        int cols = 80;
+        int rows = 24;
         std::chrono::milliseconds quietEnd = std::chrono::seconds(12);
     };
 
@@ -88,8 +97,12 @@ private:
     std::string m_pending;
     std::optional<int> m_exitCode;
     bool m_live = false;
-    std::uint64_t m_sent = 0, m_acked = 0;        // of input
-    std::uint64_t m_received = 0, m_consumed = 0; // of output
+    // of input
+    std::uint64_t m_sent = 0;
+    std::uint64_t m_acked = 0;
+    // of output
+    std::uint64_t m_received = 0;
+    std::uint64_t m_consumed = 0;
 
     session::ViewerLine m_line;
 };

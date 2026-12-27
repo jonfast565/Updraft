@@ -6,8 +6,9 @@
 
 int main(int argc, char** argv)
 {
-    int code = 0, i;
+    int code = 0;
 
+    int i;
     for (i = 1; i < argc; ++i)
     {
         if (!strncmp(argv[i], "/CODE=", 6))
@@ -20,18 +21,20 @@ int main(int argc, char** argv)
             Sleep(1000 * atoi(argv[i] + 7));
         }
 
-        if (!strncmp(argv[i], "/FILE=", 6))
+        if (strncmp(argv[i], "/FILE=", 6))
         {
-            FILE* f = fopen(argv[i] + 6, "a");
-
-            if (!f)
-            {
-                return 90;
-            }
-
-            fprintf(f, "installed by testsetup, %d arguments\n", argc - 1);
-            fclose(f);
+            continue;
         }
+
+        FILE* f = fopen(argv[i] + 6, "a");
+
+        if (!f)
+        {
+            return 90;
+        }
+
+        fprintf(f, "installed by testsetup, %d arguments\n", argc - 1);
+        fclose(f);
     }
 
     return code;

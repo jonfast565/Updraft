@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacApplication.h                                                                    |
+// | Description: A vendor's installer, unpacked from its MacBinary file and opened.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Host.h"
+#include "updraft/legacy/RunRequest.h"
+#include "updraft/legacy/RunResult.h"
 
 #include <Files.h>
 #include <string>

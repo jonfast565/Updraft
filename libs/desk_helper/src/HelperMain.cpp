@@ -43,11 +43,12 @@ void HelperMain::watchSignals()
 {
     for (const int s : { SIGINT, SIGTERM })
     {
-        std::signal(s,
-                    [](int)
-                    {
-                        s_stop = 1;
-                    });
+        const auto l1 = [](int)
+        {
+            s_stop = 1;
+        };
+
+        std::signal(s, l1);
     }
 }
 
@@ -109,21 +110,23 @@ int HelperMain::run(const std::vector<std::string>& args)
 int HelperMain::session(DeskHelper::Options h)
 {
     io::EventLoop loop;
-    DeskHelper helper(loop, std::move(h),
-                      [&loop]
-                      {
-                          loop.stop();
-                      });
+    const auto over = [&loop]
+    {
+        loop.stop();
+    };
+
+    DeskHelper helper(loop, std::move(h), over);
     io::Timer look(loop);
     look.setRepeating(true);
-    look.setCallback(
-        [&helper]
+    const auto callback = [&helper]
+    {
+        if (s_stop)
         {
-            if (s_stop)
-            {
-                helper.stop();
-            }
-        });
+            helper.stop();
+        }
+    };
+
+    look.setCallback(callback);
     look.start(std::chrono::milliseconds(200));
     helper.start();
     loop.run();

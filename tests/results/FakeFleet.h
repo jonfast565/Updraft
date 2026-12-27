@@ -1,8 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FakeFleet.h                                                                         |
+// | Description: A fleet server's answers without a server: machines, commands and their results.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A fleet server's answers without a server: machines, commands and their results, handed to a results::Collector.
-#include "updraft/results/Collector.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/results/Collector.h"
 
 #include <chrono>
 #include <deque>
@@ -19,20 +25,26 @@ public:
 
     struct Machine
     {
-        std::string id, name, presence = "Online";
+        std::string id;
+        std::string name;
+        std::string presence = "Online";
         std::vector<std::string> groups;
-        std::string product, installed;
+        std::string product;
+        std::string installed;
     };
 
     struct Result
     {
         Json fields;
-        std::string out, err;
+        std::string out;
+        std::string err;
     };
 
     struct Command
     {
-        std::string action = "run-script", subject, version;
+        std::string action = "run-script";
+        std::string subject;
+        std::string version;
         Json targets;
         bool expired = false;
         std::map<std::string, Result> results;
@@ -43,7 +55,9 @@ public:
     std::map<std::string, Json> extra;  // path -> answer, for the rest
     std::map<std::string, int> failing; // path -> the status it answers with
     int status = 200;                   // anything else: every request gets it
-    int requests = 0, open = 0, mostOpen = 0;
+    int requests = 0;
+    int open = 0;
+    int mostOpen = 0;
     std::size_t pageBytes = 64 * 1024;
 
     static std::string id(int n)
@@ -110,26 +124,27 @@ public:
         {
             ++requests;
             mostOpen = std::max(mostOpen, ++open);
-            m_waiting.push_back(
-                [this, path, done = std::move(done)]
-                {
-                    --open;
+            auto l1 = [this, path, done = std::move(done)]
+            {
+                --open;
 
-                    const auto bad = failing.find(path);
-                    if (bad != failing.end())
-                    {
-                        done(bad->second, Json());
-                    }
-                    else if (status != 200)
-                    {
-                        done(status, Json());
-                    }
-                    else
-                    {
-                        const Json a = answer(path);
-                        done(a.isNull() ? 404 : 200, a);
-                    }
-                });
+                const auto bad = failing.find(path);
+                if (bad != failing.end())
+                {
+                    done(bad->second, Json());
+                }
+                else if (status != 200)
+                {
+                    done(status, Json());
+                }
+                else
+                {
+                    const Json a = answer(path);
+                    done(a.isNull() ? 404 : 200, a);
+                }
+            };
+
+            m_waiting.push_back(std::move(l1));
         };
     }
 
@@ -185,7 +200,9 @@ public:
 
         for (const Machine& m : machines)
         {
-            Json o, groups = Json::Array{}, products = Json::Array{};
+            Json o;
+            Json groups = Json::Array{};
+            Json products = Json::Array{};
 
             for (const std::string& g : m.groups)
             {

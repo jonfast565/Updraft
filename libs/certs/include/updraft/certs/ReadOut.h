@@ -1,15 +1,24 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ReadOut.h                                                                           |
+// | Description: A key's fingerprint as whoever made the key reads it out, by phone for example, and |
+// |              as it is typed where the key is granted.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/Export.h"
 #include "updraft/certs/Renewal.h"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
 namespace updraft::certs
 {
 
-// A key's fingerprint as whoever made the key reads it out, by phone for example, and as it is typed where the key is granted. A request
-// comes through the server, which could put a key of its own there: so what waits is not shown before what was read out fits.
+// A key's fingerprint as whoever made the key reads it out, by phone for example, and as it is typed where the key is
+// granted. A request comes through the server, which could put a key of its own there: so what waits is not shown
+// before what was read out fits.
 class UPDRAFT_CERTS_EXPORT ReadOut
 {
 public:

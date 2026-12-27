@@ -1,6 +1,8 @@
 #include "updraft/ui/DeskController.h"
 
 #include "updraft/base/AppPaths.h"
+#include "updraft/desk/Backends.h"
+#include "updraft/desk/SessionStates.h"
 #include "updraft/desk_helper/OfferedSession.h"
 
 #include <QCoreApplication>
@@ -95,8 +97,8 @@ void DeskController::start()
     }
 }
 
-// The backend is made in the background, as a Wayland portal may take its time to answer. One that cannot do everything is
-// made again now and then: what was missing may have been installed or started since.
+// The backend is made in the background, as a Wayland portal may take its time to answer. One that cannot do everything
+// is made again now and then: what was missing may have been installed or started since.
 void DeskController::lookAtDesktop()
 {
     if (m_making.valid())
@@ -136,13 +138,14 @@ void DeskController::lookAtDesktop()
     }
 
     m_lookedAt = now;
-    m_making = std::async(std::launch::async,
-                          [this, make = m_opt.desktop]
-                          {
-                              auto made = make();
-                              QMetaObject::invokeMethod(this, &DeskController::tellDesktop, Qt::QueuedConnection);
-                              return made;
-                          });
+    auto work = [this, make = m_opt.desktop]
+    {
+        auto made = make();
+        QMetaObject::invokeMethod(this, &DeskController::tellDesktop, Qt::QueuedConnection);
+        return made;
+    };
+
+    m_making = std::async(std::launch::async, std::move(work));
 }
 
 // The agent hears of a new desktop at once: until then it refuses, because it can't know whether the screen is locked.
@@ -187,7 +190,8 @@ Json DeskController::status()
 void DeskController::onOffer(client::DeskClient* from, const Json& offer)
 {
     if (from == m_from && m_offer && offer["id"].asString() != id())
-    { // the agent dropped it
+    {
+        // the agent dropped it
         if (m_consent)
         {
             ++m_turn;
@@ -308,16 +312,15 @@ void DeskController::hideShared()
 
 void DeskController::later(int turn, std::function<void()> f)
 {
-    QMetaObject::invokeMethod(
-        this,
-        [this, turn, f = std::move(f)]
+    auto l1 = [this, turn, f = std::move(f)]
+    {
+        if (turn == m_turn)
         {
-            if (turn == m_turn)
-            {
-                f();
-            }
-        },
-        Qt::QueuedConnection);
+            f();
+        }
+    };
+
+    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
 }
 
 QString DeskController::who() const
@@ -386,28 +389,29 @@ void DeskController::allow()
 {
     const bool macro = m_offer->macro();
     showBanner(macro ? tr("%1 is playing a macro on this computer").arg(who()) : tr("%1 is connecting…").arg(who()));
-    m_from->answer(id(), true, {},
-                   [this, macro, turn = m_turn](const Json&, const std::string& error)
-                   {
-                       if (turn != m_turn)
-                       {
-                           return;
-                       }
+    auto cancelled = [this, macro, turn = m_turn](const Json&, const std::string& error)
+    {
+        if (turn != m_turn)
+        {
+            return;
+        }
 
-                       if (!error.empty())
-                       {
-                           return reset();
-                       }
+        if (!error.empty())
+        {
+            return reset();
+        }
 
-                       if (macro)
-                       {
-                           runMacro();
-                       }
-                       else
-                       {
-                           runSession();
-                       }
-                   });
+        if (macro)
+        {
+            runMacro();
+        }
+        else
+        {
+            runSession();
+        }
+    };
+
+    m_from->answer(id(), true, {}, std::move(cancelled));
 }
 
 void DeskController::showBanner(const QString& text)
@@ -415,19 +419,20 @@ void DeskController::showBanner(const QString& text)
     m_banners = std::make_unique<DeskBanners>();
     m_banners->say(text);
     connect(m_banners.get(), &DeskBanners::endRequested, this, &DeskController::endAll);
-    connect(m_banners.get(), &DeskBanners::continueRequested, this,
-            [this]
-            {
-                if (m_session)
-                {
-                    m_session->resumeMacro();
-                }
+    const auto onContinueRequested = [this]
+    {
+        if (m_session)
+        {
+            m_session->resumeMacro();
+        }
 
-                if (m_macro)
-                {
-                    m_macro->resume();
-                }
-            });
+        if (m_macro)
+        {
+            m_macro->resume();
+        }
+    };
+
+    connect(m_banners.get(), &DeskBanners::continueRequested, this, onContinueRequested);
     m_banners->present();
 }
 
@@ -455,83 +460,92 @@ void DeskController::runSession()
     desk::HostSession::Events e;
     e.live = [this, turn = m_turn]
     {
-        later(turn,
-              [this]
-              {
-                  m_banners->say(shownText());
-                  m_banners->setLive(true);
-                  m_from->started(id());
-              });
+        const auto when = [this]
+        {
+            m_banners->say(shownText());
+            m_banners->setLive(true);
+            m_from->started(id());
+        };
+
+        later(turn, when);
     };
 
     e.held = [this, turn = m_turn](desk::LocalInput s)
     {
-        later(turn,
-              [this, s]
-              {
-                  m_held = s == desk::LocalInput::Held;
-                  m_banners->say(shownText());
-              });
+        auto when = [this, s]
+        {
+            m_held = s == desk::LocalInput::Held;
+            m_banners->say(shownText());
+        };
+
+        later(turn, std::move(when));
     };
 
     e.macro = [this, turn = m_turn](const desk::MacroPlayer::Progress& p)
     {
-        later(turn,
-              [this, p]
-              {
-                  onMacro(p);
-              });
+        auto when = [this, p]
+        {
+            onMacro(p);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.ended = [this, turn = m_turn](const desk::HostSession::Summary& s)
     {
-        later(turn,
-              [this, s]
-              {
-                  sessionEnded(s);
-              });
+        auto when = [this, s]
+        {
+            sessionEnded(s);
+        };
+
+        later(turn, std::move(when));
     };
 
     m_session = std::make_unique<desk::HostSession>(*m_desktop, o, std::move(e));
     m_banners->setCode(QString::fromStdString(m_session->code()));
-    m_from->sign(id(), m_session->publicKey(), m_session->code(),
-                 [this, turn = m_turn](const Json& r, const std::string& error)
-                 {
-                     if (turn != m_turn || !m_session)
-                     {
-                         return;
-                     }
+    auto done = [this, turn = m_turn](const Json& r, const std::string& error)
+    {
+        if (turn != m_turn || !m_session)
+        {
+            return;
+        }
 
-                     if (!error.empty())
-                     {
-                         return sessionEnded({ "failed", 0, 0, 0, 0, 0 });
-                     }
+        if (!error.empty())
+        {
+            return sessionEnded({ "failed", 0, 0, 0, 0, 0 });
+        }
 
-                     desk_helper::OfferedSession::start(m_session.get(), m_offer->command.desktop, r);
-                 });
+        desk_helper::OfferedSession::start(m_session.get(), m_offer->command.desktop, r);
+    };
+
+    m_from->sign(id(), m_session->publicKey(), m_session->code(), std::move(done));
 }
 
 void DeskController::runMacro()
 {
     const int turn = m_turn;
-    m_macro = std::make_unique<desk::MacroRun>(
-        *m_desktop, m_offer->command.macro, std::chrono::minutes(m_offer->minutes),
-        [this, turn](const desk::MacroPlayer::Progress& p)
+    auto l1 = [this, turn](const desk::MacroPlayer::Progress& p)
+    {
+        auto when = [this, p]
         {
-            later(turn,
-                  [this, p]
-                  {
-                      onMacro(p);
-                  });
-        },
-        [this, turn](const desk::MacroPlayer::Progress& p)
+            onMacro(p);
+        };
+
+        later(turn, std::move(when));
+    };
+
+    auto l2 = [this, turn](const desk::MacroPlayer::Progress& p)
+    {
+        auto when = [this, p]
         {
-            later(turn,
-                  [this, p]
-                  {
-                      macroEnded(p);
-                  });
-        });
+            macroEnded(p);
+        };
+
+        later(turn, std::move(when));
+    };
+
+    m_macro = std::make_unique<desk::MacroRun>(*m_desktop, m_offer->command.macro,
+                                               std::chrono::minutes(m_offer->minutes), std::move(l1), std::move(l2));
     m_banners->setLive(true);
     m_from->started(id());
     m_macro->start();
@@ -620,7 +634,8 @@ void DeskController::reset()
     m_macro.reset();
 
     if (m_banners)
-    { // this may run inside its own button's click
+    {
+        // this may run inside its own button's click
         m_banners->hide();
         m_banners->disconnect(this);
         m_banners.release()->deleteLater();

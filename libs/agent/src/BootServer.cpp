@@ -1,9 +1,13 @@
 #include "updraft/agent/BootServer.h"
 
+#include "updraft/agent/BootFiles.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/boot_net/Ipv4.h"
+#include "updraft/fleet/Fetch.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include <algorithm>
 #include <chrono>
@@ -17,16 +21,13 @@ using http::Request;
 using http::ResponderPtr;
 using Step = NetbootPlan::Step;
 
-namespace
-{
-
-std::string inDownloads(const std::string& dir, const std::string& name)
+std::string BootServer::inDownloads(const std::string& dir, const std::string& name)
 {
     return dir + "/" + name;
 }
 
 // Every file of the downloads folder a profile boots or installs from, the boot server's wimboot included.
-std::vector<const fleet::FileRef*> profileFiles(const NetbootConfig& c, const fleet::BootProfile& p)
+std::vector<const fleet::FileRef*> BootServer::profileFiles(const NetbootConfig& c, const fleet::BootProfile& p)
 {
     std::vector<const fleet::FileRef*> out
     {
@@ -43,27 +44,26 @@ std::vector<const fleet::FileRef*> profileFiles(const NetbootConfig& c, const fl
         out.push_back(&BootFiles::wimbootFor(c, p));
     }
 
-    std::erase_if(out,
-                  [](const fleet::FileRef* f)
-                  {
-                      return f->empty();
-                  });
+    const auto matches = [](const fleet::FileRef* f)
+    {
+        return f->empty();
+    };
+
+    std::erase_if(out, matches);
     return out;
 }
 
-std::string agentExtension(const fleet::BootProfile& p)
+std::string BootServer::agentExtension(const fleet::BootProfile& p)
 {
     const std::string& n = p.agent.name;
     return n.substr(n.find_last_of('.') + 1);
 }
 
-bool hashMatches(const std::string& path, const std::string& sha256)
+bool BootServer::hashMatches(const std::string& path, const std::string& sha256)
 {
     const auto digest = base::Sha256::file(path);
     return digest && base::Crypto::toHex(*digest) == sha256;
 }
-
-} // namespace
 
 BootServer::BootServer(io::Scheduler& scheduler, NetbootConfig config, Options options, Host host)
     : m_scheduler(scheduler),
@@ -75,25 +75,28 @@ BootServer::BootServer(io::Scheduler& scheduler, NetbootConfig config, Options o
       m_retry(scheduler)
 {
     m_retry.setRepeating(true);
-    m_retry.setCallback(
-        [this]
-        {
-            retry();
-        });
+    const auto callback = [this]
+    {
+        retry();
+    };
+
+    m_retry.setCallback(callback);
     m_ticker.setRepeating(true);
-    m_ticker.setCallback(
-        [this]
+    const auto l1 = [this]
+    {
+        if (m_chunks)
         {
-            if (m_chunks)
-            {
-                m_chunks->tick();
-            }
-        });
-    m_expiry.setCallback(
-        [this]
-        {
-            onExpired();
-        });
+            m_chunks->tick();
+        }
+    };
+
+    m_ticker.setCallback(l1);
+    const auto l2 = [this]
+    {
+        onExpired();
+    };
+
+    m_expiry.setCallback(l2);
 }
 
 BootServer::~BootServer()
@@ -165,7 +168,8 @@ void BootServer::retry()
     }
 }
 
-// The boot helper names the network, so nothing is served until it has answered. Later it may go and come back: HTTP and the plan stay.
+// The boot helper names the network, so nothing is served until it has answered. Later it may go and come back: HTTP
+// and the plan stay.
 std::string BootServer::startWithHelper()
 {
 #ifdef _WIN32
@@ -239,11 +243,13 @@ boot_net::Problem BootServer::takeNetwork(const boot_net::BootNetwork& network)
     return {};
 }
 
-// The checks, the files dnsmasq reads, the HTTP server, then dnsmasq; on a problem nothing is left running that this started. HTTP that
-// runs already stays, so that a machine in the middle of a download keeps it while dnsmasq is tried again.
+// The checks, the files dnsmasq reads, the HTTP server, then dnsmasq; on a problem nothing is left running that this
+// started. HTTP that runs already stays, so that a machine in the middle of a download keeps it while dnsmasq is tried
+// again.
 bool BootServer::setUp()
 {
-    const bool dhcp = m_config.runsDnsmasq() && m_opt.runDnsmasq, serving = m_http != nullptr;
+    const bool dhcp = m_config.runsDnsmasq() && m_opt.runDnsmasq;
+    const bool serving = m_http != nullptr;
     m_dnsmasq = makeRunner();
 
     if (checkHost() && passed(m_dnsmasq->prepare(hosts())) && (serving || startHttp()) &&
@@ -277,34 +283,37 @@ std::unique_ptr<boot_net::DnsmasqRunner> BootServer::makeRunner()
 {
     const auto post = [this, alive = m_alive](std::function<void()> what)
     {
-        m_scheduler.post(
-            [alive, what = std::move(what)]
+        auto path = [alive, what = std::move(what)]
+        {
+            if (*alive)
             {
-                if (*alive)
-                {
-                    what();
-                }
-            });
+                what();
+            }
+        };
+
+        m_scheduler.post(std::move(path));
     };
 
     boot_net::DnsmasqRunner::Events events;
     events.lease = [this, post](const boot_net::DhcpLease& l)
     {
-        post(
-            [this, l]
-            {
-                onLease(l);
-            });
+        auto path = [this, l]
+        {
+            onLease(l);
+        };
+
+        post(std::move(path));
     };
 
     events.gaveUp = [this, post](const boot_net::Problem& p)
     {
-        post(
-            [this, p]
-            {
-                passed(p);
-                m_retry.start(m_opt.retry);
-            });
+        auto path = [this, p]
+        {
+            passed(p);
+            m_retry.start(m_opt.retry);
+        };
+
+        post(std::move(path));
     };
 
     return std::make_unique<boot_net::DnsmasqRunner>(
@@ -362,18 +371,20 @@ bool BootServer::startHttp()
     http::HttpServer::Options ho;
     ho.bindAddress = m_config.address;
     ho.port = std::uint16_t(m_config.httpPort);
-    m_http = std::make_unique<http::HttpServer>(ho,
-                                                [this, alive = m_alive](const ResponderPtr& r, const Request& q)
-                                                {
-                                                    m_scheduler.post(
-                                                        [this, alive, r, q]
-                                                        {
-                                                            if (*alive)
-                                                            {
-                                                                route(r, q);
-                                                            }
-                                                        });
-                                                });
+    auto l1 = [this, alive = m_alive](const ResponderPtr& r, const Request& q)
+    {
+        auto path = [this, alive, r, q]
+        {
+            if (*alive)
+            {
+                route(r, q);
+            }
+        };
+
+        m_scheduler.post(std::move(path));
+    };
+
+    m_http = std::make_unique<http::HttpServer>(ho, std::move(l1));
     std::string err;
 
     if (m_http->start(&err))
@@ -407,11 +418,12 @@ std::string BootServer::refusal(const fleet::Netboot& netboot) const
         }
     }
 
-    const bool agents = std::any_of(netboot.profiles.begin(), netboot.profiles.end(),
-                                    [](const fleet::BootProfile& p)
-                                    {
-                                        return !p.agent.empty();
-                                    });
+    const auto matches = [](const fleet::BootProfile& p)
+    {
+        return !p.agent.empty();
+    };
+
+    const bool agents = std::ranges::any_of(netboot.profiles, matches);
     if (agents && !m_config.agentConfig.isObject())
     {
         return "agent-config";
@@ -522,28 +534,30 @@ void BootServer::verify()
         }
     }
 
-    m_verifier = std::thread(
-        [this, files, dir = m_opt.downloadsDir, gen = m_generation, alive = m_alive]
+    auto work = [this, files, dir = m_opt.downloadsDir, gen = m_generation, alive = m_alive]
+    {
+        std::string failure;
+
+        for (const auto& [host, f] : files)
         {
-            std::string failure;
-
-            for (const auto& [host, f] : files)
+            if (failure.empty() && !hashMatches(inDownloads(dir, f.name), f.sha256))
             {
-                if (failure.empty() && !hashMatches(inDownloads(dir, f.name), f.sha256))
-                {
-                    failure = host + ": " + f.name + " is missing or does not match its hash";
-                }
+                failure = host + ": " + f.name + " is missing or does not match its hash";
             }
+        }
 
-            m_scheduler.post(
-                [this, alive, gen, failure]
-                {
-                    if (*alive)
-                    {
-                        onVerified(gen, failure);
-                    }
-                });
-        });
+        auto path = [this, alive, gen, failure]
+        {
+            if (*alive)
+            {
+                onVerified(gen, failure);
+            }
+        };
+
+        m_scheduler.post(std::move(path));
+    };
+
+    m_verifier = std::thread(std::move(work));
 }
 
 void BootServer::onVerified(std::uint64_t generation, std::string failure)
@@ -713,16 +727,18 @@ bool BootServer::fileAllowed(const std::string& name) const
         return false;
     }
 
-    return std::any_of(m_plan->netboot.profiles.begin(), m_plan->netboot.profiles.end(),
-                       [&](const fleet::BootProfile& p)
-                       {
-                           const auto files = profileFiles(m_config, p);
-                           return std::any_of(files.begin(), files.end(),
-                                              [&](const fleet::FileRef* f)
-                                              {
-                                                  return f->name == name && f != &p.agent;
-                                              });
-                       });
+    const auto matches = [&](const fleet::BootProfile& p)
+    {
+        const auto files = profileFiles(m_config, p);
+        const auto l1 = [&](const fleet::FileRef* f)
+        {
+            return f->name == name && f != &p.agent;
+        };
+
+        return std::ranges::any_of(files, l1);
+    };
+
+    return std::ranges::any_of(m_plan->netboot.profiles, matches);
 }
 
 void BootServer::serveFile(const ResponderPtr& r, const Request& q, const std::string& name)

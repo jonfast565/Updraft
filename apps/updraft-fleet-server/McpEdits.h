@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        McpEdits.h                                                                          |
+// | Description: The tools that are more than one request.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "McpTools.h"
 
-// The tools that are more than one request. Where an endpoint takes a whole list, a tool changes one entry of it: the list is read, checked against
-// the revision the caller saw, and sent back. All of that happens under the server's lock, so nothing comes between.
+// The tools that are more than one request. Where an endpoint takes a whole list, a tool changes one entry of it: the
+// list is read, checked against the revision the caller saw, and sent back. All of that happens under the server's
+// lock, so nothing comes between.
 class McpEdits
 {
 public:
@@ -48,10 +55,13 @@ private:
 
     struct Kind
     {
-        const char *path, *member;
+        const char* path;
+        const char* member;
     }; // where the list is, and its name there
 
-    static const Kind kRules, kCategories, kGroups;
+    static const Kind kRules;
+    static const Kind kCategories;
+    static const Kind kGroups;
     static std::string revisionOf(const Kind& k, const Json& read);
     using Edit = std::function<std::string(Json::Array*)>; // "" or why not
     static Outcome change(const Kind& k, const Json& a, const Work& w, const Edit& edit);

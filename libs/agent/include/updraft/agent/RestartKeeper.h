@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RestartKeeper.h                                                                     |
+// | Description: One restart asked for by a signed command, from then until the machine has started  |
+// |              again.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/BootMark.h"
 #include "updraft/agent/Export.h"
-#include "updraft/agent/Reboot.h"
 #include "updraft/base/Json.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
@@ -13,9 +20,9 @@
 namespace updraft::agent
 {
 
-// One restart asked for by a signed command, from then until the machine has started again. Everything that decides when
-// is the owner's (AgentConfig::Restart): the window, how long the warning stands, how long the person may put it off. The
-// plan is saved, and "applied" is only ever said of a machine that was seen to have booted since.
+// One restart asked for by a signed command, from then until the machine has started again. Everything that decides
+// when is the owner's (AgentConfig::Restart): the window, how long the warning stands, how long the person may put it
+// off. The plan is saved, and "applied" is only ever said of a machine that was seen to have booted since.
 class UPDRAFT_AGENT_EXPORT RestartKeeper
 {
 public:
@@ -40,8 +47,8 @@ public:
 
     std::string refusal() const; // "" or why not: needs-system, already-planned
     bool start(const std::string& id, const std::string& by);
-    // By the person at the machine: not before `until`, but never past the owner's limit. "" or why not: none, restarting,
-    // limit, earlier.
+    // By the person at the machine: not before `until`, but never past the owner's limit. "" or why not: none,
+    // restarting, limit, earlier.
     std::string postpone(base::TimePoint until);
     bool cancel(const std::string& id); // false: not this one, or too late
 
@@ -56,9 +63,12 @@ public:
 private:
     struct Plan
     {
-        std::string id, by;
-        base::TimePoint limit, due;
-        bool warned = false, waiting = false;
+        std::string id;
+        std::string by;
+        base::TimePoint limit;
+        base::TimePoint due;
+        bool warned = false;
+        bool waiting = false;
         std::optional<base::TimePoint> issued;
         BootMark boot;
         std::int64_t seq = 0;

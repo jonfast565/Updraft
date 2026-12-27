@@ -1,5 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VmFacts.h                                                                           |
+// | Description: What a machine reports about the VMs its agent made: its vm.<name>, vmsnaps.<name>  |
+// |              and vmsnap.<name>.* facts.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet/VmEntry.h"
 #include "updraft/fleet/Vms.h"
+#include "updraft/fleet/VmsFile.h"
+#include "updraft/fleet/VmSpec.h"
 #include "updraft/fleet_ui/Export.h"
 
 #include <QJsonObject>
@@ -16,19 +26,25 @@ class UPDRAFT_FLEET_UI_EXPORT VmFacts
 public:
     struct Vm
     {
-        QString name, lastOp;
+        QString name;
+        QString lastOp;
     };
 
     struct Allowed
     {
-        bool start = false, stop = false, suspend = false, resume = false;
+        bool start = false;
+        bool stop = false;
+        bool suspend = false;
+        bool resume = false;
     };
 
     struct Snapshot
     {
-        QString name, time; // ISO 8601, "" = not known
-        qint64 bytes = -1;  // -1 = not known
-        QString memory;     // "with", "without", "" = not known
+        // ISO 8601, "" = not known
+        QString name;
+        QString time;
+        qint64 bytes = -1; // -1 = not known
+        QString memory;    // "with", "without", "" = not known
     };
 
     static QList<Snapshot> snapshotsOf(const QJsonObject& facts, const QString& vm); // newest first

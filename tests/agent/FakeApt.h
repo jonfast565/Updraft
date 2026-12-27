@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FakeApt.h                                                                           |
+// | Description: A folder of fake tools.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "Files.h"
-#include "TestUtil.h"
+#include "support/TempDir.h"
+#include "support/TestUtil.h"
 #include "updraft/base/Fs.h"
 
 #include <filesystem>
@@ -10,7 +16,8 @@
 namespace updraft::test
 {
 
-// A folder of fake tools. `mode` (a file) makes apt-get succeed, fail, report a lock, succeed without installing, or wait until it says something else (hold).
+// A folder of fake tools. `mode` (a file) makes apt-get succeed, fail, report a lock, succeed without installing, or
+// wait until it says something else (hold).
 class FakeApt
 {
 public:
@@ -30,7 +37,8 @@ public:
                 "while [ \"$mode\" = hold ]; do sleep 0.05; mode=$(cat " +
                 d +
                 "/mode 2>/dev/null); done\n"
-                "case \"$*\" in *--with-new-pkgs*install*) echo 'E: --with-new-pkgs is not understood' >&2; exit 100;; esac\n" // as the real one
+                // as the real one
+                "case \"$*\" in *--with-new-pkgs*install*) echo 'E: --with-new-pkgs is not understood' >&2; exit 100;; esac\n"
                 "op=; for a; do\n"
                 "  case $a in dist-upgrade) [ \"$mode\" = odd ] && { echo what; exit 0; }; n=$(cat " +
                 d +

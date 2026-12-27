@@ -2,9 +2,8 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/boot_helper/HelperPlaces.h"
 #include "updraft/ipc/Client.h"
-
-#include <algorithm>
 
 namespace updraft::boot_helper
 {
@@ -12,10 +11,7 @@ namespace updraft::boot_helper
 using base::Json;
 using boot_net::BootNetwork;
 
-namespace
-{
-
-bool refuse(std::string* why, const std::string& msg)
+bool HelperConfig::refuse(std::string* why, const std::string& msg)
 {
     if (why)
     {
@@ -25,41 +21,17 @@ bool refuse(std::string* why, const std::string& msg)
     return false;
 }
 
-bool onlyKeys(const Json& o, const std::vector<std::string>& known, std::string* why)
+bool HelperConfig::onlyKeys(const Json& o, const std::vector<std::string>& known, std::string* why)
 {
     for (const auto& entry : o.object())
     {
-        if (std::find(known.begin(), known.end(), entry.first) == known.end())
+        if (std::ranges::find(known, entry.first) == known.end())
         {
             return refuse(why, "unknown key " + entry.first);
         }
     }
 
     return true;
-}
-
-} // namespace
-
-HelperPlaces HelperPlaces::ofSystem()
-{
-    HelperPlaces p;
-#ifdef __APPLE__
-    p.folder = "/Library/Application Support/Updraft Boot Helper";
-    p.work = "/var/db/updraft-boot-helper";
-    p.serviceFile = "/Library/LaunchDaemons/com.updraft.boot-helper.plist";
-    p.logFile = "/var/log/updraft-boot-helper.log";
-#else
-    p.folder = "/opt/updraft-boot-helper";
-    p.work = "/var/lib/updraft-boot-helper";
-    p.serviceFile = "/etc/systemd/system/updraft-boot-helper.service";
-#endif
-    p.socket = ipc::Client::bootHelperName();
-    return p;
-}
-
-bool HelperPlaces::changeable(const std::string& path) const
-{
-    return !(safe ? safe(path) : base::TrustedPath::onlyAdministratorsChange(path));
 }
 
 bool HelperConfig::read(const Json& o, HelperConfig* out, std::string* why)

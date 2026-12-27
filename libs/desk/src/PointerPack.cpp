@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include "updraft/desk/Picture.h"
 
 namespace updraft::desk
 {
@@ -18,11 +19,14 @@ std::optional<Messages::PointerLook> PointerPack::pack(const Pointer::Look& look
     }
 
     ImagePtr image = look.image;
-    int hotX = look.hotX, hotY = look.hotY;
+    int hotX = look.hotX;
+    int hotY = look.hotY;
 
     if (const int side = std::max(image->width(), image->height()); side > kSide)
-    { // somebody likes it very large
-        const int w = std::max(1, image->width() * kSide / side), h = std::max(1, image->height() * kSide / side);
+    {
+        // somebody likes it very large
+        const int w = std::max(1, image->width() * kSide / side);
+        const int h = std::max(1, image->height() * kSide / side);
         hotX = hotX * w / image->width();
         hotY = hotY * h / image->height();
         image = Picture::scaled(*image, w, h);
@@ -33,7 +37,8 @@ std::optional<Messages::PointerLook> PointerPack::pack(const Pointer::Look& look
         }
     }
 
-    const int w = image->width(), h = image->height();
+    const int w = image->width();
+    const int h = image->height();
     std::string raw(std::size_t(w) * std::size_t(h) * 4, '\0');
 
     for (int y = 0; y < h; ++y)

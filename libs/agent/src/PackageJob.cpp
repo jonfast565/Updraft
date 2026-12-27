@@ -1,6 +1,7 @@
 #include "updraft/agent/PackageJob.h"
 
 #include "updraft/agent/HyperVHost.h"
+#include "updraft/base/Result.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -10,15 +11,12 @@ namespace updraft::agent
 
 using base::Text;
 
-namespace
-{
-
-std::string shown(const PackageManager::Argv& argv)
+std::string PackageJob::shown(const PackageManager::Argv& argv)
 {
     return "$ " + Text::join(argv, " ") + "\n";
 }
 
-base::Process::Options quiet()
+base::Process::Options PackageJob::quiet()
 {
     base::Process::Options q;
     q.timeoutMs = 60000;
@@ -30,15 +28,13 @@ base::Process::Options quiet()
     return q;
 }
 
-base::Environment macEnvironment()
+base::Environment PackageJob::macEnvironment()
 {
     base::Environment env; // plain English output, which is what is read
     env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
     env.insert("LC_ALL", "C");
     return env;
 }
-
-} // namespace
 
 PackageJob::Step PackageJob::exec(const PackageManager::Argv& argv, const Options& o, OutputChunker* out)
 {
@@ -359,8 +355,8 @@ std::optional<std::vector<OsUpdates::MacItem>> PackageJob::macWaiting(const std:
     return items;
 }
 
-// What needs no restart is installed. macOS itself is left: on Apple silicon it takes the password of somebody who owns the
-// Mac, and the agent has none and asks for none.
+// What needs no restart is installed. macOS itself is left: on Apple silicon it takes the password of somebody who owns
+// the Mac, and the agent has none and asks for none.
 void PackageJob::updateMac(const Options& o, OutputChunker* out, Result* r)
 {
     const std::string program =
@@ -416,7 +412,8 @@ void PackageJob::updateMac(const Options& o, OutputChunker* out, Result* r)
         }
     }
 
-    std::vector<std::string> restart, missing;
+    std::vector<std::string> restart;
+    std::vector<std::string> missing;
 
     for (const auto& i : *items)
     {

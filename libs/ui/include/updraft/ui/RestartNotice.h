@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RestartNotice.h                                                                     |
+// | Description: Tells the person at this machine that it will restart, and lets them put that off.  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/client/RestartClient.h"
+#include "updraft/client/RestartPlan.h"
 #include "updraft/ui/Export.h"
 #include "updraft/ui/Notice.h"
 

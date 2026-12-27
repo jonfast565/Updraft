@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ResultsWindows.h"
+
 #include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/WindowPlace.h"
 #include "updraft/ui_style/Icons.h"
@@ -11,11 +12,12 @@ ResultsWindows::ResultsWindows(QtFleetClient* client, ResultsDesk* desk, QObject
       m_client(client),
       m_desk(desk)
 {
-    m_desk->setShow(
-        [this](const ResultsDesk::Wanted& wanted)
-        {
-            show(wanted);
-        });
+    const auto l1 = [this](const ResultsDesk::Wanted& wanted)
+    {
+        show(wanted);
+    };
+
+    m_desk->setShow(l1);
 }
 
 ResultsWindows::~ResultsWindows()
@@ -41,20 +43,22 @@ void ResultsWindows::show(const ResultsDesk::Wanted& wanted)
         "Updraft.Fleet", "ResultsMain", { { QStringLiteral("board"), QVariant::fromValue(&one->board) } });
     one->window->setIcon(ui_style::fleetIcon());
     quick_style::WindowPlace::keep(m_settings, "windows/results", *one->window);
-    connect(one->window.get(), &QWindow::visibleChanged, this,
-            [this, one](bool on)
-            {
-                if (!on)
-                {
-                    QMetaObject::invokeMethod(
-                        this,
-                        [this, one]
-                        {
-                            drop(one);
-                        },
-                        Qt::QueuedConnection);
-                }
-            });
+    auto onVisibleChanged = [this, one](bool on)
+    {
+        if (on)
+        {
+            return;
+        }
+
+        auto l1 = [this, one]
+        {
+            drop(one);
+        };
+
+        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+    };
+
+    connect(one->window.get(), &QWindow::visibleChanged, this, std::move(onVisibleChanged));
     m_open.push_back(std::move(made));
     one->board.setCalled(wanted.called);
 
@@ -73,11 +77,12 @@ void ResultsWindows::show(const ResultsDesk::Wanted& wanted)
 
 void ResultsWindows::drop(const One* one)
 {
-    std::erase_if(m_open,
-                  [one](const auto& o)
-                  {
-                      return o.get() == one;
-                  });
+    auto hasGet = [one](const auto& o)
+    {
+        return o.get() == one;
+    };
+
+    std::erase_if(m_open, std::move(hasGet));
 }
 
 } // namespace updraft::fleet_ui

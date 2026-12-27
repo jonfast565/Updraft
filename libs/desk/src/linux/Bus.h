@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Bus.h                                                                               |
+// | Description: One private D-Bus connection (libdbus, used under its AFL-2.1 licence) with a       |
+// |              thread that reads it.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "BusArg.h"
+#include "BusMessage.h"
 #include "updraft/base/Json.h"
 
 #include <dbus/dbus.h>
-
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -12,74 +20,12 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <utility>
-#include <variant>
 #include <vector>
 
 namespace updraft::desk
 {
 
-// A file descriptor that closes itself.
-class Fd
-{
-public:
-    Fd() = default;
-
-    explicit Fd(int fd)
-        : m_fd(fd)
-    {}
-
-    ~Fd() { reset(); }
-
-    Fd(Fd&& o) noexcept
-        : m_fd(o.release())
-    {}
-
-    Fd& operator=(Fd&& o) noexcept
-    {
-        if (this != &o)
-        {
-            reset();
-            m_fd = o.release();
-        }
-
-        return *this;
-    }
-
-    int get() const { return m_fd; }
-
-    int release() { return std::exchange(m_fd, -1); }
-
-    explicit operator bool() const { return m_fd >= 0; }
-
-private:
-    void reset();
-    int m_fd = -1;
-};
-
-// The arguments of a call, in order, typed as D-Bus wants them.
-struct BusArg
-{
-    struct Path
-    {
-        std::string value;
-    };
-
-    using Option = std::variant<bool, std::int32_t, std::uint32_t, std::string>;
-    using Options = std::vector<std::pair<std::string, Option>>; // a{sv}
-    using Value = std::variant<std::string, Path, std::int32_t, std::uint32_t, double, Options>;
-};
-
 using BusArgs = std::vector<BusArg::Value>;
-
-// A message's arguments as JSON (variants unwrapped, a dictionary with text keys as an object, a file descriptor as
-// its place in `fds`), so what reads portal replies needs no D-Bus.
-struct BusMessage
-{
-    base::Json args = base::Json::Array{};
-    std::vector<Fd> fds;
-    static BusMessage read(DBusMessage* m);
-};
 
 // One private D-Bus connection (libdbus, used under its AFL-2.1 licence) with a thread that reads it. Calls may come
 // from any thread and wait for their own answer.
@@ -125,7 +71,8 @@ private:
     std::map<std::uint32_t, Reply> m_replies; // by the serial of their call
     std::map<std::uint32_t, bool> m_waiting;
     SignalFn m_onSignal;
-    std::atomic<bool> m_on{ true }, m_lost{ false };
+    std::atomic<bool> m_on{ true };
+    std::atomic<bool> m_lost{ false };
     std::thread m_thread;
 };
 

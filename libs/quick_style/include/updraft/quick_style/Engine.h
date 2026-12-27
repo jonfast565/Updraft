@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Engine.h                                                                            |
+// | Description: The QML engine of our windows.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Export.h"
 
@@ -10,8 +16,8 @@
 namespace updraft::quick_style
 {
 
-// The QML engine of our windows. Everything they are made of is compiled in: whatever else is asked for, from the disk or
-// the network, is refused.
+// The QML engine of our windows. Everything they are made of is compiled in: whatever else is asked for, from the disk
+// or the network, is refused.
 class UPDRAFT_QUICK_STYLE_EXPORT Engine : public QQmlEngine
 {
     Q_OBJECT

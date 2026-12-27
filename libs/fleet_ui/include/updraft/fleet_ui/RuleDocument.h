@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RuleDocument.h                                                                      |
+// | Description: The rule language in a Qt Quick text area: colours, errors underlined, and what the |
+// |              grammar allows next, as one types or with Ctrl+Space.                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/RuleCompletion.h"
+#include "updraft/fleet/Completion.h"
 #include "updraft/fleet_ui/RuleHighlighter.h"
 
 #include <QQuickItem>
@@ -9,8 +16,8 @@
 namespace updraft::fleet_ui
 {
 
-// The rule language in a Qt Quick text area: colours, errors underlined, and what the grammar allows next, as one types or
-// with Ctrl+Space. The area draws the text; RuleHighlighter and fleet::RuleCompletion know the language.
+// The rule language in a Qt Quick text area: colours, errors underlined, and what the grammar allows next, as one types
+// or with Ctrl+Space. The area draws the text; RuleHighlighter and fleet::RuleCompletion know the language.
 class UPDRAFT_FLEET_UI_EXPORT RuleDocument : public QObject
 {
     Q_OBJECT
@@ -63,7 +70,8 @@ private:
     RuleHighlighter* m_highlighter = nullptr;
     QStringList m_words;
     int m_choice = 0;
-    bool m_dark = false, m_onlyCondition = false;
+    bool m_dark = false;
+    bool m_onlyCondition = false;
 };
 
 } // namespace updraft::fleet_ui

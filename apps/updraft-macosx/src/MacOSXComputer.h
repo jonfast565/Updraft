@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacOSXComputer.h                                                                    |
+// | Description: What an Updraft package changes on Mac OS X: files with their permissions, links    |
+// |              and shortcuts.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Computer.h"
+#include "updraft/legacy/Shortcut.h"
 
 namespace updraft::macosx
 {

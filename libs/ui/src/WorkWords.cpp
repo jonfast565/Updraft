@@ -1,6 +1,6 @@
 #include "updraft/ui/WorkWords.h"
 
-#include "updraft/base/Progress.h"
+#include "updraft/base/ProgressText.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <QStringList>
@@ -18,7 +18,8 @@ QString WorkWords::stopConsequence(const QJsonObject& work)
         return tr("It has not started yet.");
     }
 
-    const QString kind = work.value(u"kind").toString(), phase = work.value(u"phase").toString();
+    const QString kind = work.value(u"kind").toString();
+    const QString phase = work.value(u"phase").toString();
 
     if (kind == u"script")
     {
@@ -123,7 +124,8 @@ QString WorkWords::progressLine(const QJsonObject& p)
 
 double WorkWords::overall(const QJsonObject& p)
 {
-    const int number = p.value(u"number").toInt(), of = p.value(u"of").toInt();
+    const int number = p.value(u"number").toInt();
+    const int of = p.value(u"of").toInt();
 
     if (of < 2 || number < 1 || number > of)
     {

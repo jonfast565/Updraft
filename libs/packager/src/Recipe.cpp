@@ -17,20 +17,18 @@ using Kind = Finding::Kind;
 using Way = Recipe::Way;
 using Type = InstallerSpec::Type;
 
-namespace
+bool Recipe::hasControl(const std::string& s)
 {
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+    };
 
-bool hasControl(const std::string& s)
-{
-    return std::ranges::any_of(s,
-                               [](char c)
-                               {
-                                   return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
-                               });
+    return std::ranges::any_of(s, matches);
 }
 
 // An absolute path on the machine it is for, which need not be a path here.
-bool isFolderOn(const std::string& os, const std::string& path)
+bool Recipe::isFolderOn(const std::string& os, const std::string& path)
 {
     const std::string s = Text::replaceAll(path, "\\", "/");
 
@@ -44,8 +42,6 @@ bool isFolderOn(const std::string& os, const std::string& path)
                        s.substr(1, 2) == ":/";
     return os == "windows" ? drive : s.size() > 1 && s.front() == '/' && s[1] != '/';
 }
-
-} // namespace
 
 std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
 {

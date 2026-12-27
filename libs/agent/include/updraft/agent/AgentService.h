@@ -1,11 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AgentService.h                                                                      |
+// | Description: Facade: an AgentEngine plus its IPC endpoint.                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/DeskEndpoint.h"
+#include "updraft/agent/MessageEndpoint.h"
 #include "updraft/agent/PortalEndpoint.h"
 #include "updraft/agent/RestartEndpoint.h"
-#include "updraft/agent/MessageEndpoint.h"
+#include "updraft/agent/ServiceIo.h"
 #include "updraft/agent/SettingsEndpoint.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/Proxy.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/manage/Machine.h"
@@ -14,17 +21,6 @@
 
 namespace updraft::agent
 {
-
-// What the service runs on, from its host; all of it must outlive the service. The reactor is also the engine's
-// scheduler. Under Qt: io::QtReactor and io::QtNetwork's client; Qt-free: io::EventLoop and io::CurlHttpClient.
-struct ServiceIo
-{
-    io::Reactor& reactor;
-    io::HttpClient& http;
-    std::function<bool()> metered;      // empty: never metered
-    RelayConnector relay = {};          // empty: no terminals
-    manage::Machine::Make machine = {}; // tests: whose services and processes; empty: this one's
-};
 
 // Facade: an AgentEngine plus its IPC endpoint. This is what updraftd (and the tray app's embedded mode) hosts.
 //   methods: status, listProducts, history, jobs, checkNow, pause, resume, install, rollback, approve,
@@ -45,7 +41,8 @@ public:
     ipc::Server& server() { return m_server; }
 
     // Read-only methods (and checkNow) are open to anyone who can connect; everything that changes what is installed or
-    // when (install, rollback, setChannel, pause, resume, cancel, ...) needs root/Administrators or the agent's own user.
+    // when (install, rollback, setChannel, pause, resume, cancel, ...) needs root/Administrators or the agent's own
+    // user.
     static std::string authorize(const std::string& method, const ipc::Peer& peer);
     // The config's explicit proxy for the host's HTTP client, if it names one.
     static std::optional<io::Proxy> proxyFor(const AgentConfig& config);
@@ -68,6 +65,11 @@ private:
     static constexpr std::size_t kPerUser = 16;   // connections
     static constexpr std::size_t kAllUsers = 128; // several people can be signed in to one computer
     using Method = ipc::Reply (*)(AgentService& self, const base::Json& params);
+
+    static std::string arg(const base::Json& p, const char* key);
+    static base::Json single(const char* key, base::Json value);
+    static int limit(const base::Json& p, int def);
+
     static const std::map<std::string, Method>& methods();
     ipc::Reply handle(const std::string& method, const base::Json& params);
 

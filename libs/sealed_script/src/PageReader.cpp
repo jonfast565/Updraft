@@ -1,10 +1,12 @@
 #include "updraft/sealed_script/PageReader.h"
 
+#include "NoteText.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
-#include "updraft/fleet/CommandSigner.h"
-#include "updraft/fleet/TaskSchedule.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/SentCommand.h"
+#include "updraft/fleet/TaskRun.h"
 #include "updraft/model/SealedOutput.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 
@@ -19,12 +21,6 @@ using Note = PageReader::Note;
 
 namespace
 {
-
-struct NoteText
-{
-    Note note;
-    const char *name, *text;
-};
 
 const NoteText kNotes[] =
 {
@@ -70,9 +66,12 @@ const NoteText kNotes[] =
     },
 };
 
-constexpr const char *kPeople = "/admin/commands/", *kAutomation = "/admin/automation/runs/";
+constexpr const char* kPeople = "/admin/commands/";
+constexpr const char* kAutomation = "/admin/automation/runs/";
 
-std::string parameter(const std::string& query, const std::string& name)
+}
+
+std::string PageReader::parameter(const std::string& query, const std::string& name)
 {
     for (const std::string& part : Text::split(query, '&'))
     {
@@ -84,8 +83,6 @@ std::string parameter(const std::string& query, const std::string& name)
 
     return {};
 }
-
-} // namespace
 
 std::string PageReader::noteName(Note n)
 {
@@ -120,7 +117,7 @@ bool PageReader::addKey(const std::string& secretKey)
         return false;
     }
 
-    if (std::find(m_keys.begin(), m_keys.end(), secretKey) == m_keys.end())
+    if (std::ranges::find(m_keys, secretKey) == m_keys.end())
     {
         m_keys.push_back(secretKey);
     }
@@ -131,7 +128,8 @@ bool PageReader::addKey(const std::string& secretKey)
 
 Json PageReader::read(const std::string& path, Json answer)
 {
-    static const std::string prefix = kPeople, automation = kAutomation;
+    static const std::string prefix = kPeople;
+    static const std::string automation = kAutomation;
 
     if (!answer.isObject())
     {
@@ -149,15 +147,16 @@ Json PageReader::read(const std::string& path, Json answer)
         return answer;
     }
 
-    const std::size_t slash = path.find('/', prefix.size()), mark = path.find('?');
+    const std::size_t slash = path.find('/', prefix.size());
+    const std::size_t mark = path.find('?');
 
     if (slash == std::string::npos)
     {
         return answer;
     }
 
-    const std::string command = path.substr(prefix.size(), slash - prefix.size()),
-                      what = path.substr(slash + 1, mark == std::string::npos ? mark : mark - slash - 1);
+    const std::string command = path.substr(prefix.size(), slash - prefix.size());
+    const std::string what = path.substr(slash + 1, mark == std::string::npos ? mark : mark - slash - 1);
 
     if (what == "script")
     {
@@ -170,8 +169,9 @@ Json PageReader::read(const std::string& path, Json answer)
     }
 
     std::int64_t after = 0;
-    const std::string query = path.substr(mark + 1), at = parameter(query, "after");
+    const std::string query = path.substr(mark + 1);
 
+    const std::string at = parameter(query, "after");
     if (!at.empty() && !Text::toInt64(at, &after))
     {
         return answer;
@@ -189,7 +189,8 @@ std::optional<Json> PageReader::chunk(const std::string& command, const std::str
     };
 
     if (c["stream"].asString() != SealedOutput::kStream)
-    { // clear text among sealed is the server's own
+    {
+        // clear text among sealed is the server's own
         p->clear = true;
 
         if (!p->sealed && !m_scripts.count(command) && !sent(command))
@@ -369,7 +370,8 @@ bool PageReader::automatic(const std::string& command, const Json& envelope)
     return kind == Kind::AutomaticScript;
 }
 
-// The server checked what the machine signed, or says so: nothing here can. How good it calls its own answer is not passed on.
+// The server checked what the machine signed, or says so: nothing here can. How good it calls its own answer is not
+// passed on.
 Json PageReader::openedByServer(const std::string& command, Json answer) const
 {
     const std::string said = answer["sealed"].asString();

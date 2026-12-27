@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ReportStore.h                                                                       |
+// | Description: Takes the entries of POST /v1/report and stores each one where it belongs: install  |
+// |              reports and state snapshots here, telemetry in MachineStore, command results in     |
+// |              CommandQueue.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "CommandQueue.h"
 #include "MachineStore.h"

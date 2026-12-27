@@ -4,6 +4,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/github/StaticLayout.h"
 #include "updraft/model/Signatures.h"
+#include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/ReleaseJoin.h"
 
 #include <algorithm>
@@ -20,11 +21,11 @@ namespace
 
 constexpr std::size_t kLargestManifest = 4 << 20;
 
-base::Error refused(std::string why)
-{
-    return { base::Error::Kind::Parse, std::move(why) };
 }
 
+base::Error ReleaseFolder::refused(std::string why)
+{
+    return { base::Error::Kind::Parse, std::move(why) };
 }
 
 bool ReleaseFolder::write(const std::string& root, const std::string& tag, const BuiltManifest& built,
@@ -43,7 +44,8 @@ bool ReleaseFolder::write(const std::string& root, const std::string& tag, const
     }
 
     const std::string tmp = root + "/.updraft-manifest-" + base::Crypto::toHex(base::Crypto::randomBytes(6));
-    const std::string manifest = tmp + "/manifest.json", signature = manifest + ".sig";
+    const std::string manifest = tmp + "/manifest.json";
+    const std::string signature = manifest + ".sig";
     const bool ok =
         Fs::makeDirs(tmp, why) && Fs::writeFileAtomic(manifest, built.json, Fs::Access::KeepOrShared, why) &&
         Fs::writeFileAtomic(signature, built.signature, Fs::Access::KeepOrShared, why) &&
@@ -68,14 +70,14 @@ std::vector<ReleaseFolder::SignedManifest> ReleaseFolder::manifests(const std::s
         }
     }
 
-    std::sort(files.begin(), files.end());
+    std::ranges::sort(files);
     std::vector<SignedManifest> out;
 
     std::size_t bytes = 0;
     for (const std::string& file : files)
     {
-        auto json = Fs::readFile(file, kLargestManifest),
-             signature = Fs::readFile(file + ".sig", Signatures::kMaxBytes);
+        auto json = Fs::readFile(file, kLargestManifest);
+        auto signature = Fs::readFile(file + ".sig", Signatures::kMaxBytes);
 
         if (!json || !signature || !wanted(*json, *signature))
         {
@@ -121,8 +123,8 @@ base::Result<std::string> ReleaseFolder::add(const std::string& root, ManifestIn
 
     if (Fs::existsAny(folder + "/manifest.json") && built)
     {
-        const auto json = Fs::readFile(folder + "/manifest.json", kLargestManifest),
-                   signature = Fs::readFile(folder + "/manifest.json.sig", Signatures::kMaxBytes);
+        const auto json = Fs::readFile(folder + "/manifest.json", kLargestManifest);
+        const auto signature = Fs::readFile(folder + "/manifest.json.sig", Signatures::kMaxBytes);
 
         if (!json || !signature)
         {

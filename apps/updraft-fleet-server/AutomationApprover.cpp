@@ -1,8 +1,12 @@
 #include "AutomationApprover.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/CommandDraft.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/sealed_script/PageReader.h"
 #include "updraft/sealed_script/Recipients.h"
 #include "updraft/sealed_script/ScriptSealer.h"
@@ -38,14 +42,12 @@ std::int64_t seconds(updraft::base::TimePoint t)
     return std::chrono::duration_cast<std::chrono::seconds>(t.time_since_epoch()).count();
 }
 
-BuiltCommand no(std::string why)
+}
+
+BuiltCommand AutomationApprover::no(std::string why)
 {
     return { std::nullopt, std::move(why) };
 }
-
-}
-
-// ---- the key ---------------------------------------------------------------------------------------------------------------
 
 std::string AutomationApprover::problem(const Options& o, const Options& approver, const std::string& updates,
                                         const std::string& rootFile)
@@ -154,7 +156,8 @@ Json AutomationApprover::state(TimePoint now) const
     }
 
     Json o = m_key.state(account() ? whyNot(now) : std::string());
-    Json may = Json::Array{}, machines = Json::Array{};
+    Json may = Json::Array{};
+    Json machines = Json::Array{};
 
     if (const auto me = account())
     {
@@ -199,8 +202,6 @@ AutomationApprover::Answer AutomationApprover::replace(const std::string& newId,
 
     return a;
 }
-
-// ---- making a command ------------------------------------------------------------------------------------------------------
 
 std::int64_t AutomationApprover::lastHour(TimePoint now) const
 {
@@ -309,8 +310,8 @@ BuiltCommand AutomationApprover::make(const Json& wanted, int minutes, TimePoint
     return CommandBuilder::again(*c, { false, {}, c->machines }, now, 0);
 }
 
-// The console's rule for machines that a person picked by their names (Recipients): an AI picks them by what they call themselves, too, and one
-// that somebody broke into can take the name of another.
+// The console's rule for machines that a person picked by their names (Recipients): an AI picks them by what they call
+// themselves, too, and one that somebody broke into can take the name of another.
 std::string AutomationApprover::doubt(const std::vector<std::string>& machines, Readers* keys) const
 {
     const std::string what = " A person looks at that in the console, under Machines, Joining, and vouches for it.";
@@ -451,7 +452,8 @@ AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::
         return refuse(409, c.error, now);
     }
 
-    const std::string id = c.command->id, envelope = CommandSigner::sign(*c.command, key.key);
+    const std::string id = c.command->id;
+    const std::string envelope = CommandSigner::sign(*c.command, key.key);
 
     if (envelope.empty())
     {
@@ -478,8 +480,6 @@ AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::
                     now);
     return { 200, Json().set("id", id).set("ok", true) };
 }
-
-// ---- stopping --------------------------------------------------------------------------------------------------------------
 
 std::optional<bool> AutomationApprover::stopped() const
 {
@@ -531,8 +531,6 @@ AutomationApprover::Answer AutomationApprover::resume(TimePoint now)
     return { 200, Json().set("automation", state(now)).set("ok", true) };
 }
 
-// ---- what became of them ---------------------------------------------------------------------------------------------------
-
 // Read from its beginning each time, so that whether something is missing doesn't depend on who asked before.
 std::optional<Json> AutomationApprover::output(const std::string& command, const std::string& id,
                                                std::int64_t after) const
@@ -543,11 +541,12 @@ std::optional<Json> AutomationApprover::output(const std::string& command, const
     }
 
     const auto m = machine(id);
-    PageReader reader(
-        [&](const std::string&)
-        {
-            return m ? m->keys : std::vector<std::string>();
-        });
+    const auto machineKeys = [&](const std::string&)
+    {
+        return m ? m->keys : std::vector<std::string>();
+    };
+
+    PageReader reader(machineKeys);
 
     for (const std::string& k : m_key.openingKeys())
     {

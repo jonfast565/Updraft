@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineSettingsDesk.h                                                               |
+// | Description: "Settings" on the Machines page without its window: for whom the fleet sets         |
+// |              something (everyone, a category, a group, one machine), what holds there and where  |
+// |              it comes from, and what waits for a person's signature.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FleetSettings.h"
@@ -9,8 +17,8 @@ namespace updraft::fleet_ui
 
 using settings_ui::SettingForm;
 
-// "Settings" on the Machines page without its window: for whom the fleet sets something (everyone, a category, a group, one machine),
-// what holds there and where it comes from, and what waits for a person's signature.
+// "Settings" on the Machines page without its window: for whom the fleet sets something (everyone, a category, a group,
+// one machine), what holds there and where it comes from, and what waits for a person's signature.
 class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject
 {
     Q_OBJECT
@@ -20,7 +28,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject
     Q_PROPERTY(updraft::quick_style::RowsModel* settings READ settings CONSTANT
                    FINAL) // group, text, value, from, note, own, byPerson
     Q_PROPERTY(updraft::settings_ui::SettingForm* form READ form CONSTANT FINAL)
-    // text, line, tone, machine: how the chosen setting of the operating system stands; `machine`: one of those where it isn't in place
+    // text, line, tone, machine: how the chosen setting of the operating system stands; `machine`: one of those where
+    // it isn't in place
     Q_PROPERTY(updraft::quick_style::RowsModel* stands READ stands CONSTANT FINAL)
     Q_PROPERTY(QString place READ place WRITE setPlace NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
@@ -151,7 +160,8 @@ public:
     QString approveDoubt() const;
     QString approveRest() const;
 
-    // What a person reads before approving: every part of every value, and nothing in it that could look like something else.
+    // What a person reads before approving: every part of every value, and nothing in it that could look like something
+    // else.
     static QList<QVariantMap> describe(const FleetSettings::Waiting& all, const keys::MachineDesk::Names& names = {});
     static QString valueText(const SettingsSchema::Entry& e, const base::Json& v); // in one line
 
@@ -212,13 +222,20 @@ private:
     ConsoleCore* m_core;
     FleetSettings m_source;
     SettingForm m_form;
-    RowsModel m_places, m_rows, m_offers, m_approving, m_stands;
+    RowsModel m_places;
+    RowsModel m_rows;
+    RowsModel m_offers;
+    RowsModel m_approving;
+    RowsModel m_stands;
     LiveTimer m_live;
     SureQuestion::Ask m_ask;
     Place m_place;
     FleetSettings::Waiting m_toApprove;
-    QString m_search, m_chosen, m_offerSearch;
-    int m_offerKind = Groups, m_turn = 0;
+    QString m_search;
+    QString m_chosen;
+    QString m_offerSearch;
+    int m_offerKind = Groups;
+    int m_turn = 0;
     bool m_onlySet = false;
 };
 

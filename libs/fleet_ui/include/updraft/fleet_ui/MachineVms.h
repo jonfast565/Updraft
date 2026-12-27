@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineVms.h                                                                        |
+// | Description: The virtual machines a machine's agent made, those ticked, and what can be done     |
+// |              with them.                                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/Vms.h"
+#include "updraft/fleet/VmEntry.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/fleet_ui/VmCopy.h"
@@ -11,7 +18,8 @@
 namespace updraft::fleet_ui
 {
 
-// The virtual machines a machine's agent made, those ticked, and what can be done with them. For one ticked: its snapshots.
+// The virtual machines a machine's agent made, those ticked, and what can be done with them. For one ticked: its
+// snapshots.
 class UPDRAFT_FLEET_UI_EXPORT MachineVms : public QObject
 {
     Q_OBJECT
@@ -82,10 +90,12 @@ private:
     QStringList fit(bool VmFacts::Allowed::* can) const;
     void rebuild();
     ConsoleCore* m_core;
-    QString m_machine, m_snapshot;
+    QString m_machine;
+    QString m_snapshot;
     QJsonObject m_facts;
     QSet<QString> m_ticked;
-    RowsModel m_rows, m_snapshots;
+    RowsModel m_rows;
+    RowsModel m_snapshots;
     VmCopy m_copy;
 };
 

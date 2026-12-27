@@ -238,11 +238,12 @@ bool SoftwareOffer::wanted(Wanted what, Standing standing, bool installed)
 
 bool SoftwareOffer::validNote(std::string_view note)
 {
-    return base::Text::utf16Length(note) <= kMaxNote && std::none_of(note.begin(), note.end(),
-                                                                     [](unsigned char c)
-                                                                     {
-                                                                         return (c < 0x20 && c != '\n') || c == 0x7f;
-                                                                     });
+    const auto matches = [](unsigned char c)
+    {
+        return (c < 0x20 && c != '\n') || c == 0x7f;
+    };
+
+    return base::Text::utf16Length(note) <= kMaxNote && std::none_of(note.begin(), note.end(), matches);
 }
 
 std::string SoftwareOffer::text(std::string_view why)

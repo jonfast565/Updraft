@@ -7,7 +7,8 @@ namespace
 {
 
 constexpr std::uint64_t kNowhere = std::uint64_t(1) << 60;
-constexpr std::uint32_t kFolder = 0x80000000u, kMostEntries = 4096;
+constexpr std::uint32_t kFolder = 0x80000000u;
+constexpr std::uint32_t kMostEntries = 4096;
 
 }
 
@@ -42,8 +43,10 @@ std::optional<WindowsResources> WindowsResources::of(std::string_view program)
         return std::nullopt;
     }
 
-    const std::uint64_t coff = std::uint64_t(*header) + 4, optional = coff + 20;
-    const auto sections = b.u16(coff + 2), optionalSize = b.u16(coff + 16);
+    const std::uint64_t coff = std::uint64_t(*header) + 4;
+    const std::uint64_t optional = coff + 20;
+    const auto sections = b.u16(coff + 2);
+    const auto optionalSize = b.u16(coff + 16);
     return sections && optionalSize
                ? std::optional(WindowsResources(program, optional, optional + *optionalSize, *sections))
                : std::nullopt;
@@ -54,7 +57,9 @@ std::uint64_t WindowsResources::placeOf(std::uint32_t address) const
     for (std::uint32_t i = 0; i < m_count; ++i)
     {
         const std::uint64_t s = m_sections + std::uint64_t(i) * 40;
-        const auto size = m_file.u32(s + 16), start = m_file.u32(s + 12), place = m_file.u32(s + 20);
+        const auto size = m_file.u32(s + 16);
+        const auto start = m_file.u32(s + 12);
+        const auto place = m_file.u32(s + 20);
 
         if (!size || !start || !place)
         {
@@ -97,7 +102,8 @@ std::string_view WindowsResources::block(std::uint32_t kind, std::optional<std::
         folder = m_root + (*next & ~kFolder);
     }
 
-    const auto address = m_file.u32(folder), size = m_file.u32(folder + 4);
+    const auto address = m_file.u32(folder);
+    const auto size = m_file.u32(folder + 4);
     return address && size && *size <= (1u << 20) ? m_file.part(placeOf(*address), *size) : std::string_view();
 }
 

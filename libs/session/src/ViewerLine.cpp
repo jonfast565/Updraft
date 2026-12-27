@@ -18,11 +18,12 @@ ViewerLine::ViewerLine(std::unique_ptr<Link> link, Options options, Events event
 
 void ViewerLine::start()
 {
-    m_thread = std::thread(
-        [this]
-        {
-            run();
-        });
+    const auto work = [this]
+    {
+        run();
+    };
+
+    m_thread = std::thread(work);
 }
 
 void ViewerLine::close()
@@ -84,11 +85,12 @@ void ViewerLine::run()
 
     while (m_reason.empty())
     {
-        m_wake.wait_for(lock, milliseconds(250),
-                        [this]
-                        {
-                            return !m_reason.empty();
-                        });
+        const auto l1 = [this]
+        {
+            return !m_reason.empty();
+        };
+
+        m_wake.wait_for(lock, milliseconds(250), l1);
         const auto now = Clock::now();
 
         if (!m_reason.empty() || !m_answered)

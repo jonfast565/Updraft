@@ -8,14 +8,13 @@ namespace updraft::accounts
 namespace
 {
 
-constexpr std::string_view
-    kLook = "to look at; no command, policy or certificate is made from it unread",
-    kReadFirst =
-        "the person reads all of it, and what they read is what they approve: no --yes, and nothing that changed since",
-    kNames =
-        "names and states; JoinDesk::doubts and Recipients say which names nobody vouched for, before anything goes there",
-    kSession = "worth something on this server only; machines ask for a person's key",
-    kDone = "whether it was taken; machines decide by themselves what they accept";
+constexpr std::string_view kLook = "to look at; no command, policy or certificate is made from it unread";
+constexpr std::string_view kReadFirst =
+    "the person reads all of it, and what they read is what they approve: no --yes, and nothing that changed since";
+constexpr std::string_view kNames =
+    "names and states; JoinDesk::doubts and Recipients say which names nobody vouched for, before anything goes there";
+constexpr std::string_view kSession = "worth something on this server only; machines ask for a person's key";
+constexpr std::string_view kDone = "whether it was taken; machines decide by themselves what they accept";
 
 } // namespace
 
@@ -826,11 +825,12 @@ std::span<const ServerWord::Line> ServerWord::others()
 const ServerWord::Line* ServerWord::find(std::string_view method, std::string_view pattern)
 {
     const auto lines = all();
-    const auto it = std::find_if(lines.begin(), lines.end(),
-                                 [&](const Line& l)
-                                 {
-                                     return l.method == method && l.pattern == pattern;
-                                 });
+    const auto matches = [&](const Line& l)
+    {
+        return l.method == method && l.pattern == pattern;
+    };
+
+    const auto it = std::ranges::find_if(lines, matches);
     return it == lines.end() ? nullptr : &*it;
 }
 

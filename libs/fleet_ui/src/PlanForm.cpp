@@ -1,11 +1,19 @@
 #include "updraft/fleet_ui/PlanForm.h"
+
+#include "Numbers.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Version.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/rollout/Judge.h"
+#include "updraft/rollout/Members.h"
+#include "updraft/rollout/PlanCodec.h"
 
 #include <QFileDialog>
+#include <QObject>
+#include <QString>
+#include <QVariantList>
+
 #include <algorithm>
 #include <set>
 
@@ -18,20 +26,6 @@ using rollout::Ring;
 
 namespace
 {
-
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
-// What a ring's numbers are chosen from, and how one is said.
-struct Numbers
-{
-    const char* what;
-    int Ring::* plain;
-    int rollout::GuardRail::* guard;
-    QList<int> usual;
-};
 
 const Numbers kNumbers[] =
 {
@@ -68,7 +62,12 @@ const Numbers* numbers(const QString& what)
     return nullptr;
 }
 
-} // namespace
+}
+
+QString PlanForm::q(const std::string& s)
+{
+    return QString::fromStdString(s);
+}
 
 PlanForm::PlanForm(QObject* parent)
     : QObject(parent),
@@ -220,8 +219,6 @@ void PlanForm::edited()
     m_rows.put(rows);
     emit changed();
 }
-
-// ---- what goes out ------------------------------------------------------------------------------------------------
 
 QString PlanForm::fixed() const
 {
@@ -438,7 +435,7 @@ QStringList PlanForm::languages() const
 int PlanForm::language() const
 {
     const auto& ids = fleet::ScriptLanguages::ids();
-    return int(std::find(ids.begin(), ids.end(), m_language.toStdString()) - ids.begin());
+    return int(std::ranges::find(ids, m_language.toStdString()) - ids.begin());
 }
 
 void PlanForm::setLanguage(int i)
@@ -471,8 +468,6 @@ QString PlanForm::argumentsProblem() const
                ? tr("At most %1 arguments.").arg(fleet::Script::kMaxArgs)
                : QString();
 }
-
-// ---- the rings ----------------------------------------------------------------------------------------------------
 
 void PlanForm::addRing()
 {
@@ -524,11 +519,12 @@ void PlanForm::removeRing(const QString& ring)
         return;
     }
 
-    std::erase_if(m_rings,
-                  [&](const Row& r)
-                  {
-                      return r.key == ring;
-                  });
+    const auto hasKey = [&](const Row& r)
+    {
+        return r.key == ring;
+    };
+
+    std::erase_if(m_rings, hasKey);
     edited();
 }
 
@@ -613,7 +609,7 @@ QVariantList PlanForm::choices(const QString& what, int now) const
         values << now;
     }
 
-    std::sort(values.begin(), values.end());
+    std::ranges::sort(values);
     QVariantList out;
 
     for (const int v : values)
@@ -636,8 +632,6 @@ QVariantList PlanForm::choices(const QString& what, int now) const
 
     return out;
 }
-
-// ---- all of it ----------------------------------------------------------------------------------------------------
 
 Plan PlanForm::plan() const
 {

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingsBook.h                                                                      |
+// | Description: The settings window of the small clients: a list, and below it one field for the    |
+// |              chosen line, with a few buttons.                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/legacy/Charset.h"
@@ -15,9 +22,10 @@
 namespace updraft::legacy
 {
 
-// The settings window of the small clients: a list, and below it one field for the chosen line, with a few buttons. A setting that has parts
-// opens as a list of its own in the same place. Each system draws this with its own controls and asks here what is in them.
-// Texts that go out are in the characters of the window, and those that come in are taken for them.
+// The settings window of the small clients: a list, and below it one field for the chosen line, with a few buttons. A
+// setting that has parts opens as a list of its own in the same place. Each system draws this with its own controls and
+// asks here what is in them. Texts that go out are in the characters of the window, and those that come in are taken
+// for them.
 class UPDRAFT_LEGACY_EXPORT SettingsBook
 {
 public:
@@ -46,7 +54,9 @@ public:
 
     struct Line
     {
-        std::string name, value, from;
+        std::string name;
+        std::string value;
+        std::string from;
     }; // from: who decided it; "" below the first list
 
     struct Field
@@ -57,7 +67,8 @@ public:
         std::vector<std::string> choices;
         int choice = -1;
         std::string text;
-        bool secret = false, can = true;
+        bool secret = false;
+        bool can = true;
     };
 
     struct Button
@@ -124,7 +135,8 @@ public:
     // The settings file of a fleet, chosen in the window: what is wrong with it, or the question to ask first.
     struct Joining
     {
-        std::string problem, question;
+        std::string problem;
+        std::string question;
     };
 
     Joining joining(std::string_view file) const;
@@ -146,6 +158,8 @@ private:
         std::string name;
         bool on = false;
     };
+
+    static std::string dayName(const std::string& day);
 
     std::string out(std::string_view utf8) const { return Charset::display(utf8, m_charset); }
 
@@ -182,17 +196,29 @@ private:
     Charset::Name m_charset;
     settings::SettingDrafts m_drafts;
     std::map<std::string, std::vector<std::string>> m_known;
-    std::string m_root, m_problem, m_said, m_onlyLooks;
+    std::string m_root;
+    std::string m_problem;
+    std::string m_said;
+    std::string m_onlyLooks;
     Paths m_paths
     {
         Paths::Style::Posix
     };
-    bool m_https = false, m_fleet = false, m_asks = false, m_busy = false,
-         m_bad = false;                     // m_bad: what is typed can't be used
-    int m_view = 0, m_row = -1, m_top = -1; // m_top: the row of the first list, while another is open
+    // m_bad: what is typed can't be used
+    bool m_https = false;
+    bool m_fleet = false;
+    bool m_asks = false;
+    bool m_busy = false;
+    bool m_bad = false;
+    // m_top: the row of the first list, while another is open
+    int m_view = 0;
+    int m_row = -1;
+    int m_top = -1;
     Level m_level = Level::Settings;
     Editor m_editor;
-    std::string m_part, m_new; // Ticks: which part's, "" = the setting's own; and the new name
+    // Ticks: which part's, "" = the setting's own; and the new name
+    std::string m_part;
+    std::string m_new;
     std::vector<Tick> m_ticks;
 };
 

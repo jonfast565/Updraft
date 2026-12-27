@@ -1,27 +1,23 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FetchQueue.h                                                                        |
+// | Description: Signed fetch commands waiting their turn behind a download, saved across restarts.  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Signed fetches that arrived while another was downloading: they run one after another, in the order they came.
-
 #include "updraft/agent/Export.h"
-#include "updraft/fleet/Command.h"
+#include "updraft/agent/QueuedFetch.h"
 
 #include <cstddef>
-#include <cstdint>
 #include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+// Signed fetches that arrived while another was downloading: they run one after another, in the order they came.
 namespace updraft::agent
 {
-
-struct UPDRAFT_AGENT_EXPORT QueuedFetch
-{
-    std::string command;
-    fleet::Fetch fetch;
-    std::int64_t seq = 0; // the last output number sent for this command ("queued behind ..." is 1)
-    bool held = false;    // paused by a signed command: stays in line but does not start (not saved)
-};
 
 class UPDRAFT_AGENT_EXPORT FetchQueue
 {

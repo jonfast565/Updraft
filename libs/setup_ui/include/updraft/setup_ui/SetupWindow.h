@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupWindow.h                                                                       |
+// | Description: The window of a SetupWizard (qml/SetupMain.qml), in the publisher's colour.         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Engine.h"
 #include "updraft/setup_ui/SetupWizard.h"
@@ -10,8 +16,8 @@
 namespace updraft::setup_ui
 {
 
-// The window of a SetupWizard (qml/SetupMain.qml), in the publisher's colour. It has an engine of its own for that, so other
-// windows of the application keep theirs.
+// The window of a SetupWizard (qml/SetupMain.qml), in the publisher's colour. It has an engine of its own for that, so
+// other windows of the application keep theirs.
 class UPDRAFT_SETUP_UI_EXPORT SetupWindow : public QObject
 {
     Q_OBJECT

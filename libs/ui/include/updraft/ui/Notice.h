@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Notice.h                                                                            |
+// | Description: What the small windows that come up by themselves have in common: an object that    |
+// |              knows the words and the rules, and a window of the QML module that shows it as its  |
+// |              `notice` or `banner`.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 

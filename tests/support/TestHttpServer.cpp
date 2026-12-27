@@ -1,6 +1,7 @@
 #include "TestHttpServer.h"
 
 #include "Socket.h" // libs/httpserver's portable socket calls, compiled into the test support library
+#include "updraft/httpserver/RequestParser.h"
 
 #include <array>
 
@@ -12,7 +13,9 @@ namespace
 
 constexpr std::size_t kMaxBody = std::size_t(512) << 20;
 
-std::string lower(std::string s)
+} // namespace
+
+std::string TestHttpServer::lower(std::string s)
 {
     for (char& c : s)
     {
@@ -24,8 +27,6 @@ std::string lower(std::string s)
 
     return s;
 }
-
-} // namespace
 
 std::string TestHttpServer::Request::header(const std::string& name) const
 {
@@ -117,26 +118,27 @@ std::string TestHttpServer::statusLine(int status)
 
 TestHttpServer::~TestHttpServer()
 {
-    m_loop.post(
-        [this]
+    const auto path = [this]
+    {
+        for (auto& [fd, c] : m_connections)
         {
-            for (auto& [fd, c] : m_connections)
-            {
-                m_loop.unwatch(c->m_watch);
-                http::Socket::close(fd);
-                c->m_fd = -1;
-            }
+            m_loop.unwatch(c->m_watch);
+            http::Socket::close(fd);
+            c->m_fd = -1;
+        }
 
-            m_connections.clear();
+        m_connections.clear();
 
-            if (m_listen >= 0)
-            {
-                m_loop.unwatch(m_listenWatch);
-                http::Socket::close(m_listen);
-            }
+        if (m_listen >= 0)
+        {
+            m_loop.unwatch(m_listenWatch);
+            http::Socket::close(m_listen);
+        }
 
-            m_loop.stop();
-        });
+        m_loop.stop();
+    };
+
+    m_loop.post(path);
 
     if (m_thread.joinable())
     {
@@ -155,16 +157,18 @@ bool TestHttpServer::start()
     }
 
     m_port = http::Socket::localPort(m_listen);
-    m_listenWatch = m_loop.watch(m_listen, io::Reactor::Read,
-                                 [this](int)
-                                 {
-                                     onAccept();
-                                 });
-    m_thread = std::thread(
-        [this]
-        {
-            m_loop.run();
-        });
+    const auto callback = [this](int)
+    {
+        onAccept();
+    };
+
+    m_listenWatch = m_loop.watch(m_listen, io::Reactor::Read, callback);
+    const auto work = [this]
+    {
+        m_loop.run();
+    };
+
+    m_thread = std::thread(work);
     return true;
 }
 
@@ -180,11 +184,12 @@ void TestHttpServer::onAccept()
         }
 
         std::shared_ptr<Connection> c(new Connection(*this, fd));
-        c->m_watch = m_loop.watch(fd, io::Reactor::Read,
-                                  [c](int events)
-                                  {
-                                      c->onEvents(events);
-                                  });
+        auto callback = [c](int events)
+        {
+            c->onEvents(events);
+        };
+
+        c->m_watch = m_loop.watch(fd, io::Reactor::Read, std::move(callback));
         m_connections[fd] = c;
     }
 }
@@ -287,7 +292,8 @@ void TestHttpServer::Connection::dispatch()
         parsed.body
     };
 
-    const auto sp1 = m_in.find(' '), sp2 = m_in.find(' ', sp1 + 1);
+    const auto sp1 = m_in.find(' ');
+    const auto sp2 = m_in.find(' ', sp1 + 1);
     req.target = m_in.substr(sp1 + 1, sp2 - sp1 - 1);
     m_in.clear();
     std::lock_guard lock(m_server.m_mutex);

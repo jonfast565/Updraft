@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ChangeWords.h                                                                       |
+// | Description: What the console and updraftctl call an item of a machine's history (the server's   |
+// |              MachineChanges).                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
 
@@ -16,6 +23,9 @@ public:
     static std::string text(std::string_view item, const std::string& before, const std::string& after);
 
 private:
+    static std::string_view listOf(std::string_view item);
+    static std::string_view partOf(std::string_view item);
+
     static std::string value(std::string_view list, std::string_view of, const std::string& v);
 };
 

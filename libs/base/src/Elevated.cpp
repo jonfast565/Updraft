@@ -53,8 +53,8 @@ Elevated::Result Elevated::run(const std::string& program, const std::vector<std
     sei.cbSize = sizeof(sei);
     sei.fMask = SEE_MASK_NOCLOSEPROCESS;
     sei.lpVerb = L"runas";
-    const std::wstring file = Fs::path(program).wstring(),
-                       params = Fs::path(Process::windowsCommandLine(args)).wstring();
+    const std::wstring file = Fs::path(program).wstring();
+    const std::wstring params = Fs::path(Process::windowsCommandLine(args)).wstring();
     sei.lpFile = file.c_str();
     sei.lpParameters = params.c_str();
     sei.nShow = forward ? SW_NORMAL : SW_HIDE;

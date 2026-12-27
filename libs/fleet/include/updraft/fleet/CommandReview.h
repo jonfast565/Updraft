@@ -1,7 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CommandReview.h                                                                     |
+// | Description: What a second person sees and signs.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
+#include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/SentCommand.h"
+#include "updraft/fleet/SerialsJson.h"
+#include "updraft/fleet/VerifiedCommand.h"
 
 #include <optional>
 #include <string>
@@ -24,7 +35,8 @@ public:
 
     struct Fact
     {
-        std::string name, value;
+        std::string name;
+        std::string value;
     };
 
     struct Approval
@@ -49,7 +61,8 @@ public:
     std::string firstText()
         const; // "Alex from IT", "unknown key 0123456789abcdef: signed by a key this machine does not trust", ...
 
-    // A script is encrypted for whoever may sign it: shown and approved only after it was opened (sealed_script::ScriptSealer::open).
+    // A script is encrypted for whoever may sign it: shown and approved only after it was opened
+    // (sealed_script::ScriptSealer::open).
     bool scriptUnread() const
     {
         return m_command.inClear() ? false : m_command.action == CommandAction::RunScript && !m_opened;
@@ -71,11 +84,14 @@ public:
     std::string problem(base::TimePoint now) const;
     Approval approve(std::string_view secretKey, base::TimePoint now) const;
 
-    // The ids of older waiting commands of the same account that some of the same machines would refuse once this one has run
-    // there: its serials only go up, so approve the oldest first.
+    // The ids of older waiting commands of the same account that some of the same machines would refuse once this one
+    // has run there: its serials only go up, so approve the oldest first.
     std::vector<std::string> overtakes(const std::vector<CommandReview>& waiting) const;
 
 private:
+    static bool refuse(std::string* why, const std::string& message);
+    static bool isHeader(const std::string& path);
+
     CommandReview() = default;
     static std::vector<Fact> content(const Command& c, const base::Json& payload);
     static std::vector<Fact> longTexts(const base::Json& payload);

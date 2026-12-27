@@ -1,5 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Machine.h                                                                           |
+// | Description: One system, asked and told.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/manage/Items.h"
+#include "updraft/manage/LogFilter.h"
+#include "updraft/manage/LogLine.h"
+#include "updraft/manage/Process.h"
+#include "updraft/manage/Service.h"
+#include "updraft/manage/ServiceOp.h"
 
 #include <cstdint>
 #include <functional>
@@ -10,8 +20,9 @@
 namespace updraft::manage
 {
 
-// One system, asked and told. Everything blocks; log() runs beside the others, those one at a time. What a `reason` or an answer
-// is: "" when it worked, else a code (unsupported, permission, no-service, own-service, system-service, failed, busy, gone, ...).
+// One system, asked and told. Everything blocks; log() runs beside the others, those one at a time. What a `reason` or
+// an answer is: "" when it worked, else a code (unsupported, permission, no-service, own-service, system-service,
+// failed, busy, gone, ...).
 class Machine
 {
 public:

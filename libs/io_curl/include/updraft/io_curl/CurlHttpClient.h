@@ -1,11 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CurlHttpClient.h                                                                    |
+// | Description: io::HttpClient on libcurl's multi interface, driven by an io::Reactor: an           |
+// |              io::EventLoop, or io::QtReactor under Qt (not owned; it must outlive this client).  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/io_curl/Export.h"
-#include "updraft/io/ProxyRules.h"
+#include "updraft/io/HttpCall.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
+#include "updraft/io/Proxy.h"
+#include "updraft/io/ProxyChoice.h"
 #include "updraft/io/Reactor.h"
-#include "updraft/io/Http.h"
+#include "updraft/io_curl/Export.h"
 
-#include <map>
 #include <functional>
+#include <map>
 #include <memory>
 
 namespace updraft::io
@@ -41,6 +51,8 @@ public:
     class Engine; // the curl multi handle and its sockets and timer on the loop (src/CurlHttpClient.cpp)
 
 private:
+    static void initCurl();
+
     std::unique_ptr<Engine> m_engine;
 };
 

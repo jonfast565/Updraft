@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptText.h                                                                        |
+// | Description: How the script compiler reads, compares and changes the case of text, the same on   |
+// |              every system.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Text rules of the uds compiler: how it reads, compares, cases and formats script text. They are the rules Qt's strings
-// gave it before it was std C++, so a script compiles to the same program and messages as it always did.
+// Text rules of the uds compiler: how it reads, compares, cases and formats script text. They are the rules Qt's
+// strings gave it before it was std C++, so a script compiles to the same program and messages as it always did.
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -51,11 +58,12 @@ public:
 
     static bool hasIgnoreCase(const std::vector<std::string>& list, std::string_view s)
     {
-        return std::any_of(list.begin(), list.end(),
-                           [&](const std::string& x)
-                           {
-                               return ieq(x, s);
-                           });
+        const auto matches = [&](const std::string& x)
+        {
+            return ieq(x, s);
+        };
+
+        return std::any_of(list.begin(), list.end(), matches);
     }
 
     // %1..%9 of `format` replaced by `args` in one pass: an argument's own text is not scanned again.

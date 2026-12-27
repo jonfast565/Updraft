@@ -22,7 +22,8 @@ RateLimiter::RateLimiter(Clock clock, std::size_t maxBuckets)
     }
 }
 
-// Drops the fullest tenth: they hold the least history, so a flood of new names cannot push out one that is being guessed.
+// Drops the fullest tenth: they hold the least history, so a flood of new names cannot push out one that is being
+// guessed.
 void RateLimiter::makeRoom()
 {
     std::vector<std::pair<double, std::string>> byUse;

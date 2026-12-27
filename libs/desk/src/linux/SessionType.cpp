@@ -17,12 +17,13 @@ SessionType::Kind SessionType::of(const Env& env)
 
 SessionType::Kind SessionType::current()
 {
-    return of(
-        [](const char* name)
-        {
-            const char* v = std::getenv(name);
-            return std::string(v ? v : "");
-        });
+    const auto env = [](const char* name)
+    {
+        const char* v = std::getenv(name);
+        return std::string(v ? v : "");
+    };
+
+    return of(env);
 }
 
 } // namespace updraft::desk

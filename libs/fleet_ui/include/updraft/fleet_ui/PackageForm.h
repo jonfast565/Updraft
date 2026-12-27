@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackageForm.h                                                                       |
+// | Description: One package of the catalogue: what people read about it, who gets it, and what it   |
+// |              may run.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CatalogStore.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -7,8 +14,9 @@
 namespace updraft::fleet_ui
 {
 
-// One package of the catalogue: what people read about it, who gets it, and what it may run. The last part is its grant, so changing that
-// needs a person's key; the rest is text. Every field is judged by the parser that machines use.
+// One package of the catalogue: what people read about it, who gets it, and what it may run. The last part is its
+// grant, so changing that needs a person's key; the rest is text. Every field is judged by the parser that machines
+// use.
 class UPDRAFT_FLEET_UI_EXPORT PackageForm : public QObject
 {
     Q_OBJECT
@@ -116,6 +124,9 @@ signals:
     void finished(const QString& id);
 
 private:
+    static QString q(const std::string& s);
+    static base::Json list(const QStringList& all);
+
     static QStringList words(const QString& text, QChar between);
 
     QString text(const char* field) const { return m_values.value(QLatin1String(field)).toString().trimmed(); }
@@ -134,16 +145,23 @@ private:
     ConsoleCore* m_core;
     CatalogStore* m_store;
     Pick m_pick;
-    PickModel m_audience, m_platforms;
+    PickModel m_audience;
+    PickModel m_platforms;
     QVariantMap m_values;
-    QStringList m_ids, m_known;
-    QString m_refused, m_pictureProblem, m_iconWas;
+    QStringList m_ids;
+    QStringList m_known;
+    QString m_refused;
+    QString m_pictureProblem;
+    QString m_iconWas;
     base::Json m_before;
     std::string m_grantBefore;
     std::optional<pictures::IconFiles> m_icon;
     QImage m_shown;
-    int m_page = About, m_kind = Release, m_turn = 0;
-    bool m_existing = false, m_noPicture = false;
+    int m_page = About;
+    int m_kind = Release;
+    int m_turn = 0;
+    bool m_existing = false;
+    bool m_noPicture = false;
 };
 
 } // namespace updraft::fleet_ui

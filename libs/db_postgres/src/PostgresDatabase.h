@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PostgresDatabase.h                                                                  |
+// | Description: PostgreSQL through libpq; compiled in only when libpq was found at configure time   |
+// |              (UPDRAFT_HAVE_POSTGRES).                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/db/Database.h"
+#include "updraft/db/Engine.h"
 
 struct pg_conn;
 

@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemRunner.h                                                                      |
+// | Description: Has SystemKeeper look at the machine at start, every half hour and on request, one  |
+// |              pass at a time.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// When SystemKeeper looks at the machine: at the start, every half hour, and when asked. On a worker thread, one pass at a time.
+// When SystemKeeper looks at the machine: at the start, every half hour, and when asked. On a worker thread, one pass
+// at a time.
 
 #include "updraft/agent/BackgroundFact.h"
 #include "updraft/agent/Export.h"

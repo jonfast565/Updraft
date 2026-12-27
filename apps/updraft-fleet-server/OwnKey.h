@@ -1,17 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OwnKey.h                                                                            |
+// | Description: A key of this server's own, made here and never leaving its folder: the request for |
+// |              its certificate, the next key once that ends, and a new one after a theft.          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
 #include "FleetTrust.h"
 #include "updraft/base/Json.h"
 #include "updraft/keys/KeyRing.h"
+#include "updraft/keys/SavedKey.h"
 
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
-// A key of this server's own, made here and never leaving its folder: the request for its certificate, the next key once that ends, and a new one
-// after a theft. Which account it belongs to, and what that may do, is the trust file's word. Everything is worked out from the keys here, so it can
-// be stopped at any point. Used under the server's lock.
+// A key of this server's own, made here and never leaving its folder: the request for its certificate, the next key
+// once that ends, and a new one after a theft. Which account it belongs to, and what that may do, is the trust file's
+// word. Everything is worked out from the keys here, so it can be stopped at any point. Used under the server's lock.
 class OwnKey
 {
 public:
@@ -28,7 +36,8 @@ public:
 
     struct Events
     {
-        const char *renewed, *replaced;
+        const char* renewed;
+        const char* replaced;
     }; // for the record
 
     struct Answer
@@ -51,7 +60,8 @@ public:
 
     // Takes the next step that is due: the new key once it is listed, a request before the certificate ends.
     void tick(TimePoint now);
-    // What to compare before granting a key without a proof: said here, on the server itself, because what a console shows came over the network.
+    // What to compare before granting a key without a proof: said here, on the server itself, because what a console
+    // shows came over the network.
     static std::string toCompare(const std::string& request);
     std::string
     waiting() const; // the request (certs::Renewal) of the key that waits for its certificate, "" = none does
@@ -71,8 +81,12 @@ public:
 private:
     struct Names
     {
-        std::string askedAs, account, next;
+        std::string askedAs;
+        std::string account;
+        std::string next;
     }; // the option's value, the id the active key is asked for, and the next one's
+
+    static std::string newKey();
 
     Names names() const;
     bool keep(const Names& n) const;
@@ -82,6 +96,7 @@ private:
     FleetTrust& m_trust;
     AuditLog& m_audit;
     Events m_events;
-    std::string m_folder, m_problem;
+    std::string m_folder;
+    std::string m_problem;
     std::unique_ptr<updraft::keys::KeyRing> m_ring; // null = off
 };

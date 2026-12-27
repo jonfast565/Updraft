@@ -1,12 +1,14 @@
 #include "updraft/live_server/Hub.h"
 
+#include "HubLine.h"
+#include "updraft/live/EventReader.h"
+
 #include <algorithm>
 #include <condition_variable>
 #include <map>
 #include <mutex>
 #include <thread>
 #include <utility>
-
 #ifndef _WIN32
 #include <sys/resource.h>
 #endif
@@ -23,60 +25,7 @@ namespace
 
 constexpr std::size_t kMostQueued = 256 * 1024; // a client that takes nothing any more is let go
 
-struct Line
-{
-    Hub::Who who;
-    Transport transport = Transport::Poll;
-    std::shared_ptr<http::WebSocket> socket;
-    std::shared_ptr<http::Stream> stream;
-    http::ResponderPtr answer;          // a poll's
-    std::shared_ptr<const Hello> hello; // null: a WebSocket that has not said it yet
-    Topics told;
-    std::string key;
-    bool due = false, greeted = false;
-    Clock::time_point since = Clock::now(), last{}, beat = Clock::now();
-
-    bool open() const { return socket ? socket->open() : stream ? stream->open() : answer && answer->connected(); }
-
-    std::size_t queued() const { return socket ? socket->queued() : stream ? stream->queued() : 0; }
-
-    void say(const News& n)
-    {
-        beat = last = Clock::now();
-
-        const std::string text = n.dump();
-        if (socket)
-        {
-            socket->send(std::make_shared<const std::string>(text));
-        }
-        else if (stream)
-        {
-            stream->send(EventReader::event(text));
-        }
-        else
-        {
-            answer->send(200, text, { { "Content-Type", "application/json" }, { "Cache-Control", "no-store" } });
-        }
-    }
-
-    void end(const std::string& why)
-    {
-        if (socket)
-        {
-            socket->close(why);
-        }
-        else if (stream)
-        {
-            stream->close();
-        }
-        else if (answer->connected())
-        {
-            answer->sendJson(200, Json().set("topics", Json::Object{}).set("over", why));
-        }
-    }
-};
-
-} // namespace
+}
 
 struct Hub::Impl : std::enable_shared_from_this<Hub::Impl>
 {
@@ -89,24 +38,25 @@ struct Hub::Impl : std::enable_shared_from_this<Hub::Impl>
     const Hooks hooks;
     mutable std::mutex lock;
     std::condition_variable wake;
-    std::map<std::uint64_t, Line> lines;
+    std::map<std::uint64_t, HubLine> lines;
     std::map<std::pair<std::string, std::string>, std::uint64_t> byKey;
     std::uint64_t next = 1;
-    bool stopping = false, look = false;
+    bool stopping = false;
+    bool look = false;
     std::thread thread;
 
-    bool offers(Transport t) const { return std::find(opt.offers.begin(), opt.offers.end(), t) != opt.offers.end(); }
+    bool offers(Transport t) const { return std::ranges::find(opt.offers, t) != opt.offers.end(); }
 
-    std::uint64_t add(Line l);
+    std::uint64_t add(HubLine l);
     void remove(std::uint64_t id);
-    void erase(std::map<std::uint64_t, Line>::iterator it);
+    void erase(std::map<std::uint64_t, HubLine>::iterator it);
     void hello(std::uint64_t id, const std::string& text);
     void run();
     Clock::time_point upkeep();
     void tell(std::uint64_t id, int nth);
-    void take(Line& l, std::uint64_t id, const std::string& key);
-    void acceptSocket(const http::ResponderPtr& s, const http::Request& r, Line l);
-    void acceptRequest(const http::ResponderPtr& s, const http::Request& r, Line l);
+    void take(HubLine& l, std::uint64_t id, const std::string& key);
+    void acceptSocket(const http::ResponderPtr& s, const http::Request& r, HubLine l);
+    void acceptRequest(const http::ResponderPtr& s, const http::Request& r, HubLine l);
 };
 
 std::size_t Hub::room()
@@ -160,7 +110,7 @@ void Hub::serve(const http::ResponderPtr& s, const http::Request& r, Who who)
         s->sendJson(status, Json().set("ok", false).set("message", why));
     };
 
-    Line l;
+    HubLine l;
     l.who = std::move(who);
     const bool upgrade = http::Responder::isUpgrade(r);
 
@@ -203,7 +153,7 @@ void Hub::serve(const http::ResponderPtr& s, const http::Request& r, Who who)
 }
 
 // Its events come on the server's connection thread and only leave a note here.
-void Hub::Impl::acceptSocket(const http::ResponderPtr& s, const http::Request& r, Line l)
+void Hub::Impl::acceptSocket(const http::ResponderPtr& s, const http::Request& r, HubLine l)
 {
     http::WebSocket::Options o;
     o.maxMessage = Hello::kMaxBytes;
@@ -239,7 +189,7 @@ void Hub::Impl::acceptSocket(const http::ResponderPtr& s, const http::Request& r
     lines.emplace(id, std::move(l));
 }
 
-void Hub::Impl::acceptRequest(const http::ResponderPtr& s, const http::Request&, Line l)
+void Hub::Impl::acceptRequest(const http::ResponderPtr& s, const http::Request&, HubLine l)
 {
     {
         const std::lock_guard g(lock);
@@ -310,7 +260,7 @@ void Hub::Impl::remove(std::uint64_t id)
     }
 }
 
-void Hub::Impl::erase(std::map<std::uint64_t, Line>::iterator it)
+void Hub::Impl::erase(std::map<std::uint64_t, HubLine>::iterator it)
 {
     const auto k = byKey.find({ it->second.who.kind, it->second.key });
     if (k != byKey.end() && k->second == it->first)
@@ -356,7 +306,7 @@ void Hub::update(const std::string& kind, const std::string& key, const Json& fi
             return;
         }
 
-        Line& l = d->lines.at(it->second);
+        HubLine& l = d->lines.at(it->second);
         Hello h = *l.hello;
         h.fields = fields;
         l.hello = std::make_shared<const Hello>(std::move(h));
@@ -369,11 +319,12 @@ void Hub::update(const std::string& kind, const std::string& key, const Json& fi
 std::size_t Hub::count(const std::string& kind) const
 {
     const std::lock_guard g(d->lock);
-    return std::size_t(std::count_if(d->lines.begin(), d->lines.end(),
-                                     [&](const auto& l)
-                                     {
-                                         return l.second.who.kind == kind && l.second.hello;
-                                     }));
+    const auto matches = [&](const auto& l)
+    {
+        return l.second.who.kind == kind && l.second.hello;
+    };
+
+    return std::size_t(std::ranges::count_if(d->lines, matches));
 }
 
 std::optional<Transport> Hub::transportOf(const std::string& kind, const std::string& key) const
@@ -402,11 +353,12 @@ void Hub::Impl::run()
 
         if (due.empty())
         {
-            wake.wait_until(g, until,
-                            [this]
-                            {
-                                return stopping || look;
-                            });
+            const auto l1 = [this]
+            {
+                return stopping || look;
+            };
+
+            wake.wait_until(g, until, l1);
             look = false;
             continue;
         }
@@ -436,7 +388,7 @@ Clock::time_point Hub::Impl::upkeep()
     for (auto it = lines.begin(); it != lines.end();)
     {
         const auto here = it++;
-        Line& l = here->second;
+        HubLine& l = here->second;
 
         if (!l.open())
         {
@@ -502,7 +454,7 @@ void Hub::Impl::tell(std::uint64_t id, int nth)
         return;
     }
 
-    Line& l = it->second;
+    HubLine& l = it->second;
 
     if (!now)
     {
@@ -546,7 +498,7 @@ void Hub::Impl::tell(std::uint64_t id, int nth)
 }
 
 // The newest line with a key has it. The one before is told why it ends, or two machines with one id would take turns.
-void Hub::Impl::take(Line& l, std::uint64_t id, const std::string& key)
+void Hub::Impl::take(HubLine& l, std::uint64_t id, const std::string& key)
 {
     if (key.empty() || l.key == key)
     {

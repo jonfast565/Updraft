@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AlertSettings.h                                                                     |
+// | Description: What the fleet server raises an alert for, whom it tells and when.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
@@ -10,8 +16,9 @@
 namespace updraft::fleet
 {
 
-// What the fleet server raises an alert for, whom it tells and when. The server keeps it and the console's form edits it; both ask problem()
-// about each field. The two secrets only ever go to the server: what it answers has "password_set" and "secret_set" instead.
+// What the fleet server raises an alert for, whom it tells and when. The server keeps it and the console's form edits
+// it; both ask problem() about each field. The two secrets only ever go to the server: what it answers has
+// "password_set" and "secret_set" instead.
 struct UPDRAFT_FLEET_EXPORT AlertSettings
 {
     static constexpr int kMaxMinutes = 7 * 24 * 60;
@@ -21,16 +28,18 @@ struct UPDRAFT_FLEET_EXPORT AlertSettings
     static constexpr std::size_t kMaxSecret = 512;
     static constexpr std::size_t kLeastWebhookSecret = 16;
 
+    // a machine nobody hears from
     struct Contact
-    { // a machine nobody hears from
+    {
         bool on = false;
         int minutes = 30;
         std::string tag; // only machines with it; "" = all
         bool operator==(const Contact&) const = default;
     } contact;
 
+    // a compliance rule that fails
     struct Rule
-    { // a compliance rule that fails
+    {
         std::string rule;
         int minutes = 0; // only after it failed that long
         bool operator==(const Rule&) const = default;
@@ -42,10 +51,12 @@ struct UPDRAFT_FLEET_EXPORT AlertSettings
     bool trust =
         true; // a machine refuses the trust file, or still has an old one after a day: it trusts who was revoked
 
+    // the server's own clock; what happens meanwhile is told afterwards
     struct Quiet
-    { // the server's own clock; what happens meanwhile is told afterwards
+    {
         bool on = false;
-        std::string from = "22:00", to = "07:00";
+        std::string from = "22:00";
+        std::string to = "07:00";
         bool operator==(const Quiet&) const = default;
     } quiet;
 
@@ -55,8 +66,10 @@ struct UPDRAFT_FLEET_EXPORT AlertSettings
         std::string server;
         int port = 587;
         std::string security = "starttls"; // "starttls", "tls", or "none" to this computer
-        std::string user, password;        // "" = without signing in
-        bool passwordSet = false;          // the server has one
+                                           // "" = without signing in
+        std::string user;
+        std::string password;
+        bool passwordSet = false; // the server has one
         std::string from;
         std::vector<std::string> to;
         bool operator==(const Mail&) const = default;
@@ -70,7 +83,8 @@ struct UPDRAFT_FLEET_EXPORT AlertSettings
     struct Webhook
     {
         bool on = false;
-        std::string url, secret;
+        std::string url;
+        std::string secret;
         bool secretSet = false;
         bool operator==(const Webhook&) const = default;
     } webhook;
@@ -104,11 +118,14 @@ struct UPDRAFT_FLEET_EXPORT AlertSettings
 
     base::Json toJson(bool secrets) const; // with the secrets only to the server, or to its own store
     static std::optional<AlertSettings> read(const base::Json& j, std::string* why);
-    // The secrets that were left out, from what is stored. A password stays only with the account it was given for: with another server it
-    // would be handed to whoever runs that one.
+    // The secrets that were left out, from what is stored. A password stays only with the account it was given for:
+    // with another server it would be handed to whoever runs that one.
     void keepSecrets(const AlertSettings& stored);
 
     bool operator==(const AlertSettings&) const = default;
+
+    static bool plainText(const std::string& s, std::size_t most);
+    static void readRules(const base::Json& list, AlertSettings* out, std::string* why);
 };
 
 } // namespace updraft::fleet

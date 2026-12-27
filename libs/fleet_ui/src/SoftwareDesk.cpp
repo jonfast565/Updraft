@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/SoftwareDesk.h"
 
+#include "updraft/qt_convert/QtBytes.h"
 #include "updraft/qt_convert/QtText.h"
 
 namespace updraft::fleet_ui
@@ -21,23 +22,26 @@ SoftwareDesk::SoftwareDesk(ConsoleCore* core, QObject* parent)
     connect(core->session(), &SessionController::changed, this, &SoftwareDesk::changed);
     connect(&m_catalog, &CatalogDesk::changed, this, &SoftwareDesk::show); // names and pictures come from it
     connect(&m_shelf, &SoftwareShelf::currentChanged, this, &SoftwareDesk::show);
-    connect(&m_sorting, &SortingDesk::packageWanted, this,
-            [this](const QString& id)
-            {
-                m_catalog.shelf()->clearFilters();
-                m_catalog.shelf()->select(id);
-                setView(Catalogue);
-            });
-    connect(m_catalog.form(), &PackageForm::finished, this,
-            [this]
-            {
-                setView(Catalogue);
-            });
-    connect(m_assigned.form(), &AssignForm::finished, this,
-            [this]
-            {
-                setView(Assigned);
-            });
+    const auto onPackageWanted = [this](const QString& id)
+    {
+        m_catalog.shelf()->clearFilters();
+        m_catalog.shelf()->select(id);
+        setView(Catalogue);
+    };
+
+    connect(&m_sorting, &SortingDesk::packageWanted, this, onPackageWanted);
+    const auto onFinished = [this]
+    {
+        setView(Catalogue);
+    };
+
+    connect(m_catalog.form(), &PackageForm::finished, this, onFinished);
+    const auto goOn = [this]
+    {
+        setView(Assigned);
+    };
+
+    connect(m_assigned.form(), &AssignForm::finished, this, goOn);
 }
 
 void SoftwareDesk::keepIn(QSettings* settings)
@@ -46,11 +50,12 @@ void SoftwareDesk::keepIn(QSettings* settings)
     m_catalog.shelf()->keepIn(settings);
     const auto same = [](SoftwareShelf* from, SoftwareShelf* to)
     {
-        connect(from, &SoftwareShelf::viewChanged, to,
-                [from, to]
-                {
-                    to->setIcons(from->icons());
-                });
+        auto onViewChanged = [from, to]
+        {
+            to->setIcons(from->icons());
+        };
+
+        connect(from, &SoftwareShelf::viewChanged, to, std::move(onViewChanged));
     }; // one choice for both views
 
     same(&m_shelf, m_catalog.shelf());

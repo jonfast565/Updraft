@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MessageKeeper.h                                                                     |
+// | Description: Messages of signed commands, kept until the tray app has shown them or their        |
+// |              command runs out.                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/base/Json.h"
@@ -13,8 +20,8 @@
 namespace updraft::agent
 {
 
-// Messages of signed commands, kept until the tray app has shown them or their command runs out. "Shown" is only ever said after the tray
-// app said so, and never to whom.
+// Messages of signed commands, kept until the tray app has shown them or their command runs out. "Shown" is only ever
+// said after the tray app said so, and never to whom.
 class UPDRAFT_AGENT_EXPORT MessageKeeper
 {
 public:
@@ -42,9 +49,11 @@ public:
 private:
     struct Waiting
     {
-        std::string id, by;
+        std::string id;
+        std::string by;
         fleet::UserMessage message;
-        base::TimePoint sent{}, expires{};
+        base::TimePoint sent{};
+        base::TimePoint expires{};
     };
 
     static std::vector<Waiting> parse(const std::string& state);

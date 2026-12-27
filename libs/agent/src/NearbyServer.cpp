@@ -2,7 +2,9 @@
 
 #include "updraft/agent/NearbyPass.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 #include "updraft/package/Package.h"
 
 #include <algorithm>
@@ -19,16 +21,17 @@ namespace
 
 constexpr std::string_view kPrefix = "/package/";
 
-bool isSha256(std::string_view s)
-{
-    return s.size() == 64 && std::all_of(s.begin(), s.end(),
-                                         [](char c)
-                                         {
-                                             return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                                         });
-}
-
 } // namespace
+
+bool NearbyServer::isSha256(std::string_view s)
+{
+    const auto matches = [](char c)
+    {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    };
+
+    return s.size() == 64 && std::ranges::all_of(s, matches);
+}
 
 NearbyServer::NearbyServer(io::Scheduler& scheduler, NearbyConfig config, Log log)
     : m_config(std::move(config)),
@@ -36,11 +39,12 @@ NearbyServer::NearbyServer(io::Scheduler& scheduler, NearbyConfig config, Log lo
       m_retry(scheduler)
 {
     m_retry.setRepeating(true);
-    m_retry.setCallback(
-        [this]
-        {
-            listen();
-        });
+    const auto callback = [this]
+    {
+        listen();
+    };
+
+    m_retry.setCallback(callback);
 }
 
 NearbyServer::~NearbyServer()
@@ -61,27 +65,28 @@ std::uint16_t NearbyServer::port() const
 
 void NearbyServer::start(std::vector<std::string> cached)
 {
-    m_scan = std::thread(
-        [this, cached = std::move(cached)]
+    auto work = [this, cached = std::move(cached)]
+    {
+        for (const std::string& path : cached)
         {
-            for (const std::string& path : cached)
+            if (m_stop)
             {
-                if (m_stop)
-                {
-                    return;
-                }
-
-                if (!pkg::Package::inspect(path))
-                {
-                    continue; // a vendor's installer, or no longer there
-                }
-
-                if (const auto digest = base::Sha256::file(path))
-                {
-                    offer(base::Crypto::toHex(*digest), path);
-                }
+                return;
             }
-        });
+
+            if (!pkg::Package::inspect(path))
+            {
+                continue; // a vendor's installer, or no longer there
+            }
+
+            if (const auto digest = base::Sha256::file(path))
+            {
+                offer(base::Crypto::toHex(*digest), path);
+            }
+        }
+    };
+
+    m_scan = std::thread(std::move(work));
     listen();
 
     if (!m_http)
@@ -95,11 +100,12 @@ void NearbyServer::listen()
     http::HttpServer::Options o;
     o.bindAddress = m_config.bind;
     o.port = m_config.port;
-    auto server = std::make_unique<http::HttpServer>(o,
-                                                     [this](const ResponderPtr& r, const Request& q)
-                                                     {
-                                                         handle(r, q);
-                                                     });
+    const auto l1 = [this](const ResponderPtr& r, const Request& q)
+    {
+        handle(r, q);
+    };
+
+    auto server = std::make_unique<http::HttpServer>(o, l1);
     const std::string where = m_config.bind + " port " + std::to_string(m_config.port);
 
     std::string why;
@@ -121,11 +127,13 @@ void NearbyServer::listen()
 void NearbyServer::offer(const std::string& sha256, const std::string& path)
 {
     const std::lock_guard g(m_mutex);
+    const auto matches = [&](const auto& e)
+    {
+        return e.second == path;
+    };
+
     std::erase_if(m_offers,
-                  [&](const auto& e)
-                  {
-                      return e.second == path;
-                  }); // the file was replaced
+                  matches); // the file was replaced
     m_offers[sha256] = path;
 }
 
@@ -174,11 +182,12 @@ void NearbyServer::handle(const ResponderPtr& r, const Request& q)
     }
 
     // Counted until the last byte went out or the client left: the answer holds the count.
-    const std::shared_ptr<void> slot(nullptr,
-                                     [n = m_transfers](void*)
-                                     {
-                                         --*n;
-                                     });
+    auto issued = [n = m_transfers](void*)
+    {
+        --*n;
+    };
+
+    const std::shared_ptr<void> slot(nullptr, std::move(issued));
 
     if (++*m_transfers > kMaxTransfers)
     {

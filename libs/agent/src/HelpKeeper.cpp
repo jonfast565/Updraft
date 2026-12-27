@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/HelpState.h"
 
 #include <algorithm>
 
@@ -42,11 +43,12 @@ std::optional<Reply> HelpKeeper::handle(const std::string& method, const Json& p
 int HelpKeeper::left() const
 {
     const auto since = m_host.now() - std::chrono::hours(24);
-    const auto today = std::count_if(m_all.begin(), m_all.end(),
-                                     [&](const Asked& a)
-                                     {
-                                         return Time::parseIso(a.request.at).value_or(since) > since;
-                                     });
+    const auto matches = [&](const Asked& a)
+    {
+        return Time::parseIso(a.request.at).value_or(since) > since;
+    };
+
+    const auto today = std::ranges::count_if(m_all, matches);
     return std::max(0, HelpRequest::kPerDay - int(today));
 }
 
@@ -99,11 +101,12 @@ std::string HelpKeeper::ask(const Json& p, const ipc::Peer& peer)
 
     if (const std::string& token = p["token"].asString(); !token.empty())
     {
-        const auto it = std::find_if(m_shown.begin(), m_shown.end(),
-                                     [&](const auto& s)
-                                     {
-                                         return s.first == token;
-                                     });
+        const auto matches = [&](const auto& s)
+        {
+            return s.first == token;
+        };
+
+        const auto it = std::ranges::find_if(m_shown, matches);
 
         if (it == m_shown.end())
         {
@@ -171,11 +174,12 @@ void HelpKeeper::answered(const Json& answer)
 
     for (const HelpState& s : *states)
     {
-        const auto a = std::find_if(m_all.begin(), m_all.end(),
-                                    [&](const Asked& one)
-                                    {
-                                        return one.request.id == s.id;
-                                    });
+        const auto matches = [&](const Asked& one)
+        {
+            return one.request.id == s.id;
+        };
+
+        const auto a = std::ranges::find_if(m_all, matches);
 
         if (a == m_all.end() || a->state == HelpState::name(s.state))
         {
@@ -227,11 +231,12 @@ void HelpKeeper::read(const std::string& saved)
 void HelpKeeper::keep()
 {
     const auto old = m_host.now() - std::chrono::days(kKeptDays);
-    std::erase_if(m_all,
-                  [&](const Asked& a)
-                  {
-                      return Time::parseIso(a.changed).value_or(old) <= old;
-                  });
+    const auto matches = [&](const Asked& a)
+    {
+        return Time::parseIso(a.changed).value_or(old) <= old;
+    };
+
+    std::erase_if(m_all, matches);
 
     if (m_all.size() > kKept)
     {

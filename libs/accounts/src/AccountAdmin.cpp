@@ -1,10 +1,11 @@
 #include "updraft/accounts/AccountAdmin.h"
 
 #include "updraft/accounts/AccountRules.h"
-#include "updraft/accounts/ClientGrant.h"
+#include "updraft/accounts/ClientGrantStore.h"
+#include "updraft/base/Base32.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/TextCodec.h"
+#include "updraft/db/Transaction.h"
 
 #include <algorithm>
 
@@ -96,35 +97,36 @@ std::string AccountAdmin::edit(const std::string& id, const By& by, const std::s
                                const std::function<std::string(Account&)>& change, bool endSessions)
 {
     std::string name;
-    const std::string why = guarded(
-        [&]() -> std::string
+    const auto l1 = [&]() -> std::string
+    {
+        auto a = m_store.byId(id);
+
+        if (!a)
         {
-            auto a = m_store.byId(id);
+            return "there is no such account";
+        }
 
-            if (!a)
-            {
-                return "there is no such account";
-            }
+        name = a->name;
 
-            name = a->name;
+        if (std::string refused = change(*a); !refused.empty())
+        {
+            return refused;
+        }
 
-            if (std::string refused = change(*a); !refused.empty())
-            {
-                return refused;
-            }
+        if (!m_store.save(*a))
+        {
+            return "the database did not take the change";
+        }
 
-            if (!m_store.save(*a))
-            {
-                return "the database did not take the change";
-            }
+        if (endSessions)
+        {
+            return endAll(id);
+        }
 
-            if (endSessions)
-            {
-                return endAll(id);
-            }
+        return {};
+    };
 
-            return {};
-        });
+    const std::string why = guarded(l1);
 
     if (why.empty() && !detail.empty())
     {
@@ -164,11 +166,12 @@ std::string AccountAdmin::create(const NewAccount& n, const By& by, std::string*
         return why;
     }
 
-    const std::string why = guarded(
-        [&]() -> std::string
-        {
-            return m_store.add(a) ? std::string() : "that user name is taken";
-        });
+    const auto change = [&]() -> std::string
+    {
+        return m_store.add(a) ? std::string() : "that user name is taken";
+    };
+
+    const std::string why = guarded(change);
     if (!why.empty())
     {
         return why;
@@ -185,39 +188,36 @@ std::string AccountAdmin::create(const NewAccount& n, const By& by, std::string*
 
 std::string AccountAdmin::setEnabled(const std::string& id, bool on, const By& by)
 {
-    return edit(
-        id, by, on ? "enabled" : "disabled",
-        [on](Account& a)
-        {
-            a.enabled = on;
-            return std::string();
-        },
-        true);
+    auto change = [on](Account& a)
+    {
+        a.enabled = on;
+        return std::string();
+    };
+
+    return edit(id, by, on ? "enabled" : "disabled", std::move(change), true);
 }
 
 std::string AccountAdmin::setRole(const std::string& id, Role role, const By& by)
 {
-    return edit(
-        id, by, std::string("role ") + Roles::name(role),
-        [role](Account& a)
-        {
-            a.role = role;
-            a.rolePinned = true;
-            return std::string();
-        },
-        true);
+    auto change = [role](Account& a)
+    {
+        a.role = role;
+        a.rolePinned = true;
+        return std::string();
+    };
+
+    return edit(id, by, std::string("role ") + Roles::name(role), std::move(change), true);
 }
 
 std::string AccountAdmin::setRoleFromProvider(const std::string& id, Role role)
 {
-    return edit(
-        id, { "company sign-in", "" }, std::string("role ") + Roles::name(role),
-        [role](Account& a)
-        {
-            a.role = role;
-            return std::string();
-        },
-        true);
+    auto change = [role](Account& a)
+    {
+        a.role = role;
+        return std::string();
+    };
+
+    return edit(id, { "company sign-in", "" }, std::string("role ") + Roles::name(role), std::move(change), true);
 }
 
 std::string AccountAdmin::setDisplayName(const std::string& id, const std::string& name, const By& by)
@@ -229,12 +229,13 @@ std::string AccountAdmin::setDisplayName(const std::string& id, const std::strin
         return why;
     }
 
-    return edit(id, by, "display name",
-                [&](Account& a)
-                {
-                    a.displayName = clean;
-                    return std::string();
-                });
+    const auto change = [&](Account& a)
+    {
+        a.displayName = clean;
+        return std::string();
+    };
+
+    return edit(id, by, "display name", change);
 }
 
 std::string AccountAdmin::setOperatorKey(const std::string& id, const std::string& fingerprint, const By& by)
@@ -244,12 +245,13 @@ std::string AccountAdmin::setOperatorKey(const std::string& id, const std::strin
         return why;
     }
 
-    return edit(id, by, "operator key fingerprint",
-                [&](Account& a)
-                {
-                    a.operatorKey = fingerprint;
-                    return std::string();
-                });
+    const auto change = [&](Account& a)
+    {
+        a.operatorKey = fingerprint;
+        return std::string();
+    };
+
+    return edit(id, by, "operator key fingerprint", change);
 }
 
 std::string AccountAdmin::setPassword(const std::string& id, const std::string& hash, bool mustChange, const By& by)
@@ -259,126 +261,123 @@ std::string AccountAdmin::setPassword(const std::string& id, const std::string& 
         return "the password could not be stored";
     }
 
-    return edit(
-        id, by, mustChange ? "password reset" : "password changed",
-        [&](Account& a)
-        {
-            a.password = hash;
-            a.mustChange = mustChange;
-            return std::string();
-        },
-        true);
+    const auto change = [&](Account& a)
+    {
+        a.password = hash;
+        a.mustChange = mustChange;
+        return std::string();
+    };
+
+    return edit(id, by, mustChange ? "password reset" : "password changed", change, true);
 }
 
 std::string AccountAdmin::clearSecondFactor(const std::string& id, const By& by)
 {
-    return edit(
-        id, by, "second factor turned off",
-        [&](Account& a)
-        {
-            a.totpSecret.clear();
-            a.totpConfirmed = false;
-            return m_store.setRecoveryCodes(id, {}) ? std::string()
-                                                    : std::string("the database did not take the change");
-        },
-        true);
+    const auto change = [&](Account& a)
+    {
+        a.totpSecret.clear();
+        a.totpConfirmed = false;
+        return m_store.setRecoveryCodes(id, {}) ? std::string() : std::string("the database did not take the change");
+    };
+
+    return edit(id, by, "second factor turned off", change, true);
 }
 
 std::string AccountAdmin::startSecondFactor(const std::string& id, const std::string& secret)
 {
-    return edit(id, {}, {},
-                [&](Account& a)
-                {
-                    if (a.secondFactor())
-                    {
-                        return std::string("a second factor is already on; turn it off first");
-                    }
+    const auto change = [&](Account& a)
+    {
+        if (a.secondFactor())
+        {
+            return std::string("a second factor is already on; turn it off first");
+        }
 
-                    if (a.password.empty())
-                    {
-                        return std::string(
-                            "this account signs in through the company, which asks for its own second factor");
-                    }
+        if (a.password.empty())
+        {
+            return std::string("this account signs in through the company, which asks for its own second factor");
+        }
 
-                    a.totpSecret = secret;
-                    a.totpConfirmed = false;
-                    return std::string();
-                });
+        a.totpSecret = secret;
+        a.totpConfirmed = false;
+        return std::string();
+    };
+
+    return edit(id, {}, {}, change);
 }
 
 std::string AccountAdmin::confirmSecondFactor(const std::string& id, const std::vector<std::string>& recovery,
                                               const std::string& keep, const By& by)
 {
-    return edit(id, by, "second factor turned on",
-                [&](Account& a)
-                {
-                    if (a.totpSecret.empty() || a.totpConfirmed)
-                    {
-                        return std::string("start setting up the second factor first");
-                    }
+    const auto change = [&](Account& a)
+    {
+        if (a.totpSecret.empty() || a.totpConfirmed)
+        {
+            return std::string("start setting up the second factor first");
+        }
 
-                    a.totpConfirmed = true;
+        a.totpConfirmed = true;
 
-                    if (!keepRecoveryCodes(id, recovery))
-                    {
-                        return std::string("the database did not take the change");
-                    }
+        if (!keepRecoveryCodes(id, recovery))
+        {
+            return std::string("the database did not take the change");
+        }
 
-                    return endAll(id, keep); // also what somebody made or connected who knew only the password
-                });
+        return endAll(id, keep); // also what somebody made or connected who knew only the password
+    };
+
+    return edit(id, by, "second factor turned on", change);
 }
 
 std::string AccountAdmin::newRecoveryCodes(const std::string& id, const std::vector<std::string>& recovery,
                                            const By& by)
 {
-    return edit(id, by, "new recovery codes",
-                [&](Account& a)
-                {
-                    if (!a.secondFactor())
-                    {
-                        return std::string("there is no second factor to recover");
-                    }
+    const auto change = [&](Account& a)
+    {
+        if (!a.secondFactor())
+        {
+            return std::string("there is no second factor to recover");
+        }
 
-                    return keepRecoveryCodes(id, recovery) ? std::string()
-                                                           : std::string("the database did not take the change");
-                });
+        return keepRecoveryCodes(id, recovery) ? std::string() : std::string("the database did not take the change");
+    };
+
+    return edit(id, by, "new recovery codes", change);
 }
 
 std::string AccountAdmin::link(const std::string& id, const std::string& from, const By& by)
 {
     std::string fromName;
-    const std::string why = edit(
-        id, by, "company identity linked",
-        [&](Account& a) -> std::string
+    const auto change = [&](Account& a) -> std::string
+    {
+        auto other = m_store.byId(from);
+
+        if (!other || from == id || other->issuer.empty())
         {
-            auto other = m_store.byId(from);
+            return "choose an account that signed in through the company";
+        }
 
-            if (!other || from == id || other->issuer.empty())
-            {
-                return "choose an account that signed in through the company";
-            }
+        if (!a.issuer.empty())
+        {
+            return "this account already has a company identity";
+        }
 
-            if (!a.issuer.empty())
-            {
-                return "this account already has a company identity";
-            }
+        fromName = other->name;
+        a.issuer = other->issuer;
+        a.subject = other->subject;
+        a.rolePinned = true; // it keeps the role it has here
+        other->issuer.clear();
+        other->subject.clear();
+        other->enabled = false;
 
-            fromName = other->name;
-            a.issuer = other->issuer;
-            a.subject = other->subject;
-            a.rolePinned = true; // it keeps the role it has here
-            other->issuer.clear();
-            other->subject.clear();
-            other->enabled = false;
+        if (!m_store.save(*other))
+        {
+            return "the database did not take the change";
+        }
 
-            if (!m_store.save(*other))
-            {
-                return "the database did not take the change";
-            }
+        return endAll(from);
+    };
 
-            return endAll(from);
-        },
-        true);
+    const std::string why = edit(id, by, "company identity linked", change, true);
 
     if (why.empty())
     {
@@ -390,25 +389,24 @@ std::string AccountAdmin::link(const std::string& id, const std::string& from, c
 
 std::string AccountAdmin::unlink(const std::string& id, const By& by)
 {
-    return edit(
-        id, by, "company identity removed",
-        [](Account& a) -> std::string
+    const auto change = [](Account& a) -> std::string
+    {
+        if (a.issuer.empty())
         {
-            if (a.issuer.empty())
-            {
-                return "this account has no company identity";
-            }
+            return "this account has no company identity";
+        }
 
-            if (a.password.empty())
-            {
-                return "without the company identity this account could not sign in; disable it instead";
-            }
+        if (a.password.empty())
+        {
+            return "without the company identity this account could not sign in; disable it instead";
+        }
 
-            a.issuer.clear();
-            a.subject.clear();
-            return {};
-        },
-        true);
+        a.issuer.clear();
+        a.subject.clear();
+        return {};
+    };
+
+    return edit(id, by, "company identity removed", change, true);
 }
 
 std::string AccountAdmin::setSettings(const std::map<std::string, bool>& values, const By& by)
@@ -419,26 +417,27 @@ std::string AccountAdmin::setSettings(const std::map<std::string, bool>& values,
     };
 
     std::string detail;
-    const std::string why = guarded(
-        [&]() -> std::string
+    const auto change = [&]() -> std::string
+    {
+        for (const auto& [name, on] : values)
         {
-            for (const auto& [name, on] : values)
+            if (std::ranges::find(known, name) == known.end())
             {
-                if (std::find(known.begin(), known.end(), name) == known.end())
-                {
-                    return "unknown setting '" + name + "'";
-                }
-
-                if (!m_store.setSetting(name, on ? "on" : "off"))
-                {
-                    return "the database did not take the change";
-                }
-
-                detail += (detail.empty() ? "" : ", ") + name + (on ? " on" : " off");
+                return "unknown setting '" + name + "'";
             }
 
-            return {};
-        });
+            if (!m_store.setSetting(name, on ? "on" : "off"))
+            {
+                return "the database did not take the change";
+            }
+
+            detail += (detail.empty() ? "" : ", ") + name + (on ? " on" : " off");
+        }
+
+        return {};
+    };
+
+    const std::string why = guarded(change);
 
     if (why.empty() && !detail.empty())
     {

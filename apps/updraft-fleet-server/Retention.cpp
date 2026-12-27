@@ -1,7 +1,9 @@
 #include "Retention.h"
+
 #include "AdminTermStore.h"
 #include "HelpStore.h"
 #include "MachineChanges.h"
+#include "updraft/db/Transaction.h"
 
 #include <algorithm>
 #include <chrono>
@@ -204,8 +206,6 @@ bool Retention::step(TimePoint now)
     return m_running;
 }
 
-// ---- output ---------------------------------------------------------------------------------------------------------
-
 // SQL for a log whose job or install never ended but whose command has expired, and of which nothing was heard for the
 // whole age. A state other than running or waiting may be a pause, which gets its longest length on top.
 // Parameters: now, the age's cutoff (twice), the cutoff with a pause on top.
@@ -229,8 +229,8 @@ std::string Retention::ended()
            "OR (MAX(o.received) < ? AND NOT EXISTS (SELECT 1 FROM commands c WHERE c.id = o.command))))";
 }
 
-// The next logs in key order, the aged ones among them put into m_logs; how many were looked at, 0 at the end. A walk, so
-// that no step looks at every log.
+// The next logs in key order, the aged ones among them put into m_logs; how many were looked at, 0 at the end. A walk,
+// so that no step looks at every log.
 std::int64_t Retention::findAgedLogs()
 {
     const int days = *m_policy.outputDays;
@@ -290,7 +290,7 @@ bool Retention::findOldestLogs(std::int64_t excess)
         freed += q.integer(2);
     }
 
-    std::reverse(m_logs.begin(), m_logs.end()); // removeLogs takes from the back
+    std::ranges::reverse(m_logs); // removeLogs takes from the back
     return true;
 }
 
@@ -320,7 +320,8 @@ std::int64_t Retention::removeLogs(const Removed& why)
         const std::int64_t gone = m_db.changes();
 
         if (gone < left)
-        { // that was the rest of it
+        {
+            // that was the rest of it
             logs.pop_back();
             ++counts.outputs;
             counts.outputBytes += log.bytes;
@@ -402,10 +403,9 @@ std::int64_t Retention::cappedOutput()
     return removeLogs({ m_stamp, Removed::Reason::Cap, *m_policy.outputCapBytes });
 }
 
-// ---- commands and what agents said about them -----------------------------------------------------------------------
-
-// Expired, and nothing heard of it since for the whole age: no result, no install log, no output (what the sweep already took
-// counts by when it was written). Whether machines finished does not matter here; the marker says how many did not.
+// Expired, and nothing heard of it since for the whole age: no result, no install log, no output (what the sweep
+// already took counts by when it was written). Whether machines finished does not matter here; the marker says how many
+// did not.
 std::int64_t Retention::commands()
 {
     if (!RetentionPolicy::limited(m_policy.commandsDays))
@@ -485,7 +485,8 @@ bool Retention::removeCommand(const std::string& id, const std::string& action, 
            m_db.execute("DELETE FROM commands WHERE id = ?", { id });
 }
 
-// Results whose command is gone, or that never had one here, and old runs of scheduled scripts. A walk in key order, so no step reads the whole table.
+// Results whose command is gone, or that never had one here, and old runs of scheduled scripts. A walk in key order, so
+// no step reads the whole table.
 std::int64_t Retention::orphanResults()
 {
     if (!RetentionPolicy::limited(m_policy.commandsDays))
@@ -537,8 +538,8 @@ std::int64_t Retention::orphanResults()
     return std::int64_t(rows->size());
 }
 
-// An install log's entry, once its text is gone and no stored command needs it to know that it ended. One still "running"
-// after the whole age was given up.
+// An install log's entry, once its text is gone and no stored command needs it to know that it ended. One still
+// "running" after the whole age was given up.
 std::int64_t Retention::installs()
 {
     if (!RetentionPolicy::limited(m_policy.reportsDays))
@@ -584,10 +585,8 @@ std::int64_t Retention::installs()
     return std::int64_t(rows->size());
 }
 
-// ---- reports, the record, markers -----------------------------------------------------------------------------------
-
-// Oldest first, up to the first one young enough. A machine without a snapshot is shown by its reports, so its newest one
-// and its newest success stay, per product; not those of a machine that was forgotten.
+// Oldest first, up to the first one young enough. A machine without a snapshot is shown by its reports, so its newest
+// one and its newest success stay, per product; not those of a machine that was forgotten.
 std::int64_t Retention::reports()
 {
     if (!RetentionPolicy::limited(m_policy.reportsDays))
@@ -608,7 +607,8 @@ std::int64_t Retention::reports()
     }
 
     updraft::db::Transaction tx(m_db);
-    std::int64_t seen = 0, gone = 0;
+    std::int64_t seen = 0;
+    std::int64_t gone = 0;
 
     for (const updraft::db::Row& q : *rows)
     {
@@ -726,7 +726,8 @@ std::int64_t Retention::freeSpace()
         return 0;
     }
 
-    const auto mode = m_db.queryRow("PRAGMA auto_vacuum"), before = m_db.queryRow("PRAGMA freelist_count");
+    const auto mode = m_db.queryRow("PRAGMA auto_vacuum");
+    const auto before = m_db.queryRow("PRAGMA freelist_count");
 
     if (!mode || mode->integer(0) != 2 || !before || before->integer(0) <= kFreePages)
     {

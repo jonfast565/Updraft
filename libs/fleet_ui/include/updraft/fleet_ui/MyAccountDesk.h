@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MyAccountDesk.h                                                                     |
+// | Description: One's own account: password, second factor, recovery codes, sessions, and which key |
+// |              is one's own; and what the server wants settled right after signing in.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/SessionsList.h"
@@ -6,8 +13,9 @@
 namespace updraft::fleet_ui
 {
 
-// One's own account: password, second factor, recovery codes, sessions, and which key is one's own; and what the server wants settled right
-// after signing in. Passwords and codes come in with the call that uses them. What is shown once is forgotten with the sheet.
+// One's own account: password, second factor, recovery codes, sessions, and which key is one's own; and what the server
+// wants settled right after signing in. Passwords and codes come in with the call that uses them. What is shown once is
+// forgotten with the sheet.
 class UPDRAFT_FLEET_UI_EXPORT MyAccountDesk : public QObject
 {
     Q_OBJECT
@@ -127,6 +135,8 @@ signals:
     void closed();
 
 private:
+    static void copy(const QString& text);
+
     void take(const keys::KeyRef& from);
     using Then = std::function<void(const QJsonObject& answer)>;
 
@@ -142,10 +152,18 @@ private:
     ConsoleCore* m_core;
     SessionsList m_sessions;
     Pick m_pick;
-    QString m_problem, m_key, m_link, m_codes, m_fingerprint, m_savedFingerprint;
+    QString m_problem;
+    QString m_key;
+    QString m_link;
+    QString m_codes;
+    QString m_fingerprint;
+    QString m_savedFingerprint;
     Step m_step = About;
     int m_turn = 0;
-    bool m_open = false, m_owed = false, m_busy = false, m_kept = false;
+    bool m_open = false;
+    bool m_owed = false;
+    bool m_busy = false;
+    bool m_kept = false;
 };
 
 } // namespace updraft::fleet_ui

@@ -1,12 +1,14 @@
-#include "updraft/fleet/ScriptLint.h"
+#include "updraft/fleet/ScriptSyntax.h"
 
+#include "Mode.h"
+#include "updraft/base/Environment.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/ScriptLanguages.h"
 
-#include <algorithm>
 #include <map>
 
 namespace updraft::fleet
@@ -34,12 +36,6 @@ const char* const kPythonParser = "import ast,sys\n"
                                   "    print('line %s: %s' % (e.lineno, e.msg)); sys.exit(1)\n"
                                   "except ValueError as e:\n"
                                   "    print(e); sys.exit(1)\n";
-
-struct Mode
-{
-    std::vector<std::string> before; // the arguments before the file
-    const char* helper = nullptr;    // a script of our own that parses the file, run in its place
-};
 
 const std::map<std::string, Mode, std::less<>>& modes()
 {
@@ -82,8 +78,10 @@ const std::map<std::string, Mode, std::less<>>& modes()
     return m;
 }
 
+}
+
 // Only what a program needs to start: nothing that names files or options for the interpreter to load.
-base::Environment plainEnvironment(const std::string& os)
+base::Environment ScriptSyntax::plainEnvironment(const std::string& os)
 {
     const base::Environment sys = base::Environment::system();
     base::Environment env;
@@ -107,7 +105,7 @@ base::Environment plainEnvironment(const std::string& os)
     return env;
 }
 
-bool hasWord(const std::string& lower, std::string_view word)
+bool ScriptSyntax::hasWord(const std::string& lower, std::string_view word)
 {
     const auto letter = [&](std::size_t i)
     {
@@ -125,14 +123,13 @@ bool hasWord(const std::string& lower, std::string_view word)
     return false;
 }
 
-} // namespace
-
 bool ScriptSyntax::hasMode(std::string_view interpreter)
 {
     return modes().find(interpreter) != modes().end();
 }
 
-// PowerShell loads modules and assemblies while it parses `using module` and DSC configurations, so those are left alone.
+// PowerShell loads modules and assemblies while it parses `using module` and DSC configurations, so those are left
+// alone.
 std::string ScriptSyntax::whyNot(std::string_view interpreter, std::string_view body)
 {
     if (!hasMode(interpreter))
@@ -166,7 +163,8 @@ ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::stri
     }
 
     const std::string os = base::Platform::osName(base::Platform::currentOs());
-    std::string id(interpreter), program = ScriptLanguages::locate(id, os);
+    std::string id(interpreter);
+    std::string program = ScriptLanguages::locate(id, os);
 
     if (program.empty() && id == "powershell")
     {
@@ -183,8 +181,8 @@ ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::stri
     r.checker = ScriptLanguages::displayName(id);
 
     const base::ScratchDir work;
-    const std::string file = work.path() + "/" + ScriptLanguages::find(id)->fileName,
-                      helper = work.path() + "/parse.ps1";
+    const std::string file = work.path() + "/" + ScriptLanguages::find(id)->fileName;
+    const std::string helper = work.path() + "/parse.ps1";
     const Mode& mode = modes().find(id)->second;
 
     std::string why;

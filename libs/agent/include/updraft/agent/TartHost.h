@@ -1,10 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TartHost.h                                                                          |
+// | Description: On a Mac, creates and runs virtual machines with Tart, telling its own apart by a   |
+// |              mark in the folder.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Tart (Apple's Virtualization framework from the command line, on a Mac). A running VM is the `tart run` process
 // itself, started apart from the agent so it goes on without it. Tart knows a VM by its name only, so a random mark in
 // the VM's own folder tells the one this agent made from another of the same name.
 
 #include "updraft/agent/Export.h"
+#include "updraft/agent/VmCreate.h"
+#include "updraft/agent/VmCreated.h"
 #include "updraft/agent/VmHost.h"
+#include "updraft/agent/VmOther.h"
+#include "updraft/agent/VmPower.h"
+#include "updraft/agent/VmSource.h"
 
 #include <optional>
 #include <string>
@@ -59,12 +71,16 @@ public:
 private:
     struct Machine
     {
-        std::string name, state, mac;
+        std::string name;
+        std::string state;
+        std::string mac;
     };
 
+    // what `tart run` must be told each time
     struct Settings
-    { // what `tart run` must be told each time
-        std::string network, mac;
+    {
+        std::string network;
+        std::string mac;
         bool bootDisk = false;
     };
 
@@ -80,7 +96,8 @@ private:
     std::string failed(const std::string& what, const base::Process::Outcome& o) const;
     std::string withoutPaths(std::string said) const;
     static std::optional<Settings> settingsFrom(const std::string& json);
-    std::string m_tart, m_home;
+    std::string m_tart;
+    std::string m_home;
     Exec m_exec;
     Launch m_launch;
     Pause m_pause;

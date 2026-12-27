@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScrollBar.h                                                                         |
+// | Description: A scroll bar that calls `moved` while the mouse is held on it.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Platinum.h"
 
@@ -35,7 +41,9 @@ private:
 
     static void follow(ControlHandle bar, short part);
     ControlHandle m_bar;
-    int m_shown = 1, m_drawn = 0; // how much fits, and what was last shown
+    // how much fits, and what was last shown
+    int m_shown = 1;
+    int m_drawn = 0;
     std::function<void()> m_moved;
 };
 

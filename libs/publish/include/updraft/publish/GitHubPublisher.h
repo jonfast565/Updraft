@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        GitHubPublisher.h                                                                   |
+// | Description: The write half of the GitHub API that publishing needs, blocking (for the CLI).     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Error.h"
 #include "updraft/base/Result.h"
-#include "updraft/github/GitHubClient.h"
+#include "updraft/github/GitHubConfig.h"
+#include "updraft/github/ReleaseAsset.h"
 #include "updraft/publish/Export.h"
 
 #include <cstdint>
@@ -28,7 +36,8 @@ public:
 
     struct Repo
     {
-        std::string owner, name;
+        std::string owner;
+        std::string name;
     };
 
     struct CreatedRelease
@@ -56,7 +65,9 @@ public:
 
     struct Manifest
     {
-        std::string tag, manifest, signature;
+        std::string tag;
+        std::string manifest;
+        std::string signature;
     };
 
     // The signed manifests of every release of a repository, drafts left out.
@@ -64,13 +75,17 @@ public:
 
     struct Upload
     {
-        std::string tag, title, notes;
+        std::string tag;
+        std::string title;
+        std::string notes;
         bool prerelease = false;
         std::vector<std::string> files;
-        std::string manifest, signature;
+        std::string manifest;
+        std::string signature;
     };
 
-    // A whole release: the files, then the manifest and its signature last, so that no machine sees a release before its files.
+    // A whole release: the files, then the manifest and its signature last, so that no machine sees a release before
+    // its files.
     base::Result<CreatedRelease> publishRelease(const Repo& repo, const Upload& u,
                                                 const std::function<void(const std::string&)>& step);
 
@@ -78,7 +93,8 @@ private:
     struct Reply
     {
         int status = 0;
-        std::string body, netError;
+        std::string body;
+        std::string netError;
     };
 
     Reply send(const std::string& verb, const std::string& url, const std::string& contentType,

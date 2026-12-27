@@ -1,8 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptDesk.h                                                                        |
+// | Description: Runs what the script editor asks for: confirm once, build the command, hand it to   |
+// |              the console's one way of approving and sending, and follow it.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/ComplianceRule.h"
+#include "updraft/fleet/RuleFix.h"
+#include "updraft/fleet/ScriptWarning.h"
+#include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/PushController.h"
-#include "updraft/fleet_ui/ScriptRun.h"
-#include "updraft/fleet_ui/ApprovedScripts.h"
+#include "updraft/fleet_ui/ScriptOrigin.h"
+#include "updraft/fleet_ui/ScriptReach.h"
+#include "updraft/fleet_ui/ScriptRunRequest.h"
+#include "updraft/fleet_ui/ScriptRuns.h"
 #include "updraft/rollout/Plan.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -13,14 +24,14 @@
 namespace updraft::fleet_ui
 {
 
-// Runs what the script editor asks for: confirm once, build the command, hand it to the console's one way of approving and
-// sending, and follow it. Which key is named here; it is read only there.
+// Runs what the script editor asks for: confirm once, build the command, hand it to the console's one way of approving
+// and sending, and follow it. Which key is named here; it is read only there.
 class UPDRAFT_FLEET_UI_EXPORT ScriptDesk : public QObject
 {
     Q_OBJECT
 public:
-    // What the desk uses of the console. `send` approves and sends every command, so a rule about signatures added there
-    // (a second person's, say) holds for scripts too.
+    // What the desk uses of the console. `send` approves and sends every command, so a rule about signatures added
+    // there (a second person's, say) holds for scripts too.
     struct Console
     {
         std::function<void(const fleet::Command& command, const keys::KeyRef& key, const PrivateScripts::To& to,
@@ -64,7 +75,8 @@ public:
 
     using AskRun = std::function<void(const Question& question, std::function<void(const Confirmation&)> answer)>;
 
-    // A script that is not typed in the editor: what it is, and where it comes from, for the person to read before it is run.
+    // A script that is not typed in the editor: what it is, and where it comes from, for the person to read before it
+    // is run.
     struct Text
     {
         QString interpreter;

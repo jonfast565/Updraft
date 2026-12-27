@@ -1,5 +1,6 @@
 #include "WinComputer.h"
 
+#include "Holder.h"
 #include "NtSystem.h"
 #include "SystemDll.h"
 #include "updraft/legacy/Paths.h"
@@ -34,6 +35,7 @@ constexpr GUID kShellLink =
         0x46
     }
 };
+
 constexpr GUID kShellLinkA =
 {
     0x000214ee,
@@ -50,6 +52,7 @@ constexpr GUID kShellLinkA =
         0x46
     }
 };
+
 constexpr GUID kPersistFile =
 {
     0x0000010b,
@@ -66,30 +69,8 @@ constexpr GUID kPersistFile =
         0x46
     }
 };
+
 const char kExplorer[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders";
-
-// Lets go of a COM object.
-class Holder
-{
-public:
-    explicit Holder(IUnknown* o)
-        : m_object(o)
-    {}
-
-    ~Holder()
-    {
-        if (m_object)
-        {
-            m_object->Release();
-        }
-    }
-
-    Holder(const Holder&) = delete;
-    Holder& operator=(const Holder&) = delete;
-
-private:
-    IUnknown* m_object;
-};
 
 }
 
@@ -141,13 +122,19 @@ std::int64_t WinComputer::freeBytes(const std::string& path) const
 
     const auto large = SystemDll::find<BOOL WINAPI(LPCSTR, ULARGE_INTEGER*, ULARGE_INTEGER*, ULARGE_INTEGER*)>(
         "kernel32.dll", "GetDiskFreeSpaceExA");
-    ULARGE_INTEGER mine = {}, all = {}, free = {};
+    ULARGE_INTEGER mine = {};
+    ULARGE_INTEGER all = {};
+    ULARGE_INTEGER free = {};
     if (large && large(disk.c_str(), &mine, &all, &free))
     {
         return std::int64_t(mine.QuadPart);
     }
 
-    DWORD sectors = 0, bytes = 0, clusters = 0, total = 0; // the first Windows 95: disks of at most 2 GB
+    // the first Windows 95: disks of at most 2 GB
+    DWORD sectors = 0;
+    DWORD bytes = 0;
+    DWORD clusters = 0;
+    DWORD total = 0;
     return GetDiskFreeSpaceA(disk.c_str(), &sectors, &bytes, &clusters, &total)
                ? std::int64_t(sectors) * bytes * clusters
                : -1;
@@ -168,7 +155,8 @@ std::map<std::string, std::string> WinComputer::places(bool everyone) const
         return v ? v->shown() : std::string();
     };
 
-    const std::string mine = std::string("HKCU\\") + kExplorer, all = std::string("HKLM\\") + kExplorer;
+    const std::string mine = std::string("HKCU\\") + kExplorer;
+    const std::string all = std::string("HKLM\\") + kExplorer;
     // 95 has no folders for everybody, and no Application Data before Internet Explorer 4
     const auto shell = [&](const char* name, const std::string& otherwise)
     {
@@ -178,7 +166,8 @@ std::map<std::string, std::string> WinComputer::places(bool everyone) const
         return own.empty() ? otherwise : own;
     };
 
-    const std::string windows = folder(GetWindowsDirectoryA), disk = windows.substr(0, 2);
+    const std::string windows = folder(GetWindowsDirectoryA);
+    const std::string disk = windows.substr(0, 2);
     std::string programs = text("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion", "ProgramFilesDir");
 
     if (programs.empty())
@@ -198,7 +187,8 @@ std::map<std::string, std::string> WinComputer::places(bool everyone) const
         temp.pop_back();
     }
 
-    const std::string data = text(mine.c_str(), "AppData"), local = text(mine.c_str(), "Local AppData");
+    const std::string data = text(mine.c_str(), "AppData");
+    const std::string local = text(mine.c_str(), "Local AppData");
     const std::string own = !data.empty() ? data : NtSystem::win31() ? windows : windows + "\\Application Data";
     return
     {
@@ -235,7 +225,8 @@ std::optional<std::string> WinComputer::variable(const std::string& name) const
 // Only in Windows' own folders: what lies elsewhere is named with its folder.
 std::string WinComputer::find(const std::string& program) const
 {
-    const std::string system = folder(GetSystemDirectoryA), windows = folder(GetWindowsDirectoryA);
+    const std::string system = folder(GetSystemDirectoryA);
+    const std::string windows = folder(GetWindowsDirectoryA);
     const bool complete = !legacy::Paths::extension(program).empty();
     for (const std::string& in : { system, windows, windows + "\\COMMAND" })
     {
@@ -271,7 +262,8 @@ bool WinComputer::forDos(const std::string& program)
         return ending == ".bat" || ending == ".com";
     }
 
-    char head[64] = {}, mark[2] = {};
+    char head[64] = {};
+    char mark[2] = {};
     std::FILE* f = std::fopen(program.c_str(), "rb");
 
     if (!f)

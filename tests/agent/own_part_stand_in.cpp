@@ -1,4 +1,5 @@
-// Stands in for a service of Updraft in tst_own_parts: runs for as many milliseconds as the file "lasts" beside it says.
+// Stands in for a service of Updraft in tst_own_parts: runs for as many milliseconds as the file "lasts" beside it
+// says.
 #include <chrono>
 #include <cstdlib>
 #include <fstream>

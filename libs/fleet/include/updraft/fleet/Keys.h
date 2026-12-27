@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Keys.h                                                                              |
+// | Description: Keys as USB HID usages (keyboard page 0x07): where a key is, not what a layout      |
+// |              prints on it.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
+#include "updraft/fleet/MouseButton.h"
 
 #include <cstdint>
 #include <optional>
@@ -9,15 +17,6 @@
 
 namespace updraft::fleet
 {
-
-enum class MouseButton : std::uint8_t
-{
-    Left,
-    Right,
-    Middle,
-    Back,
-    Forward
-};
 
 // Keys as USB HID usages (keyboard page 0x07): where a key is, not what a layout prints on it.
 class UPDRAFT_FLEET_EXPORT Keys
@@ -42,16 +41,6 @@ public:
 
     static std::optional<MouseButton> button(std::string_view name); // left, right, middle, back, forward
     static std::string buttonName(MouseButton b);
-};
-
-// "ctrl+shift+p": the modifiers held, and the key pressed while they are.
-struct UPDRAFT_FLEET_EXPORT KeyCombo
-{
-    std::vector<std::uint16_t> modifiers;
-    std::uint16_t key = 0;
-
-    static std::optional<KeyCombo> parse(std::string_view text);
-    std::string text() const;
 };
 
 } // namespace updraft::fleet

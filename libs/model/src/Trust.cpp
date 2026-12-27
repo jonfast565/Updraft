@@ -1,7 +1,9 @@
 #include "updraft/model/Trust.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/RootChain.h"
+#include "updraft/model/Signatures.h"
 
 #include <algorithm>
 
@@ -69,11 +71,12 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
 bool Trust::rootSigned(std::string_view json, std::string_view sigFile) const
 {
     const auto signatures = Signatures::parse(sigFile, nullptr);
-    return signatures && std::any_of(signatures->list.begin(), signatures->list.end(),
-                                     [&](const Signature& s)
-                                     {
-                                         return s.verify(DocumentKind::Trust, json, m_root);
-                                     });
+    const auto matches = [&](const Signature& s)
+    {
+        return s.verify(DocumentKind::Trust, json, m_root);
+    };
+
+    return signatures && std::any_of(signatures->list.begin(), signatures->list.end(), matches);
 }
 
 std::string Trust::seenAs(std::string_view json, std::string_view sigFile, std::string_view roots)
@@ -104,7 +107,8 @@ bool Trust::goTo(std::string_view certificate)
     return true;
 }
 
-// To the root that signed this trust file, when the chain leads there. One that leads anywhere else is no reason to move.
+// To the root that signed this trust file, when the chain leads there. One that leads anywhere else is no reason to
+// move.
 bool Trust::follow(std::string_view json, std::string_view sigFile, std::string_view roots, std::string* why)
 {
     const auto chain = RootChain::parse(roots, why);
@@ -139,7 +143,8 @@ bool Trust::follow(std::string_view json, std::string_view sigFile, std::string_
 
 std::string Trust::rootKeyIn(std::string_view der)
 {
-    // SubjectPublicKeyInfo { AlgorithmIdentifier { 1.3.101.112 }, BIT STRING of 32 bytes }: always these twelve bytes, then the key
+    // SubjectPublicKeyInfo { AlgorithmIdentifier { 1.3.101.112 }, BIT STRING of 32 bytes }: always these twelve bytes,
+    // then the key
     static constexpr std::string_view kHead("\x30\x2A\x30\x05\x06\x03\x2B\x65\x70\x03\x21\x00", 12);
     const std::size_t at = der.find(kHead);
 
@@ -154,7 +159,8 @@ std::string Trust::rootKeyIn(std::string_view der)
 
 std::string Trust::rootKeyInText(std::string_view pem)
 {
-    static constexpr std::string_view kBegin = "-----BEGIN CERTIFICATE-----", kEnd = "-----END CERTIFICATE-----";
+    static constexpr std::string_view kBegin = "-----BEGIN CERTIFICATE-----";
+    static constexpr std::string_view kEnd = "-----END CERTIFICATE-----";
     if (const std::size_t at = pem.find(kBegin); at != std::string_view::npos)
     {
         pem.remove_prefix(at + kBegin.size());
@@ -169,11 +175,12 @@ std::string Trust::rootKeyInText(std::string_view pem)
     }
 
     std::string base64(pem);
-    std::erase_if(base64,
-                  [](char c)
-                  {
-                      return c == '\r' || c == '\n' || c == ' ' || c == '\t';
-                  });
+    const auto matches = [](char c)
+    {
+        return c == '\r' || c == '\n' || c == ' ' || c == '\t';
+    };
+
+    std::erase_if(base64, matches);
     return rootKeyIn(Crypto::fromBase64Up(base64, RootChain::kMaxCertificate).value_or(std::string()));
 }
 
@@ -319,11 +326,12 @@ Trust::Verdict Trust::nobody(const std::vector<Signature>& signatures, bool bad,
             continue;
         }
 
-        const auto c = std::find_if(a->certificates.begin(), a->certificates.end(),
-                                    [&](const AccountCertificate& x)
-                                    {
-                                        return x.fingerprint() == s.key;
-                                    });
+        const auto hasFingerprint = [&](const AccountCertificate& x)
+        {
+            return x.fingerprint() == s.key;
+        };
+
+        const auto c = std::find_if(a->certificates.begin(), a->certificates.end(), hasFingerprint);
 
         if (now < m_file->issued || now < c->from)
         {
@@ -493,11 +501,12 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
         return v.error;
     }
 
-    const bool able = std::any_of(v.approvers.begin(), v.approvers.end(),
-                                  [&](const Account* a)
-                                  {
-                                      return a->allows(right) && mayBe(kind, *a);
-                                  });
+    const auto matches = [&](const Account* a)
+    {
+        return a->allows(right) && mayBe(kind, *a);
+    };
+
+    const bool able = std::any_of(v.approvers.begin(), v.approvers.end(), matches);
     return able ? std::string()
            : !mayBe(kind, *v.approvers.front())
                ? v.approvers.front()->name() + " may not approve this: only a person may"
@@ -515,12 +524,12 @@ std::string Trust::serverProblem(std::string_view publicKey, std::string_view ma
     const Account* a = m_file->holder(key);
 
     static const std::vector<std::string> most = { Right::kPolicy, Right::kSettings, Right::kSoftware };
-    const bool server = a && a->kind == Account::Kind::Service &&
-                        std::all_of(a->may.begin(), a->may.end(),
-                                    [](const std::string& r)
-                                    {
-                                        return std::find(most.begin(), most.end(), r) != most.end();
-                                    });
+    const auto matches = [](const std::string& r)
+    {
+        return std::find(most.begin(), most.end(), r) != most.end();
+    };
+
+    const bool server = a && a->kind == Account::Kind::Service && std::all_of(a->may.begin(), a->may.end(), matches);
     if (!server)
     {
         return "that server is not in the trust file";

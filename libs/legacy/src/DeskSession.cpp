@@ -1,5 +1,7 @@
 #include "updraft/legacy/DeskSession.h"
 
+#include "updraft/desk/Codecs.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -40,12 +42,12 @@ void DeskSession::received(const std::string& record, std::uint64_t now)
         m_joined = now;
     }
 
-    std::visit(
-        [this](const auto& x)
-        {
-            on(x);
-        },
-        *m);
+    const auto l1 = [this](const auto& x)
+    {
+        on(x);
+    };
+
+    std::visit(l1, *m);
 }
 
 void DeskSession::on(const M::Ready& m)
@@ -94,18 +96,22 @@ void DeskSession::on(const InputEvent& e)
         ++m_clicks;
     }
 
-    if (e.kind == InputEvent::Kind::Text)
+    if (e.kind != InputEvent::Kind::Text)
     {
-        m_characters += std::count_if(e.text.begin(), e.text.end(),
-                                      [](char c)
-                                      {
-                                          return (c & 0xC0) != 0x80;
-                                      });
+        return;
     }
+
+    const auto matches = [](char c)
+    {
+        return (c & 0xC0) != 0x80;
+    };
+
+    m_characters += std::count_if(e.text.begin(), e.text.end(), matches);
 }
 
-// One thread does everything here: a hook would keep all input waiting while the screen is read, and what the system has of its own hides Escape,
-// which is the way out. So the person's mouse and keyboard go on working, and the viewer is told.
+// One thread does everything here: a hook would keep all input waiting while the screen is read, and what the system
+// has of its own hides Escape, which is the way out. So the person's mouse and keyboard go on working, and the viewer
+// is told.
 void DeskSession::cannotHold()
 {
     send(M::Held
@@ -274,7 +280,8 @@ void DeskSession::picture(std::string data, bool key, std::uint64_t now)
     v.total = std::uint32_t(data.size());
 
     for (std::size_t at = 0; at < data.size(); at += M::kChunk)
-    { // a key picture of the largest screen has more than one
+    {
+        // a key picture of the largest screen has more than one
         v.offset = std::uint32_t(at);
         v.data = std::string_view(data).substr(at, M::kChunk);
         send(v);

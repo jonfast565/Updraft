@@ -21,15 +21,16 @@ ScriptPage::ScriptPage(setup::SetupSession& session, const uds::PageIR& page, Ac
     show();
     m_pause.setSingleShot(true);
     m_pause.setInterval(300);
-    connect(&m_pause, &QTimer::timeout, this,
-            [this]
-            {
-                if (!busy() && fault().isEmpty())
-                {
-                    accepted();
-                    emit changed();
-                }
-            });
+    const auto onTimeout = [this]
+    {
+        if (!busy() && fault().isEmpty())
+        {
+            accepted();
+            emit changed();
+        }
+    };
+
+    connect(&m_pause, &QTimer::timeout, this, onTimeout);
 
     const uds::ActivationIR& a = session.activation();
     if (!a.enabled() || SetupWords::q(a.page).compare(SetupWords::q(page.id), Qt::CaseInsensitive) != 0)
@@ -38,12 +39,13 @@ ScriptPage::ScriptPage(setup::SetupSession& session, const uds::PageIR& page, Ac
     }
 
     m_key = std::make_unique<KeyCheck>(session, log);
-    connect(m_key.get(), &KeyCheck::changed, this,
-            [this]
-            {
-                lock(m_key->running());
-                emit changed();
-            });
+    const auto onChanged = [this]
+    {
+        lock(m_key->running());
+        emit changed();
+    };
+
+    connect(m_key.get(), &KeyCheck::changed, this, onChanged);
     connect(m_key.get(), &KeyCheck::approved, this, &ScriptPage::left);
 }
 

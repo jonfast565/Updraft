@@ -1,5 +1,6 @@
 #include "AccessKeysCommand.h"
-#include "Fleet.h"
+
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -19,25 +20,29 @@ using updraft::base::Text;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 const char* const kPath = "/admin/access-keys";
 const char* const kText =
     "usage: updraftctl fleet access-keys --server URL [--make NAME [--scope read|private|change|approve|run ...] [--days N] | --end ID] [--json]\n"
     "Your sign-in is needed (updraftctl fleet login). --make asks for your password, or reads it from standard input.\n";
 
-int bad(const std::string& why)
+} // namespace
+
+int AccessKeysCommand::bad(const std::string& why)
 {
     std::cerr << "error: " << why << "\n" << kText;
     return kUsage;
 }
 
-int fail(const std::string& why)
+int AccessKeysCommand::fail(const std::string& why)
 {
     std::cerr << "error: " << why << "\n";
     return kFail;
 }
 
-std::string joined(const Json& list)
+std::string AccessKeysCommand::joined(const Json& list)
 {
     std::string out;
 
@@ -49,7 +54,7 @@ std::string joined(const Json& list)
     return out;
 }
 
-void print(const Json& k)
+void AccessKeysCommand::print(const Json& k)
 {
     const std::string& used = k["last_used"].asString();
     const std::string signedIn =
@@ -59,7 +64,7 @@ void print(const Json& k)
               << "  " << (used.empty() ? "never used" : "used " + used) << signedIn << "\n";
 }
 
-int make(const CommandLine& p, const std::string& server, const std::string& token)
+int AccessKeysCommand::make(const CommandLine& p, const std::string& server, const std::string& token)
 {
     std::int64_t days = 0;
 
@@ -108,8 +113,6 @@ int make(const CommandLine& p, const std::string& server, const std::string& tok
     std::cout << (*made)["key"].asString() << "\n"; // alone, so that it can go into a pipe
     return kOk;
 }
-
-} // namespace
 
 int AccessKeysCommand::run(const std::vector<std::string>& args)
 {
@@ -160,7 +163,8 @@ int AccessKeysCommand::run(const std::vector<std::string>& args)
         return bad("--scope and --days go with --make");
     }
 
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, {});
+    const std::string server = p.value("server");
+    const std::string token = FleetCommand::tokenFor(server, {});
 
     if (p.isSet("make"))
     {
@@ -171,11 +175,12 @@ int AccessKeysCommand::run(const std::vector<std::string>& args)
     {
         const std::string id = p.value("end");
 
-        if (id.empty() || !std::all_of(id.begin(), id.end(),
-                                       [](unsigned char c)
-                                       {
-                                           return std::isalnum(c) || c == '-' || c == '_';
-                                       }))
+        const auto matches = [](unsigned char c)
+        {
+            return std::isalnum(c) || c == '-' || c == '_';
+        };
+
+        if (id.empty() || !std::ranges::all_of(id, matches))
         {
             return bad("\"" + id + "\" is not the id of an access key");
         }

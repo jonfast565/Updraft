@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Hub.h                                                                               |
+// | Description: The server's end of the live channel.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/httpserver/HttpServer.h"
-#include "updraft/live/Messages.h"
+#include "updraft/httpserver/Request.h"
+#include "updraft/live/Hello.h"
+#include "updraft/live/Transport.h"
+#include "updraft/live/Transports.h"
 #include "updraft/live_server/Export.h"
 
 #include <chrono>
@@ -14,9 +23,10 @@
 namespace updraft::live
 {
 
-// The server's end of the live channel. It keeps the lines open, however each came, and tells a line when what it watches
-// has another version than it was told last. What the versions are is asked of the server (Hooks::now), on the hub's own
-// thread and never with a lock of the hub held. A line has at most one message owed to it, whatever happens meanwhile.
+// The server's end of the live channel. It keeps the lines open, however each came, and tells a line when what it
+// watches has another version than it was told last. What the versions are is asked of the server (Hooks::now), on the
+// hub's own thread and never with a lock of the hub held. A line has at most one message owed to it, whatever happens
+// meanwhile.
 class UPDRAFT_LIVE_SERVER_EXPORT Hub
 {
 public:
@@ -33,8 +43,10 @@ public:
     // One client: who it is (Hooks::now understands it) and how it is told.
     struct Who
     {
-        std::string kind;                     // "agent", "console"
-        std::string id, session;              // the account and its sign-in; empty for an agent
+        std::string kind; // "agent", "console"
+                          // the account and its sign-in; empty for an agent
+        std::string id;
+        std::string session;
         std::chrono::milliseconds apart{ 0 }; // at least this long between two messages
         std::chrono::milliseconds spread
         {

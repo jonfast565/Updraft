@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        JobControls.h                                                                       |
+// | Description: Which of stop, pause and resume a job (a row of GET /admin/jobs) can be asked for,  |
+// |              from what its machine last said.                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/Command.h"
+#include "updraft/fleet/JobControl.h"
 #include "updraft/fleet_ui/Export.h"
 
 #include <QJsonObject>
@@ -9,14 +16,17 @@
 namespace updraft::fleet_ui
 {
 
-// Which of stop, pause and resume a job (a row of GET /admin/jobs) can be asked for, from what its machine last said. The
-// agent decides in the end and refuses with a reason what it cannot do safely; this only leaves out what cannot apply.
+// Which of stop, pause and resume a job (a row of GET /admin/jobs) can be asked for, from what its machine last said.
+// The agent decides in the end and refuses with a reason what it cannot do safely; this only leaves out what cannot
+// apply.
 class UPDRAFT_FLEET_UI_EXPORT JobControls
 {
 public:
     struct Allowed
     {
-        bool stop = false, pause = false, resume = false;
+        bool stop = false;
+        bool pause = false;
+        bool resume = false;
         QString note; // why some are not offered, for the row under the buttons
     };
 

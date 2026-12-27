@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Link.h                                                                              |
+// | Description: One side's connection to the other through the relay: whole messages, in order.     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/sealed/Export.h"
 
@@ -25,7 +31,8 @@ public:
     virtual void open(Events events) = 0;
     virtual void send(std::string message) = 0; // any thread
     virtual std::size_t queued() const = 0;     // bytes handed to send() and not yet to the network
-    // Any thread; sends what is queued first, briefly. No callback runs once it has returned (called from one, that one ends).
+    // Any thread; sends what is queued first, briefly. No callback runs once it has returned (called from one, that one
+    // ends).
     virtual void close() = 0;
 };
 

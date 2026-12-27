@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountKeeper.h                                                                     |
+// | Description: Changes local accounts one at a time on a thread of its own, so two changes can't   |
+// |              remove every admin.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Changes local accounts, one after another on a thread of its own: the tools take a moment, and two changes at once could each believe that
-// the other leaves an administrator. Signed changes and what AdminTerms does for its times go through the same queue.
+// Changes local accounts, one after another on a thread of its own: the tools take a moment, and two changes at once
+// could each believe that the other leaves an administrator. Signed changes and what AdminTerms does for its times go
+// through the same queue.
 
 #include "updraft/agent/AccountSystem.h"
 #include "updraft/io/Scheduler.h"

@@ -1,9 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FilesDesk.h                                                                         |
+// | Description: Saves what a machine sent back: with which key it opens, and where the archive      |
+// |              goes.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CollectedFiles.h"
 #include "updraft/fleet_ui/OutputFeed.h"
 #include "updraft/packager_ui/KeyModel.h"
 
 #include <QQuickPaintedItem>
+#include <QString>
+
 #include <functional>
 
 namespace updraft::fleet_ui
@@ -79,26 +88,11 @@ private:
     CollectedFiles m_files;
     CollectedFiles::Pictures m_pictures;
     packager_ui::KeyModel m_key;
-    QString m_path, m_problem;
+    QString m_path;
+    QString m_problem;
     bool m_hasPictures = false;
     int m_picture = 0;
     std::function<QString(const QString& now)> m_askPath;
-};
-
-// A picture that is in memory only, as large as fits.
-class UPDRAFT_FLEET_UI_EXPORT PictureItem : public QQuickPaintedItem
-{
-    Q_OBJECT
-    QML_NAMED_ELEMENT(Picture)
-    Q_PROPERTY(QImage image MEMBER m_image NOTIFY changed FINAL)
-public:
-    explicit PictureItem(QQuickItem* parent = nullptr);
-    void paint(QPainter* p) override;
-signals:
-    void changed();
-
-private:
-    QImage m_image;
 };
 
 } // namespace updraft::fleet_ui

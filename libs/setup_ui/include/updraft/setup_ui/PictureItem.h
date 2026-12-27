@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PictureItem.h                                                                       |
+// | Description: A picture of the publisher's: the whole icon, or the side image cut to fill the     |
+// |              item.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup_ui/Export.h"
 #include "updraft/setup_ui/SetupWizard.h"

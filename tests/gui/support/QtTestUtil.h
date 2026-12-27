@@ -1,17 +1,29 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtTestUtil.h                                                                        |
+// | Description: Turns Qt's values into standard ones for tests, and reads files and folder trees    |
+// |              with Qt.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// TestUtil's helpers for Qt values: what the GUI suites (and any suite still on Qt types) pass and compare. The
-// std helpers are in TestUtil.h; the Qt suites include both.
+#include "updraft/base/Sha256.h"
+
+#include <QByteArray>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
+#include <QString>
 #include <QStringList>
-#include "updraft/base/Crypto.h"
+
 #include <map>
 #include <string>
 #include <vector>
+
+// TestUtil's helpers for Qt values: what the GUI suites (and any suite still on Qt types) pass and compare. The
+// std helpers are in TestUtil.h; the Qt suites include both.
 
 namespace updraft::test
 {
@@ -164,21 +176,5 @@ inline QMap<QString, QString> snapshot(const QString& root)
 
     return s;
 }
-
-// An Ed25519 key pair as the GUI suites hand it to Qt code (raw bytes in QByteArray).
-class QtKeys
-{
-public:
-    struct Pair
-    {
-        QByteArray publicKey, secretKey;
-    };
-
-    static Pair generate()
-    {
-        const auto k = base::Crypto::generateKeyPair();
-        return { QByteArray::fromStdString(k.publicKey), QByteArray::fromStdString(k.secretKey) };
-    }
-};
 
 } // namespace updraft::test

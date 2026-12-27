@@ -8,15 +8,12 @@ namespace updraft::fleet
 
 using base::Json;
 
-namespace
-{
-
-std::string count(std::size_t n)
+std::string TrustReach::count(std::size_t n)
 {
     return std::to_string(n) + (n == 1 ? " machine" : " machines");
 }
 
-std::string nameOf(const Json& m)
+std::string TrustReach::nameOf(const Json& m)
 {
     for (const char* key : { "label", "hostname" })
     {
@@ -27,8 +24,6 @@ std::string nameOf(const Json& m)
     }
 
     return m["id"].asString().substr(0, 12);
-}
-
 }
 
 TrustReach TrustReach::of(const Json& machines, std::int64_t serial)
@@ -56,12 +51,12 @@ TrustReach TrustReach::of(const Json& machines, std::int64_t serial)
         }
     }
 
-    std::stable_sort(r.late.begin(), r.late.end(),
-                     [](const Late& a, const Late& b)
-                     {
-                         return std::tuple(a.problem.empty(), a.has, a.name) <
-                                std::tuple(b.problem.empty(), b.has, b.name);
-                     });
+    const auto isBefore = [](const Late& a, const Late& b)
+    {
+        return std::tuple(a.problem.empty(), a.has, a.name) < std::tuple(b.problem.empty(), b.has, b.name);
+    };
+
+    std::stable_sort(r.late.begin(), r.late.end(), isBefore);
     return r;
 }
 

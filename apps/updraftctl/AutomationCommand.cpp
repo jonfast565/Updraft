@@ -1,6 +1,6 @@
 #include "AutomationCommand.h"
 
-#include "Fleet.h"
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -14,16 +14,20 @@ using updraft::base::Json;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 const char* const kText = "usage: updraftctl fleet automation [stop|resume] [--json]\n";
 
-int bad(const std::string& why)
+} // namespace
+
+int AutomationCommand::bad(const std::string& why)
 {
     std::cerr << "error: " << why << "\n" << kText;
     return kUsage;
 }
 
-void print(const Json& a)
+void AutomationCommand::print(const Json& a)
 {
     if (!a.isObject())
     {
@@ -57,8 +61,6 @@ void print(const Json& a)
         std::cout << "  on " << m.asString() << "\n";
     }
 }
-
-} // namespace
 
 int AutomationCommand::run(const std::vector<std::string>& args)
 {
@@ -101,7 +103,8 @@ int AutomationCommand::run(const std::vector<std::string>& args)
         return bad("stop, resume or nothing");
     }
 
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = p.value("server");
+    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
     const auto a = words.empty()
                        ? FleetCommand::call(server, token, "GET", "/admin/automation", {}, &why)
                        : FleetCommand::call(server, token, "POST", "/admin/automation/" + words[0], "{}", &why);

@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineStore.h                                                                      |
+// | Description: Per-machine inventory for the fleet console: telemetry entries from agents that     |
+// |              opted in (report.telemetry, report.posture), the compliance rules admins edit, and  |
+// |              the views built from them.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ExceptionStore.h"
 #include "MachineAbout.h"
@@ -5,7 +13,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet/ComplianceRule.h"
-#include "updraft/fleet/RuleEngine.h"
+#include "updraft/fleet/Finding.h"
 #include "updraft/model/FleetAdvice.h"
 
 #include <map>
@@ -13,13 +21,14 @@
 #include <string>
 #include <vector>
 
-// Per-machine inventory for the fleet console: telemetry entries from agents that opted in (report.telemetry, report.posture), the
-// compliance rules admins edit, and the views built from them. It works on the connection FleetServer opened and reads
-// the machine_state snapshots FleetServer already stores.
+// Per-machine inventory for the fleet console: telemetry entries from agents that opted in (report.telemetry,
+// report.posture), the compliance rules admins edit, and the views built from them. It works on the connection
+// FleetServer opened and reads the machine_state snapshots FleetServer already stores.
 //
 // A telemetry entry (inside POST /v1/report "reports"):
 //   {"type":"telemetry", machine, platform, agent, host_groups?, label?, hostname?, check_interval_minutes?,
-//    facts:{"disk.free_gb":41.5, "agent.uptime_s":86400, "os.version":"macOS 27.2", ...}}   (facts: at most kMaxFacts scalars)
+//    facts:{"disk.free_gb":41.5, "agent.uptime_s":86400, "os.version":"macOS 27.2", ...}}   (facts: at most kMaxFacts
+//    scalars)
 // label and hostname are only present when the agent has report.identify on.
 class MachineStore
 {
@@ -46,13 +55,15 @@ public:
                       const std::string& now) const; // of a state report: none any more, and what was known goes
     void seenFrom(const std::string& machine, const std::string& address,
                   const std::string& now) const; // only of one that sends its details
-    // {"type":"trust", machine, root, serial[, policy, problem]}: the root it was set up with (fingerprint), the serial of its trust file (0 =
-    // it has none), and that of the last policy it accepted.
+    // {"type":"trust", machine, root, serial[, policy, problem]}: the root it was set up with (fingerprint), the serial
+    // of its trust file (0 = it has none), and that of the last policy it accepted.
     bool storeTrust(const Json& entry, const std::string& now) const;
 
     struct Contact
     {
-        std::string id, name, lastSeen;
+        std::string id;
+        std::string name;
+        std::string lastSeen;
         int intervalMinutes = 0;
         std::set<std::string> tags;
     }; // 0 = it does not say
@@ -68,8 +79,8 @@ public:
     std::set<std::string> known() const; // the ids of machines()
     Json machines(updraft::base::TimePoint now,
                   bool facts = false) const; // {"machines":[...]}; facts: also what each reported about itself
-    // The machines a condition (RuleLanguage::Search::expr) holds for, each with its "evidence", and in "undetermined" how
-    // many it cannot be judged for: those are never listed.
+    // The machines a condition (RuleLanguage::Search::expr) holds for, each with its "evidence", and in "undetermined"
+    // how many it cannot be judged for: those are never listed.
     Json matching(const Json& expr, updraft::base::TimePoint now) const;
     Json machine(const std::string& id, updraft::base::TimePoint now) const; // null when unknown
     std::vector<std::string>
@@ -78,7 +89,8 @@ public:
 
     Json rules() const;                                       // {"rules":[...]}
     bool setRules(const Json& rules, std::string* why) const; // replaces all, or changes nothing
-    // {"rules":[{id,title,pass,fail,unknown,excepted,failing:[{machine,label,evidence}],excepted_machines:[{..., reason, until, by}]}], "machines":N}
+    // {"rules":[{id,title,pass,fail,unknown,excepted,failing:[{machine,label,evidence}],excepted_machines:[{...,
+    // reason, until, by}]}], "machines":N}
     Json compliance(updraft::base::TimePoint now) const;
     bool hasRule(const std::string& id) const;
 
@@ -88,7 +100,12 @@ public:
 private:
     struct Row
     {
-        std::string id, platform, agent, label, hostname, lastSeen;
+        std::string id;
+        std::string platform;
+        std::string agent;
+        std::string label;
+        std::string hostname;
+        std::string lastSeen;
         std::vector<std::string> groups;
         int intervalMinutes = kDefaultIntervalMinutes;
         Json computer;   // ComputerDetails, with "seen_from" and "seen_at"; null when it sends none

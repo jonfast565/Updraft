@@ -1,17 +1,20 @@
 #include "updraft/io/ProxyRules.h"
+
+#include "Address.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/io/ProxyChoice.h"
+#include "updraft/io/ProxySettings.h"
 
 #include <array>
 #include <charconv>
-#include <cstdint>
-
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #else
 #include <arpa/inet.h>
 #endif
+#include <utility>
 
 namespace updraft::io
 {
@@ -20,13 +23,6 @@ using base::Text;
 
 namespace
 {
-
-// An address as 16 bytes (IPv4 in the first 4) and its family; nullopt when `s` is no full address.
-struct Address
-{
-    bool v6 = false;
-    std::array<unsigned char, 16> bytes{};
-};
 
 std::optional<Address> parseAddress(std::string_view s)
 {
@@ -95,8 +91,10 @@ std::optional<std::pair<Address, int>> parseNetwork(std::string_view s)
     return std::nullopt;
 }
 
+}
+
 // One Windows entry: [tag=][scheme://]host[:port], with its tag (lower case); nullopt for one Qt skips.
-std::optional<std::pair<std::string, Proxy>> parseWindowsEntry(std::string_view entry)
+std::optional<std::pair<std::string, Proxy>> ProxyRules::parseWindowsEntry(std::string_view entry)
 {
     std::string_view tag;
 
@@ -150,7 +148,7 @@ std::optional<std::pair<std::string, Proxy>> parseWindowsEntry(std::string_view 
     return std::pair{ Text::lower(tag), p };
 }
 
-std::vector<std::string_view> splitList(std::string_view s)
+std::vector<std::string_view> ProxyRules::splitList(std::string_view s)
 {
     std::vector<std::string_view> out;
 
@@ -169,8 +167,6 @@ std::vector<std::string_view> splitList(std::string_view s)
 
     return out;
 }
-
-} // namespace
 
 std::string ProxyRules::hostOf(std::string_view url)
 {
@@ -217,7 +213,10 @@ bool ProxyRules::isLocal(std::string_view host)
 bool ProxyRules::wildcardMatch(std::string_view pattern, std::string_view text)
 {
     // iterative glob with one backtrack point: linear enough for host names
-    std::size_t p = 0, t = 0, star = std::string_view::npos, mark = 0;
+    std::size_t p = 0;
+    std::size_t t = 0;
+    std::size_t star = std::string_view::npos;
+    std::size_t mark = 0;
     const auto same = [](char a, char b)
     {
         return Text::lower(std::string_view(&a, 1)) == Text::lower(std::string_view(&b, 1));

@@ -8,6 +8,7 @@
 #include <drm_fourcc.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace updraft::desk
 {
@@ -82,7 +83,8 @@ public:
         return program() || fail("the graphics driver can't draw it");
     }
 
-    // The picture becomes a texture, is drawn once, and read back: that way any layout and colour form ends as plain rows.
+    // The picture becomes a texture, is drawn once, and read back: that way any layout and colour form ends as plain
+    // rows.
     std::shared_ptr<Picture> read(const Source& s, std::string* why)
     {
         const std::vector<EGLint> a = attributes(s);
@@ -94,7 +96,8 @@ public:
             return nullptr;
         }
 
-        GLuint textures[2] = {}, frame = 0;
+        GLuint textures[2] = {};
+        GLuint frame = 0;
         glGenTextures(2, textures);
         glBindTexture(GL_TEXTURE_2D, textures[1]);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, s.width, s.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -260,7 +263,8 @@ private:
         return all;
     }
 
-    // The functions by their own names, found at run time. They hide the headers' declarations, which would have to be linked.
+    // The functions by their own names, found at run time. They hide the headers' declarations, which would have to be
+    // linked.
 #define F(name) decltype(&::name) name = nullptr
     F(eglGetProcAddress);
     F(eglGetDisplay);

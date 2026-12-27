@@ -1,5 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Joined.h                                                                            |
+// | Description: A machine that has joined its fleet without a server: its key is where an agent     |
+// |              looks for it.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A machine that has joined its fleet, without a server: its key is in a state folder where an agent looks for it.
+#include "Compare.h"
+#include "Current.h"
+#include "Main.h"
+#include "Rows.h"
+#include "Skip.h"
+#include "Suite.h"
+#include "Teardowns.h"
 #include "Test.h"
 #include "updraft/agent/MachineIdentity.h"
 #include "updraft/base/Crypto.h"
@@ -7,6 +21,12 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/DesktopGrant.h"
+#include "updraft/fleet/ManageGrant.h"
+#include "updraft/fleet/RelayTicket.h"
+#include "updraft/fleet/SessionGrant.h"
+#include "updraft/fleet/SessionProof.h"
+#include "updraft/fleet/TerminalGrant.h"
+#include "Wait.h"
 
 #include <memory>
 #include <string>

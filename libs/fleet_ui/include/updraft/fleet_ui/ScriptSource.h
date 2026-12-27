@@ -1,7 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptSource.h                                                                      |
+// | Description: The script being written in the Qt Quick editor: its text with language, line ends  |
+// |              and indentation, the file it is saved in, its draft, and the question about unsaved |
+// |              text.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/fleet/ScriptLint.h"
-#include "updraft/code_edit/ScriptDocument.h"
+#include "updraft/fleet/ScriptSyntax.h"
+#include "updraft/fleet/ScriptTemplate.h"
+#include "updraft/fleet/ScriptWarning.h"
 #include "updraft/fleet_ui/ScriptDrafts.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -13,8 +24,8 @@
 namespace updraft::fleet_ui
 {
 
-// The script being written in the Qt Quick editor: its text with language, line ends and indentation, the file it is saved
-// in, its draft, and the question about unsaved text.
+// The script being written in the Qt Quick editor: its text with language, line ends and indentation, the file it is
+// saved in, its draft, and the question about unsaved text.
 class UPDRAFT_FLEET_UI_EXPORT ScriptSource : public QObject
 {
     Q_OBJECT
@@ -123,10 +134,15 @@ signals:
 private:
     struct Content
     {
-        QString text, interpreter, path, origin;
+        QString text;
+        QString interpreter;
+        QString path;
+        QString origin;
         Eol eol = Eol::Lf;
         bool bom = false;
     };
+
+    static QString q(const std::string& s);
 
     void put(const Content& c);
     void keepDraft();
@@ -136,13 +152,16 @@ private:
     static Eol usualEol(const QString& interpreter);
     ScriptDrafts m_drafts;
     QPointer<code_edit::ScriptDocument> m_document;
-    QString m_interpreter = QStringLiteral("bash"), m_path, m_origin;
+    QString m_interpreter = QStringLiteral("bash");
+    QString m_path;
+    QString m_origin;
     Eol m_eol = Eol::Lf;
     int m_indent = 0;
 
     QByteArray fileBytes() const { return (m_bom ? QByteArray("\xEF\xBB\xBF") : QByteArray()) + body(); }
 
-    bool m_bom = false, m_putting = false;
+    bool m_bom = false;
+    bool m_putting = false;
     AskPath m_askSave;
     std::function<bool(const QString&)> m_taken;
     bool m_asking = false;

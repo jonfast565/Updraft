@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtReactor.h                                                                         |
+// | Description: io::Reactor on the Qt event loop of the thread that creates it: timers and posts    |
+// |              through QtScheduler, descriptors through QSocketNotifier.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/io_qt/Export.h"
 #include "updraft/io/QtScheduler.h"
 #include "updraft/io/Reactor.h"
+#include "updraft/io_qt/Export.h"
 
 #include <map>
 #include <memory>

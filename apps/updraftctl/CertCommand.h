@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CertCommand.h                                                                       |
+// | Description: updraftctl cert ...: the certificates of a fleet and its trust file (kText has the  |
+// |              list).                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/base/CommandLine.h"
 #include "TrustPlace.h"
+#include "updraft/base/CommandLine.h"
 #include "updraft/certs/RenewalRound.h"
 
 #include <iosfwd>
@@ -8,14 +15,15 @@
 #include <string>
 #include <vector>
 
-// updraftctl cert ...: the certificates of a fleet and its trust file (kText has the list). What changes the trust file is done where the
-// root's private key is.
+// updraftctl cert ...: the certificates of a fleet and its trust file (kText has the list). What changes the trust file
+// is done where the root's private key is.
 class CertCommand
 {
 public:
     struct World
     {
-        std::ostream &out, &err;
+        std::ostream& out;
+        std::ostream& err;
     };
 
     static int run(const std::vector<std::string>& args);
@@ -24,6 +32,11 @@ public:
                      const World& world); // updraftctl fleet trust [ROOT.pem] [--server URL]
 
 private:
+    static updraft::base::CommandLine options();
+    static int daysOf(updraft::Account::Kind k);
+    static int daysOf(const updraft::Account& a);
+    static std::string atTheLatest(const updraft::Account* a);
+
     CertCommand(const updraft::base::CommandLine& p, const World& w)
         : m_p(p),
           m_w(w),

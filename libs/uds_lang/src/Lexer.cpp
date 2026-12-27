@@ -1,5 +1,7 @@
 #include "updraft/uds/Lexer.h"
 
+#include "updraft/uds/Token.h"
+
 #include "updraft/base/Text.h"
 
 namespace updraft::uds
@@ -7,14 +9,9 @@ namespace updraft::uds
 
 using base::Text;
 
-namespace
-{
-
-bool isQuote(char16_t c)
+bool Lexer::isQuote(char16_t c)
 {
     return c == u'"' || c == u'\'' || c == u'`';
-}
-
 }
 
 bool Lexer::isSpace(char16_t c)
@@ -24,7 +21,8 @@ bool Lexer::isSpace(char16_t c)
 
 std::u16string_view Lexer::trimmed(std::u16string_view s)
 {
-    std::size_t b = 0, e = s.size();
+    std::size_t b = 0;
+    std::size_t e = s.size();
 
     while (b < e && isSpace(s[b]))
     {

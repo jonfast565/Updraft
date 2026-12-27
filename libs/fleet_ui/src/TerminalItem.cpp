@@ -23,39 +23,43 @@ TerminalItem::TerminalItem(QQuickItem* parent)
 
 void TerminalItem::listen()
 {
-    connect(m_pane, &TerminalPane::changed, this,
-            [this]
-            {
-                update();
+    const auto onChanged = [this]
+    {
+        update();
 
-                if (std::exchange(m_moved, false))
-                {
-                    emit scrolled();
-                }
+        if (std::exchange(m_moved, false))
+        {
+            emit scrolled();
+        }
 
-                if (std::exchange(m_captured, capturing()) != capturing())
-                {
-                    emit capturingChanged();
-                }
-            });
-    connect(m_pane, &TerminalPane::scrolled, this,
-            [this]
-            {
-                m_moved = true;
-            });
-    connect(m_pane, &TerminalPane::keyboardReleased, this,
-            [this]
-            {
-                setFocus(false);
-            });
+        if (std::exchange(m_captured, capturing()) != capturing())
+        {
+            emit capturingChanged();
+        }
+    };
+
+    connect(m_pane, &TerminalPane::changed, this, onChanged);
+    const auto onScrolled = [this]
+    {
+        m_moved = true;
+    };
+
+    connect(m_pane, &TerminalPane::scrolled, this, onScrolled);
+    const auto onKeyboardReleased = [this]
+    {
+        setFocus(false);
+    };
+
+    connect(m_pane, &TerminalPane::keyboardReleased, this, onKeyboardReleased);
 
     if (m_pane != &m_own)
     {
-        connect(m_pane, &QObject::destroyed, this,
-                [this]
-                {
-                    m_pane = &m_own;
-                });
+        const auto onDestroyed = [this]
+        {
+            m_pane = &m_own;
+        };
+
+        connect(m_pane, &QObject::destroyed, this, onDestroyed);
     }
 }
 

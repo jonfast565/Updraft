@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptEditing.h                                                                     |
+// | Description: What editing a script means, on its document and a cursor in it, whatever window    |
+// |              shows them.                                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/CodeLanguage.h"
 #include "updraft/code_edit/Export.h"
@@ -11,7 +18,8 @@
 namespace updraft::code_edit
 {
 
-// What editing a script means, on its document and a cursor in it, whatever window shows them. A change is one step to undo.
+// What editing a script means, on its document and a cursor in it, whatever window shows them. A change is one step to
+// undo.
 class UPDRAFT_CODE_EDIT_EXPORT ScriptEditing
 {
 public:

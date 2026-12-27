@@ -1,5 +1,7 @@
 #include "updraft/setup_ui/SetupWords.h"
 
+#include "updraft/setup_ui/Mode.h"
+
 #include "updraft/qt_convert/QtText.h"
 
 #include <QDir>

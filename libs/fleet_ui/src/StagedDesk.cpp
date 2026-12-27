@@ -8,15 +8,12 @@ using rollout::RingState;
 using rollout::Verdict;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString StagedDesk::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-Tone toneOf(RingState::State s)
+Tone StagedDesk::toneOf(RingState::State s)
 {
     switch (s)
     {
@@ -33,7 +30,7 @@ Tone toneOf(RingState::State s)
     }
 }
 
-Tone toneOf(const std::optional<Verdict>& v)
+Tone StagedDesk::toneOf(const std::optional<Verdict>& v)
 {
     if (!v)
     {
@@ -45,8 +42,6 @@ Tone toneOf(const std::optional<Verdict>& v)
            : v->phase == Phase::Soaking ? Tone::Accent
                                         : Tone::Success;
 }
-
-} // namespace
 
 StagedDesk::StagedDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),

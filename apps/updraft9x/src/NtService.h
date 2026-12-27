@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NtService.h                                                                         |
+// | Description: updraftnt.exe as a Windows service: a check at the start and then every hour, as    |
+// |              SYSTEM and whoever is signed in.                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
 #include <windows.h>
@@ -5,8 +12,9 @@
 namespace updraft::win9x
 {
 
-// updraftnt.exe as a Windows service: a check at the start and then every hour, as SYSTEM and whoever is signed in. What asks
-// questions is never started by it. `updraftnt.exe service-install` sets it up, `service-remove` takes it away.
+// updraftnt.exe as a Windows service: a check at the start and then every hour, as SYSTEM and whoever is signed in.
+// What asks questions is never started by it. `updraftnt.exe service-install` sets it up, `service-remove` takes it
+// away.
 class NtService
 {
 public:
@@ -18,6 +26,8 @@ public:
     static std::string serve(Work work); // returns when Windows stops the service
 
 private:
+    static std::string failure(const char* what);
+
     static FILETIME stamp(); // of this program's file
     static void WINAPI main(DWORD count, char** words);
     static void WINAPI control(DWORD what);

@@ -1,44 +1,12 @@
 #include "updraft/fleet/UserMessage.h"
 
 #include "updraft/base/Text.h"
-
-#include <algorithm>
+#include "Words.h"
 
 namespace updraft::fleet
 {
 
 using base::Json;
-using base::Text;
-
-namespace
-{
-
-class Words
-{
-public:
-    static std::string problem(std::string_view s, std::size_t max, bool lines, const std::string& what)
-    {
-        if (Text::trimmed(s).empty())
-        {
-            return what + " is empty";
-        }
-
-        if (Text::utf16Length(s) > max)
-        {
-            return what + " can have at most " + std::to_string(max) + " characters";
-        }
-
-        const bool plain =
-            std::all_of(s.begin(), s.end(),
-                        [lines](char c)
-                        {
-                            return (static_cast<unsigned char>(c) >= 0x20 && c != 0x7f) || (lines && c == '\n');
-                        });
-        return plain && Text::sanitizeUtf8(s) == s ? std::string() : what + " must be plain text";
-    }
-};
-
-} // namespace
 
 std::string UserMessage::titleProblem(std::string_view title)
 {

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ReviewDesk.h                                                                        |
+// | Description: The second person's decision about one command: all of it, who approved it first,   |
+// |              and approve or deny.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -66,8 +73,10 @@ private:
     ConsoleCore* m_core;
     std::optional<fleet::CommandReview> m_review;
     std::size_t m_older = 0;
-    QString m_trouble, m_problem,
-        m_unread; // m_trouble: why nobody should approve it; m_unread: why its script can't be read
+    // m_trouble: why nobody should approve it; m_unread: why its script can't be read
+    QString m_trouble;
+    QString m_problem;
+    QString m_unread;
     RowsModel m_facts;
     packager_ui::KeyModel m_key;
     bool m_open = false;

@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ActivityDesk.h                                                                      |
+// | Description: What happened: in this console since it started (in memory only), or what the       |
+// |              server says every admin did.                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -9,8 +16,8 @@
 namespace updraft::fleet_ui
 {
 
-// What happened: in this console since it started (in memory only), or what the server says every admin did. The server is
-// only a relay, so its record can be wrong; it is asked for only while it is on screen.
+// What happened: in this console since it started (in memory only), or what the server says every admin did. The server
+// is only a relay, so its record can be wrong; it is asked for only while it is on screen.
 class UPDRAFT_FLEET_UI_EXPORT ActivityDesk : public QObject
 {
     Q_OBJECT
@@ -76,7 +83,11 @@ signals:
 private:
     struct Entry
     {
-        QString key, when, text, result, details;
+        QString key;
+        QString when;
+        QString text;
+        QString result;
+        QString details;
         ui_style::Tone tone = ui_style::Tone::Neutral;
     };
 
@@ -91,14 +102,24 @@ private:
     void forgetRecord();
     ConsoleCore* m_core;
     RowsModel m_rows;
-    std::deque<Entry> m_session, m_record; // newest first
-    int m_view = Session, m_made = 0;
-    QString m_search, m_problem, m_problemWords; // m_problem: why there is no record to show
-    bool m_problemsOnly = false, m_onScreen = false, m_inFlight = false;
+    // newest first
+    std::deque<Entry> m_session;
+    std::deque<Entry> m_record;
+    int m_view = Session;
+    int m_made = 0;
+    // m_problem: why there is no record to show
+    QString m_search;
+    QString m_problem;
+    QString m_problemWords;
+    bool m_problemsOnly = false;
+    bool m_onScreen = false;
+    bool m_inFlight = false;
     LiveTimer m_timer;
-    QUrl m_server;                       // whose record it is: another server's starts from nothing
-    qint64 m_after = -1, m_keptDays = 0; // m_after: -1 = nothing received yet
-    int m_generation = 0;                // answers from an earlier server are dropped
+    QUrl m_server; // whose record it is: another server's starts from nothing
+    // m_after: -1 = nothing received yet
+    qint64 m_after = -1;
+    qint64 m_keptDays = 0;
+    int m_generation = 0; // answers from an earlier server are dropped
 };
 
 } // namespace updraft::fleet_ui

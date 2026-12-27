@@ -1,4 +1,5 @@
 #include "WakeStore.h"
+
 #include "FleetFields.h"
 
 #include "updraft/base/Text.h"
@@ -15,7 +16,8 @@ bool WakeStore::createTables() const
 
 bool WakeStore::store(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &network = o["network"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& network = o["network"].asString();
 
     if (!FleetFields::machineId(machine) || !o["network"].isString())
     {

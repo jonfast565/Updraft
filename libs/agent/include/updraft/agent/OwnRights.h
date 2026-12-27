@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OwnRights.h                                                                         |
+// | Description: Lets the person at the machine get or ask for administrator rights for a time.      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Whoever sits at this machine as its administrator for a time: at once when an administrator allowed that account beforehand
-// (self_service.admin), else by asking for it like for help. Whose account it is comes from the system, never from what the window says.
+// Whoever sits at this machine as its administrator for a time: at once when an administrator allowed that account
+// beforehand (self_service.admin), else by asking for it like for help. Whose account it is comes from the system,
+// never from what the window says.
 //   methods: rights -> {account, admin, known, may, ask, doing, result, state, left_s, minutes, trouble}
 //            becomeAdmin {minutes, reason}, endRights, askForRights {minutes, reason}
 //   event  : rightsChanged

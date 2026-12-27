@@ -1,6 +1,7 @@
 #include "updraft/agent/SettingsEndpoint.h"
 
 #include "updraft/agent/CentralSettings.h"
+#include "updraft/agent/ConsoleUser.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingValues.h"
@@ -8,7 +9,8 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/ipc/Client.h"
-#include "updraft/model/MachineSettings.h"
+#include "updraft/model/SettingsKeeper.h"
+#include "updraft/settings/SettingRow.h"
 #include "updraft/settings/SettingRows.h"
 
 namespace updraft::agent
@@ -34,11 +36,12 @@ SettingsEndpoint::SettingsEndpoint(io::Reactor& reactor, const AgentConfig& conf
     };
 
     m_server.setAdmission(who, 4, 16);
-    m_server.setAuthorizer(
-        [who](const std::string&, const ipc::Peer& peer)
-        {
-            return who(peer);
-        });
+    auto authorizer = [who](const std::string&, const ipc::Peer& peer)
+    {
+        return who(peer);
+    };
+
+    m_server.setAuthorizer(std::move(authorizer));
 }
 
 bool SettingsEndpoint::listen(const std::string& agentName, std::string* err)
@@ -59,11 +62,12 @@ Json SettingsEndpoint::view(const AgentConfig& c, const Now& now)
         Json::parse(Fs::readFile(c.file, CentralSettings::kMaxOwn).value_or("")).value_or(Json(Json::Object{}));
     const auto fleet =
         SettingsKeeper::parse(Fs::readFile(c.stateDir + CentralSettings::kFile, CentralSettings::kMaxOwn).value_or(""));
-    auto rows = settings::SettingRows::of(own, fleet, SettingValues::paths(own),
-                                          [&c](const std::string& path)
-                                          {
-                                              return SettingValues::at(c, path);
-                                          });
+    const auto charset = [&c](const std::string& path)
+    {
+        return SettingValues::at(c, path);
+    };
+
+    auto rows = settings::SettingRows::of(own, fleet, SettingValues::paths(own), charset);
 
     for (settings::SettingRow& r : rows.rows)
     {

@@ -36,11 +36,12 @@ CommandLine& CommandLine::sayVersion()
 
 const CommandLine::Option* CommandLine::find(std::string_view name) const
 {
-    const auto it = std::find_if(m_options.begin(), m_options.end(),
-                                 [&](const Option& o)
-                                 {
-                                     return o.name == name;
-                                 });
+    const auto hasName = [&](const Option& o)
+    {
+        return o.name == name;
+    };
+
+    const auto it = std::find_if(m_options.begin(), m_options.end(), hasName);
     return it == m_options.end() ? nullptr : &*it;
 }
 
@@ -59,11 +60,12 @@ const CommandLine::Option* CommandLine::findAlias(std::string_view alias) const
 
 bool CommandLine::isSet(std::string_view name) const
 {
-    return std::any_of(m_given.begin(), m_given.end(),
-                       [&](const auto& g)
-                       {
-                           return g.first == name;
-                       });
+    const auto matches = [&](const auto& g)
+    {
+        return g.first == name;
+    };
+
+    return std::any_of(m_given.begin(), m_given.end(), matches);
 }
 
 std::string CommandLine::value(std::string_view name) const
@@ -97,11 +99,12 @@ std::vector<std::string> CommandLine::values(std::string_view name) const
 
 void CommandLine::set(const std::string& name, const std::vector<std::string>& values)
 {
-    std::erase_if(m_given,
-                  [&](const auto& g)
-                  {
-                      return g.first == name;
-                  });
+    const auto matches = [&](const auto& g)
+    {
+        return g.first == name;
+    };
+
+    std::erase_if(m_given, matches);
 
     for (const std::string& v : values)
     {
@@ -163,7 +166,8 @@ bool CommandLine::takeLong(std::string_view arg, std::size_t* i, const std::vect
 bool CommandLine::takeShort(std::string_view arg, std::size_t* i, const std::vector<std::string>& args,
                             std::string* err)
 {
-    const std::string alias(arg.substr(1, 1)), shown = "-" + alias;
+    const std::string alias(arg.substr(1, 1));
+    const std::string shown = "-" + alias;
     const Option* o = findAlias(alias);
 
     if (!o)

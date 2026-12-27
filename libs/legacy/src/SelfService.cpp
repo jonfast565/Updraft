@@ -115,11 +115,12 @@ bool Engine::askForHelp(const std::string& subject, const std::string& note, std
     }
 
     const auto since = m_host.now() - std::chrono::hours(24);
-    const auto today = std::count_if(m_state.help.begin(), m_state.help.end(),
-                                     [&](const State::Help& h)
-                                     {
-                                         return h.at > since;
-                                     });
+    const auto byAt = [&](const State::Help& h)
+    {
+        return h.at > since;
+    };
+
+    const auto today = std::count_if(m_state.help.begin(), m_state.help.end(), byAt);
     if (today >= HelpRequest::kPerDay)
     {
         return fail("Only " + std::to_string(HelpRequest::kPerDay) +

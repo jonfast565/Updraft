@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SoftwareShelf.h                                                                     |
+// | Description: Software on a shelf: what there is, what of it is looked for, in which order, and   |
+// |              whether as icons or as a list.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/model/SoftwareOffer.h"
 #include "updraft/quick_style/KeyedList.h"
-#include "updraft/quick_style/Pictures.h"
+#include "updraft/quick_style/PictureShelf.h"
 #include "updraft/software_ui/Export.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -15,8 +22,9 @@
 namespace updraft::software_ui
 {
 
-// Software on a shelf: what there is, what of it is looked for, in which order, and whether as icons or as a list. Both views show this one
-// model, so they always have the same software. Who fills it says what each package is and how it stands.
+// Software on a shelf: what there is, what of it is looked for, in which order, and whether as icons or as a list. Both
+// views show this one model, so they always have the same software. Who fills it says what each package is and how it
+// stands.
 class UPDRAFT_SOFTWARE_UI_EXPORT SoftwareShelf : public quick_style::KeyedList
 {
     Q_OBJECT
@@ -80,7 +88,13 @@ public:
 
     struct Item
     {
-        QString id, name, summary, publisher, category, version; // category: its id
+        // category: its id
+        QString id;
+        QString name;
+        QString summary;
+        QString publisher;
+        QString category;
+        QString version;
         QStringList tags;
         QString icon; // SHA-256, "" without one
         bool installed = false;
@@ -93,9 +107,12 @@ public:
         bool operator==(const Item&) const = default;
     };
 
+    // a category (with its parent, or "") or a collection
     struct Group
-    { // a category (with its parent, or "") or a collection
-        QString id, name, parent;
+    {
+        QString id;
+        QString name;
+        QString parent;
         QStringList packages; // of a collection
         bool operator==(const Group&) const = default;
     };
@@ -186,7 +203,8 @@ signals:
 private:
     struct Filter
     {
-        QString key, name;
+        QString key;
+        QString name;
     };
 
     void arrange();
@@ -204,13 +222,21 @@ private:
     QList<Item> m_items;
     QList<int> m_shown;       // places in m_items, in order
     QHash<QString, int> m_at; // id -> place in m_items
-    QList<Group> m_categories, m_collections;
+    QList<Group> m_categories;
+    QList<Group> m_collections;
     QList<Filter> m_filters;
-    QStringList m_publishers, m_tags; // that there are, in order
-    QString m_search, m_filter, m_publisher, m_tag, m_current;
+    // that there are, in order
+    QStringList m_publishers;
+    QStringList m_tags;
+    QString m_search;
+    QString m_filter;
+    QString m_publisher;
+    QString m_tag;
+    QString m_current;
     SoftwareOffer::Wanted m_wanted = SoftwareOffer::Wanted::Any;
     Column m_column = Name;
-    bool m_descending = false, m_icons = true;
+    bool m_descending = false;
+    bool m_icons = true;
     std::optional<State> m_waiting = Loading;
     QCollator m_order;
 };

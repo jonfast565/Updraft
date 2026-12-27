@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Database.h                                                                          |
+// | Description: One connection.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/db/Value.h"
+#include "updraft/db/Engine.h"
+#include "updraft/db/Row.h"
 
 #include <functional>
 #include <memory>
@@ -9,24 +16,6 @@
 
 namespace updraft::db
 {
-
-enum class Engine
-{
-    Sqlite,
-    Postgres
-};
-
-// SQL written once for both engines. `?` marks a parameter (rewritten to $n for Postgres). Tokens, replaced per
-// engine before the statement runs:
-//   $ID    integer primary key that numbers itself   (INTEGER PRIMARY KEY | BIGSERIAL PRIMARY KEY)
-//   $BLOB  binary column                              (BLOB | BYTEA)
-//   $REAL  floating-point column                      (REAL | DOUBLE PRECISION)
-// Upserts use `INSERT ... ON CONFLICT(cols) DO UPDATE SET c = excluded.c`, which both engines accept.
-class UPDRAFT_DB_EXPORT Sql
-{
-public:
-    static std::string forEngine(std::string_view portable, Engine e);
-};
 
 // One connection. Not thread-safe: use one instance per thread. Closing (or destroying) releases the connection.
 class UPDRAFT_DB_EXPORT Database
@@ -71,105 +60,6 @@ public:
 protected:
     Database() = default;
     std::string m_error;
-};
-
-// Commits on commit(); rolls back when it goes out of scope uncommitted.
-class UPDRAFT_DB_EXPORT Transaction
-{
-public:
-    explicit Transaction(Database& db)
-        : m_db(db),
-          m_open(db.begin())
-    {}
-
-    ~Transaction()
-    {
-        if (m_open)
-        {
-            m_db.rollback();
-        }
-    }
-
-    Transaction(const Transaction&) = delete;
-    Transaction& operator=(const Transaction&) = delete;
-
-    bool started() const { return m_open; }
-
-    bool commit()
-    {
-        if (!m_open)
-        {
-            return false;
-        }
-
-        m_open = false;
-        return m_db.commit();
-    }
-
-private:
-    Database& m_db;
-    bool m_open;
-};
-
-// A nested unit inside a Transaction: a failed statement after it can be undone without losing the rest of the
-// transaction (PostgreSQL otherwise aborts the whole transaction on the first error). Released on release(), rolled
-// back to when it goes out of scope unreleased.
-class UPDRAFT_DB_EXPORT Savepoint
-{
-public:
-    explicit Savepoint(Database& db)
-        : m_db(db),
-          m_open(db.execute("SAVEPOINT updraft_sp"))
-    {}
-
-    ~Savepoint()
-    {
-        if (!m_open)
-        {
-            return;
-        }
-
-        m_db.execute("ROLLBACK TO SAVEPOINT updraft_sp");
-        m_db.execute("RELEASE SAVEPOINT updraft_sp");
-    }
-
-    Savepoint(const Savepoint&) = delete;
-    Savepoint& operator=(const Savepoint&) = delete;
-
-    bool release()
-    {
-        if (!m_open)
-        {
-            return false;
-        }
-
-        m_open = false;
-        return m_db.execute("RELEASE SAVEPOINT updraft_sp");
-    }
-
-private:
-    Database& m_db;
-    bool m_open;
-};
-
-// Versioned schema: step i holds the statements that take the schema from version i to i+1. Applied in one
-// transaction per step; refuses a database newer than the steps.
-class UPDRAFT_DB_EXPORT Migrator
-{
-public:
-    using Step = std::vector<std::string>;
-
-    explicit Migrator(std::vector<Step> steps)
-        : m_steps(std::move(steps))
-    {}
-
-    int latestVersion() const { return static_cast<int>(m_steps.size()); }
-
-    int currentVersion(Database& db) const;
-    bool migrate(Database& db, int target, std::string* err) const;
-
-private:
-    std::vector<Step> m_steps;
 };
 
 } // namespace updraft::db

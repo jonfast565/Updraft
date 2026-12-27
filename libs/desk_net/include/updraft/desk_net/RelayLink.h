@@ -1,7 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RelayLink.h                                                                         |
+// | Description: One side of a session on the relay (desk_relay::Relay), on a thread of its own.     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk_net/Export.h"
-#include "updraft/io/Http.h"
-#include "updraft/live/Messages.h"
+#include "updraft/io/Proxy.h"
+#include "updraft/live/Transport.h"
 #include "updraft/sealed/Link.h"
 
 #include <chrono>
@@ -13,9 +19,10 @@
 namespace updraft::desk_net
 {
 
-// One side of a session on the relay (desk_relay::Relay), on a thread of its own. It tries a WebSocket, then server-sent
-// events, then long polling, until one of them carries something both ways; what worked for a relay is tried first there for
-// a while. A WebSocket goes to the relay directly; the other two are ordinary requests and use the proxy.
+// One side of a session on the relay (desk_relay::Relay), on a thread of its own. It tries a WebSocket, then
+// server-sent events, then long polling, until one of them carries something both ways; what worked for a relay is
+// tried first there for a while. A WebSocket goes to the relay directly; the other two are ordinary requests and use
+// the proxy.
 class UPDRAFT_DESK_NET_EXPORT RelayLink final : public sealed::Link
 {
 public:
@@ -40,7 +47,8 @@ public:
     explicit RelayLink(Options o);
     ~RelayLink() override;
 
-    // closed() says: unreachable, tls, refused (the relay turned it down), taken (someone else has this side) or disconnected.
+    // closed() says: unreachable, tls, refused (the relay turned it down), taken (someone else has this side) or
+    // disconnected.
     void open(Events events) override;
     void send(std::string message) override;
     std::size_t queued() const override; // without a WebSocket: until the relay has confirmed them

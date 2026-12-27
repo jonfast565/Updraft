@@ -1,6 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TelemetryCollector.h                                                                |
+// | Description: The "telemetry" entry an agent sends when report.telemetry is on: a few scalar      |
+// |              facts about the agent and the machine (version, uptime, processor load, memory,     |
+// |              space of the state directory's volume, OS, queued reports) for the fleet console    |
+// |              and its compliance rules. report.posture adds the protection settings, or sends     |
+// |              them alone when telemetry is off.                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent/OwnedVm.h"
 #include "updraft/base/Json.h"
 
 #include <cstdint>
@@ -10,8 +20,9 @@ namespace updraft::agent
 {
 
 // The "telemetry" entry an agent sends when report.telemetry is on: a few scalar facts about the agent and the machine
-// (version, uptime, processor load, memory, space of the state directory's volume, OS, queued reports) for the fleet console and its compliance
-// rules. report.posture adds the protection settings, or sends them alone when telemetry is off. Nothing here names a user, a path or an address. report.identify additionally adds the admin's label and the
+// (version, uptime, processor load, memory, space of the state directory's volume, OS, queued reports) for the fleet
+// console and its compliance rules. report.posture adds the protection settings, or sends them alone when telemetry is
+// off. Nothing here names a user, a path or an address. report.identify additionally adds the admin's label and the
 // host name so people can find the machine.
 class UPDRAFT_AGENT_EXPORT TelemetryCollector
 {

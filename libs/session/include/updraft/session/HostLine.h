@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HostLine.h                                                                          |
+// | Description: The machine's side of a session, up to what is said in it: it proves which machine  |
+// |              it is, opens and seals the messages, and ends the session when it is over.          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/DesktopGrant.h"
-#include "updraft/sealed/Channel.h"
+#include "updraft/fleet/SessionProof.h"
+#include "updraft/sealed/Handshake.h"
 #include "updraft/sealed/Link.h"
 #include "updraft/session/Export.h"
 
@@ -17,9 +24,9 @@
 namespace updraft::session
 {
 
-// The machine's side of a session, up to what is said in it: it proves which machine it is, opens and seals the messages, and
-// ends the session when it is over. What the messages mean is its owner's, who begins only once the holder of the grant's
-// key says that it recognised the machine.
+// The machine's side of a session, up to what is said in it: it proves which machine it is, opens and seals the
+// messages, and ends the session when it is over. What the messages mean is its owner's, who begins only once the
+// holder of the grant's key says that it recognised the machine.
 class UPDRAFT_SESSION_EXPORT HostLine
 {
 public:
@@ -37,13 +44,16 @@ public:
     struct Options
     {
         fleet::SessionProof::Use use;
-        std::string session, viewerKey, machineId;
+        std::string session;
+        std::string viewerKey;
+        std::string machineId;
         Limits limits;
     };
 
     struct Identity
     {
-        std::string machineKey, signature;
+        std::string machineKey;
+        std::string signature;
     };
 
     struct Events
@@ -94,8 +104,12 @@ private:
     mutable std::mutex m_lock; // the rest, below
     std::condition_variable m_wake;
     std::string m_reason;
-    bool m_begin = false, m_silent = false;
-    Clock::time_point m_began{}, m_joined{}, m_live{}, m_heard{};
+    bool m_begin = false;
+    bool m_silent = false;
+    Clock::time_point m_began{};
+    Clock::time_point m_joined{};
+    Clock::time_point m_live{};
+    Clock::time_point m_heard{};
     std::thread m_thread;
 };
 

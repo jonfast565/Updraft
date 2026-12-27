@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachineHistory.h"
+
 #include "updraft/fleet/ChangeWords.h"
 
 #include <QDateTime>
@@ -16,11 +17,12 @@ MachineHistory::MachineHistory(QtFleetClient* client, QObject* parent)
       m_rows({ "name", "text", "time" })
 {
     m_timer.setInterval(kPollMs);
-    connect(&m_timer, &LiveTimer::timeout, this,
-            [this]
-            {
-                ask(0);
-            });
+    const auto onTimeout = [this]
+    {
+        ask(0);
+    };
+
+    connect(&m_timer, &LiveTimer::timeout, this, onTimeout);
 }
 
 void MachineHistory::watch(const QString& machine)
@@ -57,23 +59,24 @@ void MachineHistory::ask(qint64 before)
 {
     const QString path = QStringLiteral("/admin/changes?machine=%1").arg(m_machine) +
                          (before > 0 ? QStringLiteral("&before=%1").arg(before) : QString());
-    m_client->poll(path,
-                   [this, self = QPointer(this), machine = m_machine, before](int status, const QJsonObject& body)
-                   {
-                       if (!self || machine != m_machine)
-                       {
-                           return;
-                       }
+    auto done = [this, self = QPointer(this), machine = m_machine, before](int status, const QJsonObject& body)
+    {
+        if (!self || machine != m_machine)
+        {
+            return;
+        }
 
-                       m_failed = status != 200;
+        m_failed = status != 200;
 
-                       if (!m_failed)
-                       {
-                           took(body, before);
-                       }
+        if (!m_failed)
+        {
+            took(body, before);
+        }
 
-                       emit changed();
-                   });
+        emit changed();
+    };
+
+    m_client->poll(path, std::move(done));
 }
 
 // The first page again keeps what was loaded below it; only when it no longer meets that does the list start over.

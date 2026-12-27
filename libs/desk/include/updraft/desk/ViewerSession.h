@@ -1,7 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ViewerSession.h                                                                     |
+// | Description: The console's side of one session.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Channel.h"
 #include "updraft/desk/Codec.h"
+#include "updraft/desk/Decoder.h"
+#include "updraft/desk/Frame.h"
 #include "updraft/desk/Link.h"
+#include "updraft/desk/Messages.h"
+#include "updraft/desk/Packet.h"
+#include "updraft/desk/Trail.h"
 #include "updraft/desk/Wire.h"
 
 #include <atomic>
@@ -24,7 +35,8 @@ class UPDRAFT_DESK_EXPORT ViewerSession
 public:
     struct Options
     {
-        std::string session, machineId;
+        std::string session;
+        std::string machineId;
         Handshake::KeyPair keys; // the one the grant names
         std::string expectedKey; // the machine's, when it is known whose it is; "" = it isn't: see confirm()
         int fps = 60;
@@ -43,8 +55,8 @@ public:
 
     struct Events
     {
-        // What answered: its key, and the six digits the machine's own screen shows too. `known`: it is the expected key. If
-        // not, anyone between the two could have answered, so nothing is typed there until confirm().
+        // What answered: its key, and the six digits the machine's own screen shows too. `known`: it is the expected
+        // key. If not, anyone between the two could have answered, so nothing is typed there until confirm().
         std::function<void(const std::string& machineKey, const std::string& code, bool known)> answered;
         std::function<void(const Messages::Welcome&)> welcome; // and again after select()
         std::function<void(const Shown&)> picture;             // the newest; older ones may be left out
@@ -67,7 +79,9 @@ public:
 
     struct Stats
     {
-        double fps = 0, roundTripMs = 0, megabits = 0;
+        double fps = 0;
+        double roundTripMs = 0;
+        double megabits = 0;
     };
 
     ViewerSession(std::unique_ptr<Link> link, Options options, Events events);
@@ -195,7 +209,9 @@ private:
     std::optional<Handshake::Keys> m_secure;
     std::optional<InputEvent> m_move; // the newest move, not sent yet
     Clock::time_point m_moveSent{};
-    bool m_light = false, m_watched = true;   // the machine takes Moves and Pace
+    // the machine takes Moves and Pace
+    bool m_light = false;
+    bool m_watched = true;
     std::vector<std::pair<int, int>> m_steps; // the way to m_move, when it does
     Trail m_trail;
 
@@ -205,7 +221,9 @@ private:
     std::deque<Pending> m_queue;
     std::size_t m_queuedBytes = 0;
     std::optional<Pending> m_partial; // link thread only
-    Clock::time_point m_heard{}, m_pinged{}, m_counted{};
+    Clock::time_point m_heard{};
+    Clock::time_point m_pinged{};
+    Clock::time_point m_counted{};
     std::uint32_t m_frames = 0;
     std::uint64_t m_bytes = 0;
     Stats m_stats;
@@ -213,7 +231,8 @@ private:
     std::unique_ptr<Decoder> m_decoder; // the session's thread only
     Codec m_codec = Codec::Tiles;
     bool m_waitingForKey = false;
-    std::atomic<bool> m_silent{ false }, m_trusted{ false };
+    std::atomic<bool> m_silent{ false };
+    std::atomic<bool> m_trusted{ false };
     std::thread m_thread;
 };
 

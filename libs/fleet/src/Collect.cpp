@@ -1,6 +1,7 @@
 #include "updraft/fleet/Collect.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Vms.h"
 
@@ -11,10 +12,7 @@ namespace updraft::fleet
 
 using base::Json;
 
-namespace
-{
-
-bool refuse(std::string* why, const char* text)
+bool Collect::refuse(std::string* why, const char* text)
 {
     if (why)
     {
@@ -23,8 +21,6 @@ bool refuse(std::string* why, const char* text)
 
     return false;
 }
-
-} // namespace
 
 // It becomes a folder name in the archive: no dots at the front, and nothing a path is made of.
 bool Collect::validName(std::string_view s)
@@ -37,11 +33,8 @@ bool Collect::validName(std::string_view s)
     return !s.empty() && s.size() <= 40 && std::all_of(s.begin(), s.end(), plain);
 }
 
-namespace
-{
-
 // Each once, all of them valid; a missing list is an empty one.
-bool readNames(const Json& list, bool (*valid)(std::string_view), std::vector<std::string>* out)
+bool Collect::readNames(const Json& list, bool (*valid)(std::string_view), std::vector<std::string>* out)
 {
     if (!list.isNull() && !list.isArray())
     {
@@ -65,8 +58,6 @@ bool readNames(const Json& list, bool (*valid)(std::string_view), std::vector<st
 
     return true;
 }
-
-} // namespace
 
 std::string Collect::describe() const
 {

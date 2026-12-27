@@ -103,25 +103,26 @@ bool SetupCommand::make(const std::string& config, const First& first, std::stri
         return false;
     }
 
-    server.exclusively(
-        [&]
+    const auto l1 = [&]
+    {
+        auto& store = server.accounts().store();
+
+        if (!store.all().empty())
         {
-            auto& store = server.accounts().store();
+            *why = "this server has accounts already";
+            return;
+        }
 
-            if (!store.all().empty())
-            {
-                *why = "this server has accounts already";
-                return;
-            }
+        AccountAdmin admin(store, EventLog::write);
+        *why = admin.create({ first.user, first.name, first.passwordHash, updraft::accounts::Role::Admin, false },
+                            { "set-up", "" });
+        if (why->empty())
+        {
+            *request = server.approverRequest();
+        }
+    };
 
-            AccountAdmin admin(store, EventLog::write);
-            *why = admin.create({ first.user, first.name, first.passwordHash, updraft::accounts::Role::Admin, false },
-                                { "set-up", "" });
-            if (why->empty())
-            {
-                *request = server.approverRequest();
-            }
-        });
+    server.exclusively(l1);
 
     if (why->empty() && request->empty())
     {
@@ -137,7 +138,8 @@ int SetupCommand::run(const std::vector<std::string>& args)
                                  "The first admin of a new fleet, for the console on this computer");
     c.add({ "config", "file", "The server's settings file", "" })
         .add({ "first", "file", "Who the first admin is; it is removed once it is read", "" });
-    std::string why, request;
+    std::string why;
+    std::string request;
 
     if (!c.parse(args, &why))
     {

@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PortalClient.h                                                                      |
+// | Description: "Get software" as the agent tells it over the portal socket                         |
+// |              (agent::PortalEndpoint), which ordinary users reach even where the agent's main     |
+// |              socket is an administrator's.                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/client/Export.h"
@@ -18,9 +26,9 @@
 namespace updraft::client
 {
 
-// "Get software" as the agent tells it over the portal socket (agent::PortalEndpoint), which ordinary users reach even where the agent's main
-// socket is an administrator's. An agent whose portal is off has none: then this only looks again now and then. Everything runs on the
-// reactor's thread.
+// "Get software" as the agent tells it over the portal socket (agent::PortalEndpoint), which ordinary users reach even
+// where the agent's main socket is an administrator's. An agent whose portal is off has none: then this only looks
+// again now and then. Everything runs on the reactor's thread.
 class UPDRAFT_CLIENT_EXPORT PortalClient
 {
 public:
@@ -39,7 +47,8 @@ public:
     struct Progress
     {
         std::string phase;
-        double done = -1, remaining = -1;
+        double done = -1;
+        double remaining = -1;
     };
 
     // The first of these agents that answers is this computer's: the machine-wide one comes first.
@@ -106,12 +115,24 @@ private:
     io::Timer m_timer;
     std::chrono::milliseconds m_every{ 15000 };
     Listener m_listener;
-    bool m_loaded = false, m_offers = false, m_expired = false, m_reading = false, m_again = false, m_tried = false;
+    bool m_loaded = false;
+    bool m_offers = false;
+    bool m_expired = false;
+    bool m_reading = false;
+    bool m_again = false;
+    bool m_tried = false;
     std::string m_problem;
-    std::vector<base::Json> m_packages, m_categories, m_collections;
-    std::vector<base::Json> m_newPackages, m_newCategories, m_newCollections; // while they come in parts
-    std::int64_t m_newSerial = -1, m_newTotal = 0;
-    bool m_newExpired = false, m_newEnabled = false;
+    std::vector<base::Json> m_packages;
+    std::vector<base::Json> m_categories;
+    std::vector<base::Json> m_collections;
+    // while they come in parts
+    std::vector<base::Json> m_newPackages;
+    std::vector<base::Json> m_newCategories;
+    std::vector<base::Json> m_newCollections;
+    std::int64_t m_newSerial = -1;
+    std::int64_t m_newTotal = 0;
+    bool m_newExpired = false;
+    bool m_newEnabled = false;
     std::map<std::string, std::size_t> m_at; // id -> its place in m_packages
     std::map<std::string, Progress> m_progress;
     std::map<std::string, base::Json> m_details;

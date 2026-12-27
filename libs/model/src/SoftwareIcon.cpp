@@ -1,7 +1,7 @@
 #include "updraft/model/SoftwareIcon.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/model/Signatures.h"
+#include "updraft/model/KeyFingerprint.h"
 
 namespace updraft
 {
@@ -9,10 +9,13 @@ namespace updraft
 namespace
 {
 
-constexpr std::string_view kPngStart("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16), kPngEnd("\0\0\0\0IEND\xae\x42\x60\x82", 12);
+constexpr std::string_view kPngStart("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16);
+constexpr std::string_view kPngEnd("\0\0\0\0IEND\xae\x42\x60\x82", 12);
 constexpr std::size_t kHash = 64;
 
-std::uint32_t number(std::string_view b, std::size_t at)
+}
+
+std::uint32_t SoftwareIcon::number(std::string_view b, std::size_t at)
 {
     std::uint32_t n = 0;
 
@@ -22,8 +25,6 @@ std::uint32_t number(std::string_view b, std::size_t at)
     }
 
     return n;
-}
-
 }
 
 std::string SoftwareIcon::place(const std::string& hash, bool plain)
@@ -60,7 +61,8 @@ std::string SoftwareIcon::problem(std::string_view bytes, bool plain)
         return "it is not complete";
     }
 
-    const std::uint32_t wide = number(bytes, 16), high = number(bytes, 20);
+    const std::uint32_t wide = number(bytes, 16);
+    const std::uint32_t high = number(bytes, 20);
     if (wide != high || wide < std::uint32_t(kMinSide) || wide > std::uint32_t(kMaxSide))
     {
         return "an icon is square, " + std::to_string(kMinSide) + " to " + std::to_string(kMaxSide) + " pixels wide";

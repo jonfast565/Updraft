@@ -80,7 +80,8 @@ std::int64_t MacOSXComputer::freeBytes(const std::string& path) const
 std::map<std::string, std::string> MacOSXComputer::places(bool everyone) const
 {
     const passwd* me = getpwuid(getuid());
-    const std::string home = me && me->pw_dir ? me->pw_dir : "/var/root", support = "/Library/Application Support";
+    const std::string home = me && me->pw_dir ? me->pw_dir : "/var/root";
+    const std::string support = "/Library/Application Support";
     return
     {
         { "PROGRAMFILES", "/Applications" },
@@ -98,7 +99,9 @@ std::map<std::string, std::string> MacOSXComputer::places(bool everyone) const
 
 std::string MacOSXComputer::systemVersion() const
 {
-    SInt32 major = 0, minor = 0, fix = 0;
+    SInt32 major = 0;
+    SInt32 minor = 0;
+    SInt32 fix = 0;
 
     if (Gestalt(gestaltSystemVersionMajor, &major) != noErr || Gestalt(gestaltSystemVersionMinor, &minor) != noErr ||
         Gestalt(gestaltSystemVersionBugFix, &fix) != noErr)

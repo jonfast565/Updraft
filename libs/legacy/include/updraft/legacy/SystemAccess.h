@@ -1,7 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemAccess.h                                                                      |
+// | Description: What the fleet's settings below `system` need from an old system.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Computer.h"
 #include "updraft/legacy/Export.h"
-#include "updraft/model/SystemItems.h"
+#include "updraft/legacy/Registry.h"
+#include "updraft/model/SystemItem.h"
 
 #include <cstdint>
 #include <string>
@@ -19,7 +25,8 @@ public:
     virtual ~SystemAccess() = default;
     virtual std::string system() const = 0; // as in SystemItems::systems()
 
-    // Files. Rights say whose a file is and who may use it, in the system's own form; "" where a disk knows no such thing.
+    // Files. Rights say whose a file is and who may use it, in the system's own form; "" where a disk knows no such
+    // thing.
     virtual std::string real(const std::string& path) const
     {
         return path;
@@ -47,7 +54,9 @@ public:
         static constexpr int kAutomatic = 2; // `start`; less: a driver's
         static constexpr int kByHand = 3;
         static constexpr int kDisabled = 4;
-        bool there = false, up = false, busy = false;
+        bool there = false;
+        bool up = false;
+        bool busy = false;
         int start = 0;
         std::string fixed;   // why nobody changes it
         std::string trouble; // why it can't be read

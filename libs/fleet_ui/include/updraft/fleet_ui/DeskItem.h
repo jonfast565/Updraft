@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskItem.h                                                                          |
+// | Description: A DeskPane in a Qt Quick window: draws it, and gives it the keyboard and the mouse  |
+// |              while it has the focus.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/DeskPane.h"
 

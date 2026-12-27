@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileName.h                                                                          |
+// | Description: What the name of a file gives away ("Acme-Notes-2.1.0-x64.msi"), and names made out |
+// |              of what people call a product.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager/Export.h"
 
@@ -31,6 +38,9 @@ public:
     static bool isProductId(const std::string& id);
     // Without anything a script, a shell or another system's file names give a meaning to.
     static std::string plain(const std::string& name);
+
+private:
+    static std::string withoutEndings(std::string name);
 };
 
 } // namespace updraft::packager

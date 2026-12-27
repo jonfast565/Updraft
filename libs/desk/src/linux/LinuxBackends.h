@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LinuxBackends.h                                                                     |
+// | Description: The Linux backends this build has; the others are not declared to exist (see        |
+// |              DeskLinux.cmake).                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Desktop.h"
 

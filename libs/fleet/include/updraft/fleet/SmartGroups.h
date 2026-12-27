@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SmartGroups.h                                                                       |
+// | Description: Conditions that were given a name: "Laptops low on space" is `disk.free < 10 GB`.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
@@ -11,8 +17,8 @@
 namespace updraft::fleet
 {
 
-// Conditions that were given a name: "Laptops low on space" is `disk.free < 10 GB`. Which machines are in it is worked out each time from what
-// they reported last, so nobody keeps a list; a machine that can't be told is not in it.
+// Conditions that were given a name: "Laptops low on space" is `disk.free < 10 GB`. Which machines are in it is worked
+// out each time from what they reported last, so nobody keeps a list; a machine that can't be told is not in it.
 class UPDRAFT_FLEET_EXPORT SmartGroups
 {
 public:
@@ -21,7 +27,10 @@ public:
 
     struct Group
     {
-        std::string id, name, where; // where: in the rule language
+        // where: in the rule language
+        std::string id;
+        std::string name;
+        std::string where;
         bool operator==(const Group&) const = default;
     };
 

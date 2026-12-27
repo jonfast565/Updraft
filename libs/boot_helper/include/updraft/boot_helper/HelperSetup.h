@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HelperSetup.h                                                                       |
+// | Description: install, status and uninstall.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/boot_helper/Export.h"
 #include "updraft/boot_helper/HelperConfig.h"
+#include "updraft/boot_helper/HelperPlaces.h"
 #include "updraft/boot_net/DnsmasqProgram.h"
 
 #include <cstdint>
@@ -12,18 +19,21 @@
 namespace updraft::boot_helper
 {
 
-// install, status and uninstall. An install shows what will run and for whom, asks, and copies everything that root will run or read into a
-// folder of root's; a later change to one of the originals changes nothing. When a step fails, nothing of it is left, and a helper that was there
-// before runs again.
+// install, status and uninstall. An install shows what will run and for whom, asks, and copies everything that root
+// will run or read into a folder of root's; a later change to one of the originals changes nothing. When a step fails,
+// nothing of it is left, and a helper that was there before runs again.
 class UPDRAFT_BOOT_HELPER_EXPORT HelperSetup
 {
 public:
     struct Request
     {
-        base::Json network;                       // BootNetwork's keys, without "ipxe"
-        std::string user;                         // the account whose agent is let in
-        std::string iPxeBios, iPxeEfi, iPxeArm64; // files; "" = none
-        std::string dnsmasq;                      // the one to copy; "" = looked for
+        base::Json network; // BootNetwork's keys, without "ipxe"
+        std::string user;   // the account whose agent is let in
+                            // files; "" = none
+        std::string iPxeBios;
+        std::string iPxeEfi;
+        std::string iPxeArm64;
+        std::string dnsmasq; // the one to copy; "" = looked for
     };
 
     // The computer, or a test's idea of one.
@@ -62,7 +72,9 @@ private:
 
     struct File
     {
-        std::string path, name, bytes;
+        std::string path;
+        std::string name;
+        std::string bytes;
     };
 
     // Everything an install will write, read once: what is shown is what is kept.
@@ -74,6 +86,10 @@ private:
         std::optional<boot_net::DnsmasqProgram::Candidate> dnsmasq; // to copy; none: `runs` is safe as it is
         std::string runs;
     };
+
+    static bool fail(std::string* why, const std::string& msg);
+    static std::string sum(const std::string& bytes);
+    static std::string nameOf(const std::string& path);
 
     bool gather(const Request& r, Plan* out, std::string* why) const;
     bool gatherFiles(const Request& r, std::int64_t uid, Plan* out, std::string* why) const;

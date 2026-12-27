@@ -51,7 +51,8 @@ std::string ManageBroker::start(const fleet::Command& c, const fleet::ApprovedBy
     return {};
 }
 
-// What the owner's settings allow. Control that is off is refused, never made less: the operator would think they have it.
+// What the owner's settings allow. Control that is off is refused, never made less: the operator would think they have
+// it.
 std::string ManageBroker::refusal(const fleet::Command& c) const
 {
     if (!m_opt.config.enabled)
@@ -69,7 +70,8 @@ std::string ManageBroker::refusal(const fleet::Command& c) const
         return "cosign"; // one person would do alone what is wanted from two
     }
 
-    const auto relay = base::Url::parse(c.manage.relay), server = base::Url::parse(m_opt.reportUrl);
+    const auto relay = base::Url::parse(c.manage.relay);
+    const auto server = base::Url::parse(m_opt.reportUrl);
     if (!relay || !server || server->host().empty() || relay->host() != server->host())
     {
         return "relay-host";
@@ -105,29 +107,32 @@ std::string ManageBroker::open(const fleet::Command& c)
     const int turn = ++*m_turn;
     e.live = [this, turn]
     {
-        later(turn,
-              [this]
-              {
-                  onLive();
-              });
+        const auto when = [this]
+        {
+            onLive();
+        };
+
+        later(turn, when);
     };
 
     e.acted = [this, turn](const HostSession::Acted& a)
     {
-        later(turn,
-              [this, a]
-              {
-                  onActed(a);
-              });
+        auto when = [this, a]
+        {
+            onActed(a);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.ended = [this, turn](const HostSession::Summary& s)
     {
-        later(turn,
-              [this, s]
-              {
-                  onEnded(s);
-              });
+        auto when = [this, s]
+        {
+            onEnded(s);
+        };
+
+        later(turn, std::move(when));
     };
 
     m_session = std::make_unique<HostSession>(std::move(o), std::move(e));
@@ -140,14 +145,15 @@ std::string ManageBroker::open(const fleet::Command& c)
 
 void ManageBroker::later(int turn, std::function<void()> f)
 {
-    m_scheduler.post(
-        [now = m_turn, turn, f = std::move(f)]
+    auto path = [now = m_turn, turn, f = std::move(f)]
+    {
+        if (*now == turn)
         {
-            if (*now == turn)
-            {
-                f();
-            }
-        });
+            f();
+        }
+    };
+
+    m_scheduler.post(std::move(path));
 }
 
 void ManageBroker::onLive()

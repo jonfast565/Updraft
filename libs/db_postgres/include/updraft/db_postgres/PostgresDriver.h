@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PostgresDriver.h                                                                    |
+// | Description: PostgreSQL through libpq, in its own library so only the programs that want it (the |
+// |              fleet server) load libpq.                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/db_postgres/Export.h"
 

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetSettings.h                                                                     |
+// | Description: The settings the fleet makes for its machines, layer by layer, as the server has    |
+// |              them; and what waits there for a person's signature.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -6,6 +13,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QObject>
+#include <QString>
 #include <QStringList>
 
 #include <functional>
@@ -15,16 +23,18 @@
 namespace updraft::fleet_ui
 {
 
-// The settings the fleet makes for its machines, layer by layer, as the server has them; and what waits there for a person's signature.
+// The settings the fleet makes for its machines, layer by layer, as the server has them; and what waits there for a
+// person's signature.
 class UPDRAFT_FLEET_UI_EXPORT FleetSettings : public QObject
 {
     Q_OBJECT
 public:
-    // "fleet" with no name, "category" (its tag, "role.kiosk"), "group" and "machine". What comes later wins: all machines,
-    // the categories and then the groups in their order, the single machine.
+    // "fleet" with no name, "category" (its tag, "role.kiosk"), "group" and "machine". What comes later wins: all
+    // machines, the categories and then the groups in their order, the single machine.
     struct Place
     {
-        QString scope = QStringLiteral("fleet"), name;
+        QString scope = QStringLiteral("fleet");
+        QString name;
         bool operator==(const Place&) const = default;
     };
 
@@ -73,7 +83,8 @@ public:
 
     // One machine as the server knows it: GET /admin/machine-settings/machines/<id>. `machineLoaded` when it is there.
     void loadMachine(const QString& id, By by = By::Person);
-    // For a change to what is there: a list is written back whole, so it is asked for at that moment and never taken from an older answer.
+    // For a change to what is there: a list is written back whole, so it is asked for at that moment and never taken
+    // from an older answer.
     void freshOf(const QString& machine, const QString& path, std::function<void(const base::Json& value)> then);
 
     const base::Json& machine() const { return m_machine; }
@@ -94,6 +105,8 @@ signals:
     void said(const QString& text, updraft::ui_style::Tone tone);
 
 private:
+    static QString q(const std::string& s);
+
     void ask(const QString& path, By by, std::function<void(const base::Json&)> take,
              std::function<void(const QString&)> fail);
     void loadStates();
@@ -104,7 +117,9 @@ private:
     std::map<QString, SystemReport::States> m_states;
     base::Json m_machine;
     QString m_machineId;
-    int m_waiting = 0, m_turn = 0; // m_turn: answers for somebody who has signed out are dropped
+    // m_turn: answers for somebody who has signed out are dropped
+    int m_waiting = 0;
+    int m_turn = 0;
     QString m_problem;
     bool m_known = false;
 };

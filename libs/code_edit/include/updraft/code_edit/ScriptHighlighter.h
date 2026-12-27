@@ -1,27 +1,27 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptHighlighter.h                                                                 |
+// | Description: Colours a script's text for the language it is written in, line by line, by its     |
+// |              CodeLanguage.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/CodeLanguage.h"
 #include "updraft/code_edit/Export.h"
+#include "updraft/code_edit/ScriptLanguage.h"
 
 #include <QList>
 #include <QPalette>
 #include <QSyntaxHighlighter>
 #include <QTextBlockUserData>
 #include <QTextCharFormat>
+#include <QTextDocument>
 
 #include <memory>
 #include <optional>
 
 namespace updraft::code_edit
 {
-
-// What the highlighter knows about one line: how it was split, and what the next line starts inside of.
-class ScriptLineData : public QTextBlockUserData
-{
-public:
-    fleet::ScriptLexState after;
-    std::vector<ScriptSpan> spans;
-    ScriptToken at(int column) const;
-};
 
 // Colours a script's text for the language it is written in, line by line, by its CodeLanguage. Nothing is run.
 class UPDRAFT_CODE_EDIT_EXPORT ScriptHighlighter : public QSyntaxHighlighter
@@ -48,6 +48,9 @@ protected:
 
 private:
     static constexpr int kMaxRuns = 400;
+
+    static std::u16string_view view(const QString& s);
+
     void colour(const std::vector<ScriptSpan>& spans, bool dark);
     std::shared_ptr<const CodeLanguage> m_language;
     std::optional<bool> m_dark;

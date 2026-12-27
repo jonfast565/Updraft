@@ -1,7 +1,9 @@
 #include "updraft/fleet_ui/MachinesDesk.h"
-#include "updraft/fleet_ui/AsOf.h"
+
+#include "updraft/fleet/Completion.h"
 #include "updraft/fleet/RuleCompletion.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/qt_convert/QtJson.h"
@@ -40,37 +42,41 @@ MachinesDesk::MachinesDesk(ConsoleCore* core, QObject* parent)
     connect(&m_typing, &QTimer::timeout, this, &MachinesDesk::judge);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &MachinesDesk::refresh);
     connect(core->client(), &QtFleetClient::connectionChanged, this, &MachinesDesk::changed);
-    connect(core->client(), &QtFleetClient::connectionChanged, this,
-            [this](bool on)
-            {
-                if (on)
-                {
-                    backAgain();
-                }
-            });
-    connect(core, &ConsoleCore::machinesTouched, this,
-            [this]
-            {
-                if (!m_detail.machine().isEmpty())
-                {
-                    m_detail.ask();
-                }
-            });
+    const auto onConnectionChanged = [this](bool on)
+    {
+        if (on)
+        {
+            backAgain();
+        }
+    };
+
+    connect(core->client(), &QtFleetClient::connectionChanged, this, onConnectionChanged);
+    const auto onMachinesTouched = [this]
+    {
+        if (!m_detail.machine().isEmpty())
+        {
+            m_detail.ask();
+        }
+    };
+
+    connect(core, &ConsoleCore::machinesTouched, this, onMachinesTouched);
     connect(core->session(), &SessionController::changed, this, &MachinesDesk::changed);
     connect(core->session(), &SessionController::changed, this, &MachinesDesk::chosenChanged);
     connect(&m_list, &MachineList::chosenChanged, this, &MachinesDesk::follow);
     connect(&m_list, &MachineList::countChanged, this, &MachinesDesk::changed);
-    m_machines.setTagNames(
-        [core](const QStringList& tags)
-        {
-            return core->sorting()->labels(tags);
-        });
+    auto names = [core](const QStringList& tags)
+    {
+        return core->sorting()->labels(tags);
+    };
+
+    m_machines.setTagNames(std::move(names));
     connect(core->sorting(), &FleetSorting::changed, this, &MachinesDesk::sortingChanged);
-    core->setSelectedMachines(
-        [this]
-        {
-            return m_list.chosen();
-        });
+    const auto selected = [this]
+    {
+        return m_list.chosen();
+    };
+
+    core->setSelectedMachines(selected);
 }
 
 void MachinesDesk::refresh()
@@ -114,11 +120,12 @@ void MachinesDesk::sortingChanged()
         const auto& all = sorting->categories().all();
         for (const QString& id : m_values.keys())
         {
-            if (std::none_of(all.begin(), all.end(),
-                             [&](const auto& c)
-                             {
-                                 return c.id == id.toStdString() && !c.values.empty();
-                             }))
+            const auto matches = [&](const auto& c)
+            {
+                return c.id == id.toStdString() && !c.values.empty();
+            };
+
+            if (std::ranges::none_of(all, matches))
             {
                 m_values.remove(id);
             }
@@ -178,8 +185,6 @@ int MachinesDesk::state() const
     return m_got ? Empty : Loading;
 }
 
-// ---- which are shown ----
-
 void MachinesDesk::setSearch(const QString& s)
 {
     if (s == m_search)
@@ -234,11 +239,12 @@ void MachinesDesk::gather()
 {
     m_groups = PushPlanner::groups(m_core->client()->machines());
     m_tags = MachinesModel::tagsOf(m_core->client()->machines());
-    m_tags.removeIf(
-        [this](const QString& t)
-        {
-            return m_core->sorting()->isValue(t);
-        }); // a category's values have a filter of their own
+    const auto l1 = [this](const QString& t)
+    {
+        return m_core->sorting()->isValue(t);
+    };
+
+    m_tags.removeIf(l1); // a category's values have a filter of their own
 }
 
 QVariantList MachinesDesk::categories() const
@@ -332,12 +338,14 @@ void MachinesDesk::applyValues()
 
         for (const auto& c : m_core->sorting()->categories().all())
         {
-            if (v.none && c.id == it.key().toStdString())
+            if (!v.none || c.id != it.key().toStdString())
             {
-                for (const auto& one : c.values)
-                {
-                    v.tags << QString::fromStdString(c.tag(one));
-                }
+                continue;
+            }
+
+            for (const auto& one : c.values)
+            {
+                v.tags << QString::fromStdString(c.tag(one));
             }
         }
 
@@ -525,7 +533,8 @@ void MachinesDesk::setFound(const QString& text, bool wrong, bool stale)
     emit changed();
 }
 
-// The server judges a condition. Until it has answered nothing is listed, so nothing can be chosen that it does not hold for.
+// The server judges a condition. Until it has answered nothing is listed, so nothing can be chosen that it does not
+// hold for.
 void MachinesDesk::judge()
 {
     m_typing.stop();
@@ -620,8 +629,6 @@ void MachinesDesk::showOnly(const QString& status)
     setStatus(status);
 }
 
-// ---- those chosen ----
-
 QStringList MachinesDesk::names(const QStringList& ids) const
 {
     QStringList out;
@@ -646,11 +653,12 @@ QVariantList MachinesDesk::chosenBy() const
     const QStringList ids = m_list.chosen();
     for (const char* presence : { "Online", "Stale", "Offline" })
     {
-        const auto n = std::count_if(ids.begin(), ids.end(),
-                                     [&](const QString& id)
-                                     {
-                                         return machine(id).value(u"presence").toString() == QLatin1String(presence);
-                                     });
+        const auto matches = [&](const QString& id)
+        {
+            return machine(id).value(u"presence").toString() == QLatin1String(presence);
+        };
+
+        const auto n = std::ranges::count_if(ids, matches);
         if (n > 0)
         {
             out << QVariantMap
@@ -702,11 +710,12 @@ QString MachinesDesk::whyNotForget() const
     }
 
     const QStringList ids = m_list.chosen();
-    const bool gone = std::all_of(ids.begin(), ids.end(),
-                                  [this](const QString& id)
-                                  {
-                                      return machine(id).value(u"presence").toString() == u"Offline";
-                                  });
+    const auto matches = [this](const QString& id)
+    {
+        return machine(id).value(u"presence").toString() == u"Offline";
+    };
+
+    const bool gone = std::ranges::all_of(ids, matches);
     return gone ? QString() : tr("Only for machines that are offline.");
 }
 
@@ -808,7 +817,8 @@ void MachinesDesk::askToForget()
     }
 
     m_forgetting = m_list.chosen();
-    const QString all = ConsoleCore::forgetQuestion(names(m_forgetting)), title = tr("Forget %1?").arg(chosenText());
+    const QString all = ConsoleCore::forgetQuestion(names(m_forgetting));
+    const QString title = tr("Forget %1?").arg(chosenText());
     emit forgetAsked(title, all.startsWith(title) ? all.mid(title.size()).trimmed() : all);
 }
 
@@ -832,8 +842,6 @@ void MachinesDesk::exportCsv()
         m_core->saveCsv(path, csv);
     }
 }
-
-// ---- as it was left ----
 
 void MachinesDesk::saveView(QSettings& to) const
 {

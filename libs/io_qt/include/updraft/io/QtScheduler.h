@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtScheduler.h                                                                       |
+// | Description: io::Scheduler on the Qt event loop of the thread that creates it.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/io_qt/Export.h"
 #include "updraft/io/Scheduler.h"
+#include "updraft/io_qt/Export.h"
 
 #include <QObject>
 

@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WindowsFiles.h                                                                      |
+// | Description: updraftctl fleet netboot windows-files SOURCE --dir DIR [--name PREFIX]: WinPE's    |
+// |              three files (the BCD, boot.sdi, boot.wim) copied out of a Windows install ISO,      |
+// |              named for the downloads folder, with the profile lines that pin them.               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
 #include <vector>
@@ -13,8 +21,12 @@ public:
 private:
     struct Part
     {
-        const char *inIso, *suffix, *key;
+        const char* inIso;
+        const char* suffix;
+        const char* key;
     };
+
+    static int fail(const std::string& msg);
 
     static const Part kParts[3];
     static int copy(const std::string& root, const std::string& dir, const std::string& prefix);

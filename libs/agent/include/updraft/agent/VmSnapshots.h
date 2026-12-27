@@ -1,13 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VmSnapshots.h                                                                       |
+// | Description: Takes, reverts and deletes one VM's snapshots, checking everything first and        |
+// |              reporting what the hypervisor then says is there.                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Snapshots of one VM this agent made: every check before anything is changed, the owner's limits, and afterwards what
-// the hypervisor says is there. A failure half way always names the state the VM was left in. No snapshot is ever
-// deleted to make room for another.
-
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/VmHost.h"
-#include "updraft/base/Json.h"
+#include "updraft/agent/VmPower.h"
+#include "updraft/agent/VmSnapshot.h"
+#include "updraft/agent/VmSnapshotList.h"
+#include "updraft/agent/VmSpace.h"
 #include "updraft/base/Time.h"
+#include "updraft/fleet/VmEntry.h"
 #include "updraft/fleet/Vms.h"
 
 #include <cstdint>
@@ -15,40 +22,23 @@
 #include <string>
 #include <vector>
 
+// Snapshots of one VM this agent made: every check before anything is changed, the owner's limits, and afterwards what
+// the hypervisor says is there. A failure half way always names the state the VM was left in. No snapshot is ever
+// deleted to make room for another.
+
 namespace updraft::agent
 {
-
-struct UPDRAFT_AGENT_EXPORT VmSnapshot
-{
-    enum class Memory
-    {
-        Unknown,
-        Without,
-        With
-    };
-    std::string name;
-    std::string time;                // when this agent took it, ISO 8601 UTC
-    std::int64_t bytes = -1;         // what it added to the VM's files when taken, -1 = not known; its disk grows later
-    Memory memory = Memory::Unknown; // whether the running guest's memory is in it
-};
-
-// The snapshots of a VM as the hypervisor listed them after the agent's last look.
-struct UPDRAFT_AGENT_EXPORT VmSnapshotList
-{
-    int total = 0;                 // all of them, also those someone made by hand
-    std::vector<VmSnapshot> taken; // the ones this agent took, oldest first
-    static base::Json toJson(const VmSnapshotList& l);
-    static std::optional<VmSnapshotList> fromJson(const base::Json& o); // nullopt = not known
-};
 
 class UPDRAFT_AGENT_EXPORT VmSnapshots
 {
 public:
     struct Step
     {
-        std::string code, detail = {}; // code "" = done (or nothing wrong)
-        std::string said = {};         // the output line of a finished op
-        bool stopped = false;          // a revert powered the VM off (also when the revert then failed)
+        // code "" = done (or nothing wrong)
+        std::string code;
+        std::string detail = {};
+        std::string said = {}; // the output line of a finished op
+        bool stopped = false;  // a revert powered the VM off (also when the revert then failed)
         std::optional<VmSnapshotList> list = std::nullopt; // afterwards; nullopt = not known
     };
 

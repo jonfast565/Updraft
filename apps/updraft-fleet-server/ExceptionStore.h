@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ExceptionStore.h                                                                    |
+// | Description: The exceptions operators made from compliance rules.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/db/Database.h"
 #include "updraft/fleet/RuleException.h"
@@ -7,7 +13,8 @@
 #include <utility>
 #include <vector>
 
-// The exceptions operators made from compliance rules. Kept apart from the rules, because saving those rewrites them all.
+// The exceptions operators made from compliance rules. Kept apart from the rules, because saving those rewrites them
+// all.
 class ExceptionStore
 {
 public:

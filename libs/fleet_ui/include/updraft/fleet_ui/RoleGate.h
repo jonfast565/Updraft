@@ -1,15 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RoleGate.h                                                                          |
+// | Description: What the role of whoever is signed in allows, and why not.                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/Session.h"
 #include "updraft/fleet_ui/Export.h"
 
 #include <QObject>
+
 #include <optional>
 
 namespace updraft::fleet_ui
 {
 
-// What the role of whoever is signed in allows, and why not. It is a courtesy: the server refuses the request whatever the
-// console shows.
+// What the role of whoever is signed in allows, and why not. It is a courtesy: the server refuses the request whatever
+// the console shows.
 class UPDRAFT_FLEET_UI_EXPORT RoleGate : public QObject
 {
     Q_OBJECT

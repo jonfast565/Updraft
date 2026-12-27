@@ -1,68 +1,89 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AgentEngine.h                                                                       |
+// | Description: The update engine: polls the signed policy, resolves what each product should run,  |
+// |              then executes install / update / rollback jobs one at a time through the phases     |
+// |              resolve -> download -> verify -> preflight -> install -> health check -> commit (or |
+// |              automatic rollback).                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/BundleRunner.h"
-#include "updraft/github/GitHubClient.h"
-#include "updraft/io/Http.h"
-#include "updraft/github/ReleaseSource.h"
-#include "updraft/agent/ExternalInstaller.h"
-#include "updraft/agent/ReportOutbox.h"
-#include "updraft/agent/PackageCache.h"
-#include "updraft/model/InstallPermit.h"
-#include "updraft/model/PolicyTarget.h"
-#include "updraft/model/StepBack.h"
-#include "updraft/model/SystemReport.h"
-#include "updraft/agent/HoldRule.h"
-#include "updraft/model/Manifest.h"
-#include "updraft/base/SystemStats.h"
-#include "updraft/base/Version.h"
-#include "updraft/model/Policy.h"
-#include "updraft/state/StateDb.h"
-#include "updraft/swap/Swap.h"
-#include "updraft/transfer/DownloadManager.h"
-#include "updraft/uds/Interpreter.h"
-
-#include "updraft/io/Scoped.h"
-#include "updraft/io/Timer.h"
-#include "updraft/agent/SelfUpdate.h"
-#include "updraft/agent/PendingRelease.h"
-#include "updraft/model/InstallGate.h"
-#include "updraft/agent/ScriptRunner.h"
-#include "updraft/agent/ScriptSecrecy.h"
-#include "updraft/agent/InstallLogStream.h"
-#include "updraft/agent/BootServer.h"
-#include "updraft/agent/NearbyFetch.h"
-#include "updraft/agent/NearbyServer.h"
-#include "updraft/agent/CommandIntake.h"
-#include "updraft/agent/TrustKeeper.h"
-#include "updraft/agent/Joining.h"
-#include "updraft/agent/CentralSettings.h"
-#include "updraft/agent/Catalogue.h"
-#include "updraft/agent/SoftwareIcons.h"
-#include "updraft/agent/Chosen.h"
-#include "updraft/agent/Removal.h"
-#include "updraft/model/AcceptedSerials.h"
-#include "updraft/model/SoftwareOffer.h"
-#include "updraft/agent/PackageProducts.h"
-#include "updraft/agent/PackageRunner.h"
-#include "updraft/agent/BackgroundFact.h"
-#include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/AccountKeeper.h"
 #include "updraft/agent/AdminTerms.h"
-#include "updraft/agent/PostureRunner.h"
-#include "updraft/agent/SystemRunner.h"
-#include "updraft/agent/RestartKeeper.h"
-#include "updraft/agent/SelfService.h"
-#include "updraft/agent/MessageKeeper.h"
-#include "updraft/agent/TaskRunner.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/AgentIo.h"
+#include "updraft/agent/BackgroundFact.h"
+#include "updraft/agent/BootServer.h"
+#include "updraft/agent/BundleRunner.h"
+#include "updraft/agent/Catalogue.h"
+#include "updraft/agent/CentralSettings.h"
+#include "updraft/agent/Chosen.h"
+#include "updraft/agent/CommandIntake.h"
 #include "updraft/agent/DeskBroker.h"
-#include "updraft/agent/ManageBroker.h"
-#include "updraft/agent/TerminalBroker.h"
-#include "updraft/agent/WakeLine.h"
-#include "updraft/agent/WakeSender.h"
+#include "updraft/agent/DiskCollector.h"
+#include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent/ExternalResult.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
-#include <thread>
+#include "updraft/agent/HoldRule.h"
+#include "updraft/agent/InstallLogStream.h"
+#include "updraft/agent/Joining.h"
+#include "updraft/agent/ManageBroker.h"
+#include "updraft/agent/MessageKeeper.h"
+#include "updraft/agent/NearbyFetch.h"
+#include "updraft/agent/NearbyServer.h"
+#include "updraft/agent/PackageCache.h"
+#include "updraft/agent/PackageProducts.h"
+#include "updraft/agent/PackageRunner.h"
+#include "updraft/agent/PendingRelease.h"
+#include "updraft/agent/PostureRunner.h"
+#include "updraft/agent/ProductConfig.h"
+#include "updraft/agent/Reboot.h"
+#include "updraft/agent/Removal.h"
+#include "updraft/agent/ReportOutbox.h"
+#include "updraft/agent/RestartKeeper.h"
+#include "updraft/agent/ScriptChunk.h"
+#include "updraft/agent/ScriptResult.h"
+#include "updraft/agent/ScriptSecrecy.h"
+#include "updraft/agent/SelfService.h"
+#include "updraft/agent/SelfUpdate.h"
+#include "updraft/agent/SoftwareIcons.h"
+#include "updraft/agent/SystemRunner.h"
+#include "updraft/agent/TaskRunner.h"
+#include "updraft/agent/TerminalBroker.h"
+#include "updraft/agent/TrustKeeper.h"
+#include "updraft/agent/VmRunner.h"
+#include "updraft/agent/WakeLine.h"
+#include "updraft/agent/WakeSender.h"
+#include "updraft/base/SystemStats.h"
+#include "updraft/base/Version.h"
+#include "updraft/github/GitHubClient.h"
+#include "updraft/github/ReleaseSource.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/ScopedHttpClient.h"
+#include "updraft/io/ScopedScheduler.h"
+#include "updraft/io/Timer.h"
+#include "updraft/model/AcceptedSerials.h"
+#include "updraft/model/Artifact.h"
+#include "updraft/model/AssignedRecord.h"
+#include "updraft/model/GoingBack.h"
+#include "updraft/model/InstallGate.h"
+#include "updraft/model/InstallPermit.h"
+#include "updraft/model/Manifest.h"
+#include "updraft/model/PackageTarget.h"
+#include "updraft/model/Policy.h"
+#include "updraft/model/PolicyTarget.h"
+#include "updraft/model/Resolution.h"
+#include "updraft/model/ResolveContext.h"
+#include "updraft/model/SoftwareOffer.h"
+#include "updraft/model/SystemReport.h"
+#include "updraft/state/ProductRecord.h"
+#include "updraft/state/StateDb.h"
+#include "updraft/swap/SwapPlan.h"
+#include "updraft/transfer/DownloadManager.h"
+#include "updraft/uds/Host.h"
+#include "updraft/uds/RunResult.h"
+
 #include <atomic>
 #include <deque>
 #include <functional>
@@ -71,23 +92,10 @@
 #include <random>
 #include <set>
 #include <string>
+#include <thread>
 
 namespace updraft::agent
 {
-
-// What the engine runs on, from its host: both must outlive the engine. Under a Qt event loop io::QtNetwork provides
-// them; a Qt-free host gives an io::EventLoop and a curl client.
-struct AgentIo
-{
-    io::HttpClient& http;
-    io::Scheduler& scheduler;      // the engine's thread
-    std::function<bool()> metered; // whether the connection is metered now; empty: never
-    RelayConnector
-        relay = {}; // how to join the fleet server's relay for a terminal, or for services and logs; empty: none of them
-    io::Reactor* reactor =
-        nullptr; // the same thread's, for the boot helper's socket; none: this agent has no boot helper
-    manage::Machine::Make machine = {}; // tests: whose services and processes; empty: this one's
-};
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
 // update / rollback jobs one at a time through the phases
@@ -122,18 +130,19 @@ public:
     // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
     // A signed command accepted this licence for `product` (until the agent restarts); it adds to those of the grant.
     void acceptLicense(const std::string& product, const std::string& licence);
-    // run-script commands: why one may not start now ("" = it may: scripts-off | interpreter | busy), then start it on its own
-    // thread. Its output is reported as it arrives and its result when it ends.
+    // run-script commands: why one may not start now ("" = it may: scripts-off | interpreter | busy), then start it on
+    // its own thread. Its output is reported as it arrives and its result when it ends.
     std::string scriptRefusal(const fleet::Script& script) const;
     bool startScript(const fleet::Command& command);
-    // A signed fetch: downloads-off, host, size or busy (the queue is full; "" = it may start). startFetch runs it in the
-    // background, or queues it behind the fetch already running.
+    // A signed fetch: downloads-off, host, size or busy (the queue is full; "" = it may start). startFetch runs it in
+    // the background, or queues it behind the fetch already running.
     std::string fetchRefusal(const fleet::Fetch& fetch) const;
     bool startFetch(const fleet::Command& command);
 
     bool fetchWaits(const std::string& commandId) const { return m_fetchQueue.holds(commandId); }
 
-    // A signed netboot: netboot-off, the boot server's problem (needs-system, boot-helper, interface, dnsmasq...) or file.
+    // A signed netboot: netboot-off, the boot server's problem (needs-system, boot-helper, interface, dnsmasq...) or
+    // file.
     std::string netbootRefusal(const fleet::Netboot& netboot) const;
     bool startNetboot(const fleet::Command& command);
 
@@ -141,32 +150,39 @@ public:
 
     const BootServer* bootServer() const { return m_bootServer.get(); }
 
-    // The software portal (Software.cpp): what the catalogue offers this machine, and what a person at it may do with each package. Every
+    // The software portal (Software.cpp): what the catalogue offers this machine, and what a person at it may do with
+    // each package. Every
     // "why not" is a short code; "" = it may be done now.
     struct Offer
     {
         std::string id;
-        std::string state;              // available | installed | update | working | waiting | unavailable | withdrawn
-        bool system = false;            // a package of the operating system's package manager
-        std::string installed, version; // what is here, and what would be
-        std::string install, remove, request;
+        std::string state;   // available | installed | update | working | waiting | unavailable | withdrawn
+        bool system = false; // a package of the operating system's package manager
+                             // what is here, and what would be
+        std::string installed;
+        std::string version;
+        std::string install;
+        std::string remove;
+        std::string request;
         std::string assign; // why the fleet can't put it here
     };
 
     base::Json portal(std::size_t offset) const;           // the packages from there on, as many as fit one answer
     base::Json portalPackage(const std::string& id) const; // everything about one; empty when it is not shown here
-    // The picture of a package, by the SHA-256 its summary names: {icon, png (base64)}, {icon, coming} until the event softwareIcon {icon, ok}, or
+    // The picture of a package, by the SHA-256 its summary names: {icon, png (base64)}, {icon, coming} until the event
+    // softwareIcon {icon, ok}, or
     // {icon} when it can't be had. Empty: the catalogue names no such picture.
     base::Json portalIcon(const std::string& icon);
     std::string portalInstall(const std::string& id);
     std::string portalRemove(const std::string& id);
     std::string portalRequest(const std::string& id, const std::string& note);
-    // An install of something the catalogue lets in is a choice of it. "" = it does; no-product, not-granted or system-package.
+    // An install of something the catalogue lets in is a choice of it. "" = it does; no-product, not-granted or
+    // system-package.
     std::string offerRefusal(const std::string& product) const;
     bool installLater(const fleet::Command& command); // after the next look at the catalogue, which may be newer
     std::vector<std::string> productNames() const;
-    // Takes a product off this machine: "" when it is under way, else why not. `command`: the signed one that asked, whose result then
-    // follows for a system package (*later).
+    // Takes a product off this machine: "" when it is under way, else why not. `command`: the signed one that asked,
+    // whose result then follows for a system package (*later).
     std::string uninstall(const std::string& product, const std::string& command, bool* later);
 
     const Catalogue& catalogue() const { return *m_catalogue; }
@@ -212,7 +228,8 @@ public:
 
     base::TimePoint now() const { return m_now(); }
 
-    // How this machine is restarted, and as whom the agent runs: tests replace it before start(), so none ever restarts one.
+    // How this machine is restarted, and as whom the agent runs: tests replace it before start(), so none ever restarts
+    // one.
     struct Restarter
     {
         std::function<std::string()> restart = &Reboot::run;
@@ -250,9 +267,9 @@ public:
     void setPaused(bool paused); // pauses automatic work; manual jobs still run
 
     // Stop, pause or resume one piece of work: what a signed command started (by its id: a script, a fetch running or
-    // waiting, an install running or waiting, a packages command waiting) or, for the tray app, the install job `jobId`.
-    // Only what can be undone is stopped (an install rolls back; a vendor installer, a package manager or a hypervisor
-    // tool already running is not cut off). A pause lasts until resume or stop, or until `until` (at most
+    // waiting, an install running or waiting, a packages command waiting) or, for the tray app, the install job
+    // `jobId`. Only what can be undone is stopped (an install rolls back; a vendor installer, a package manager or a
+    // hypervisor tool already running is not cut off). A pause lasts until resume or stop, or until `until` (at most
     // kMaxPauseHours away), when the work goes on by itself; it does not outlive the agent.
     struct WorkAnswer
     {
@@ -312,7 +329,8 @@ public:
         m_postureCollect = std::move(collect);
     } // before start()
 
-    // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
+    // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered
+    // connection".
     std::string deferralReason() const;
 
     bool busy() const { return m_job != nullptr || !m_queue.empty() || m_checking; }
@@ -345,7 +363,8 @@ private:
         bool approved = false;    // ask mode: the user approved it (or the policy's grace period ran out)
         int forceAfterHours = -1; // from the policy's channel: how long it may wait for approval
         std::string
-            prestage; // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
+            // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
+            prestage;
         std::string logId;  // report.install_logs: the fleet command that asked for it ("" = a log id of its own)
         bool held = false;  // paused by a signed command while it waits: pump() passes over it
         std::string undoes; // goes back from this version, whose health check failed
@@ -377,7 +396,9 @@ private:
 
     struct WorkHandlers
     {
-        WorkHandler stop, pause, resume;
+        WorkHandler stop;
+        WorkHandler pause;
+        WorkHandler resume;
     };
 
     static const std::map<WorkKind, WorkHandlers>& workHandlers();
@@ -427,7 +448,8 @@ private:
 
     static std::string leaseKey(const WorkRef& w) { return w.job ? "job:" + std::to_string(w.job) : w.command; }
 
-    // agent.json's, else one chosen from the catalogue: allProducts() has copies, because a choice can go while they are looked through.
+    // agent.json's, else one chosen from the catalogue: allProducts() has copies, because a choice can go while they
+    // are looked through.
     const ProductConfig* productConfig(const std::string& name) const;
     std::vector<ProductConfig> allProducts() const;
     bool managed(const std::string& name) const; // named in agent.json, or the agent itself
@@ -442,8 +464,9 @@ private:
     void bringWindowBack(); // after it closed itself for its own update
     void noteOwnVersion();
 
+    // looked up once for all packages
     struct Here
-    {                                 // looked up once for all packages
+    {
         std::optional<Policy> policy; // none: nothing new may be installed now
         std::string manager;          // the system's package manager, "" = none is used
     };
@@ -519,7 +542,8 @@ private:
     }
 
     bool hasJobFor(const std::string& product) const;
-    // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked again before it starts.
+    // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked
+    // again before it starts.
     bool stillWanted(const Spec& spec) const;
     void dropUnwanted();
     static std::string jobKind(const Resolution& res); // install, update, rollback or "" for the policy's answer
@@ -531,7 +555,8 @@ private:
     void releaseUnwanted(const std::string& product, const std::set<std::string>& wanted);
     bool enqueue(const Spec& spec, std::string* err);
     std::string refusedByPolicy(const std::string& product, const base::Version& v) const;
-    // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
+    // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why
+    // not.
     std::string undoRefusal(const std::string& product, const base::Version& from, const base::Version& to) const;
     void pump();
     int waitingJobs() const;
@@ -561,7 +586,13 @@ private:
     struct InstallWork
     {
         int id;
-        std::string pkg, sha, from, instDir, dbFile, stateDir, mode;
+        std::string pkg;
+        std::string sha;
+        std::string from;
+        std::string instDir;
+        std::string dbFile;
+        std::string stateDir;
+        std::string mode;
         AgentConfig cfg;
         std::atomic<bool>* cancel;
         std::atomic<bool>* pause;
@@ -597,16 +628,20 @@ private:
                   base::Json extra = {});
 
 protected: // for tests
-    // record: what was done to this machine, by whom, and what came of it; always kept. log: the rest, from the owner's log.level up.
+    // record: what was done to this machine, by whom, and what came of it; always kept. log: the rest, from the owner's
+    // log.level up.
     void record(const std::string& level, const std::string& product, const std::string& message);
     void said(const std::string& level, const std::string& product, const std::string& message);
     void log(const std::string& level, const std::string& product, const std::string& message);
 
 private:
+    static std::string downloadName(const std::string& url);
+
     void pruneCache(const std::string& product);
     PendingRelease pending(const std::string& product) const; // the release waiting for approval (empty = none)
     void setPending(const std::string& product, const PendingRelease& p);
-    // The package is downloaded and verified but must not be installed yet. reason: approval | window | scheduled | rollout | next.
+    // The package is downloaded and verified but must not be installed yet. reason: approval | window | scheduled |
+    // rollout | next.
     void holdReady(Job& j, const std::string& reason, const std::optional<base::TimePoint>& until);
 
     // What the policy says about a product's target (kept from the last time the policy was applied)
@@ -640,13 +675,15 @@ private:
     bool awaitsFirstPolicy(const base::Error& e) const;
     void maybeQueueWake();
     void
-    maybeQueueTelemetry(); // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
+    // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
+    maybeQueueTelemetry();
     void maybeQueueDisks();
     void maybeQueueSystem();
     void maybeQueueAccounts();
     void queueAdminTerms(); // those there are or were lately; nothing on a machine that never had any
     void
-    startAccountKeeper(); // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
+    // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
+    startAccountKeeper();
     bool postureReady(base::TimePoint now); // false while it is being collected; the report waits for it
     // Looks for a newer trust file at the update source, then goes on, whatever came of it.
     void fetchTrust(std::function<void()> then);
@@ -655,7 +692,8 @@ private:
     void fetchPolicy();
     void maybeQueueTrust();
     base::Json stateOf(const ProductConfig& pc) const;
-    // report.commands: envelopes from the server's reply; each is verified (accounts and rights, expiry, serial, target) before it runs
+    // report.commands: envelopes from the server's reply; each is verified (accounts and rights, expiry, serial,
+    // target) before it runs
     void handleCommands(const base::Json& envelopes);
     base::Json::Object commandFields() const; // what this machine tells the server so it knows which commands to send
     void startWakeLine();
@@ -840,7 +878,9 @@ private:
     std::map<int, EventListener> m_eventListeners;
     std::map<int, std::function<void()>> m_idleListeners;
     int m_nextListener = 1;
-    bool m_checking = false, m_checkAgain = false; // m_checkAgain: something was published while one was under way
+    // m_checkAgain: something was published while one was under way
+    bool m_checking = false;
+    bool m_checkAgain = false;
     std::chrono::steady_clock::time_point m_checkBegan{};
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;

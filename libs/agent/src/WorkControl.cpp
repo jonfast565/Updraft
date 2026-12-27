@@ -2,8 +2,8 @@
 // a handler for each op; what a kind cannot do safely it refuses with a reason, so a command never claims more than
 // happened. An install stops only where it can roll back; a running package manager, vendor installer or hypervisor
 // tool is never cut off part-way.
-#include "updraft/agent/AgentEngine.h"
 #include "EngineJob.h"
+#include "updraft/agent/AgentEngine.h"
 
 #include "updraft/base/Process.h"
 
@@ -139,11 +139,12 @@ AgentEngine::WorkKind AgentEngine::workOf(const WorkRef& w) const
         return WorkKind::Install;
     }
 
-    if (std::any_of(m_queue.begin(), m_queue.end(),
-                    [&](const Spec& s)
-                    {
-                        return s.logId == id;
-                    }))
+    const auto hasLogId = [&](const Spec& s)
+    {
+        return s.logId == id;
+    };
+
+    if (std::ranges::any_of(m_queue, hasLogId))
     {
         return WorkKind::InstallQueued;
     }
@@ -266,14 +267,13 @@ void AgentEngine::reportPaused(const std::string& commandId, bool paused, const 
     }
 
     queueCommandResult(commandId, "applied", paused ? "paused" : goingCode);
-    m_scheduler->post(
-        [this]
-        {
-            flushReports();
-        });
-}
+    const auto path = [this]
+    {
+        flushReports();
+    };
 
-// ---------------------------------------------------------------- scripts
+    m_scheduler->post(path);
+}
 
 // Its final result follows when it has ended (failed, "cancelled"); the whole process group goes, paused or not.
 AgentEngine::WorkAnswer AgentEngine::scriptStop(const WorkRef&)
@@ -321,8 +321,6 @@ void AgentEngine::onScriptPaused(const std::string& commandId, bool paused)
            "command " + commandId + " (run-script): " + (paused ? "paused, with its time limit" : "going again"));
     reportPaused(commandId, paused, "started");
 }
-
-// ---------------------------------------------------------------- fetches
 
 // Ends as failed ("cancelled"); the .part file stays, so a later fetch of the same signed file resumes it.
 AgentEngine::WorkAnswer AgentEngine::fetchStop(const WorkRef&)
@@ -391,8 +389,6 @@ AgentEngine::WorkAnswer AgentEngine::queuedFetchGo(const WorkRef& w)
     startNextFetch();
     return {};
 }
-
-// ---------------------------------------------------------------- installs
 
 // A vendor installer, a self-update hand-off and a health check cannot be undone from here once they run.
 std::string AgentEngine::installSafety(const Job& j) const
@@ -531,27 +527,30 @@ void AgentEngine::onInstallHolding(Job& j, bool holding)
 
 AgentEngine::Spec* AgentEngine::queuedSpec(const std::string& commandId)
 {
-    const auto it = std::find_if(m_queue.begin(), m_queue.end(),
-                                 [&](const Spec& s)
-                                 {
-                                     return s.logId == commandId;
-                                 });
+    const auto hasLogId = [&](const Spec& s)
+    {
+        return s.logId == commandId;
+    };
+
+    const auto it = std::ranges::find_if(m_queue, hasLogId);
     return it == m_queue.end() ? nullptr : &*it;
 }
 
 AgentEngine::WorkAnswer AgentEngine::queuedInstallStop(const WorkRef& w)
 {
-    std::erase_if(m_queue,
-                  [&](const Spec& s)
-                  {
-                      return s.logId == w.command;
-                  });
+    const auto hasLogId = [&](const Spec& s)
+    {
+        return s.logId == w.command;
+    };
+
+    std::erase_if(m_queue, hasLogId);
     queueCommandResult(w.command, "failed", "cancelled");
-    m_scheduler->post(
-        [this]
-        {
-            flushReports();
-        });
+    const auto path = [this]
+    {
+        flushReports();
+    };
+
+    m_scheduler->post(path);
     emitEvent("stateChanged", status());
     return {};
 }
@@ -584,8 +583,6 @@ AgentEngine::WorkAnswer AgentEngine::queuedInstallGo(const WorkRef& w)
     pump();
     return {};
 }
-
-// ---------------------------------------------------------------- packages waiting their turn
 
 AgentEngine::WorkAnswer AgentEngine::queuedPackagesStop(const WorkRef& w)
 {
@@ -620,14 +617,10 @@ AgentEngine::WorkAnswer AgentEngine::queuedPackagesGo(const WorkRef& w)
     return {};
 }
 
-// ---------------------------------------------------------------- a planned restart
-
 AgentEngine::WorkAnswer AgentEngine::restartStop(const WorkRef& w)
 {
     return m_restarts->cancel(w.command) ? WorkAnswer{} : WorkAnswer{ "not-stoppable" };
 }
-
-// ---------------------------------------------------------------- scheduled scripts
 
 // No more runs. One that is under way has an id of its own and goes on.
 AgentEngine::WorkAnswer AgentEngine::taskStop(const WorkRef& w)
@@ -650,8 +643,6 @@ AgentEngine::WorkAnswer AgentEngine::collectStop(const WorkRef&)
     m_bundles->cancel();
     return {};
 }
-
-// ---------------------------------------------------------------- what is under way
 
 // The operations the agent would take now, so a window offers only those (it still shows the answer to any refusal).
 base::Json AgentEngine::canDo(bool stop, bool pause, bool resume)
@@ -678,7 +669,8 @@ base::Json AgentEngine::canDo(bool stop, bool pause, bool resume)
 
 base::Json AgentEngine::installWork(const Job& j) const
 {
-    const bool safe = installSafety(j).empty(), held = j.holding || j.downloadPaused;
+    const bool safe = installSafety(j).empty();
+    const bool held = j.holding || j.downloadPaused;
     const bool pausable = !j.pause && !j.downloadPaused && (j.phase == "download" || (j.phase == "install" && safe));
     base::Json o;
     o.set("command", j.spec.logId)

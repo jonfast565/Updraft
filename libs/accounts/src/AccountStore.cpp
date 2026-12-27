@@ -1,8 +1,14 @@
 #include "updraft/accounts/AccountStore.h"
 
-#include "updraft/accounts/ClientGrant.h"
+#include "updraft/accounts/Account.h"
+#include "updraft/accounts/Session.h"
+
+#include "updraft/accounts/AccessKeyStore.h"
+#include "updraft/accounts/ClientGrantStore.h"
+#include "updraft/accounts/Roles.h"
+#include "updraft/base/Base32.h"
 #include "updraft/base/Crypto.h"
-#include "updraft/base/TextCodec.h"
+#include "updraft/db/Transaction.h"
 
 namespace updraft::accounts
 {
@@ -28,17 +34,17 @@ Value orNull(const std::string& s)
     return s.empty() ? Value() : Value(s);
 }
 
-std::int64_t flag(bool b)
+} // namespace
+
+std::int64_t AccountStore::flag(bool b)
 {
     return b ? 1 : 0;
 }
 
-std::string fromBase32(const std::string& text)
+std::string AccountStore::fromBase32(const std::string& text)
 {
     return base::Base32::decode(text).value_or(std::string());
 }
-
-} // namespace
 
 std::string AccountStore::hashOf(const std::string& secret)
 {

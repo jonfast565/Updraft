@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NotesPane.h                                                                         |
+// | Description: A text to read, with a scroll bar.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ScrollBar.h"
 
@@ -24,7 +30,8 @@ public:
 private:
     void scrolled();
     WindowPtr m_window;
-    Rect m_frame, m_inside;
+    Rect m_frame;
+    Rect m_inside;
     ScrollBar m_bar;
     TEHandle m_text = nullptr;
 };

@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        InstallerSniffer.h                                                                  |
+// | Description: What kind of vendor's installer a file is, from its name and a look inside.         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/model/InstallerSpec.h"
 #include "updraft/packager/Export.h"
-#include "updraft/model/Manifest.h"
 
 #include <optional>
 #include <string>

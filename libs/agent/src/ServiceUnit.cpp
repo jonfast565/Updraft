@@ -1,5 +1,7 @@
 #include "updraft/agent/ServiceUnit.h"
 
+#include "updraft/agent/ServiceSpec.h"
+
 #include "updraft/base/Plist.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/SystemRules.h"

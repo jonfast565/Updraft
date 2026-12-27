@@ -1,13 +1,24 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountsApi.h                                                                       |
+// | Description: The fleet server's front door: every /admin/ request passes admit() before a        |
+// |              handler sees it, checked against accounts::EndpointTable.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "MayApprove.h"
+#include "Caller.h"
 #include "ClientGrants.h"
+#include "MayApprove.h"
 #include "updraft/accounts/AccessKey.h"
+#include "updraft/accounts/AccessKeyStore.h"
 #include "updraft/accounts/AccountAdmin.h"
-#include "updraft/accounts/EndpointTable.h"
+#include "updraft/accounts/Endpoint.h"
 #include "updraft/accounts/PasswordSignIn.h"
 #include "updraft/accounts/SignInGuard.h"
 #include "updraft/accounts/SsoSignIn.h"
+#include "updraft/base/Result.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include <functional>
 #include <map>
@@ -16,65 +27,27 @@
 #include <set>
 #include <string>
 
-// Who is making a request.
-struct Caller
-{
-    enum class Kind
-    {
-        Nobody,
-        SharedToken,
-        Person,
-        Lapsed,
-        Program
-    }; // Lapsed: a company sign-in the provider must confirm again. Program: with a person's access key or connected by them, at /mcp only
-    Kind kind = Kind::Nobody;
-    updraft::accounts::Account account; // Person, Lapsed and Program: whose key it is
-    updraft::accounts::Session session;
-    updraft::accounts::AccessKey key; // Program
-    bool client = false;              // Program: connected on the sign-in page (ClientGrants.h), not with an access key
-    std::string owes;                 // "password" or "two-factor": what must be settled before anything else
-
-    updraft::accounts::Role role() const
-    {
-        return kind == Kind::SharedToken ? updraft::accounts::Role::Admin : account.role;
-    }
-
-    // Whether they may read what is for operators: script texts, output.
-    bool readsScripts() const
-    {
-        return updraft::accounts::Roles::covers(role(), updraft::accounts::Role::Operator) &&
-               (kind != Kind::Program || key.may(updraft::accounts::KeyScope::Private));
-    }
-
-    // How an action is attributed: the user name, "alex via key laptop", "alex via client Claude Code (claude.ai)", or "shared admin token".
-    std::string label() const
-    {
-        return kind == Kind::SharedToken ? "shared admin token"
-               : kind == Kind::Program   ? account.name + (client ? " via client " : " via key ") + key.name
-                                         : account.name;
-    }
-};
-
 // The fleet server's front door: every /admin/ request passes admit() before a handler sees it, checked against
 // accounts::EndpointTable. It answers the sign-in, session, account and settings endpoints itself:
 //
 //   GET  /admin/sign-in                     {"password": bool, "sso": {"name"} | null}     (open)
-//   POST /admin/session                     {"user", "password", "device"?, "client"?} -> a session, or {"code_required", "challenge"}
-//   POST /admin/session/code                {"challenge", "code"}                     -> a session (a code or a recovery code)
-//   POST /admin/session/sso/start|finish    see accounts::SsoSignIn
+//   POST /admin/session                     {"user", "password", "device"?, "client"?} -> a session, or
+//   {"code_required", "challenge"} POST /admin/session/code                {"challenge", "code"}                     ->
+//   a session (a code or a recovery code) POST /admin/session/sso/start|finish    see accounts::SsoSignIn
 //   POST /admin/session/renew               asks the company's provider again          -> {"renew_in"}
 //   GET|DELETE /admin/session               who is signed in; sign out                 -> {"sign_out_url"?}
 //   POST /admin/session/password            {"current", "new"}: ends every session     -> a new session
-//   POST /admin/session/confirm             {"code"}: a second factor for the next 15 minutes, for whatever makes the server sign
-//   POST /admin/session/two-factor[/confirm|/remove|/recovery-codes], PUT /admin/session/operator-key
-//   GET|POST /admin/access-keys, DELETE /admin/access-keys/<id>: {"password", "name", "scopes": ["read"], "days"} -> {"id", "key"}, shown this once
-//   GET  /admin/session/all, DELETE /admin/session/all/<id>
-//   GET|POST /admin/accounts, PUT /admin/accounts/<id> (one change), POST /admin/accounts/<id>/password|reset-two-factor|link,
-//   GET  /admin/accounts/<id>/sessions, DELETE /admin/accounts/<id>/sessions/<id>, GET|PUT /admin/settings
+//   POST /admin/session/confirm             {"code"}: a second factor for the next 15 minutes, for whatever makes the
+//   server sign POST /admin/session/two-factor[/confirm|/remove|/recovery-codes], PUT /admin/session/operator-key
+//   GET|POST /admin/access-keys, DELETE /admin/access-keys/<id>: {"password", "name", "scopes": ["read"], "days"} ->
+//   {"id", "key"}, shown this once GET  /admin/session/all, DELETE /admin/session/all/<id>
+//   GET|POST /admin/accounts, PUT /admin/accounts/<id> (one change), POST
+//   /admin/accounts/<id>/password|reset-two-factor|link, GET  /admin/accounts/<id>/sessions, DELETE
+//   //admin/accounts/<id>/sessions/<id>, GET|PUT /admin/settings
 //
-// A session is {"token", "device"?, "user", "role", "owes", "renew_in", ...}; the token goes in "Authorization: Bearer".
-// Signing in decides who may use this API. Agents go by signatures and never see an account, a role or a session;
-// what a sign-in can cause is a signature by the server's own account (ServerApprover).
+// A session is {"token", "device"?, "user", "role", "owes", "renew_in", ...}; the token goes in "Authorization:
+// Bearer". Signing in decides who may use this API. Agents go by signatures and never see an account, a role or a
+// session; what a sign-in can cause is a signature by the server's own account (ServerApprover).
 //
 // Not thread-safe: everything runs inside the server's lock (Exclusive), the workers' last steps too.
 class AccountsApi
@@ -94,7 +67,8 @@ public:
         std::function<void(const Request&, bool signedIn, const std::string& why)>
             refused; // turned away: not signed in, or not that role
         updraft::base::PasswordHash::Cost passwordCost;
-        std::int64_t idleSeconds = 12 * 3600, absoluteSeconds = 7 * 24 * 3600;
+        std::int64_t idleSeconds = 12 * 3600;
+        std::int64_t absoluteSeconds = 7 * 24 * 3600;
         // tests
         std::function<std::int64_t()> now; // Unix seconds
         updraft::accounts::RateLimiter::Clock clock;
@@ -111,15 +85,16 @@ public:
                const Caller& c); // `c`: from whoIs() or program(), for this very request
     // The one place that says who is making a request; for attribution and for anything derived from a session.
     Caller whoIs(const Request& r) const;
-    // Whose access key or connection a program shows. Nowhere but at /mcp: whoIs() knows neither, and this knows no session and no shared token.
+    // Whose access key or connection a program shows. Nowhere but at /mcp: whoIs() knows neither, and this knows no
+    // session and no shared token.
     Caller program(const Request& r) const;
     // Why a program with this key may not use that endpoint, "" = it may.
     static std::string programProblem(const updraft::accounts::Endpoint& e, const Caller& c);
 
     bool safeChannel(const Request& r) const { return (m_opt.https || r.peer.loopback) && !r.openBefore; }
 
-    // Whether whoever made something earlier may still use it: a session that goes on, of an account with that role or more,
-    // or (both "") the shared token.
+    // Whether whoever made something earlier may still use it: a session that goes on, of an account with that role or
+    // more, or (both "") the shared token.
     bool stillAllowed(updraft::accounts::Role role, const std::string& account, const std::string& session) const;
     void record(const std::string& kind, const Request& r, const std::string& subject, const std::string& detail) const;
 
@@ -139,7 +114,6 @@ public:
 
     updraft::accounts::AccountStore& store() { return m_store; }
 
-    // ---- for the sign-in page of programs (OAuthDoor.h) ----
     Caller personFor(const std::string& token) const; // whose session that is
 
     const updraft::accounts::SsoConfig* company() const { return m_sso ? &m_sso->config() : nullptr; }
@@ -158,6 +132,10 @@ public:
     ClientGrants& clients() { return m_clients; }
 
 private:
+    static std::string iso(std::int64_t seconds);
+    static std::string bearer(const updraft::http::Request& r);
+    static updraft::base::Json bodyOf(const updraft::http::Request& r);
+
     std::string owedBy(const updraft::accounts::Account& a)
         const; // what a password sign-in must do first: "password", "two-factor" or nothing
     using Json = updraft::base::Json;
@@ -167,7 +145,10 @@ private:
 
     struct Challenge
     {
-        std::string account, device, network, client;
+        std::string account;
+        std::string device;
+        std::string network;
+        std::string client;
         std::string row; // its row in auth_sessions: gone when the account's sessions were ended meanwhile
         std::uint64_t order = 0;
         std::int64_t until = 0;
@@ -242,7 +223,8 @@ private:
     void challenge(const Account& a, const SignInMethod::Result& result, const ResponderPtr& s, const Request& r);
     void openSession(const Account& a, const std::string& method, const SignInMethod::Result& result,
                      const std::string& client, const ResponderPtr& s, const Request& r, Json extra = Json::Object());
-    // After a change that ended every session: a new one of the same kind, no longer and no stronger than the one before.
+    // After a change that ended every session: a new one of the same kind, no longer and no stronger than the one
+    // before.
     void replaceSession(const Caller& before, const std::string& detail, const ResponderPtr& s, const Request& r);
     // A refused try. Anyone can cause any number of them, so only some are recorded one by one and the rest as a count.
     void refusedTry(const std::string& actor, const std::string& subject, const std::string& detail, const Request& r,

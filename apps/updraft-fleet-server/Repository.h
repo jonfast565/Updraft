@@ -1,12 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Repository.h                                                                        |
+// | Description: Takes releases and icons into the update folder that UpdateFolder hands out.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
 #include "FleetTrust.h"
 #include "ServerApprover.h"
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Time.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
@@ -17,18 +24,21 @@
 
 // Takes releases and icons into the update folder that UpdateFolder hands out. Off unless --updates-upload is given.
 //
-//   GET    /admin/releases                       -> {"releases": [{product, version, tag, platforms, bytes, released, by, problem, used}], "bytes", "limit", "upload"}
-//   DELETE /admin/releases/<product>/<tag>       only one that channels.json does not name
-//   POST   /admin/uploads {"manifest", "signature", "tag"}
-//                                                -> {"done": true}, or {"id", "part", "files": [{"name", "size", "have"}]}: what is still needed
-//   PUT    /admin/uploads/<id>/<n>?at=N          the bytes of file n from there on, at most "part" of them -> {"have", "ready"}
-//   DELETE /admin/uploads/<id>                   gives up
+//   GET    /admin/releases                       -> {"releases": [{product, version, tag, platforms, bytes, released,
+//   by, problem, used}], "bytes", "limit", "upload"} DELETE /admin/releases/<product>/<tag>       only one that
+//   channels.json does not name POST   /admin/uploads {"manifest", "signature", "tag"}
+//                                                -> {"done": true}, or {"id", "part", "files": [{"name", "size",
+//                                                "have"}]}: what is still needed
+//   PUT    /admin/uploads/<id>/<n>?at=N          the bytes of file n from there on, at most "part" of them -> {"have",
+//   "ready"} DELETE /admin/uploads/<id>                   gives up
 //   POST   /admin/icons {"png", "plain"}         base64 (model/SoftwareIcon.h) -> {"icon", "icon_plain"}: their SHA-256
 //
-// The manifest comes first, signed by an account that may publish (`release`): it says which files there are, how large, and their SHA-256, and
-// nothing else is taken. The same POST again says what is missing, and when nothing is, puts everything in place, the manifest last. So an
-// upload can stop anywhere and go on later, and a file waits under its SHA-256, whichever release wants it. What is published is never changed; a version can only get more systems (publish::ReleaseJoin).
-// Used under the server's lock, so nothing here takes long: a file that was sent before a restart is checked a piece with each request.
+// The manifest comes first, signed by an account that may publish (`release`): it says which files there are, how
+// large, and their SHA-256, and nothing else is taken. The same POST again says what is missing, and when nothing is,
+// puts everything in place, the manifest last. So an upload can stop anywhere and go on later, and a file waits under
+// its SHA-256, whichever release wants it. What is published is never changed; a version can only get more systems
+// (publish::ReleaseJoin). Used under the server's lock, so nothing here takes long: a file that was sent before a
+// restart is checked a piece with each request.
 class Repository
 {
 public:
@@ -46,7 +56,9 @@ public:
                                    const std::string& rootFile); // "" when they go together
     };
 
-    static constexpr std::size_t kMaxFiles = 200, kMaxWaiting = 20, kMaxReleases = 2000;
+    static constexpr std::size_t kMaxFiles = 200;
+    static constexpr std::size_t kMaxWaiting = 20;
+    static constexpr std::size_t kMaxReleases = 2000;
     static constexpr std::int64_t kCheckAtOnce = 64 * 1024 * 1024;
     static constexpr std::chrono::hours kKeepUnfinished{ 24 * 7 };
 
@@ -67,9 +79,12 @@ public:
     void tick(TimePoint now); // removes uploads nobody went on with, and icons no package has
 
 private:
+    // one that is coming, by its SHA-256
     struct File
-    { // one that is coming, by its SHA-256
-        std::int64_t size = 0, have = 0, checked = 0;
+    {
+        std::int64_t size = 0;
+        std::int64_t have = 0;
+        std::int64_t checked = 0;
         std::unique_ptr<updraft::base::Sha256> hash = std::make_unique<updraft::base::Sha256>();
         bool ready = false;
 
@@ -84,11 +99,18 @@ private:
 
     struct Upload
     {
-        std::string product, version, tag, json, signature;
+        std::string product;
+        std::string version;
+        std::string tag;
+        std::string json;
+        std::string signature;
         std::vector<std::pair<std::string, std::string>> files; // name and SHA-256
         TimePoint touched{};
         bool wants(const std::string& sha256) const;
     };
+
+    static Repository::Answer no(int status, const std::string& why);
+    static bool older(const std::filesystem::path& p, std::chrono::hours than);
 
     Answer list(TimePoint now) const;
     Answer remove(const std::string& product, const std::string& tag, TimePoint now);

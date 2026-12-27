@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptsDesk.h                                                                       |
+// | Description: The Scripts page: what ran on which machine, newest first, with the chosen one's    |
+// |              text, output and checks.                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet_ui/ApprovedScripts.h"
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/ApprovedScripts.h"
+#include "updraft/fleet_ui/ScriptOrigin.h"
 
 namespace updraft::fleet_ui
 {
@@ -184,17 +192,33 @@ private:
     ConsoleCore* m_core;
     LiveTimer m_timer;
     OutputFeed m_feed;
-    RowsModel m_list, m_checks;
+    RowsModel m_list;
+    RowsModel m_checks;
     QJsonArray m_jobs;
     QDateTime m_asOf; // when the server sent them
     QSet<QString> m_chosen;
-    QString m_cursor, m_anchor, m_machine, m_kept, m_problem, m_search;
-    int m_kind = Scripts, m_tab = Script;
-    bool m_onScreen = false, m_known = false, m_gotScript = false, m_tried = false; // m_tried: keys were added since
-    int m_round = 0, m_scriptRound = 0; // answers about something else are dropped
-    QString m_command;                  // whose script is shown
+    QString m_cursor;
+    QString m_anchor;
+    QString m_machine;
+    QString m_kept;
+    QString m_problem;
+    QString m_search;
+    int m_kind = Scripts;
+    int m_tab = Script;
+    // m_tried: keys were added since
+    bool m_onScreen = false;
+    bool m_known = false;
+    bool m_gotScript = false;
+    bool m_tried = false;
+    // answers about something else are dropped
+    int m_round = 0;
+    int m_scriptRound = 0;
+    QString m_command; // whose script is shown
     QByteArray m_body;
-    QString m_language, m_noScript, m_settings, m_sealed;
+    QString m_language;
+    QString m_noScript;
+    QString m_settings;
+    QString m_sealed;
     fleet::Script m_whole;
     ScriptOrigin::Source m_source = ScriptOrigin::Source::None;
 };

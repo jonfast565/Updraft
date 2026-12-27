@@ -1,5 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LinePane.h                                                                          |
+// | Description: One line to type in, with the system's TextEdit.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "AlertButtons.h"
+#include "ButtonLook.h"
+#include "FontStyle.h"
 #include "Platinum.h"
+#include "TabInfo.h"
 
 #include <string>
 
@@ -45,7 +55,9 @@ private:
     Rect m_frame;
     TEHandle m_text;
     std::string m_typed; // behind the dots
-    bool m_visible = false, m_secret = false, m_focus = false;
+    bool m_visible = false;
+    bool m_secret = false;
+    bool m_focus = false;
 };
 
 } // namespace updraft::macos9

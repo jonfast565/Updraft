@@ -17,34 +17,37 @@ namespace
 
 constexpr double kMostGb = 1024.0 * 1024 * 1024; // an exbibyte
 
-double hundredth(double gb)
+} // namespace
+
+double DiskReport::hundredth(double gb)
 {
     return std::floor(gb * 100 + 0.5) / 100;
 } // old computers have disks of 0.1 GB, and a 68K Mac no std::round
 
-bool validSize(const Json& v)
+bool DiskReport::validSize(const Json& v)
 {
     return v.isNumber() && std::isfinite(v.asNumber()) && v.asNumber() >= 0 && v.asNumber() <= kMostGb;
 }
 
 // One plain line of at most `most` characters.
-bool validText(const Json& v, std::size_t most)
+bool DiskReport::validText(const Json& v, std::size_t most)
 {
     return v.isString() && base::Text::utf16Length(v.asString()) <= most &&
            ComputerDetails::tidy(v.asString()) == v.asString();
 }
 
-bool validName(std::string_view name)
+bool DiskReport::validName(std::string_view name)
 {
+    const auto matches = [](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+    };
+
     return !name.empty() && name.size() <= DiskReport::kMaxName && name.front() != '-' && name.back() != '-' &&
-           std::all_of(name.begin(), name.end(),
-                       [](char c)
-                       {
-                           return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
-                       });
+           std::all_of(name.begin(), name.end(), matches);
 }
 
-std::optional<Health> healthFrom(const std::string& name)
+std::optional<Health> DiskReport::healthFrom(const std::string& name)
 {
     for (const Health h : { Health::Good, Health::Failing, Health::Unknown })
     {
@@ -57,7 +60,7 @@ std::optional<Health> healthFrom(const std::string& name)
     return std::nullopt;
 }
 
-bool readVolume(const Json& j, DiskReport::Volume* v)
+bool DiskReport::readVolume(const Json& j, DiskReport::Volume* v)
 {
     if (!j["name"].isString() || !validName(j["name"].asString()) || !validText(j["shown"], DiskReport::kMaxText) ||
         !validSize(j["total_gb"]) || !validSize(j["used_gb"]))
@@ -69,7 +72,7 @@ bool readVolume(const Json& j, DiskReport::Volume* v)
     return v->totalGb > 0 && v->usedGb <= v->totalGb;
 }
 
-bool readDisk(const Json& j, DiskReport::Disk* d)
+bool DiskReport::readDisk(const Json& j, DiskReport::Disk* d)
 {
     const auto health = healthFrom(j["health"].asString());
 
@@ -92,8 +95,6 @@ bool readDisk(const Json& j, DiskReport::Disk* d)
     *d = { j["name"].asString(), j["model"].asString(), j["size_gb"].asNumber(), *health, j["reason"].asString() };
     return true;
 }
-
-} // namespace
 
 int DiskReport::Volume::usedPercent() const
 {
@@ -150,11 +151,12 @@ void DiskReport::add(std::string shown, bool system, double totalGb, double used
 
     const auto taken = [this](const std::string& n)
     {
-        return std::any_of(volumes.begin(), volumes.end(),
-                           [&n](const Volume& v)
-                           {
-                               return v.name == n;
-                           });
+        const auto hasName = [&n](const Volume& v)
+        {
+            return v.name == n;
+        };
+
+        return std::any_of(volumes.begin(), volumes.end(), hasName);
     };
 
     const std::string base = system ? std::string(kSystem) : nameFor(shown);
@@ -172,7 +174,8 @@ void DiskReport::add(std::string shown, bool system, double totalGb, double used
 
 Json DiskReport::toJson() const
 {
-    Json vs = Json::Array{}, ds = Json::Array{};
+    Json vs = Json::Array{};
+    Json ds = Json::Array{};
 
     for (const Volume& v : volumes)
     {
@@ -219,11 +222,12 @@ std::optional<DiskReport> DiskReport::read(const Json& j)
     {
         Volume v;
 
-        if (!readVolume(one, &v) || std::any_of(r.volumes.begin(), r.volumes.end(),
-                                                [&v](const Volume& o)
-                                                {
-                                                    return o.name == v.name;
-                                                }))
+        const auto hasName = [&v](const Volume& o)
+        {
+            return o.name == v.name;
+        };
+
+        if (!readVolume(one, &v) || std::any_of(r.volumes.begin(), r.volumes.end(), hasName))
         {
             return std::nullopt;
         }
@@ -267,11 +271,12 @@ std::map<std::string, Json> DiskReport::facts() const
 
     const auto any = [this](Health h)
     {
-        return std::any_of(disks.begin(), disks.end(),
-                           [h](const Disk& d)
-                           {
-                               return d.health == h;
-                           });
+        auto hasHealth = [h](const Disk& d)
+        {
+            return d.health == h;
+        };
+
+        return std::any_of(disks.begin(), disks.end(), std::move(hasHealth));
     };
 
     out["disks.failing"] = any(Health::Failing) ? "yes" : disks.empty() || any(Health::Unknown) ? "unknown" : "no";

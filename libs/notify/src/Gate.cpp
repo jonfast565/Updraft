@@ -1,5 +1,9 @@
 #include "updraft/notify/Gate.h"
 
+#include "updraft/notify/Category.h"
+#include "updraft/notify/Message.h"
+#include "updraft/notify/Severity.h"
+
 namespace updraft::notify
 {
 
@@ -8,13 +12,13 @@ using namespace std::chrono;
 namespace
 {
 
-std::string catKey(const std::string& id)
-{
-    return "notifications/" + id;
-}
-
 const std::string kMutedKey = "notifications/muted";
 
+}
+
+std::string Gate::catKey(const std::string& id)
+{
+    return "notifications/" + id;
 }
 
 bool Gate::enabled(const std::string& category) const
@@ -77,7 +81,8 @@ std::vector<Message> Gate::admit(const Message& m, base::TimePoint now)
     }
 
     if (int(m_recent.size()) >= kMaxPerMinute)
-    { // over the cap: count it, say so once the minute has passed
+    {
+        // over the cap: count it, say so once the minute has passed
         ++m_overflow;
         m_overflowAction = m.action;
         return {};

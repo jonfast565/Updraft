@@ -30,7 +30,7 @@ bool FleetFields::machineId(const std::string& s)
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
     };
 
-    return s.size() >= 8 && s.size() <= 64 && std::all_of(s.begin(), s.end(), hex);
+    return s.size() >= 8 && s.size() <= 64 && std::ranges::all_of(s, hex);
 }
 
 bool FleetFields::name(const std::string& s, std::size_t max)
@@ -40,7 +40,7 @@ bool FleetFields::name(const std::string& s, std::size_t max)
         return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-';
     };
 
-    return !s.empty() && s.size() <= max && std::all_of(s.begin(), s.end(), ok);
+    return !s.empty() && s.size() <= max && std::ranges::all_of(s, ok);
 }
 
 bool FleetFields::isoTime(const std::string& s)

@@ -1,10 +1,12 @@
 #include "updraft/fleet_ui/RuleForm.h"
 
-#include "updraft/model/FleetAdvice.h"
 #include "updraft/base/Version.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/RuleParser.h"
+#include "updraft/fleet/RuleSchema.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/PushPlanner.h"
+#include "updraft/model/FleetAdvice.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QCoreApplication>
@@ -62,17 +64,19 @@ const struct
     { PackageOp::SystemUpdate, QT_TRANSLATE_NOOP("RuleForm", "Update the operating system") }
 };
 
-QString opName(RuleOp op)
+} // namespace
+
+QString RuleForm::opName(RuleOp op)
 {
     return QString::fromStdString(RuleParser::opName(op));
 }
 
-int languages()
+int RuleForm::languages()
 {
     return int(fleet::ScriptLanguages::all().size());
 }
 
-QString valueText(const QJsonValue& v)
+QString RuleForm::valueText(const QJsonValue& v)
 {
     if (v.isBool())
     {
@@ -81,8 +85,6 @@ QString valueText(const QJsonValue& v)
 
     return v.isDouble() ? QString::number(v.toDouble(), 'g', 12) : v.toString();
 }
-
-} // namespace
 
 RuleForm::RuleForm(QObject* parent)
     : QObject(parent),
@@ -101,14 +103,15 @@ RuleForm::RuleForm(QObject* parent)
                          : tr("“%1”: after “=” comes a version.").arg(typed);
           })
 {
-    connect(&m_packages, &PickModel::changed, this,
-            [this]
-            {
-                if (!m_loading)
-                {
-                    emit changed();
-                }
-            });
+    const auto onChanged = [this]
+    {
+        if (!m_loading)
+        {
+            emit changed();
+        }
+    };
+
+    connect(&m_packages, &PickModel::changed, this, onChanged);
     fill({});
 }
 
@@ -137,8 +140,6 @@ QString RuleForm::idFrom(const QString& title)
     return id;
 }
 
-// ---- a rule comes in ------------------------------------------------------------------------------------------------
-
 void RuleForm::begin(const QJsonObject& rule, const QJsonArray& rules, Save save)
 {
     m_loading = true; // nobody looks at half of a rule
@@ -157,7 +158,8 @@ void RuleForm::begin(const QJsonObject& rule, const QJsonArray& rules, Save save
     m_advice = rule.value(u"notice").toString();
 
     if (rule.contains(u"expr"))
-    { // several conditions: only the text can say them
+    {
+        // several conditions: only the text can say them
         m_page = m_written = Text;
         std::string why;
         QJsonObject bare = rule;
@@ -316,8 +318,6 @@ void RuleForm::offerPackages()
         m_packages.offer(PushPlanner::packageChoices(m_machines, *op));
     }
 }
-
-// ---- the fields -----------------------------------------------------------------------------------------------------
 
 std::optional<fleet::ResolvedField> RuleForm::field() const
 {
@@ -513,11 +513,12 @@ QString RuleForm::condition(QJsonObject probe) const
 
 bool RuleForm::taken(const QString& id) const
 {
-    return !existing() && std::any_of(m_rules.begin(), m_rules.end(),
-                                      [&](const QJsonValue& r)
-                                      {
-                                          return r[u"id"].toString() == id;
-                                      });
+    const auto matches = [&](const QJsonValue& r)
+    {
+        return r[u"id"].toString() == id;
+    };
+
+    return !existing() && std::ranges::any_of(m_rules, matches);
 }
 
 // An empty field is not wrong before it was used: `whyNot` says what is missing.
@@ -571,8 +572,6 @@ QJsonObject RuleForm::fields() const
 {
     return RuleForm::compose(m_id, m_title, m_fact, opName(m_op), m_value, m_group);
 }
-
-// ---- fields and text ------------------------------------------------------------------------------------------------
 
 void RuleForm::setPage(int page)
 {
@@ -736,8 +735,6 @@ void RuleForm::judgeText()
     m_asText = QtJson::toQt(RuleParser::toJson(r.rules.front())).toObject();
 }
 
-// ---- the fix --------------------------------------------------------------------------------------------------------
-
 QStringList RuleForm::fixes() const
 {
     QStringList out;
@@ -866,8 +863,6 @@ QString RuleForm::fixProblem() const
 
     return good ? QString() : said(why);
 }
-
-// ---- saving ---------------------------------------------------------------------------------------------------------
 
 void RuleForm::setShown(bool on)
 {

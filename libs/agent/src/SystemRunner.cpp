@@ -24,11 +24,12 @@ SystemRunner::SystemRunner(io::Scheduler& scheduler, SystemKeeper::Wish wish, Ma
                   now, std::chrono::duration_cast<std::chrono::seconds>(base::Time::now().time_since_epoch()).count());
           })
 {
-    m_timer.setCallback(
-        [this]
-        {
-            look();
-        });
+    const auto callback = [this]
+    {
+        look();
+    };
+
+    m_timer.setCallback(callback);
 }
 
 void SystemRunner::look()

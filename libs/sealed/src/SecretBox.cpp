@@ -8,28 +8,28 @@ namespace updraft::sealed
 namespace
 {
 
-const unsigned char* u(std::string_view s)
+constexpr std::size_t kNonce = crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
+constexpr std::size_t kTag = crypto_aead_xchacha20poly1305_ietf_ABYTES;
+static_assert(SecretBox::kKeyBytes == crypto_aead_xchacha20poly1305_ietf_KEYBYTES &&
+              SecretBox::kOverhead == kNonce + kTag);
+
+} // namespace
+
+const unsigned char* SecretBox::u(std::string_view s)
 {
     return reinterpret_cast<const unsigned char*>(s.data());
 }
 
-unsigned char* u(std::string& s)
+unsigned char* SecretBox::u(std::string& s)
 {
     return reinterpret_cast<unsigned char*>(s.data());
 }
 
-constexpr std::size_t kNonce = crypto_aead_xchacha20poly1305_ietf_NPUBBYTES,
-                      kTag = crypto_aead_xchacha20poly1305_ietf_ABYTES;
-static_assert(SecretBox::kKeyBytes == crypto_aead_xchacha20poly1305_ietf_KEYBYTES &&
-              SecretBox::kOverhead == kNonce + kTag);
-
-bool sodiumReady()
+bool SecretBox::sodiumReady()
 {
     static const bool ok = sodium_init() >= 0;
     return ok;
 }
-
-} // namespace
 
 std::string SecretBox::seal(std::string_view key, std::string_view about, std::string_view plain)
 {

@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TestDesktop.h                                                                       |
+// | Description: A made-up desktop for tests and measurements: it draws a moving pattern and writes  |
+// |              down the input it is given.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Desktop.h"
+#include "updraft/desk/HeldInput.h"
 #include "updraft/desk/LocalHold.h"
+#include "updraft/desk/Picture.h"
 
 #include <atomic>
 #include <mutex>
@@ -28,7 +37,9 @@ public:
 
     struct Options
     {
-        int width = 1920, height = 1080, displays = 1;
+        int width = 1920;
+        int height = 1080;
+        int displays = 1;
         int fps = 60;
         bool moving = true; // false: one picture, then an idle screen
         Scene scene = Scene::Pattern;
@@ -110,7 +121,11 @@ private:
         nullptr
     };
     std::thread m_thread;
-    std::atomic<bool> m_capturing{ false }, m_open{ false }, m_refuse{ false }, m_keepsKeys{ false }, m_canHold{ true };
+    std::atomic<bool> m_capturing{ false };
+    std::atomic<bool> m_open{ false };
+    std::atomic<bool> m_refuse{ false };
+    std::atomic<bool> m_keepsKeys{ false };
+    std::atomic<bool> m_canHold{ true };
     std::atomic<SessionState> m_session{ SessionState::Active };
     std::atomic<Clock::time_point> m_localInput
     {

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        JwsKey.h                                                                            |
+// | Description: A public key an identity provider signs tokens with.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/tls_openssl/Export.h"
 
@@ -35,6 +41,10 @@ public:
 
 private:
     struct Impl;
+
+    static const unsigned char* u(std::string_view s);
+    static std::nullopt_t refuse(std::string* why, const char* text);
+    static std::string derSignature(std::string_view raw);
 
     JwsKey(Algorithm a, std::shared_ptr<const Impl> i)
         : m_algorithm(a),

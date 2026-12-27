@@ -1,81 +1,34 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupSession.h                                                                      |
+// | Description: Everything a front-end (silent CLI, wizard, tests) needs, without any UI            |
+// |              dependency: opens the package (a file or the one embedded in this executable),      |
+// |              exposes pages/sections, runs install or uninstall, and keeps the on-disk record     |
+// |              (<installDir>/.updraft) that makes `--uninstall` possible.                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/base/Fs.h"
-#include "updraft/package/Package.h"
+#include "updraft/base/ScratchDir.h"
+#include "updraft/package/PackageListing.h"
 #include "updraft/setup/ActivationClient.h"
+#include "updraft/setup/ActivationOutcome.h"
+#include "updraft/setup/LoggingHost.h"
 #include "updraft/setup/SetupOptions.h"
-#include "updraft/uds/Interpreter.h"
+#include "updraft/uds/ActivationIR.h"
+#include "updraft/uds/FaultInjection.h"
+#include "updraft/uds/Host.h"
+#include "updraft/uds/PageIR.h"
+#include "updraft/uds/Program.h"
+#include "updraft/uds/RequirementStatus.h"
+#include "updraft/uds/RunOptions.h"
+#include "updraft/uds/RunResult.h"
 
-#include <cstdint>
 #include <functional>
-#include <memory>
 #include <string>
 #include <vector>
 
 namespace updraft::setup
 {
-
-// Decorator (GoF): forwards to another Host and appends every line to a log file.
-class UPDRAFT_SETUP_EXPORT LoggingHost : public uds::Host
-{
-public:
-    // `redact` rewrites each line before it is written (the session masks the license key).
-    LoggingHost(uds::Host* inner, std::string logFile, std::function<std::string(const std::string&)> redact = {})
-        : m_inner(inner),
-          m_log(std::move(logFile)),
-          m_redact(std::move(redact))
-    {}
-
-    void detail(const std::string& line) override;
-    void progress(int i, int n, const std::string& d) override;
-
-    void stepProgress(std::int64_t done, std::int64_t total, const std::string& item) override
-    {
-        if (m_inner)
-        {
-            m_inner->stepProgress(done, total, item);
-        }
-    }
-
-    void prerequisite(const std::string& what) override
-    {
-        if (m_inner)
-        {
-            m_inner->prerequisite(what);
-        }
-    }
-
-    void finished(const uds::RunResult& r, bool uninstall)
-    {
-        for (const std::string& l : resultLines(r, uninstall))
-        {
-            write(l);
-        }
-    }
-
-    std::string messageBox(const std::string& type, const std::string& text, const std::string& sd) override;
-
-    bool cancelled() override { return m_inner && m_inner->cancelled(); }
-
-    void betweenOps() override
-    {
-        if (m_inner)
-        {
-            m_inner->betweenOps();
-        }
-    }
-
-    // The activity log's lines, shared by the --log file and the wizard's log pane so both read the same:
-    // one line per step ("" for DetailPrint, whose own text follows), then what happened at the end (warnings,
-    // rollback, the result).
-    static std::string stepLine(int index, int count, const std::string& detail);
-    static std::vector<std::string> resultLines(const uds::RunResult& r, bool uninstall = false);
-
-private:
-    void write(const std::string& line);
-    uds::Host* m_inner;
-    std::string m_log;
-    std::function<std::string(const std::string&)> m_redact;
-};
 
 // Everything a front-end (silent CLI, wizard, tests) needs, without any UI dependency: opens the package
 // (a file or the one embedded in this executable), exposes pages/sections, runs install or uninstall, and keeps
@@ -95,7 +48,8 @@ public:
     }
 
     bool loadInstalled(const std::string& installDir, std::string* err); // uninstall mode: read the record
-    // The same from a record its caller keeps: the program text that recordedProgram() gave after the install, and the log.
+    // The same from a record its caller keeps: the program text that recordedProgram() gave after the install, and the
+    // log.
     bool loadRecorded(const std::string& installDir, const std::string& programText, InstallLog log, std::string* err);
 
     std::string recordedProgram() const { return uninstallProgram().dump(); }
@@ -202,10 +156,14 @@ public:
 
     uds::RunResult install(uds::Host* host);
     uds::RunResult uninstall(uds::Host* host);
-    // After uninstall() with setCommitOnSuccess(false), once its caller has made it final: the parts that can't be taken back.
+    // After uninstall() with setCommitOnSuccess(false), once its caller has made it final: the parts that can't be
+    // taken back.
     void finishUninstall(uds::Host* host, uds::RunResult* r);
 
 private:
+    static bool containsNoCase(const std::vector<std::string>& list, const std::string& s);
+    static std::string orNothing(const std::vector<std::string>& l);
+
     std::string workFile(const std::string& name) const
     {
         return m_work.isValid() ? m_work.path() + "/" + name : std::string();

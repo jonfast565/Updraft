@@ -1,5 +1,7 @@
 #include "updraft/agent/VmSnapshots.h"
 
+#include "updraft/agent/VmSnapshot.h"
+#include "updraft/agent/VmSnapshotList.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -9,7 +11,6 @@
 namespace updraft::agent
 {
 
-using base::Json;
 using base::Text;
 using Op = fleet::VmEntry::Op;
 using Memory = VmSnapshot::Memory;
@@ -19,105 +20,6 @@ namespace
 
 constexpr std::int64_t kGib = std::int64_t(1) << 30;
 
-struct MemoryName
-{
-    Memory memory;
-    const char* name;
-};
-
-const MemoryName kMemory[] =
-{
-    {
-        Memory::Unknown,
-        ""
-    },
-    {
-        Memory::Without,
-        "without"
-    },
-    {
-        Memory::With,
-        "with"
-    }
-};
-
-} // namespace
-
-Json VmSnapshotList::toJson(const VmSnapshotList& l)
-{
-    Json taken = Json::Array{};
-
-    for (const VmSnapshot& s : l.taken)
-    {
-        Json o;
-        o.set("name", s.name).set("time", s.time);
-
-        if (s.bytes >= 0)
-        {
-            o.set("bytes", s.bytes);
-        }
-
-        for (const MemoryName& m : kMemory)
-        {
-            if (m.memory == s.memory && *m.name)
-            {
-                o.set("memory", m.name);
-            }
-        }
-
-        taken.push(std::move(o));
-    }
-
-    Json out;
-    return out.set("total", l.total).set("taken", std::move(taken));
-}
-
-std::optional<VmSnapshotList> VmSnapshotList::fromJson(const Json& o)
-{
-    const auto total = o["total"].integer();
-
-    if (!o.isObject() || !total || *total < 0 || *total > 10000 || !o["taken"].isArray())
-    {
-        return std::nullopt;
-    }
-
-    VmSnapshotList l;
-    l.total = int(*total);
-
-    for (const Json& e : o["taken"].array())
-    {
-        VmSnapshot s;
-        s.name = e["name"].asString();
-
-        if (!fleet::Vms::validSnapshotName(s.name))
-        {
-            return std::nullopt;
-        }
-
-        if (const auto t = base::Time::parseIso(e["time"].asString()))
-        {
-            s.time = base::Time::toIso(*t);
-        }
-
-        s.bytes = std::max<std::int64_t>(-1, e["bytes"].integer().value_or(-1));
-
-        for (const MemoryName& m : kMemory)
-        {
-            if (e["memory"].asString() == m.name)
-            {
-                s.memory = m.memory;
-            }
-        }
-
-        l.taken.push_back(std::move(s));
-    }
-
-    if (l.taken.size() > std::size_t(l.total))
-    {
-        return std::nullopt;
-    }
-
-    return l;
 }
 
 std::string VmSnapshots::powerText(VmPower p)
@@ -152,7 +54,7 @@ VmSnapshots::Step VmSnapshots::check(const fleet::VmEntry& e)
     }
 
     m_space = *space;
-    const auto same = std::count(m_names.begin(), m_names.end(), e.snapshot);
+    const auto same = std::ranges::count(m_names, e.snapshot);
 
     if (e.op == Op::Snapshot)
     {
@@ -306,7 +208,7 @@ std::optional<VmSnapshotList> VmSnapshots::listed() const
 
     for (const VmSnapshot& s : m_known ? m_known->taken : std::vector<VmSnapshot>{})
     {
-        if (std::count(names->begin(), names->end(), s.name) == 1)
+        if (std::ranges::count(*names, s.name) == 1)
         {
             l.taken.push_back(s);
         }
@@ -319,9 +221,9 @@ std::optional<VmSnapshotList> VmSnapshots::listed() const
 std::string VmSnapshots::leftBehind(const std::string& name)
 {
     const auto names = m_host.snapshots(m_id, nullptr);
-    const std::string there = !names ? "whether the snapshot is there is not known"
-                              : std::count(names->begin(), names->end(), name) ? "the snapshot " + name + " is listed"
-                                                                               : "no snapshot " + name + " is listed";
+    const std::string there = !names                             ? "whether the snapshot is there is not known"
+                              : std::ranges::count(*names, name) ? "the snapshot " + name + " is listed"
+                                                                 : "no snapshot " + name + " is listed";
     return "; the VM is now " + powerText(m_host.power(m_id)) + ", and " + there;
 }
 
@@ -344,7 +246,8 @@ VmSnapshot VmSnapshots::added(const std::string& name, const VmSpace& before, co
     }
 
     if (after->states)
-    { // it is inside the disks, which grew by it
+    {
+        // it is inside the disks, which grew by it
         const auto state = after->states->find(name);
         if (state != after->states->end())
         {
@@ -386,7 +289,7 @@ VmSnapshots::Step VmSnapshots::take(const fleet::VmEntry& e, const VmSpace& befo
     }
 
     const auto names = m_host.snapshots(m_id, nullptr);
-    if (!names || std::count(names->begin(), names->end(), e.snapshot) != 1)
+    if (!names || std::ranges::count(*names, e.snapshot) != 1)
     {
         return
         {
@@ -402,11 +305,13 @@ VmSnapshots::Step VmSnapshots::take(const fleet::VmEntry& e, const VmSpace& befo
         m_known.emplace();
     }
 
+    const auto hasName = [&](const VmSnapshot& k)
+    {
+        return k.name == s.name;
+    };
+
     std::erase_if(m_known->taken,
-                  [&](const VmSnapshot& k)
-                  {
-                      return k.name == s.name;
-                  }); // one deleted by hand since
+                  hasName); // one deleted by hand since
     m_known->taken.push_back(s);
 
     const std::string memory = s.memory == Memory::With      ? "with its memory"
@@ -486,7 +391,7 @@ VmSnapshots::Step VmSnapshots::drop(const fleet::VmEntry& e, std::size_t before)
 
     const auto names = m_host.snapshots(m_id, nullptr);
 
-    if (!names || std::count(names->begin(), names->end(), e.snapshot))
+    if (!names || std::ranges::count(*names, e.snapshot))
     {
         return { "tool", "the hypervisor reported success, but it can't be confirmed" + leftBehind(e.snapshot) };
     }

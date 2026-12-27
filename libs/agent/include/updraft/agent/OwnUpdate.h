@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OwnUpdate.h                                                                         |
+// | Description: The agent as a product of its own.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/ProductConfig.h"
 #include "updraft/base/Version.h"
-#include "updraft/model/Catalog.h"
+#include "updraft/model/Grant.h"
 
 #include <optional>
 #include <string>

@@ -13,8 +13,10 @@ Palette::Palette(bool dark, const QColor& main, const QColor& gray)
         return QColor(dark ? night : light);
     };
 
-    const QColor m0 = standardMain(dark), g0 = standardGray(dark), m = main.isValid() ? main : m0,
-                 g = gray.isValid() ? gray : g0;
+    const QColor m0 = standardMain(dark);
+    const QColor g0 = standardGray(dark);
+    const QColor m = main.isValid() ? main : m0;
+    const QColor g = gray.isValid() ? gray : g0;
     page = tinted(pick(0xffffff, 0x151d2d), g0, g);
     ground = tinted(pick(0xf6f8fb, 0x111826), g0, g);
     raised = tinted(pick(0xffffff, 0x1c263a), g0, g);
@@ -31,8 +33,7 @@ Palette::Palette(bool dark, const QColor& main, const QColor& gray)
         return luminance(a) < luminance(b);
     };
 
-    const QColor worst = dark ? *std::max_element(under.begin(), under.end(), darker)
-                              : *std::min_element(under.begin(), under.end(), darker);
+    const QColor worst = dark ? *std::ranges::max_element(under, darker) : *std::ranges::min_element(under, darker);
     muted = readable(g, worst, dark);
     accent = readable(m, worst, dark);
 }
@@ -49,7 +50,8 @@ double Palette::luminance(const QColor& c)
 
 double Palette::contrast(const QColor& a, const QColor& b)
 {
-    const double x = luminance(a), y = luminance(b);
+    const double x = luminance(a);
+    const double y = luminance(b);
     return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
 }
 
@@ -57,7 +59,8 @@ double Palette::contrast(const QColor& a, const QColor& b)
 QColor Palette::withLuminance(const QColor& hue, double saturation, double luminance_)
 {
     const float h = std::max(0.f, hue.hslHueF()); // a gray has none
-    float low = 0, high = 1;
+    float low = 0;
+    float high = 1;
 
     for (int i = 0; i < 16; ++i)
     {
@@ -98,7 +101,9 @@ QColor Palette::readable(const QColor& c, const QColor& on, bool dark)
         return c;
     }
 
-    const double aim = kReadable + 0.1, at = luminance(on) + 0.05; // a little more: colours are whole numbers
+    // a little more: colours are whole numbers
+    const double aim = kReadable + 0.1;
+    const double at = luminance(on) + 0.05;
     return withLuminance(c, c.hslSaturationF(), dark ? at * aim - 0.05 : at / aim - 0.05);
 }
 

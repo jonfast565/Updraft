@@ -1,0 +1,33 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VmCreate.h                                                                          |
+// | Description: What a host needs to make a new virtual machine: template or copy source, disks and |
+// |              network.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
+#pragma once
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/Export.h"
+#include "updraft/fleet/VmEntry.h"
+#include "updraft/fleet/Vms.h"
+
+#include <string>
+
+namespace updraft::agent
+{
+
+struct UPDRAFT_AGENT_EXPORT VmCreate
+{
+    fleet::VmEntry entry;
+    std::string dir;         // the owner's folder for new VMs
+    std::string templateRef; // the owner's template (.vmx path or UTM VM name), when entry has one
+    std::string bootDisk;    // a raw FAT image (BootDisk) to attach as a second disk; "" = none
+    AgentConfig::Vms::Network network;
+    std::string sourceId = {};      // the id of the agent's own VM to copy, when entry has one
+    bool sourceHasBootDisk = false; // it was made with an iPXE boot disk, which the copy must not have
+    std::string
+        disk = {}; // a ready disk in the host's diskFormat(), for the host to take as the VM's own; "" = an empty one
+    std::string image = {}; // or the image itself, for a host that turns it into a disk by its own means
+};
+
+} // namespace updraft::agent

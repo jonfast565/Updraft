@@ -1,8 +1,9 @@
 #include "SoftwareStore.h"
+
 #include "FleetFields.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/model/Catalog.h"
+#include "updraft/model/Grant.h"
 
 #include <algorithm>
 #include <set>
@@ -10,14 +11,13 @@
 using updraft::Grant;
 using updraft::base::Text;
 
-namespace
-{
-
 // Of what a machine sends only the known members are kept.
-bool readPackage(const SoftwareStore::Json& p, std::set<std::string>* seen, SoftwareStore::Json* out)
+bool SoftwareStore::readPackage(const SoftwareStore::Json& p, std::set<std::string>* seen, SoftwareStore::Json* out)
 {
-    const std::string &id = p["id"].asString(), &kind = p["kind"].asString(), &version = p["version"].asString(),
-                      &by = p["by"].asString();
+    const std::string& id = p["id"].asString();
+    const std::string& kind = p["kind"].asString();
+    const std::string& version = p["version"].asString();
+    const std::string& by = p["by"].asString();
 
     if (!Grant::validId(id) || !seen->insert(id).second || version.empty() || !FleetFields::plainText(version, 100))
     {
@@ -34,7 +34,7 @@ bool readPackage(const SoftwareStore::Json& p, std::set<std::string>* seen, Soft
 }
 
 // Why assigned software is not there, in the words of SoftwareOffer.
-bool readMissing(const SoftwareStore::Json& m, SoftwareStore::Json* out)
+bool SoftwareStore::readMissing(const SoftwareStore::Json& m, SoftwareStore::Json* out)
 {
     if (!m.isNull() && (!m.isObject() || m.size() > SoftwareStore::kMaxPackages))
     {
@@ -59,17 +59,15 @@ bool readMissing(const SoftwareStore::Json& m, SoftwareStore::Json* out)
     return true;
 }
 
-bool validNote(const std::string& note)
+bool SoftwareStore::validNote(const std::string& note)
 {
-    return Text::utf16Length(note) <= SoftwareStore::kMaxNote &&
-           std::ranges::none_of(note,
-                                [](unsigned char c)
-                                {
-                                    return (c < 0x20 && c != '\n') || c == 0x7f;
-                                });
-}
+    const auto matches = [](unsigned char c)
+    {
+        return (c < 0x20 && c != '\n') || c == 0x7f;
+    };
 
-} // namespace
+    return Text::utf16Length(note) <= SoftwareStore::kMaxNote && std::ranges::none_of(note, matches);
+}
 
 bool SoftwareStore::createTables() const
 {
@@ -81,7 +79,8 @@ bool SoftwareStore::createTables() const
 
 bool SoftwareStore::store(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &manager = o["manager"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& manager = o["manager"].asString();
     const auto catalog = o["catalog"].integer();
 
     if (!FleetFields::machineId(machine) || !catalog || *catalog < -1 || !o["packages"].isArray() ||
@@ -131,8 +130,9 @@ bool SoftwareStore::store(const Json& o, const std::string& now) const
 
 bool SoftwareStore::storeRequest(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &package = o["package"].asString(),
-                      &note = o["note"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& package = o["package"].asString();
+    const std::string& note = o["note"].asString();
 
     if (!FleetFields::machineId(machine) || !Grant::validId(package) || !validNote(note))
     {

@@ -3,6 +3,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
+#include "updraft/base/ScratchDir.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/ide_ui/UdsLanguage.h"
 
 #include <QDesktopServices>
@@ -20,11 +22,6 @@ using ui_style::Tone;
 
 namespace
 {
-
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
 
 constexpr auto kTemplate = R"(; What it is
 Product "my-app"
@@ -48,6 +45,11 @@ SectionEnd
 )";
 
 } // namespace
+
+QString IdeDesk::q(const std::string& s)
+{
+    return QString::fromStdString(s);
+}
 
 // A wizard that is walked through: its package and its made-up computer go when it does.
 struct IdeDesk::Preview
@@ -90,31 +92,31 @@ IdeDesk::IdeDesk(QSettings* settings, QObject* parent)
     connect(&m_pages, &PagesDesk::lineWanted, &m_text, &IdeText::moveTo);
     connect(&m_needs, &NeedsForm::edited, this, &IdeDesk::apply);
     connect(&m_needs, &NeedsForm::lineWanted, &m_text, &IdeText::moveTo);
-    connect(&m_job, &ui_style::BackgroundJob::committed, this,
-            [this]
-            {
-                m_stoppable = false;
-                emit progressChanged();
-            });
-    connect(&m_job, &ui_style::BackgroundJob::finished, this,
-            [this]
-            {
-                emit progressChanged();
+    const auto onCommitted = [this]
+    {
+        m_stoppable = false;
+        emit progressChanged();
+    };
 
-                if (m_ended)
-                {
-                    return; // it said how it went
-                }
+    connect(&m_job, &ui_style::BackgroundJob::committed, this, onCommitted);
+    const auto onFinished = [this]
+    {
+        emit progressChanged();
 
-                say(tr("Stopped. Nothing was made."));
-                emit built({});
-            });
+        if (m_ended)
+        {
+            return; // it said how it went
+        }
+
+        say(tr("Stopped. Nothing was made."));
+        emit built({});
+    };
+
+    connect(&m_job, &ui_style::BackgroundJob::finished, this, onFinished);
     start();
 }
 
 IdeDesk::~IdeDesk() = default;
-
-// ---- the text and its file ------------------------------------------------------------------------------------------
 
 QString IdeDesk::name() const
 {
@@ -323,7 +325,8 @@ QString IdeDesk::judge(const uds::FormSource::Change& change) const
 QString IdeDesk::lineProblem(const QString& line) const
 {
     bool ok = false;
-    const int n = line.trimmed().toInt(&ok), last = m_text.document().blockCount();
+    const int n = line.trimmed().toInt(&ok);
+    const int last = m_text.document().blockCount();
     return line.trimmed().isEmpty() || (ok && n >= 1 && n <= last) ? QString() : tr("A number from 1 to %1").arg(last);
 }
 
@@ -337,8 +340,6 @@ void IdeDesk::goToLine(int line)
     showScript();
     m_text.moveTo(line);
 }
-
-// ---- its forms ------------------------------------------------------------------------------------------------------
 
 void IdeDesk::go(Place place)
 {
@@ -414,8 +415,6 @@ void IdeDesk::addPage()
     go(Pages);
 }
 
-// ---- problems -------------------------------------------------------------------------------------------------------
-
 ScriptBuild::Script IdeDesk::script() const
 {
     const bool saved = !m_path.isEmpty();
@@ -446,7 +445,8 @@ void IdeDesk::showDiagnostics(const std::vector<uds::Diagnostic>& found)
 
     for (const uds::Diagnostic& d : found)
     {
-        const bool error = d.severity == uds::Diagnostic::Severity::Error, here = d.file == own;
+        const bool error = d.severity == uds::Diagnostic::Severity::Error;
+        const bool here = d.file == own;
         errors += error;
 
         if (error)
@@ -472,16 +472,18 @@ void IdeDesk::showDiagnostics(const std::vector<uds::Diagnostic>& found)
             }
         };
 
-        if (here)
+        if (!here)
         {
-            marks << code_edit::ScriptDocument::Problem
-            {
-                d.line,
-                d.col,
-                q(d.message),
-                error
-            };
+            continue;
         }
+
+        marks << code_edit::ScriptDocument::Problem
+        {
+            d.line,
+            d.col,
+            q(d.message),
+            error
+        };
     }
 
     if (m_text.editor())
@@ -506,8 +508,6 @@ void IdeDesk::showDiagnostics(const std::vector<uds::Diagnostic>& found)
     m_countTone = int(errors ? Tone::Danger : warnings ? Tone::Warning : Tone::Success);
     emit checked();
 }
-
-// ---- preview and build ----------------------------------------------------------------------------------------------
 
 void IdeDesk::say(const QString& text, Tone tone, const QString& madeIn)
 {
@@ -646,43 +646,44 @@ void IdeDesk::build(bool replace)
     m_progress = -1;
     m_stoppable = true;
     m_ended = false;
-    m_job.start(
-        [this, s = m_form.script(), platform = m_form.platformId().toStdString(), file, replace]
+    auto err = [this, s = m_form.script(), platform = m_form.platformId().toStdString(), file, replace]
+    {
+        int percent = -1;
+        ScriptBuild::Host host;
+        host.replace = replace;
+        host.commit = [this]
         {
-            int percent = -1;
-            ScriptBuild::Host host;
-            host.replace = replace;
-            host.commit = [this]
+            return m_job.commit();
+        };
+
+        host.progress = [this, &percent](std::int64_t done, std::int64_t total)
+        {
+            const int now = total > 0 ? int(100 * done / total) : 0;
+
+            if (now != percent)
             {
-                return m_job.commit();
-            };
-
-            host.progress = [this, &percent](std::int64_t done, std::int64_t total)
-            {
-                const int now = total > 0 ? int(100 * done / total) : 0;
-
-                if (now != percent)
+                auto l1 = [this, now]
                 {
-                    QMetaObject::invokeMethod(
-                        this,
-                        [this, now]
-                        {
-                            setProgress(now / 100.0);
-                        },
-                        Qt::QueuedConnection);
-                }
+                    setProgress(now / 100.0);
+                };
 
-                percent = now;
-                return !m_job.cancelled();
-            };
+                QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+            }
 
-            const auto made = ScriptBuild::package(s, platform, file.toStdString(), host);
-            return std::function<void()>(
-                [this, made, file]
-                {
-                    finish(made, file);
-                });
-        });
+            percent = now;
+            return !m_job.cancelled();
+        };
+
+        const auto made = ScriptBuild::package(s, platform, file.toStdString(), host);
+        auto l2 = [this, made, file]
+        {
+            finish(made, file);
+        };
+
+        return std::function<void()>(std::move(l2));
+    };
+
+    m_job.start(std::move(err));
     emit progressChanged();
 }
 

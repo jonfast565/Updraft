@@ -1,4 +1,6 @@
-// What SystemKeeper asks Windows itself: its firewall, who is listening, and whether somebody else manages this computer.
+#include "updraft/uds/Registry.h"
+// What SystemKeeper asks Windows itself: its firewall, who is listening, and whether somebody else manages this
+// computer.
 #ifdef _WIN32
 
 #include <winsock2.h>
@@ -9,9 +11,10 @@
 #include <netfw.h>
 #include <winsvc.h>
 
-#include "Wmi.h"
-#include "updraft/agent/HostFirewall.h"
-#include "updraft/agent/ValueParts.h"
+#include "ComApartment.h"
+#include "updraft/agent/Listener.h"
+#include "updraft/agent/WindowsFirewall.h"
+#include "updraft/agent/SystemParts.h"
 #include "updraft/base/Text.h"
 
 namespace updraft::agent
@@ -32,7 +35,8 @@ constexpr const wchar_t* kMark = L"SOFTWARE\\Updraft\\RestartWanted";
 
 std::optional<DWORD> number(const std::wstring& key, const wchar_t* name)
 {
-    DWORD value = 0, size = sizeof value;
+    DWORD value = 0;
+    DWORD size = sizeof value;
     return RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr,
                         &value, &size) == ERROR_SUCCESS
                ? std::optional(value)
@@ -85,7 +89,8 @@ std::optional<WindowsFirewall::Rule> ruleOf(INetFwRule& r)
     VARIANT_BOOL on = VARIANT_FALSE;
     NET_FW_RULE_DIRECTION direction = NET_FW_RULE_DIR_OUT;
     NET_FW_ACTION action = NET_FW_ACTION_BLOCK;
-    long protocol = 0, profiles = 0;
+    long protocol = 0;
+    long profiles = 0;
 
     if (FAILED(r.get_Enabled(&on)) || on == VARIANT_FALSE || FAILED(r.get_Direction(&direction)) ||
         direction != NET_FW_RULE_DIR_IN)
@@ -136,7 +141,8 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
     std::vector<WindowsFirewall::Rule> out;
 
     for (const auto profile : kProfiles)
-    { // "Block all incoming connections"
+    {
+        // "Block all incoming connections"
         VARIANT_BOOL shut = VARIANT_FALSE;
 
         if (FAILED(p->get_BlockAllInboundTraffic(profile, &shut)))

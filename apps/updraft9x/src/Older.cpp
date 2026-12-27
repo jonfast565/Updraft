@@ -1,5 +1,5 @@
-// What the compiler's C library calls and NT 3.1 does not have, made from what it has. Found before the system's own when the
-// program is linked, under both names a caller can use: the function, and the pointer to an imported one.
+// What the compiler's C library calls and NT 3.1 does not have, made from what it has. Found before the system's own
+// when the program is linked, under both names a caller can use: the function, and the pointer to an imported one.
 #include <windows.h>
 
 #pragma GCC diagnostic ignored "-Wattributes" // "redeclared without dllimport" is the point
@@ -18,7 +18,8 @@ extern "C"
         return IsDBCSLeadByte(c);
     }
 
-    // CRTDLL.DLL has none. std::random_device would ask it; this program has its own (SystemRandom), so the answer is no.
+    // CRTDLL.DLL has none. std::random_device would ask it; this program has its own (SystemRandom), so the answer is
+    // no.
     static int noRandom(unsigned*)
     {
         return 22;

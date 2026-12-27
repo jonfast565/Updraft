@@ -1,10 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AdminTerms.h                                                                        |
+// | Description: Gives an account administrator rights for a time and takes them back, even after a  |
+// |              restart.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Administrator for a time: gives an account of this computer the rights, writes down first that they have to come back, and takes them back.
-// Whether they come back depends on no setting: what was given ends, also after the agent was stopped, the machine started again, the clock was
-// changed or the switch that allowed it was turned off.
+// Administrator for a time: gives an account of this computer the rights, writes down first that they have to come
+// back, and takes them back. Whether they come back depends on no setting: what was given ends, also after the agent
+// was stopped, the machine started again, the clock was changed or the switch that allowed it was turned off.
 
 #include "updraft/agent/AccountKeeper.h"
-#include "updraft/agent/Reboot.h"
+#include "updraft/agent/BootMark.h"
 #include "updraft/base/Time.h"
 #include "updraft/io/Timer.h"
 #include "updraft/model/AdminTerm.h"
@@ -49,13 +56,17 @@ public:
     {
         std::string account;
         int minutes = 0;
-        std::string how, by, why;
+        std::string how;
+        std::string by;
+        std::string why;
     };
 
-    // Refused for an account that is an administrator, or of which that is not known. One that has a time already gets the new end.
+    // Refused for an account that is an administrator, or of which that is not known. One that has a time already gets
+    // the new end.
     std::string give(const Wanted& w, const std::string& command = {}, Done done = {}); // "" or too-many
     bool endNow(const std::string& account); // at the computer; false: there is none
-    // A signed change that ends a time or makes it for good, through the queue like any other. Everything else goes to AccountKeeper::add.
+    // A signed change that ends a time or makes it for good, through the queue like any other. Everything else goes to
+    // AccountKeeper::add.
     std::string change(const std::string& command, const fleet::AccountChange& c);
 
     bool any() const;                                      // running or not taken back
@@ -85,6 +96,10 @@ private:
         base::TimePoint again{};
         std::int64_t againUp = 0;
     };
+
+    static std::vector<std::string> administrators(const AccountReport& r);
+    static bool has(const std::vector<std::string>& all, const std::string& one);
+    static base::Json namesOf(const std::vector<std::string>& all);
 
     Term* open(const std::string& account);
     Term* byId(const std::string& id);

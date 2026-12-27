@@ -92,33 +92,37 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
         (void)m_host.picture(vm, &pictures[vm]);
     }
 
-    m_worker = std::thread(
+    auto work =
         [this, o = std::move(o), pictures = std::move(pictures), wanted = fleet::Collect(c), alive = m_alive]() mutable
+    {
+        std::string missed;
+
+        if (!pictures.empty())
         {
-            std::string missed;
+            // else the owner may have a file list of that name
+            missed = take(pictures, m_cancel, &o.whole[fleet::Collect::kPictures]);
+            wanted.names.push_back(fleet::Collect::kPictures);
+        }
 
-            if (!pictures.empty())
-            { // else the owner may have a file list of that name
-                missed = take(pictures, m_cancel, &o.whole[fleet::Collect::kPictures]);
-                wanted.names.push_back(fleet::Collect::kPictures);
+        auto r = bundle::BundleMaker::make(wanted, o);
+        r.summary = missed + r.summary;
+        auto path = [this, alive, made = Made
+        {
+            r.code,
+            std::move(r.sealed),
+            std::move(r.summary)
+        }]
+        {
+            if (*alive)
+            {
+                done(made);
             }
+        };
 
-            auto r = bundle::BundleMaker::make(wanted, o);
-            r.summary = missed + r.summary;
-            m_scheduler.post(
-                [this, alive, made = Made
-                {
-                    r.code,
-                    std::move(r.sealed),
-                    std::move(r.summary)
-                }]
-                {
-                    if (*alive)
-                    {
-                        done(made);
-                    }
-                });
-        });
+        m_scheduler.post(std::move(path));
+    };
+
+    m_worker = std::thread(std::move(work));
     return {};
 }
 

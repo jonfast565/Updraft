@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ShelfView.h                                                                         |
+// | Description: The tab "Get Software": what narrows it down on top, then the packages as icons or  |
+// |              as a list, and the chosen one below.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Contents.h"
 
@@ -6,7 +13,8 @@
 @class Controller;
 @class PackageGrid;
 
-// The tab "Get Software": what narrows it down on top, then the packages as icons or as a list, and the chosen one below.
+// The tab "Get Software": what narrows it down on top, then the packages as icons or as a list, and the chosen one
+// below.
 @interface ShelfView : NSView
 {
     Controller* m_controller;
@@ -17,7 +25,8 @@
     NSTableView* m_list;
     NSBox* m_detail;
     NSTextField* m_text;
-    NSButton *m_first, *m_remove;
+    NSButton* m_first;
+    NSButton* m_remove;
     NSMutableDictionary* m_pictures; // by hash and category
     BOOL m_filling;
 }

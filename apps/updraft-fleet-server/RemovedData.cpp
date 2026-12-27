@@ -77,11 +77,12 @@ void RemovedData::annotateList(Json* answer, const char* list, KeyOf keyOf) cons
 
 void RemovedData::annotateJobs(Json* answer) const
 {
-    annotateList(answer, "jobs",
-                 [](const Json& j)
-                 {
-                     return std::pair(j["command"].asString(), j["machine"].asString());
-                 });
+    const auto keyOf = [](const Json& j)
+    {
+        return std::pair(j["command"].asString(), j["machine"].asString());
+    };
+
+    annotateList(answer, "jobs", keyOf);
 
     if (RetentionPolicy::limited(m_policy.commandsDays))
     {
@@ -91,20 +92,22 @@ void RemovedData::annotateJobs(Json* answer) const
 
 void RemovedData::annotateMachines(const std::string& command, Json* answer) const
 {
-    annotateList(answer, "machines",
-                 [&](const Json& m)
-                 {
-                     return std::pair(command, m["machine"].asString());
-                 });
+    const auto keyOf = [&](const Json& m)
+    {
+        return std::pair(command, m["machine"].asString());
+    };
+
+    annotateList(answer, "machines", keyOf);
 }
 
 void RemovedData::annotateInstalls(const std::string& machine, Json* answer) const
 {
-    annotateList(answer, "installs",
-                 [&](const Json& i)
-                 {
-                     return std::pair(i["log"].asString(), machine);
-                 });
+    const auto keyOf = [&](const Json& i)
+    {
+        return std::pair(i["log"].asString(), machine);
+    };
+
+    annotateList(answer, "installs", keyOf);
 
     if (RetentionPolicy::limited(m_policy.reportsDays))
     {
@@ -131,7 +134,8 @@ void RemovedData::annotateOutput(const std::string& id, const std::string& machi
 
 bool RemovedData::late(const Json& e) const
 {
-    const std::string &type = e["type"].asString(), &machine = e["machine"].asString();
+    const std::string& type = e["type"].asString();
+    const std::string& machine = e["machine"].asString();
 
     if (type != "command_result" && type != "command_output" && type != "install_log")
     {

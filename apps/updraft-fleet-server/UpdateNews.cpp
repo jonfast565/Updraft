@@ -15,12 +15,12 @@ namespace
 
 constexpr std::int64_t kMostBytes = 8 * 1024 * 1024;
 
-std::string digest(const Json& j)
+} // namespace
+
+std::string UpdateNews::digest(const Json& j)
 {
     return Crypto::sha256Hex(j.dump());
 }
-
-} // namespace
 
 // An end that only moved is no reason to hurry.
 UpdateNews::Edition UpdateNews::Edition::policy(const Json& file)
@@ -74,11 +74,12 @@ bool UpdateNews::Edition::concerns(const Edition& before, const std::vector<std:
         return it == e.parts.end() ? std::string() : it->second;
     };
 
-    return std::ranges::any_of(products,
-                               [&](const std::string& p)
-                               {
-                                   return part(*this, p) != part(before, p);
-                               });
+    const auto matches = [&](const std::string& p)
+    {
+        return part(*this, p) != part(before, p);
+    };
+
+    return std::ranges::any_of(products, matches);
 }
 
 bool UpdateNews::File::take(const std::string& bytes, Edition (*read)(const Json&))
@@ -98,11 +99,12 @@ bool UpdateNews::File::take(const std::string& bytes, Edition (*read)(const Json
         return false; // gone, or half written: what was there is still the newest that is known
     }
 
-    std::erase_if(editions,
-                  [&](const Edition& old)
-                  {
-                      return old.serial == e.serial;
-                  });
+    const auto hasSerial = [&](const Edition& old)
+    {
+        return old.serial == e.serial;
+    };
+
+    std::erase_if(editions, hasSerial);
     editions.push_back(std::move(e));
 
     if (editions.size() > kEditions)
@@ -140,8 +142,8 @@ bool UpdateNews::look()
         return file ? Fs::readFile(*file, kMostBytes).value_or(std::string()) : std::string();
     };
 
-    const bool policy = m_policy.take(bytes("channels.json"), &Edition::policy),
-               catalog = m_catalog.take(bytes("catalog.json"), &Edition::catalog);
+    const bool policy = m_policy.take(bytes("channels.json"), &Edition::policy);
+    const bool catalog = m_catalog.take(bytes("catalog.json"), &Edition::catalog);
     const std::string trust = m_updates.trustMark();
     const bool trusted = !trust.empty() && std::exchange(m_trust, trust) != trust;
     return policy || catalog || trusted;

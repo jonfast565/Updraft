@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PortalLink.h                                                                        |
+// | Description: The portal client for windows: client::PortalClient on a Qt reactor, its listener   |
+// |              turned into signals, and its pictures decoded.                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/PortalClient.h"
 #include "updraft/io/QtReactor.h"
-#include "updraft/quick_style/Pictures.h"
+#include "updraft/quick_style/PictureShelf.h"
 #include "updraft/ui/Export.h"
 
 #include <QObject>
@@ -10,7 +17,8 @@
 namespace updraft::ui
 {
 
-// The portal client for windows: client::PortalClient on a Qt reactor, its listener turned into signals, and its pictures decoded.
+// The portal client for windows: client::PortalClient on a Qt reactor, its listener turned into signals, and its
+// pictures decoded.
 class UPDRAFT_UI_EXPORT PortalLink : public QObject
 {
     Q_OBJECT

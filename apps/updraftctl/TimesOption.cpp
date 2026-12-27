@@ -3,7 +3,6 @@
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 
-#include <algorithm>
 #include <array>
 
 using namespace updraft;
@@ -53,11 +52,12 @@ void TimesOption::add(base::CommandLine* p)
 
 bool TimesOption::wanted(const base::CommandLine& p)
 {
-    return std::any_of(kTimes.begin(), kTimes.end(),
-                       [&](const char* o)
-                       {
-                           return p.isSet(o);
-                       });
+    const auto isSet = [&](const char* o)
+    {
+        return p.isSet(o);
+    };
+
+    return std::ranges::any_of(kTimes, isSet);
 }
 
 std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& p, base::TimePoint now, std::string* why)
@@ -145,7 +145,8 @@ std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& p, base::
     }
 
     if (p.isSet("until"))
-    { // that day is still in
+    {
+        // that day is still in
         const auto day =
             p.value("until").size() == 10 ? base::LocalTime::parse(p.value("until") + "T00:00") : std::nullopt;
 
@@ -178,32 +179,4 @@ std::string TimesOption::nextRuns(const TaskSchedule& s, base::TimePoint issued,
     }
 
     return out;
-}
-
-void MessageOption::add(base::CommandLine* p)
-{
-    p->add({ "title", "text", "push message: its title (at most 80 characters)", "" })
-        .add({ "text", "text", "push message: what it says (at most 500 characters)", "" })
-        .add({ "urgent", "", "push message: a window that stays until somebody closes it", "" });
-}
-
-bool MessageOption::read(const base::CommandLine& p, fleet::UserMessage* out, std::string* why)
-{
-    *out = { p.value("title"), p.value("text"), p.isSet("urgent") };
-    *why = fleet::UserMessage::titleProblem(out->title);
-
-    if (!why->empty())
-    {
-        *why = "--title: " + *why;
-        return false;
-    }
-
-    *why = fleet::UserMessage::textProblem(out->text);
-
-    if (!why->empty())
-    {
-        *why = "--text: " + *why;
-    }
-
-    return why->empty();
 }

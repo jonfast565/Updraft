@@ -1,10 +1,10 @@
 #include "updraft/fleet_client/SignIn.h"
 
 #include "CallbackListener.h"
+#include "updraft/base/Base64Url.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Origin.h"
 #include "updraft/base/Secret.h"
-#include "updraft/base/TextCodec.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/fleet_client/ServerText.h"
@@ -43,22 +43,23 @@ std::string SignIn::setServer(const std::string& base)
 
 void SignIn::options(std::function<void(const Options&)> done)
 {
-    m_calls.send({ "GET", m_base, "/admin/sign-in", {}, {} },
-                 [done = std::move(done)](int status, const Json& b)
-                 {
-                     Options o;
-                     o.reached = status != 0;
-                     o.accounts = status == 200 && b["password"].isBool();
-                     o.ssoOnly = b["sso_only"].asBool();
-                     o.ssoName = ServerText::line(b["sso"]["name"].asString());
+    auto path = [done = std::move(done)](int status, const Json& b)
+    {
+        Options o;
+        o.reached = status != 0;
+        o.accounts = status == 200 && b["password"].isBool();
+        o.ssoOnly = b["sso_only"].asBool();
+        o.ssoName = ServerText::line(b["sso"]["name"].asString());
 
-                     for (const Json& p : b["sso"]["redirect_ports"].array())
-                     {
-                         o.ssoPorts.push_back(int(p.asInt()));
-                     }
+        for (const Json& p : b["sso"]["redirect_ports"].array())
+        {
+            o.ssoPorts.push_back(int(p.asInt()));
+        }
 
-                     done(o);
-                 });
+        done(o);
+    };
+
+    m_calls.send({ "GET", m_base, "/admin/sign-in", {}, {} }, std::move(path));
 }
 
 SignIn::Answer SignIn::read(int status, const Json& b)
@@ -92,11 +93,12 @@ SignIn::Answer SignIn::read(int status, const Json& b)
 
 void SignIn::post(const std::string& path, const Json& body, Done done)
 {
-    m_calls.send({ "POST", m_base, path, body.dump(), {} },
-                 [done = std::move(done)](int status, const Json& b)
-                 {
-                     done(read(status, b));
-                 });
+    auto l1 = [done = std::move(done)](int status, const Json& b)
+    {
+        done(read(status, b));
+    };
+
+    m_calls.send({ "POST", m_base, path, body.dump(), {} }, std::move(l1));
 }
 
 void SignIn::password(const std::string& user, const std::string& password, const std::string& device, Done done)
@@ -119,25 +121,26 @@ void SignIn::code(const std::string& challenge, const std::string& code, Done do
 
 void SignIn::sharedToken(const std::string& token, Done done)
 {
-    m_calls.send({ "GET", m_base, "/admin/session", {}, token },
-                 [token, done = std::move(done)](int status, const Json& b)
-                 {
-                     Answer a = read(status, b);
+    auto path = [token, done = std::move(done)](int status, const Json& b)
+    {
+        Answer a = read(status, b);
 
-                     if (status == 401 || status == 403)
-                     {
-                         a.message = "The server refused the admin token.";
-                     }
+        if (status == 401 || status == 403)
+        {
+            a.message = "The server refused the admin token.";
+        }
 
-                     if (status == 200 || status == 404)
-                     {
-                         a = { .kind = Kind::SignedIn };
-                         a.session.token = token;
-                         a.session.shared = true;
-                     }
+        if (status == 200 || status == 404)
+        {
+            a = { .kind = Kind::SignedIn };
+            a.session.token = token;
+            a.session.shared = true;
+        }
 
-                     done(a);
-                 });
+        done(a);
+    };
+
+    m_calls.send({ "GET", m_base, "/admin/session", {}, token }, std::move(path));
 }
 
 bool SignIn::safeToOpen(const std::string& url, const std::string& server)
@@ -147,7 +150,8 @@ bool SignIn::safeToOpen(const std::string& url, const std::string& server)
         return u.host() == "127.0.0.1" || u.host() == "localhost";
     };
 
-    const auto u = base::Url::parse(url), at = base::Url::parse(server);
+    const auto u = base::Url::parse(url);
+    const auto at = base::Url::parse(server);
 
     if (!u || !u->hasAuthority() || u->host().empty() || !u->userInfo().empty())
     {
@@ -189,19 +193,21 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
     const int round = *m_round;
     const std::weak_ptr<int> alive = m_round;
     // the listener's thread only posts; everything else happens on the scheduler's
-    m_listener = std::make_unique<CallbackListener>("/callback/" + base::Origin::tag(m_base),
-                                                    [this, &s = m_scheduler, alive, round](CallbackListener::Answer a)
-                                                    {
-                                                        s.post(
-                                                            [this, alive, round, a = std::move(a)]
-                                                            {
-                                                                const auto now = alive.lock();
-                                                                if (now && *now == round)
-                                                                {
-                                                                    returned(a.code, a.refused);
-                                                                }
-                                                            });
-                                                    });
+    auto l1 = [this, &s = m_scheduler, alive, round](CallbackListener::Answer a)
+    {
+        auto path = [this, alive, round, a = std::move(a)]
+        {
+            const auto now = alive.lock();
+            if (now && *now == round)
+            {
+                returned(a.code, a.refused);
+            }
+        };
+
+        s.post(std::move(path));
+    };
+
+    m_listener = std::make_unique<CallbackListener>("/callback/" + base::Origin::tag(m_base), std::move(l1));
 
     std::string why;
     if (!m_listener->start(options.ssoPorts, &why))
@@ -209,50 +215,51 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
         return end({ .message = "Can't wait for the browser on this computer: " + why });
     }
 
-    m_timeout.setCallback(
-        [this]
-        {
-            end({ .message = "Nobody came back from the browser in time. Try again." });
-        });
+    const auto callback = [this]
+    {
+        end({ .message = "Nobody came back from the browser in time. Try again." });
+    };
+
+    m_timeout.setCallback(callback);
     m_timeout.start(wait);
-    const std::string challenge = base::Base64Url::encode(base::Crypto::sha256(m_verifier)),
-                      redirect = m_listener->redirectUri();
+    const std::string challenge = base::Base64Url::encode(base::Crypto::sha256(m_verifier));
+    const std::string redirect = m_listener->redirectUri();
     const Json body = Json().set("challenge", challenge).set("redirect_uri", redirect);
-    m_calls.send({ "POST", m_base, "/admin/session/sso/start", body.dump(), {} },
-                 [this, alive, round, openBrowser, challenge, redirect](int status, const Json& b)
-                 {
-                     const auto now = alive.lock();
-                     if (!now || *now != round)
-                     {
-                         return;
-                     }
+    auto l2 = [this, alive, round, openBrowser, challenge, redirect](int status, const Json& b)
+    {
+        const auto now = alive.lock();
+        if (!now || *now != round)
+        {
+            return;
+        }
 
-                     const std::string& url = b["url"].asString();
-                     m_state = b["state"].asString();
+        const std::string& url = b["url"].asString();
+        m_state = b["state"].asString();
 
-                     if (status != 200 || m_state.empty())
-                     {
-                         return end(read(status, b));
-                     }
+        if (status != 200 || m_state.empty())
+        {
+            return end(read(status, b));
+        }
 
-                     if (!safeToOpen(url, m_base))
-                     {
-                         return end({ .message = "The server sent an address that is not safe to open." });
-                     }
+        if (!safeToOpen(url, m_base))
+        {
+            return end({ .message = "The server sent an address that is not safe to open." });
+        }
 
-                     if (!asksForOurs(url, challenge, redirect))
-                     {
-                         return end(
-                             { .message = "The server sent an address for a different sign-in. Nothing was opened." });
-                     }
+        if (!asksForOurs(url, challenge, redirect))
+        {
+            return end({ .message = "The server sent an address for a different sign-in. Nothing was opened." });
+        }
 
-                     m_listener->expect(m_state);
+        m_listener->expect(m_state);
 
-                     if (!openBrowser(url))
-                     {
-                         end({ .message = "The browser could not be opened." });
-                     }
-                 });
+        if (!openBrowser(url))
+        {
+            end({ .message = "The browser could not be opened." });
+        }
+    };
+
+    m_calls.send({ "POST", m_base, "/admin/session/sso/start", body.dump(), {} }, std::move(l2));
 }
 
 void SignIn::returned(const std::string& code, bool refused)
@@ -266,15 +273,16 @@ void SignIn::returned(const std::string& code, bool refused)
 
     const Json body =
         Json().set("state", m_state).set("code", code).set("verifier", m_verifier).set("client", m_client);
-    post("/admin/session/sso/finish", body,
-         [this, alive = std::weak_ptr<int>(m_round), round = *m_round](const Answer& a)
-         {
-             const auto now = alive.lock();
-             if (now && *now == round)
-             {
-                 end(a);
-             }
-         });
+    auto done = [this, alive = std::weak_ptr<int>(m_round), round = *m_round](const Answer& a)
+    {
+        const auto now = alive.lock();
+        if (now && *now == round)
+        {
+            end(a);
+        }
+    };
+
+    post("/admin/session/sso/finish", body, std::move(done));
 }
 
 void SignIn::end(const Answer& a)

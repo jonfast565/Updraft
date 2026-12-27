@@ -1,9 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NtFeatures.h                                                                        |
+// | Description: Build switches for what only the Windows NT client has, apart from the one for      |
+// |              Windows 3.1 to Me.                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 
-// There are two clients for old Windows: updraft9x.exe for 3.1 to Me (UPDRAFT_NT=0), and updraftnt.exe for NT 3.1 to 8.1
-// (UPDRAFT_NT=1), which also uses what only those have. Each such feature has a flag of its own, so a build can leave it out.
-// Nothing newer than NT 3.1 is imported: it is looked up while the program runs (SystemDll, Older.cpp), because each lacks what
-// the next one has.
+// There are two clients for old Windows: updraft9x.exe for 3.1 to Me (UPDRAFT_NT=0), and updraftnt.exe for NT 3.1 to
+// 8.1 (UPDRAFT_NT=1), which also uses what only those have. Each such feature has a flag of its own, so a build can
+// leave it out. Nothing newer than NT 3.1 is imported: it is looked up while the program runs (SystemDll, Older.cpp),
+// because each lacks what the next one has.
 #ifndef UPDRAFT_NT
 #define UPDRAFT_NT 0
 #endif
@@ -29,8 +36,9 @@
 #define UPDRAFT_NT_BALLOONS UPDRAFT_NT
 #endif
 
-// Windows 3.1 runs the same client on Microsoft's Win32s, which has no console programs, no locks and no waiting for a program,
-// and its files have names of 8 and 3 letters: there it is updraft3.exe, the same program linked without a console.
+// Windows 3.1 runs the same client on Microsoft's Win32s, which has no console programs, no locks and no waiting for a
+// program, and its files have names of 8 and 3 letters: there it is updraft3.exe, the same program linked without a
+// console.
 #ifndef UPDRAFT_WINDOWS31
 #define UPDRAFT_WINDOWS31 (!UPDRAFT_NT)
 #endif

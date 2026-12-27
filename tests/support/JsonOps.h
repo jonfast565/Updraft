@@ -1,6 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        JsonOps.h                                                                           |
+// | Description: Short ways to build JSON objects and arrays in the suites.                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// base::Json the way the suites build and read it: objects and arrays from braces, parsing that reports what went
-// wrong, the member names, and the elements by value (a range-for over a temporary's array() would dangle).
+#include "JsonParseError.h"
 #include "updraft/base/Json.h"
 
 #include <initializer_list>
@@ -9,28 +14,11 @@
 #include <utility>
 #include <vector>
 
+// base::Json the way the suites build and read it: objects and arrays from braces, parsing that reports what went
+// wrong, the member names, and the elements by value (a range-for over a temporary's array() would dangle).
+
 namespace updraft::test
 {
-
-class JsonParseError
-{
-public:
-    enum ParseError
-    {
-        NoError = 0,
-        UnterminatedObject,
-        MissingNameSeparator,
-        UnterminatedArray,
-        IllegalValue,
-        GarbageAtEnd
-    };
-
-    ParseError error = NoError;
-    int offset = 0;
-    std::string message;
-
-    std::string errorString() const { return error == NoError ? "no error occurred" : message; }
-};
 
 class JsonOps
 {
@@ -121,23 +109,6 @@ public:
 
         return out;
     }
-};
-
-// A QVariantMap: a JSON object built from {name, value} pairs.
-class JsonMap : public base::Json
-{
-public:
-    JsonMap()
-        : base::Json(base::Json::Object{})
-    {}
-
-    JsonMap(std::initializer_list<std::pair<std::string, base::Json>> members)
-        : base::Json(JsonOps::object(members))
-    {}
-
-    JsonMap(const base::Json& j)
-        : base::Json(j)
-    {}
 };
 
 } // namespace updraft::test

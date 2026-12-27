@@ -1,13 +1,29 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackagerBench.h                                                                     |
+// | Description: A packager on a folder of its own with a key ring in memory and file dialogs        |
+// |              answered by the test.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// A packager's desk on a folder of its own, with a key ring in memory. Nothing of the person's own computer is read or saved.
+// A packager's desk on a folder of its own, with a key ring in memory. Nothing of the person's own computer is read or
+// saved.
 #include "ProgramSamples.h"
 #include "QtTestUtil.h"
-#include "Test.h"
+#include "support/Compare.h"
+#include "support/Current.h"
+#include "support/Main.h"
+#include "support/Rows.h"
+#include "support/Skip.h"
+#include "support/Suite.h"
+#include "support/Teardowns.h"
+#include "support/Test.h"
+#include "support/Wait.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/packager_ui/PackagerDesk.h"
-#include "updraft/secret_store/SecretStore.h"
+#include "updraft/secret_store/MemoryStore.h"
 
 #include <QFileInfo>
 #include <QSettings>
@@ -43,17 +59,19 @@ public:
 
     void take(PackagerDesk* d)
     {
-        d->setPick(
-            [this](PathPicker::For, const QString& title, const QString&)
-            {
-                asked << title;
-                return answers.isEmpty() ? QString() : answers.takeFirst();
-            });
-        d->setShow(
-            [this](const QUrl& at)
-            {
-                shown << at;
-            });
+        const auto pick = [this](PathPicker::For, const QString& title, const QString&)
+        {
+            asked << title;
+            return answers.isEmpty() ? QString() : answers.takeFirst();
+        };
+
+        d->setPick(pick);
+        const auto show = [this](const QUrl& at)
+        {
+            shown << at;
+        };
+
+        d->setShow(show);
         d->setSettings(&settings);
         d->output()->setRelease(false);
         d->output()->setFolder(dir.filePath("out"));

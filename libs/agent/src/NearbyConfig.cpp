@@ -1,9 +1,9 @@
 #include "updraft/agent/NearbyConfig.h"
 
+#include "Address.h"
 #include "updraft/base/Url.h"
 
 #include <algorithm>
-
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -16,50 +16,8 @@ namespace updraft::agent
 
 using base::Json;
 
-namespace
-{
-
-class Address
-{
-public:
-    // One numeric address: not a name, and not "every address of this machine".
-    static bool single(const std::string& s)
-    {
-        in_addr four{};
-        if (inet_pton(AF_INET, s.c_str(), &four) == 1)
-        {
-            return four.s_addr != 0;
-        }
-
-        in6_addr six{};
-
-        if (inet_pton(AF_INET6, s.c_str(), &six) != 1)
-        {
-            return false;
-        }
-
-        const auto* b = reinterpret_cast<const unsigned char*>(&six);
-        const bool any = std::all_of(b, b + 16,
-                                     [](unsigned char c)
-                                     {
-                                         return c == 0;
-                                     });
-        const bool mappedAny = std::all_of(b, b + 10,
-                                           [](unsigned char c)
-                                           {
-                                               return c == 0;
-                                           }) &&
-                               b[10] == 0xff && b[11] == 0xff &&
-                               std::all_of(b + 12, b + 16,
-                                           [](unsigned char c)
-                                           {
-                                               return c == 0;
-                                           });
-        return !any && !mappedAny;
-    }
-};
-
-bool onlyKeys(const Json& o, std::initializer_list<std::string_view> keys, const std::string& where, std::string* why)
+bool NearbyConfig::onlyKeys(const Json& o, std::initializer_list<std::string_view> keys, const std::string& where,
+                            std::string* why)
 {
     if (!o.isObject())
     {
@@ -69,7 +27,7 @@ bool onlyKeys(const Json& o, std::initializer_list<std::string_view> keys, const
 
     for (const auto& [k, v] : o.object())
     {
-        if (std::find(keys.begin(), keys.end(), k) == keys.end())
+        if (std::ranges::find(keys, k) == keys.end())
         {
             *why = where + ": unknown key '" + k + "'";
             return false;
@@ -78,8 +36,6 @@ bool onlyKeys(const Json& o, std::initializer_list<std::string_view> keys, const
 
     return true;
 }
-
-} // namespace
 
 bool NearbyConfig::readServe(const Json& o, NearbyConfig* out, std::string* why)
 {
@@ -140,7 +96,7 @@ bool NearbyConfig::readPeer(const Json& v, NearbyConfig* out, std::string* why)
         peer.pop_back();
     }
 
-    if (std::find(out->from.begin(), out->from.end(), peer) == out->from.end())
+    if (std::ranges::find(out->from, peer) == out->from.end())
     {
         out->from.push_back(std::move(peer));
     }
@@ -171,11 +127,12 @@ bool NearbyConfig::read(const Json& o, NearbyConfig* out, std::string* why)
         return false;
     }
 
-    return std::all_of(o["from"].array().begin(), o["from"].array().end(),
-                       [&](const Json& v)
-                       {
-                           return readPeer(v, out, why);
-                       });
+    const auto matches = [&](const Json& v)
+    {
+        return readPeer(v, out, why);
+    };
+
+    return std::all_of(o["from"].array().begin(), o["from"].array().end(), matches);
 }
 
 } // namespace updraft::agent

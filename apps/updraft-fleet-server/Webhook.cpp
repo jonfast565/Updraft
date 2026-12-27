@@ -15,21 +15,23 @@ Webhook::Webhook(io::Scheduler& scheduler, io::HttpClient& http, Options o)
       m_deadline(scheduler),
       m_nextPause(m_opt.firstPause)
 {
-    m_pause.setCallback(
-        [this]
-        {
-            sendNext();
-        });
-    m_deadline.setCallback(
-        [this]
-        {
-            if (m_call)
-            {
-                m_call->abort(); // silent: no handler runs after it
-            }
+    const auto callback = [this]
+    {
+        sendNext();
+    };
 
-            ended(m_sending, 0, true);
-        });
+    m_pause.setCallback(callback);
+    const auto l1 = [this]
+    {
+        if (m_call)
+        {
+            m_call->abort(); // silent: no handler runs after it
+        }
+
+        ended(m_sending, 0, true);
+    };
+
+    m_deadline.setCallback(l1);
 }
 
 Webhook::~Webhook()
@@ -124,14 +126,15 @@ void Webhook::sendNext()
     h.onDone = [this, sending = m_sending, status, alive = std::weak_ptr<bool>(m_alive)](const base::Error* error)
     {
         // out of the call's own handler before the next one starts
-        m_scheduler.post(
-            [this, alive, sending, status = *status, failed = error != nullptr]
+        auto body = [this, alive, sending, status = *status, failed = error != nullptr]
+        {
+            if (!alive.expired())
             {
-                if (!alive.expired())
-                {
-                    ended(sending, status, failed);
-                }
-            });
+                ended(sending, status, failed);
+            }
+        };
+
+        m_scheduler.post(std::move(body));
     };
 
     m_deadline.start(m_opt.timeout);

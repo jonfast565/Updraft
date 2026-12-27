@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ShareBanner.h                                                                       |
+// | Description: Who sees this screen, the six digits, and the button that ends it: a window of its  |
+// |              own.                                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Screen.h"
 
@@ -8,8 +15,8 @@
 namespace updraft::macos9
 {
 
-// Who sees this screen, the six digits, and the button that ends it: a window of its own. A program in front of Updraft would cover it, so
-// where it is covered the same is drawn over whatever is there.
+// Who sees this screen, the six digits, and the button that ends it: a window of its own. A program in front of Updraft
+// would cover it, so where it is covered the same is drawn over whatever is there.
 class ShareBanner
 {
 public:
@@ -38,7 +45,10 @@ private:
     WindowPtr m_window = nullptr;
     ControlHandle m_end = nullptr;
     CGrafPort m_over = {}; // of the whole screen; a GrafPort where there are no colors
-    bool m_overOpen = false, m_drawnOver = false, m_isOver = false, m_ended = false;
+    bool m_overOpen = false;
+    bool m_drawnOver = false;
+    bool m_isOver = false;
+    bool m_ended = false;
     unsigned long m_drawn = 0;
 };
 

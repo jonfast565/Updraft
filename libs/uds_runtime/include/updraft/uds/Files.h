@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Files.h                                                                             |
+// | Description: Filesystem steps shared by ops and undo actions.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 
@@ -71,9 +77,11 @@ public:
     // Who a file belongs to and who may do what with it. A file that is put in another's place has to be given them.
     struct Rights
     {
-        int mode = -1;                       // POSIX; -1 = 0644
-        std::int64_t owner = -1, group = -1; // POSIX; -1 = this process's
-        std::string label;                   // Linux: the SELinux context; Windows: owner and access list, as SDDL
+        int mode = -1; // POSIX; -1 = 0644
+                       // POSIX; -1 = this process's
+        std::int64_t owner = -1;
+        std::int64_t group = -1;
+        std::string label; // Linux: the SELinux context; Windows: owner and access list, as SDDL
     };
 
     static bool rightsOf(const std::string& path, Rights* out,
@@ -81,8 +89,8 @@ public:
     static bool replaceFile(const std::string& path, std::string_view data, const Rights& rights,
                             std::string* err); // atomic; the folder has to be there
     static bool readFileLimited(const std::string& path, std::int64_t maxBytes, std::string* out, std::string* err);
-    // For what an administrator's process acts on later (the record of an installation): in such a process it is refused
-    // unless root owns it and its folder and nobody else may write there.
+    // For what an administrator's process acts on later (the record of an installation): in such a process it is
+    // refused unless root owns it and its folder and nobody else may write there.
     static bool readRootOwned(const std::string& path, std::int64_t maxBytes, std::string* out, std::string* err);
     static bool copyRootOwned(const std::string& from, const std::string& to, std::string* err);
     // A folder for that: one that somebody else put there under the name is thrown away first.
@@ -90,6 +98,10 @@ public:
     static void guardForTests(bool on); // as if this process were root and its user somebody else
 
 private:
+    static bool fail(std::string* err, const std::string& why);
+    static std::string absoluteFolderOf(const std::string& path);
+    static std::string canonical(const std::string& p);
+
     static bool renameOver(const std::string& from, const std::string& to, std::string* err);
 #ifndef _WIN32
     static void emptyAndRemove(const std::string& path);

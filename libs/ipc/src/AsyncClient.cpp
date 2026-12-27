@@ -1,4 +1,5 @@
 #include "updraft/ipc/AsyncClient.h"
+
 #include "updraft/ipc/Client.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/ipc/ServerCheck.h"
@@ -97,21 +98,23 @@ void AsyncClient::Channel::start(io::Reactor& reactor, Ready ready)
 {
     m_reactor = &reactor;
     m_ready = std::move(ready);
-    m_timer = m_reactor->after(std::chrono::milliseconds(0),
-                               [this]
-                               {
-                                   poll();
-                               });
+    const auto callback = [this]
+    {
+        poll();
+    };
+
+    m_timer = m_reactor->after(std::chrono::milliseconds(0), callback);
 }
 
 // A pipe has no readiness to wait for here: look again in a moment, as ipc::Server does.
 void AsyncClient::Channel::poll()
 {
-    m_timer = m_reactor->after(std::chrono::milliseconds(10),
-                               [this]
-                               {
-                                   poll();
-                               });
+    const auto callback = [this]
+    {
+        poll();
+    };
+
+    m_timer = m_reactor->after(std::chrono::milliseconds(10), callback);
     DWORD avail = 0;
     const bool open = PeekNamedPipe(m_h, nullptr, 0, nullptr, &avail, nullptr);
     const int ready = (!open || avail > 0 ? io::Reactor::Read : 0) | (m_wantWrite ? io::Reactor::Write : 0);
@@ -242,12 +245,14 @@ void AsyncClient::Channel::start(io::Reactor& reactor, Ready ready)
 {
     m_reactor = &reactor;
     m_ready = std::move(ready);
+    const auto callback = [this](int r)
+    {
+        const Ready f = m_ready;
+        f(r);
+    };
+
     m_watch = m_reactor->watch(m_fd, io::Reactor::Read,
-                               [this](int r)
-                               {
-                                   const Ready f = m_ready;
-                                   f(r);
-                               }); // a copy: f may destroy us
+                               callback); // a copy: f may destroy us
 }
 
 void AsyncClient::Channel::want(bool write)
@@ -354,21 +359,22 @@ bool AsyncClient::connect(const std::string& name, std::string* err)
     }
 
     m_lines = {};
-    m_channel->start(m_reactor,
-                     [this](int ready)
-                     {
-                         const std::weak_ptr<bool> alive = m_alive;
+    const auto l1 = [this](int ready)
+    {
+        const std::weak_ptr<bool> alive = m_alive;
 
-                         if (ready & io::Reactor::Write)
-                         {
-                             writable();
-                         }
+        if (ready & io::Reactor::Write)
+        {
+            writable();
+        }
 
-                         if (!alive.expired() && (ready & io::Reactor::Read))
-                         {
-                             readable();
-                         }
-                     });
+        if (!alive.expired() && (ready & io::Reactor::Read))
+        {
+            readable();
+        }
+    };
+
+    m_channel->start(m_reactor, l1);
     return true;
 }
 
@@ -383,11 +389,12 @@ void AsyncClient::call(const std::string& method, const base::Json& params, Repl
 {
     if (!m_channel || m_out.size() > Server::kMaxQueued)
     {
-        m_reactor.post(
-            [done = std::move(done)]
-            {
-                done(Reply::fail("connection closed"));
-            }); // never inside call()
+        auto path = [done = std::move(done)]
+        {
+            done(Reply::fail("connection closed"));
+        };
+
+        m_reactor.post(std::move(path)); // never inside call()
         return;
     }
 

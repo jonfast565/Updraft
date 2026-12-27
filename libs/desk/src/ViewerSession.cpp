@@ -1,8 +1,10 @@
 #include "updraft/desk/ViewerSession.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Sha256.h"
+#include "updraft/desk/Codecs.h"
 #include "updraft/desk/PointerPack.h"
-#include "updraft/fleet/DesktopGrant.h"
+#include "updraft/fleet/SessionProof.h"
 
 #include <algorithm>
 
@@ -15,7 +17,9 @@ using M = Messages;
 namespace
 {
 
-constexpr auto kMoveEvery = milliseconds(8), kMovesEvery = milliseconds(16); // each by itself; in one message
+// each by itself; in one message
+constexpr auto kMoveEvery = milliseconds(8);
+constexpr auto kMovesEvery = milliseconds(16);
 
 std::uint64_t micros(Clock::time_point t)
 {
@@ -48,11 +52,12 @@ ViewerSession::~ViewerSession()
 
 void ViewerSession::start()
 {
-    m_thread = std::thread(
-        [this]
-        {
-            run();
-        });
+    const auto work = [this]
+    {
+        run();
+    };
+
+    m_thread = std::thread(work);
 }
 
 void ViewerSession::end()
@@ -94,11 +99,12 @@ void ViewerSession::run()
     {
         {
             std::unique_lock lock(m_lock);
-            m_wake.wait_for(lock, milliseconds(8),
-                            [this]
-                            {
-                                return !m_reason.empty() || !m_queue.empty();
-                            });
+            const auto l1 = [this]
+            {
+                return !m_reason.empty() || !m_queue.empty();
+            };
+
+            m_wake.wait_for(lock, milliseconds(8), l1);
             reason = m_reason;
         }
 
@@ -138,7 +144,8 @@ void ViewerSession::work(Clock::time_point now)
     }
 
     std::optional<Pending> next;
-    bool ping = false, quiet = false;
+    bool ping = false;
+    bool quiet = false;
 
     {
         const std::lock_guard lock(m_lock);
@@ -189,8 +196,6 @@ void ViewerSession::work(Clock::time_point now)
     }
 }
 
-// ---------- the link's thread ----------
-
 void ViewerSession::received(const std::string& message)
 {
     std::optional<std::string> plain;
@@ -230,12 +235,12 @@ void ViewerSession::received(const std::string& message)
         m_bytes += message.size();
     }
 
-    std::visit(
-        [this](const auto& x)
-        {
-            on(x);
-        },
-        *m);
+    const auto l1 = [this](const auto& x)
+    {
+        on(x);
+    };
+
+    std::visit(l1, *m);
 }
 
 // The machine must have signed this very handshake, with its own key, before anything is sent to it.
@@ -406,8 +411,6 @@ void ViewerSession::on(const M::Pong& m)
     }
 }
 
-// ---------- pictures and input ----------
-
 void ViewerSession::decode(std::uint32_t frame, const Packet& p, std::uint64_t captured)
 {
     if (!m_decoder || p.codec != m_codec)
@@ -549,7 +552,8 @@ void ViewerSession::sendMove(Clock::time_point now, std::uint32_t ack)
     }
 
     if (m_steps.empty())
-    { // it was waiting from before the machine said that it takes them together
+    {
+        // it was waiting from before the machine said that it takes them together
         seal(*m_move);
 
         if (ack)

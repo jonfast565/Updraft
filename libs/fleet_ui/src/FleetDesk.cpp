@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/FleetDesk.h"
 
 #include "updraft/base/Fs.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/fleet_ui/ApproverChange.h"
 #include "updraft/qt_convert/QtTime.h"
 
@@ -20,16 +20,16 @@ using ui_style::Tone;
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
 QString day(base::TimePoint t)
 {
     return QLocale().toString(QtTime::fromStd(t).toLocalTime().date(), QLocale::ShortFormat);
 }
 
+}
+
+QString FleetDesk::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 FleetDesk::FleetDesk(FleetTrust* trust, QtFleetClient* client, QObject* parent)
@@ -52,7 +52,8 @@ FleetDesk::FleetDesk(FleetTrust* trust, QtFleetClient* client, QObject* parent)
 
 QString FleetDesk::printed(std::string_view publicKey)
 {
-    constexpr qsizetype kGroup = 8, kLine = 32;
+    constexpr qsizetype kGroup = 8;
+    constexpr qsizetype kLine = 32;
     const QString whole = q(fleet::KeyFingerprint::of(publicKey));
     QString out;
 
@@ -189,7 +190,8 @@ void FleetDesk::choose()
     take(*root, {});
 }
 
-// Asks before the accounts of another fleet stop counting. The root may have changed while the question was open: then it is another question.
+// Asks before the accounts of another fleet stop counting. The root may have changed while the question was open: then
+// it is another question.
 void FleetDesk::take(const Certificate& root, const std::string& before)
 {
     const auto now = KnownFleet::shared().root();

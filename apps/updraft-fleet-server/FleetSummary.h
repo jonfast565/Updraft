@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetSummary.h                                                                      |
+// | Description: GET /admin/fleet: per product, what each machine runs now (its last successful      |
+// |              install, or its latest snapshot), how the newest version is doing, which errors     |
+// |              happen where, which machines have gone quiet and what waits to install.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -31,12 +39,17 @@ private:
 
     struct Machine
     {
-        std::string version, channel, lastSeen;
+        std::string version;
+        std::string channel;
+        std::string lastSeen;
     };
 
     struct Ready
     {
-        std::string version, reason, at, machine;
+        std::string version;
+        std::string reason;
+        std::string at;
+        std::string machine;
     };
 
     struct Product

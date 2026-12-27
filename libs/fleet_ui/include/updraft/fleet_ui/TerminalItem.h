@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TerminalItem.h                                                                      |
+// | Description: A TerminalPane in a Qt Quick window: draws it, and gives it the keyboard while it   |
+// |              has the focus.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/TerminalPane.h"
 

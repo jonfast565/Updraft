@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/QtFleetClient.h"
+
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtTime.h"
 
@@ -104,35 +105,37 @@ void QtFleetClient::request(const QByteArray& method, const QString& path, const
 void QtFleetClient::send(const QByteArray& method, const QString& path, const QByteArray& body, Callback done,
                          bool again)
 {
-    m_client.request(method.toStdString(), path.toStdString(), body.toStdString(),
-                     [=, this, token = token()](int status, const base::Json& b)
-                     {
-                         const QJsonObject answer = QtJson::toQt(opened(path.toStdString(), status, b)).toObject();
+    auto l1 = [=, this, token = token()](int status, const base::Json& b)
+    {
+        const QJsonObject answer = QtJson::toQt(opened(path.toStdString(), status, b)).toObject();
 
-                         if (status != 403 || !b["confirm"].asBool() || again || !m_confirm)
-                         {
-                             if (done)
-                             {
-                                 done(status, answer);
-                             }
+        if (status != 403 || !b["confirm"].asBool() || again || !m_confirm)
+        {
+            if (done)
+            {
+                done(status, answer);
+            }
 
-                             return;
-                         }
+            return;
+        }
 
-                         m_confirm(
-                             [=, self = QPointer(this)](bool confirmed)
-                             {
-                                 if (self && confirmed && self->token() == token)
-                                 {
-                                     return self->send(method, path, body, done, true);
-                                 }
+        auto l2 = [=, self = QPointer(this)](bool confirmed)
+        {
+            if (self && confirmed && self->token() == token)
+            {
+                return self->send(method, path, body, done, true);
+            }
 
-                                 if (self && done)
-                                 {
-                                     done(status, answer);
-                                 }
-                             });
-                     });
+            if (self && done)
+            {
+                done(status, answer);
+            }
+        };
+
+        m_confirm(std::move(l2));
+    };
+
+    m_client.request(method.toStdString(), path.toStdString(), body.toStdString(), std::move(l1));
 }
 
 void QtFleetClient::poll(const QString& path, Callback done)
@@ -149,14 +152,15 @@ void QtFleetClient::poll(const QString& path, Callback done)
 
 void QtFleetClient::get(const std::string& path, fleet_client::FleetClient::Callback done)
 {
-    m_client.request("GET", path, {},
-                     [this, path, done = std::move(done)](int status, const base::Json& b)
-                     {
-                         if (done)
-                         {
-                             done(status, opened(path, status, b));
-                         }
-                     });
+    auto l1 = [this, path, done = std::move(done)](int status, const base::Json& b)
+    {
+        if (done)
+        {
+            done(status, opened(path, status, b));
+        }
+    };
+
+    m_client.request("GET", path, {}, std::move(l1));
 }
 
 quint64 QtFleetClient::watch(const QStringList& topics, std::function<void()> changed)

@@ -1,5 +1,7 @@
 #include "updraft/publish/CatalogEditor.h"
 
+#include "updraft/model/Signatures.h"
+
 #include <algorithm>
 
 namespace updraft::publish
@@ -13,11 +15,12 @@ namespace
 template <class List>
 auto place(List& all, const std::string& id)
 {
-    return std::find_if(all.begin(), all.end(),
-                        [&](const auto& one)
-                        {
-                            return one.id == id;
-                        });
+    const auto hasId = [&](const auto& one)
+    {
+        return one.id == id;
+    };
+
+    return std::ranges::find_if(all, hasId);
 }
 
 template <class List, class One>
@@ -34,8 +37,8 @@ void put(List& all, One one)
     }
 }
 
-// Numbers go by the clock. One far ahead of it was made up by somebody, and nothing could follow it, so it does not count. Who signed it is
-// not asked: a withdrawal stays one when its signer has gone.
+// Numbers go by the clock. One far ahead of it was made up by somebody, and nothing could follow it, so it does not
+// count. Who signed it is not asked: a withdrawal stays one when its signer has gone.
 bool couldBe(std::int64_t number, base::TimePoint now)
 {
     constexpr std::chrono::hours kAhead{ 24 };
@@ -54,7 +57,8 @@ base::Result<CatalogEditor> CatalogEditor::parse(std::string_view json)
     CatalogEditor e;
 
     if (json.empty())
-    { // a new one starts sorted; the names can be changed, and what nobody wants removed
+    {
+        // a new one starts sorted; the names can be changed, and what nobody wants removed
         e.m_catalog.categories =
         {
             {
@@ -242,11 +246,12 @@ std::string CatalogEditor::remove(const std::string& package)
     }
 
     Catalog next = m_catalog;
-    std::erase_if(next.packages,
-                  [&](const Catalog::Package& p)
-                  {
-                      return p.id == package;
-                  });
+    const auto hasId = [&](const Catalog::Package& p)
+    {
+        return p.id == package;
+    };
+
+    std::erase_if(next.packages, hasId);
 
     for (Catalog::Collection& c : next.collections)
     {
@@ -271,11 +276,12 @@ std::string CatalogEditor::removeCategory(const std::string& id)
     }
 
     Catalog next = m_catalog;
-    std::erase_if(next.categories,
-                  [&](const Catalog::Category& c)
-                  {
-                      return c.id == id;
-                  });
+    const auto hasId = [&](const Catalog::Category& c)
+    {
+        return c.id == id;
+    };
+
+    std::erase_if(next.categories, hasId);
     return take(std::move(next));
 }
 
@@ -290,11 +296,12 @@ std::string CatalogEditor::removeCollection(const std::string& id)
 {
     Catalog next = m_catalog;
 
-    if (std::erase_if(next.collections,
-                      [&](const Catalog::Collection& c)
-                      {
-                          return c.id == id;
-                      }) == 0)
+    const auto hasId = [&](const Catalog::Collection& c)
+    {
+        return c.id == id;
+    };
+
+    if (std::erase_if(next.collections, hasId) == 0)
     {
         return "there is no collection " + id;
     }

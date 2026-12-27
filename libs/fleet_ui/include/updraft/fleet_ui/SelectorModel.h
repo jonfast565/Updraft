@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SelectorModel.h                                                                     |
+// | Description: What a fleet::MachineSelector can go by, in one list to tick: host groups, values   |
+// |              of categories, tags, smart groups and single machines.                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/MachineSelector.h"
 #include "updraft/fleet_ui/FleetSorting.h"
@@ -6,7 +13,8 @@
 namespace updraft::fleet_ui
 {
 
-// What a fleet::MachineSelector can go by, in one list to tick: host groups, values of categories, tags, smart groups and single machines.
+// What a fleet::MachineSelector can go by, in one list to tick: host groups, values of categories, tags, smart groups
+// and single machines.
 class UPDRAFT_FLEET_UI_EXPORT SelectorModel : public QObject
 {
     Q_OBJECT
@@ -45,8 +53,12 @@ signals:
 private:
     struct One
     {
-        QString key, group, text;
+        QString key;
+        QString group;
+        QString text;
     };
+
+    static QString q(const std::string& s);
 
     static QList<One> known(const QJsonArray& machines, const FleetSorting& sorting);
     static QStringList keysOf(const Part& part);

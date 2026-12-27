@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BundleRunner.h                                                                      |
+// | Description: Signed collect commands, one at a time: the owner's listed files, packed and sealed |
+// |              on a thread of its own, then handed over as chunks of the command's output (stream  |
+// |              "file", base64), which wait in the outbox like any other report.                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineIdentity.h"
-#include "updraft/agent/ScriptRunner.h"
+#include "updraft/agent/ScriptChunk.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/io/EventLoop.h"
@@ -16,8 +24,9 @@
 namespace updraft::agent
 {
 
-// Signed collect commands, one at a time: the owner's listed files, packed and sealed on a thread of its own, then handed over
-// as chunks of the command's output (stream "file", base64), which wait in the outbox like any other report.
+// Signed collect commands, one at a time: the owner's listed files, packed and sealed on a thread of its own, then
+// handed over as chunks of the command's output (stream "file", base64), which wait in the outbox like any other
+// report.
 class UPDRAFT_AGENT_EXPORT BundleRunner
 {
 public:
@@ -67,7 +76,9 @@ private:
 
     struct Made
     {
-        std::string code, sealed, summary;
+        std::string code;
+        std::string sealed;
+        std::string summary;
     };
 
     void done(const Made& made);

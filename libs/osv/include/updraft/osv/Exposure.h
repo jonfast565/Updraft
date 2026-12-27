@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Exposure.h                                                                          |
+// | Description: Which versions of one package are affected by any of the records added.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/osv/Export.h"
 #include "updraft/osv/Record.h"
@@ -26,7 +32,8 @@ public:
     // From `from` (none: the first version ever) up to `to` (none: every later version, so nothing fixes it yet).
     struct Span
     {
-        std::optional<Bound> from, to;
+        std::optional<Bound> from;
+        std::optional<Bound> to;
     };
 
     // `ecosystem` as records write it, "Debian:13"; a record for all of "Debian" counts too.
@@ -64,11 +71,14 @@ private:
     int compareStarts(const std::optional<Bound>& a, const std::optional<Bound>& b) const;
     bool holds(const Span& s, const std::string& version) const;
 
-    std::string m_ecosystem, m_package;
+    std::string m_ecosystem;
+    std::string m_package;
     Order m_order;
     bool m_withUnfixed;
     std::vector<Span> m_spans;
-    std::vector<std::string> m_covered, m_unfixed, m_unreadable;
+    std::vector<std::string> m_covered;
+    std::vector<std::string> m_unfixed;
+    std::vector<std::string> m_unreadable;
 };
 
 } // namespace updraft::osv

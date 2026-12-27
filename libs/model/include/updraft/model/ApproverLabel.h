@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApproverLabel.h                                                                     |
+// | Description: The label of an account: one line a person can trust the look of.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/model/Export.h"
 
@@ -20,6 +26,9 @@ public:
     static std::string revealed(std::string_view text);
 
 private:
+    static std::u32string codePoints(std::string_view utf8);
+    static std::string utf8Of(char32_t c);
+
     static bool misleading(char32_t c);
 };
 

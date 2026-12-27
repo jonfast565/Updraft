@@ -12,13 +12,21 @@ using base::Json;
 namespace
 {
 
-const std::string kVersion = "io.modelcontextprotocol/protocolVersion",
-                  kCapabilities = "io.modelcontextprotocol/clientCapabilities",
-                  kServer = "io.modelcontextprotocol/serverInfo";
+const std::string kVersion = "io.modelcontextprotocol/protocolVersion";
+const std::string kCapabilities = "io.modelcontextprotocol/clientCapabilities";
+const std::string kServer = "io.modelcontextprotocol/serverInfo";
 constexpr int kDepth = 32;
 constexpr std::int64_t kListLasts = 60'000; // milliseconds a client may keep the list of tools
 
-Json words(const std::vector<std::string>& all)
+Json message(const Json& id) // without one when the request's could not be read
+{
+    Json m = Json().set("jsonrpc", "2.0");
+    return id.isNull() ? m : m.set("id", id);
+}
+
+} // namespace
+
+Json Protocol::words(const std::vector<std::string>& all)
 {
     Json out = Json::Array{};
 
@@ -30,23 +38,15 @@ Json words(const std::vector<std::string>& all)
     return out;
 }
 
-Json who(const Protocol::About& a)
+Json Protocol::who(const Protocol::About& a)
 {
     return Json().set("name", a.name).set("version", a.version);
 }
 
-Json message(const Json& id) // without one when the request's could not be read
-{
-    Json m = Json().set("jsonrpc", "2.0");
-    return id.isNull() ? m : m.set("id", id);
-}
-
-bool isId(const Json& id)
+bool Protocol::isId(const Json& id)
 {
     return id.integer() || (id.isString() && id.asString().size() <= 256);
 }
-
-} // namespace
 
 const std::vector<std::string>& Protocol::versions()
 {
@@ -78,7 +78,8 @@ Json Protocol::result(Json body, bool modern, const About& about)
 
 std::string Protocol::plain(const std::string& h)
 {
-    static constexpr std::string_view start = "=?base64?", end = "?=";
+    static constexpr std::string_view start = "=?base64?";
+    static constexpr std::string_view end = "?=";
 
     if (h.size() < start.size() + end.size() || !h.starts_with(start) || !h.ends_with(end))
     {
@@ -274,11 +275,12 @@ Protocol::Answer Protocol::listed(const Asked& a, const std::vector<Tool>& tools
     if (a.params.contains("cursor"))
     {
         const std::string& cursor = a.params["cursor"].asString();
-        const auto it = std::find_if(tools.begin(), tools.end(),
-                                     [&](const Tool& t)
-                                     {
-                                         return t.name == cursor;
-                                     });
+        const auto hasName = [&](const Tool& t)
+        {
+            return t.name == cursor;
+        };
+
+        const auto it = std::ranges::find_if(tools, hasName);
 
         if (it == tools.end())
         {
@@ -314,11 +316,12 @@ Protocol::Answer Protocol::listed(const Asked& a, const std::vector<Tool>& tools
 Protocol::Step Protocol::call(const Asked& a, const std::vector<Tool>& tools) const
 {
     const std::string& name = a.params["name"].asString();
-    const auto it = std::find_if(tools.begin(), tools.end(),
-                                 [&](const Tool& t)
-                                 {
-                                     return t.name == name;
-                                 });
+    const auto hasName = [&](const Tool& t)
+    {
+        return t.name == name;
+    };
+
+    const auto it = std::ranges::find_if(tools, hasName);
 
     if (it == tools.end())
     {

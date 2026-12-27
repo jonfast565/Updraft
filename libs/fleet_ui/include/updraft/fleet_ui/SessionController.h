@@ -1,12 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SessionController.h                                                                 |
+// | Description: Who is signed in to the console: asking for it, what is remembered, and what        |
+// |              happens when a session ends (it asks again; the pages keep what they show, and      |
+// |              nothing is sent twice by itself).                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/Session.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RoleGate.h"
-#include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/SureQuestion.h"
+#include "updraft/secret_store/MemoryStore.h"
 #include "updraft/secret_store/SecretStore.h"
 
 #include <QUrl>
+
 #include <functional>
 #include <memory>
 #include <optional>
@@ -76,11 +86,12 @@ public:
     // Something the ended session refused. After the same person signs in again, they are asked whether to do it now.
     void rememberUnsent(const QString& what, std::function<void()> again);
 
-    // The console used to keep the shared token in its settings file: into the store, and out of the file once it is there.
-    // Without a lasting store it stays there, for the server it belongs to and no other.
+    // The console used to keep the shared token in its settings file: into the store, and out of the file once it is
+    // there. Without a lasting store it stays there, for the server it belongs to and no other.
     static void moveOutOfSettings(QSettings& settings, secret_store::SecretStore& store);
     static QString leftInSettings(const QSettings& settings, const QUrl& server); // that token, "" for any other server
-    // The address to start with next time. A token left in the file goes unless it is the one in use, on the same server.
+    // The address to start with next time. A token left in the file goes unless it is the one in use, on the same
+    // server.
     static void rememberServer(QSettings& settings, const QUrl& server, const std::string& tokenInUse);
 
 signals:
@@ -119,7 +130,8 @@ private:
     std::function<void(const std::string&)> m_askOwed;
     std::optional<fleet_client::Session> m_session;
     std::string m_lastUser;
-    bool m_ended = false, m_askedOwed = false;
+    bool m_ended = false;
+    bool m_askedOwed = false;
     std::optional<Unsent> m_unsent;
 };
 

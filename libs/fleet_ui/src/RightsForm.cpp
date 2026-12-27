@@ -15,16 +15,16 @@ namespace
 
 constexpr Account::Kind kKinds[] = { Account::Kind::Person, Account::Kind::Service, Account::Kind::Automation };
 
-QString q(const std::string& s)
+}
+
+QString RightsForm::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-bool has(const std::vector<std::string>& list, const std::string& one)
+bool RightsForm::has(const std::vector<std::string>& list, const std::string& one)
 {
-    return std::find(list.begin(), list.end(), one) != list.end();
-}
-
+    return std::ranges::find(list, one) != list.end();
 }
 
 RightsForm::RightsForm(QObject* parent)
@@ -92,7 +92,8 @@ QString RightsForm::tooMany() const
 // Machines from which it would reach more than themselves.
 QString RightsForm::reachesFurther() const
 {
-    QStringList hosts, servers;
+    QStringList hosts;
+    QStringList servers;
 
     if (!automation())
     {
@@ -107,10 +108,9 @@ QString RightsForm::reachesFurther() const
             continue;
         }
 
-        const QString host = m[u"hostname"].toString(), label = m[u"label"].toString(),
-                      name = !label.isEmpty()  ? label
-                             : !host.isEmpty() ? host
-                                               : m[u"id"].toString().left(8);
+        const QString host = m[u"hostname"].toString();
+        const QString label = m[u"label"].toString();
+        const QString name = !label.isEmpty() ? label : !host.isEmpty() ? host : m[u"id"].toString().left(8);
 
         if (!VmFacts::vmsOf(m[u"facts"].toObject()).isEmpty())
         {
@@ -160,11 +160,12 @@ void RightsForm::open()
 
     for (const std::string& id : m_account.machines)
     {
-        if (std::none_of(m_known.begin(), m_known.end(),
-                         [&](const QJsonValue& m)
-                         {
-                             return m[u"id"].toString() == q(id);
-                         }))
+        const auto matches = [&](const QJsonValue& m)
+        {
+            return m[u"id"].toString() == q(id);
+        };
+
+        if (std::ranges::none_of(m_known, matches))
         {
             all.append(QJsonObject{ { "id", q(id) } });
         }
@@ -239,7 +240,7 @@ QString RightsForm::takes() const
 
 std::vector<std::string> RightsForm::sorted(std::vector<std::string> a)
 {
-    std::sort(a.begin(), a.end());
+    std::ranges::sort(a);
     return a;
 }
 
@@ -314,11 +315,12 @@ QString RightsForm::labelProblem() const
     }
 
     const std::string folded = ApproverLabel::folded(label);
-    const auto same = std::find_if(m_file.accounts.begin(), m_file.accounts.end(),
-                                   [&](const Account& a)
-                                   {
-                                       return ApproverLabel::folded(a.name()) == folded;
-                                   });
+    const auto matches = [&](const Account& a)
+    {
+        return ApproverLabel::folded(a.name()) == folded;
+    };
+
+    const auto same = std::ranges::find_if(m_file.accounts, matches);
     return same == m_file.accounts.end() ? QString() : tr("It looks the same as the name of another account.");
 }
 
@@ -364,7 +366,7 @@ QString RightsForm::whyNot() const
 void RightsForm::toggle(const QString& right)
 {
     const std::string r = right.toStdString();
-    const auto it = std::find(m_may.begin(), m_may.end(), r);
+    const auto it = std::ranges::find(m_may, r);
     if (it != m_may.end())
     {
         m_may.erase(it);
@@ -380,7 +382,7 @@ void RightsForm::toggle(const QString& right)
 std::vector<std::string> RightsForm::may() const
 {
     auto out = m_may;
-    std::sort(out.begin(), out.end());
+    std::ranges::sort(out);
     return out;
 }
 

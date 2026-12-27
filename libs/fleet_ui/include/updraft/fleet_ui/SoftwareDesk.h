@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SoftwareDesk.h                                                                      |
+// | Description: The Software page: the catalogue, what sorts it, what the machines report, and what |
+// |              is put on them.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/AssignDesk.h"
 #include "updraft/fleet_ui/CatalogDesk.h"
@@ -7,8 +14,9 @@
 namespace updraft::fleet_ui
 {
 
-// The Software page: the catalogue, what sorts it, what the machines report, and what is put on them. For what they report: which product is chosen, how its versions are
-// spread over the fleet, and bringing the machines behind up to date.
+// The Software page: the catalogue, what sorts it, what the machines report, and what is put on them. For what they
+// report: which product is chosen, how its versions are spread over the fleet, and bringing the machines behind up to
+// date.
 class UPDRAFT_FLEET_UI_EXPORT SoftwareDesk : public QObject
 {
     Q_OBJECT

@@ -79,17 +79,18 @@ void RestartController::onPlan(client::RestartClient* from, const std::optional<
         return open();
     }
 
-    if (moved && plan->phase == RestartPlan::Phase::Planned)
+    if (!moved || plan->phase != RestartPlan::Phase::Planned)
     {
-        m_notifier->notify(
+        return;
+    }
+
+    m_notifier->notify(
         {
             QStringLiteral("restart"),
-            QStringLiteral("restart/") + QString::fromStdString(plan->command + "/") +
-                at(*plan).toString(Qt::ISODate),
-            tr("Restart planned"), tr("This computer restarts %1.").arg(when),
-            notify::Severity::Warning, QStringLiteral("window")
+            QStringLiteral("restart/") + QString::fromStdString(plan->command + "/") + at(*plan).toString(Qt::ISODate),
+            tr("Restart planned"), tr("This computer restarts %1.").arg(when), notify::Severity::Warning,
+            QStringLiteral("window")
         });
-    }
 }
 
 void RestartController::forget()
@@ -137,25 +138,24 @@ void RestartController::postpone(int minutes)
         return;
     }
 
-    m_from->postpone(
-        minutes,
-        [this](const std::string& error)
+    const auto done = [this](const std::string& error)
+    {
+        if (!m_notice)
         {
-            if (!m_notice)
-            {
-                return;
-            }
+            return;
+        }
 
-            if (error.empty())
-            {
-                return drop();
-            }
+        if (error.empty())
+        {
+            return drop();
+        }
 
-            m_notice->setProblem(
-                error == "limit"
-                    ? tr("It can't be put off any longer. Save your work.")
-                    : tr("It could not be put off (%1). Save your work.").arg(QString::fromStdString(error)));
-        });
+        m_notice->setProblem(
+            error == "limit" ? tr("It can't be put off any longer. Save your work.")
+                             : tr("It could not be put off (%1). Save your work.").arg(QString::fromStdString(error)));
+    };
+
+    m_from->postpone(minutes, done);
 }
 
 } // namespace updraft::ui

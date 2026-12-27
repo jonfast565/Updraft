@@ -59,17 +59,19 @@ void DeskBanners::present()
         b->present();
     }
 
-    connect(qGuiApp, &QGuiApplication::screenAdded, this,
-            [this](QScreen* s)
-            {
-                add(s);
-                m_all.last()->present();
-            });
-    connect(qGuiApp, &QGuiApplication::screenRemoved, this,
-            [this](QScreen* s)
-            {
-                remove(s);
-            });
+    const auto onScreenAdded = [this](QScreen* s)
+    {
+        add(s);
+        m_all.last()->present();
+    };
+
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, onScreenAdded);
+    const auto onScreenRemoved = [this](QScreen* s)
+    {
+        remove(s);
+    };
+
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, onScreenRemoved);
 }
 
 void DeskBanners::hide()

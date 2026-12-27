@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineName.h                                                                       |
+// | Description: What people call a machine.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
@@ -8,8 +14,8 @@
 namespace updraft
 {
 
-// What people call a machine. The name is reported by the machine and passed on by the fleet server, so it is only the server's word
-// until a person has vouched for it (certs::MachineVouch): a server could swap two of them.
+// What people call a machine. The name is reported by the machine and passed on by the fleet server, so it is only the
+// server's word until a person has vouched for it (certs::MachineVouch): a server could swap two of them.
 class UPDRAFT_MODEL_EXPORT MachineName
 {
 public:

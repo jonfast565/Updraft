@@ -1,3 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TimesOption.h                                                                       |
+// | Description: When a pushed script runs by itself: --at 03:00 [--on mon,fri] --until 2027-01-31,  |
+// |              --every MINUTES --until DATE, or --at 2026-12-31T03:00 for once, or --when "the     |
+// |              last business day at 18:00" [--from DATE] --until DATE (docs/schedule-rules.md);    |
+// |              with --name, and --catch-up MINUTES for machines that were off.                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Time.h"
@@ -8,7 +17,9 @@
 #include <string>
 
 // When a pushed script runs by itself: --at 03:00 [--on mon,fri] --until 2027-01-31, --every MINUTES --until DATE, or
-// --at 2026-12-31T03:00 for once, or --when "the last business day at 18:00" [--from DATE] --until DATE (docs/schedule-rules.md); with --name, and --catch-up MINUTES for machines that were off. All in the machines' own time.
+// --at 2026-12-31T03:00 for once, or --when "the last business day at 18:00" [--from DATE] --until DATE
+// (docs/schedule-rules.md); with --name, and --catch-up MINUTES for machines that were off. All in the machines' own
+// time.
 class TimesOption
 {
 public:
@@ -19,12 +30,4 @@ public:
                                 std::size_t most);
     static std::optional<updraft::fleet::TaskSchedule> read(const updraft::base::CommandLine& p,
                                                             updraft::base::TimePoint now, std::string* why);
-};
-
-// --title and --text of push message, and --urgent.
-class MessageOption
-{
-public:
-    static void add(updraft::base::CommandLine* p);
-    static bool read(const updraft::base::CommandLine& p, updraft::fleet::UserMessage* out, std::string* why);
 };

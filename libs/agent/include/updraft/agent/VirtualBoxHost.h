@@ -1,10 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VirtualBoxHost.h                                                                    |
+// | Description: Creates and runs VirtualBox virtual machines with VBoxManage.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// VirtualBox through VBoxManage, on macOS, Windows and Linux. Every value is an argument of its own, and what a VM is and
-// does is read from `showvminfo --machinereadable`. A VM is known by the UUID the agent gives it, its files by the mark
-// in its folder.
+// VirtualBox through VBoxManage, on macOS, Windows and Linux. Every value is an argument of its own, and what a VM is
+// and does is read from `showvminfo --machinereadable`. A VM is known by the UUID the agent gives it, its files by the
+// mark in its folder.
 
 #include "updraft/agent/Export.h"
+#include "updraft/agent/VmCreate.h"
+#include "updraft/agent/VmCreated.h"
 #include "updraft/agent/VmHost.h"
+#include "updraft/agent/VmOther.h"
+#include "updraft/agent/VmPower.h"
+#include "updraft/agent/VmSource.h"
 
 #include <map>
 #include <optional>
@@ -63,6 +74,9 @@ public:
     static std::string foreignDisk(const Info& info, const std::string& folder);
 
 private:
+    static std::string value(const VirtualBoxHost::Info& info, const std::string& key);
+    static std::string token(const std::string& line, std::size_t* at, char end);
+
     std::optional<Info> info(const std::string& vm, std::string* why = nullptr);
     std::string call(const Exec& exec, const std::vector<std::string>& args, const std::string& folder = {});
     std::string attachBootDisk(const std::string& image, const std::string& uuid, const std::string& folder);
@@ -73,7 +87,8 @@ private:
     std::string addDisks(const VmCreate& c, const std::string& uuid, const std::string& folder);
     std::string onceUnlocked(const std::vector<std::string>& args, const std::string& folder = {});
     std::string m_tool;
-    Exec m_exec, m_slow;
+    Exec m_exec;
+    Exec m_slow;
     Pause m_pause;
 };
 

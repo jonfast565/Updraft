@@ -1,13 +1,28 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MarkedCommand.h                                                                     |
+// | Description: A fleet server that calls a script automatic and hands out output that no machine   |
+// |              wrote.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// A fleet server that says a script was automatic and hands out output that no machine wrote, or that it opened itself: its answers, for whoever
-// asks by a function, and over HTTP for programs.
+// A fleet server that says a script was automatic and hands out output that no machine wrote, or that it opened itself:
+// its answers, for whoever asks by a function, and over HTTP for programs.
+#include "Compare.h"
+#include "Current.h"
+#include "Main.h"
+#include "Rows.h"
 #include "SealedScripts.h"
+#include "Skip.h"
+#include "Suite.h"
+#include "Teardowns.h"
 #include "Test.h"
 #include "TestFleet.h"
 #include "TestHttpServer.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "Wait.h"
 
 #include <chrono>
 #include <map>
@@ -22,10 +37,14 @@ class MarkedCommand
 {
 public:
     using Json = base::Json;
-    static constexpr const char *kId = "cmd-1", *kMachine = "aaaa000011112222", *kInvented = "all is well";
+    static constexpr const char* kId = "cmd-1";
+    static constexpr const char* kMachine = "aaaa000011112222";
+    static constexpr const char* kInvented = "all is well";
 
     TestFleet fleet;
-    std::string alex, bot;         // secret keys: a person's, and automation's, which the server has
+    // secret keys: a person's, and automation's, which the server has
+    std::string alex;
+    std::string bot;
     std::string envelope;          // what it gives as the signed command
     std::string sealed = "opened"; // what it says of its own output
     bool ordinary = false;         // the command's own output, too, is clear text; else nobody here opens it
@@ -72,7 +91,8 @@ public:
 
     Json answer(const std::string& target) // null: 404
     {
-        const std::string path = target.substr(0, target.find('?')), command = std::string("/admin/commands/") + kId;
+        const std::string path = target.substr(0, target.find('?'));
+        const std::string command = std::string("/admin/commands/") + kId;
         ++asked[path];
 
         if (path == "/admin/machines")
@@ -116,16 +136,17 @@ public:
     // The same over HTTP, until this is gone.
     std::string serve()
     {
-        m_http = std::make_unique<TestHttpServer>(
-            [this](const std::shared_ptr<TestHttpServer::Connection>& c, const TestHttpServer::Request& r)
-            {
-                const Json a = answer(r.target);
-                const std::string body = a.isNull() ? R"({"ok":false,"message":"no such thing"})" : a.dump();
-                c->write(TestHttpServer::statusLine(a.isNull() ? 404 : 200) +
-                         "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " +
-                         std::to_string(body.size()) + "\r\n\r\n" + body);
-                c->close();
-            });
+        const auto l1 = [this](const std::shared_ptr<TestHttpServer::Connection>& c, const TestHttpServer::Request& r)
+        {
+            const Json a = answer(r.target);
+            const std::string body = a.isNull() ? R"({"ok":false,"message":"no such thing"})" : a.dump();
+            c->write(TestHttpServer::statusLine(a.isNull() ? 404 : 200) +
+                     "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+                     std::to_string(body.size()) + "\r\n\r\n" + body);
+            c->close();
+        };
+
+        m_http = std::make_unique<TestHttpServer>(l1);
         REQUIRE(m_http->start());
         std::string base = m_http->baseUrl();
         base.pop_back();

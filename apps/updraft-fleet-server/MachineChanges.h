@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineChanges.h                                                                    |
+// | Description: What changed on a machine from one report to the next: before, after, and when the  |
+// |              server heard of it (fleet::ChangeWords names each item).                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -9,17 +16,20 @@
 #include <string>
 #include <vector>
 
-// What changed on a machine from one report to the next: before, after, and when the server heard of it (fleet::ChangeWords names each item).
+// What changed on a machine from one report to the next: before, after, and when the server heard of it
+// (fleet::ChangeWords names each item).
 //
-// Kept per machine and source is what was last known. A value that is missing or unknown is not a change and leaves that as it is; only a
-// list that is sent whole says by leaving something out that it is gone. The first report of a source is where its history begins.
-// When the machine's owner switches a source off, what was known from it goes, with its history.
+// Kept per machine and source is what was last known. A value that is missing or unknown is not a change and leaves
+// that as it is; only a list that is sent whole says by leaving something out that it is gone. The first report of a
+// source is where its history begins. When the machine's owner switches a source off, what was known from it goes, with
+// its history.
 class MachineChanges
 {
 public:
     using Json = updraft::base::Json;
     static constexpr std::int64_t kMostPerMachine = 2000; // the oldest go first: no machine can fill the database
-    static constexpr int kPage = 200, kMaxPage = 1000;
+    static constexpr int kPage = 200;
+    static constexpr int kMaxPage = 1000;
 
     explicit MachineChanges(updraft::db::Database& db)
         : m_db(db)
@@ -27,7 +37,8 @@ public:
 
     bool createTables() const;
     void note(const Json& entry, const std::string& now) const; // a report that was stored
-    // Newest first, below `before` when it is given: [{id, machine, at, item, before, after}]. `more`: whether there are older ones.
+    // Newest first, below `before` when it is given: [{id, machine, at, item, before, after}]. `more`: whether there
+    // are older ones.
     Json list(const std::string& machine, std::int64_t before, int limit, bool* more) const;
     // Up to `most` of the oldest that are older than `cutoff`; how many went, -1 when the database refused.
     std::int64_t removeOld(const std::string& cutoff, std::int64_t most) const;
@@ -51,7 +62,9 @@ private:
 
     struct Change
     {
-        std::string item, before, after;
+        std::string item;
+        std::string before;
+        std::string after;
     };
 
     void terms(const Json& entry, const std::string& now) const;

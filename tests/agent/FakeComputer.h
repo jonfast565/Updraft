@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FakeComputer.h                                                                      |
+// | Description: A computer with made-up accounts, so that tests touch no real account.              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A computer whose accounts are made up: nothing here touches an account of this one.
 #include "updraft/agent/AccountSystem.h"

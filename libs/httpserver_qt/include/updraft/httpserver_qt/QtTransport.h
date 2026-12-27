@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtTransport.h                                                                       |
+// | Description: The Qt adapter for HttpServer: QTcpServer, or QSslServer for HTTPS.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/httpserver_qt/Export.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver_qt/Export.h"
 
 namespace updraft::http
 {

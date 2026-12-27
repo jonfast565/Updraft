@@ -7,8 +7,9 @@
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/OwnFile.h"
 #include "updraft/model/EnrolCode.h"
-#include "updraft/model/HelpRequest.h"
+#include "updraft/model/HelpState.h"
 #include "updraft/model/MachineKey.h"
+#include "updraft/model/MachineProof.h"
 
 #include <algorithm>
 #include <chrono>
@@ -25,11 +26,11 @@ namespace
 
 constexpr std::size_t kMaxHello = 4096;
 
-Address place(const Config& c)
-{
-    return c.report.server->under("v1").under("old");
 }
 
+Address Membership::place(const Config& c)
+{
+    return c.report.server->under("v1").under("old");
 }
 
 // Which key it has is only its own word: the trust file says whether that is one of the fleet's servers.
@@ -93,7 +94,8 @@ const std::string& Membership::sharedWith(const std::string& mySecret)
 std::string Membership::post(const std::string& path, const Json& body, SealedPost::Answer* out)
 {
     const State::Member& me = m_state.member;
-    const std::string text = body.dump(), proof = authorization(path, text);
+    const std::string text = body.dump();
+    const std::string proof = authorization(path, text);
     const std::string& mine = path == "/v1/enrol" ? me.next : me.key;
 
     if (mine.size() != Crypto::kSecretKeyBytes)
@@ -153,7 +155,8 @@ std::string Membership::relay(const std::string& session, const Json& body, int*
     std::string why = post(path, body, &a);
 
     if (why.empty() && a.status == 409 && a.body["next"].integer())
-    { // the clock went back
+    {
+        // the clock went back
         m_state.member.counter = std::max(m_state.member.counter, *a.body["next"].integer() - 1);
         why = post(path, body, &a);
     }
@@ -377,7 +380,8 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
     const std::string now = Crypto::sha256Hex(about.dump());
     const bool tell = now != m_state.told || !m_state.toldAt ||
                       m_host.now() - *m_state.toldAt >= std::chrono::hours(24) || m_host.now() < *m_state.toldAt;
-    Json reports = Json::Array{}, groups = Json::Array{};
+    Json reports = Json::Array{};
+    Json groups = Json::Array{};
 
     for (const Json& r : about.array())
     {
@@ -403,34 +407,34 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
     const auto body = [&]
     {
         const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
-        Json seen = keeper.seen(m_config.locks),
-        not_here = Json::Array{};
+        Json seen = keeper.seen(m_config.locks);
+        Json not_here = Json::Array{};
 
         for (const std::string& path : CentralSettings::ignored(keeper, m_host))
         {
-        not_here.push(path);
+            not_here.push(path);
         }
 
         if (not_here.size() > 0)
         {
-        seen.set("ignored", std::move(not_here));
+            seen.set("ignored", std::move(not_here));
         }
 
         Json all = Json()
-        .set("machine", m_machine)
-        .set("host_groups", groups)
-        .set("commands", false)
-        .set("settings_seen", std::move(seen))
-        .set("reports", reports);
+                       .set("machine", m_machine)
+                       .set("host_groups", groups)
+                       .set("commands", false)
+                       .set("settings_seen", std::move(seen))
+                       .set("reports", reports);
 
         if (m_config.selfService.help)
         {
-        all.set("help_seen", std::string()); // the server says what became of requests
+            all.set("help_seen", std::string()); // the server says what became of requests
         }
 
         if (take)
         {
-        commands.describe(&all);
+            commands.describe(&all);
         }
 
         return all;

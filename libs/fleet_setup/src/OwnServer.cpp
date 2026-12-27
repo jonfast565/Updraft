@@ -25,12 +25,12 @@ constexpr const char* kUsed = "program/used";     // the version whose copy the 
 constexpr const char* kFailed = "program/failed"; // the one that did not answer: not tried again
 constexpr const char* kProgram = "/bin/updraftfleetd";
 
-std::string line(const std::string& file)
+}
+
+std::string OwnServer::line(const std::string& file)
 {
     const auto text = Fs::readFile(file, 256, nullptr);
     return text ? Text::trimmed(*text) : std::string();
-}
-
 }
 
 std::optional<OwnServer::Carried> OwnServer::Carried::at(const std::string& dir)
@@ -80,7 +80,8 @@ std::string OwnServer::note(const std::string& version) const
 
 bool OwnServer::due(const Carried& c) const
 {
-    const auto now = Version::parse(used()), next = Version::parse(c.version);
+    const auto now = Version::parse(used());
+    const auto next = Version::parse(c.version);
     return now && next && *now < *next && line(at(kFailed)) != c.version && Fs::existsAny(at("server.json"));
 }
 
@@ -88,7 +89,8 @@ bool OwnServer::due(const Carried& c) const
 std::string OwnServer::bring(const Carried& c, std::string* program) const
 {
     std::string why;
-    const std::string to = at(std::string(kPrograms) + "/" + c.version), part = to + ".part";
+    const std::string to = at(std::string(kPrograms) + "/" + c.version);
+    const std::string part = to + ".part";
 
     if (!base::TrustedPath::makePrivateDir(at(kPrograms), 0700, &why))
     {
@@ -119,7 +121,8 @@ std::string OwnServer::bring(const Carried& c, std::string* program) const
     return {};
 }
 
-// The system starts a server that ended again and again, and each writes that it is ready: the same one has to be there for a while.
+// The system starts a server that ended again and again, and each writes that it is ready: the same one has to be there
+// for a while.
 std::string OwnServer::run(const std::string& version, const std::atomic<bool>& stop)
 {
     using Clock = std::chrono::steady_clock;

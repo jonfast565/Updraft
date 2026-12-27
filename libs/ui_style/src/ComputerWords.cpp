@@ -10,7 +10,8 @@ QList<QVariantMap> ComputerWords::rows(const QJsonObject& computer)
 {
     static const struct
     {
-        const char *key, *name;
+        const char* key;
+        const char* name;
     } shown[] =
     {
         { "name", QT_TR_NOOP("Name") },
@@ -30,24 +31,27 @@ QList<QVariantMap> ComputerWords::rows(const QJsonObject& computer)
     {
         const QJsonValue v = computer.value(QLatin1String(key));
         const QString value = v.isArray() ? v.toVariant().toStringList().join(QStringLiteral(", ")) : v.toString();
-        if (!value.isEmpty())
+
+        if (value.isEmpty())
         {
-            out << QVariantMap
-            {
-                {
-                    QStringLiteral("key"),
-                    QLatin1String(key)
-                },
-                {
-                    QStringLiteral("name"),
-                    tr(name)
-                },
-                {
-                    QStringLiteral("value"),
-                    value
-                }
-            };
+            continue;
         }
+
+        out << QVariantMap
+        {
+            {
+                QStringLiteral("key"),
+                QLatin1String(key)
+            },
+            {
+                QStringLiteral("name"),
+                tr(name)
+            },
+            {
+                QStringLiteral("value"),
+                value
+            }
+        };
     }
 
     return out;

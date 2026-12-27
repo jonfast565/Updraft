@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/SessionWindows.h"
+
 #include "updraft/fleet_ui/DesktopDesk.h"
 #include "updraft/fleet_ui/ManageDesk.h"
 #include "updraft/fleet_ui/TerminalDesk.h"
@@ -27,7 +28,8 @@ SessionWindows::~SessionWindows()
 SessionWindows::Open SessionWindows::make(CommandAction kind, const QString& machine, const QString& name)
 {
     Open o;
-    const char *file = nullptr, *place = nullptr;
+    const char* file = nullptr;
+    const char* place = nullptr;
     QVariant desk;
     const auto use = [&]<class Desk>(std::unique_ptr<Desk> d, const char* itsFile, const char* itsPlace)
     {
@@ -73,20 +75,22 @@ void SessionWindows::open(CommandAction kind, const QString& machine, const QStr
     {
         it = m_open.emplace(which, make(kind, machine, name)).first;
         // Closed is gone, and the session with it. Not at once: its own code is still running.
-        connect(it->second.window.get(), &QWindow::visibleChanged, this,
-                [this, which](bool shown)
-                {
-                    if (!shown)
-                    {
-                        QMetaObject::invokeMethod(
-                            this,
-                            [this, which]
-                            {
-                                m_open.erase(which);
-                            },
-                            Qt::QueuedConnection);
-                    }
-                });
+        auto onVisibleChanged = [this, which](bool shown)
+        {
+            if (shown)
+            {
+                return;
+            }
+
+            auto l1 = [this, which]
+            {
+                m_open.erase(which);
+            };
+
+            QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+        };
+
+        connect(it->second.window.get(), &QWindow::visibleChanged, this, std::move(onVisibleChanged));
     }
 
     quick_style::WindowPlace::bring(*it->second.window);

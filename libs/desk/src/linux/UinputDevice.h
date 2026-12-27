@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        UinputDevice.h                                                                      |
+// | Description: A keyboard and a mouse of the kernel's own (/dev/uinput), so what is typed arrives  |
+// |              like from real ones: at the console, the sign-in screen, in X11 and Wayland.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/desk/Types.h"
+#include "updraft/desk/InputEvent.h"
 
 #include <cstdint>
 #include <string>
@@ -9,14 +16,16 @@
 namespace updraft::desk
 {
 
-// A keyboard and a mouse of the kernel's own (/dev/uinput), so what is typed arrives like from real ones: at the console, the sign-in screen, in X11
-// and Wayland. Only root may. Keys go by position; which letter that is says the machine's own layout.
+// A keyboard and a mouse of the kernel's own (/dev/uinput), so what is typed arrives like from real ones: at the
+// console, the sign-in screen, in X11 and Wayland. Only root may. Keys go by position; which letter that is says the
+// machine's own layout.
 class UinputDevice
 {
 public:
     struct Event
     {
-        std::uint16_t type, code;
+        std::uint16_t type;
+        std::uint16_t code;
         std::int32_t value;
     };
 

@@ -1,5 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Screen.h                                                                            |
+// | Description: A terminal's screen with its history.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/terminal_screen/Cell.h"
 #include "updraft/terminal_screen/Export.h"
+#include "updraft/terminal_screen/Key.h"
+#include "updraft/terminal_screen/Modifiers.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -10,58 +19,8 @@
 namespace updraft::terminal_screen
 {
 
-struct UPDRAFT_TERMINAL_SCREEN_EXPORT Colour
-{
-    std::uint8_t red = 0, green = 0, blue = 0;
-    bool isDefault = true; // the reader's own foreground or background
-    bool operator==(const Colour&) const = default;
-};
-
-struct UPDRAFT_TERMINAL_SCREEN_EXPORT Cell
-{
-    std::u32string text; // a character with its marks; "" = blank, or the second half of a wide one
-    int width = 1;
-    bool bold = false, italic = false, underline = false, strike = false, reverse = false, hidden = false;
-    Colour foreground, background;
-};
-
-enum class Key
-{
-    Enter,
-    Tab,
-    Backspace,
-    Escape,
-    Up,
-    Down,
-    Left,
-    Right,
-    Insert,
-    Delete,
-    Home,
-    End,
-    PageUp,
-    PageDown,
-    F1,
-    F2,
-    F3,
-    F4,
-    F5,
-    F6,
-    F7,
-    F8,
-    F9,
-    F10,
-    F11,
-    F12
-};
-
-struct UPDRAFT_TERMINAL_SCREEN_EXPORT Modifiers
-{
-    bool shift = false, alt = false, ctrl = false;
-};
-
-// A terminal's screen with its history. The output comes from another machine and may be anything: it can change what is
-// shown here, and nothing else. It cannot reach the clipboard, and its title is only text.
+// A terminal's screen with its history. The output comes from another machine and may be anything: it can change what
+// is shown here, and nothing else. It cannot reach the clipboard, and its title is only text.
 class UPDRAFT_TERMINAL_SCREEN_EXPORT Screen
 {
 public:
@@ -101,7 +60,8 @@ public:
     bool wantsMouse() const;
     const std::string& title() const;
 
-    // What the user does, as the bytes the program expects; and what the terminal itself answers to a program's questions.
+    // What the user does, as the bytes the program expects; and what the terminal itself answers to a program's
+    // questions.
     std::string key(Key k, Modifiers m = {});
     static std::string typed(std::string_view text, Modifiers m = {}); // ctrl: a control character for the first one
     std::string pasted(std::string_view text); // as typed, without control characters; marked where wanted
@@ -110,6 +70,10 @@ public:
 
 private:
     class Impl;
+
+    static void append(std::string* out, char32_t c);
+    static std::u32string characters(std::string_view s);
+
     std::unique_ptr<Impl> m;
 };
 

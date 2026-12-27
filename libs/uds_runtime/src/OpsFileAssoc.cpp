@@ -2,16 +2,24 @@
 // capabilities and optionally the default-associations policy (registry store in sandboxes, the real registry in
 // UPDRAFT_WINDOWS_SUPPORT builds). Linux: a desktop entry, a shared-mime-info package and mimeapps.list. macOS:
 // LaunchServices.
+#include "AssocNames.h"
 #include "BuiltinOps.h"
-#include "Platform.h"
-
+#include "JournaledFile.h"
+#include "LaunchServices.h"
+#include "MimeApps.h"
+#include "Reg.h"
+#include "SystemCommand.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Xml.h"
-#include "updraft/uds/Strings.h"
+#include "updraft/base/XmlElement.h"
 #include "updraft/uds/Files.h"
+#include "updraft/uds/OpApi.h"
+#include "updraft/uds/Strings.h"
+#include "Utf16Less.h"
+#include "WindowsShell.h"
 
 #include <algorithm>
 #include <cstring>
@@ -25,38 +33,6 @@ using base::Text;
 
 namespace
 {
-
-bool asciiAlpha(char c)
-{
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-}
-
-bool asciiAlnum(char c)
-{
-    return asciiAlpha(c) || (c >= '0' && c <= '9');
-}
-
-bool allOf(const std::string& s, const char* extra)
-{
-    return std::all_of(s.begin(), s.end(),
-                       [&](char c)
-                       {
-                           return asciiAlnum(c) || std::strchr(extra, c) != nullptr;
-                       });
-}
-
-std::string asciiLower(std::string s)
-{
-    for (char& c : s)
-    {
-        if (c >= 'A' && c <= 'Z')
-        {
-            c = char(c - 'A' + 'a');
-        }
-    }
-
-    return s;
-}
 
 std::string asciiUpper(std::string s)
 {
@@ -73,7 +49,7 @@ std::string asciiUpper(std::string s)
 
 bool endsWithIgnoreCase(const std::string& s, const std::string& suffix)
 {
-    return s.size() >= suffix.size() && asciiLower(s.substr(s.size() - suffix.size())) == suffix;
+    return s.size() >= suffix.size() && AssocNames::asciiLower(s.substr(s.size() - suffix.size())) == suffix;
 }
 
 std::string winPath(std::string p)
@@ -88,112 +64,10 @@ Json parseObject(const std::string& text)
     return doc && doc->isObject() ? *doc : Json(Json::Object{});
 }
 
-// The names an association is filed under.
-class AssocNames
-{
-public:
-    // Letters and digits only (ProgIds, registry key names, desktop file ids).
-    static std::string alnum(const std::string& s)
-    {
-        std::string out;
-
-        for (const char c : s)
-        {
-            if (asciiAlnum(c))
-            {
-                out += c;
-            }
-        }
-
-        return out;
-    }
-
-    // The product's name as used in ProgIds and registry paths: ASCII letters/digits, starting with a letter.
-    static std::string appBase(const OpEnv& env)
-    {
-        std::string b = alnum(env.prog.product.empty() ? env.prog.name : env.prog.product);
-
-        if (b.empty() || !asciiAlpha(b[0]))
-        {
-            b = "App" + b;
-        }
-
-        return b;
-    }
-
-    // "<Product>.<ext>": no spaces, starts with a letter, at most 39 characters (the Windows ProgId rules).
-    static std::string defaultProgId(const OpEnv& env, const std::string& ext)
-    {
-        const std::string e = asciiLower(alnum(ext));
-        return appBase(env).substr(0, 39 - 1 - e.size()) + "." + e;
-    }
-
-    // The name Windows lists the program under in Default Apps. It is both the RegisteredApplications value name and
-    // the registeredAppUser / registeredAppMachine argument of the ms-settings link, so both come from here.
-    static std::string registeredAppName(const OpEnv& env)
-    {
-        std::string n = env.prog.name.empty() ? env.prog.product : env.prog.name;
-        std::erase(n, '\\');
-        n = Text::trimmedUnicode(n);
-        return n.empty() ? appBase(env) : n;
-    }
-
-    // \.[A-Za-z0-9_+-]{1,16}
-    static bool validExt(const std::string& e)
-    {
-        return e.size() >= 2 && e.size() <= 17 && e[0] == '.' && allOf(e.substr(1), "_+-");
-    }
-
-    // [A-Za-z][A-Za-z0-9.]{0,38}
-    static bool validProgId(const std::string& p)
-    {
-        return !p.empty() && p.size() <= 39 && asciiAlpha(p[0]) && allOf(p, ".");
-    }
-
-    // [a-z0-9.+-]+/[A-Za-z0-9.+_-]+
-    static bool validMime(const std::string& m)
-    {
-        const std::size_t slash = m.find('/');
-
-        if (slash == std::string::npos || slash == 0 || slash + 1 == m.size())
-        {
-            return false;
-        }
-
-        const std::string type = m.substr(0, slash), sub = m.substr(slash + 1);
-        const bool lowerType =
-            std::all_of(type.begin(), type.end(),
-                        [](char c)
-                        {
-                            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '+' || c == '-';
-                        });
-        return lowerType && allOf(sub, ".+_-");
-    }
-
-    // [A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+
-    static bool validBundleId(const std::string& id)
-    {
-        const std::vector<std::string> parts = Text::split(id, '.');
-        return parts.size() >= 2 && std::all_of(parts.begin(), parts.end(),
-                                                [](const std::string& p)
-                                                {
-                                                    return !p.empty() && allOf(p, "-");
-                                                });
-    }
-};
-
-// ---------- Windows ----------
-
-// Order of a QMap keyed by text: UTF-16 code units.
-struct Utf16Less
-{
-    bool operator()(const std::string& a, const std::string& b) const { return Text::toUtf16(a) < Text::toUtf16(b); }
-};
-
 // Windows "IT policy" default associations: an XML file named by
-// HKLM\SOFTWARE\Policies\Microsoft\Windows\System\DefaultAssociationsConfiguration, applied at each user's next sign-in.
-// Empty with *error when the existing file does not parse (the other entries in it would be lost) or a value cannot
-// be carried in XML.
+// HKLM\SOFTWARE\Policies\Microsoft\Windows\System\DefaultAssociationsConfiguration, applied at each user's next
+// sign-in. Empty with *error when the existing file does not parse (the other entries in it would be lost) or a value
+// cannot be carried in XML.
 std::string mergeDefaultAssociations(const std::string& file, const std::string& ext, const std::string& progId,
                                      const std::string& app, std::string* error)
 {
@@ -278,10 +152,11 @@ OpOutcome claimExtension(OpEnv& env, const std::string& classes, const std::stri
 
 OpOutcome writePolicy(OpEnv& env, const std::string& ext, const std::string& progId)
 {
-    const std::string op = "RegisterFileAssoc", app = AssocNames::registeredAppName(env);
+    const std::string op = "RegisterFileAssoc";
+    const std::string app = AssocNames::registeredAppName(env);
     const std::string file = env.sys.programData + "/" + AssocNames::appBase(env) + "/DefaultAssociations.xml";
-    const std::string polKey = "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
-                      polName = "DefaultAssociationsConfiguration";
+    const std::string polKey = "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System";
+    const std::string polName = "DefaultAssociationsConfiguration";
     Reg c;
     std::string err;
 
@@ -334,8 +209,9 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
     }
 
     const bool machine = a.flag("machine") || policy;
-    const std::string hive = machine ? "HKLM" : "HKCU", classes = hive + "\\Software\\Classes",
-                      op = "RegisterFileAssoc";
+    const std::string hive = machine ? "HKLM" : "HKCU";
+    const std::string classes = hive + "\\Software\\Classes";
+    const std::string op = "RegisterFileAssoc";
     std::string icon = a.flagValue("icon");
     const std::vector<std::string> words = base::Process::splitCommand(command);
     icon = icon.empty() ? winPath(words.empty() ? std::string() : words.front()) + ",0" : winPath(env.path(icon));
@@ -378,8 +254,8 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
 
     // Default Apps: Capabilities + RegisteredApplications
     const std::string app = AssocNames::registeredAppName(env);
-    const std::string capsRel = "Software\\" + AssocNames::appBase(env) + "\\Capabilities",
-                      caps = hive + "\\" + capsRel;
+    const std::string capsRel = "Software\\" + AssocNames::appBase(env) + "\\Capabilities";
+    const std::string caps = hive + "\\" + capsRel;
 
     if (!Reg::put(env, op, caps, "ApplicationName", { "sz", app }, &out))
     {
@@ -423,152 +299,6 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
     return {};
 }
 
-// ---------- Linux ----------
-
-// [Default Applications] in a mimeapps.list: sets `mime` to `value` ("" removes the line). With `onlyIfCurrent`, does
-// nothing unless the current value is that (uninstall: the user may have picked another app since).
-// *previous gets the value it replaced. Journaled (the file is backed up), not logged as an installed file.
-class MimeApps
-{
-public:
-    static bool setDefault(OpEnv& env, const std::string& op, const std::string& file, const std::string& mime,
-                           const std::string& value, const std::string& onlyIfCurrent, std::string* previous,
-                           OpOutcome* out)
-    {
-        std::vector<std::string> lines = read(file);
-        int group = -1, at = -1, end = int(lines.size());
-        find(lines, mime, &group, &at, &end);
-        const std::string cur = at >= 0 ? valueOf(lines[std::size_t(at)]) : std::string();
-
-        if (previous)
-        {
-            *previous = cur;
-        }
-
-        if (!onlyIfCurrent.empty() && !same(cur, onlyIfCurrent))
-        {
-            return true;
-        }
-
-        if (same(cur, value))
-        {
-            return true;
-        }
-
-        edit(lines, mime, value, group, at, end);
-
-        bool existed = false;
-        if (!env.beginWrite(op, { file, mime }, file, &existed, out))
-        {
-            return false;
-        }
-
-        std::string err;
-        if (!Files::writeFile(file, Text::join(lines, "\n") + "\n", 0644, &err))
-        {
-            *out = OpOutcome::fail(err);
-            return false;
-        }
-
-        env.done();
-        return true;
-    }
-
-private:
-    static std::vector<std::string> read(const std::string& file)
-    {
-        const auto text = base::Fs::readFile(file, 16 << 20);
-
-        if (!text)
-        {
-            return {};
-        }
-
-        std::vector<std::string> lines = Text::split(Text::readUtf8(*text), '\n');
-
-        if (!lines.empty() && lines.back().empty())
-        {
-            lines.pop_back();
-        }
-
-        return lines;
-    }
-
-    static std::string keyOf(const std::string& line) { return Text::trimmedUnicode(line.substr(0, line.find('='))); }
-
-    static std::string valueOf(const std::string& line)
-    {
-        const std::size_t eq = line.find('=');
-        return eq == std::string::npos ? std::string() : Text::trimmedUnicode(line.substr(eq + 1));
-    }
-
-    static void find(const std::vector<std::string>& lines, const std::string& mime, int* group, int* at, int* end)
-    {
-        for (int i = 0; i < int(lines.size()); ++i)
-        {
-            const std::string t = Text::trimmedUnicode(lines[std::size_t(i)]);
-
-            if (t.starts_with('['))
-            {
-                if (*group >= 0)
-                {
-                    *end = i;
-                    return;
-                }
-
-                if (t == "[Default Applications]")
-                {
-                    *group = i;
-                }
-
-                continue;
-            }
-
-            if (*group >= 0 && keyOf(t) == mime)
-            {
-                *at = i;
-            }
-        }
-    }
-
-    static bool same(std::string x, std::string y)
-    {
-        std::erase(x, ';');
-        std::erase(y, ';');
-        return Text::trimmedUnicode(x) == Text::trimmedUnicode(y);
-    }
-
-    static void edit(std::vector<std::string>& lines, const std::string& mime, const std::string& value, int group,
-                     int at, int end)
-    {
-        if (value.empty())
-        {
-            if (at >= 0)
-            {
-                lines.erase(lines.begin() + at);
-            }
-        }
-        else if (at >= 0)
-        {
-            lines[std::size_t(at)] = mime + "=" + value;
-        }
-        else if (group >= 0)
-        {
-            lines.insert(lines.begin() + end, mime + "=" + value);
-        }
-        else
-        {
-            if (!lines.empty())
-            {
-                lines.push_back({});
-            }
-
-            lines.push_back("[Default Applications]");
-            lines.push_back(mime + "=" + value);
-        }
-    }
-};
-
 std::string desktopEntry(const OpEnv& env, const OpArgs& a, const std::string& command, const std::string& desc,
                          const std::string& mime)
 {
@@ -597,7 +327,7 @@ OpOutcome linuxFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, co
     const std::string apps = env.sys.home + "/.local/share/applications/" + desktopId;
     const std::string mimeXml = env.sys.home + "/.local/share/mime/packages/" + progId + ".xml";
     const std::string mime =
-        a.flagValue("mime").empty() ? "application/x-" + asciiLower(ext.substr(1)) : a.flagValue("mime");
+        a.flagValue("mime").empty() ? "application/x-" + AssocNames::asciiLower(ext.substr(1)) : a.flagValue("mime");
 
     if (!AssocNames::validMime(mime))
     {
@@ -657,7 +387,8 @@ OpOutcome linuxFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, co
     }
 
     if (!Reg::sandboxed(env))
-    { // best effort: refresh the databases so the association takes effect now
+    {
+        // best effort: refresh the databases so the association takes effect now
         std::string ignore;
         SystemCommand::run("update-mime-database", { env.sys.home + "/.local/share/mime" }, &ignore);
         SystemCommand::run("update-desktop-database", { Files::folderOf(base::Fs::absolutePath(apps)) }, &ignore);
@@ -665,8 +396,6 @@ OpOutcome linuxFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, co
 
     return {};
 }
-
-// ---------- macOS ----------
 
 OpOutcome macFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, const std::string& command)
 {
@@ -735,7 +464,8 @@ OpOutcome macFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, cons
     return {};
 }
 
-// RegisterFileAssoc ext command [/desc d] [/icon file] [/progid id] [/mime type] [/bundleid id] [/machine] [/default] [/policy]
+// RegisterFileAssoc ext command [/desc d] [/icon file] [/progid id] [/mime type] [/bundleid id] [/machine] [/default]
+// [/policy]
 OpOutcome opRegisterFileAssoc(OpEnv& env, const OpArgs& a)
 {
     const std::string ext = a.a[0].starts_with('.') ? a.a[0] : "." + a.a[0];
@@ -797,8 +527,6 @@ OpOutcome opRegisterFileAssoc(OpEnv& env, const OpArgs& a)
     return OpOutcome::fail("file associations are not supported on " + env.os);
 }
 
-// ---------- uninstall replayers ----------
-
 using Warnings = std::vector<std::string>;
 
 // mimeapps.list: put back the previous default app, unless the user has chosen another one since.
@@ -827,7 +555,9 @@ void replayMimeDefault(OpEnv& env, const InstallLogEntry& e, Warnings& warnings,
 void replayLsDefault(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool& crash)
 {
     const Json m = parseObject(e.meta);
-    const std::string root = m["root"].asString(), ours = m["bundle"].asString(), prev = m["previous"].asString();
+    const std::string root = m["root"].asString();
+    const std::string ours = m["bundle"].asString();
+    const std::string prev = m["previous"].asString();
 
     if (prev.empty() || LaunchServices::defaultHandler(root, e.target) != ours)
     {
@@ -858,7 +588,7 @@ void replayLsDefault(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, b
     }
 }
 
-} // namespace
+}
 
 void registerFileAssocOps(OpRegistry& m)
 {

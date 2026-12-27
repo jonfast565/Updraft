@@ -1,9 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PasswordSignIn.h                                                                    |
+// | Description: Sign-in with a user name and password: {"user", "password", "device"?}.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/accounts/Account.h"
 #include "updraft/accounts/AccountStore.h"
 #include "updraft/accounts/SignInGuard.h"
 #include "updraft/accounts/SignInMethod.h"
 #include "updraft/accounts/WorkQueue.h"
-#include "updraft/base/Secret.h"
+#include "updraft/base/PasswordHash.h"
 
 #include <cstdint>
 #include <functional>
@@ -12,9 +19,9 @@
 namespace updraft::accounts
 {
 
-// Sign-in with a user name and password: {"user", "password", "device"?}. An unknown name, a disabled account and a wrong
-// password take the same path: one Argon2 run and one answer. The runs happen on a worker, one at a time, and too many
-// waiting are turned away.
+// Sign-in with a user name and password: {"user", "password", "device"?}. An unknown name, a disabled account and a
+// wrong password take the same path: one Argon2 run and one answer. The runs happen on a worker, one at a time, and too
+// many waiting are turned away.
 class UPDRAFT_ACCOUNTS_EXPORT PasswordSignIn : public SignInMethod
 {
 public:
@@ -27,11 +34,14 @@ public:
 
     // The password of someone already signed in, typed again before a change to the account.
     void recheck(const Account& a, const std::string& password, const std::string& network, Done done);
-    // The hash of a new password, for the signed-in account `by`; "" when it could not be made. False: too much is waiting
-    // (done is not called).
+    // The hash of a new password, for the signed-in account `by`; "" when it could not be made. False: too much is
+    // waiting (done is not called).
     bool hash(const std::string& by, std::string password, std::function<void(std::string hash)> done);
 
 private:
+    static SignInMethod::Result busy();
+    static SignInMethod::Result tooMany(std::chrono::seconds wait);
+
     void run(const SignInGuard::Ticket& ticket, const WorkQueue::From& from, std::string hash, std::string password,
              Result ifRight, std::string wrong, Done done);
 

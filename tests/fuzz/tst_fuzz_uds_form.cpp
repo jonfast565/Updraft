@@ -1,9 +1,17 @@
-// Deterministic mutation fuzzing of the designer's reader and of completion: whatever a script holds, neither crashes, and a
-// change only names lines that are there, each once.
+// Deterministic mutation fuzzing of the designer's reader and of completion: whatever a script holds, neither crashes,
+// and a change only names lines that are there, each once.
+#include "support/Compare.h"
+#include "support/Current.h"
+#include "support/Main.h"
+#include "support/Rows.h"
+#include "support/Skip.h"
+#include "support/Suite.h"
+#include "support/Teardowns.h"
+#include "support/Test.h"
+#include "support/Wait.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/Completion.h"
 #include "updraft/uds/FormSource.h"
-#include "Test.h"
 
 using namespace updraft;
 using uds::FormSource;

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PendingRelease.h                                                                    |
+// | Description: A downloaded, verified release that is held (the "pending.<product>" setting): what |
+// |              it is, since when and why it waits.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/base/Json.h"
@@ -13,8 +20,8 @@ namespace updraft::agent
 
 // A downloaded, verified release that is held (the "pending.<product>" setting): what it is, since when and why it
 // waits. Members: version, from, since, mode, reason, notes, released, external, installAt, approved, when, forceAt,
-// launchedAt. The record is kept whole, so members a newer agent added survive. Times are written as local times with no
-// offset, as the agent always wrote them: the agent's windows show them as they are.
+// launchedAt. The record is kept whole, so members a newer agent added survive. Times are written as local times with
+// no offset, as the agent always wrote them: the agent's windows show them as they are.
 class UPDRAFT_AGENT_EXPORT PendingRelease
 {
 public:

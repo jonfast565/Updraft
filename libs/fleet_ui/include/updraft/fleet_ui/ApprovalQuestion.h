@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApprovalQuestion.h                                                                  |
+// | Description: What is put to a person before something is approved, whichever window asks.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
 
 #include <QString>
+
 #include <functional>
 
 namespace updraft::fleet_ui
@@ -10,7 +17,10 @@ namespace updraft::fleet_ui
 // What is put to a person before something is approved, whichever window asks. The answer may come later.
 struct ApprovalQuestion
 {
-    QString title, summary, warning, verb;
+    QString title;
+    QString summary;
+    QString warning;
+    QString verb;
     bool lossy = false;      // the warning is about something lost for good: it has to be ticked
     bool needReason = false; // they go on against advice, and say why
     bool byServer = false;   // the fleet server approves, so no key is asked for
@@ -26,13 +36,6 @@ struct ApprovalQuestion
     using Answer =
         std::function<void(const Approved&)>; // runs only for yes; never when they said no or closed the window
     using Ask = std::function<void(const ApprovalQuestion& question, Answer answer)>;
-};
-
-// Yes or no before something is given up. `yes` runs only for yes.
-struct SureQuestion
-{
-    QString title, words, verb;
-    using Ask = std::function<void(const SureQuestion& question, std::function<void()> yes)>;
 };
 
 } // namespace updraft::fleet_ui

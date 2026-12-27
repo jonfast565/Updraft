@@ -157,7 +157,8 @@ std::string Charset::plainSigns(std::string text)
 {
     static constexpr struct
     {
-        const char *sign, *plain;
+        const char* sign;
+        const char* plain;
     } kApproves[] =
     {
         { "\u2018", "'" },

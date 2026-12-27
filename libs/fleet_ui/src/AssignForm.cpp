@@ -17,16 +17,16 @@ using fleet::MachineSelector;
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
 QString machines(qsizetype n)
 {
     return n == 1 ? AssignForm::tr("1 machine") : AssignForm::tr("%1 machines").arg(n);
 }
 
+}
+
+QString AssignForm::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 AssignForm::AssignForm(ConsoleCore* core, CatalogStore* store, QObject* parent)
@@ -39,12 +39,13 @@ AssignForm::AssignForm(ConsoleCore* core, CatalogStore* store, QObject* parent)
               return tr("Not in the catalogue.");
           })
 {
-    m_packages.setNames(
-        [this](const QString& id)
-        {
-            const auto* p = m_store->catalog().find(id.toStdString());
-            return p ? q(p->name) : id;
-        });
+    const auto names = [this](const QString& id)
+    {
+        const auto* p = m_store->catalog().find(id.toStdString());
+        return p ? q(p->name) : id;
+    };
+
+    m_packages.setNames(names);
     m_soon.setSingleShot(true);
     m_soon.setInterval(250);
     connect(&m_soon, &QTimer::timeout, this, &AssignForm::count);
@@ -121,11 +122,12 @@ QStringList AssignForm::collections() const
 int AssignForm::collection() const
 {
     const auto& all = m_store->catalog().collections;
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [id = m_collection.toStdString()](const auto& c)
-                                 {
-                                     return c.id == id;
-                                 });
+    auto hasId = [id = m_collection.toStdString()](const auto& c)
+    {
+        return c.id == id;
+    };
+
+    const auto it = std::ranges::find_if(all, std::move(hasId));
     return it == all.end() ? 0 : int(it - all.begin()) + 1;
 }
 
@@ -165,8 +167,6 @@ void AssignForm::setRequired(bool on)
     m_required = on;
     emit changed();
 }
-
-// ---- how many it reaches
 
 MachineSelector AssignForm::target() const
 {
@@ -221,30 +221,29 @@ void AssignForm::count()
         return;
     }
 
+    auto done = [self = QPointer(this), what, turn = m_turn](int status, const QJsonObject& answer)
+    {
+        if (!self || turn != self->m_turn || !(self->target() == what))
+        {
+            return;
+        }
+
+        self->m_problem = status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString());
+        self->m_known = status == 200;
+        self->m_counted = what;
+        self->m_reached.clear();
+
+        for (const QJsonValue& m : answer.value(u"machines").toArray())
+        {
+            self->m_reached << m.toString();
+        }
+
+        self->m_undetermined = answer.value(u"undetermined").toInt();
+        emit self->changed();
+    };
+
     m_core->client()->request("POST", QStringLiteral("/admin/assignments/preview"),
-                              QByteArray::fromStdString(Json().set("target", what.toJson()).dump()),
-                              [self = QPointer(this), what, turn = m_turn](int status, const QJsonObject& answer)
-                              {
-                                  if (!self || turn != self->m_turn || !(self->target() == what))
-                                  {
-                                      return;
-                                  }
-
-                                  self->m_problem =
-                                      status == 200 ? QString()
-                                                    : ServerReason::text(status, answer.value(u"message").toString());
-                                  self->m_known = status == 200;
-                                  self->m_counted = what;
-                                  self->m_reached.clear();
-
-                                  for (const QJsonValue& m : answer.value(u"machines").toArray())
-                                  {
-                                      self->m_reached << m.toString();
-                                  }
-
-                                  self->m_undetermined = answer.value(u"undetermined").toInt();
-                                  emit self->changed();
-                              });
+                              QByteArray::fromStdString(Json().set("target", what.toJson()).dump()), std::move(done));
 }
 
 QString AssignForm::reach() const
@@ -352,30 +351,30 @@ void AssignForm::save()
 
     m_sending = true;
     emit changed();
+    auto done = [self = QPointer(this), turn = m_turn](int status, const QJsonObject& answer)
+    {
+        if (!self || turn != self->m_turn)
+        {
+            return;
+        }
+
+        self->m_sending = false;
+        self->m_refused = status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString());
+
+        if (status == 200)
+        {
+            emit self->changed();
+            emit self->finished(answer.value(u"id").toInteger());
+            return;
+        }
+
+        self->m_known = false; // it may reach others by now
+        self->m_soon.start();
+        emit self->changed();
+    };
+
     m_core->client()->request("POST", QStringLiteral("/admin/assignments"), QByteArray::fromStdString(body.dump()),
-                              [self = QPointer(this), turn = m_turn](int status, const QJsonObject& answer)
-                              {
-                                  if (!self || turn != self->m_turn)
-                                  {
-                                      return;
-                                  }
-
-                                  self->m_sending = false;
-                                  self->m_refused =
-                                      status == 200 ? QString()
-                                                    : ServerReason::text(status, answer.value(u"message").toString());
-
-                                  if (status == 200)
-                                  {
-                                      emit self->changed();
-                                      emit self->finished(answer.value(u"id").toInteger());
-                                      return;
-                                  }
-
-                                  self->m_known = false; // it may reach others by now
-                                  self->m_soon.start();
-                                  emit self->changed();
-                              });
+                              std::move(done));
 }
 
 } // namespace updraft::fleet_ui

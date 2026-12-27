@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BuildVersion.h                                                                      |
+// | Description: The version of this build of Updraft, from cmake/UpdraftVersion.cmake.              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -6,7 +12,8 @@
 namespace updraft::base
 {
 
-// The version of this build of Updraft, from cmake/UpdraftVersion.cmake. Every program says it, with --version or in its window.
+// The version of this build of Updraft, from cmake/UpdraftVersion.cmake. Every program says it, with --version or in
+// its window.
 class UPDRAFT_BASE_EXPORT BuildVersion
 {
 public:

@@ -1,12 +1,12 @@
 #include "SitWriter.h"
 
+#include "OpenFile.h"
 #include "updraft/legacy/Charset.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <ctime>
-
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -17,57 +17,6 @@ namespace updraft::macosx
 {
 
 using legacy::StuffIt;
-
-namespace
-{
-
-class OpenFile : public legacy::Stream
-{
-public:
-    explicit OpenFile(int fd)
-        : m_fd(fd)
-    {}
-
-    ~OpenFile() override
-    {
-        if (m_fd >= 0)
-        {
-            close(m_fd);
-        }
-    }
-
-    std::ptrdiff_t read(char* to, std::size_t max) override { return ::read(m_fd, to, max); }
-
-    bool write(const char* from, std::size_t count) override
-    {
-        while (count > 0)
-        {
-            const ssize_t n = ::write(m_fd, from, count);
-
-            if (n <= 0)
-            {
-                return false;
-            }
-
-            from += n;
-            count -= std::size_t(n);
-        }
-
-        return true;
-    }
-
-    bool finish() override
-    {
-        const int fd = m_fd;
-        m_fd = -1;
-        return close(fd) == 0;
-    }
-
-private:
-    int m_fd;
-};
-
-} // namespace
 
 // The Finder shows a ":" in a file's name as "/", and an archive's names have it that way.
 std::string SitWriter::pathOf(const StuffIt::Entry& entry) const
@@ -129,14 +78,17 @@ std::string SitWriter::end(const StuffIt::Entry& entry)
     const std::time_t shown = std::time_t(std::int64_t(entry.modified) - k1904);
     std::tm local = *gmtime(&shown); // the archive has the time as a clock on the wall showed it
     local.tm_isdst = -1;
-    const timeval when = { std::mktime(&local), 0 }, both[] = { when, when };
+    const timeval when = { std::mktime(&local), 0 };
+    const timeval both[] = { when, when };
     utimes(path.c_str(), both); // a wrong date is no reason to stop
     return {};
 }
 
 bool SitWriter::describe(const std::string& path, const StuffIt::Entry& entry)
 {
-    constexpr std::uint32_t kOnDesk = 0x0001, kPlaced = 0x0100; // only true where it came from
+    // only true where it came from
+    constexpr std::uint32_t kOnDesk = 0x0001;
+    constexpr std::uint32_t kPlaced = 0x0100;
     unsigned char info[32] = {};
     const auto put = [&info](std::size_t at, std::uint32_t v, int bytes)
     {
@@ -154,7 +106,8 @@ bool SitWriter::describe(const std::string& path, const StuffIt::Entry& entry)
            setxattr(path.c_str(), "com.apple.FinderInfo", info, sizeof info, 0, XATTR_NOFOLLOW) == 0;
 }
 
-// An archive does not say which files may run, so their first bytes do: Mach-O for one or more processors, PEF, a script.
+// An archive does not say which files may run, so their first bytes do: Mach-O for one or more processors, PEF, a
+// script.
 bool SitWriter::isProgram(const std::string& path)
 {
     unsigned char s[4] = {};

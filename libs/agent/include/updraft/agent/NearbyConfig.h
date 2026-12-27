@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NearbyConfig.h                                                                      |
+// | Description: Downloads shared between the machines of one site (docs/nearby.md): "nearby":       |
+// |              {"serve": {"enabled": true, "bind": "10.0.0.5", "port": 8071}, "from":              |
+// |              ["http://10.0.0.5:8071"]}.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/base/Json.h"
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -27,6 +36,9 @@ struct UPDRAFT_AGENT_EXPORT NearbyConfig
 private:
     static bool readServe(const base::Json& o, NearbyConfig* out, std::string* why);
     static bool readPeer(const base::Json& v, NearbyConfig* out, std::string* why);
+
+    static bool onlyKeys(const base::Json& o, std::initializer_list<std::string_view> keys, const std::string& where,
+                         std::string* why);
 };
 
 } // namespace updraft::agent

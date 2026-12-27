@@ -34,6 +34,12 @@ ALLOWED = [
     ("apps/updraftctl/SfxCommand.cpp", "", "code signature"),
     ("apps/updraftctl/main.cpp", "Name.app -o", "code signature"),
     ("apps/updraftctl/main.cpp", "--sign-cmd", "code signature"),
+    ("libs/accounts/src/KeySet.cpp", "", "OpenID Connect"),
+    ("libs/model/src/InstallerSpec.cpp", "signer ", "code signature: a field of the manifest"),
+    ("libs/rollout/src/Reader.cpp", "signed: ", "the name of a field"),
+    ("apps/updraftctl/AppBuild.cpp", "signing step", "code signature"),
+    ("apps/updraftctl/ExternalCommand.cpp", "", "code signature"),
+    ("apps/updraftctl/Tools.cpp", "--sign-cmd", "code signature"),
     # A check of bytes failed, or a file that holds the signature itself. "Not approved" would hide that something was changed.
     ("", "signature is wrong", "a check failed"),
     ("", "signature is not genuine", "a check failed"),

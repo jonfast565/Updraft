@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
-#include "updraft/fleet_ui/SendForms.h"
+
+#include "updraft/fleet_ui/LocalAccountForm.h"
+#include "updraft/fleet_ui/MessageForm.h"
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/RolloutView.h"
 #include "updraft/keys/KeyRing.h"
@@ -40,198 +42,221 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     using C = QtFleetClient;
     using S = SessionController;
     C* client = core->client();
-    m_packager.output()->setConsole(
-        [this]
+    const auto console = [this]
+    {
+        const RoleGate* gate = session()->gate();
+        const QString why = !configured()           ? tr("Sign in to the fleet server first.")
+                            : gate->may("operator") ? QString()
+                                                    : gate->why("operator");
+        return packager_ui::OutputModel::Console
         {
-            const RoleGate* gate = session()->gate();
-            const QString why = !configured()           ? tr("Sign in to the fleet server first.")
-                                : gate->may("operator") ? QString()
-                                                        : gate->why("operator");
-            return packager_ui::OutputModel::Console
-            {
-                {
-                    m_core->client()->server().toString(QUrl::StripTrailingSlash).toStdString(),
-                    m_core->client()->token()
-                },
-                why
-            };
-        });
+            { m_core->client()->server().toString(QUrl::StripTrailingSlash).toStdString(), m_core->client()->token() },
+            why
+        };
+    };
+
+    m_packager.output()->setConsole(console);
     connect(session(), &SessionController::changed, m_packager.output(), &packager_ui::OutputModel::refresh);
-    session()->setAsk(
-        [this](const QUrl& server, const QString& reason)
-        {
-            m_signIn.begin(server, QString::fromStdString(session()->lastUser()), reason, session()->store(),
-                           session()->browser());
-        });
-    core->setAskToSend(
-        [this](fleet::CommandAction action, const QString& product, const QString& version,
-               const fleet::Packages* packages, const PushTarget& target)
-        {
-            m_sending.begin({ action, product, version, packages ? std::optional(*packages) : std::nullopt, target });
-        });
-    core->setAskToApprove(
-        [this](const ApprovalQuestion& question, ApprovalQuestion::Answer answer)
-        {
-            ApproveDesk* there =
-                m_sessions.approving(); // asked from a session's window; the main one and the editor share theirs
-            (there ? there : &m_approving)->ask(question, std::move(answer));
-        });
-    core->setOpenSession(
-        [this](fleet::CommandAction kind, const QString& machine, const QString& name)
-        {
-            m_sessions.open(kind, machine, name);
-        });
-    m_compliance.setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
-    m_savedRoot.setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
-    m_settings.setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
-    m_software.setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
-    m_accounts.setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
-    m_rollouts.commands()->setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
-    m_accessKeys.setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
-    session()->setAskUnsent(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
+    const auto ask = [this](const QUrl& server, const QString& reason)
+    {
+        m_signIn.begin(server, QString::fromStdString(session()->lastUser()), reason, session()->store(),
+                       session()->browser());
+    };
+
+    session()->setAsk(ask);
+    const auto askToSend = [this](fleet::CommandAction action, const QString& product, const QString& version,
+                                  const fleet::Packages* packages, const PushTarget& target)
+    {
+        m_sending.begin({ action, product, version, packages ? std::optional(*packages) : std::nullopt, target });
+    };
+
+    core->setAskToSend(askToSend);
+    const auto askToApprove = [this](const ApprovalQuestion& question, ApprovalQuestion::Answer answer)
+    {
+        ApproveDesk* there =
+            m_sessions.approving(); // asked from a session's window; the main one and the editor share theirs
+        (there ? there : &m_approving)->ask(question, std::move(answer));
+    };
+
+    core->setAskToApprove(askToApprove);
+    const auto open = [this](fleet::CommandAction kind, const QString& machine, const QString& name)
+    {
+        m_sessions.open(kind, machine, name);
+    };
+
+    core->setOpenSession(open);
+    const auto l1 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_compliance.setAsk(l1);
+    const auto l2 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_savedRoot.setAsk(l2);
+    const auto l3 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_settings.setAsk(l3);
+    const auto l4 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_software.setAsk(l4);
+    const auto l5 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_accounts.setAsk(l5);
+    const auto l6 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_rollouts.commands()->setAsk(l6);
+    const auto l7 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_accessKeys.setAsk(l7);
+    const auto askUnsent = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    session()->setAskUnsent(askUnsent);
     connect(&m_newFleet, &NewFleetDesk::machineWanted, this, &ConsoleDesk::addMachine);
-    session()->setAskAccount(
-        [this]
-        {
-            m_me.begin();
-        });
-    session()->setAskOwed(
-        [this](const std::string& owes)
-        {
-            m_me.settle(owes);
-        });
-    m_joining.setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
-    m_machineSettings.setAsk(
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        });
+    const auto show = [this]
+    {
+        m_me.begin();
+    };
+
+    session()->setAskAccount(show);
+    const auto askOwed = [this](const std::string& owes)
+    {
+        m_me.settle(owes);
+    };
+
+    session()->setAskOwed(askOwed);
+    const auto l8 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_joining.setAsk(l8);
+    const auto l9 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    m_machineSettings.setAsk(l9);
     connect(&m_help, &HelpBoard::machineWanted, this, &ConsoleDesk::openMachine);
-    connect(&m_help, &HelpBoard::answerWanted, this,
-            [this](const QString& machine, const QString& title)
-            {
-                m_core->openPush(fleet::CommandAction::Message, {}, { machine });
+    const auto onAnswerWanted = [this](const QString& machine, const QString& title)
+    {
+        m_core->openPush(fleet::CommandAction::Message, {}, { machine });
 
-                if (auto* form = qobject_cast<MessageForm*>(m_sending.form()); form && form->title().isEmpty())
-                {
-                    form->setTitle(title);
-                }
-            });
-    connect(core, &ConsoleCore::adminWanted, this,
-            [this](const QString& machine, const QString& account, int minutes)
-            {
-                m_core->openPush(fleet::CommandAction::LocalAccount, {}, { machine });
-
-                auto* form = qobject_cast<LocalAccountForm*>(m_sending.form());
-                if (form && m_sending.target()->target().machines == std::vector<std::string>{ machine.toStdString() })
-                {
-                    form->use( // not one that was open for others
-                        { fleet::AccountChange::Op::Admin, account.toStdString(), minutes });
-                }
-            });
-    connect(core, &ConsoleCore::settingWanted, this,
-            [this](const QString& machine, const QString& path, const base::Json& value)
-            {
-                setPlace(Machines);
-                setMachinesView(SettingsOfMachines);
-                m_machineSettings.propose(machine, path, value);
-                emit windowWanted();
-            });
-    connect(m_software.sorting(), &SortingDesk::machinesWanted, this,
-            [this](const QString& category, const QString& tag)
-            {
-                setMachinesView(AllMachines);
-                m_machines.clearFilters();
-                m_machines.setValue(category, tag);
-                setPlace(Machines);
-            });
-    connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this,
-            [this](const QString& id)
-            {
-                setMachinesView(AllMachines);
-                m_machines.clearFilters();
-                m_machines.setSmartGroup(id);
-                setPlace(Machines);
-            });
-    connect(m_software.catalog(), &CatalogDesk::publishingWanted, this,
-            [this]
-            {
-                m_settings.choose(QStringLiteral("publishing"));
-                setPlace(Settings);
-            });
-    connect(m_software.assigned(), &AssignDesk::machineWanted, this, &ConsoleDesk::openMachine);
-    core->scriptDesk()->setAskRun(
-        [this](const ScriptDesk::Question& question, RunReview::Answer answer)
+        if (auto* form = qobject_cast<MessageForm*>(m_sending.form()); form && form->title().isEmpty())
         {
-            m_review.ask(question, std::move(answer));
-        });
+            form->setTitle(title);
+        }
+    };
+
+    connect(&m_help, &HelpBoard::answerWanted, this, onAnswerWanted);
+    const auto onAdminWanted = [this](const QString& machine, const QString& account, int minutes)
+    {
+        m_core->openPush(fleet::CommandAction::LocalAccount, {}, { machine });
+
+        auto* form = qobject_cast<LocalAccountForm*>(m_sending.form());
+        if (form && m_sending.target()->target().machines == std::vector<std::string>{ machine.toStdString() })
+        {
+            form->use( // not one that was open for others
+                { fleet::AccountChange::Op::Admin, account.toStdString(), minutes });
+        }
+    };
+
+    connect(core, &ConsoleCore::adminWanted, this, onAdminWanted);
+    const auto onSettingWanted = [this](const QString& machine, const QString& path, const base::Json& value)
+    {
+        setPlace(Machines);
+        setMachinesView(SettingsOfMachines);
+        m_machineSettings.propose(machine, path, value);
+        emit windowWanted();
+    };
+
+    connect(core, &ConsoleCore::settingWanted, this, onSettingWanted);
+    const auto onMachinesWanted = [this](const QString& category, const QString& tag)
+    {
+        setMachinesView(AllMachines);
+        m_machines.clearFilters();
+        m_machines.setValue(category, tag);
+        setPlace(Machines);
+    };
+
+    connect(m_software.sorting(), &SortingDesk::machinesWanted, this, onMachinesWanted);
+    const auto onSmartGroupWanted = [this](const QString& id)
+    {
+        setMachinesView(AllMachines);
+        m_machines.clearFilters();
+        m_machines.setSmartGroup(id);
+        setPlace(Machines);
+    };
+
+    connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, onSmartGroupWanted);
+    const auto onPublishingWanted = [this]
+    {
+        m_settings.choose(QStringLiteral("publishing"));
+        setPlace(Settings);
+    };
+
+    connect(m_software.catalog(), &CatalogDesk::publishingWanted, this, onPublishingWanted);
+    connect(m_software.assigned(), &AssignDesk::machineWanted, this, &ConsoleDesk::openMachine);
+    const auto askRun = [this](const ScriptDesk::Question& question, RunReview::Answer answer)
+    {
+        m_review.ask(question, std::move(answer));
+    };
+
+    core->scriptDesk()->setAskRun(askRun);
     connect(session(), &S::forgotten, &m_review, &RunReview::cancel);
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
-    connect(&m_signIn, &SignInModel::tokenAccepted, this,
-            [this](const QUrl& server, const QByteArray& token)
-            {
-                if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty())
-                {
-                    say({ why, Tone::Danger, About::Work });
-                }
-            });
+    const auto onTokenAccepted = [this](const QUrl& server, const QByteArray& token)
+    {
+        if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty())
+        {
+            say({ why, Tone::Danger, About::Work });
+        }
+    };
+
+    connect(&m_signIn, &SignInModel::tokenAccepted, this, onTokenAccepted);
     connect(session(), &S::changed, this, &ConsoleDesk::onSession);
-    connect(session(), &S::forgotten, this,
-            [this]
-            {
-                m_machines.empty();
-                m_joining.empty();
-                m_machineSettings.empty();
-                m_overview.put({}, {}, 0);
-                m_overview.putDays({});
-                m_alerts.empty();
-                m_help.empty();
-                m_activity.empty();
-                m_software.empty();
-                m_compliance.empty();
-                m_scripts.empty();
-                m_rollouts.schedules()->empty();
-                m_accounts.empty();
-                m_accessKeys.empty();
-                m_confirm.close();
-                say({});
-            });
+    const auto onForgotten = [this]
+    {
+        m_machines.empty();
+        m_joining.empty();
+        m_machineSettings.empty();
+        m_overview.put({}, {}, 0);
+        m_overview.putDays({});
+        m_alerts.empty();
+        m_help.empty();
+        m_activity.empty();
+        m_software.empty();
+        m_compliance.empty();
+        m_scripts.empty();
+        m_rollouts.schedules()->empty();
+        m_accounts.empty();
+        m_accessKeys.empty();
+        m_confirm.close();
+        say({});
+    };
+
+    connect(session(), &S::forgotten, this, onForgotten);
     const auto overview = [this, client]
     {
         const auto going = [desk = m_core->resultsDesk()](const QJsonValue& c)
@@ -240,8 +265,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
         };
 
         const QJsonArray commands = client->commands();
-        m_overview.put(client->machines(), client->fleet(),
-                       int(std::count_if(commands.begin(), commands.end(), going)));
+        m_overview.put(client->machines(), client->fleet(), int(std::ranges::count_if(commands, going)));
         emit changed();
     };
 
@@ -250,26 +274,29 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
         connect(client, signal, this, overview);
     }
 
-    connect(client, &C::complianceChanged, this,
-            [this]
+    const auto onComplianceChanged = [this]
+    {
+        auto done = [this, self = QPointer(this)](const QJsonArray& days)
+        {
+            if (self)
             {
-                m_core->loadComplianceHistory({},
-                                              [this, self = QPointer(this)](const QJsonArray& days)
-                                              {
-                                                  if (self)
-                                                  {
-                                                      m_overview.putDays(days);
-                                                  }
-                                              });
-            });
+                m_overview.putDays(days);
+            }
+        };
+
+        m_core->loadComplianceHistory({}, std::move(done));
+    };
+
+    connect(client, &C::complianceChanged, this, onComplianceChanged);
     connect(client, &C::connectionChanged, this, &ConsoleDesk::onConnection);
     connect(client, &C::liveChanged, this, &ConsoleDesk::changed);
     connect(core, &ConsoleCore::connecting, this, &ConsoleDesk::changed);
-    connect(core, &ConsoleCore::notice, this,
-            [this](const QString& text, Tone tone)
-            {
-                say({ text, tone, About::Work });
-            });
+    const auto onNotice = [this](const QString& text, Tone tone)
+    {
+        say({ text, tone, About::Work });
+    };
+
+    connect(core, &ConsoleCore::notice, this, onNotice);
     connect(core, &ConsoleCore::answersExpected, this, &ConsoleDesk::offerResults);
     connect(m_machines.detail(), &MachineDetail::ruleWanted, this, &ConsoleDesk::openRule);
     connect(&m_compliance, &ComplianceDesk::machineWanted, this, &ConsoleDesk::openMachine);
@@ -278,18 +305,20 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     for (OutputFeed* feed :
          { m_scripts.feed(), m_rollouts.commands()->output()->feed(), m_rollouts.schedules()->feed() })
     {
-        connect(feed, &OutputFeed::filesWanted, this,
-                [this, feed]
-                {
-                    m_files.askFor(*feed);
-                });
+        auto onFilesWanted = [this, feed]
+        {
+            m_files.askFor(*feed);
+        };
+
+        connect(feed, &OutputFeed::filesWanted, this, std::move(onFilesWanted));
     }
 
-    connect(&m_files, &FilesDesk::saved, core,
-            [core](const QString& path)
-            {
-                core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success);
-            });
+    auto onSaved = [core](const QString& path)
+    {
+        core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success);
+    };
+
+    connect(&m_files, &FilesDesk::saved, core, std::move(onSaved));
     connectCertificates();
     m_goodNews.setObjectName(QStringLiteral("goodNews"));
     m_goodNews.setSingleShot(true);
@@ -300,48 +329,55 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     m_clock.start();
 }
 
-// Certificates that end: asked for again, named on the overview, and renewed by themselves only where a person keeps the root's key.
+// Certificates that end: asked for again, named on the overview, and renewed by themselves only where a person keeps
+// the root's key.
 void ConsoleDesk::connectCertificates()
 {
     ApprovalsDesk* approving = m_accounts.approvers()->work();
-    m_certificates.setAdmin(
-        [this]
-        {
-            return session()->gate()->may("admin");
-        });
-    m_certificates.setPolicy(
-        [this]
-        {
-            return m_publishing ? m_publishing->workingCopy().toStdString() : std::string();
-        });
+    const auto admin = [this]
+    {
+        return session()->gate()->may("admin");
+    };
+
+    m_certificates.setAdmin(admin);
+    const auto file = [this]
+    {
+        return m_publishing ? m_publishing->workingCopy().toStdString() : std::string();
+    };
+
+    m_certificates.setPolicy(file);
     connect(&m_certificates, &CertificateKeeper::notificationRaised, m_core, &ConsoleCore::notificationRaised);
-    connect(&m_certificates, &CertificateKeeper::asked, this,
-            [this, approving]
-            {
-                if (session()->gate()->may("admin"))
-                {
-                    approving->load();
-                }
-            });
-    connect(&m_certificates, &CertificateKeeper::problem, this,
-            [this](const QString& why)
-            {
-                m_core->showNotice(why, Tone::Danger);
-            });
+    auto onAsked = [this, approving]
+    {
+        if (session()->gate()->may("admin"))
+        {
+            approving->load();
+        }
+    };
+
+    connect(&m_certificates, &CertificateKeeper::asked, this, std::move(onAsked));
+    const auto onProblem = [this](const QString& why)
+    {
+        m_core->showNotice(why, Tone::Danger);
+    };
+
+    connect(&m_certificates, &CertificateKeeper::problem, this, onProblem);
     connect(&m_certificates, &CertificateKeeper::dueChanged, this, &ConsoleDesk::showEnding);
     connect(&m_newFleet, &NewFleetDesk::changed, &m_savedRoot, &SavedRoot::look);
     connect(&m_certificates, &CertificateKeeper::looked, &m_savedRoot, &SavedRoot::look);
     connect(m_accounts.approvers()->root(), &RootKeyForm::ringChanged, &m_savedRoot, &SavedRoot::look);
-    connect(approving, &ApprovalsDesk::changed, this,
-            [this, approving]
-            {
-                m_core->serverAccount()->set(approving->approver().value(u"account").toString());
-            });
-    connect(m_core->fleetTrust(), &FleetTrust::changed, this,
-            [this]
-            {
-                m_certificates.look(base::Time::now());
-            });
+    auto onChanged = [this, approving]
+    {
+        m_core->serverAccount()->set(approving->approver().value(u"account").toString());
+    };
+
+    connect(approving, &ApprovalsDesk::changed, this, std::move(onChanged));
+    const auto goOn = [this]
+    {
+        m_certificates.look(base::Time::now());
+    };
+
+    connect(m_core->fleetTrust(), &FleetTrust::changed, this, goOn);
     m_certificates.look(base::Time::now());
 }
 
@@ -600,7 +636,8 @@ void ConsoleDesk::onConnection(bool ok, const QString& problem)
 
 void ConsoleDesk::onSession()
 {
-    const bool ended = session()->ended(), back = m_wasEnded && !ended;
+    const bool ended = session()->ended();
+    const bool back = m_wasEnded && !ended;
     m_wasEnded = ended;
 
     if (ended)
@@ -637,51 +674,55 @@ void ConsoleDesk::setPublishing(Publishing* publishing)
 
 void ConsoleDesk::setRolloutPlans(RolloutPlans* plans)
 {
-    plans->setAsk(
+    const auto l1 = [this](const rollout::Inventory& inv, const rollout::Plan& draft, PlanForm::Save save)
     {
-        [this](const rollout::Inventory& inv, const rollout::Plan& draft, PlanForm::Save save)
-        {
-            m_plan.ask(inv, draft, std::move(save));
-        },
-        [this](const ApprovalQuestion& question, ApprovalQuestion::Answer answer)
-        {
-            m_approving.ask(question, std::move(answer));
-        },
-        [this](const SureQuestion& question, std::function<void()> yes)
-        {
-            m_sure.ask(question, std::move(yes));
-        }
-    });
+        m_plan.ask(inv, draft, std::move(save));
+    };
+
+    const auto l2 = [this](const ApprovalQuestion& question, ApprovalQuestion::Answer answer)
+    {
+        m_approving.ask(question, std::move(answer));
+    };
+
+    const auto l3 = [this](const SureQuestion& question, std::function<void()> yes)
+    {
+        m_sure.ask(question, std::move(yes));
+    };
+
+    plans->setAsk({ l1, l2, l3 });
     connect(plans, &RolloutPlans::notice, m_core, &ConsoleCore::showNotice);
     connect(plans, &RolloutPlans::notificationRaised, m_core, &ConsoleCore::notificationRaised);
-    m_core->setStage(
-        [plans = QPointer(plans)](const rollout::Plan& plan, std::function<void()> saved)
+    auto stage = [plans = QPointer(plans)](const rollout::Plan& plan, std::function<void()> saved)
+    {
+        if (plans)
         {
-            if (plans)
-            {
-                plans->askCreateFrom(plan, std::move(saved));
-            }
-        });
-    m_core->resultsDesk()->setPlans(
-        [plans = QPointer(plans)](const QString& id) -> std::optional<rollout::Plan>
-        {
-            const RolloutView* v = plans ? plans->view(id) : nullptr;
-            return v ? std::optional(v->plan) : std::nullopt;
-        });
+            plans->askCreateFrom(plan, std::move(saved));
+        }
+    };
+
+    m_core->setStage(std::move(stage));
+    auto l4 = [plans = QPointer(plans)](const QString& id) -> std::optional<rollout::Plan>
+    {
+        const RolloutView* v = plans ? plans->view(id) : nullptr;
+        return v ? std::optional(v->plan) : std::nullopt;
+    };
+
+    m_core->resultsDesk()->setPlans(std::move(l4));
     m_rollouts.staged()->setPlans(plans);
     m_packager.offerRollouts();
-    connect(&m_packager, &packager_ui::PackagerDesk::rolloutRequested, plans,
-            [this, plans](const QString& product, const QString& version)
-            {
-                if (!m_core->operatorOrSay())
-                {
-                    return;
-                }
+    auto onRolloutRequested = [this, plans](const QString& product, const QString& version)
+    {
+        if (!m_core->operatorOrSay())
+        {
+            return;
+        }
 
-                m_rollouts.setView(RolloutsDesk::Staged);
-                setPlace(Rollouts);
-                plans->askCreateFor(product, version);
-            });
+        m_rollouts.setView(RolloutsDesk::Staged);
+        setPlace(Rollouts);
+        plans->askCreateFor(product, version);
+    };
+
+    connect(&m_packager, &packager_ui::PackagerDesk::rolloutRequested, plans, std::move(onRolloutRequested));
 }
 
 void ConsoleDesk::setInEditor(bool on)

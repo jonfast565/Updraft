@@ -1,11 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BootFiles.h                                                                         |
+// | Description: The text files of the boot server, as pure functions: the iPXE scripts and the      |
+// |              installer answer files rendered from a profile. dnsmasq's are                       |
+// |              boot_net::DnsmasqConfig's.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/NetbootConfig.h"
-#include "updraft/base/Json.h"
+#include "updraft/agent/NetbootPlan.h"
 #include "updraft/base/Time.h"
-#include "updraft/fleet/Netboot.h"
+#include "updraft/fleet/BootProfile.h"
+#include "updraft/fleet/FileRef.h"
 
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,41 +22,8 @@
 namespace updraft::agent
 {
 
-// The boot profiles of one netboot command and how far each machine got. Each profile installs once: only the
-// installer's own call to its done address marks it done; an unanswered one is never counted as passed.
-struct UPDRAFT_AGENT_EXPORT NetbootPlan
-{
-    enum class Step
-    {
-        Waiting,
-        Booted,
-        Config,
-        Done,
-        TimedOut
-    };
-    std::string commandId;
-    base::TimePoint expires{};
-    fleet::Netboot netboot;
-    std::vector<std::string> tokens; // per profile, 32 hex digits: the config and done addresses
-    std::vector<Step> steps;         // per profile
-    std::int64_t seq = 0;            // the last output number sent
-    bool verified = false;           // its files matched their hashes; until then its machines boot locally
-
-    static NetbootPlan make(const std::string& commandId, base::TimePoint expires, const fleet::Netboot& netboot);
-    int indexOfMac(std::string_view mac) const;          // -1 when not listed
-    int indexOfToken(std::string_view token) const;      // -1 when unknown
-    bool installs(int index, base::TimePoint now) const; // verified, not expired, not done yet
-    bool bootsInstaller(int index,
-                        base::TimePoint now) const; // and its next network boot starts the installer, not its disk
-    bool finished() const;                          // every profile is done
-    std::vector<std::string> unfinished() const;    // host names
-    static std::string stepName(Step s);
-    base::Json toJson() const;
-    static std::optional<NetbootPlan> fromJson(const base::Json& o);
-};
-
-// The text files of the boot server, as pure functions: the iPXE scripts and the installer answer files rendered from a profile.
-// dnsmasq's are boot_net::DnsmasqConfig's.
+// The text files of the boot server, as pure functions: the iPXE scripts and the installer answer files rendered from a
+// profile. dnsmasq's are boot_net::DnsmasqConfig's.
 class UPDRAFT_AGENT_EXPORT BootFiles
 {
 public:
@@ -77,13 +52,18 @@ public:
     static std::vector<std::string> proxmoxMacs(std::string_view body); // from what Proxmox's installer posts
     static std::string agentConfigFile(const NetbootConfig& c, const fleet::BootProfile& p);
     // The answer file `name` for a profile ("" when the kind has no such file): user-data and meta-data (ubuntu),
-    // preseed.cfg (debian), ks.cfg (rhel), autounattend.xml, updraft.cmd and winpeshl.ini (windows), answer.toml and first-boot (proxmox).
-    // Placeholders:
-    // {{hostname}}, {{mac}}, {{server}}, {{done_url}}, {{first_boot_url}}, {{guest_tools}}, {{agent_install}}; in autounattend.xml their
-    // values are XML-escaped, and {{disk}} is left for WinPE to fill.
+    // preseed.cfg (debian), ks.cfg (rhel), autounattend.xml, updraft.cmd and winpeshl.ini (windows), answer.toml and
+    // first-boot (proxmox). Placeholders:
+    // {{hostname}}, {{mac}}, {{server}}, {{done_url}}, {{first_boot_url}}, {{guest_tools}}, {{agent_install}}; in
+    // autounattend.xml their values are XML-escaped, and {{disk}} is left for WinPE to fill.
     static std::optional<std::string> answerFile(const NetbootConfig& c, const fleet::BootProfile& p,
                                                  const std::string& token, std::string_view name);
     static std::string macFromHyphens(std::string_view hexhyp); // 52-54-00-.. -> 52:54:00:.. ("" when not a MAC)
+
+private:
+    static std::string xmlEscape(const std::string& text);
+    static std::string crlf(const std::string& text);
+    static std::string shareHost(const std::string& unc);
 };
 
 } // namespace updraft::agent

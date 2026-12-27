@@ -68,7 +68,7 @@ std::optional<ValueTable> ValueTable::of(const Report& r, const std::vector<std:
     {
         for (const auto& [key, v] : o.object())
         {
-            if (std::find(t.columns.begin(), t.columns.end(), key) == t.columns.end())
+            if (std::ranges::find(t.columns, key) == t.columns.end())
             {
                 t.columns.push_back(key);
             }

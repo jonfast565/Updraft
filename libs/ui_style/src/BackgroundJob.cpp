@@ -29,18 +29,18 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
 
     m_running = true;
     m_state = State::Free;
-    m_thread = std::thread(
-        [this, work = std::move(work)]
+    auto listener = [this, work = std::move(work)]
+    {
+        std::function<void()> then = work();
+        auto l1 = [this, then = std::move(then)]
         {
-            std::function<void()> then = work();
-            QMetaObject::invokeMethod(
-                this,
-                [this, then = std::move(then)]
-                {
-                    done(then);
-                },
-                Qt::QueuedConnection);
-        });
+            done(then);
+        };
+
+        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+    };
+
+    m_thread = std::thread(std::move(listener));
     return true;
 }
 
@@ -64,31 +64,29 @@ bool BackgroundJob::commit()
         return was == State::Committed;
     }
 
-    QMetaObject::invokeMethod(
-        this,
-        [this]
+    const auto l1 = [this]
+    {
+        if (m_running)
         {
-            if (m_running)
-            {
-                emit committed();
-            }
-        },
-        Qt::QueuedConnection);
+            emit committed();
+        }
+    };
+
+    QMetaObject::invokeMethod(this, l1, Qt::QueuedConnection);
     return true;
 }
 
 void BackgroundJob::say(const QString& what)
 {
-    QMetaObject::invokeMethod(
-        this,
-        [this, what]
+    auto l1 = [this, what]
+    {
+        if (m_running)
         {
-            if (m_running)
-            {
-                emit step(what);
-            }
-        },
-        Qt::QueuedConnection);
+            emit step(what);
+        }
+    };
+
+    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
 }
 
 } // namespace updraft::ui_style

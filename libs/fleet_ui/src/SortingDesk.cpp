@@ -8,24 +8,19 @@ namespace updraft::fleet_ui
 using base::Json;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString SortingDesk::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-QString packages(int n)
+QString SortingDesk::packages(int n)
 {
     return n == 1 ? SortingDesk::tr("1 package") : SortingDesk::tr("%1 packages").arg(n);
 }
 
-QString machines(int n)
+QString SortingDesk::machines(int n)
 {
     return n == 1 ? SortingDesk::tr("1 machine") : SortingDesk::tr("%1 machines").arg(n);
-}
-
 }
 
 SortingDesk::SortingDesk(ConsoleCore* core, CatalogStore* store, QObject* parent)
@@ -40,13 +35,14 @@ SortingDesk::SortingDesk(ConsoleCore* core, CatalogStore* store, QObject* parent
     connect(core->sorting(), &FleetSorting::changed, this, &SortingDesk::refresh);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &SortingDesk::show);
     connect(core->session(), &SessionController::changed, this, &SortingDesk::changed);
-    connect(&m_form, &SortingForm::finished, this,
-            [this](const QString& key)
-            {
-                m_chosen = key; // the list has it with the next answer
-                m_core->showNotice(tr("Saved."), Tone::Success);
-                show();
-            });
+    const auto onFinished = [this](const QString& key)
+    {
+        m_chosen = key; // the list has it with the next answer
+        m_core->showNotice(tr("Saved."), Tone::Success);
+        show();
+    };
+
+    connect(&m_form, &SortingForm::finished, this, onFinished);
 }
 
 SortingForm::Kind SortingDesk::kindOf(const QString& key)
@@ -223,11 +219,12 @@ void SortingDesk::show()
     const auto& c = m_store->catalog();
     const auto find = [&](const auto& all)
     {
-        const auto it = std::find_if(all.begin(), all.end(),
-                                     [&](const auto& one)
-                                     {
-                                         return one.id == of;
-                                     });
+        const auto hasId = [&](const auto& one)
+        {
+            return one.id == of;
+        };
+
+        const auto it = std::ranges::find_if(all, hasId);
         return it == all.end() ? nullptr : &*it;
     };
 
@@ -340,12 +337,12 @@ QString SortingDesk::kindText() const
 int SortingDesk::placeOf() const
 {
     const auto& all = m_core->sorting()->categories().all();
-    return int(std::find_if(all.begin(), all.end(),
-                            [of = id().toStdString()](const auto& c)
-                            {
-                                return c.id == of;
-                            }) -
-               all.begin());
+    auto hasId = [of = id().toStdString()](const auto& c)
+    {
+        return c.id == of;
+    };
+
+    return int(std::ranges::find_if(all, std::move(hasId)) - all.begin());
 }
 
 QString SortingDesk::whyNotRemove() const
@@ -364,11 +361,12 @@ QString SortingDesk::whyNotRemove() const
     if (kind() == SortingForm::Software)
     {
         const auto& all = m_store->catalog().categories;
-        if (std::any_of(all.begin(), all.end(),
-                        [&](const auto& c)
-                        {
-                            return c.parent == of;
-                        }))
+        const auto hasParent = [&](const auto& c)
+        {
+            return c.parent == of;
+        };
+
+        if (std::ranges::any_of(all, hasParent))
         {
             return tr("It has categories under it.");
         }
@@ -396,8 +394,6 @@ QString SortingDesk::whyNotRemove() const
            : n == 1 ? tr("1 machine has a value of it.")
                     : tr("%1 machines have a value of it.").arg(n);
 }
-
-// ---- in place of the list
 
 int SortingDesk::state() const
 {
@@ -453,8 +449,6 @@ QString SortingDesk::note() const
                ? tr("For software categories, choose in Settings where approved files are published.")
                : QString();
 }
-
-// ---- doing something
 
 FleetSorting::Done SortingDesk::said(const QString& done) const
 {

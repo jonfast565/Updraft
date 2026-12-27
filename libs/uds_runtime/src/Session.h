@@ -1,11 +1,23 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Session.h                                                                           |
+// | Description: Template Method: both run kinds share setup (host, journal, backup check, machine   |
+// |              init), a kind-specific body that drives the machine, and the common wrap-up in      |
+// |              finish().                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "Flow.h"
+#include "Machine.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/uds/MemoryJournalSink.h"
+#include "updraft/uds/RunResult.h"
+
 #include <algorithm>
 #include <set>
 #include <tuple>
-// Internal: pieces shared by install and uninstall runs (DRY).
-#include "Machine.h"
-#include "updraft/base/Crypto.h"
 
+// Internal: pieces shared by install and uninstall runs (DRY).
 namespace updraft::uds::internal
 {
 
@@ -45,11 +57,12 @@ inline bool sectionNamed(const std::string& sel, const SectionIR& s)
 
 inline bool sectionNamedIn(const std::vector<std::string>& list, const SectionIR& s)
 {
-    return std::any_of(list.begin(), list.end(),
-                       [&](const std::string& sel)
-                       {
-                           return sectionNamed(sel, s);
-                       });
+    const auto matches = [&](const std::string& sel)
+    {
+        return sectionNamed(sel, s);
+    };
+
+    return std::any_of(list.begin(), list.end(), matches);
 }
 
 inline bool sectionSelected(const SectionIR& s, const RunOptions& o)
@@ -71,11 +84,12 @@ inline bool sectionSelected(const SectionIR& s, const RunOptions& o)
 inline void removeDuplicates(std::vector<std::string>& l)
 {
     std::set<std::string> seen;
-    std::erase_if(l,
-                  [&](const std::string& s)
-                  {
-                      return !seen.insert(s).second;
-                  });
+    const auto matches = [&](const std::string& s)
+    {
+        return !seen.insert(s).second;
+    };
+
+    std::erase_if(l, matches);
 }
 
 inline void dedupe(InstallLog* log)
@@ -222,21 +236,5 @@ RunResult runSession(const Program& program, const RunOptions& opt, const std::s
     const Flow flow = body(s);
     return finish(s.machine, s.journal, flow, opt, failCallback);
 }
-
-// Callback sequencing helper: the first non-Next flow wins, later steps are skipped.
-struct FlowChain
-{
-    Flow flow = Flow::Next;
-
-    bool ok() const { return flow == Flow::Next; }
-
-    void step(Flow f)
-    {
-        if (flow == Flow::Next)
-        {
-            flow = f;
-        }
-    }
-};
 
 } // namespace updraft::uds::internal

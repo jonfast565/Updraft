@@ -1,6 +1,6 @@
 #include "updraft/agent/ComputerProbe.h"
 
-#include "updraft/agent/WakeSender.h"
+#include "updraft/agent/NetworkCard.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/OsVersion.h"
 #include "updraft/base/Platform.h"
@@ -204,7 +204,8 @@ void ComputerProbe::board(ComputerDetails* d)
     const io_service_t machine =
         IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"));
     const io_registry_entry_t product = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product");
-    const std::string called = deviceText(product, CFSTR("product-name")), model = kernelText("hw.model");
+    const std::string called = deviceText(product, CFSTR("product-name"));
+    const std::string model = kernelText("hw.model");
     d->maker = "Apple";
     d->model = called.empty() ? model : called + " (" + model + ")";
     d->serial = ComputerDetails::serialNumber(deviceText(machine, CFSTR(kIOPlatformSerialNumberKey)));
@@ -254,7 +255,8 @@ std::string firstLine(const std::string& path)
 // The firmware's tables; small ARM boards have a device tree instead.
 void ComputerProbe::board(ComputerDetails* d)
 {
-    const std::string dmi = "/sys/class/dmi/id/", tree = "/proc/device-tree/";
+    const std::string dmi = "/sys/class/dmi/id/";
+    const std::string tree = "/proc/device-tree/";
     d->maker = firstLine(dmi + "sys_vendor");
     d->model = firstLine(dmi + "product_name");
     d->serial = ComputerDetails::serialNumber(firstLine(dmi + "product_serial")); // root only
@@ -298,7 +300,9 @@ std::string ComputerProbe::signedIn()
             return std::string(field, strnlen(field, sizeof field));
         };
 
-        const std::string user = text(u->ut_user), line = text(u->ut_line), host = text(u->ut_host);
+        const std::string user = text(u->ut_user);
+        const std::string line = text(u->ut_line);
+        const std::string host = text(u->ut_host);
 
         if (any.empty())
         {

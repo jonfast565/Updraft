@@ -8,20 +8,15 @@ namespace updraft
 using base::Crypto;
 using base::Json;
 
-namespace
-{
-
 // Two directions, two keys: what one end sent can't be sent back to it as an answer.
-std::string askKey(std::string_view shared)
+std::string SealedPost::askKey(std::string_view shared)
 {
     return Crypto::hmacSha256("updraft old line 1: ask", shared);
 }
 
-std::string answerKeyFor(std::string_view box, std::string_view shared)
+std::string SealedPost::answerKeyFor(std::string_view box, std::string_view shared)
 {
     return Crypto::hmacSha256("updraft old line 1: answer " + Crypto::sha256(box), shared);
-}
-
 }
 
 std::optional<SealedPost::Sent> SealedPost::seal(const Request& r, std::string_view mySecret, std::string_view theirKey)

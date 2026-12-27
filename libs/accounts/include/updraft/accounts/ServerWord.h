@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ServerWord.h                                                                        |
+// | Description: What may be believed of each answer of a fleet server, which can be stolen, and who |
+// |              checks its proof.                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// What the console and updraftctl may believe of what a fleet server answers. A server can be stolen, so an answer is either proven by
-// a signature that its reader checks, or it is only shown, and then nothing is approved because of it that a person has not read.
+// What the console and updraftctl may believe of what a fleet server answers. A server can be stolen, so an answer is
+// either proven by a signature that its reader checks, or it is only shown, and then nothing is approved because of it
+// that a person has not read.
 #include "updraft/accounts/Export.h"
 
 #include <span>
@@ -23,7 +31,9 @@ public:
 
     struct Line
     {
-        std::string_view method, pattern; // as in EndpointTable
+        // as in EndpointTable
+        std::string_view method;
+        std::string_view pattern;
         Proof proof;
         std::string_view guard; // who checks it; or what keeps a lie in it from being approved by somebody
     };

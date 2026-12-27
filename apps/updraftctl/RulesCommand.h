@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RulesCommand.h                                                                      |
+// | Description: updraftctl fleet rules ...: checks a rule file, sends it to the server, or makes    |
+// |              one from downloaded OSV records.                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/osv/Record.h"
@@ -14,6 +21,8 @@ public:
     static int run(const std::vector<std::string>& args); // the arguments after "rules"
 
 private:
+    static int usage(const std::string& why = {});
+
     static int reference(const std::vector<std::string>& args);
     static int check(const std::vector<std::string>& args);
     static int put(const std::vector<std::string>& args);

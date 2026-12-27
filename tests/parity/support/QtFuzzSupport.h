@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtFuzzSupport.h                                                                     |
+// | Description: Random damage to a QByteArray: flipped, replaced and removed bytes, for comparison  |
+// |              tests.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QByteArray>
 #include <QRandomGenerator>

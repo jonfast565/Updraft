@@ -10,16 +10,11 @@
 namespace updraft::fleet_ui
 {
 
-namespace
-{
-
 // Text the machine sent, safe to read.
-QString clean(const std::string& s)
+QString TerminalDesk::clean(const std::string& s)
 {
     return QString::fromStdString(fleet::ApproverLabel::revealed(s));
 }
-
-} // namespace
 
 TerminalDesk::TerminalDesk(ConsoleCore* core, const QString& machine, const QString& machineName, QSettings* settings,
                            QObject* parent)
@@ -37,20 +32,22 @@ TerminalDesk::TerminalDesk(ConsoleCore* core, const QString& machine, const QStr
     connect(&m_tick, &QTimer::timeout, this, &TerminalDesk::showStats);
     connect(&m_pane, &TerminalPane::typed, this, &TerminalDesk::onTyped);
     connect(&m_pane, &TerminalPane::pasteRequested, this, &TerminalDesk::onPaste);
-    connect(&m_pane, &TerminalPane::resized, this,
-            [this](int cols, int rows)
-            {
-                if (m_session)
-                {
-                    m_session->resize(cols, rows);
-                }
-            });
-    connect(&m_pane, &TerminalPane::titleChanged, this,
-            [this](const QString& t)
-            {
-                m_programsTitle = clean(t.toStdString());
-                emit titleChanged();
-            });
+    const auto onResized = [this](int cols, int rows)
+    {
+        if (m_session)
+        {
+            m_session->resize(cols, rows);
+        }
+    };
+
+    connect(&m_pane, &TerminalPane::resized, this, onResized);
+    const auto onTitleChanged = [this](const QString& t)
+    {
+        m_programsTitle = clean(t.toStdString());
+        emit titleChanged();
+    };
+
+    connect(&m_pane, &TerminalPane::titleChanged, this, onTitleChanged);
 }
 
 TerminalDesk::~TerminalDesk()
@@ -102,25 +99,27 @@ terminal::ViewerSession::Events TerminalDesk::events()
     terminal::ViewerSession::Events e;
     e.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
-        later(turn,
-              [this, key, code, known]
-              {
-                  onAnswered(key, code, known);
+        auto when = [this, key, code, known]
+        {
+            onAnswered(key, code, known);
 
-                  if (!known)
-                  {
-                      m_pane.setText(tr("%1 answered. The shell starts once you have compared its key.").arg(m_name));
-                  }
-              });
+            if (!known)
+            {
+                m_pane.setText(tr("%1 answered. The shell starts once you have compared its key.").arg(m_name));
+            }
+        };
+
+        later(turn, std::move(when));
     };
 
     e.welcome = [this, turn](const terminal::Messages::Welcome& w)
     {
-        later(turn,
-              [this, w]
-              {
-                  onWelcome(w);
-              });
+        auto when = [this, w]
+        {
+            onWelcome(w);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.output = [this](const std::string& data)
@@ -130,13 +129,14 @@ terminal::ViewerSession::Events TerminalDesk::events()
 
     e.ended = [this, turn](const std::string& reason, std::optional<int> code)
     {
-        later(turn,
-              [this, reason, code]
-              {
-                  m_exitCode = code;
-                  showOutput(); // its last words
-                  onEnded(QString::fromStdString(reason));
-              });
+        auto when = [this, reason, code]
+        {
+            m_exitCode = code;
+            showOutput(); // its last words
+            onEnded(QString::fromStdString(reason));
+        };
+
+        later(turn, std::move(when));
     };
 
     return e;
@@ -219,13 +219,12 @@ void TerminalDesk::onOutput(const std::string& data)
         }
     }
 
-    QMetaObject::invokeMethod(
-        this,
-        [this]
-        {
-            showOutput();
-        },
-        Qt::QueuedConnection);
+    const auto l1 = [this]
+    {
+        showOutput();
+    };
+
+    QMetaObject::invokeMethod(this, l1, Qt::QueuedConnection);
 }
 
 void TerminalDesk::showOutput()

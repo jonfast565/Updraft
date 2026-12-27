@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ChartItem.h                                                                         |
+// | Description: A small line of one figure over time.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/TimeSample.h"
@@ -43,7 +49,8 @@ signals:
 private:
     struct Point
     {
-        double when, value;
+        double when;
+        double value;
     };
 
     QString valueText(double v) const;
@@ -52,9 +59,13 @@ private:
     void stretch(QPainter* p, int first, int last) const;
     QVariantList m_points;
     QList<Point> m_at;
-    QString m_name, m_unit;
-    double m_low = 0, m_high = 0, m_gap = 0;
-    QColor m_color, m_floor;
+    QString m_name;
+    QString m_unit;
+    double m_low = 0;
+    double m_high = 0;
+    double m_gap = 0;
+    QColor m_color;
+    QColor m_floor;
 };
 
 } // namespace updraft::fleet_ui

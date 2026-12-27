@@ -3,18 +3,19 @@
 // service control manager, the firewall and schtasks (native builds only, unverified). Sandboxes write the files and
 // describe the commands instead of running them.
 #include "BuiltinOps.h"
-#include "Platform.h"
-
+#include "JournaledFile.h"
+#include "Reg.h"
+#include "Svc.h"
+#include "SystemCommand.h"
+#include "TaskFiles.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/uds/OpApi.h"
 #include "updraft/uds/SystemProbe.h"
+#include "WindowsService.h"
 
-#include <filesystem>
-#include <optional>
-#include <algorithm>
 #include <cmath>
-
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -30,297 +31,6 @@ using Commands = SystemRules::Commands;
 
 namespace
 {
-
-// Names, paths and command runs shared by the three families.
-class Svc
-{
-public:
-    struct Paths
-    {
-        std::string file;  // unit / plist ("" on Windows)
-        std::string scope; // "user" | "system"
-    };
-
-    static Paths paths(const OpEnv& env, const std::string& name, bool user)
-    {
-        Paths p;
-        p.scope = user ? "user" : "system";
-
-        if (env.os == "linux")
-        {
-            p.file = user ? env.sys.home + "/.config/systemd/user/" + name + ".service"
-                          : env.sys.sysRoot + "/etc/systemd/system/" + name + ".service";
-        }
-        else if (env.os == "macos")
-        {
-            p.file = user ? env.sys.home + "/Library/LaunchAgents/" + name + ".plist"
-                          : env.sys.sysRoot + "/Library/LaunchDaemons/" + name + ".plist";
-        }
-        else if (env.os == "haiku")
-        {
-            p.file = (user ? env.sys.home + "/config/settings" : env.sys.sysRoot + "/boot/system/settings") +
-                     "/launch/" + name;
-        }
-
-        return p;
-    }
-
-    // [A-Za-z0-9][A-Za-z0-9._@-]{0,127}
-    static bool validName(const std::string& n)
-    {
-        const auto alnum = [](char c)
-        {
-            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
-        };
-
-        if (n.empty() || n.size() > 128 || !alnum(n[0]))
-        {
-            return false;
-        }
-
-        return std::all_of(n.begin(), n.end(),
-                           [&](char c)
-                           {
-                               return alnum(c) || c == '.' || c == '_' || c == '@' || c == '-';
-                           });
-    }
-
-    // Where firewall and task records live: <data>/Updraft/rules.
-    static std::string rulesDir(const OpEnv& env)
-    {
-        return (env.sys.localAppData.empty() ? env.sys.home + "/.local/share" : env.sys.localAppData) +
-               "/Updraft/rules";
-    }
-
-    // A record file as Qt's indented JSON wrote it.
-    static std::string record(const Json& o) { return o.dump(4) + "\n"; }
-
-    static Json parseObject(const std::string& text)
-    {
-        const auto doc = Json::parse(text);
-        return doc && doc->isObject() ? *doc : Json(Json::Object{});
-    }
-
-    // Runs OS commands under a journal row whose undo is `undoCmds` (empty + !reversible = irreversible).
-    static OpOutcome runNative(OpEnv& env, const std::string& op, const std::string& name, const Commands& cmds,
-                               const Commands& undoCmds, bool reversible)
-    {
-        if (cmds.empty())
-        {
-            return {};
-        }
-
-        if (!env.record(op, { name }, undoCmds.empty() ? Undo::List{} : Undo::List{ SystemCommand::undo(undoCmds) },
-                        !reversible))
-        {
-            return env.abortOutcome();
-        }
-
-        for (const SystemRules::Command& c : cmds)
-        {
-            std::string err;
-            if (!SystemCommand::run(c.front(), { c.begin() + 1, c.end() }, &err))
-            {
-                return OpOutcome::fail(err);
-            }
-        }
-
-        env.done();
-        return {};
-    }
-
-    // Sandboxes only describe the commands.
-    static void describe(OpEnv& env, const Commands& cmds)
-    {
-        for (const SystemRules::Command& c : cmds)
-        {
-            env.note("(sandbox) would run: " + Text::join(c, " "));
-        }
-    }
-
-    static OpOutcome removeFile(OpEnv& env, const std::string& op, const std::string& path)
-    {
-        OpOutcome crash;
-        std::string err;
-        if (!removePathJournaled(env, op, path, &err, &crash))
-        {
-            return crash.crash ? crash : OpOutcome::fail(err);
-        }
-
-        return {};
-    }
-
-    static bool liveSystem(const OpEnv& env)
-    {
-        return !Reg::sandboxed(env) && !(env.os == "windows" && !kWindowsNative);
-    }
-};
-
-// ---------- services ----------
-
-// A Windows service through the Service Control Manager. Stopping waits until its process has let go of its files.
-class WindowsService
-{
-public:
-#ifdef _WIN32
-    // Its command line; nullopt when there is no such service (or it cannot be asked).
-    static std::optional<std::string> commandLine(const std::string& name)
-    {
-        const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-        const std::wstring wide(name.begin(), name.end());
-        const Handle s(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_CONFIG) : nullptr);
-
-        if (!s.h)
-        {
-            return std::nullopt;
-        }
-
-        alignas(QUERY_SERVICE_CONFIGW) BYTE buf[8192]; // the most the system returns
-        DWORD size = 0;
-        auto* c = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buf);
-
-        if (!QueryServiceConfigW(s.h, c, sizeof buf, &size))
-        {
-            return std::nullopt;
-        }
-
-        return base::Fs::utf8(std::filesystem::path(c->lpBinaryPathName));
-    }
-
-    static bool running(const std::string& name)
-    {
-        const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-        const std::wstring wide(name.begin(), name.end());
-        const Handle s(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_STATUS) : nullptr);
-        SERVICE_STATUS st{};
-        return s.h && QueryServiceStatus(s.h, &st) && st.dwCurrentState != SERVICE_STOPPED;
-    }
-
-    // An absent or stopped one is fine.
-    static bool stop(const std::string& name, std::string* err)
-    {
-        const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-
-        if (!scm.h)
-        {
-            return fail(err, "opening the Service Control Manager");
-        }
-
-        const std::wstring wide(name.begin(), name.end());
-        const Handle s(OpenServiceW(scm.h, wide.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS));
-
-        if (!s.h)
-        {
-            return GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST || fail(err, "opening the service");
-        }
-
-        stopAndWait(s.h);
-        return true;
-    }
-
-    // Stops and deletes it; an absent one is fine.
-    static bool remove(const std::string& name, std::string* err)
-    {
-        const Handle scm(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
-
-        if (!scm.h)
-        {
-            return fail(err, "opening the Service Control Manager");
-        }
-
-        const std::wstring wide(name.begin(), name.end()); // Svc::validName allows ASCII only
-        const Handle s(OpenServiceW(scm.h, wide.c_str(), SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE));
-
-        if (!s.h)
-        {
-            return GetLastError() == ERROR_SERVICE_DOES_NOT_EXIST || fail(err, "opening the service");
-        }
-
-        stopAndWait(s.h);
-        return DeleteService(s.h) || GetLastError() == ERROR_SERVICE_MARKED_FOR_DELETE ||
-               fail(err, "deleting the service");
-    }
-
-private:
-    struct Handle
-    {
-        explicit Handle(SC_HANDLE handle)
-            : h(handle)
-        {}
-
-        ~Handle()
-        {
-            if (h)
-            {
-                CloseServiceHandle(h);
-            }
-        }
-
-        Handle(const Handle&) = delete;
-        Handle& operator=(const Handle&) = delete;
-        SC_HANDLE h;
-    };
-
-    static void stopAndWait(SC_HANDLE service)
-    {
-        SERVICE_STATUS_PROCESS st{};
-        DWORD size = 0;
-        const auto query = [&]
-        {
-            return QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&st), sizeof st,
-                                        &size);
-        };
-
-        if (!query() || st.dwCurrentState == SERVICE_STOPPED)
-        {
-            return;
-        }
-
-        const HANDLE process = st.dwProcessId ? OpenProcess(SYNCHRONIZE, FALSE, st.dwProcessId) : nullptr;
-        SERVICE_STATUS ignored{};
-        ControlService(service, SERVICE_CONTROL_STOP, &ignored);
-
-        for (int i = 0; i < 60 && query() && st.dwCurrentState != SERVICE_STOPPED; ++i)
-        {
-            Sleep(500);
-        }
-
-        if (!process)
-        {
-            return;
-        }
-
-        WaitForSingleObject(process, 10000); // "stopped" is reported a moment before the process ends
-        CloseHandle(process);
-    }
-
-    static bool fail(std::string* err, const char* what)
-    {
-        if (err)
-        {
-            *err = std::string(what) + " failed (Windows error " + std::to_string(GetLastError()) + ")";
-        }
-
-        return false;
-    }
-#else
-    static std::optional<std::string> commandLine(const std::string&) { return std::nullopt; }
-
-    static bool running(const std::string&) { return false; }
-
-    static bool stop(const std::string&, std::string* err) { return remove({}, err); }
-
-    static bool remove(const std::string&, std::string* err)
-    {
-        if (err)
-        {
-            *err = "not a Windows system";
-        }
-
-        return false;
-    }
-#endif
-};
 
 // The service's command line as CommandLineToArgvW reads it back: the program quoted when its path has a space, so
 // "C:\Program Files\..." can never start "C:\Program.exe".
@@ -365,15 +75,15 @@ std::string windowsAccount(const std::string& account)
     return {};
 }
 
-// A service of that name exists: installing the same program again (an upgrade) changes it, and a failure later puts the
-// old command back and starts it. One that runs another program is somebody else's and is left alone.
+// A service of that name exists: installing the same program again (an upgrade) changes it, and a failure later puts
+// the old command back and starts it. One that runs another program is somebody else's and is left alone.
 OpOutcome windowsServiceUpdate(OpEnv& env, const std::string& name, const std::string& old, const std::string& exe,
                                const std::string& start, const std::string& desc, const std::string& account)
 {
     const auto words = base::Process::splitCommand(exe);
     // versions before this one registered the path without quotes
-    const std::string program = words.empty() ? std::string() : Text::lower(words[0]),
-                      was = Text::lower(Text::replaceAll(Text::replaceAll(old, "\"", ""), "/", "\\"));
+    const std::string program = words.empty() ? std::string() : Text::lower(words[0]);
+    const std::string was = Text::lower(Text::replaceAll(Text::replaceAll(old, "\"", ""), "/", "\\"));
     if (program.empty() || !(was == program || was.starts_with(program + " ")))
     {
         return OpOutcome::fail("a service named " + name + " already exists and runs " + old);
@@ -501,7 +211,8 @@ OpOutcome windowsServiceInstall(OpEnv& env, const std::string& name, const std::
     return {};
 }
 
-// Linux has no accounts like Windows' LocalService: systemd makes one for the service, and gives it /var/lib/<name> to keep things in.
+// Linux has no accounts like Windows' LocalService: systemd makes one for the service, and gives it /var/lib/<name> to
+// keep things in.
 std::string leastRights(const std::string& name)
 {
     return "DynamicUser=yes\nStateDirectory=" + name + "\nStateDirectoryMode=0700\nUMask=0077\n";
@@ -533,10 +244,16 @@ SystemRules::Command systemctl(std::vector<std::string> args, bool user)
     return args;
 }
 
-// systemd reads the unit, and starts it with the computer. One that was there before stays switched on or off, as its owner has it.
+// systemd reads the unit, and starts it with the computer. One that was there before stays switched on or off, as its
+// owner has it.
 OpOutcome linuxServiceAdopt(OpEnv& env, const std::string& name, bool user, bool first)
 {
-    Commands run{ systemctl({ "daemon-reload" }, user) }, undo;
+    Commands run
+    {
+        systemctl({ "daemon-reload" }, user)
+    };
+
+    Commands undo;
 
     if (first)
     {
@@ -852,7 +569,6 @@ OpOutcome serviceControl(OpEnv& env, const std::string& name, bool user, bool st
     return {};
 }
 
-// ---------- firewall rules ----------
 // Every rule/task leaves a small JSON record under <data>/Updraft/rules (journaled like any file, so rollback and
 // uninstall are exact); on a real system the OS is configured as well, with a journaled undo command.
 
@@ -1002,14 +718,6 @@ OpOutcome opFirewallRemove(OpEnv& env, const OpArgs& a)
 
     return Svc::removeFile(env, "FirewallRemove", file);
 }
-
-// ---------- scheduled tasks ----------
-
-struct TaskFiles
-{
-    std::string service; // linux: .service, macos: .plist, windows: ""
-    std::string timer;   // linux only
-};
 
 TaskFiles taskFiles(const OpEnv& env, const std::string& name, bool user)
 {
@@ -1248,8 +956,6 @@ OpOutcome opScheduledTaskRemove(OpEnv& env, const OpArgs& a)
     return {};
 }
 
-// ---------- uninstall replayers ----------
-
 using Warnings = std::vector<std::string>;
 
 void replayService(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool&)
@@ -1260,7 +966,8 @@ void replayService(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, boo
     }
 
     if (env.os == "windows")
-    { // no unit file to remove: the service itself has to be deleted
+    {
+        // no unit file to remove: the service itself has to be deleted
         std::string err;
         if (Svc::validName(e.target) && !WindowsService::remove(e.target, &err))
         {
@@ -1315,22 +1022,24 @@ void replayTask(OpEnv& env, const InstallLogEntry& e, Warnings& warnings, bool&)
     }
 }
 
-} // namespace
+}
 
 void registerServiceOps(OpRegistry& m)
 {
     m.add("serviceinstall", opServiceInstall);
     m.add("serviceremove", opServiceRemove);
-    m.add("servicestart",
-          [](OpEnv& e, const OpArgs& a)
-          {
-              return serviceControl(e, a.a[0], a.flag("user"), true);
-          });
-    m.add("servicestop",
-          [](OpEnv& e, const OpArgs& a)
-          {
-              return serviceControl(e, a.a[0], a.flag("user"), false);
-          });
+    const auto cap = [](OpEnv& e, const OpArgs& a)
+    {
+        return serviceControl(e, a.a[0], a.flag("user"), true);
+    };
+
+    m.add("servicestart", cap);
+    const auto l1 = [](OpEnv& e, const OpArgs& a)
+    {
+        return serviceControl(e, a.a[0], a.flag("user"), false);
+    };
+
+    m.add("servicestop", l1);
     m.add("firewallallow", opFirewallAllow);
     m.add("firewallremove", opFirewallRemove);
     m.add("scheduledtask", opScheduledTask);

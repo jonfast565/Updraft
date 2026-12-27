@@ -34,11 +34,12 @@ std::string AlertMessage::subject() const
         return std::string("Updraft: ") + (l.alert.ended.empty() ? "" : "Over: ") + l.machine + ": " + l.title;
     }
 
-    const auto over = std::count_if(m_lines.begin(), m_lines.end(),
-                                    [](const Line& l)
-                                    {
-                                        return !l.alert.ended.empty();
-                                    });
+    const auto matches = [](const Line& l)
+    {
+        return !l.alert.ended.empty();
+    };
+
+    const auto over = std::ranges::count_if(m_lines, matches);
     const auto fresh = std::ptrdiff_t(m_lines.size()) - over;
 
     if (fresh == 0)
@@ -96,7 +97,8 @@ Message AlertMessage::mail(const updraft::fleet::AlertSettings& s, TimePoint now
 
 std::string AlertMessage::body(TimePoint now) const
 {
-    Json fresh = Json::Array{}, over = Json::Array{};
+    Json fresh = Json::Array{};
+    Json over = Json::Array{};
 
     for (const Line& l : m_lines)
     {

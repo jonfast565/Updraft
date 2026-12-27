@@ -47,13 +47,12 @@ bool AdminTerm::validId(std::string_view id)
 std::string AdminTerm::line(std::string_view text)
 {
     std::string s = Text::sanitizeUtf8(text);
-    std::replace_if(
-        s.begin(), s.end(),
-        [](char c)
-        {
-            return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
-        },
-        ' ');
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+    };
+
+    std::replace_if(s.begin(), s.end(), matches, ' ');
     return Text::leftUtf16(Text::trimmed(s), kText);
 }
 
@@ -100,8 +99,12 @@ std::optional<AdminTerm> AdminTerm::read(const Json& j)
     static const std::set<std::string> kKeys
     {
         "id", "account", "since", "until", "minutes", "how", "state", "by", "why", "ended", "end", "trouble", "added"
-    },
-        kEnds{ "", "time", "early", "command", "for-good", "account-gone", "interrupted" };
+    };
+
+    static const std::set<std::string> kEnds
+    {
+        "", "time", "early", "command", "for-good", "account-gone", "interrupted"
+    };
 
     if (!j.isObject())
     {

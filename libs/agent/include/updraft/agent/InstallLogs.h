@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        InstallLogs.h                                                                       |
+// | Description: What each installed version put on disk, as the state database keeps it (kind,      |
+// |              target and meta; not the section).                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/state/StateDb.h"
-#include "updraft/uds/InstallLog.h"
+#include "updraft/uds/InstallLogEntry.h"
 
 #include <string>
 
@@ -14,8 +21,8 @@ class UPDRAFT_AGENT_EXPORT InstallLogs
 public:
     static InstallLog read(const StateDb& db, const std::string& product, const std::string& version);
     static bool replace(StateDb& db, const std::string& product, const std::string& version, const InstallLog& log);
-    // The new version's log, and before it what the old one logged and is still there: an installer logs only what it makes, and an update
-    // finds its folders in place.
+    // The new version's log, and before it what the old one logged and is still there: an installer logs only what it
+    // makes, and an update finds its folders in place.
     static InstallLog withEarlier(const InstallLog& oldLog, const InstallLog& newLog);
     // Removes the files, links and (empty) folders the old version installed and the new one does not; the number of
     // files and links removed.

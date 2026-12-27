@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/RuleDocument.h"
+
+#include "updraft/fleet/RuleCompletion.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <QQuickTextDocument>
@@ -150,7 +152,8 @@ bool RuleDocument::key(int key, int modifiers)
 
 void RuleDocument::take(const QString& word)
 {
-    const int at = cursor(), typed = completion(at).prefixLength;
+    const int at = cursor();
+    const int typed = completion(at).prefixLength;
     dismiss();
 
     if (word.isEmpty())

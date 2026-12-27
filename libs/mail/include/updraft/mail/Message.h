@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Message.h                                                                           |
+// | Description: One mail in plain text.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/mail/Export.h"
@@ -9,13 +15,16 @@
 namespace updraft::mail
 {
 
-// One mail in plain text. What comes from machines may be in its subject and text; header() makes sure that it can't add a header.
+// One mail in plain text. What comes from machines may be in its subject and text; header() makes sure that it can't
+// add a header.
 struct UPDRAFT_MAIL_EXPORT Message
 {
     std::string from; // MailAddress::valid(), like all of `to`
     std::vector<std::string> to;
-    std::string subject, text; // UTF-8
-    std::string id;            // "<...@...>", kept when it is sent again so that the receiver can tell
+    // UTF-8
+    std::string subject;
+    std::string text;
+    std::string id; // "<...@...>", kept when it is sent again so that the receiver can tell
     base::TimePoint date{};
     bool automatic = true; // no "out of office" in return
 

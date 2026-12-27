@@ -1,6 +1,7 @@
 #include "updraft/fleet/CommandDoor.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/fleet/CommandVerifier.h"
 
 #include <algorithm>
 
@@ -39,11 +40,12 @@ bool CommandDoor::remember(std::string_view envelope, base::TimePoint now)
 {
     const std::string hash = base::Crypto::sha256Hex(envelope);
 
-    if (std::any_of(m_refused.begin(), m_refused.end(),
-                    [&](const auto& r)
-                    {
-                        return r.first == hash;
-                    }))
+    const auto matches = [&](const auto& r)
+    {
+        return r.first == hash;
+    };
+
+    if (std::any_of(m_refused.begin(), m_refused.end(), matches))
     {
         return false;
     }

@@ -64,8 +64,6 @@ const Names kAmounts
 
 }
 
-// ---- words --------------------------------------------------------------------------------------------------------------
-
 DayRuleParser::DayRuleParser(std::string_view text)
 {
     if (base::Text::trimmed(text).empty())
@@ -89,11 +87,12 @@ std::string DayRuleParser::quoted(std::string_view w)
 
 bool DayRuleParser::digits(std::string_view w)
 {
-    return !w.empty() && std::all_of(w.begin(), w.end(),
-                                     [](char c)
-                                     {
-                                         return c >= '0' && c <= '9';
-                                     });
+    const auto matches = [](char c)
+    {
+        return c >= '0' && c <= '9';
+    };
+
+    return !w.empty() && std::all_of(w.begin(), w.end(), matches);
 }
 
 // Letters, digits with "st", "nd", "rd", "th", "am" or "pm" after them, or a time like 09:00 or 9:30am.
@@ -110,7 +109,8 @@ bool DayRuleParser::isWord(std::string_view w)
     }
 
     const std::size_t end = std::size_t(std::find_if(w.begin(), w.end(), letter) - w.begin());
-    const std::string_view number = w.substr(0, end), after = w.substr(end);
+    const std::string_view number = w.substr(0, end);
+    const std::string_view after = w.substr(end);
     const bool half = after.empty() || after == "am" || after == "pm";
 
     if (const std::size_t colon = number.find(':'); colon != std::string_view::npos)
@@ -238,11 +238,12 @@ bool DayRuleParser::take(std::string_view w)
 
 bool DayRuleParser::takeAny(std::initializer_list<std::string_view> ws)
 {
-    return std::any_of(ws.begin(), ws.end(),
-                       [this](std::string_view w)
-                       {
-                           return take(w);
-                       });
+    const auto matches = [this](std::string_view w)
+    {
+        return take(w);
+    };
+
+    return std::any_of(ws.begin(), ws.end(), matches);
 }
 
 bool DayRuleParser::takeAll(std::initializer_list<std::string_view> ws)
@@ -280,8 +281,6 @@ void DayRuleParser::want(std::string_view what)
         m_wants.emplace_back(what);
     }
 }
-
-// ---- lists of names ---------------------------------------------------------------------------------------------------------
 
 template <class List>
 int DayRuleParser::indexIn(const List& names, std::string_view w)
@@ -407,8 +406,6 @@ bool DayRuleParser::names(int (*one)(std::string_view), std::string_view wanted,
     }
 }
 
-// ---- numbers ---------------------------------------------------------------------------------------------------------------------
-
 // ordinal-word = unit-word | "tenth" | ... | ( "twenty" | "thirty" ) , unit-word
 int DayRuleParser::ordinalWord()
 {
@@ -429,7 +426,8 @@ int DayRuleParser::ordinalWord()
         return 30;
     }
 
-    const int tens = is("twenty") ? 20 : is("thirty") ? 30 : 0, unit = indexIn(kUnits, word(1));
+    const int tens = is("twenty") ? 20 : is("thirty") ? 30 : 0;
+    const int unit = indexIn(kUnits, word(1));
 
     if (!tens || !unit)
     {
@@ -611,7 +609,8 @@ int DayRuleParser::span()
 bool DayRuleParser::later(int* days)
 {
     const std::size_t start = m_at;
-    int n = 1, unit = 0;
+    int n = 1;
+    int unit = 0;
 
     if (take("a"))
     {
@@ -640,8 +639,6 @@ bool DayRuleParser::later(int* days)
     want(unit ? "“later”" : "“days”, “weeks” or “fortnight”");
     return back(start);
 }
-
-// ---- days ------------------------------------------------------------------------------------------------------------------------
 
 // ( "every" | "each" ) , [ count ] , ( weekday-list | "weekday" | business-day )
 bool DayRuleParser::everyWeekday(std::vector<Days>* out)
@@ -714,11 +711,12 @@ bool DayRuleParser::numbered(std::vector<Days>* out)
     }
     else if (weekdayWord())
     {
-        if (std::any_of(list.begin(), list.end(),
-                        [](int n)
-                        {
-                            return std::abs(n) > 23;
-                        }))
+        const auto matches = [](int n)
+        {
+            return std::abs(n) > 23;
+        };
+
+        if (std::any_of(list.begin(), list.end(), matches))
         {
             return stop("A month has at most 23 business days.");
         }
@@ -750,7 +748,8 @@ bool DayRuleParser::numbered(std::vector<Days>* out)
     return true;
 }
 
-// day-group = "the" , "end" , "of" , "the" , "month" | every-weekday | weekday-list | "weekdays" | business-days | month , ordinals | numbered
+// day-group = "the" , "end" , "of" , "the" , "month" | every-weekday | weekday-list | "weekdays" | business-days |
+// month , ordinals | numbered
 bool DayRuleParser::dayGroup(std::vector<Days>* out)
 {
     const std::size_t start = m_at;
@@ -811,7 +810,8 @@ bool DayRuleParser::days(std::vector<Days>* out)
     std::size_t group = 0; // where the last day-group's days start, for a "later" after it
     for (;;)
     {
-        const std::size_t save = m_at, before = got.size();
+        const std::size_t save = m_at;
+        const std::size_t before = got.size();
         int offset = 0;
 
         if (!listAnd())
@@ -980,11 +980,12 @@ bool DayRuleParser::cycle(Cycle* c)
     const std::size_t start = m_at;
     const auto one = [&](const auto& names, int n)
     {
-        const auto it = std::find_if(std::begin(names), std::end(names),
-                                     [this](const Name& x)
-                                     {
-                                         return is(x.word);
-                                     });
+        const auto matches = [this](const Name& x)
+        {
+            return is(x.word);
+        };
+
+        const auto it = std::find_if(std::begin(names), std::end(names), matches);
 
         if (it == std::end(names))
         {
@@ -1045,8 +1046,6 @@ bool DayRuleParser::cycleTail(Cycle* c)
     return true;
 }
 
-// ---- times -----------------------------------------------------------------------------------------------------------------------
-
 // time = hh:mm | h[:mm] , ( "am" | "pm" ) | "noon" | "midnight"
 int DayRuleParser::time()
 {
@@ -1083,8 +1082,8 @@ int DayRuleParser::time()
     const std::size_t colon = w.find(':');
     const std::string_view hour = w.substr(0, colon);
     const bool written = digits(hour) && hour.size() <= 2 && (half || colon != std::string_view::npos);
-    const int h = written ? std::atoi(std::string(hour).c_str()) : -1,
-              m = colon == std::string_view::npos ? 0 : std::atoi(std::string(w.substr(colon + 1)).c_str());
+    const int h = written ? std::atoi(std::string(hour).c_str()) : -1;
+    const int m = colon == std::string_view::npos ? 0 : std::atoi(std::string(w.substr(colon + 1)).c_str());
 
     if (h < (half ? 1 : 0) || h > (half ? 12 : 23) || m > 59)
     {
@@ -1141,9 +1140,8 @@ bool DayRuleParser::times(std::vector<int>* out)
     return true;
 }
 
-// ---- weekends --------------------------------------------------------------------------------------------------------------------
-
-// on-weekend = [ "it" , ( "falls" | "lands" | "is" ) | "thats" | "its" ] , [ "on" ] , ( "a" , "weekend" | "the" , "weekend" | "a" , "saturday" , "or" , "sunday" )
+// on-weekend = [ "it" , ( "falls" | "lands" | "is" ) | "thats" | "its" ] , [ "on" ] , ( "a" , "weekend" | "the" ,
+// "weekend" | "a" , "saturday" , "or" , "sunday" )
 bool DayRuleParser::onWeekend()
 {
     const std::size_t start = m_at;
@@ -1171,7 +1169,8 @@ bool DayRuleParser::onWeekend()
     return back(start);
 }
 
-// target = "the" , ( "friday" , "before" | "monday" , "after" | weekday-word , ( "before" | "after" ) | ( "previous" | "next" | "nearest" | "closest" ) , weekday-word )
+// target = "the" , ( "friday" , "before" | "monday" , "after" | weekday-word , ( "before" | "after" ) | ( "previous" |
+// "next" | "nearest" | "closest" ) , weekday-word )
 bool DayRuleParser::target(Shift* s)
 {
     const std::size_t start = m_at;
@@ -1224,7 +1223,8 @@ bool DayRuleParser::target(Shift* s)
 }
 
 // weekend = [ "," ] , ( ( "or" | "moved" , "to" | "moving" , "to" ) , target , "if" , on-weekend
-//                     | [ "but" ] , "if" , on-weekend , [ "," ] , [ "then" ] , target | ( "skipping" | "skip" ) , "weekends" )
+//                     | [ "but" ] , "if" , on-weekend , [ "," ] , [ "then" ] , target | ( "skipping" | "skip" ) ,
+//                     "weekends" )
 bool DayRuleParser::weekend(Shift* s)
 {
     const std::size_t start = m_at;
@@ -1287,8 +1287,6 @@ bool DayRuleParser::weekend(Shift* s)
 
     return back(start);
 }
-
-// ---- parts -----------------------------------------------------------------------------------------------------------------------
 
 // months-only = ( "in" | "during" ) , months
 bool DayRuleParser::monthsOnly(Part* p)
@@ -1384,11 +1382,12 @@ bool DayRuleParser::apply(const Cycle& c, std::vector<Days> named, Part* p)
     }
     else if (c.unit == Cycle::Weeks)
     {
-        if (any(
-                [](const Days& x)
-                {
-                    return x.kind != Kind::Weekly;
-                }))
+        const auto about = [](const Days& x)
+        {
+            return x.kind != Kind::Weekly;
+        };
+
+        if (any(about))
         {
             return stop("“Every so many weeks” goes with weekdays, like “every 2 weeks on Friday”.");
         }
@@ -1398,11 +1397,12 @@ bool DayRuleParser::apply(const Cycle& c, std::vector<Days> named, Part* p)
     }
     else if (c.unit == Cycle::Months)
     {
-        if (any(
-                [](const Days& x)
-                {
-                    return x.kind == Kind::Weekly && x.step > 1;
-                }))
+        const auto about = [](const Days& x)
+        {
+            return x.kind == Kind::Weekly && x.step > 1;
+        };
+
+        if (any(about))
         {
             return stop(
                 "That could mean two things: say “the second Monday” for one a month, or “every other Monday” for every two weeks.");
@@ -1593,7 +1593,8 @@ std::string DayRuleParser::message() const
         return "Say which days first, like “the 7th and 21st in December”.";
     }
 
-    std::string before, expected;
+    std::string before;
+    std::string expected;
 
     for (std::size_t i = m_far > 8 ? m_far - 8 : 0; i < m_far; ++i)
     {

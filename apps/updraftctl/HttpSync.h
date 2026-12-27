@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HttpSync.h                                                                          |
+// | Description: A blocking HTTP exchange for the command-line tools: runs one request (and its      |
+// |              redirects, when asked) to the end on a local io::EventLoop with the curl backend.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/EventLoop.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
+#include "updraft/io/HttpResponse.h"
 
 #include <functional>
 #include <string>

@@ -1,5 +1,6 @@
 #include "updraft/live/Line.h"
 
+#include "updraft/live/EventReader.h"
 #include "updraft/ws_client/Client.h"
 
 #include <algorithm>
@@ -27,29 +28,33 @@ Line::Line(io::Scheduler& scheduler, io::HttpClient& http, Options options, Hook
       m_better(scheduler),
       m_rewatch(scheduler)
 {
-    m_open.setCallback(
-        [this]
-        {
-            open();
-        });
-    m_silence.setCallback(
-        [this]
-        {
-            ended(0);
-        });
-    m_better.setCallback(
-        [this]
-        {
-            m_step = 0;
-            drop();
-            open();
-        });
-    m_rewatch.setCallback(
-        [this]
-        {
-            drop();
-            open();
-        });
+    const auto callback = [this]
+    {
+        open();
+    };
+
+    m_open.setCallback(callback);
+    const auto l1 = [this]
+    {
+        ended(0);
+    };
+
+    m_silence.setCallback(l1);
+    const auto l2 = [this]
+    {
+        m_step = 0;
+        drop();
+        open();
+    };
+
+    m_better.setCallback(l2);
+    const auto l3 = [this]
+    {
+        drop();
+        open();
+    };
+
+    m_rewatch.setCallback(l3);
 }
 
 Line::~Line()
@@ -66,11 +71,12 @@ void Line::watch(const std::vector<std::string>& topics)
         now[t] = m_told.contains(t) ? m_told[t] : std::string();
     }
 
-    const bool same = std::equal(now.begin(), now.end(), m_told.begin(), m_told.end(),
-                                 [](const auto& a, const auto& b)
-                                 {
-                                     return a.first == b.first;
-                                 });
+    const auto l1 = [](const auto& a, const auto& b)
+    {
+        return a.first == b.first;
+    };
+
+    const bool same = std::equal(now.begin(), now.end(), m_told.begin(), m_told.end(), l1);
     if (same)
     {
         return;
@@ -125,7 +131,8 @@ void Line::drop()
     if (const auto call = std::exchange(m_call, nullptr))
     {
         call->abort();
-        m_scheduler.post([call] {}); // this may run inside one of its handlers: it goes afterwards
+        auto path = [call] {};
+        m_scheduler.post(std::move(path)); // this may run inside one of its handlers: it goes afterwards
     }
 
     if (const auto socket = std::exchange(m_socket, nullptr))
@@ -175,7 +182,8 @@ std::string Line::hello() const
     return h.dump();
 }
 
-// The socket's events come on its own thread and are passed on to this one; what belongs to an older attempt is dropped.
+// The socket's events come on its own thread and are passed on to this one; what belongs to an older attempt is
+// dropped.
 void Line::openSocket()
 {
     m_silence.start(m_opt.greeting);
@@ -197,33 +205,36 @@ void Line::openSocket()
     m_socket->send(hello()); // goes out once it is open
     const auto here = [attempt = std::weak_ptr<Attempt>(m_attempt), &scheduler = m_scheduler](auto f)
     {
-        scheduler.post(
-            [attempt, f = std::move(f)]
+        auto path = [attempt, f = std::move(f)]
+        {
+            if (!attempt.expired())
             {
-                if (!attempt.expired())
-                {
-                    f();
-                }
-            });
+                f();
+            }
+        };
+
+        scheduler.post(std::move(path));
     };
 
     ws::Client::Events e;
     e.received = [this, here](std::string m)
     {
-        here(
-            [this, m = std::move(m)]
-            {
-                heard(m);
-            });
+        auto ours = [this, m = std::move(m)]
+        {
+            heard(m);
+        };
+
+        here(std::move(ours));
     };
 
     e.closed = [this, here](const std::string&)
     {
-        here(
-            [this]
-            {
-                ended(m_socket->status() == 101 ? 0 : m_socket->status());
-            });
+        const auto ours = [this]
+        {
+            ended(m_socket->status() == 101 ? 0 : m_socket->status());
+        };
+
+        here(ours);
     };
 
     m_socket->open(std::move(e));
@@ -402,12 +413,14 @@ void Line::ended(int status)
     drop();
 
     if (answered)
-    { // that is how this transport works: ask again, though never in a tight loop
+    {
+        // that is how this transport works: ask again, though never in a tight loop
         m_failures = 0;
         return openIn(lasted < milliseconds(500) ? milliseconds(200) : milliseconds(0));
     }
 
-    const bool refused = status == 401 || status == 403, busy = status == 429 || status == 503;
+    const bool refused = status == 401 || status == 403;
+    const bool busy = status == 429 || status == 503;
 
     if (status >= 400 && !refused && !busy)
     {

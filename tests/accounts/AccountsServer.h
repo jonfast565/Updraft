@@ -1,16 +1,32 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountsServer.h                                                                    |
+// | Description: An in-process fleet server with accounts for the tests, with cheap password hashes  |
+// |              and a clock they move.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The fleet server with accounts, for the suites: in process on an ephemeral loopback port, the cheapest password hashes,
-// and a clock the suite moves. Every name and password in here is made up for the tests.
+// The fleet server with accounts, for the suites: in process on an ephemeral loopback port, the cheapest password
+// hashes, and a clock the suite moves. Every name and password in here is made up for the tests.
 #include "FleetServer.h"
-#include "TestMachines.h"
-#include "Fetch.h"
-#include "Test.h"
+#include "support/Compare.h"
+#include "support/Current.h"
+#include "support/Fetch.h"
+#include "support/Main.h"
+#include "support/Rows.h"
+#include "support/Skip.h"
+#include "support/Suite.h"
+#include "support/Teardowns.h"
+#include "support/Test.h"
+#include "support/TestMachines.h"
+#include "support/Wait.h"
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/base/Base32.h"
+#include "updraft/base/Base64Url.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Origin.h"
-#include "updraft/base/Secret.h"
-#include "updraft/base/TextCodec.h"
+#include "updraft/base/PasswordHash.h"
 #include "updraft/base/Totp.h"
 
 #include <atomic>
@@ -58,8 +74,10 @@ public:
     void start()
     {
         if (auto& sso = m_options.accounts.sso; sso && sso->publicUrl.empty())
-        { // a sign-in is tied to the address, so it is chosen first
-            http::HttpServer probe({}, [](const http::ResponderPtr&, const http::Request&) {});
+        {
+            // a sign-in is tied to the address, so it is chosen first
+            const auto l1 = [](const http::ResponderPtr&, const http::Request&) {};
+            http::HttpServer probe({}, l1);
             std::string none;
             REQUIRE(probe.start(&none));
             m_options.http.port = probe.port();
@@ -123,15 +141,16 @@ public:
     {
         std::string secret;
         std::int64_t last = 0;
-        m_server->exclusively(
-            [&]
-            {
-                const auto& store = m_server->accounts().store();
-                const auto a = store.byName(user);
-                REQUIRE((a && a->secondFactor()));
-                secret = a->totpSecret;
-                last = store.lastStep(a->id);
-            });
+        const auto l1 = [&]
+        {
+            const auto& store = m_server->accounts().store();
+            const auto a = store.byName(user);
+            REQUIRE((a && a->secondFactor()));
+            secret = a->totpSecret;
+            last = store.lastStep(a->id);
+        };
+
+        m_server->exclusively(l1);
         clock = std::max(clock.load(), (last + 1) * 30);
         return code(secret);
     }
@@ -144,19 +163,22 @@ public:
 
     std::string add(const std::string& name, accounts::Role role, bool mustChange = false)
     {
-        std::string id, why;
-        m_server->exclusively(
-            [&]
+        std::string id;
+        std::string why;
+        const auto l1 = [&]
+        {
+            const auto now = [this]
             {
-                accounts::AccountAdmin admin(m_server->accounts().store(), {},
-                                             [this]
-                                             {
-                                                 return clock.load();
-                                             });
-                why = admin.create(
-                    { name, "", base::PasswordHash::make(kPassword, base::PasswordHash::cheapest()), role, mustChange },
-                    { "test", "" }, &id);
-            });
+                return clock.load();
+            };
+
+            accounts::AccountAdmin admin(m_server->accounts().store(), {}, now);
+            why = admin.create(
+                { name, "", base::PasswordHash::make(kPassword, base::PasswordHash::cheapest()), role, mustChange },
+                { "test", "" }, &id);
+        };
+
+        m_server->exclusively(l1);
         REQUIRE_MESSAGE(why.empty(), why.c_str());
         return id;
     }
@@ -164,16 +186,18 @@ public:
     std::string admin(const std::function<std::string(accounts::AccountAdmin&)>& f)
     {
         std::string why;
-        m_server->exclusively(
-            [&]
+        const auto l1 = [&]
+        {
+            const auto now = [this]
             {
-                accounts::AccountAdmin a(m_server->accounts().store(), {},
-                                         [this]
-                                         {
-                                             return clock.load();
-                                         });
-                why = f(a);
-            });
+                return clock.load();
+            };
+
+            accounts::AccountAdmin a(m_server->accounts().store(), {}, now);
+            why = f(a);
+        };
+
+        m_server->exclusively(l1);
         return why;
     }
 

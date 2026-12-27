@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetTrust.h                                                                        |
+// | Description: What this server knows of who may sign: the fleet's root certificate (--root) and   |
+// |              the trust file in its update folder.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/certs/Certificate.h"
@@ -8,9 +15,9 @@
 #include <string>
 #include <vector>
 
-// What this server knows of who may sign: the fleet's root certificate (--root) and the trust file in its update folder. With both it
-// turns away commands no machine would take, and can tell whether a second signature is genuine. Agents never rely on that: each checks
-// for itself.
+// What this server knows of who may sign: the fleet's root certificate (--root) and the trust file in its update
+// folder. With both it turns away commands no machine would take, and can tell whether a second signature is genuine.
+// Agents never rely on that: each checks for itself.
 class FleetTrust
 {
 public:
@@ -37,7 +44,8 @@ public:
     } // why the file in the folder is not used, "" = it is, or there is none
 
 private:
-    std::string m_file, m_problem;
+    std::string m_file;
+    std::string m_problem;
     updraft::Trust m_trust;
     std::optional<updraft::certs::Certificate> m_root;
 };

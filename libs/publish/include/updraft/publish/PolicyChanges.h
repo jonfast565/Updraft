@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PolicyChanges.h                                                                     |
+// | Description: Changes to a policy as data: what `updraftctl policy`, a rollout's ring and a fleet |
+// |              server that signs for people all go through.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/Trust.h"
@@ -12,8 +19,8 @@
 namespace updraft::publish
 {
 
-// Changes to a policy as data: what `updraftctl policy`, a rollout's ring and a fleet server that signs for people all go through. A list is
-// made as a whole or not at all.
+// Changes to a policy as data: what `updraftctl policy`, a rollout's ring and a fleet server that signs for people all
+// go through. A list is made as a whole or not at all.
 //
 //   [{"do": "promote", "product": "app", "channel": "stable", "version": "2.0.0", "rollout": 5}, {"do": "pin", ...}]
 class UPDRAFT_PUBLISH_EXPORT PolicyChanges
@@ -23,7 +30,8 @@ public:
     // Every one has a known name and nothing but the fields that belong to it, of the right type.
     static std::optional<PolicyChanges> parse(const base::Json& list, std::string* why);
 
-    // One more; `change` holds "do" and its fields. For the callers in this program: a mistake shows when it is applied.
+    // One more; `change` holds "do" and its fields. For the callers in this program: a mistake shows when it is
+    // applied.
     PolicyChanges& add(base::Json change)
     {
         m_list.push_back(std::move(change));
@@ -42,6 +50,8 @@ public:
     std::string describe() const; // for a record: "promote app 2.0.0 (channel stable, rollout 5); pin app ..."
 
 private:
+    static std::string problem(const base::Json& c);
+
     base::Json::Array m_list;
 };
 

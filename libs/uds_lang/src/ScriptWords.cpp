@@ -1,6 +1,7 @@
 #include "updraft/uds/ScriptWords.h"
 
 #include "ScriptText.h"
+#include "updraft/uds/OpSpec.h"
 #include "updraft/uds/OpTable.h"
 
 #include <map>
@@ -234,7 +235,19 @@ Words ScriptWords::flags(std::string_view command)
 
 const Words& ScriptWords::firstArgument(std::string_view command)
 {
-    static const Words hives = { "HKCU", "HKLM" }, scopes = { "user", "system" }, none;
+    static const Words hives =
+    {
+        "HKCU",
+        "HKLM"
+    };
+
+    static const Words scopes =
+    {
+        "user",
+        "system"
+    };
+
+    static const Words none;
 
     static const Table table =
     {

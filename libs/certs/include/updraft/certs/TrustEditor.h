@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TrustEditor.h                                                                       |
+// | Description: Changes a fleet's trust file and signs it with the root.                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/Issuer.h"
 #include "updraft/certs/Renewal.h"
@@ -10,7 +16,8 @@
 namespace updraft::certs
 {
 
-// Changes a fleet's trust file and signs it with the root. Each change returns "" or why it can't be made, and changes nothing then.
+// Changes a fleet's trust file and signs it with the root. Each change returns "" or why it can't be made, and changes
+// nothing then.
 class UPDRAFT_CERTS_EXPORT TrustEditor
 {
 public:
@@ -29,10 +36,11 @@ public:
     std::string add(const Request& request, const Entry& who, Issuer::Validity v);
     // The second certificate of an account that is there; rights and scope stay as they are.
     std::string renew(const Request& request, Issuer::Validity v);
-    // The same for one that proves itself (Renewal::provenBy). The certificate it proves itself with stays; an older one is cleared away.
+    // The same for one that proves itself (Renewal::provenBy). The certificate it proves itself with stays; an older
+    // one is cleared away.
     std::string renew(const Renewal& renewal, Issuer::Validity v);
-    // For a key that was stolen: the account is revoked, and `request`, which has another id, gets its rights, scope and label. A new id,
-    // because whoever had the key may have used up the old one's serials.
+    // For a key that was stolen: the account is revoked, and `request`, which has another id, gets its rights, scope
+    // and label. A new id, because whoever had the key may have used up the old one's serials.
     std::string replace(const std::string& id, const Request& request, Issuer::Validity v);
     // Ends a certificate that has been replaced. The last one is not dropped: that is what revoking an account is for.
     std::string drop(const std::string& id, const std::string& fingerprint);
@@ -46,23 +54,27 @@ public:
 
     struct Manifest
     {
-        std::string json, signature;
+        std::string json;
+        std::string signature;
         DocumentKind kind = DocumentKind::Release;
     };
 
     static bool approvedBy(const Account& a, const Manifest& m); // with a certificate listed now, and allowed to
-    // Those that `id` signed with a certificate listed now, ended ones too: how many are new. Before its certificates change.
+    // Those that `id` signed with a certificate listed now, ended ones too: how many are new. Before its certificates
+    // change.
     int keepReleasesOf(const std::string& id, const std::vector<Manifest>& releases);
     // Takes them back, for a key that turned out to be stolen: how many.
     int forgetReleasesOf(const std::string& id, const std::vector<Manifest>& releases);
-    // Another root from here on. The accounts keep their keys, and their certificates are made anew with the same dates.
+    // Another root from here on. The accounts keep their keys, and their certificates are made anew with the same
+    // dates.
     std::string changeRoot(Issuer next, RootChain* chain);
 
     const TrustFile& file() const { return m_file; }
 
     struct Signed
     {
-        std::string json, signature;
+        std::string json;
+        std::string signature;
     };
 
     std::optional<Signed> finish(base::TimePoint now, std::string* why); // with the next serial

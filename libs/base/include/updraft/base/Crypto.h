@@ -1,9 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Crypto.h                                                                            |
+// | Description: libsodium behind standard types; byte strings are std::string.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
 #include <cstddef>
-#include <cstdint>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,31 +49,13 @@ public:
     static std::string sha256(std::string_view data);                           // raw 32 bytes
     static std::string sha256Hex(std::string_view data);                        // lower-case hex
     static std::string hmacSha256(std::string_view data, std::string_view key); // raw 32 bytes; a key of any length
-    // For systems without random numbers (model::SealedPost). agree(): 32 bytes that only the owners of these two Ed25519 keys can work out, ""
-    // when one is not usable. lock(): only that key opens it, and nobody can change it; the nonce comes from the message, which must differ each time.
+    // For systems without random numbers (model::SealedPost). agree(): 32 bytes that only the owners of these two
+    // Ed25519 keys can work out, "" when one is not usable. lock(): only that key opens it, and nobody can change it;
+    // the nonce comes from the message, which must differ each time.
     static std::string agree(std::string_view mySecretKey, std::string_view theirPublicKey);
     static std::string lock(std::string_view message, std::string_view key);
     static std::optional<std::string> unlock(std::string_view box, std::string_view key);
     static std::string toHex(std::string_view raw);
-};
-
-// Streaming SHA-256 for data that does not fit in memory.
-class UPDRAFT_BASE_EXPORT Sha256
-{
-public:
-    Sha256();
-    ~Sha256();
-    Sha256(const Sha256&) = delete;
-    Sha256& operator=(const Sha256&) = delete;
-    void add(std::string_view data);
-    std::string finish(); // raw 32 bytes; the hasher is spent afterwards
-
-    // The digest of a whole file (raw 32 bytes) and its size; nullopt when it cannot be read.
-    static std::optional<std::string> file(const std::string& path, std::int64_t* size = nullptr);
-
-private:
-    struct State;
-    std::unique_ptr<State> d;
 };
 
 } // namespace updraft::base

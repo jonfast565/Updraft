@@ -1,10 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TestDownloads.h                                                                     |
+// | Description: A download manager on the suite's loop and curl, with signals that a test can       |
+// |              record.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A DownloadManager on the suite's loop (TestLoop) and curl, with signals a test::Spy records.
-#include "Signals.h"
+#include "Signal.h"
 #include "TestLoop.h"
-#include "updraft/base/Result.h"
+#include "updraft/base/Error.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/transfer/DownloadManager.h"
+#include "updraft/transfer/DownloadProgress.h"
+#include "updraft/transfer/DownloadRequest.h"
 
 #include <memory>
 #include <string>

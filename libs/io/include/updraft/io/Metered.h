@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Metered.h                                                                           |
+// | Description: Whether the connection the machine uses now costs per byte, from the operating      |
+// |              system: macOS Network.framework's current path: "expensive" (cellular, a phone's    |
+// |              hotspot) or "constrained" (Low Data Mode).                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Export.h"
 

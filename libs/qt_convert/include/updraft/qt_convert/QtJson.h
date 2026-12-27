@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtJson.h                                                                            |
+// | Description: Converts between base::Json and Qt's JSON types, for code that still holds QJson*;  |
+// |              goes away as callers move to base::Json.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 

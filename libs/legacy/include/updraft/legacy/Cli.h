@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Cli.h                                                                               |
+// | Description: What a person can ask for (kUsage in Cli.cpp).                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Export.h"
 #include "updraft/legacy/Engine.h"
+#include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/ProductStatus.h"
 #include "updraft/legacy/View.h"
 
 #include <string>
@@ -15,7 +22,8 @@ namespace updraft::legacy
 class UPDRAFT_LEGACY_EXPORT Cli
 {
 public:
-    // NotSaved: `settings` or `join` changed nothing. Busy, NoAccess and Exposed come from the programs, before or after the engine: then the status file is an old one.
+    // NotSaved: `settings` or `join` changed nothing. Busy, NoAccess and Exposed come from the programs, before or
+    // after the engine: then the status file is an old one.
     enum Exit
     {
         Ok = 0,
@@ -36,7 +44,8 @@ public:
     {}
 
     int run(const std::vector<std::string>& args);
-    // "is-version 1.2.0": the client before asks this one whether it runs. Answered first of all, as that client is still at work.
+    // "is-version 1.2.0": the client before asks this one whether it runs. Answered first of all, as that client is
+    // still at work.
     static bool answersVersion(const std::vector<std::string>& args, int* code);
 
     static std::string

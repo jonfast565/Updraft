@@ -1,25 +1,30 @@
 // updraft — tray / menu-bar app and main window. Talks to a running updraftd; with --embedded-agent it hosts the
 // agent engine in-process (single-user machines, development).
+#include "AgentsErrand.h"
 #include "EmbeddedAgent.h"
-#include "updraft/base/BuildVersion.h"
-#include "updraft/quick_style/Theme.h"
+#include "EmbeddedErrand.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingChoices.h"
 #include "updraft/base/AppPaths.h"
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/quick_style/Graphics.h"
+#include "updraft/quick_style/Theme.h"
 #include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/AppLife.h"
 #include "updraft/ui/DeskController.h"
 #include "updraft/ui/MakesRoom.h"
 #include "updraft/ui/MessageController.h"
 #include "updraft/ui/QuitSignals.h"
-#include "updraft/ui/SingleInstance.h"
 #include "updraft/ui/RestartController.h"
+#include "updraft/ui/SingleInstance.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui/WindowPlatform.h"
 #include "updraft/ui_style/Icons.h"
+#ifdef __APPLE__
+#include "updraft/desk_helper/HelperMain.h"
+#endif
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -27,77 +32,11 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QProcess>
-
-#include <iostream>
-#include <string_view>
-
 #ifdef __APPLE__
-#include "updraft/desk_helper/HelperMain.h"
 #include <dlfcn.h>
 #endif
 
 using namespace updraft;
-
-#ifdef __APPLE__
-// What the agent starts this program for on a Mac (agent::SessionHelper), without any window: macOS lets only the app that was allowed to see the
-// screen see it, so the helper is the app itself.
-class AgentsErrand
-{
-public:
-    static bool is(int argc, char** argv)
-    {
-        return argc > 1 &&
-               (std::string_view(argv[1]) == "--unattended" || std::string_view(argv[1]) == "--lock-screen");
-    }
-
-    static int run(int argc, char** argv)
-    {
-        if (std::string_view(argv[1]) == "--unattended")
-        {
-            return desk_helper::HelperMain::run({ argv + 2, argv + argc });
-        }
-
-        void* login = ::dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY);
-        const auto lock = login ? reinterpret_cast<int (*)()>(::dlsym(login, "SACLockScreenImmediate")) : nullptr;
-        return lock ? lock() : 1;
-    }
-};
-#endif
-
-// The agent inside this window is this program, so the window runs it for what it would have updraftd do.
-class EmbeddedErrand
-{
-public:
-    static bool is(int argc, char** argv)
-    {
-        return argc > 1 &&
-               (std::string_view(argv[1]) == "settings-apply" || std::string_view(argv[1]) == "setting-choices");
-    }
-
-    static int run(int argc, char** argv)
-    {
-        if (std::string_view(argv[1]) == "setting-choices")
-        {
-            std::cout << agent::SettingChoices::here().dump() << std::endl;
-            return 0;
-        }
-
-        base::CommandLine c("updraft", "Changes the settings of the agent inside the window");
-        c.positionals(1, 1, "settings-apply")
-            .add({ "config", "file", "The settings file" })
-            .add({ "changes", "file", "What to change" })
-            .add({ "sha256", "hash", "Of that file" });
-
-        std::string why;
-        if (!c.parse(argc, argv, &why))
-        {
-            std::cerr << "error: " << why << std::endl;
-            return 3;
-        }
-
-        return agent::OwnFile::run(c.value("config"), c.value("changes"), c.value("sha256"));
-    }
-};
 
 int main(int argc, char** argv)
 {
@@ -171,33 +110,38 @@ int main(int argc, char** argv)
     ui::AgentWindow window(&agentClient, tray.notifier());
     ui::SoftwareDesk* software = window.desk()->software();
     software->keepIn(quick_style::Theme::sharedSettings());
-    QObject::connect(window.desk(), &ui::AgentDesk::changed, &tray,
-                     [&tray, &window]
-                     {
-                         tray.setPortal(window.desk()->managed(), window.desk()->software()->offered());
-                     });
-    QObject::connect(&tray, &ui::TrayController::softwareRequested, &window,
-                     [&window]
-                     {
-                         window.showPlace(ui::AgentDesk::Software);
-                     });
-    QObject::connect(window.desk()->help(), &ui::HelpDesk::changed, &tray,
-                     [&tray, &window]
-                     {
-                         tray.setHelp(window.desk()->help()->offered());
-                     });
-    QObject::connect(window.desk()->rights(), &ui::RightsDesk::changed, &tray,
-                     [&tray, &window]
-                     {
-                         const ui::RightsDesk* r = window.desk()->rights();
-                         tray.setRights(r->running() ? r->line() : QString());
-                     });
-    QObject::connect(&tray, &ui::TrayController::helpRequested, &window,
-                     [&window]
-                     {
-                         window.showPlace(ui::AgentDesk::Computer);
-                         window.desk()->help()->begin();
-                     });
+    const auto onChanged = [&tray, &window]
+    {
+        tray.setPortal(window.desk()->managed(), window.desk()->software()->offered());
+    };
+
+    QObject::connect(window.desk(), &ui::AgentDesk::changed, &tray, onChanged);
+    const auto onSoftwareRequested = [&window]
+    {
+        window.showPlace(ui::AgentDesk::Software);
+    };
+
+    QObject::connect(&tray, &ui::TrayController::softwareRequested, &window, onSoftwareRequested);
+    const auto goOn = [&tray, &window]
+    {
+        tray.setHelp(window.desk()->help()->offered());
+    };
+
+    QObject::connect(window.desk()->help(), &ui::HelpDesk::changed, &tray, goOn);
+    const auto l1 = [&tray, &window]
+    {
+        const ui::RightsDesk* r = window.desk()->rights();
+        tray.setRights(r->running() ? r->line() : QString());
+    };
+
+    QObject::connect(window.desk()->rights(), &ui::RightsDesk::changed, &tray, l1);
+    const auto onHelpRequested = [&window]
+    {
+        window.showPlace(ui::AgentDesk::Computer);
+        window.desk()->help()->begin();
+    };
+
+    QObject::connect(&tray, &ui::TrayController::helpRequested, &window, onHelpRequested);
     QObject::connect(&tray, &ui::TrayController::checkRequested, software, &ui::SoftwareDesk::check);
     ui::DeskController::Options deskOptions;
     ui::DeskController desk(candidates, tray.notifier(),
@@ -208,37 +152,40 @@ int main(int argc, char** argv)
     tray.insertUnderStatus(messages.menuAction());
     QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, &ui::AgentWindow::show);
     QObject::connect(&tray, &ui::TrayController::productRequested, &window, &ui::AgentWindow::showProduct);
-    QObject::connect(&tray, &ui::TrayController::historyRequested, &window,
-                     [&window]
-                     {
-                         window.showPlace(ui::AgentDesk::History);
-                     });
-    QObject::connect(&tray, &ui::TrayController::computerRequested, &window,
-                     [&window]
-                     {
-                         window.showPlace(ui::AgentDesk::Computer);
-                     });
-    QObject::connect(&tray, &ui::TrayController::settingsRequested, &window,
-                     [&window]
-                     {
-                         window.showPlace(ui::AgentDesk::Settings);
-                     });
+    const auto onHistoryRequested = [&window]
+    {
+        window.showPlace(ui::AgentDesk::History);
+    };
+
+    QObject::connect(&tray, &ui::TrayController::historyRequested, &window, onHistoryRequested);
+    const auto onComputerRequested = [&window]
+    {
+        window.showPlace(ui::AgentDesk::Computer);
+    };
+
+    QObject::connect(&tray, &ui::TrayController::computerRequested, &window, onComputerRequested);
+    const auto onSettingsRequested = [&window]
+    {
+        window.showPlace(ui::AgentDesk::Settings);
+    };
+
+    QObject::connect(&tray, &ui::TrayController::settingsRequested, &window, onSettingsRequested);
     QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, &ui::AgentWindow::show);
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
     QObject::connect(&tray, &ui::TrayController::notificationSettingsRequested, &window,
                      &ui::AgentWindow::showNotifications);
     QObject::connect(&window, &ui::AgentWindow::quitRequested, &app, &QApplication::quit);
-    ui::AppLife life(
+    const auto l2 = [&tray]
     {
-        [&tray]
-        {
-            return tray.reachable();
-        },
-        [&desk, &embedded]
-        {
-            return desk.running() || (embedded && embedded->busy());
-        }
-    });
+        return tray.reachable();
+    };
+
+    const auto l3 = [&desk, &embedded]
+    {
+        return desk.running() || (embedded && embedded->busy());
+    };
+
+    ui::AppLife life({ l2, l3 });
     QObject::connect(&window, &ui::AgentWindow::closed, &life, &ui::AppLife::check);
     QObject::connect(&life, &ui::AppLife::quit, &app, &QApplication::quit);
 
@@ -263,13 +210,14 @@ int main(int argc, char** argv)
 
     ui::MakesRoom makesRoom(&agentClient, room);
     QObject::connect(&makesRoom, &ui::MakesRoom::quit, &app, &QApplication::quit);
-    QObject::connect(&makesRoom, &ui::MakesRoom::startAgain, &app,
-                     [&instance]
-                     {
-                         instance.release();
-                         QProcess::startDetached(QApplication::applicationFilePath(), QApplication::arguments().mid(1));
-                         QApplication::quit();
-                     });
+    const auto onStartAgain = [&instance]
+    {
+        instance.release();
+        QProcess::startDetached(QApplication::applicationFilePath(), QApplication::arguments().mid(1));
+        QApplication::quit();
+    };
+
+    QObject::connect(&makesRoom, &ui::MakesRoom::startAgain, &app, onStartAgain);
     ui::QuitSignals quitSignals; // a kill lets go of the keyboard and mouse first
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);
     agentClient.start();

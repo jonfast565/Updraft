@@ -4,7 +4,15 @@
 #include "updraft/uds/OpTable.h"
 #include "updraft/uds/ScriptWords.h"
 
-#include "Test.h"
+#include "support/Compare.h"
+#include "support/Current.h"
+#include "support/Main.h"
+#include "support/Rows.h"
+#include "support/Skip.h"
+#include "support/Suite.h"
+#include "support/Teardowns.h"
+#include "support/Test.h"
+#include "support/Wait.h"
 
 #include <algorithm>
 
@@ -25,7 +33,7 @@ Completion at(const std::string& marked)
 bool offers(const std::string& marked, const std::string& word)
 {
     const auto c = at(marked);
-    return std::find(c.words.begin(), c.words.end(), word) != c.words.end();
+    return std::ranges::find(c.words, word) != c.words.end();
 }
 
 } // namespace

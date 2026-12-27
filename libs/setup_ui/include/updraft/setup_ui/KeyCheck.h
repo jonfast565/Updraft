@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KeyCheck.h                                                                          |
+// | Description: Asks the publisher's server about the license key (`Activation` in the script).     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpClient.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/setup_ui/ActivityLog.h"
 #include "updraft/setup_ui/Export.h"
@@ -41,8 +47,10 @@ private:
     QNetworkAccessManager m_network;
     std::unique_ptr<io::HttpClient> m_http;
     std::unique_ptr<setup::ActivationClient> m_client;
-    QString m_status, m_problem;
-    bool m_running = false, m_retry = false;
+    QString m_status;
+    QString m_problem;
+    bool m_running = false;
+    bool m_retry = false;
 };
 
 } // namespace updraft::setup_ui

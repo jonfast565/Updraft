@@ -9,15 +9,10 @@
 namespace updraft::tls
 {
 
-namespace
-{
-
-bool readable(const std::string& path)
+bool OpenSsl::readable(const std::string& path)
 {
     return std::ifstream(path, std::ios::binary).good();
 }
-
-} // namespace
 
 ssl_ctx_st* OpenSsl::serverContext(const std::string& certFile, const std::string& keyFile, std::string* err)
 {
@@ -96,7 +91,8 @@ bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& ke
         return false;
     }
 
-    Handles::Bio c(BIO_new_file(certFile.c_str(), "w")), k(BIO_new_file(keyFile.c_str(), "w"));
+    Handles::Bio c(BIO_new_file(certFile.c_str(), "w"));
+    Handles::Bio k(BIO_new_file(keyFile.c_str(), "w"));
     if (!c || !k || !PEM_write_bio_X509(c.get(), x.get()) ||
         !PEM_write_bio_PrivateKey(k.get(), key.get(), nullptr, nullptr, 0, nullptr, nullptr))
     {

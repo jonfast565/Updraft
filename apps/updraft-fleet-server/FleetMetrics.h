@@ -1,30 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetMetrics.h                                                                      |
+// | Description: GET /metrics for a Prometheus server: totals only.                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MachineStore.h"
+#include "MetricsText.h"
 #include "updraft/db/Database.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include <chrono>
 #include <functional>
 #include <mutex>
 #include <string>
-#include <string_view>
-#include <vector>
-
-// Numbers in the Prometheus text format, one metric at a time: its name and help once, then its samples.
-class MetricsText
-{
-public:
-    using Labels = std::vector<std::pair<std::string_view, std::string>>;
-    void gauge(std::string_view name, std::string_view help);
-    void sample(const Labels& labels, double value);
-
-    const std::string& text() const { return m_text; }
-
-    static std::string escaped(std::string_view labelValue);
-
-private:
-    std::string m_name, m_text;
-};
 
 // GET /metrics for a Prometheus server: totals only. No machine, name, group, tag or note is in it, so its token (which
 // opens nothing else, and which no other token replaces) can live in a monitoring system's config.

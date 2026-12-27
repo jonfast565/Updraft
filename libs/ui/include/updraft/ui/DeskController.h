@@ -1,9 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskController.h                                                                    |
+// | Description: Screen sharing, control and macros on this machine, for the person at it: asks      |
+// |              them, keeps the banner up for as long as anything runs, and does the work the agent |
+// |              cannot.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/DeskClient.h"
-#include "updraft/client/DeskTrust.h"
+#include "updraft/client/DeskOffer.h"
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/HostSession.h"
 #include "updraft/desk/MacroPlayer.h"
+#include "updraft/desk/MacroRun.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/ui/DeskBanners.h"

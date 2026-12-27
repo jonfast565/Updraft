@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SoftwareDesk.h                                                                      |
+// | Description: "Get software" without the window: the shelf, the package that is open, and what    |
+// |              can be done with it.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/software_ui/SoftwareShelf.h"
 #include "updraft/ui/Export.h"
@@ -13,8 +20,8 @@
 namespace updraft::ui
 {
 
-// "Get software" without the window: the shelf, the package that is open, and what can be done with it. Whatever needs an answer first is begun
-// (begin), which fixes what it is about, and then confirmed.
+// "Get software" without the window: the shelf, the package that is open, and what can be done with it. Whatever needs
+// an answer first is begun (begin), which fixes what it is about, and then confirmed.
 class UPDRAFT_UI_EXPORT SoftwareDesk : public QObject
 {
     Q_OBJECT
@@ -153,8 +160,12 @@ private:
     struct Question
     {
         Matter matter = Nothing;
-        QString id, title, words, verb;
-        QStringList install, request;
+        QString id;
+        QString title;
+        QString words;
+        QString verb;
+        QStringList install;
+        QStringList request;
     };
 
     struct Standing
@@ -163,6 +174,8 @@ private:
         ui_style::Tone tone;
         int rank;
     };
+
+    static QString listed(const QStringList& names);
 
     const client::PortalClient& client() const { return m_link.client(); }
 
@@ -184,7 +197,8 @@ private:
     mutable PortalLink m_link;
     std::unique_ptr<QSettings> m_settings;
     software_ui::SoftwareShelf m_shelf;
-    bool m_offered = false, m_open = false;
+    bool m_offered = false;
+    bool m_open = false;
     Question m_question;
     QSet<QString> m_sent; // a click went to the agent: nothing more until it answers
 };

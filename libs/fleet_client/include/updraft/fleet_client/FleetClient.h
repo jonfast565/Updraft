@@ -1,10 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetClient.h                                                                       |
+// | Description: A client of updraftfleetd's admin API.                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_client/Export.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet_client/ApiCalls.h"
+#include "updraft/fleet_client/Export.h"
 #include "updraft/fleet_client/Session.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpClient.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
 #include "updraft/live/Line.h"
@@ -22,8 +28,8 @@ namespace updraft::fleet_client
 
 // A client of updraftfleetd's admin API. It keeps the latest of the four lists the console shows: a live::Line to
 // the server says when one changed, and it asks for that one again. While there is no line (an older server, a network
-// that lets none through) it asks for all of them every so often. It says whether the server could be reached. Writes (rules, commands) go through request(). Every callback runs on
-// the scheduler's thread.
+// that lets none through) it asks for all of them every so often. It says whether the server could be reached. Writes
+// (rules, commands) go through request(). Every callback runs on the scheduler's thread.
 class UPDRAFT_FLEET_CLIENT_EXPORT FleetClient
 {
 public:
@@ -31,7 +37,10 @@ public:
 
     struct Listener
     {
-        std::function<void()> machinesChanged, complianceChanged, fleetChanged, commandsChanged;
+        std::function<void()> machinesChanged;
+        std::function<void()> complianceChanged;
+        std::function<void()> fleetChanged;
+        std::function<void()> commandsChanged;
         std::function<void(bool connected, const std::string& problem)> connectionChanged;
         std::function<void(bool live)> liveChanged;
         // The server no longer takes the session. Polling has stopped, the lists stay, nothing is sent again.
@@ -59,7 +68,8 @@ public:
     // `every`: without a line. With one the lists are still asked for now and then, in case a hint was lost.
     void startPolling(std::chrono::milliseconds every = std::chrono::milliseconds(15000));
     void stopPolling();
-    // Calls `changed` when the server says that one of the topics (LiveChannel.h in the server) did. Returns what unwatch() takes.
+    // Calls `changed` when the server says that one of the topics (LiveChannel.h in the server) did. Returns what
+    // unwatch() takes.
     using WatchId = std::uint64_t;
     WatchId watch(std::vector<std::string> topics, std::function<void()> changed);
     void unwatch(WatchId id);
@@ -75,8 +85,8 @@ public:
     // `path` is absolute ("/admin/rules"); the answer's body is {} unless it is a JSON object.
     void request(const std::string& method, const std::string& path, const std::string& body, Callback done);
 
-    // A GET that a timer makes, not a person: it does not keep an unattended session alive, unless someone has just used the
-    // program (noteActivity).
+    // A GET that a timer makes, not a person: it does not keep an unattended session alive, unless someone has just
+    // used the program (noteActivity).
     void poll(const std::string& path, Callback done) { ask("GET", path, {}, true, std::move(done)); }
 
     void noteActivity() { m_lastInput = Clock::now(); }
@@ -101,7 +111,9 @@ private:
     // One of the four lists: how it is asked for, and when it was.
     struct List
     {
-        const char *topic, *path, *key;
+        const char* topic;
+        const char* path;
+        const char* key;
         base::Json FleetClient::* into;
         std::function<void()> Listener::* changed;
     };
@@ -115,7 +127,8 @@ private:
         io::Timer soon;
         std::optional<std::chrono::steady_clock::time_point> asked;
         std::chrono::steady_clock::duration took{};
-        bool inFlight = false, again = false;
+        bool inFlight = false;
+        bool again = false;
     };
 
     struct Watch
@@ -150,7 +163,8 @@ private:
     std::vector<std::unique_ptr<Pace>> m_paces;
     std::map<WatchId, Watch> m_watches;
     WatchId m_nextWatch = 1;
-    std::string m_base, m_token;
+    std::string m_base;
+    std::string m_token;
     bool m_person = false;                      // m_token is a session, not the shared token
     std::optional<Clock::time_point> m_renewAt; // ask the server to renew before the next request from then on
     bool m_renewing = false;
@@ -158,7 +172,8 @@ private:
     std::vector<std::function<void()>> m_held; // requests waiting for that
     base::Json m_machines = base::Json::Array();
     base::Json m_commands = base::Json::Object(); // empty until the first answer
-    base::Json m_compliance = base::Json::Object(), m_fleet = base::Json::Object();
+    base::Json m_compliance = base::Json::Object();
+    base::Json m_fleet = base::Json::Object();
     std::optional<base::TimePoint> m_updated;
     bool m_connected = false;
     std::string m_problem;

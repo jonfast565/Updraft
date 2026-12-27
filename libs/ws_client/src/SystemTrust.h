@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemTrust.h                                                                       |
+// | Description: Which servers a TLS connection believes: the certificates this system trusts, for   |
+// |              exactly this host name.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <boost/asio/ssl.hpp>
 

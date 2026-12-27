@@ -28,14 +28,15 @@ RightsDesk::RightsDesk(PortalLink* link, notify::Notifier* notifier, QObject* pa
       m_notifier(notifier)
 {
     connect(link, &PortalLink::changed, this, &RightsDesk::connected);
-    connect(link, &PortalLink::happened, this,
-            [this](const QString& event)
-            {
-                if (event == u"rightsChanged")
-                {
-                    load();
-                }
-            });
+    const auto onHappened = [this](const QString& event)
+    {
+        if (event == u"rightsChanged")
+        {
+            load();
+        }
+    };
+
+    connect(link, &PortalLink::happened, this, onHappened);
     m_tick.setInterval(5000);
     connect(&m_tick, &QTimer::timeout, this, &RightsDesk::tick);
 }
@@ -59,15 +60,17 @@ void RightsDesk::connected()
     }
 }
 
-// Whether there are any is asked each time: they are there as long as a time runs, also after everything was switched off.
+// Whether there are any is asked each time: they are there as long as a time runs, also after everything was switched
+// off.
 void RightsDesk::load()
 {
-    m_link->client().call("rights", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              m_offered = r.error.empty();
-                              take(m_offered ? r.result : Json());
-                          });
+    const auto body = [this](const ipc::Reply& r)
+    {
+        m_offered = r.error.empty();
+        take(m_offered ? r.result : Json());
+    };
+
+    m_link->client().call("rights", {}, body);
 }
 
 void RightsDesk::take(const Json& now)
@@ -161,7 +164,8 @@ QString RightsDesk::line() const
 
     if (running())
     {
-        const qint64 m = (left() + 59) / 60, h = m / 60;
+        const qint64 m = (left() + 59) / 60;
+        const qint64 h = m / 60;
 
         if (m == 0)
         {
@@ -192,8 +196,6 @@ int RightsDesk::tone() const
     return int(m_now["state"].asString() == "kept" ? Tone::Danger : running() ? Tone::Warning : Tone::Neutral);
 }
 
-// ---------- the form ----------
-
 std::vector<int> RightsDesk::minutes() const
 {
     return AdminTerm::lengths(m_asking ? HelpRequest::kMostMinutes : m_now["may"].asInt());
@@ -222,7 +224,7 @@ void RightsDesk::begin(bool asking)
     m_reason.clear();
     m_refused.clear();
     const auto all = minutes();
-    const auto hour = std::find(all.begin(), all.end(), 60);
+    const auto hour = std::ranges::find(all, 60);
     m_length = hour == all.end() ? int(all.size()) - 1 : int(hour - all.begin());
     emit changed();
     emit asked();
@@ -277,21 +279,22 @@ void RightsDesk::send()
     m_refused.clear();
     emit changed();
     const Json p = Json().set("minutes", minutes().at(std::size_t(m_length))).set("reason", m_reason.toStdString());
-    m_link->client().call(m_asking ? "askForRights" : "becomeAdmin", p,
-                          [this](const ipc::Reply& r)
-                          {
-                              m_sending = false;
-                              m_refused = reasonText(r.error);
-                              emit changed();
+    const auto body = [this](const ipc::Reply& r)
+    {
+        m_sending = false;
+        m_refused = reasonText(r.error);
+        emit changed();
 
-                              if (!r.error.empty())
-                              {
-                                  return;
-                              }
+        if (!r.error.empty())
+        {
+            return;
+        }
 
-                              load();
-                              emit sent();
-                          });
+        load();
+        emit sent();
+    };
+
+    m_link->client().call(m_asking ? "askForRights" : "becomeAdmin", p, body);
 }
 
 void RightsDesk::end()
@@ -301,17 +304,18 @@ void RightsDesk::end()
         return;
     }
 
-    m_link->client().call("endRights", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              if (!r.error.empty())
-                              {
-                                  m_refused = reasonText(r.error);
-                              }
+    const auto body = [this](const ipc::Reply& r)
+    {
+        if (!r.error.empty())
+        {
+            m_refused = reasonText(r.error);
+        }
 
-                              emit changed();
-                              load();
-                          });
+        emit changed();
+        load();
+    };
+
+    m_link->client().call("endRights", {}, body);
 }
 
 QString RightsDesk::reasonText(const std::string& code)

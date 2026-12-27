@@ -1,17 +1,27 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ResultsBoard.h                                                                      |
+// | Description: The combined results of a push, several pushes or a staged rollout for a Qt Quick   |
+// |              window: what they came to, the machines in groups, each with its output, and a      |
+// |              table when every machine gave one value.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/BackgroundJob.h"
 #include "updraft/fleet_ui/ResultsRead.h"
-#include "updraft/fleet_ui/ResultsWatcher.h"
+#include "updraft/fleet_ui/ResultsSink.h"
 #include "updraft/fleet_ui/RowsModel.h"
 
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
+#include "updraft/results/Group.h"
+#include "updraft/results/Groups.h"
 
 namespace updraft::fleet_ui
 {
 
-// The combined results of a push, several pushes or a staged rollout for a Qt Quick window: what they came to, the machines
-// in groups, each with its output, and a table when every machine gave one value.
+// The combined results of a push, several pushes or a staged rollout for a Qt Quick window: what they came to, the
+// machines in groups, each with its output, and a table when every machine gave one value.
 class UPDRAFT_FLEET_UI_EXPORT ResultsBoard : public QObject, public ResultsSink
 {
     Q_OBJECT
@@ -266,6 +276,8 @@ private:
         void measure(const QStringList& header);
     };
 
+    static QString q(const std::string& s);
+
     void again(); // filters and groups, off the GUI thread
     void work();
     void render();
@@ -284,23 +296,43 @@ private:
     static bool before(const QString& a, const QString& b);
     static QString keyOf(const results::Row& r);
 
-    results::Report m_report, m_incoming; // what is shown, and what replaces it once it is grouped
+    // what is shown, and what replaces it once it is grouped
+    results::Report m_report;
+    results::Report m_incoming;
     ResultsRead::Texts m_texts;
     ResultsRead::Filter m_filter;
     ResultsRead::Answer m_answer;
     Blank m_blank = Blank::Nothing;
     QString m_called;
-    QString m_why, m_title, m_progress, m_problem, m_ignoreValues, m_summary, m_said;
-    ui_style::Tone m_progressTone = ui_style::Tone::Neutral, m_saidTone = ui_style::Tone::None;
+    QString m_why;
+    QString m_title;
+    QString m_progress;
+    QString m_problem;
+    QString m_ignoreValues;
+    QString m_summary;
+    QString m_said;
+    ui_style::Tone m_progressTone = ui_style::Tone::Neutral;
+    ui_style::Tone m_saidTone = ui_style::Tone::None;
     QStringList m_rings;
     int m_tab = Summary;
-    bool m_working = false, m_ready = false, m_compare = false, m_keysCame = false, m_tried = false;
-    RowsModel m_groups, m_machines, m_values;
-    QString m_group, m_groupText, m_machine, m_machineText;
+    bool m_working = false;
+    bool m_ready = false;
+    bool m_compare = false;
+    bool m_keysCame = false;
+    bool m_tried = false;
+    RowsModel m_groups;
+    RowsModel m_machines;
+    RowsModel m_values;
+    QString m_group;
+    QString m_groupText;
+    QString m_machine;
+    QString m_machineText;
     QStringList m_groupMachines;
     int m_groupMachine = 0;
-    Table m_machineTable, m_valueTable;
-    BackgroundJob m_job{ this }, m_saving{ this };
+    Table m_machineTable;
+    Table m_valueTable;
+    BackgroundJob m_job{ this };
+    BackgroundJob m_saving{ this };
     QTimer m_soon; // a report changes with every machine's output: once is enough
     AskPath m_askPath;
 };

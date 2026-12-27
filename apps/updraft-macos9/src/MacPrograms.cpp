@@ -11,7 +11,8 @@ using legacy::Program;
 
 bool MacPrograms::ours(const ProcessSerialNumber& process)
 {
-    ProcessSerialNumber self = {}, other = process;
+    ProcessSerialNumber self = {};
+    ProcessSerialNumber other = process;
     Boolean same = false;
     return GetCurrentProcess(&self) != noErr || SameProcess(&self, &other, &same) != noErr || same;
 }
@@ -78,7 +79,8 @@ short MacPrograms::askToQuit(ProcessSerialNumber process)
     constexpr AESendMode kMayAskToSave = 0x20 | 0x40; // kAECanInteract and kAECanSwitchLayer
     constexpr short kOwnNumber = -1;                  // kAutoGenerateReturnID
     AEDesc to = {};
-    AppleEvent quit = {}, answer = {};
+    AppleEvent quit = {};
+    AppleEvent answer = {};
     OSErr e = AECreateDesc(typeProcessSerialNumber, &process, sizeof process, &to);
 
     if (e != noErr)

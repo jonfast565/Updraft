@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AdminTerm.h                                                                         |
+// | Description: One time for which an account of a computer is (or was) its administrator: who, how |
+// |              long, who allowed it, and how it ended.                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
@@ -12,8 +19,9 @@
 namespace updraft
 {
 
-// One time for which an account of a computer is (or was) its administrator: who, how long, who allowed it, and how it ended. The agent
-// makes it and sends all it remembers ({"type":"admin_terms", machine, "terms":[...]}); server and console show it.
+// One time for which an account of a computer is (or was) its administrator: who, how long, who allowed it, and how it
+// ended. The agent makes it and sends all it remembers ({"type":"admin_terms", machine, "terms":[...]}); server and
+// console show it.
 struct UPDRAFT_MODEL_EXPORT AdminTerm
 {
     static constexpr std::size_t kMost = 32;
@@ -28,7 +36,9 @@ struct UPDRAFT_MODEL_EXPORT AdminTerm
     }; // Kept: it is over, and the rights could not be taken back yet
     std::string id; // 16 to 32 hex digits
     std::string account;
-    std::string since, until; // ISO, by the computer's clock
+    // ISO, by the computer's clock
+    std::string since;
+    std::string until;
     std::int64_t minutes = 0;
     std::string how; // "command" (signed by a person) or "ahead" (allowed beforehand on this computer)
     std::string by;  // who allowed it, with "command"

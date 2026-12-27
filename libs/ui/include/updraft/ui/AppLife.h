@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AppLife.h                                                                           |
+// | Description: The app lives in the tray, so closing its window leaves it running.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 
@@ -9,8 +15,8 @@
 namespace updraft::ui
 {
 
-// The app lives in the tray, so closing its window leaves it running. Without a tray nobody could find it again: then it
-// quits with its window, once nothing it is needed for is under way.
+// The app lives in the tray, so closing its window leaves it running. Without a tray nobody could find it again: then
+// it quits with its window, once nothing it is needed for is under way.
 class UPDRAFT_UI_EXPORT AppLife : public QObject
 {
     Q_OBJECT

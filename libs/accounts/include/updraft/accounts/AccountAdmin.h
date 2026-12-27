@@ -1,7 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountAdmin.h                                                                      |
+// | Description: Changes to accounts and to the sign-in settings, for the admin API and the local    |
+// |              command alike.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/AccessKey.h"
+#include "updraft/accounts/AccessKeyStore.h"
+#include "updraft/accounts/Account.h"
 #include "updraft/accounts/AccountEvent.h"
 #include "updraft/accounts/AccountStore.h"
+#include "updraft/accounts/KeyScope.h"
+#include "updraft/accounts/KeyScopes.h"
+#include "updraft/accounts/Roles.h"
 
 #include <functional>
 #include <map>
@@ -11,9 +23,9 @@
 namespace updraft::accounts
 {
 
-// Changes to accounts and to the sign-in settings, for the admin API and the local command alike. Every change runs in one
-// transaction that first writes a guard row (so the server and the local command take turns, on PostgreSQL too) and is
-// undone if it would leave nobody able to administer the server:
+// Changes to accounts and to the sign-in settings, for the admin API and the local command alike. Every change runs in
+// one transaction that first writes a guard row (so the server and the local command take turns, on PostgreSQL too) and
+// is undone if it would leave nobody able to administer the server:
 //   - once there is an enabled admin with a password, there is always one;
 //   - without the shared token, or with company sign-in only, there is one.
 class UPDRAFT_ACCOUNTS_EXPORT AccountAdmin
@@ -21,7 +33,9 @@ class UPDRAFT_ACCOUNTS_EXPORT AccountAdmin
 public:
     struct By
     {
-        std::string actor, address; // for the record
+        // for the record
+        std::string actor;
+        std::string address;
     };
 
     AccountAdmin(AccountStore& store, AccountEventSink sink, std::function<std::int64_t()> now = {});
@@ -29,7 +43,9 @@ public:
     // Each returns "" or the reason nothing was changed.
     struct NewAccount
     {
-        std::string name, displayName, passwordHash;
+        std::string name;
+        std::string displayName;
+        std::string passwordHash;
         Role role = Role::Viewer;
         bool mustChange = false;
     };

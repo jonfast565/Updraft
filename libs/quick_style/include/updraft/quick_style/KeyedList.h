@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KeyedList.h                                                                         |
+// | Description: A list whose rows are known by a key, so that a view (UGrid) can go through all of  |
+// |              it, also through rows it has not drawn.                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Export.h"
 
@@ -7,7 +14,8 @@
 namespace updraft::quick_style
 {
 
-// A list whose rows are known by a key, so that a view (UGrid) can go through all of it, also through rows it has not drawn.
+// A list whose rows are known by a key, so that a view (UGrid) can go through all of it, also through rows it has not
+// drawn.
 class UPDRAFT_QUICK_STYLE_EXPORT KeyedList : public QAbstractListModel
 {
     Q_OBJECT

@@ -25,10 +25,20 @@ using Control = legacy::SettingsBook::Control;
 namespace
 {
 
-constexpr UINT kTimer = 1, kTimerStep = 150;
+constexpr UINT kTimer = 1;
+constexpr UINT kTimerStep = 150;
 constexpr int kMostTyped = 1000;
-constexpr long kEdge = 8, kFieldTop = 136, kSaidTop = 153, kSaidHigh = 17, kListTop = 24, kListHigh = 106, kWhole = 364,
-               kActLeft = 290, kActWide = 82, kActHigh = 14; // as in window.rc
+// as in window.rc
+constexpr long kEdge = 8;
+constexpr long kFieldTop = 136;
+constexpr long kSaidTop = 153;
+constexpr long kSaidHigh = 17;
+constexpr long kListTop = 24;
+constexpr long kListHigh = 106;
+constexpr long kWhole = 364;
+constexpr long kActLeft = 290;
+constexpr long kActWide = 82;
+constexpr long kActHigh = 14;
 const std::vector<int> kWidths[2] =
 {
     {
@@ -313,8 +323,6 @@ bool SettingsDialog::askFirst(const std::string& title, const std::string& text,
     return AskDialog::ask(m_window, m_program, legacy::Contents::Action::Check, { title, text, button, {} }, &none);
 }
 
-// ---- the client does it
-
 void SettingsDialog::join()
 {
     const auto choose = SystemDll::find<decltype(::GetOpenFileNameA)>("comdlg32.dll", "GetOpenFileNameA");
@@ -412,8 +420,6 @@ void SettingsDialog::watch()
     m_book.read(m_client.file(OwnFile::kShown));
     showAll();
 }
-
-// ---- what shows
 
 void SettingsDialog::showAll()
 {
@@ -597,7 +603,8 @@ bool SettingsDialog::put(int id, RECT at) const
 
 void SettingsDialog::showButtons()
 {
-    const auto all = m_book.buttons(), foot = m_book.foot();
+    const auto all = m_book.buttons();
+    const auto foot = m_book.foot();
     // beside the field and below that; without a field in a row in its place
     const bool field = m_book.field().control != Control::Nothing;
     const long more = !m_book.first() && int(all.size()) == Book::kMostButtons && m_book.about().empty()

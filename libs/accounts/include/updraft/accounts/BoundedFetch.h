@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BoundedFetch.h                                                                      |
+// | Description: One blocking HTTP exchange with a server that may be slow, down or hostile: a limit |
+// |              on the whole time and on the size, and a redirect is a failure (a provider's        |
+// |              addresses come from its own discovery document, never from a redirect).             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/Export.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpRequest.h"
 
 #include <atomic>
 #include <chrono>
@@ -10,8 +18,9 @@
 namespace updraft::accounts
 {
 
-// One blocking HTTP exchange with a server that may be slow, down or hostile: a limit on the whole time and on the size,
-// and a redirect is a failure (a provider's addresses come from its own discovery document, never from a redirect).
+// One blocking HTTP exchange with a server that may be slow, down or hostile: a limit on the whole time and on the
+// size, and a redirect is a failure (a provider's addresses come from its own discovery document, never from a
+// redirect).
 class UPDRAFT_ACCOUNTS_EXPORT BoundedFetch
 {
 public:
@@ -24,7 +33,8 @@ public:
     struct Reply
     {
         int status = 0; // 0: no usable answer, `error` says why
-        std::string body, error;
+        std::string body;
+        std::string error;
     };
 
     static Reply run(io::HttpRequest request, const Limits& limits, const std::atomic<bool>* stop = nullptr);

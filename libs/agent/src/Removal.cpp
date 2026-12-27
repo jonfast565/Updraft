@@ -1,12 +1,15 @@
 #include "updraft/agent/Removal.h"
 
+#include "ScriptHost.h"
 #include "updraft/agent/AppImage.h"
 #include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent/ExternalResult.h"
 #include "updraft/agent/InstallLogs.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/setup/SetupSession.h"
+#include "updraft/uds/Journal.h"
 #include "updraft/uds/StateJournalSink.h"
 
 namespace updraft::agent
@@ -24,52 +27,23 @@ const std::vector<std::string> kSettings
     "dir", "program", "external", "delivery", "undo.allowed", "pending", "skip", "self.bad"
 };
 
-AppImage::Placed placed(const Json& record, const std::string& stateDir, const std::string& product)
+}
+
+AppImage::Placed Removal::placed(const Json& record, const std::string& stateDir, const std::string& product)
 {
     return { record["application"].asString(), record["identifier"].asString(), Removal::areaFor(stateDir, product) };
 }
 
-bool isApplication(const Json& record)
+bool Removal::isApplication(const Json& record)
 {
     return record["installer"]["type"].asString() == "dmg";
 }
 
-Json recordOf(const StateDb& db, const std::string& product)
+Json Removal::recordOf(const StateDb& db, const std::string& product)
 {
     const auto j = Json::parse(db.setting(Removal::vendorKey(product)));
     return j && j->isObject() ? *j : Json();
 }
-
-struct ScriptHost : uds::Host
-{
-    ScriptHost(const Removal::Host& h, const std::atomic<bool>* c)
-        : to(h),
-          cancel(c)
-    {}
-
-    void detail(const std::string& l) override
-    {
-        if (to.line)
-        {
-            to.line(l);
-        }
-    }
-
-    void progress(int i, int n, const std::string& d) override
-    {
-        if (to.progress)
-        {
-            to.progress(i, n, d);
-        }
-    }
-
-    bool cancelled() override { return cancel && cancel->load(); }
-
-    const Removal::Host& to;
-    const std::atomic<bool>* cancel;
-};
-
-} // namespace
 
 std::string Removal::refusal(const StateDb& db, const std::string& product)
 {

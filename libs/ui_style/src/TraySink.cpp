@@ -8,11 +8,12 @@ TraySink::TraySink(QSystemTrayIcon* tray, QObject* parent)
       m_tray(tray)
 {
     // The tray reports only "a message was clicked"; the last one shown is the one that was.
-    connect(m_tray, &QSystemTrayIcon::messageClicked, this,
-            [this]
-            {
-                emit clicked(m_lastAction);
-            });
+    const auto onMessageClicked = [this]
+    {
+        emit clicked(m_lastAction);
+    };
+
+    connect(m_tray, &QSystemTrayIcon::messageClicked, this, onMessageClicked);
 }
 
 void TraySink::show(const notify::Notification& n)

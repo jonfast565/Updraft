@@ -1,21 +1,23 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptDrafts.h                                                                      |
+// | Description: The editor's own files in one folder: the scripts opened lately (their paths), and  |
+// |              a draft of every open editor's unsaved text.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/ScriptDraft.h"
 
 #include <QLockFile>
 #include <QString>
 #include <QStringList>
+
 #include <memory>
 #include <optional>
 
 namespace updraft::fleet_ui
 {
-
-// What a script editor would lose in a crash.
-struct ScriptDraft
-{
-    QString text, interpreter, path; // path "" = never saved
-    bool crlf = false, bom = false;
-};
 
 // The editor's own files in one folder: the scripts opened lately (their paths), and a draft of every open editor's
 // unsaved text. A draft is readable only by its owner, because scripts can hold secrets, and goes away when its text is
@@ -42,7 +44,8 @@ private:
 
     bool own(const QString& id);
     static std::optional<ScriptDraft> read(const QString& path);
-    QString m_dir, m_id;
+    QString m_dir;
+    QString m_id;
     std::unique_ptr<QLockFile> m_lock;
 };
 

@@ -1,13 +1,14 @@
 #include "HelpCommand.h"
-#include "Fleet.h"
+
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/AccountChange.h"
-#include "updraft/model/HelpRequest.h"
 #include "updraft/model/ApproverLabel.h"
+#include "updraft/model/HelpRequest.h"
 
 #include <iostream>
 
@@ -19,29 +20,33 @@ using updraft::base::Text;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 const char* const kText =
     "usage: updraftctl fleet help --server URL [--token-file FILE] [--closed] [--take NUMBER | --close NUMBER] [--json]\n";
 
-int bad(const std::string& why)
+} // namespace
+
+int HelpCommand::bad(const std::string& why)
 {
     std::cerr << "error: " << why << "\n" << kText;
     return kUsage;
 }
 
-int fail(const std::string& why)
+int HelpCommand::fail(const std::string& why)
 {
     std::cerr << "error: " << why << "\n";
     return kFail;
 }
 
 // What somebody wrote elsewhere, line by line: a terminal must not act on it.
-void line(const std::string& text)
+void HelpCommand::line(const std::string& text)
 {
     std::cout << ApproverLabel::revealed(Text::replaceAll(text, "\n", " ")) << "\n";
 }
 
-void print(const Json& r)
+void HelpCommand::print(const Json& r)
 {
     const Json& q = r["request"];
     const std::string& by = r["by"].asString();
@@ -68,8 +73,6 @@ void print(const Json& r)
         line("    - " + p["at"].asString() + "  " + p["text"].asString());
     }
 }
-
-} // namespace
 
 int HelpCommand::run(const std::vector<std::string>& args)
 {
@@ -112,12 +115,13 @@ int HelpCommand::run(const std::vector<std::string>& args)
         return bad("--take or --close, not both");
     }
 
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = p.value("server");
+    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
 
     if (p.isSet("take") || p.isSet("close"))
     {
-        const std::string number = p.value(p.isSet("take") ? "take" : "close"),
-                          state = p.isSet("take") ? "taken" : "closed";
+        const std::string number = p.value(p.isSet("take") ? "take" : "close");
+        const std::string state = p.isSet("take") ? "taken" : "closed";
         std::int64_t id = 0;
 
         if (!Text::toInt64(number, &id) || id < 1)

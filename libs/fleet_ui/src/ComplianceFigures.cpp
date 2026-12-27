@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ComplianceFigures.h"
 
+#include <QDate>
+#include <QJsonValue>
 #include <QTimeZone>
 
 #include <cmath>
@@ -26,8 +28,8 @@ QVector<TimeSample> ComplianceFigures::samples(const QJsonArray& days)
 
 double ComplianceFigures::passRate(const QJsonObject& r)
 {
-    const int pass = r.value(u"pass").toInt(),
-              total = pass + r.value(u"fail").toInt() + r.value(u"unknown").toInt() + r.value(u"excepted").toInt();
+    const int pass = r.value(u"pass").toInt();
+    const int total = pass + r.value(u"fail").toInt() + r.value(u"unknown").toInt() + r.value(u"excepted").toInt();
     return total == 0 ? -1.0 : double(pass) / total;
 }
 
@@ -35,67 +37,6 @@ QString ComplianceFigures::rateText(const QJsonObject& r)
 {
     const double p = passRate(r);
     return p < 0 ? QStringLiteral("No data") : QStringLiteral("%1%").arg(qRound(p * 100));
-}
-
-QJsonArray RuleList::with(const QJsonArray& rules, const QJsonObject& rule, bool replace, QString* why)
-{
-    QJsonArray out;
-    bool found = false;
-
-    for (const QJsonValue& v : rules)
-    {
-        if (v.toObject().value(u"id") == rule.value(u"id"))
-        {
-            found = true;
-            out.append(replace ? QJsonValue(rule) : v);
-        }
-        else
-        {
-            out.append(v);
-        }
-    }
-
-    if (found && !replace)
-    {
-        if (why)
-        {
-            *why = QStringLiteral("There is already a rule with that id.");
-        }
-
-        return {};
-    }
-
-    if (!found && replace)
-    {
-        if (why)
-        {
-            *why = QStringLiteral("That rule no longer exists.");
-        }
-
-        return {};
-    }
-
-    if (!found)
-    {
-        out.append(rule);
-    }
-
-    return out;
-}
-
-QJsonArray RuleList::without(const QJsonArray& rules, const QString& id)
-{
-    QJsonArray out;
-
-    for (const QJsonValue& v : rules)
-    {
-        if (v.toObject().value(u"id").toString() != id)
-        {
-            out.append(v);
-        }
-    }
-
-    return out;
 }
 
 } // namespace updraft::fleet_ui

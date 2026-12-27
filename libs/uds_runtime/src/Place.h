@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Place.h                                                                             |
+// | Description: A name in an open folder: where a file operation happens.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
 #include <vector>
@@ -58,7 +64,8 @@ public:
     static bool makeFolder(const std::string& path, std::string* why);       // with its parents; fine when it is there
     static std::vector<std::string> list(const std::string& path, bool* ok); // names in it, without . and ..
     static bool rootOnly(const struct stat& st);                             // owned by root and nobody else may write
-    // The permissions a copy gets. Set-id bits only if the original is root's: the copy is, so a user's would make it root's.
+    // The permissions a copy gets. Set-id bits only if the original is root's: the copy is, so a user's would make it
+    // root's.
     static int copiedMode(const struct stat& st);
 
 private:
@@ -70,7 +77,9 @@ private:
 
     int m_folder;
     bool m_open = false;
-    std::string m_name, m_why, m_path;
+    std::string m_name;
+    std::string m_why;
+    std::string m_path;
 #endif
 };
 

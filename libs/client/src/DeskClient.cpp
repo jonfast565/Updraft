@@ -14,11 +14,12 @@ DeskClient::DeskClient(io::Reactor& reactor, const std::string& agentName)
       m_timer(reactor)
 {
     m_timer.setRepeating(true);
-    m_timer.setCallback(
-        [this]
-        {
-            tick();
-        });
+    const auto callback = [this]
+    {
+        tick();
+    };
+
+    m_timer.setCallback(callback);
 }
 
 DeskClient::~DeskClient() = default;
@@ -48,77 +49,81 @@ void DeskClient::tick()
         return; // nothing there, or someone who may not be (ipc::ServerCheck)
     }
 
-    ipc->onEvent(
-        [this](const std::string& name, const Json&)
+    const auto onEvent = [this](const std::string& name, const Json&)
+    {
+        if (name == "deskChanged")
         {
-            if (name == "deskChanged")
+            hello();
+        }
+    };
+
+    ipc->onEvent(onEvent);
+    const auto onClosed = [this]
+    {
+        auto path = [this, alive = std::weak_ptr<bool>(m_alive)]
+        {
+            if (alive.expired())
             {
-                hello();
+                return;
             }
-        });
-    ipc->onClosed(
-        [this]
-        {
-            m_reactor.post(
-                [this, alive = std::weak_ptr<bool>(m_alive)]
-                {
-                    if (alive.expired())
-                    {
-                        return;
-                    }
 
-                    m_ipc.reset();
+            m_ipc.reset();
 
-                    if (m_listener.lost)
-                    {
-                        m_listener.lost();
-                    }
-                });
-        });
+            if (m_listener.lost)
+            {
+                m_listener.lost();
+            }
+        };
+
+        m_reactor.post(std::move(path));
+    };
+
+    ipc->onClosed(onClosed);
     m_ipc = std::move(ipc);
     hello();
 }
 
 void DeskClient::hello()
 {
-    call("deskHello", m_listener.status ? m_listener.status() : Json(Json::Object{}),
-         [this](const Json& r, const std::string& error)
-         {
-             if (!error.empty())
-             {
-                 if (m_listener.refused)
-                 {
-                     m_listener.refused(error);
-                 }
+    const auto done = [this](const Json& r, const std::string& error)
+    {
+        if (!error.empty())
+        {
+            if (m_listener.refused)
+            {
+                m_listener.refused(error);
+            }
 
-                 return;
-             }
+            return;
+        }
 
-             const std::weak_ptr<bool> alive = m_alive;
+        const std::weak_ptr<bool> alive = m_alive;
 
-             for (const Json& n : r["notices"].array())
-             {
-                 if (m_listener.notice)
-                 {
-                     m_listener.notice(n.asString());
-                 }
-             }
+        for (const Json& n : r["notices"].array())
+        {
+            if (m_listener.notice)
+            {
+                m_listener.notice(n.asString());
+            }
+        }
 
-             if (!alive.expired() && m_listener.offer)
-             {
-                 m_listener.offer(r["offer"]);
-             }
+        if (!alive.expired() && m_listener.offer)
+        {
+            m_listener.offer(r["offer"]);
+        }
 
-             if (!alive.expired() && m_listener.sharing)
-             {
-                 m_listener.sharing(r["sharing"]);
-             }
+        if (!alive.expired() && m_listener.sharing)
+        {
+            m_listener.sharing(r["sharing"]);
+        }
 
-             if (!alive.expired() && m_listener.end && r["end"].asBool(false))
-             {
-                 m_listener.end();
-             }
-         });
+        if (!alive.expired() && m_listener.end && r["end"].asBool(false))
+        {
+            m_listener.end();
+        }
+    };
+
+    call("deskHello", m_listener.status ? m_listener.status() : Json(Json::Object{}), done);
 }
 
 void DeskClient::call(const std::string& method, Json params, Done done)
@@ -138,14 +143,15 @@ void DeskClient::call(const std::string& method, Json params, Done done)
         params.set("helper", m_pass);
     }
 
-    m_ipc->call(method, params,
-                [done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const ipc::Reply& r)
-                {
-                    if (!alive.expired() && done)
-                    {
-                        done(r.result, r.error);
-                    }
-                });
+    auto l1 = [done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const ipc::Reply& r)
+    {
+        if (!alive.expired() && done)
+        {
+            done(r.result, r.error);
+        }
+    };
+
+    m_ipc->call(method, params, std::move(l1));
 }
 
 void DeskClient::answer(const std::string& id, bool allow, const std::string& why, Done done)

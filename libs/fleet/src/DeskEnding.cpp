@@ -7,7 +7,9 @@ DeskEnding DeskEnding::of(const std::string& reason)
 {
     static constexpr struct
     {
-        const char *reason, *outcome, *words;
+        const char* reason;
+        const char* outcome;
+        const char* words;
     } kEndings[] =
     {
         { "done", "applied", "it finished" },

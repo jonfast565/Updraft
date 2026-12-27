@@ -1,14 +1,17 @@
 #include "updraft/fleet_ui/PushPlanner.h"
+
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/PushPlan.h"
 
 #include "updraft/base/Process.h"
 #include "updraft/base/Version.h"
+#include "updraft/qt_convert/QtVersion.h"
 
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
+
 #include <algorithm>
-#include "updraft/qt_convert/QtVersion.h"
 
 namespace updraft::fleet_ui
 {
@@ -27,7 +30,7 @@ bool inTarget(const QJsonObject& m, const PushTarget& t)
 
     const auto has = [](const std::vector<std::string>& v, const QString& x)
     {
-        return std::find(v.begin(), v.end(), x.toStdString()) != v.end();
+        return std::ranges::find(v, x.toStdString()) != v.end();
     };
 
     if (has(t.machines, m.value(u"id").toString()))
@@ -46,7 +49,9 @@ bool inTarget(const QJsonObject& m, const PushTarget& t)
     return false;
 }
 
-QString installedOf(const QJsonObject& m, const QString& product, bool* runs)
+} // namespace
+
+QString PushPlanner::installedOf(const QJsonObject& m, const QString& product, bool* runs)
 {
     for (const QJsonValue& v : m.value(u"products").toArray())
     {
@@ -60,8 +65,6 @@ QString installedOf(const QJsonObject& m, const QString& product, bool* runs)
     *runs = false;
     return {};
 }
-
-} // namespace
 
 PushPlan PushPlanner::plan(const QJsonArray& machines, CommandAction action, const QString& product,
                            const QString& version, const PushTarget& target)
@@ -213,25 +216,29 @@ QStringList PushPlanner::versions(const QJsonArray& machines, const QString& pro
     {
         for (const QJsonValue& p : v[u"products"].toArray())
         {
-            if (p[u"product"].toString() == product)
+            if (p[u"product"].toString() != product)
             {
-                for (const char16_t* key : { u"installed", u"ready" })
-                {
-                    s.insert(p[key].toString());
-                }
+                continue;
+            }
+
+            for (const char16_t* key : { u"installed", u"ready" })
+            {
+                s.insert(p[key].toString());
             }
         }
     }
 
     s.remove(QString());
     QStringList l(s.begin(), s.end());
-    std::sort(l.begin(), l.end(),
-              [](const QString& a, const QString& b)
-              {
-                  // newest first
-                  const auto x = base::Version::parse(a.toStdString()), y = base::Version::parse(b.toStdString());
-                  return x && y ? *y < *x : a > b;
-              });
+    const auto isBefore = [](const QString& a, const QString& b)
+    {
+        // newest first
+        const auto x = base::Version::parse(a.toStdString());
+        const auto y = base::Version::parse(b.toStdString());
+        return x && y ? *y < *x : a > b;
+    };
+
+    std::ranges::sort(l, isBefore);
     return l;
 }
 

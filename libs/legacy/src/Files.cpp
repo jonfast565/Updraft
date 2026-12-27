@@ -1,81 +1,14 @@
 #include "updraft/legacy/Files.h"
 
-#include "updraft/base/Crypto.h"
+#include "Blocks.h"
+#include "Measure.h"
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/Progress.h"
 
-#include <functional>
 #include <memory>
-#include <vector>
 
 namespace updraft::legacy
 {
-
-namespace
-{
-
-// Hands every block to `use` until the end, an error, or `use` has seen enough (false).
-class Blocks
-{
-public:
-    enum class End
-    {
-        All,
-        Stopped,
-        Error
-    };
-
-    static End each(Stream& in, const std::function<bool(std::string_view)>& use)
-    {
-        std::vector<char> block(32 * 1024);
-        for (;;)
-        {
-            const std::ptrdiff_t n = in.read(block.data(), block.size());
-
-            if (n < 0)
-            {
-                return End::Error;
-            }
-
-            if (n == 0)
-            {
-                return End::All;
-            }
-
-            if (!use(std::string_view(block.data(), std::size_t(n))))
-            {
-                return End::Stopped;
-            }
-        }
-    }
-};
-
-// Size and SHA-256 as the bytes go by.
-class Measure
-{
-public:
-    explicit Measure(std::int64_t expected)
-        : m_expected(expected)
-    {}
-
-    bool add(std::string_view bytes) // false once there are too many
-    {
-        m_total += std::int64_t(bytes.size());
-        m_hash.add(bytes);
-        return m_total <= m_expected;
-    }
-
-    bool is(const std::string& sha256)
-    {
-        return m_total == m_expected && base::Crypto::toHex(m_hash.finish()) == sha256;
-    }
-
-private:
-    std::int64_t m_expected, m_total = 0;
-    base::Sha256 m_hash;
-};
-
-} // namespace
 
 bool Files::exists(Host& host, const std::string& path)
 {
@@ -120,11 +53,12 @@ std::unique_ptr<Stream> Files::open(Host& host, const Address& file, std::string
 std::optional<std::string> Files::read(Stream& in, const std::string& name, std::size_t max, std::string* why)
 {
     std::string out;
-    const auto end = Blocks::each(in,
-                                  [&](std::string_view b)
-                                  {
-                                      return out.size() + b.size() <= max && (out.append(b), true);
-                                  });
+    const auto use = [&](std::string_view b)
+    {
+        return out.size() + b.size() <= max && (out.append(b), true);
+    };
+
+    const auto end = Blocks::each(in, use);
 
     if (end == Blocks::End::All)
     {
@@ -135,10 +69,7 @@ std::optional<std::string> Files::read(Stream& in, const std::string& name, std:
     return std::nullopt;
 }
 
-namespace
-{
-
-bool put(std::unique_ptr<Stream> out, const std::string& path, std::string_view bytes, std::string* why)
+bool Files::put(std::unique_ptr<Stream> out, const std::string& path, std::string_view bytes, std::string* why)
 {
     const bool wrote = out && out->write(bytes.data(), bytes.size());
     if (out && out->finish() && wrote)
@@ -149,8 +80,6 @@ bool put(std::unique_ptr<Stream> out, const std::string& path, std::string_view 
     *why = "cannot write " + path;
     return false;
 }
-
-} // namespace
 
 bool Files::write(Host& host, const std::string& path, std::string_view bytes, std::string* why)
 {
@@ -183,12 +112,13 @@ bool Files::copyChecked(Host& host, const Address& from, const std::string& to, 
     Measure measure(size);
     Progress progress(host, size);
     bool wrote = true;
-    const auto end = Blocks::each(*in,
-                                  [&](std::string_view b)
-                                  {
-                                      progress.add(std::int64_t(b.size()));
-                                      return measure.add(b) && (wrote = out->write(b.data(), b.size()));
-                                  });
+    const auto use = [&](std::string_view b)
+    {
+        progress.add(std::int64_t(b.size()));
+        return measure.add(b) && (wrote = out->write(b.data(), b.size()));
+    };
+
+    const auto end = Blocks::each(*in, use);
     wrote = out->finish() && wrote;
 
     if (wrote && end == Blocks::End::All && measure.is(sha256))
@@ -207,13 +137,12 @@ bool Files::matches(Host& host, const std::string& path, std::int64_t size, cons
 {
     const auto in = Progress::counted(host, host.open(path, false), size);
     Measure measure(size);
-    return in &&
-           Blocks::each(*in,
-                        [&](std::string_view b)
-                        {
-                            return measure.add(b);
-                        }) == Blocks::End::All &&
-           measure.is(sha256);
+    const auto use = [&](std::string_view b)
+    {
+        return measure.add(b);
+    };
+
+    return in && Blocks::each(*in, use) == Blocks::End::All && measure.is(sha256);
 }
 
 } // namespace updraft::legacy

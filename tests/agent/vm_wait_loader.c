@@ -1,5 +1,6 @@
 // A UEFI program that says a word and waits for ever: something for an empty VM to boot, since Apple's firmware
-// powers a VM off when it finds nothing. For the opt-in tests of real VM hosts (UPDRAFT_VM_LOADER); not part of the build:
+// powers a VM off when it finds nothing. For the opt-in tests of real VM hosts (UPDRAFT_VM_LOADER); not part of the
+// build:
 //   clang --target=aarch64-unknown-windows -ffreestanding -fshort-wchar -O1 -c vm_wait_loader.c -o wait.obj
 //   lld-link /subsystem:efi_application /entry:efi_main /nodefaultlib /out:wait.efi wait.obj
 // (x86_64-unknown-windows for an x86-64 host)

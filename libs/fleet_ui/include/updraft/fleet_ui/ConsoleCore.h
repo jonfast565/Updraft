@@ -1,20 +1,29 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ConsoleCore.h                                                                       |
+// | Description: The console without its window: who is signed in, whose signatures count, what      |
+// |              waits for a second signature, and every request that changes something.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet/Rights.h"
 #include "updraft/fleet/WakePlan.h"
-#include "updraft/fleet_ui/FleetEvents.h"
+#include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/ApprovedScripts.h"
+#include "updraft/fleet_ui/DraftWatcher.h"
+#include "updraft/fleet_ui/FleetSnapshot.h"
 #include "updraft/fleet_ui/FleetSorting.h"
 #include "updraft/fleet_ui/FleetTrust.h"
-#include "updraft/fleet_ui/DraftWatcher.h"
 #include "updraft/fleet_ui/JoinDesk.h"
+#include "updraft/fleet_ui/PendingWatcher.h"
+#include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/PushAgain.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/ResultsDesk.h"
 #include "updraft/fleet_ui/ScriptDesk.h"
-#include "updraft/fleet_ui/SecondApproval.h"
-#include "updraft/fleet_ui/SessionController.h"
-#include "updraft/fleet_ui/ServerAccount.h"
-#include "updraft/fleet_ui/ApprovalQuestion.h"
 #include "updraft/fleet_ui/ScriptNames.h"
-#include "updraft/fleet_ui/ApprovedScripts.h"
+#include "updraft/fleet_ui/ServerAccount.h"
+#include "updraft/fleet_ui/SessionController.h"
 
 #include <QPointer>
 #include <QSet>
@@ -25,9 +34,10 @@ namespace updraft::fleet_ui
 class Publishing;
 class RolloutPlans;
 
-// The console without its window: who is signed in, whose signatures count, what waits for a second signature, and every request
-// that changes something. This is the one place the console approves and sends from, whichever window asks for it. A window
-// shows its notices, and keeps nothing here from being checked again: the role, two signatures, the serial.
+// The console without its window: who is signed in, whose signatures count, what waits for a second signature, and
+// every request that changes something. This is the one place the console approves and sends from, whichever window
+// asks for it. A window shows its notices, and keeps nothing here from being checked again: the role, two signatures,
+// the serial.
 class UPDRAFT_FLEET_UI_EXPORT ConsoleCore : public QObject
 {
     Q_OBJECT
@@ -90,11 +100,13 @@ public:
                                    qint64 lastSerial);
     static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QStringList& vms, const QString& machine,
                                   qint64 lastSerial, const QString& snapshot = {});
-    // The question before it is approved: what it does and, for a revert or a deleted snapshot, what is lost ("" otherwise).
+    // The question before it is approved: what it does and, for a revert or a deleted snapshot, what is lost (""
+    // otherwise).
     static QString vmSummary(const fleet::VmEntry& e, const QString& machineName);
     void vmCopies(const QString& machine, const fleet::Vms& copies); // all of one VM
     void vmOp(const QString& machine, fleet::VmEntry::Op op, const QStringList& vms, const QString& snapshot);
-    // The jobs one by one, on every machine: "Stop 3 jobs:\nScript (bash) on Lab host\n...". One question for all of them.
+    // The jobs one by one, on every machine: "Stop 3 jobs:\nScript (bash) on Lab host\n...". One question for all of
+    // them.
     void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>& jobs);
     void requestPicture(const QString& machine, const QString& vm);
     void changeAccount(const QString& machine, const fleet::AccountChange& change);
@@ -111,7 +123,8 @@ public:
 
     ServerAccount* serverAccount() const { return m_serverAccount; }
 
-    // Keeps them up to date: where policies go when this server approves, who may approve, and who can read a staged script.
+    // Keeps them up to date: where policies go when this server approves, who may approve, and who can read a staged
+    // script.
     void follow(Publishing* publishing);
     void follow(RolloutPlans* plans);
 
@@ -120,8 +133,9 @@ public:
         m_askToApprove = std::move(ask);
     } // a window's sheet; without it nothing is approved
 
-    // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a VM
-    // picture) for one machine: with a saved key it is sent without a question. Whatever is not listed is asked about.
+    // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a
+    // VM picture) for one machine: with a saved key it is sent without a question. Whatever is not listed is asked
+    // about.
     static bool harmless(const fleet::Command& c);
     bool sendsAtOnce(const fleet::Command& c); // a saved key that can be had, and nothing to ask
     void requestControl(const BuiltCommand& built, const QString& summary, const QString& warning = {},
@@ -244,7 +258,10 @@ private:
     int m_lastConnected = -1; // -1 unknown, 0 down, 1 up: only changes are told
     bool m_opening = false;
     FleetSnapshot m_baseline;
-    bool m_haveBaseline = false, m_gotMachines = false, m_gotCompliance = false, m_gotCommands = false;
+    bool m_haveBaseline = false;
+    bool m_gotMachines = false;
+    bool m_gotCompliance = false;
+    bool m_gotCommands = false;
 };
 
 } // namespace updraft::fleet_ui

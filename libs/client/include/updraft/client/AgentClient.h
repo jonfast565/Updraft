@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AgentClient.h                                                                       |
+// | Description: A reconnecting view of one agent over IPC, on a reactor (the GUI's, under Qt).      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/client/Export.h"
 #include "updraft/base/Json.h"
+#include "updraft/client/Export.h"
+#include "updraft/client/TrayState.h"
+#include "updraft/client/TrayText.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/io/Timer.h"
 #include "updraft/ipc/AsyncClient.h"
@@ -15,32 +23,6 @@
 namespace updraft::client
 {
 
-// What the tray icon should show, from the agent's status and products.
-enum class TrayState
-{
-    Offline,
-    Idle,
-    Checking,
-    Working,
-    UpdateAvailable,
-    Error,
-    Paused
-};
-
-// The words the tray and the window show for an agent's state (pure functions of the agent's JSON, unit-tested).
-class UPDRAFT_CLIENT_EXPORT TrayText
-{
-public:
-    static TrayState stateFor(bool connected, const base::Json& status, const base::Json& products);
-    static std::string tooltip(TrayState s, const base::Json& status, const base::Json& progress);
-    static std::string humanEta(double seconds);
-    // "0:14 elapsed · about 0:30 left" from a jobProgress event's elapsed/remaining (empty when it has neither).
-    static std::string progressTimeText(const base::Json& progress);
-
-private:
-    static std::string working(const base::Json& progress);
-};
-
 // A reconnecting view of one agent over IPC, on a reactor (the GUI's, under Qt). It keeps the latest status, products,
 // progress, jobs and history so a late-created view can render at once, and tells its Listener what changed. Every
 // callback runs on the reactor's thread.
@@ -50,8 +32,14 @@ public:
     struct Listener
     {
         std::function<void(bool connected)> connectionChanged;
-        std::function<void()> statusChanged, productsChanged, computerChanged, progressChanged, historyChanged,
-            jobsChanged, workChanged, schedulesChanged;
+        std::function<void()> statusChanged;
+        std::function<void()> productsChanged;
+        std::function<void()> computerChanged;
+        std::function<void()> progressChanged;
+        std::function<void()> historyChanged;
+        std::function<void()> jobsChanged;
+        std::function<void()> workChanged;
+        std::function<void()> schedulesChanged;
         // The agent's answer to stop/pause/resume: `error` is its refusal (empty when taken); `pending` when it
         // happens at the work's next safe point rather than at once.
         std::function<void(const std::string& op, const std::string& error, bool pending)> workAnswered;
@@ -59,7 +47,8 @@ public:
         std::function<void(const base::Json& release)>
             updateReady; // downloaded and verified; installs at release.installAt
         std::function<void(const std::string& kind, const std::string& text)>
-            sessionNotice; // a terminal, or services and logs (manage), was opened here from the fleet console, or ended
+            // a terminal, or services and logs (manage), was opened here from the fleet console, or ended
+            sessionNotice;
         std::function<void(const base::Json& release)>
             approvalNeeded; // {product, version, notes, notify, forceAt, ...}
         std::function<void(const std::string& method, const std::string& error)> requestFailed;
@@ -168,11 +157,16 @@ private:
     io::Timer m_retry;
     std::chrono::milliseconds m_retryEvery{ 3000 };
     bool m_connected = false;
-    base::Json m_status = base::Json::Object(), m_progress = base::Json::Object();
+    base::Json m_status = base::Json::Object();
+    base::Json m_progress = base::Json::Object();
     base::Json m_computer = base::Json::Object();
-    base::Json m_products = base::Json::Array(), m_history = base::Json::Array(), m_jobs = base::Json::Array();
-    base::Json m_work = base::Json::Array(), m_schedules = base::Json::Array();
-    int m_historyLimit = 200, m_jobsLimit = 50;
+    base::Json m_products = base::Json::Array();
+    base::Json m_history = base::Json::Array();
+    base::Json m_jobs = base::Json::Array();
+    base::Json m_work = base::Json::Array();
+    base::Json m_schedules = base::Json::Array();
+    int m_historyLimit = 200;
+    int m_jobsLimit = 50;
     std::optional<Clock::time_point> m_progressAt;
     Listener m_listener;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true); // a listener may destroy the client

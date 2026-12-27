@@ -1,10 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileFetcher.h                                                                       |
+// | Description: One signed fetch command: a file into the owner's downloads folder, checked against |
+// |              the signed size and SHA-256.                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/OutputChunker.h"
+#include "updraft/agent/ScriptChunk.h"
 #include "updraft/agent/ScriptRunner.h"
-#include "updraft/fleet/Command.h"
+#include "updraft/base/Result.h"
+#include "updraft/fleet/Fetch.h"
 #include "updraft/io/Timer.h"
 #include "updraft/transfer/DownloadManager.h"
+#include "updraft/transfer/DownloadProgress.h"
 
 #include <functional>
 #include <memory>
@@ -68,6 +79,8 @@ public:
     std::int64_t lastSeq() const { return m_chunks.seq(); }
 
 private:
+    static std::int64_t nowSec();
+
     std::string dest() const { return m_config.dir + "/" + m_fetch.name; }
 
     void checkExisting();
@@ -91,7 +104,8 @@ private:
     std::thread m_hasher; // compares a file already in place, off the scheduler thread
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     int m_id = 0;
-    std::int64_t m_lastLineAt = -1, m_lastReceived = 0;
+    std::int64_t m_lastLineAt = -1;
+    std::int64_t m_lastReceived = 0;
     bool m_done = false;
     bool m_paused = false;
 };

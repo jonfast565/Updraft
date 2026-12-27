@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Client.h                                                                            |
+// | Description: A WebSocket to a server, on a thread of its own: whole messages both ways, sent in  |
+// |              the order of the calls.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ws_client/Export.h"
 
@@ -47,7 +54,8 @@ public:
     void open(Events events);
     void send(std::string message); // any thread
     std::size_t queued() const;     // bytes handed to send() and not yet to the network
-    // Sends what is queued first, for at most a second. No event comes once it has returned (called from one, that one ends).
+    // Sends what is queued first, for at most a second. No event comes once it has returned (called from one, that one
+    // ends).
     void close();
     void drop();                                           // the same at once, without a goodbye
     int status() const;                                    // the HTTP status that answered, 0 = none

@@ -1,4 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        EnvSnippet.h                                                                        |
+// | Description: What one product sets in the environment on macOS and Linux, and the generated file |
+// |              that holds it: a shell snippet (profile.d) whose second line stores this model as   |
+// |              JSON, or a paths.d list of PATH directories.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/uds_runtime/Export.h"
 
 #include <map>
@@ -31,6 +40,11 @@ public:
     // paths.d: one directory per line (all in `append`).
     static EnvSnippet fromPathsD(std::string_view text);
     std::string toPathsD() const;
+
+private:
+    static std::vector<std::string> strings(const base::Json& a);
+    static base::Json array(const std::vector<std::string>& v);
+    static std::string pathLine(const std::string& dir, bool first);
 };
 
 } // namespace updraft::uds

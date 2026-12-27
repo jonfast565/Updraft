@@ -4,7 +4,9 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Url.h"
+#include "updraft/github/GitHubApi.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/github/GitHubConfig.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
@@ -45,7 +47,8 @@ GitHubPublisher::Reply GitHubPublisher::send(const std::string& verb, const std:
     req.method = verb;
     req.body = std::string(body);
 
-    const auto target = base::Url::parse(url), home = base::Url::parse(m_config.apiBase);
+    const auto target = base::Url::parse(url);
+    const auto home = base::Url::parse(m_config.apiBase);
     // only the token of github.com goes to github.com's own upload host; one of another server never does
     const bool ours = home && home->scheme() == "https" && home->host() == "api.github.com";
     const bool uploads =
@@ -130,19 +133,21 @@ base::Result<std::string> GitHubPublisher::asset(const ReleaseAsset& a) const
         "no answer"
     };
 
-    client.fetchAsset(a,
-                      [&](base::Result<std::string> r)
-                      {
-                          out = std::move(r);
-                          loop.stop();
-                      });
+    const auto callback = [&](base::Result<std::string> r)
+    {
+        out = std::move(r);
+        loop.stop();
+    };
+
+    client.fetchAsset(a, callback);
     loop.run();
     return out;
 }
 
 base::Result<std::vector<GitHubPublisher::Manifest>> GitHubPublisher::manifests(const Repo& repo) const
 {
-    constexpr int kPage = 100, kMaxPages = 50;
+    constexpr int kPage = 100;
+    constexpr int kMaxPages = 50;
     std::vector<Manifest> out;
     for (int page = 1; page <= kMaxPages; ++page)
     {
@@ -168,7 +173,8 @@ base::Result<std::vector<GitHubPublisher::Manifest>> GitHubPublisher::manifests(
                 continue;
             }
 
-            const auto manifest = asset(*m), signature = asset(*s);
+            const auto manifest = asset(*m);
+            const auto signature = asset(*s);
 
             if (!manifest)
             {
@@ -290,12 +296,13 @@ base::Result<std::optional<std::string>> GitHubPublisher::readFile(const Repo& r
     io::CurlHttpClient http(loop);
     GitHubClient gh(apiConfig(), http);
     std::optional<base::Result<FetchedFile>> res;
-    gh.fetchFile({ repo.owner, repo.name }, path, branch, {},
-                 [&](base::Result<FetchedFile> r)
-                 {
-                     res.emplace(std::move(r));
-                     loop.stop();
-                 });
+    const auto callback = [&](base::Result<FetchedFile> r)
+    {
+        res.emplace(std::move(r));
+        loop.stop();
+    };
+
+    gh.fetchFile({ repo.owner, repo.name }, path, branch, {}, callback);
 
     if (!res)
     {

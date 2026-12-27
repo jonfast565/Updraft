@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LocalHold.h                                                                         |
+// | Description: What the person's own mouse and keyboard do while somebody else controls the        |
+// |              desktop: nothing, except that pressing Escape three times gives them back at once.  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/desk/Types.h"
+#include "updraft/desk/Frame.h"
 
 #include <cstdint>
 #include <mutex>
@@ -8,9 +15,9 @@
 namespace updraft::desk
 {
 
-// What the person's own mouse and keyboard do while somebody else controls the desktop: nothing, except that pressing Escape three times
-// gives them back at once. Every backend asks this about each event, so the way out is the same everywhere. It lapses by itself when it
-// is not renewed: a session that hangs locks nobody out.
+// What the person's own mouse and keyboard do while somebody else controls the desktop: nothing, except that pressing
+// Escape three times gives them back at once. Every backend asks this about each event, so the way out is the same
+// everywhere. It lapses by itself when it is not renewed: a session that hangs locks nobody out.
 class UPDRAFT_DESK_EXPORT LocalHold
 {
 public:
@@ -46,7 +53,9 @@ private:
     bool held(Clock::time_point now) const { return m_until > now; }
 
     mutable std::mutex m_lock;
-    Clock::time_point m_until{}, m_since{}, m_firstEscape{};
+    Clock::time_point m_until{};
+    Clock::time_point m_since{};
+    Clock::time_point m_firstEscape{};
     std::set<std::uint32_t>
         m_swallowed; // pressed while it was on: their release goes nowhere either, whenever it comes
     int m_escapes = 0;

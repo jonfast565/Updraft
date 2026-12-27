@@ -1,9 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Chosen.h                                                                            |
+// | Description: The packages of the catalogue this machine has, or is about to get, because         |
+// |              somebody chose them: a person at it, or whoever signed an install.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/ProductConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/Grant.h"
 #include "updraft/state/StateDb.h"
 
 #include <map>
@@ -14,8 +22,9 @@
 namespace updraft::agent
 {
 
-// The packages of the catalogue this machine has, or is about to get, because somebody chose them: a person at it, or whoever signed an install.
-// From then on the agent treats one like a product of agent.json. The rest of the catalogue is only offered.
+// The packages of the catalogue this machine has, or is about to get, because somebody chose them: a person at it, or
+// whoever signed an install. From then on the agent treats one like a product of agent.json. The rest of the catalogue
+// is only offered.
 class UPDRAFT_AGENT_EXPORT Chosen
 {
 public:
@@ -46,7 +55,8 @@ public:
     // Entries stay where they are until forgotten: an address may be kept as long as a job runs.
     const Entry* find(const std::string& id) const;
     std::vector<const Entry*> all() const;
-    // Chosen now, or once more: by the fleet wins over by a person. `systemName`: for this machine's package manager, "" = a release.
+    // Chosen now, or once more: by the fleet wins over by a person. `systemName`: for this machine's package manager,
+    // "" = a release.
     const Entry* add(const Catalog::Package& p, const Grant& g, By by, const std::string& systemName,
                      base::TimePoint now);
     void setSystemVersion(const std::string& id, const std::string& version);

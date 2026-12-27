@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TaskRunner.h                                                                        |
+// | Description: Runs the scheduled scripts of this machine (fleet::TaskBook) when they are due.     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
+#include "updraft/fleet/ScheduledTask.h"
 #include "updraft/fleet/TaskBook.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
@@ -10,8 +17,9 @@
 namespace updraft::agent
 {
 
-// Runs the scheduled scripts of this machine (fleet::TaskBook) when they are due. Before every run it asks again whether the people who
-// signed one still may, and what the machine's owner allows now. One script runs at a time: a task waits for its turn inside its slot.
+// Runs the scheduled scripts of this machine (fleet::TaskBook) when they are due. Before every run it asks again
+// whether the people who signed one still may, and what the machine's owner allows now. One script runs at a time: a
+// task waits for its turn inside its slot.
 class UPDRAFT_AGENT_EXPORT TaskRunner
 {
 public:

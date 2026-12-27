@@ -37,7 +37,8 @@ std::string DiskImage::defaultTool()
 #endif
 }
 
-// Every file it is made of has to be the image itself: a backing file, a data file and a VMware extent all show up as another one.
+// Every file it is made of has to be the image itself: a backing file, a data file and a VMware extent all show up as
+// another one.
 bool DiskImage::refersElsewhere(const Json& info, const std::string& file, int depth)
 {
     if (depth > 8)
@@ -47,11 +48,12 @@ bool DiskImage::refersElsewhere(const Json& info, const std::string& file, int d
 
     if (info.isArray())
     {
-        return std::any_of(info.array().begin(), info.array().end(),
-                           [&](const Json& e)
-                           {
-                               return refersElsewhere(e, file, depth + 1);
-                           });
+        const auto matches = [&](const Json& e)
+        {
+            return refersElsewhere(e, file, depth + 1);
+        };
+
+        return std::any_of(info.array().begin(), info.array().end(), matches);
     }
 
     for (const auto& [key, value] : info.object())
@@ -154,8 +156,8 @@ DiskImage::Problem DiskImage::write(const std::string& file, const std::string& 
         };
     }
 
-    const std::int64_t free = Fs::freeBytes(Fs::utf8(Fs::path(target).parent_path())),
-                       needed = size.file + VmSnapshots::kReserveBytes;
+    const std::int64_t free = Fs::freeBytes(Fs::utf8(Fs::path(target).parent_path()));
+    const std::int64_t needed = size.file + VmSnapshots::kReserveBytes;
     if (free >= 0 && free < needed)
     {
         return

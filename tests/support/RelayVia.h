@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RelayVia.h                                                                          |
+// | Description: Which live transport machine and console use in a session suite, chosen by an       |
+// |              environment variable.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Which transports a session suite uses: UPDRAFT_TEST_RELAY="<machine>,<console>", each websocket, sse or poll. The same
-// suites run once for each choice in tests/CMakeLists.txt. Unset: whatever works, which is a WebSocket.
-#include "updraft/live/Messages.h"
+// Which transports a session suite uses: UPDRAFT_TEST_RELAY="<machine>,<console>", each websocket, sse or poll. The
+// same suites run once for each choice in tests/CMakeLists.txt. Unset: whatever works, which is a WebSocket.
+#include "updraft/live/Transport.h"
+#include "updraft/live/Transports.h"
 
 #include <cstdlib>
 #include <string>

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        JoiningDesk.h                                                                       |
+// | Description: "Joining" on the Machines page without its window: which machines came in and whose |
+// |              keys a person is sure of, and the codes they come with.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/JoinCodeForm.h"
@@ -6,8 +13,9 @@
 namespace updraft::fleet_ui
 {
 
-// "Joining" on the Machines page without its window: which machines came in and whose keys a person is sure of, and the codes they come
-// with. What it says about a key was checked on this computer (JoinDesk); the server's word alone never reads as "vouched for".
+// "Joining" on the Machines page without its window: which machines came in and whose keys a person is sure of, and the
+// codes they come with. What it says about a key was checked on this computer (JoinDesk); the server's word alone never
+// reads as "vouched for".
 class UPDRAFT_FLEET_UI_EXPORT JoiningDesk : public QObject
 {
     Q_OBJECT
@@ -190,8 +198,11 @@ private:
     struct Asked
     {
         QString id;
-        std::string key, name;
+        std::string key;
+        std::string name;
     }; // what a person was asked about: only this is vouched for
+
+    static QString q(const std::string& s);
 
     Asked askedNow(const QString& id) const;
     bool stands(const Asked& was) const;
@@ -222,7 +233,9 @@ private:
     LiveTimer m_live;
     SureQuestion::Ask m_ask;
     PickModel m_names;
-    QString m_chosen, m_search, m_given;
+    QString m_chosen;
+    QString m_search;
+    QString m_given;
     Asked m_asked;        // the machine whose key is being compared
     QList<Asked> m_named; // those whose names are being looked at
     bool m_any = false;   // there is something, whatever the search hides

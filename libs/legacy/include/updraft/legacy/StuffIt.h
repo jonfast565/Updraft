@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        StuffIt.h                                                                           |
+// | Description: A StuffIt archive (.sit), as Mac programs were packed until about 2005: files with  |
+// |              both of their forks, in folders.                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
-#include "updraft/legacy/Host.h"
+#include "updraft/legacy/Stream.h"
 
 #include <cstdint>
 #include <functional>
@@ -11,8 +18,9 @@
 namespace updraft::legacy
 {
 
-// A StuffIt archive (.sit), as Mac programs were packed until about 2005: files with both of their forks, in folders. Our own
-// reader for the layout of StuffIt 1.5 to 4 and that of StuffIt 5 to 7. It reads forwards only and trusts nothing it reads.
+// A StuffIt archive (.sit), as Mac programs were packed until about 2005: files with both of their forks, in folders.
+// Our own reader for the layout of StuffIt 1.5 to 4 and that of StuffIt 5 to 7. It reads forwards only and trusts
+// nothing it reads.
 class UPDRAFT_LEGACY_EXPORT StuffIt
 {
 public:
@@ -20,10 +28,14 @@ public:
     {
         std::vector<std::string> path; // the folders, then its own name; in the archive's characters (MacRoman)
         bool folder = false;
-        std::uint32_t type = 0, creator = 0; // four characters each: 'APPL'
+        // four characters each: 'APPL'
+        std::uint32_t type = 0;
+        std::uint32_t creator = 0;
         std::uint16_t finderFlags = 0;
-        std::uint32_t modified = 0;                   // seconds since 1904, local time
-        std::uint32_t dataSize = 0, resourceSize = 0; // unpacked
+        std::uint32_t modified = 0; // seconds since 1904, local time
+                                    // unpacked
+        std::uint32_t dataSize = 0;
+        std::uint32_t resourceSize = 0;
     };
     enum class Fork
     {
@@ -31,8 +43,8 @@ public:
         Data
     };
 
-    // Who writes the files. Folders come before what is in them; a file is begun, then its resource fork and its data fork
-    // are opened when they are not empty, then it is ended.
+    // Who writes the files. Folders come before what is in them; a file is begun, then its resource fork and its data
+    // fork are opened when they are not empty, then it is ended.
     class UPDRAFT_LEGACY_EXPORT Sink
     {
     public:

@@ -2,6 +2,9 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
+#include "updraft/model/DocumentKind.h"
+#include "updraft/model/KeyFingerprint.h"
+#include "updraft/model/Signature.h"
 
 #include <algorithm>
 
@@ -10,147 +13,6 @@ namespace updraft
 
 using base::Crypto;
 using base::Json;
-
-namespace
-{
-
-struct KindName
-{
-    DocumentKind kind;
-    const char* name;
-};
-
-constexpr KindName kKinds[] =
-{
-    {
-        DocumentKind::Trust,
-        "trust"
-    },
-    {
-        DocumentKind::Root,
-        "root"
-    },
-    {
-        DocumentKind::Policy,
-        "policy"
-    },
-    {
-        DocumentKind::Release,
-        "release"
-    },
-    {
-        DocumentKind::Command,
-        "command"
-    },
-    {
-        DocumentKind::Request,
-        "request"
-    },
-    {
-        DocumentKind::Machine,
-        "machine"
-    },
-    {
-        DocumentKind::Proof,
-        "proof"
-    },
-    {
-        DocumentKind::Vouch,
-        "vouch"
-    },
-    {
-        DocumentKind::Settings,
-        "settings"
-    },
-    {
-        DocumentKind::Session,
-        "session"
-    },
-    {
-        DocumentKind::Output,
-        "output"
-    },
-    {
-        DocumentKind::Nearby,
-        "nearby"
-    },
-    {
-        DocumentKind::Package,
-        "package"
-    },
-    {
-        DocumentKind::Activation,
-        "activation"
-    },
-    {
-        DocumentKind::Catalog,
-        "catalog"
-    },
-    {
-        DocumentKind::Grant,
-        "grant"
-    },
-    {
-        DocumentKind::StepBack,
-        "step-back"
-    }
-};
-
-std::string signedBytes(DocumentKind kind, std::string_view document)
-{
-    std::string text = "updraft-" + Signature::kindName(kind) + "-v1\n";
-    text += document;
-    return text;
-}
-
-} // namespace
-
-std::string KeyFingerprint::of(std::string_view rawPublicKey)
-{
-    return Crypto::sha256Hex(rawPublicKey);
-}
-
-bool KeyFingerprint::valid(std::string_view f)
-{
-    return f.size() == kLength && std::all_of(f.begin(), f.end(),
-                                              [](char c)
-                                              {
-                                                  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                                              });
-}
-
-std::string KeyFingerprint::shortForm(std::string_view f)
-{
-    return std::string(f.substr(0, 16));
-}
-
-std::string Signature::kindName(DocumentKind kind)
-{
-    const auto it = std::find_if(std::begin(kKinds), std::end(kKinds),
-                                 [kind](const KindName& k)
-                                 {
-                                     return k.kind == kind;
-                                 });
-    return it == std::end(kKinds) ? std::string() : it->name;
-}
-
-std::optional<Signature> Signature::make(DocumentKind kind, std::string_view document, std::string_view secretKey)
-{
-    if (secretKey.size() != Crypto::kSecretKeyBytes)
-    {
-        return std::nullopt;
-    }
-
-    const std::string_view publicKey = secretKey.substr(secretKey.size() - Crypto::kPublicKeyBytes);
-    const Signature s{ KeyFingerprint::of(publicKey), Crypto::sign(signedBytes(kind, document), secretKey) };
-    // a damaged key can hold a public half that is not the secret half's: its signatures would name the wrong key
-    return s.verify(kind, document, publicKey) ? std::optional(s) : std::nullopt;
-}
-
-bool Signature::verify(DocumentKind kind, std::string_view document, std::string_view publicKey) const
-{
-    return KeyFingerprint::of(publicKey) == key && Crypto::verify(signedBytes(kind, document), signature, publicKey);
-}
 
 std::optional<Signatures> Signatures::read(const Json& all, std::string* why)
 {
@@ -183,11 +45,12 @@ std::optional<Signatures> Signatures::read(const Json& all, std::string* why)
             return fail("malformed signature");
         }
 
-        if (std::any_of(out.list.begin(), out.list.end(),
-                        [&](const Signature& s)
-                        {
-                            return s.key == key;
-                        }))
+        const auto hasKey = [&](const Signature& s)
+        {
+            return s.key == key;
+        };
+
+        if (std::any_of(out.list.begin(), out.list.end(), hasKey))
         {
             return fail("one key signed twice");
         }

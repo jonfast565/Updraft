@@ -1,101 +1,17 @@
 #include "updraft/accounts/OidcProvider.h"
 
+#include "OidcJson.h"
+#include "updraft/accounts/IdToken.h"
+#include "updraft/accounts/OidcDiscovery.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
-
-#include <algorithm>
 
 namespace updraft::accounts
 {
 
 using base::Json;
 using base::Url;
-
-namespace
-{
-
-constexpr base::JsonParseOptions kShallow
-{
-    12,
-    true
-};
-
-// Whether `list` (an optional array in the discovery document) names `v`; `def` when there is no list.
-bool offers(const Json& list, std::string_view v, bool def)
-{
-    if (list.isNull())
-    {
-        return def;
-    }
-
-    return std::any_of(list.array().begin(), list.array().end(),
-                       [&](const Json& e)
-                       {
-                           return e.asString() == v;
-                       });
-}
-
-} // namespace
-
-std::optional<OidcDiscovery> OidcDiscovery::parse(std::string_view json, const std::string& issuer, bool loopbackHttp,
-                                                  std::string* why)
-{
-    const auto refuse = [why](const char* text)
-    {
-        *why = text;
-        return std::nullopt;
-    };
-
-    const auto j = Json::parse(json, nullptr, kShallow);
-
-    if (!j || !j->isObject())
-    {
-        return refuse("the provider's discovery document is not JSON");
-    }
-
-    if ((*j)["issuer"].asString() != issuer)
-    {
-        return refuse("the provider's discovery document names another issuer");
-    }
-
-    OidcDiscovery d;
-    d.authorize = (*j)["authorization_endpoint"].asString();
-    d.token = (*j)["token_endpoint"].asString();
-    d.keys = (*j)["jwks_uri"].asString();
-    d.endSession = (*j)["end_session_endpoint"].asString();
-    d.revoke = (*j)["revocation_endpoint"].asString();
-
-    for (const std::string* u : { &d.authorize, &d.token, &d.keys })
-    {
-        if (!SsoConfig::safeUrl(*u, loopbackHttp, true))
-        {
-            return refuse("the provider's discovery document has an address that is not plain https");
-        }
-    }
-
-    for (std::string* u : { &d.endSession, &d.revoke })
-    {
-        if (!SsoConfig::safeUrl(*u, loopbackHttp, true))
-        {
-            u->clear();
-        }
-    }
-
-    if (!offers((*j)["response_types_supported"], "code", true))
-    {
-        return refuse("the provider does not offer the authorization code flow");
-    }
-
-    if (!offers((*j)["code_challenge_methods_supported"], "S256", true))
-    {
-        return refuse("the provider does not offer PKCE with S256");
-    }
-
-    d.offlineAccess = offers((*j)["scopes_supported"], "offline_access", false);
-    d.secretInBody = offers((*j)["token_endpoint_auth_methods_supported"], "client_secret_post", false);
-    return d;
-}
 
 std::string OidcProvider::field(const std::string& name, const std::string& value)
 {
@@ -160,7 +76,8 @@ std::optional<KeySet> OidcProvider::keys(std::string* why)
     return fetchKeys(d->keys, why);
 }
 
-// A token named a key that is not in the set. How old the set is says nothing: a provider signs with a new key from one moment to the next.
+// A token named a key that is not in the set. How old the set is says nothing: a provider signs with a new key from one
+// moment to the next.
 // `asked` is false when it was asked for that only just now, and what is known may be too old to judge by.
 std::optional<KeySet> OidcProvider::newKeys(bool* asked, std::string* why)
 {
@@ -281,7 +198,8 @@ OidcProvider::Tokens OidcProvider::redeem(const std::string& code, const std::st
                     nonce);
 }
 
-// The renewed token must be about the same person. One without an ID token proves too little about their groups: refused.
+// The renewed token must be about the same person. One without an ID token proves too little about their groups:
+// refused.
 OidcProvider::Tokens OidcProvider::renew(const std::string& refreshToken, const std::string& subject)
 {
     Tokens t = exchange("grant_type=refresh_token&" + field("refresh_token", refreshToken), std::nullopt);
@@ -305,7 +223,7 @@ OidcProvider::Tokens OidcProvider::exchange(std::string form, const std::optiona
     }
 
     const auto reply = m_fetch(post(*d, d->token, std::move(form)));
-    const auto j = Json::parse(reply.body, nullptr, kShallow);
+    const auto j = Json::parse(reply.body, nullptr, OidcJson::kShallow);
 
     if (reply.status == 0 || reply.status >= 500 || !j || !j->isObject())
     {
@@ -314,7 +232,8 @@ OidcProvider::Tokens OidcProvider::exchange(std::string form, const std::optiona
 
     if (reply.status != 200)
     {
-        // the grant is dead (the person was disabled, signed out or has to act); anything else is about this server's set-up
+        // the grant is dead (the person was disabled, signed out or has to act); anything else is about this server's
+        // set-up
         const std::string& error = (*j)["error"].asString();
         const bool person = error == "invalid_grant" || error == "interaction_required" || error == "login_required" ||
                             error == "consent_required" || error == "access_denied";

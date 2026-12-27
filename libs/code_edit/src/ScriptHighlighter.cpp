@@ -1,6 +1,9 @@
 #include "updraft/code_edit/ScriptHighlighter.h"
+
+#include "updraft/code_edit/ScriptLineData.h"
 #include "updraft/ui_style/Theme.h"
 
+#include <QFont>
 #include <QGuiApplication>
 #include <QMap>
 #include <QTextBlock>
@@ -10,27 +13,9 @@ namespace updraft::code_edit
 
 using T = ScriptToken;
 
-namespace
-{
-
-std::u16string_view view(const QString& s)
+std::u16string_view ScriptHighlighter::view(const QString& s)
 {
     return { reinterpret_cast<const char16_t*>(s.utf16()), std::size_t(s.size()) };
-}
-
-}
-
-ScriptToken ScriptLineData::at(int column) const
-{
-    for (const ScriptSpan& s : spans)
-    {
-        if (column >= s.offset && column < s.offset + s.length)
-        {
-            return s.kind;
-        }
-    }
-
-    return T::Plain;
 }
 
 ScriptHighlighter::ScriptHighlighter(QTextDocument* doc)
@@ -71,8 +56,10 @@ QTextCharFormat ScriptHighlighter::formatFor(ScriptToken kind, bool dark)
 {
     struct C
     {
-        const char *light, *dark;
-        bool bold, italic;
+        const char* light;
+        const char* dark;
+        bool bold;
+        bool italic;
     };
 
     static const QMap<ScriptToken, C> table =

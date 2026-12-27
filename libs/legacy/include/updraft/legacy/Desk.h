@@ -1,13 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Desk.h                                                                              |
+// | Description: A signed desktop command, from the settings that allow it to the end of the         |
+// |              session: what DeskBroker and the tray app are for the agent.                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
+#include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/SentCommand.h"
+#include "updraft/fleet/SerialsJson.h"
+#include "updraft/fleet/VerifiedCommand.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/DeskLink.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Screen.h"
 #include "updraft/legacy/State.h"
-#include "updraft/sealed/Channel.h"
+#include "updraft/sealed/Handshake.h"
 
 #include <cstdint>
 #include <functional>
@@ -19,8 +31,9 @@ namespace updraft::legacy
 
 class DeskSession;
 
-// A signed desktop command, from the settings that allow it to the end of the session: what DeskBroker and the tray app are for the
-// agent. Nothing else runs here meanwhile, but for the system and all other programs, whenever Screen::idle lets them.
+// A signed desktop command, from the settings that allow it to the end of the session: what DeskBroker and the tray app
+// are for the agent. Nothing else runs here meanwhile, but for the system and all other programs, whenever Screen::idle
+// lets them.
 class UPDRAFT_LEGACY_EXPORT Desk
 {
 public:
@@ -30,10 +43,13 @@ public:
 
     struct End
     {
-        std::string outcome, code, detail;
+        std::string outcome;
+        std::string code;
+        std::string detail;
     }; // `detail`: for the history here and there, never what was typed
 
-    // `signing`: seconds this computer needed for its last signature. Every request of a session has one, and the viewer takes 12 seconds of silence for the end.
+    // `signing`: seconds this computer needed for its last signature. Every request of a session has one, and the
+    // viewer takes 12 seconds of silence for the end.
     Desk(Host& host, const Config::Desktop& config, const State& state, std::string machine, std::int64_t signing = 0)
         : m_host(host),
           m_config(config),
@@ -44,13 +60,18 @@ public:
 
     End run(const fleet::Command& command, const fleet::ApprovedBy& by, const std::string& ticket, const Relay& relay);
 
-    // This computer's key pair for one session. No random number of an old system is good enough for one, so it is worked out from the
-    // computer's own secret and what only this session has. `counter`: of the last request, so not even a computer that was put back to an
-    // earlier day has the same twice. It has no forward secrecy: who gets the secret later can open what was recorded.
+    // This computer's key pair for one session. No random number of an old system is good enough for one, so it is
+    // worked out from the computer's own secret and what only this session has. `counter`: of the last request, so not
+    // even a computer that was put back to an earlier day has the same twice. It has no forward secrecy: who gets the
+    // secret later can open what was recorded.
     struct Seed
     {
-        std::string_view secret, session, account, viewerKey;
-        std::int64_t serial = 0, counter = 0;
+        std::string_view secret;
+        std::string_view session;
+        std::string_view account;
+        std::string_view viewerKey;
+        std::int64_t serial = 0;
+        std::int64_t counter = 0;
     };
 
     static sealed::Handshake::KeyPair keysFor(const Seed& s);
@@ -59,6 +80,9 @@ private:
     static constexpr int kHold = 400;             // milliseconds a request may wait at the relay for something to say
     static constexpr std::uint64_t kLost = 12000; // without an answer from the relay
     static constexpr std::int64_t kTooSlow = 8;   // seconds for a signature
+
+    static bool controls(const fleet::Command& c);
+
     std::string refusal(const fleet::Command& c) const;
     std::string asked(const fleet::Command& c, const fleet::ApprovedBy& by); // the person here: "" = they allowed it
     static std::string what(const fleet::Command& c);

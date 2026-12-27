@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WakePlan.h                                                                          |
+// | Description: Which machine sends which Wake-on-LAN packets, worked out from the fleet server's   |
+// |              answer to GET /admin/wake.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Wake.h"
 
@@ -7,20 +14,26 @@
 namespace updraft::fleet
 {
 
-// Which machine sends which Wake-on-LAN packets, worked out from the fleet server's answer to GET /admin/wake. The console
-// and updraftctl sign one command for each Send; the server only said what machines reported about themselves.
+// Which machine sends which Wake-on-LAN packets, worked out from the fleet server's answer to GET /admin/wake. The
+// console and updraftctl sign one command for each Send; the server only said what machines reported about themselves.
 struct UPDRAFT_FLEET_EXPORT WakePlan
 {
     struct Send
     {
-        std::string network, sender, senderName; // the machine that sends, online and on that network
+        // the machine that sends, online and on that network
+        std::string network;
+        std::string sender;
+        std::string senderName;
         Wake wake;
         std::vector<std::string> machines; // whom it is for
     };
 
     struct Missing
     {
-        std::string machine, name, why; // "Lobby PC", "has not reported how to wake it (report.wake)"
+        // "Lobby PC", "has not reported how to wake it (report.wake)"
+        std::string machine;
+        std::string name;
+        std::string why;
     };
 
     std::vector<Send> sends;
@@ -31,6 +44,8 @@ struct UPDRAFT_FLEET_EXPORT WakePlan
 
 private:
     void add(const base::Json& machine);
+
+    static std::string nameOf(const base::Json& m);
 };
 
 } // namespace updraft::fleet

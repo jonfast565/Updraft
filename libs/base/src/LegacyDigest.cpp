@@ -6,16 +6,13 @@
 namespace updraft::base
 {
 
-namespace
-{
-
-std::uint32_t rotl(std::uint32_t x, int n)
+std::uint32_t LegacyDigest::rotl(std::uint32_t x, int n)
 {
     return (x << n) | (x >> (32 - n));
 }
 
 // The message padded to whole 64-byte blocks, its bit length appended little- or big-endian.
-std::string padded(std::string_view data, bool bigEndianLength)
+std::string LegacyDigest::padded(std::string_view data, bool bigEndianLength)
 {
     std::string m(data);
     const std::uint64_t bits = std::uint64_t(data.size()) * 8;
@@ -34,7 +31,7 @@ std::string padded(std::string_view data, bool bigEndianLength)
     return m;
 }
 
-std::uint32_t word(const std::string& m, std::size_t at, bool bigEndian)
+std::uint32_t LegacyDigest::word(const std::string& m, std::size_t at, bool bigEndian)
 {
     std::uint32_t w = 0;
 
@@ -46,15 +43,13 @@ std::uint32_t word(const std::string& m, std::size_t at, bool bigEndian)
     return w;
 }
 
-void put(std::string& out, std::uint32_t v, bool bigEndian)
+void LegacyDigest::put(std::string& out, std::uint32_t v, bool bigEndian)
 {
     for (int i = 0; i < 4; ++i)
     {
         out += char(v >> (8 * (bigEndian ? 3 - i : i)));
     }
 }
-
-} // namespace
 
 std::string LegacyDigest::md5(std::string_view data)
 {
@@ -101,7 +96,10 @@ std::string LegacyDigest::md5(std::string_view data)
             w[i] = word(m, block + std::size_t(i) * 4, false);
         }
 
-        std::uint32_t a = h[0], b = h[1], c = h[2], d = h[3];
+        std::uint32_t a = h[0];
+        std::uint32_t b = h[1];
+        std::uint32_t c = h[2];
+        std::uint32_t d = h[3];
 
         for (int i = 0; i < 64; ++i)
         {
@@ -171,11 +169,16 @@ std::string LegacyDigest::sha1(std::string_view data)
             w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
         }
 
-        std::uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+        std::uint32_t a = h[0];
+        std::uint32_t b = h[1];
+        std::uint32_t c = h[2];
+        std::uint32_t d = h[3];
+        std::uint32_t e = h[4];
 
         for (int i = 0; i < 80; ++i)
         {
-            std::uint32_t f, k;
+            std::uint32_t f;
+            std::uint32_t k;
 
             if (i < 20)
             {

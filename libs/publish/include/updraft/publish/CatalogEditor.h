@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CatalogEditor.h                                                                     |
+// | Description: Edits catalog.json, the software a fleet offers.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
@@ -13,15 +19,15 @@
 namespace updraft::publish
 {
 
-// Edits catalog.json, the software a fleet offers. Every change checks the whole catalogue with the agent's own parser: it returns "" or
-// why not, and then nothing has changed. `finish()` gives it the next serial and signs it.
+// Edits catalog.json, the software a fleet offers. Every change checks the whole catalogue with the agent's own parser:
+// it returns "" or why not, and then nothing has changed. `finish()` gives it the next serial and signs it.
 class UPDRAFT_PUBLISH_EXPORT CatalogEditor
 {
 public:
     static base::Result<CatalogEditor> parse(std::string_view json); // "": a new one, with the usual categories
 
-    // A new package, or a newer grant for one that is there. Only a grant that a person signed who may (right `grant`) gets in, and never one
-    // that is older than what is there: a machine would not take it.
+    // A new package, or a newer grant for one that is there. Only a grant that a person signed who may (right `grant`)
+    // gets in, and never one that is older than what is there: a machine would not take it.
     std::string grant(const std::string& text, const std::string& signatures, const Trust& trust, base::TimePoint now);
     // What people read and who gets it: any member of a package but its id and grant; null takes one away.
     std::string describe(const std::string& package, const base::Json& fields);
@@ -39,7 +45,8 @@ public:
 
     struct Signed
     {
-        std::string json, signature;
+        std::string json;
+        std::string signature;
         std::int64_t serial = 0;
     };
 

@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/OutputFeed.h"
-#include "updraft/fleet_ui/JobControls.h"
+
 #include "updraft/fleet/Collect.h"
+#include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ResultText.h"
 #include "updraft/qt_convert/QtJson.h"
@@ -17,12 +18,13 @@ OutputFeed::OutputFeed(QtFleetClient* client, QObject* parent)
     : QObject(parent),
       m_client(client)
 {
-    connect(client, &QtFleetClient::keysChanged, this,
-            [this](bool given)
-            {
-                m_tried = m_tried || given;
-                again();
-            });
+    const auto onKeysChanged = [this](bool given)
+    {
+        m_tried = m_tried || given;
+        again();
+    };
+
+    connect(client, &QtFleetClient::keysChanged, this, onKeysChanged);
 }
 
 void OutputFeed::show(const QString& command, const QString& machine)
@@ -83,63 +85,64 @@ void OutputFeed::fetch()
         QStringLiteral("%1?machine=%2&after=%3")
             .arg(QString::fromStdString(PageReader::outputPath(m_command.toStdString(), m_automatic)), m_machine)
             .arg(m_after);
-    m_client->poll(path,
-                   [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
-                   {
-                       if (!self || generation != m_generation)
-                       {
-                           return;
-                       }
+    auto done = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
+    {
+        if (!self || generation != m_generation)
+        {
+            return;
+        }
 
-                       m_inFlight = false;
+        m_inFlight = false;
 
-                       const bool doubt =
-                           body.value(u"automatic").toBool() || body.value(u"sealed").toString() == u"unproven";
-                       if (status == 200 && doubt && !m_judged)
-                       {
-                           return askWhoApproved();
-                       }
+        const bool doubt = body.value(u"automatic").toBool() || body.value(u"sealed").toString() == u"unproven";
+        if (status == 200 && doubt && !m_judged)
+        {
+            return askWhoApproved();
+        }
 
-                       if (status == 200)
-                       {
-                           return take(body);
-                       }
+        if (status == 200)
+        {
+            return take(body);
+        }
 
-                       m_final = status == 403; // the role may not read this
-                       const QString message = body.value(u"message").toString();
-                       m_problem = !message.isEmpty() ? message
-                                   : status == 0      ? tr("The fleet server can't be reached.")
-                                                      : tr("The output can't be loaded.");
-                       emit changed();
-                   });
+        m_final = status == 403; // the role may not read this
+        const QString message = body.value(u"message").toString();
+        m_problem = !message.isEmpty() ? message
+                    : status == 0      ? tr("The fleet server can't be reached.")
+                                       : tr("The output can't be loaded.");
+        emit changed();
+    };
+
+    m_client->poll(path, std::move(done));
 }
 
-// The server calls it automatic, or shows clear text. That is only the reason to look: what was approved, and by whom, decides how it is read.
+// The server calls it automatic, or shows clear text. That is only the reason to look: what was approved, and by whom,
+// decides how it is read.
 void OutputFeed::askWhoApproved()
 {
     m_inFlight = true;
-    m_client->poll(QString::fromStdString(PageReader::envelopePath(m_command.toStdString())),
-                   [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
-                   {
-                       if (!self || generation != m_generation)
-                       {
-                           return;
-                       }
+    auto done = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
+    {
+        if (!self || generation != m_generation)
+        {
+            return;
+        }
 
-                       m_inFlight = false;
-                       m_judged = status != 0 && status < 500;
+        m_inFlight = false;
+        m_judged = status != 0 && status < 500;
 
-                       if (!m_judged)
-                       {
-                           m_problem = tr("The output can't be loaded.");
-                           emit changed();
-                           return;
-                       }
+        if (!m_judged)
+        {
+            m_problem = tr("The output can't be loaded.");
+            emit changed();
+            return;
+        }
 
-                       m_automatic =
-                           status == 200 && m_client->automatic(m_command.toStdString(), QtJson::fromQt(body));
-                       fetch();
-                   });
+        m_automatic = status == 200 && m_client->automatic(m_command.toStdString(), QtJson::fromQt(body));
+        fetch();
+    };
+
+    m_client->poll(QString::fromStdString(PageReader::envelopePath(m_command.toStdString())), std::move(done));
 }
 
 void OutputFeed::take(const QJsonObject& page)

@@ -2,12 +2,14 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet/SealedScript.h"
 #include "updraft/legacy/Collector.h"
 #include "updraft/legacy/Engine.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/model/MachineKey.h"
+#include "updraft/model/SealedFiles.h"
 #include "updraft/model/SealedOutput.h"
 
 #include <algorithm>
@@ -27,13 +29,15 @@ namespace
 constexpr const char* kOldSystem = "old-system";
 constexpr std::size_t kFilePiece = 15000; // as the agent's: a multiple of 3, so the pieces' base64 joins up
 
-bool has(const std::vector<std::string>& all, const std::string& one)
+} // namespace
+
+bool Commands::has(const std::vector<std::string>& all, const std::string& one)
 {
     return std::find(all.begin(), all.end(), one) != all.end();
 }
 
 // A batch file that ends its lines in LF confuses COMMAND.COM.
-std::string fileBytes(const std::string& interpreter, const std::string& body)
+std::string Commands::fileBytes(const std::string& interpreter, const std::string& body)
 {
     if (interpreter != "cmd")
     {
@@ -42,8 +46,6 @@ std::string fileBytes(const std::string& interpreter, const std::string& body)
 
     return base::Text::replaceAll(base::Text::replaceAll(body, "\r\n", "\n"), "\n", "\r\n");
 }
-
-} // namespace
 
 void Commands::describe(Json* report) const
 {
@@ -124,7 +126,8 @@ void Commands::interrupted(const std::string& version)
 
     for (const std::string& id : std::exchange(mine.open, {}))
     {
-        const bool itself = id == mine.replacing, there = itself && version == mine.replacingWith;
+        const bool itself = id == mine.replacing;
+        const bool there = itself && version == mine.replacingWith;
         m_state.report(Json()
                            .set("type", "command_result")
                            .set("machine", m_machine)
@@ -149,7 +152,8 @@ void Commands::run(const Updates& updates)
         const Outcome o = obey(w, updates, &result);
 
         if (o.outcome.empty())
-        { // this client is being replaced: the next one tells
+        {
+            // this client is being replaced: the next one tells
             m_state.commands.replacing = w.command.id;
             m_state.commands.replacingWith = o.code;
             std::string why;
@@ -231,15 +235,14 @@ Commands::Outcome Commands::obey(Waiting& w, const Updates& updates, Json* resul
 std::string Commands::open(fleet::Command* c) const
 {
     const State::Member& me = m_state.member;
-    return fleet::SealedScript::openIn(
-        c,
-        [this, &me](std::string_view about, std::string_view letter)
-        {
-            auto now = SealedLetter::open(me.key, about, letter);
-            const bool older = !now.mine && !me.before.empty() && MachineKey::beforeOpens(me.made, m_host.now());
-            return older ? SealedLetter::open(me.before, about, letter) : now;
-        },
-        nullptr);
+    const auto l1 = [this, &me](std::string_view about, std::string_view letter)
+    {
+        auto now = SealedLetter::open(me.key, about, letter);
+        const bool older = !now.mine && !me.before.empty() && MachineKey::beforeOpens(me.made, m_host.now());
+        return older ? SealedLetter::open(me.before, about, letter) : now;
+    };
+
+    return fleet::SealedScript::openIn(c, l1, nullptr);
 }
 
 std::string Commands::scriptRefusal(const fleet::Script& s, std::string* file) const
@@ -261,11 +264,12 @@ std::string Commands::scriptRefusal(const fleet::Script& s, std::string* file) c
         return language ? language->missingCode : "interpreter";
     }
 
-    if (std::any_of(s.checks.begin(), s.checks.end(),
-                    [](const ScriptCheck& c)
-                    {
-                        return c.kind == ScriptCheck::Kind::Program;
-                    }))
+    const auto hasKind = [](const ScriptCheck& c)
+    {
+        return c.kind == ScriptCheck::Kind::Program;
+    };
+
+    if (std::any_of(s.checks.begin(), s.checks.end(), hasKind))
     {
         return kOldSystem;
     }
@@ -303,15 +307,17 @@ std::string Commands::printed(const std::string& file, std::int64_t* bytes) cons
 Commands::Outcome Commands::script(const Waiting& w, Json* result)
 {
     const fleet::Script& s = w.command.script;
-    std::string file, why;
+    std::string file;
+    std::string why;
 
     if (const std::string no = scriptRefusal(s, &file); !no.empty())
     {
         return { "refused", no };
     }
 
-    const std::string work = m_host.paths().join(m_folder, "work"), said = m_host.paths().join(work, "output.txt"),
-                      bytes = fileBytes(s.interpreter, s.body);
+    const std::string work = m_host.paths().join(m_folder, "work");
+    const std::string said = m_host.paths().join(work, "output.txt");
+    const std::string bytes = fileBytes(s.interpreter, s.body);
     m_host.working("Running a script by " + w.by.describe());
     RunResult r;
     m_host.remove(said);
@@ -363,12 +369,12 @@ Commands::Outcome Commands::script(const Waiting& w, Json* result)
 
     for (const ScriptCheck& c : s.checks)
     {
-        const bool holds = c.holds(ended, r.exitCode, text,
-                                   [this](const std::string& path)
-                                   {
-                                       return Files::exists(m_host, path);
-                                   })
-                               .value_or(false);
+        const auto exists = [this](const std::string& path)
+        {
+            return Files::exists(m_host, path);
+        };
+
+        const bool holds = c.holds(ended, r.exitCode, text, exists).value_or(false);
         checks.push(Json().set("name", c.name).set("pass", holds));
         pass = pass && holds;
     }
@@ -394,8 +400,6 @@ Commands::Outcome Commands::script(const Waiting& w, Json* result)
         .set("checks", std::move(checks));
     return o;
 }
-
-// ---------------------------------------------------------------- scripts with times of their own
 
 bool Commands::keepTasks()
 {
@@ -537,8 +541,6 @@ void Commands::runTask(const fleet::ScheduledTask& task)
     finish(run, o, std::move(result));
 }
 
-// ---------------------------------------------------------------- messages
-
 Commands::Outcome Commands::message(const Waiting& w)
 {
     if (!m_config.messages)
@@ -576,11 +578,12 @@ void Commands::tellPeople()
             continue;
         }
 
-        std::erase_if(m_state.messages,
-                      [&m](const State::Message& one)
-                      {
-                          return one.id == m.id;
-                      });
+        const auto hasId = [&m](const State::Message& one)
+        {
+            return one.id == m.id;
+        };
+
+        std::erase_if(m_state.messages, hasId);
         tell(m.id, seen ? Outcome{ "applied", "shown" } : Outcome{ "failed", "not-shown" });
         std::string why;
         m_save(&why);
@@ -605,14 +608,14 @@ Commands::Outcome Commands::collect(const Waiting& w)
     }
 
     const std::string& key = m_state.member.key;
-    const std::string sealed = SealedFiles::seal(
-        w.command.id, m_machine, made.archive, w.by.keys(),
-        [&key](std::string_view text)
-        {
-            const auto s = Signature::make(DocumentKind::Output, text, key);
-            return s ? s->signature : std::string();
-        },
-        SealedLetter::workedOut(key));
+    const auto sign = [&key](std::string_view text)
+    {
+        const auto s = Signature::make(DocumentKind::Output, text, key);
+        return s ? s->signature : std::string();
+    };
+
+    const std::string sealed =
+        SealedFiles::seal(w.command.id, m_machine, made.archive, w.by.keys(), sign, SealedLetter::workedOut(key));
 
     if (sealed.empty())
     {
@@ -644,24 +647,27 @@ Commands::Outcome Commands::collect(const Waiting& w)
 void Commands::put(const Waiting& w, std::string_view stream, std::string_view text)
 {
     const std::string& key = m_state.member.key;
-    const std::string sealed = SealedOutput::seal(
-        { w.command.id, m_machine, ++m_seq }, stream, text, w.by.keys(),
-        [&key](std::string_view t)
-        {
-            const auto s = Signature::make(DocumentKind::Output, t, key);
-            return s ? s->signature : std::string();
-        },
-        SealedLetter::workedOut(key));
-    if (!sealed.empty())
+    const auto sign = [&key](std::string_view t)
     {
-        m_output.push_back(Json()
-                               .set("type", "command_output")
-                               .set("machine", m_machine)
-                               .set("command", w.command.id)
-                               .set("seq", m_seq)
-                               .set("stream", SealedOutput::kStream)
-                               .set("data", sealed));
+        const auto s = Signature::make(DocumentKind::Output, t, key);
+        return s ? s->signature : std::string();
+    };
+
+    const std::string sealed = SealedOutput::seal({ w.command.id, m_machine, ++m_seq }, stream, text, w.by.keys(), sign,
+                                                  SealedLetter::workedOut(key));
+
+    if (sealed.empty())
+    {
+        return;
     }
+
+    m_output.push_back(Json()
+                           .set("type", "command_output")
+                           .set("machine", m_machine)
+                           .set("command", w.command.id)
+                           .set("seq", m_seq)
+                           .set("stream", SealedOutput::kStream)
+                           .set("data", sealed));
 }
 
 } // namespace updraft::legacy

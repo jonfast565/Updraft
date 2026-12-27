@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        EventLoop.h                                                                         |
+// | Description: A single-threaded run loop on poll(): file-descriptor watchers, one-shot timers and |
+// |              a thread-safe post().                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Export.h"
 #include "updraft/io/Reactor.h"

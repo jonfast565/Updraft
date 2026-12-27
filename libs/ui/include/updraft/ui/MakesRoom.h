@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MakesRoom.h                                                                         |
+// | Description: The app is nearly always open, in the tray, and the agent replaces it only while it |
+// |              is closed.                                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 #include "updraft/ui/QtAgentClient.h"
@@ -10,8 +17,9 @@
 namespace updraft::ui
 {
 
-// The app is nearly always open, in the tray, and the agent replaces it only while it is closed. So it goes by itself when its own update waits
-// and nobody needs it; the agent then installs that and opens it again. On Windows its files are replaced under it: there it starts itself anew.
+// The app is nearly always open, in the tray, and the agent replaces it only while it is closed. So it goes by itself
+// when its own update waits and nobody needs it; the agent then installs that and opens it again. On Windows its files
+// are replaced under it: there it starts itself anew.
 class UPDRAFT_UI_EXPORT MakesRoom : public QObject
 {
     Q_OBJECT

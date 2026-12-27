@@ -1,5 +1,7 @@
-// updraft-icongen [--fleet|--packager|--ide] <dir.iconset>   write the app icon sizes iconutil expects (--png-dir / --ico: Linux and Windows sets)
-// updraft-icongen --preview <file.png>   a contact sheet of the glyphs, brand and installer marks (light and dark)
+// updraft-icongen [--fleet|--packager|--ide] <dir.iconset>   write the app icon sizes iconutil expects (--png-dir /
+// --ico: Linux and Windows sets) updraft-icongen --preview <file.png>   a contact sheet of the glyphs, brand and
+// installer marks (light and dark)
+#include "IcoWriter.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QBuffer>
@@ -8,56 +10,9 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QPainter>
-#include <functional>
+#include <QStringList>
 
 using namespace updraft::ui_style;
-
-// A Windows .ico: a directory of PNG-compressed images (supported since Vista), one per size.
-class IcoWriter
-{
-public:
-    static bool write(const QString& path, const std::function<QImage(int)>& render)
-    {
-        const QList<int> sizes{ 16, 24, 32, 48, 64, 128, 256 };
-        QList<QByteArray> pngs;
-
-        for (int s : sizes)
-        {
-            QByteArray png;
-            QBuffer buf(&png);
-            buf.open(QIODevice::WriteOnly);
-
-            if (!render(s).save(&buf, "PNG"))
-            {
-                return false;
-            }
-
-            pngs << png;
-        }
-
-        QByteArray out;
-        QDataStream ds(&out, QIODevice::WriteOnly);
-        ds.setByteOrder(QDataStream::LittleEndian);
-        ds << quint16(0) << quint16(1) << quint16(sizes.size());
-
-        quint32 offset = 6 + 16 * sizes.size();
-        for (int i = 0; i < sizes.size(); ++i)
-        {
-            const quint8 dim = sizes[i] >= 256 ? 0 : quint8(sizes[i]); // 0 means 256
-            ds << dim << dim << quint8(0) << quint8(0) << quint16(1) << quint16(32) << quint32(pngs[i].size())
-               << offset;
-            offset += quint32(pngs[i].size());
-        }
-
-        for (const QByteArray& png : pngs)
-        {
-            out.append(png);
-        }
-
-        QFile f(path);
-        return f.open(QIODevice::WriteOnly) && f.write(out) == out.size();
-    }
-};
 
 int main(int argc, char** argv)
 {
@@ -78,7 +33,8 @@ int main(int argc, char** argv)
             const QColor ink = half ? QColor(0xe5, 0xe5, 0xe7) : QColor(0x1f, 0x29, 0x37);
             for (int g = 0; g <= int(Glyph::Computer); ++g)
             {
-                const int x = half * 550 + 20 + (g % 8) * 64, y = 20 + (g / 8) * 64;
+                const int x = half * 550 + 20 + (g % 8) * 64;
+                const int y = 20 + (g / 8) * 64;
                 p.drawPixmap(x, y, glyphPixmap(Glyph(g), 32, ink));
                 p.drawPixmap(x + 38, y + 8, glyphPixmap(Glyph(g), 16, ink));
             }
@@ -95,8 +51,9 @@ int main(int argc, char** argv)
     }
 
     // updraft-icongen [--fleet|--packager|--ide] <dir.iconset> | --png-dir <dir> | --ico <file.ico>
-    const bool fleet = args.contains(u"--fleet"), packager = args.contains(u"--packager"),
-               ide = args.contains(u"--ide");
+    const bool fleet = args.contains(u"--fleet");
+    const bool packager = args.contains(u"--packager");
+    const bool ide = args.contains(u"--ide");
     QStringList rest = args;
     rest.removeAll(QStringLiteral("--fleet"));
     rest.removeAll(QStringLiteral("--packager"));
@@ -119,7 +76,8 @@ int main(int argc, char** argv)
     };
 
     if (rest.size() == 2 && rest[0] == u"--png-dir")
-    { // Linux hicolor sizes
+    {
+        // Linux hicolor sizes
         QDir().mkpath(rest[1]);
 
         for (int s : { 16, 24, 32, 48, 64, 128, 256, 512 })
@@ -135,13 +93,12 @@ int main(int argc, char** argv)
 
     if (rest.size() == 2 && rest[0] == u"--ico")
     {
-        return IcoWriter::write(rest[1],
-                                [&](int s)
-                                {
-                                    return render(s, 1.0, false);
-                                })
-                   ? 0
-                   : 1;
+        const auto data = [&](int s)
+        {
+            return render(s, 1.0, false);
+        };
+
+        return IcoWriter::write(rest[1], data) ? 0 : 1;
     }
 
     if (rest.size() != 1)

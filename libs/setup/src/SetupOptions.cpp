@@ -1,5 +1,7 @@
 #include "updraft/setup/SetupOptions.h"
 
+#include "updraft/setup/PageAnswer.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/Trust.h"
@@ -73,7 +75,8 @@ bool SetupOptions::resolveRoot(const std::string& builtIn, const std::string& gi
         text = *head;
     }
 
-    const std::string mine = Trust::rootKeyInText(builtIn), other = Trust::rootKeyInText(text);
+    const std::string mine = Trust::rootKeyInText(builtIn);
+    const std::string other = Trust::rootKeyInText(text);
 
     if (!builtIn.empty() && mine.empty())
     {

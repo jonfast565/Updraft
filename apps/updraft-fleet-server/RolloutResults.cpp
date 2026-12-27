@@ -64,7 +64,9 @@ Json RolloutResults::version(const std::string& product, const std::string& vers
 
 Json RolloutResults::commands(const std::vector<std::string>& ids, TimePoint now) const
 {
-    Json out = header(now), known = Json::Array{}, results = Json::Array{};
+    Json out = header(now);
+    Json known = Json::Array{};
+    Json results = Json::Array{};
 
     for (const std::string& id : ids)
     {

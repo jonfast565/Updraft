@@ -1,7 +1,8 @@
 #include "updraft/publish/PolicyEditor.h"
 
+#include "Doc.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/Version.h"
+#include "updraft/model/DocumentKind.h"
 #include "updraft/model/InstallSchedule.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/Signatures.h"
@@ -14,63 +15,6 @@ namespace updraft::publish
 
 using base::Json;
 using Obj = Json::Object;
-
-namespace
-{
-
-// Small reads and edits on the policy document.
-class Doc
-{
-public:
-    static std::string badVersion(const std::string& v)
-    {
-        return base::Version::parse(v) ? std::string() : "'" + v + "' is not a valid semantic version";
-    }
-
-    static std::string canon(const std::string& v) { return base::Version::parse(v)->toString(); }
-
-    static bool has(const Json& array, const std::string& v)
-    {
-        for (const Json& e : array.array())
-        {
-            if (e.isString() && e.asString() == v)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // `o[key]` replaced by `value`, or removed when `value` is an empty object.
-    static void put(Obj& o, std::string_view key, Obj value)
-    {
-        if (value.empty())
-        {
-            o.erase(key);
-        }
-        else
-        {
-            o[key] = Json(std::move(value));
-        }
-    }
-
-    static Obj channel(const Obj& product, const std::string& name) { return Json(product)["channels"][name].object(); }
-
-    static void setChannel(Obj& product, const std::string& name, Obj c)
-    {
-        Obj channels = Json(product)["channels"].object();
-        channels[name] = Json(std::move(c));
-        product["channels"] = Json(std::move(channels));
-    }
-
-    static bool hasChannel(const Obj& product, const std::string& name)
-    {
-        return Json(product)["channels"].contains(name);
-    }
-};
-
-} // namespace
 
 PolicyEditor PolicyEditor::empty()
 {

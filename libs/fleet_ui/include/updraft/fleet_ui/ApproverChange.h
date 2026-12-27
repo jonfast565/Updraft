@@ -1,26 +1,43 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApproverChange.h                                                                    |
+// | Description: One change to who may approve, whichever window asks for it: what a person reads    |
+// |              before the root's key approves, and what is changed then.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/ApprovalMode.h"
 #include "updraft/fleet_ui/ApprovalsDesk.h"
+
+#include <QString>
 
 #include <optional>
 
 namespace updraft::fleet_ui
 {
 
-// One change to who may approve, whichever window asks for it: what a person reads before the root's key approves, and what is changed then.
+// One change to who may approve, whichever window asks for it: what a person reads before the root's key approves, and
+// what is changed then.
 struct UPDRAFT_FLEET_UI_EXPORT ApproverChange
 {
-    QString title, summary, warning, verb, done;
+    QString title;
+    QString summary;
+    QString warning;
+    QString verb;
+    QString done;
     ApprovalsDesk::Edit edit; // none: ApprovalsDesk::renewAll()
     bool lossy = false;       // something that counts now counts no longer
-    // For a new certificate of a person who runs code: how long it lasts is chosen where the root's key is asked for. It makes the edit then.
+    // For a new certificate of a person who runs code: how long it lasts is chosen where the root's key is asked for.
+    // It makes the edit then.
     std::function<ApprovalsDesk::Edit(bool shorter)> lasting;
     bool shorter = false; // what is suggested
     std::string
-        readOut; // the fingerprint of a key nothing proves: approved only when it was typed as read out (certs::ReadOut)
+        // the fingerprint of a key nothing proves: approved only when it was typed as read out (certs::ReadOut)
+        readOut;
 
     static ApproverChange renewAll(const ApprovalsDesk& desk);
-    // `instead`: the account it takes the place of, "" = a new one. The request goes along by its fingerprint: only the key a person was read out gets in.
+    // `instead`: the account it takes the place of, "" = a new one. The request goes along by its fingerprint: only the
+    // key a person was read out gets in.
     static ApproverChange grant(const certs::Renewal& request, const std::string& instead,
                                 const certs::TrustEditor::Entry& who,
                                 const Account* old = nullptr); // `old`: that account
@@ -50,9 +67,15 @@ struct UPDRAFT_FLEET_UI_EXPORT ApproverChange
     static QString day(base::TimePoint when);
     static QString
     fingerprint(const std::string& whole); // all of it, in groups and on two lines: it is read out and compared
-    // What an account of that kind can hold, and what is suggested for a new one: a service is most often a fleet server.
+    // What an account of that kind can hold, and what is suggested for a new one: a service is most often a fleet
+    // server.
     static std::vector<std::string> possible(Account::Kind kind);
     static std::vector<std::string> usual(Account::Kind kind);
+
+    static QString q(const std::string& s);
+    static const certs::Renewal* find(const certs::RenewalRound& round, const std::string& fingerprint);
+    static certs::Renewal::State standing(const certs::RenewalRound& round, const certs::Renewal& request,
+                                          const TrustFile& file);
 };
 
 } // namespace updraft::fleet_ui

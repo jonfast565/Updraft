@@ -1,10 +1,14 @@
 #include "Prerequisites.h"
+
+#include "Req.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Registry.h"
+#include "updraft/uds/RegValue.h"
+#include "updraft/uds/RequirementStatus.h"
 #include "updraft/uds/SystemProbe.h"
 
 #include <map>
@@ -18,15 +22,6 @@ namespace
 using base::Json;
 using base::Text;
 using P = SystemProbe;
-
-// One requirement's arguments; arg(i) is "" past the end.
-struct Req
-{
-    const RequirementIR& ir;
-
-    std::string arg(std::size_t i, const std::string& def = {}) const { return i < ir.args.size() ? ir.args[i] : def; }
-};
-
 using Status = RequirementStatus;
 
 void detail(Machine& m, const std::string& line)
@@ -47,8 +42,9 @@ std::string fakePath(const Machine& m)
 // The sandbox's prereqs.json; an empty object when it is missing or does not parse.
 Json fake(const Machine& m)
 {
-    std::string raw, err;
+    std::string raw;
 
+    std::string err;
     if (!Files::readFileLimited(fakePath(m), 1 << 20, &raw, &err))
     {
         return Json::Object{};
@@ -111,7 +107,8 @@ std::string registryValue(const Machine& m, const std::string& key, const std::s
 // Installed version of a runtime ("" = none). Known names have built-in detection; others use /detect.
 std::string runtimeVersion(const Machine& m, const Req& r)
 {
-    const std::string name = r.arg(0), need = r.arg(1);
+    const std::string name = r.arg(0);
+    const std::string need = r.arg(1);
 
     if (sandboxed(m))
     {
@@ -257,7 +254,8 @@ void evaluateMemory(Machine& m, const Req& r, Status& st)
 
 void evaluateRuntime(Machine& m, const Req& r, Status& st)
 {
-    const std::string name = r.arg(0), need = r.arg(1);
+    const std::string name = r.arg(0);
+    const std::string need = r.arg(1);
     const std::string have = Text::readUtf8(runtimeVersion(m, r));
     st.what = need.empty() ? name : name + " " + need;
     st.found = have.empty() ? "not found" : have;
@@ -273,7 +271,8 @@ void evaluateRuntime(Machine& m, const Req& r, Status& st)
 
 void evaluateCommand(Machine& m, const Req& r, Status& st)
 {
-    const std::string name = r.arg(0), need = r.arg(1);
+    const std::string name = r.arg(0);
+    const std::string need = r.arg(1);
     const std::string out = Text::readUtf8(commandOutput(m, r.ir.detect.empty() ? name + " --version" : r.ir.detect));
     const std::string have = P::firstVersion(out);
     st.what = need.empty() ? name : name + " " + need + " or later";
@@ -476,7 +475,7 @@ bool runInstaller(Machine& m, const RequirementIR& ir, std::string* err)
     return true;
 }
 
-} // namespace
+}
 
 std::vector<RequirementStatus> evaluateRequirements(Machine& m)
 {

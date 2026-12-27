@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SendDesk.h                                                                          |
+// | Description: Sending an approved command, in three steps: what it does, who it is for, and a     |
+// |              review.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/SendForm.h"
@@ -10,8 +17,8 @@
 namespace updraft::fleet_ui
 {
 
-// Sending an approved command, in three steps: what it does, who it is for, and a review. It gathers and checks; the core
-// approves and sends. Nobody is chosen to start with, and a step that can't be left says why.
+// Sending an approved command, in three steps: what it does, who it is for, and a review. It gathers and checks; the
+// core approves and sends. Nobody is chosen to start with, and a step that can't be left says why.
 class UPDRAFT_FLEET_UI_EXPORT SendDesk : public QObject
 {
     Q_OBJECT
@@ -52,7 +59,8 @@ public:
     struct Request
     {
         fleet::CommandAction action = fleet::CommandAction::Install;
-        QString product, version;
+        QString product;
+        QString version;
         std::optional<fleet::Packages> packages;
         PushTarget target; // empty: it is asked for
     };
@@ -143,7 +151,8 @@ private:
     {
         fleet::CommandAction action;
         SendForm* form;
-        const char *group, *text;
+        const char* group;
+        const char* text;
     };
 
     void addForm(SendForm* form, const QList<Kind>& kinds);
@@ -168,10 +177,16 @@ private:
     QList<Kind> m_kinds;
     SendForm* m_form = nullptr;
     int m_step = What;
-    int m_period = -1, m_periodFor = 0; // the one chosen, and the form's own then
-    bool m_open = false, m_understood = false, m_second = false, m_showResults = false;
+    // the one chosen, and the form's own then
+    int m_period = -1;
+    int m_periodFor = 0;
+    bool m_open = false;
+    bool m_understood = false;
+    bool m_second = false;
+    bool m_showResults = false;
     QStringList m_lost; // what was acknowledged
-    QString m_counted, m_problem;
+    QString m_counted;
+    QString m_problem;
 };
 
 } // namespace updraft::fleet_ui

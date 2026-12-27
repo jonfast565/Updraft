@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OidcProvider.h                                                                      |
+// | Description: The server's side of one OpenID Connect provider: its addresses and keys, redeeming |
+// |              a code, renewing, and signing out.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/BoundedFetch.h"
-#include "updraft/accounts/IdToken.h"
+#include "updraft/accounts/KeySet.h"
+#include "updraft/accounts/OidcDiscovery.h"
 #include "updraft/accounts/SsoConfig.h"
 
 #include <cstdint>
@@ -12,18 +20,8 @@
 namespace updraft::accounts
 {
 
-// What a provider says about itself (OpenID Connect Discovery), checked against the configured issuer.
-struct UPDRAFT_ACCOUNTS_EXPORT OidcDiscovery
-{
-    std::string authorize, token, keys, endSession, revoke;
-    bool offlineAccess = false; // the offline_access scope is offered
-    bool secretInBody = false;  // client_secret_post is offered; otherwise the Authorization header
-    static std::optional<OidcDiscovery> parse(std::string_view json, const std::string& issuer, bool loopbackHttp,
-                                              std::string* why);
-};
-
-// The server's side of one OpenID Connect provider: its addresses and keys, redeeming a code, renewing, and signing out.
-// Every call may block for the length of the fetch limits, so they run on a worker. Thread-safe.
+// The server's side of one OpenID Connect provider: its addresses and keys, redeeming a code, renewing, and signing
+// out. Every call may block for the length of the fetch limits, so they run on a worker. Thread-safe.
 class UPDRAFT_ACCOUNTS_EXPORT OidcProvider
 {
 public:
@@ -40,7 +38,10 @@ public:
 
     struct Start
     {
-        std::string state, nonce, challenge, redirect;
+        std::string state;
+        std::string nonce;
+        std::string challenge;
+        std::string redirect;
         bool web = false; // back to an https address, not to a program on the person's computer
     };
 
@@ -63,7 +64,8 @@ public:
                   const std::string& nonce);
     Tokens renew(const std::string& refreshToken, const std::string& subject);
     void revoke(const std::string& refreshToken);
-    // Where the browser signs out of the provider; "" when it offers nothing (or has not been asked for its addresses yet).
+    // Where the browser signs out of the provider; "" when it offers nothing (or has not been asked for its addresses
+    // yet).
     std::string signOutUrl() const;
 
 private:
@@ -88,7 +90,8 @@ private:
     mutable std::mutex m_lock; // the fields below; never held during a fetch
     std::optional<OidcDiscovery> m_discovery;
     std::optional<KeySet> m_keys;
-    std::int64_t m_discoveredAt = 0, m_keysAt = 0;
+    std::int64_t m_discoveredAt = 0;
+    std::int64_t m_keysAt = 0;
     std::optional<std::int64_t> m_newKeysAt; // when a token last made it look for new ones
 };
 

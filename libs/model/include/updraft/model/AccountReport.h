@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountReport.h                                                                     |
+// | Description: The accounts of one machine that a person could sign in with.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
@@ -12,8 +18,8 @@
 namespace updraft
 {
 
-// The accounts of one machine that a person could sign in with. Sent with `report.accounts`, because these are people's names.
-// Accounts of a directory (LDAP, a Windows domain, Entra) are not in it: the machine does not own them.
+// The accounts of one machine that a person could sign in with. Sent with `report.accounts`, because these are people's
+// names. Accounts of a directory (LDAP, a Windows domain, Entra) are not in it: the machine does not own them.
 struct UPDRAFT_MODEL_EXPORT AccountReport
 {
     static constexpr std::size_t kMost = 64;
@@ -56,6 +62,10 @@ struct UPDRAFT_MODEL_EXPORT AccountReport
     // accounts.admins and accounts.enabled: how many, without root; "unknown" unless that is certain.
     std::map<std::string, base::Json> facts() const;
     bool operator==(const AccountReport&) const = default;
+
+    static std::optional<AccountReport::Is> isFrom(const base::Json& j);
+    static bool validReason(const std::string& s);
+    static bool readAccount(const base::Json& j, AccountReport::Account* a);
 };
 
 } // namespace updraft

@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackageGrid.h                                                                       |
+// | Description: Software as icons: a picture, its name and how it stands, as many beside each other |
+// |              as fit.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #import <Cocoa/Cocoa.h>
 
-// Software as icons: a picture, its name and how it stands, as many beside each other as fit. The arrows, Home, End and the start of a
-// name choose one. Its action is sent when another one is chosen.
+// Software as icons: a picture, its name and how it stands, as many beside each other as fit. The arrows, Home, End and
+// the start of a name choose one. Its action is sent when another one is chosen.
 @interface PackageGrid : NSMatrix
 {
     int m_count;

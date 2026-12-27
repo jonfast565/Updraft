@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TrustDesk.h                                                                         |
+// | Description: Requests for certificates on their way to whoever has the root, and the trust file  |
+// |              on its way back.                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
 #include "AutomationApprover.h"
@@ -9,11 +16,11 @@
 #include <string>
 #include <vector>
 
-// Requests for certificates on their way to whoever has the root, and the trust file on its way back. This server grants nothing: it holds no
-// root, and each request carries its own proof (certs::Renewal).
+// Requests for certificates on their way to whoever has the root, and the trust file on its way back. This server
+// grants nothing: it holds no root, and each request carries its own proof (certs::Renewal).
 //
-//   GET    /admin/requests                    -> a certs::RenewalRound: the trust file, the requests that wait, the releases they concern
-//   POST   /admin/requests {"request"}        leaves one here -> {"fingerprint"}
+//   GET    /admin/requests                    -> a certs::RenewalRound: the trust file, the requests that wait, the
+//   releases they concern POST   /admin/requests {"request"}        leaves one here -> {"fingerprint"}
 //   DELETE /admin/requests/<fingerprint>
 //   POST   /admin/trust {"base", "file", "signature", "roots"?}   base: Trust::seenAs of the files it was made from
 //
@@ -24,7 +31,8 @@ public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
     using Answer = ServerApprover::Answer;
-    static constexpr std::int64_t kPerPerson = 10, kInAll = 400;
+    static constexpr std::int64_t kPerPerson = 10;
+    static constexpr std::int64_t kInAll = 400;
 
     TrustDesk(updraft::db::Database& db, FleetTrust& trust, ServerApprover& approver, AutomationApprover& automation,
               AuditLog& audit, std::string updates)
@@ -44,6 +52,8 @@ public:
     Answer publish(const Json& body, TimePoint now);
 
 private:
+    static TrustDesk::Answer no(int status, const std::string& why);
+
     std::vector<updraft::certs::Renewal> waiting(std::vector<std::string>* texts) const;
     updraft::publish::PolicyPublisher folder() const;
 

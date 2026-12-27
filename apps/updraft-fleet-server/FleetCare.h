@@ -1,9 +1,27 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetCare.h                                                                         |
+// | Description: The part of the console API that looks after machines, as opposed to what they      |
+// |              report: PUT /admin/machines/<id>/about {"tags"?:[...], "note"?:"..."}: replaces     |
+// |              what is given POST /admin/tags {"machines":[...], "add"?:[...], "remove"?:[...]}:   |
+// |              all of them or none DELETE /admin/machines/<id>: forgets a machine that is offline  |
+// |              (ForgottenMachines) GET /admin/software-requests: what people at machines asked for |
+// |              (SoftwareStore::requests) GET /admin/wake?machines=<id>,<id>: how to wake them, and |
+// |              who can (WakeStore::plan) GET /admin/compliance/history?rule=<id>: counts by day,   |
+// |              without a rule for all of them together GET                                         |
+// |              /admin/changes?machine=<id>&before=<number>&limit=<n>: what changed, newest first,  |
+// |              without a machine for all (MachineChanges) GET /admin/exceptions; PUT and DELETE    |
+// |              /admin/exceptions/<rule>/<machine> {"reason", "until"}: fleet::RuleException Who    |
+// |              may ask is in accounts::EndpointTable.                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
 #include "MachineStore.h"
 #include "MayApprove.h"
 
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include <functional>
 #include <initializer_list>
@@ -16,8 +34,9 @@
 //   GET  /admin/software-requests: what people at machines asked for (SoftwareStore::requests)
 //   GET  /admin/wake?machines=<id>,<id>: how to wake them, and who can (WakeStore::plan)
 //   GET  /admin/compliance/history?rule=<id>: counts by day, without a rule for all of them together
-//   GET  /admin/changes?machine=<id>&before=<number>&limit=<n>: what changed, newest first, without a machine for all (MachineChanges)
-//   GET  /admin/exceptions; PUT and DELETE /admin/exceptions/<rule>/<machine>  {"reason", "until"}: fleet::RuleException
+//   GET  /admin/changes?machine=<id>&before=<number>&limit=<n>: what changed, newest first, without a machine for all
+//   (MachineChanges) GET  /admin/exceptions; PUT and DELETE /admin/exceptions/<rule>/<machine>  {"reason", "until"}:
+//   fleet::RuleException
 // Who may ask is in accounts::EndpointTable. Called with the server's lock held.
 class FleetCare
 {
@@ -36,7 +55,8 @@ public:
           m_changesDays(changesDays)
     {}
 
-    // Who asks. `signs`: they may cause a signature of the server, so they may change the tags that decide who gets which software (Assignments).
+    // Who asks. `signs`: they may cause a signature of the server, so they may change the tags that decide who gets
+    // which software (Assignments).
     struct By
     {
         std::string name;

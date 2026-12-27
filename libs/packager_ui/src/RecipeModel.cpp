@@ -16,14 +16,9 @@ using packager::Platforms;
 using packager::Recipe;
 using Way = Recipe::Way;
 
-namespace
-{
-
-QString qs(const std::string& s)
+QString RecipeModel::qs(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 RecipeModel::RecipeModel(QObject* parent)
@@ -77,8 +72,6 @@ QString RecipeModel::suggestedArguments() const
     return arguments.join(u' ');
 }
 
-// ---- what is typed ----
-
 void RecipeModel::setName(const QString& n)
 {
     if (n == m_name)
@@ -115,8 +108,6 @@ void RecipeModel::setVersion(const QString& v)
     m_guessed = false;
     put(&m_version, v);
 }
-
-// ---- what is chosen ----
 
 QStringList RecipeModel::systems() const
 {
@@ -193,8 +184,6 @@ void RecipeModel::setSystem(const std::string& id)
         setSystem(int(it - m_found.platforms.begin()));
     }
 }
-
-// ---- what counts ----
 
 bool RecipeModel::vendorsOwn() const
 {
@@ -346,8 +335,6 @@ void RecipeModel::judge(bool open)
         say(Arguments, tr("Close the quotation mark"));
     }
 }
-
-// ---- from one version to the next ----
 
 QString RecipeModel::appKey() const
 {

@@ -1,9 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QuickLook.h                                                                         |
+// | Description: Checks a Qt Quick window as a person sees it: screenshots, named controls,          |
+// |              contrast, and clicks on items.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // How a Qt Quick window looks and whether everyone can use it: pictures in light and dark, a name on every control,
 // contrast, and finding an item by its objectName as it is on screen.
+#include "Snap.h"
+#include "support/Test.h"
 #include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/Theme.h"
-#include "Snap.h"
 
 #include <QAccessible>
 #include <QQmlComponent>

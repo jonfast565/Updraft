@@ -1,72 +1,12 @@
 #include "updraft/base/Url.h"
 
+#include "Chars.h"
+#include "Reference.h"
+
 #include <cctype>
 
 namespace updraft::base
 {
-
-namespace
-{
-
-class Chars
-{
-public:
-    static bool alpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
-
-    static bool digit(char c) { return c >= '0' && c <= '9'; }
-
-    static bool hex(char c) { return digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
-
-    static bool unreserved(char c) { return alpha(c) || digit(c) || c == '-' || c == '.' || c == '_' || c == '~'; }
-
-    static bool subDelim(char c) { return std::string_view("!$&'()*+,;=").find(c) != std::string_view::npos; }
-
-    // Every character is allowed by `extra`, unreserved, a sub-delimiter, or part of a valid %XX escape.
-    static bool valid(std::string_view s, std::string_view extra)
-    {
-        for (std::size_t i = 0; i < s.size(); ++i)
-        {
-            const char c = s[i];
-
-            if (c == '%')
-            {
-                if (i + 2 >= s.size())
-                {
-                    return false;
-                }
-
-                if (!hex(s[i + 1]) || !hex(s[i + 2]))
-                {
-                    return false;
-                }
-
-                i += 2;
-                continue;
-            }
-
-            if (!unreserved(c) && !subDelim(c) && extra.find(c) == std::string_view::npos)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    static std::string lower(std::string_view s)
-    {
-        std::string r(s);
-
-        for (char& c : r)
-        {
-            c = char(std::tolower(static_cast<unsigned char>(c)));
-        }
-
-        return r;
-    }
-};
-
-} // namespace
 
 std::string Url::percentEncode(std::string_view text, bool keepSlash)
 {
@@ -228,7 +168,8 @@ std::optional<Url> Url::parse(std::string_view text)
         }
 
         if (!authority.empty())
-        { // ":port"
+        {
+            // ":port"
             const std::string_view p = authority.substr(1);
 
             if (p.empty() || p.size() > 5)
@@ -397,65 +338,6 @@ std::string Url::removeDotSegments(std::string_view in)
     return out;
 }
 
-namespace
-{
-
-// The parts of a relative reference (RFC 3986 section 4.2), still encoded.
-struct Reference
-{
-    std::string_view path, query, fragment;
-    bool hasQuery = false, hasFragment = false;
-
-    static bool hasScheme(std::string_view r)
-    {
-        const std::size_t colon = r.find(':');
-
-        if (colon == 0 || colon == std::string_view::npos || colon > r.find_first_of("/?#"))
-        {
-            return false;
-        }
-
-        if (!Chars::alpha(r[0]))
-        {
-            return false;
-        }
-
-        for (char c : r.substr(0, colon))
-        {
-            if (!Chars::alpha(c) && !Chars::digit(c) && c != '+' && c != '-' && c != '.')
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    static Reference split(std::string_view r)
-    {
-        Reference ref;
-
-        if (const auto hash = r.find('#'); hash != std::string_view::npos)
-        {
-            ref.hasFragment = true;
-            ref.fragment = r.substr(hash + 1);
-            r = r.substr(0, hash);
-        }
-
-        if (const auto q = r.find('?'); q != std::string_view::npos)
-        {
-            ref.hasQuery = true;
-            ref.query = r.substr(q + 1);
-            r = r.substr(0, q);
-        }
-
-        ref.path = r;
-        return ref;
-    }
-};
-
-} // namespace
-
 std::optional<Url> Url::resolve(const Url& base, std::string_view reference)
 {
     if (Reference::hasScheme(reference))
@@ -469,7 +351,8 @@ std::optional<Url> Url::resolve(const Url& base, std::string_view reference)
     }
 
     const Reference ref = Reference::split(reference);
-    std::string path, query = ref.hasQuery ? std::string(ref.query) : base.m_query;
+    std::string path;
+    std::string query = ref.hasQuery ? std::string(ref.query) : base.m_query;
     bool hasQuery = ref.hasQuery || base.m_hasQuery;
 
     if (ref.path.empty())

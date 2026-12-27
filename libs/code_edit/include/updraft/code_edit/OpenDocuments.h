@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OpenDocuments.h                                                                     |
+// | Description: The scripts open in one window, as its tabs.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/Export.h"
 
@@ -7,8 +13,8 @@
 namespace updraft::code_edit
 {
 
-// The scripts open in one window, as its tabs. Each has a desk of its own, which keeps its text and everything about it. There is always
-// one, and one of them is in front.
+// The scripts open in one window, as its tabs. Each has a desk of its own, which keeps its text and everything about
+// it. There is always one, and one of them is in front.
 class UPDRAFT_CODE_EDIT_EXPORT OpenDocuments : public QAbstractListModel
 {
     Q_OBJECT
@@ -52,7 +58,8 @@ signals:
 protected:
     struct About
     {
-        QString title, place;
+        QString title;
+        QString place;
         bool edited = false;
     };
 
@@ -76,9 +83,11 @@ private:
     void closeWindow();
     QString title(int row) const;
     QList<QObject*> m_desks;
-    QObject *m_front = nullptr, *m_closing = nullptr; // whose tab goes once it is free
-    bool m_all = false;                               // the window is closing: the next one that is unsaved asks
-    bool m_last = false;                              // because its last tab was closed
+    // whose tab goes once it is free
+    QObject* m_front = nullptr;
+    QObject* m_closing = nullptr;
+    bool m_all = false;  // the window is closing: the next one that is unsaved asks
+    bool m_last = false; // because its last tab was closed
 };
 
 } // namespace updraft::code_edit

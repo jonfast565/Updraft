@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ResultFile.h                                                                        |
+// | Description: The results as text, CSV or JSON, written piece by piece so that the output of many |
+// |              machines never has to fit in memory.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/results/Groups.h"
+#include "updraft/results/IgnoreRules.h"
 #include "updraft/results/ValueTable.h"
 
 #include <functional>
@@ -8,7 +15,8 @@
 namespace updraft::results
 {
 
-// The results as text, CSV or JSON, written piece by piece so that the output of many machines never has to fit in memory.
+// The results as text, CSV or JSON, written piece by piece so that the output of many machines never has to fit in
+// memory.
 class UPDRAFT_RESULTS_EXPORT ResultFile
 {
 public:

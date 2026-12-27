@@ -10,7 +10,8 @@ namespace updraft::desk
 
 SessionState LinuxSession::parse(std::string_view properties)
 {
-    std::string active, locked;
+    std::string active;
+    std::string locked;
 
     for (const std::string& line : base::Text::split(properties, '\n'))
     {
@@ -92,11 +93,12 @@ SessionState LinuxSession::state()
 
     m_state = ask();
     m_watching = true;
-    m_thread = std::thread(
-        [this]
-        {
-            watch();
-        });
+    const auto work = [this]
+    {
+        watch();
+    };
+
+    m_thread = std::thread(work);
     return m_state;
 }
 

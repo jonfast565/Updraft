@@ -1,10 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HostSession.h                                                                       |
+// | Description: The machine's side of one session: it proves which machine it is, shows the screen  |
+// |              to the holder of the grant's key, and lets input through only when the grant and    |
+// |              the owner both say control.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Channel.h"
 #include "updraft/desk/Codec.h"
 #include "updraft/desk/Desktop.h"
+#include "updraft/desk/Encoder.h"
 #include "updraft/desk/Link.h"
 #include "updraft/desk/MacroPlayer.h"
+#include "updraft/desk/Messages.h"
 #include "updraft/desk/Pacer.h"
+#include "updraft/desk/Packet.h"
+#include "updraft/desk/Trail.h"
 #include "updraft/desk/Wire.h"
 
 #include <atomic>
@@ -28,12 +40,15 @@ class UPDRAFT_DESK_EXPORT HostSession
 public:
     struct Options
     {
-        std::string session, viewerKey, machineId;
+        std::string session;
+        std::string viewerKey;
+        std::string machineId;
         Scope scope = Scope::View; // the grant's; the agent already checked it against the owner's settings
         bool macros = false;       // the owner allows macros (they also need Control)
         int maxFps = 60;
         bool hold =
-            false; // from the viewer's first input on, the person's own mouse and keyboard do nothing (Desktop::holdLocal)
+            // from the viewer's first input on, the person's own mouse and keyboard do nothing (Desktop::holdLocal)
+            false;
         bool unattended = false; // goes on at the sign-in screen, a locked screen and the system's own prompts
         std::function<void()>
             attention; // Ctrl+Alt+Del, where only the system itself can press it; empty: keys like any others
@@ -47,14 +62,17 @@ public:
     // From the agent, which holds the machine's key (DeskBroker::sign).
     struct Identity
     {
-        std::string machineKey, signature;
+        std::string machineKey;
+        std::string signature;
     };
 
     struct Summary
     {
         std::string reason; // ended-here, ended-by-viewer, expired, locked, disconnected, tampered, ...
         int seconds = 0;    // from when the viewer joined
-        int keys = 0, clicks = 0, characters = 0;
+        int keys = 0;
+        int clicks = 0;
+        int characters = 0;
         std::uint32_t frames = 0;
     };
 
@@ -126,7 +144,8 @@ private:
         end("protocol");
     } // only a machine sends these
 
-    // The pointer apart from the picture. The viewer draws it where its own hand is, so it is told of a place only when that is another.
+    // The pointer apart from the picture. The viewer draws it where its own hand is, so it is told of a place only when
+    // that is another.
     void pointed(Pointer p);              // the desktop's thread
     void steered(double x, double y);     // the viewer put it there
     Clock::time_point pointerDue() const; // with m_lock held; max() = there is nothing to tell
@@ -146,11 +165,13 @@ private:
     Options m_opt;
     Events m_events;
     Handshake::KeyPair m_keys;
-    std::string m_transcript, m_code;
+    std::string m_transcript;
+    std::string m_code;
     Identity m_identity;
 
-    std::atomic<bool> m_controls{ false },
-        m_holdWish{ true };                // the viewer did something; and wants the person's own input held
+    // the viewer did something; and wants the person's own input held
+    std::atomic<bool> m_controls{ false };
+    std::atomic<bool> m_holdWish{ true };
     LocalInput m_holds = LocalInput::Free; // the session's thread, as the next
     bool m_holding = false;
 
@@ -163,23 +184,34 @@ private:
     std::string m_reason;
     std::optional<Frame> m_slot;
     std::unique_ptr<Pacer> m_pacer;
-    Codec m_codec = Codec::Tiles, m_tiles = Codec::Tiles; // in use; and which tiles this viewer takes
-    bool m_lighter = false;                               // the viewer asked for it
-    bool m_anyCodec = false;                              // whatever this computer offers
+    // in use; and which tiles this viewer takes
+    Codec m_codec = Codec::Tiles;
+    Codec m_tiles = Codec::Tiles;
+    bool m_lighter = false;  // the viewer asked for it
+    bool m_anyCodec = false; // whatever this computer offers
     bool m_needKey = true;
-    int m_display = 0, m_viewerFps = 60;
+    int m_display = 0;
+    int m_viewerFps = 60;
     std::optional<int> m_select;
 
     struct Pointing
     {
-        bool apart = false, moved = false; // the desktop tells of it; and it has, since the viewer was told
-        Pointer now, told;
+        // the desktop tells of it; and it has, since the viewer was told
+        bool apart = false;
+        bool moved = false;
+        Pointer now;
+        Pointer told;
         std::shared_ptr<const Pointer::Look> look; // not sent yet
-        Clock::time_point next{}, steered{};
+        Clock::time_point next{};
+        Clock::time_point steered{};
     } m_pointer;
 
     Trail m_trail; // the link's thread
-    Clock::time_point m_began{}, m_joined{}, m_heard{}, m_checked{}, m_knownAt{};
+    Clock::time_point m_began{};
+    Clock::time_point m_joined{};
+    Clock::time_point m_heard{};
+    Clock::time_point m_checked{};
+    Clock::time_point m_knownAt{};
     std::set<std::uint16_t> m_down; // the link's thread: which keys are held, for attends()
     bool m_released = false;        // because the viewer went quiet
     bool m_owesRelease = false;     // the session's thread: let go of everything once the desktop is back
@@ -194,7 +226,9 @@ private:
     std::shared_ptr<MacroPlayer> m_player; // changed under m_macroLock and m_playerLock, so either is enough to read it
     std::mutex m_playerLock;               // held only for a moment: end() may come from the macro's own thread
     std::thread m_macroThread;
-    std::atomic<bool> m_macroRunning{ false }, m_macroPaused{ false }, m_silent{ false };
+    std::atomic<bool> m_macroRunning{ false };
+    std::atomic<bool> m_macroPaused{ false };
+    std::atomic<bool> m_silent{ false };
     std::atomic<bool> m_toldViewOnly{ false };
     std::thread m_thread;
 };

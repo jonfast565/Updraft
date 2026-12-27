@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Membership.h                                                                        |
+// | Description: This computer as a member of its fleet: joining with a code, reports, the settings  |
+// |              the fleet made for it, and its next key.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/legacy/Commands.h"
@@ -15,9 +22,10 @@
 namespace updraft::legacy
 {
 
-// This computer as a member of its fleet: joining with a code, reports, the settings the fleet made for it, and its next key. All of it goes
-// through SealedPost to the server's port for old clients. The key is worked out, never made from random numbers of this computer:
-// the first one from the code's secret half, the next ones from the one before and random bytes of the server.
+// This computer as a member of its fleet: joining with a code, reports, the settings the fleet made for it, and its
+// next key. All of it goes through SealedPost to the server's port for old clients. The key is worked out, never made
+// from random numbers of this computer: the first one from the code's secret half, the next ones from the one before
+// and random bytes of the server.
 class UPDRAFT_LEGACY_EXPORT Membership
 {
 public:
@@ -34,12 +42,15 @@ public:
           m_save(std::move(save))
     {}
 
-    // Says what is new here and takes what the fleet decided. "" or why it did not work; `newSettings`: some came that have to be read.
+    // Says what is new here and takes what the fleet decided. "" or why it did not work; `newSettings`: some came that
+    // have to be read.
     // `about`: records about this computer as it is now, sent when they changed and once a day.
-    // `commands`: sends what they gave back, and hands over new ones, unless `take` is off or there are new settings to read first.
+    // `commands`: sends what they gave back, and hands over new ones, unless `take` is off or there are new settings to
+    // read first.
     std::string talk(const Json& about, Commands& commands, bool take, bool* newSettings);
 
-    // One request to the machine's side of a session at the server's relay, whose ticket came with the command (Desk::Relay).
+    // One request to the machine's side of a session at the server's relay, whose ticket came with the command
+    // (Desk::Relay).
     std::string relay(const std::string& session, const Json& body, int* status, Json* answer);
 
     std::string ticket(const std::string& session) const { return m_tickets[session].asString(); }
@@ -52,6 +63,8 @@ public:
     bool reached() const { return m_reached; } // the server answered the last talk(), so the settings in force work
 
 private:
+    static Address place(const Config& c);
+
     std::string findServer();
     std::string ask(const std::string& path, const Json& body,
                     SealedPost::Answer* out); // and remembers what the next one needs
@@ -84,7 +97,9 @@ private:
 
     struct
     {
-        std::string mine, server, key;
+        std::string mine;
+        std::string server;
+        std::string key;
     } m_shared;
 
     std::int64_t m_signing = 0;

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ReleaseNotes.h                                                                      |
+// | Description: A publisher's release notes as text that can be shown: Markdown without HTML and    |
+// |              without pictures, so nothing in them can load from anywhere.                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Export.h"
 

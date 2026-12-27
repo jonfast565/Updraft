@@ -13,8 +13,8 @@ using Type = InstallerSpec::Type;
 
 std::optional<Type> InstallerSniffer::typeOf(const std::string& file, const std::string& platform, std::string* why)
 {
-    const std::string name = Fs::utf8(Fs::path(file).filename()),
-                      ext = Text::lower(Fs::utf8(Fs::path(file).extension()));
+    const std::string name = Fs::utf8(Fs::path(file).filename());
+    const std::string ext = Text::lower(Fs::utf8(Fs::path(file).extension()));
     const auto head = Fs::readPrefix(file, 8 << 20);
 
     if (!head)

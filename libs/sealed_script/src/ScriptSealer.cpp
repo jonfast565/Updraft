@@ -1,7 +1,8 @@
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/Rights.h"
 
 #include <algorithm>
 
@@ -53,7 +54,7 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
     std::vector<std::string> readers;
     const auto add = [&readers](std::string key)
     {
-        if (std::find(readers.begin(), readers.end(), key) == readers.end())
+        if (std::ranges::find(readers, key) == readers.end())
         {
             readers.push_back(std::move(key));
         }
@@ -95,13 +96,12 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
 
 std::optional<Script> ScriptSealer::open(const fleet::Command& c, std::string_view mySecret, std::string* why)
 {
-    return fleet::SealedScript::open(
-        c,
-        [mySecret](std::string_view about, std::string_view letter)
-        {
-            return SealedLetter::open(mySecret, about, letter);
-        },
-        why);
+    auto l1 = [mySecret](std::string_view about, std::string_view letter)
+    {
+        return SealedLetter::open(mySecret, about, letter);
+    };
+
+    return fleet::SealedScript::open(c, std::move(l1), why);
 }
 
 std::vector<std::string> ScriptSealer::approvers(const Trust& trust, base::TimePoint now)

@@ -1,12 +1,29 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupFixture.h                                                                      |
+// | Description: Builds the example installer package for the platform the tests run on.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "../support/TestUtil.h"
-#include "updraft/package/Package.h"
-#include "updraft/uds/Compiler.h"
-
-#include "Test.h"
-#include "ContainerOps.h"
-#include "Utility.h"
+#include "support/Compare.h"
+#include "support/Current.h"
+#include "support/ListOps.h"
+#include "support/Main.h"
+#include "support/Rows.h"
+#include "support/Skip.h"
+#include "support/Suite.h"
+#include "support/Sys.h"
+#include "support/Teardowns.h"
+#include "support/Test.h"
+#include "support/TestUtil.h"
+#include "support/Wait.h"
 #include "updraft/base/Text.h"
+#include "updraft/package/Package.h"
+#include "updraft/package/PackageInfo.h"
+#include "updraft/uds/CompileOptions.h"
+#include "updraft/uds/Compiler.h"
+#include "updraft/uds/Target.h"
+
 #include <string>
 #include <vector>
 

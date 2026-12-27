@@ -10,11 +10,12 @@ WorkQueue::WorkQueue(Limits limits)
 {
     for (std::size_t i = 0; i < limits.threads; ++i)
     {
-        m_threads.emplace_back(
-            [this]
-            {
-                run();
-            });
+        const auto l1 = [this]
+        {
+            run();
+        };
+
+        m_threads.emplace_back(l1);
     }
 }
 
@@ -76,11 +77,12 @@ bool WorkQueue::post(const From& from, std::function<void()> job)
             ++m_pending[k];
         }
 
-        const auto firstStranger = std::find_if(m_items.begin(), m_items.end(),
-                                                [](const Item& i)
-                                                {
-                                                    return !i.from.known;
-                                                });
+        const auto matches = [](const Item& i)
+        {
+            return !i.from.known;
+        };
+
+        const auto firstStranger = std::ranges::find_if(m_items, matches);
         m_items.insert(from.known ? firstStranger : m_items.end(), Item
         {
             from,
@@ -97,11 +99,12 @@ void WorkQueue::run()
     std::unique_lock l(m_lock);
     for (;;)
     {
-        m_wake.wait(l,
-                    [this]
-                    {
-                        return m_stop || !m_items.empty();
-                    });
+        const auto rule = [this]
+        {
+            return m_stop || !m_items.empty();
+        };
+
+        m_wake.wait(l, rule);
 
         if (m_stop)
         {

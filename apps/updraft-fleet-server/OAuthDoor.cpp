@@ -1,12 +1,14 @@
 #include "OAuthDoor.h"
 
+#include "Later.h"
 #include "McpDoor.h"
 #include "OAuthPages.h"
+#include "updraft/accounts/OAuthAddress.h"
+#include "updraft/base/Base64Url.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Origin.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/TextCodec.h"
 #include "updraft/base/Url.h"
 
 using namespace updraft::accounts;
@@ -15,50 +17,34 @@ using updraft::base::Json;
 using updraft::base::Text;
 using updraft::base::Url;
 using updraft::http::Headers;
-using updraft::http::HttpServer;
 using updraft::http::Responder;
 
 namespace
 {
 
-constexpr std::int64_t kFlowLife = 600, kDeviceLife = 365 * 24 * 3600;
+constexpr std::int64_t kFlowLife = 600;
+constexpr std::int64_t kDeviceLife = 365 * 24 * 3600;
 constexpr std::size_t kMaxForm = 16 * 1024;
-const RateLimiter::Rule kPages{ 60, std::chrono::seconds(1) }, kTokens{ 120, std::chrono::seconds(1) };
-constexpr const char *kBrowser = "updraft-sign-in", *kDevice = "updraft-device";
-const std::string kResource = "/.well-known/oauth-protected-resource",
-                  kServer = "/.well-known/oauth-authorization-server";
-
-// Hands on what a handler answers, whenever that is.
-struct Later final : Responder::Connection
+const RateLimiter::Rule kPages
 {
-    explicit Later(std::function<void(int, const Json&)> then)
-        : m_then(std::move(then))
-    {}
-
-    void write(std::string bytes) override
-    {
-        const auto head = bytes.find("\r\n\r\n");
-        std::int64_t status = 500;
-
-        if (bytes.size() > 12)
-        {
-            Text::toInt64(bytes.substr(9, 3), &status);
-        }
-
-        m_then(int(status), head == std::string::npos
-                                ? Json()
-                                : HttpServer::parseObject(std::string_view(bytes).substr(head + 4)).value_or(Json()));
-    }
-
-    void abort() override {}
-
-    bool open() const override { return true; }
-
-private:
-    std::function<void(int, const Json&)> m_then;
+    60,
+    std::chrono::seconds(1)
 };
 
-Json words(std::initializer_list<const char*> all)
+const RateLimiter::Rule kTokens
+{
+    120,
+    std::chrono::seconds(1)
+};
+
+constexpr const char* kBrowser = "updraft-sign-in";
+constexpr const char* kDevice = "updraft-device";
+const std::string kResource = "/.well-known/oauth-protected-resource";
+const std::string kServer = "/.well-known/oauth-authorization-server";
+
+}
+
+Json OAuthDoor::words(std::initializer_list<const char*> all)
 {
     Json out = Json::Array{};
 
@@ -69,8 +55,6 @@ Json words(std::initializer_list<const char*> all)
 
     return out;
 }
-
-} // namespace
 
 std::string OAuthDoor::problem(const std::string& address, bool mcp, const std::optional<SsoConfig>& sso)
 {
@@ -116,15 +100,17 @@ OAuthDoor::OAuthDoor(AccountsApi& accounts, const std::string& address, Around a
     }
 }
 
-// Taken away under the lock, as somebody may be signing in; ended outside it, because its workers need the lock for their last step.
+// Taken away under the lock, as somebody may be signing in; ended outside it, because its workers need the lock for
+// their last step.
 void OAuthDoor::stop()
 {
     std::unique_ptr<WorkQueue> last;
-    m_around.exclusive(
-        [&]
-        {
-            last = std::move(m_queue);
-        });
+    const auto state = [&]
+    {
+        last = std::move(m_queue);
+    };
+
+    m_around.exclusive(state);
 }
 
 std::string OAuthDoor::challenge(bool badToken) const
@@ -236,8 +222,6 @@ bool OAuthDoor::serve(const ResponderPtr& s, const Request& r)
     return true;
 }
 
-// ---- answers ----
-
 void OAuthDoor::json(const ResponderPtr& s, int status, const Json& body, Headers more)
 {
     more.insert(more.end(), { { "Cache-Control", "no-store" }, { "X-Content-Type-Options", "nosniff" } });
@@ -323,8 +307,6 @@ std::string OAuthDoor::setCookie(const char* name, const std::string& value, std
            (https ? "; Secure" : "") + (life ? "; Max-Age=" + std::to_string(life) : std::string());
 }
 
-// ---- what clients read first ----
-
 void OAuthDoor::resourceMetadata(const ResponderPtr& s, const Request&)
 {
     Json servers = Json::Array{};
@@ -363,8 +345,6 @@ void OAuthDoor::serverMetadata(const ResponderPtr& s, const Request&)
              .set("authorization_response_iss_parameter_supported", true)
              .set("client_id_metadata_document_supported", true));
 }
-
-// ---- the person's side ----
 
 void OAuthDoor::drop(const std::vector<Flow>& gone)
 {
@@ -490,17 +470,19 @@ void OAuthDoor::step(const ResponderPtr& s, const Request& r)
     f ? show(s, *f) : lost(s);
 }
 
-// On this computer a web page can give its own name this server's address and then counts as the same site: only the name in the request tells. Behind
-// https the browser checks the name, and a proxy may send another one.
+// On this computer a web page can give its own name this server's address and then counts as the same site: only the
+// name in the request tells. Behind https the browser checks the name, and a proxy may send another one.
 bool OAuthDoor::calledRightly(const Request& r) const
 {
     return m_issuer.starts_with("https:") || "http://" + Text::lower(r.header("host")) == m_issuer;
 }
 
-// Our pages ask for no referrer, so a browser may call their origin "null". Another site can say that too, but it has neither the cookie nor the word.
+// Our pages ask for no referrer, so a browser may call their origin "null". Another site can say that too, but it has
+// neither the cookie nor the word.
 bool OAuthDoor::fromHere(const Request& r) const
 {
-    const std::string origin = r.header("origin"), site = r.header("sec-fetch-site");
+    const std::string origin = r.header("origin");
+    const std::string site = r.header("sec-fetch-site");
     return (origin.empty() || origin == "null" || origin == m_issuer) && (site.empty() || site == "same-origin");
 }
 
@@ -566,11 +548,12 @@ void OAuthDoor::signIn(const ResponderPtr& s, const Request& r)
         body.set("device", device);
     }
 
-    ask(r, "/admin/session", body,
-        [this, id = f->id, s, r](int status, const Json& a)
-        {
-            answered(id, s, r, status, a);
-        });
+    auto then = [this, id = f->id, s, r](int status, const Json& a)
+    {
+        answered(id, s, r, status, a);
+    };
+
+    ask(r, "/admin/session", body, std::move(then));
 }
 
 void OAuthDoor::code(const ResponderPtr& s, const Request& r)
@@ -681,16 +664,18 @@ void OAuthDoor::describe(Flow& f, const ResponderPtr& s, const Request& r)
     q.setHeader("Accept", "application/json");
     const std::string id = f.id;
 
-    const bool taken = m_queue && m_queue->post({ r.client.network, f.site },
-                                                [this, id, s, q]
-                                                {
-                                                    const auto reply = m_around.fetch(q);
-                                                    m_around.exclusive(
-                                                        [&]
-                                                        {
-                                                            described(id, s, reply);
-                                                        });
-                                                });
+    auto body = [this, id, s, q]
+    {
+        const auto reply = m_around.fetch(q);
+        const auto state = [&]
+        {
+            described(id, s, reply);
+        };
+
+        m_around.exclusive(state);
+    };
+
+    const bool taken = m_queue && m_queue->post({ r.client.network, f.site }, std::move(body));
     if (taken)
     {
         return;
@@ -792,13 +777,12 @@ void OAuthDoor::consent(const ResponderPtr& s, const Request& r)
         return onward(s, f->id);
     }
 
-    const std::string html = OAuthPages::back(backTo(*f, answer), f->client->name), key = AccountStore::hashOf(f->id);
+    const std::string html = OAuthPages::back(backTo(*f, answer), f->client->name);
+    const std::string key = AccountStore::hashOf(f->id);
     finish(*f, {}, {});
     m_flows.erase(key);
     page(s, 200, html);
 }
-
-// ---- through the company ----
 
 void OAuthDoor::companyStart(const ResponderPtr& s, const Request& r)
 {
@@ -850,12 +834,12 @@ void OAuthDoor::company(const ResponderPtr& s, const Request& r)
 {
     const auto q = FormFields::parse(r.query.raw(), nullptr);
     const std::string state = q ? q->value("state") : std::string();
-    const std::string key = state.empty() ? state
-                                          : m_flows.keyOf(
-                                                [&](const Flow& f)
-                                                {
-                                                    return !f.companyState.empty() && f.companyState == state;
-                                                });
+    const auto server = [&](const Flow& f)
+    {
+        return !f.companyState.empty() && f.companyState == state;
+    };
+
+    const std::string key = state.empty() ? state : m_flows.keyOf(server);
     Flow* f = key.empty() ? nullptr : m_flows.find(key, m_around.now());
 
     if (!f || !updraft::base::Secret::equal(f->browser, AccountStore::hashOf(cookie(r, kBrowser))))
@@ -889,8 +873,6 @@ void OAuthDoor::company(const ResponderPtr& s, const Request& r)
         });
 }
 
-// ---- the program's side ----
-
 std::optional<OAuthDoor::Fields> OAuthDoor::form(const ResponderPtr& s, const Request& r)
 {
     const auto refuse = [&s](int status, const char* error, const std::string& why)
@@ -922,15 +904,18 @@ std::optional<OAuthDoor::Fields> OAuthDoor::form(const ResponderPtr& s, const Re
 void OAuthDoor::token(const ResponderPtr& s, const Request& r)
 {
     const auto f = form(s, r);
-    if (f)
+
+    if (!f)
     {
-        m_accounts.clients().token(*f, { r.client.address, r.client.network }, m_issuer,
-                                   [s](const ClientGrants::Answer& a)
-                                   {
-                                       json(s, a.status, a.body,
-                                            a.status == 503 ? Headers{ { "Retry-After", "5" } } : Headers{});
-                                   });
+        return;
     }
+
+    auto done = [s](const ClientGrants::Answer& a)
+    {
+        json(s, a.status, a.body, a.status == 503 ? Headers{ { "Retry-After", "5" } } : Headers{});
+    };
+
+    m_accounts.clients().token(*f, { r.client.address, r.client.network }, m_issuer, std::move(done));
 }
 
 // Whether there was such a token is not said.

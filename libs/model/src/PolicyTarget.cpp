@@ -8,7 +8,8 @@ base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
     base::TimePoint t = now;
 
     for (int round = 0; round < 4; ++round)
-    { // one schedule's next slot can fall outside another's: a few rounds settle it
+    {
+        // one schedule's next slot can fall outside another's: a few rounds settle it
         bool all = true;
 
         for (const InstallSchedule& s : publisher)

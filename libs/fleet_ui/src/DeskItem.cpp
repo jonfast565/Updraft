@@ -32,18 +32,20 @@ void DeskItem::setPane(DeskPane* pane)
 
     if (pane)
     {
-        connect(pane, &DeskPane::changed, this,
-                [this]
-                {
-                    update();
-                    tellCapturing();
-                });
+        const auto onChanged = [this]
+        {
+            update();
+            tellCapturing();
+        };
+
+        connect(pane, &DeskPane::changed, this, onChanged);
         connect(pane, &DeskPane::sized, this, &DeskItem::sized);
-        connect(pane, &DeskPane::keyboardReleased, this,
-                [this]
-                {
-                    setFocus(false);
-                });
+        const auto onKeyboardReleased = [this]
+        {
+            setFocus(false);
+        };
+
+        connect(pane, &DeskPane::keyboardReleased, this, onKeyboardReleased);
         connect(pane, &DeskPane::pointerChanged, this, &DeskItem::showPointer);
         resize();
     }

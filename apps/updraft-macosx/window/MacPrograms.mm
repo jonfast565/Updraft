@@ -37,7 +37,8 @@ std::map<int, MacPrograms::Process> MacPrograms::own()
     std::istringstream lines(std::string(static_cast<const char*>([data bytes]), [data length]));
     for (std::string line; std::getline(lines, line);)
     {
-        int process = 0, at = 0;
+        int process = 0;
+        int at = 0;
         long user = -1;
         long long kilobytes = 0;
         if (std::sscanf(line.c_str(), "%d %ld %lld %n", &process, &user, &kilobytes, &at) == 3 &&

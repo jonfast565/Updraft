@@ -1,11 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupRun.h                                                                          |
+// | Description: Installs, removes, changes or repairs on a thread of its own, once.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup/SetupSession.h"
 #include "updraft/setup_ui/ActivityLog.h"
 #include "updraft/setup_ui/Export.h"
+#include "updraft/setup_ui/Mode.h"
 #include "updraft/setup_ui/SetupQuestion.h"
-#include "updraft/setup_ui/SetupWords.h"
 
 #include <QObject>
+#include <QString>
 
 #include <atomic>
 #include <memory>

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SoftwareIcon.h                                                                      |
+// | Description: The picture of a package in the software catalogue.                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/model/Export.h"
 
@@ -9,8 +15,9 @@
 namespace updraft
 {
 
-// The picture of a package in the software catalogue. It lies beside the catalogue under its own SHA-256, which the catalogue names, twice:
-// as a PNG, and plain for old systems that read no PNG. The plain one has no header and one size, so there is nothing in it to misread:
+// The picture of a package in the software catalogue. It lies beside the catalogue under its own SHA-256, which the
+// catalogue names, twice: as a PNG, and plain for old systems that read no PNG. The plain one has no header and one
+// size, so there is nothing in it to misread:
 // 32 rows of 32 pixels, then 16 rows of 16, each pixel red, green, blue and opacity.
 class UPDRAFT_MODEL_EXPORT SoftwareIcon
 {
@@ -31,10 +38,16 @@ public:
 
     struct Pixel
     {
-        std::uint8_t red = 0, green = 0, blue = 0, opacity = 0;
+        std::uint8_t red = 0;
+        std::uint8_t green = 0;
+        std::uint8_t blue = 0;
+        std::uint8_t opacity = 0;
     };
 
     static Pixel at(std::string_view plain, int side, int x, int y); // side: kLarge or kSmall
+
+private:
+    static std::uint32_t number(std::string_view b, std::size_t at);
 };
 
 } // namespace updraft

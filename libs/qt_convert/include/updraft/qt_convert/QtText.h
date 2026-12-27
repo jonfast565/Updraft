@@ -1,11 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtText.h                                                                            |
+// | Description: Qt-side view of base::Text for code that still holds QString; goes away as callers  |
+// |              move to std strings.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
 
-#include <QByteArray>
 #include <QString>
 #include <QStringList>
+#include <QTextStream>
 
-#include <string_view>
+#include <string>
 #include <vector>
 
 namespace updraft
@@ -52,21 +59,7 @@ public:
     }
 };
 
-// QByteArray <-> std byte strings. A view lives only as long as its QByteArray.
-class QtBytes
-{
-public:
-    static std::string_view view(const QByteArray& b) { return { b.constData(), size_t(b.size()) }; }
-
-    static QByteArray fromStd(std::string_view s) { return QByteArray(s.data(), qsizetype(s.size())); }
-
-    static QString text(std::string_view s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); }
-};
-
 } // namespace updraft
-
-#include <QTextStream>
-#include <string>
 
 // Lets std strings from migrated libraries go straight into the apps' text streams (found through QTextStream).
 inline QTextStream& operator<<(QTextStream& s, const std::string& text)

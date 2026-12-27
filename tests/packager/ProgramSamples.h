@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ProgramSamples.h                                                                    |
+// | Description: Program files made up byte by byte, with just enough of each for its header to be   |
+// |              read.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Program files made up byte by byte: enough of each for its header to be read.
 
@@ -12,7 +19,9 @@ class ProgramSamples
 public:
     struct About
     {
-        std::string name, version, company;
+        std::string name;
+        std::string version;
+        std::string company;
     };
 
     // A Windows program with version information in its resources, as linkers lay it out.
@@ -23,7 +32,8 @@ public:
         std::string resources;
 
         for (int depth = 0; depth < 3; ++depth)
-        { // type 16, name 1, language 1033
+        {
+            // type 16, name 1, language 1033
             resources += std::string(12, '\0') + n16(0) + n16(1);
             resources += n32(depth == 0   ? 16
                              : depth == 1 ? 1
@@ -97,7 +107,8 @@ public:
     static std::string n32(std::uint32_t n) { return n16(std::uint16_t(n & 0xffff)) + n16(std::uint16_t(n >> 16)); }
 
 private:
-    static constexpr std::uint32_t kAddress = 0x4000, kPlace = 0x400;
+    static constexpr std::uint32_t kAddress = 0x4000;
+    static constexpr std::uint32_t kPlace = 0x400;
 
     static std::string wide(const std::string& ascii)
     {

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Maker.h                                                                             |
+// | Description: What "Make" does, on any thread: a package in a folder, or a signed release in an   |
+// |              update folder, on GitHub or on a fleet server.                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager/Packager.h"
 #include "updraft/packager_ui/Export.h"
@@ -10,7 +17,8 @@
 namespace updraft::packager_ui
 {
 
-// What "Make" does, on any thread: a package in a folder, or a signed release in an update folder, on GitHub or on a fleet server.
+// What "Make" does, on any thread: a package in a folder, or a signed release in an update folder, on GitHub or on a
+// fleet server.
 class UPDRAFT_PACKAGER_UI_EXPORT Maker
 {
 public:
@@ -18,10 +26,14 @@ public:
     {
         packager::Finding found;
         packager::Recipe recipe;
-        bool release = false, github = false, server = false, replace = false;
+        bool release = false;
+        bool github = false;
+        bool server = false;
+        bool replace = false;
         std::string folder; // of packages, or the update folder
         std::string key;    // the secret key itself, for a release
-        std::string notes, repo;
+        std::string notes;
+        std::string repo;
         publish::GitHubPublisher::Config to;
         publish::ServerPublisher::Place at; // with `server`
     };

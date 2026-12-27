@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Gate.h                                                                              |
+// | Description: Decides whether a message is shown.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/notify/Export.h"
 #include "updraft/base/Time.h"
+#include "updraft/notify/Category.h"
+#include "updraft/notify/Export.h"
+#include "updraft/notify/Message.h"
+#include "updraft/notify/Preferences.h"
 
 #include <deque>
 #include <map>
@@ -9,38 +18,6 @@
 
 namespace updraft::notify
 {
-
-enum class Severity
-{
-    Info,
-    Warning,
-    Critical
-};
-
-struct Message
-{
-    std::string category; // a registered category id ("presence", "updates", ...)
-    std::string key;      // identity for de-duplication ("offline:<machine>"); empty = the title
-    std::string title;
-    std::string body;
-    Severity severity = Severity::Info;
-    std::string action; // opaque string handed back when the user clicks it ("page:machines")
-};
-
-struct Category
-{
-    std::string id, title, description;
-    bool defaultOn = true;
-};
-
-// Where the user's choices (muted, per-category switches) are kept.
-class UPDRAFT_NOTIFY_EXPORT Preferences
-{
-public:
-    virtual ~Preferences() = default;
-    virtual bool value(const std::string& key, bool fallback) const = 0;
-    virtual void setValue(const std::string& key, bool on) = 0;
-};
 
 // Decides whether a message is shown. Order of checks: muted, category switched off, same key seen within the
 // de-duplication window, rate cap. Over the cap, the rest of the minute collapses into one "and N more" notice.
@@ -71,6 +48,8 @@ public:
     static std::string nameList(const std::vector<std::string>& names, int maxNames = 3);
 
 private:
+    static std::string catKey(const std::string& id);
+
     bool allowed(const Message& m, base::TimePoint now);
 
     Preferences& m_prefs;

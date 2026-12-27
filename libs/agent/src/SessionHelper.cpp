@@ -1,17 +1,19 @@
 #include "updraft/agent/SessionHelper.h"
 
+#include "Handle.h"
 #include "updraft/agent/SessionApp.h"
+#include "updraft/base/Environment.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 
 #ifdef _WIN32
 #include <windows.h>
 #include <wtsapi32.h>
-#elif defined(__APPLE__)
+#endif
+#if !(defined(_WIN32)) && (defined(__APPLE__))
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
-
 #include <filesystem>
 #include <vector>
 
@@ -50,28 +52,14 @@ std::string SessionHelper::passFile(const std::string& ipcName)
     return ipcName + ".pass";
 }
 
-#if defined(_WIN32)
-
 namespace
 {
 
+#ifdef _WIN32
 std::string failed(const char* what)
 {
     return std::string(what) + " (error " + std::to_string(GetLastError()) + ")";
 }
-
-struct Handle
-{
-    HANDLE h = nullptr;
-
-    ~Handle()
-    {
-        if (h)
-        {
-            CloseHandle(h);
-        }
-    }
-};
 
 // This process's environment with the pass in it, sorted as Windows wants it.
 std::wstring environmentWith(const std::wstring& more)
@@ -104,8 +92,11 @@ std::wstring environmentWith(const std::wstring& more)
     return out + L'\0';
 }
 
-} // namespace
+#endif
 
+}
+
+#ifdef _WIN32
 // The service's own token, moved to the session at the screen.
 std::string SessionHelper::start(const std::string& ipcName, const std::string& pass)
 {
@@ -117,7 +108,8 @@ std::string SessionHelper::start(const std::string& ipcName, const std::string& 
     }
 
     DWORD session = WTSGetActiveConsoleSessionId();
-    Handle mine, token;
+    Handle mine;
+    Handle token;
 
     if (session == 0xFFFFFFFF)
     {
@@ -139,11 +131,11 @@ std::string SessionHelper::start(const std::string& ipcName, const std::string& 
         return failed("the session at the screen could not be entered");
     }
 
-    std::wstring line = Fs::path(Process::windowsCommandLine({ exe, "--socket", ipcName })).wstring(),
-                 desktop = L"winsta0\\default";
+    std::wstring line = Fs::path(Process::windowsCommandLine({ exe, "--socket", ipcName })).wstring();
+    std::wstring desktop = L"winsta0\\default";
     std::wstring environment = environmentWith(Fs::path("UPDRAFT_DESK_PASS=" + pass).wstring());
-    const std::wstring program = Fs::path(exe).make_preferred().wstring(),
-                       dir = Fs::path(exe).parent_path().make_preferred().wstring();
+    const std::wstring program = Fs::path(exe).make_preferred().wstring();
+    const std::wstring dir = Fs::path(exe).parent_path().make_preferred().wstring();
     STARTUPINFOW si{};
     si.cb = sizeof si;
     si.lpDesktop = desktop.data();
@@ -163,8 +155,8 @@ std::string SessionHelper::start(const std::string& ipcName, const std::string& 
 // Windows presses it for a service only while its policy says so, and that is as it was again right afterwards.
 std::string SessionHelper::pressAttention()
 {
-    constexpr const wchar_t *kKey = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
-                            *kValue = L"SoftwareSASGeneration";
+    constexpr const wchar_t* kKey = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System";
+    constexpr const wchar_t* kValue = L"SoftwareSASGeneration";
     const HMODULE dll = LoadLibraryExW(L"sas.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     const auto send =
         dll ? reinterpret_cast<VOID(WINAPI*)(BOOL)>(reinterpret_cast<void*>(GetProcAddress(dll, "SendSAS"))) : nullptr;
@@ -181,7 +173,8 @@ std::string SessionHelper::pressAttention()
         return "its policy could not be read";
     }
 
-    DWORD before = 0, size = sizeof before;
+    DWORD before = 0;
+    DWORD size = sizeof before;
     const bool had =
         RegQueryValueExW(key, kValue, nullptr, nullptr, reinterpret_cast<BYTE*>(&before), &size) == ERROR_SUCCESS;
     const DWORD services = before | 1;
@@ -206,7 +199,8 @@ std::string SessionHelper::pressAttention()
     return allowed ? std::string() : "its policy could not be set";
 }
 
-// As the person signed in, whose screen it is; if that can't be, their session leaves the screen, which shuts it as well.
+// As the person signed in, whose screen it is; if that can't be, their session leaves the screen, which shuts it as
+// well.
 void SessionHelper::lockScreen()
 {
     wchar_t system[MAX_PATH] = {};
@@ -224,11 +218,12 @@ std::string SessionHelper::prepare(const std::string&, bool)
     return {};
 }
 
-#elif defined(__APPLE__)
+#endif
 
 namespace
 {
 
+#if !(defined(_WIN32)) && (defined(__APPLE__))
 constexpr const char* kPlist = "/Library/LaunchAgents/com.updraft.desk.plist";
 
 // The person at the screen; 0 at the sign-in screen.
@@ -238,10 +233,13 @@ uid_t atScreen()
     return ::stat("/dev/console", &st) == 0 ? st.st_uid : 0;
 }
 
-} // namespace
+#endif
 
-// At the sign-in screen it is running already and waits for the file (prepare). In somebody's session `open` starts it, so that macOS takes it
-// for the Updraft app, which has the permission.
+}
+
+#if !(defined(_WIN32)) && (defined(__APPLE__))
+// At the sign-in screen it is running already and waits for the file (prepare). In somebody's session `open` starts it,
+// so that macOS takes it for the Updraft app, which has the permission.
 std::string SessionHelper::start(const std::string& ipcName, const std::string& pass)
 {
     const std::string exe = program(Process::executableDir());
@@ -344,8 +342,8 @@ std::string SessionHelper::prepare(const std::string& ipcName, bool on)
     return Fs::writeFileAtomic(kPlist, text, Fs::Access::KeepOrShared, &why) ? std::string() : why;
 }
 
-#elif defined(__linux__)
-
+#endif
+#if !(defined(_WIN32)) && !(defined(__APPLE__)) && (defined(__linux__))
 std::string SessionHelper::start(const std::string& ipcName, const std::string& pass)
 {
     const std::string exe = program(Process::executableDir());
@@ -377,8 +375,8 @@ std::string SessionHelper::prepare(const std::string&, bool)
     return {};
 }
 
-#else
-
+#endif
+#if !(defined(_WIN32)) && !(defined(__APPLE__)) && !(defined(__linux__))
 std::string SessionHelper::start(const std::string&, const std::string&)
 {
     return "not on this system";

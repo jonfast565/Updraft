@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SessionPeer.h                                                                       |
+// | Description: By which key a machine is recognised: the one somebody of the fleet vouched for, or |
+// |              one the operator compares, who with that vouches for it.                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/certs/MachineVouch.h"
+#include "updraft/certs/EnrolledMachine.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 
 #include <QObject>
@@ -10,8 +17,8 @@
 namespace updraft::fleet_ui
 {
 
-// By which key a machine is recognised: the one somebody of the fleet vouched for, or one the operator compares, who with that
-// vouches for it. All a session window knows about trust in a machine goes through here.
+// By which key a machine is recognised: the one somebody of the fleet vouched for, or one the operator compares, who
+// with that vouches for it. All a session window knows about trust in a machine goes through here.
 class UPDRAFT_FLEET_UI_EXPORT SessionPeer : public QObject
 {
     Q_OBJECT
@@ -19,7 +26,8 @@ public:
     // `name`: what the operator chose it by (shown()).
     SessionPeer(QtFleetClient* client, QString machine, QString name, QObject* parent = nullptr);
 
-    // key: the one that has to answer. "" = the operator compares it before anything is sent to it. why: there is to be no session at all.
+    // key: the one that has to answer. "" = the operator compares it before anything is sent to it. why: there is to be
+    // no session at all.
     using Known = std::function<void(const QString& why, const std::string& key)>;
     void look(Known then);
 
@@ -39,7 +47,8 @@ private:
     std::string reported() const; // the name, "" when it is only made from the id
 
     QtFleetClient* m_client;
-    QString m_machine, m_name;
+    QString m_machine;
+    QString m_name;
     certs::EnrolledMachine m_enrolled; // as the fleet server lists it, checked here
 };
 

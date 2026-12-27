@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Webhook.h                                                                           |
+// | Description: Posts JSON bodies to one URL, in order, one at a time.                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpCall.h"
+#include "updraft/io/HttpClient.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
 
@@ -19,7 +26,8 @@ class Webhook
 public:
     struct Options
     {
-        std::string url, secret;
+        std::string url;
+        std::string secret;
         std::size_t queue = 1000;
         int attempts = 12;                                      // per body; with these pauses about 20 minutes
         std::chrono::milliseconds firstPause{ 1000 };           // doubled after each failure...
@@ -60,7 +68,8 @@ private:
     updraft::io::Scheduler& m_scheduler;
     updraft::io::HttpClient& m_http;
     Options m_opt;
-    updraft::io::Timer m_pause, m_deadline;
+    updraft::io::Timer m_pause;
+    updraft::io::Timer m_deadline;
     std::deque<std::string> m_queue; // the front one is being sent while m_busy
     std::shared_ptr<updraft::io::HttpCall> m_call;
     std::chrono::milliseconds m_nextPause;

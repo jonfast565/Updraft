@@ -85,7 +85,8 @@ std::string SessionApp::start(Scope scope, const std::string& ipcName)
 
 #if defined(_WIN32)
 
-// As the service (SYSTEM), with the token of whoever is logged in at the screen, on their desktop and with their own environment.
+// As the service (SYSTEM), with the token of whoever is logged in at the screen, on their desktop and with their own
+// environment.
 std::string SessionApp::startFor(const std::string& program, const std::vector<std::string>& args)
 {
     const auto failed = [](const char* what)
@@ -110,9 +111,10 @@ std::string SessionApp::startFor(const std::string& program, const std::vector<s
 
     std::vector<std::string> words{ program };
     words.insert(words.end(), args.begin(), args.end());
-    std::wstring line = Fs::path(Process::windowsCommandLine(words)).wstring(), desktop = L"winsta0\\default";
-    const std::wstring exe = Fs::path(program).make_preferred().wstring(),
-                       dir = Fs::path(program).parent_path().make_preferred().wstring();
+    std::wstring line = Fs::path(Process::windowsCommandLine(words)).wstring();
+    std::wstring desktop = L"winsta0\\default";
+    const std::wstring exe = Fs::path(program).make_preferred().wstring();
+    const std::wstring dir = Fs::path(program).parent_path().make_preferred().wstring();
     STARTUPINFOW si{};
     si.cb = sizeof si;
     si.lpDesktop = desktop.data();
@@ -139,7 +141,8 @@ std::string SessionApp::startFor(const std::string& program, const std::vector<s
 
 #elif defined(__APPLE__)
 
-// launchctl puts the command into that person's login session, sudo makes it theirs, and `open` starts the app as if they had.
+// launchctl puts the command into that person's login session, sudo makes it theirs, and `open` starts the app as if
+// they had.
 std::string SessionApp::startFor(const std::string& program, const std::vector<std::string>& args)
 {
     struct stat st{};

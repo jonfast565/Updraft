@@ -34,24 +34,25 @@ constexpr std::array kCommon =
     "updraftupdraft", "updraft12345", "updraftfleet"
 };
 
-bool nameChar(char c)
+} // namespace
+
+bool AccountRules::nameChar(char c)
 {
     return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' || c == '@' || c == '+';
 }
 
-// Characters that are invisible or change the direction of the text around them, which could make one name look like another.
-bool deceptive(char16_t c)
+// Characters that are invisible or change the direction of the text around them, which could make one name look like
+// another.
+bool AccountRules::deceptive(char16_t c)
 {
     return c < 0x20 || (c >= 0x7f && c < 0xa0) || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e) ||
            (c >= 0x2060 && c <= 0x206f) || c == 0xfeff || c == 0xfffd || c == 0x061c || c == 0x00ad;
 }
 
-} // namespace
-
 std::string AccountRules::userName(std::string_view typed)
 {
     const std::string n = Text::lower(typed);
-    const bool ok = !n.empty() && n.size() <= 64 && std::all_of(n.begin(), n.end(), nameChar) &&
+    const bool ok = !n.empty() && n.size() <= 64 && std::ranges::all_of(n, nameChar) &&
                     (std::isalnum(static_cast<unsigned char>(n[0])) != 0);
     return ok ? n : std::string();
 }
@@ -65,7 +66,7 @@ std::string AccountRules::checkDisplayName(const std::string& name)
         return "the display name is longer than 100 characters";
     }
 
-    if (std::any_of(wide.begin(), wide.end(), deceptive))
+    if (std::ranges::any_of(wide, deceptive))
     {
         return "the display name has characters that do not show";
     }
@@ -108,7 +109,7 @@ std::string AccountRules::checkPassword(const std::string& password, const std::
     const std::string low = Text::lowerUnicode(password);
 
     const bool oneChar = low.find_first_not_of(low[0]) == std::string::npos;
-    if (oneChar || std::find(kCommon.begin(), kCommon.end(), low) != kCommon.end())
+    if (oneChar || std::ranges::find(kCommon, low) != kCommon.end())
     {
         return "that password is too common";
     }
@@ -123,11 +124,12 @@ std::string AccountRules::checkPassword(const std::string& password, const std::
 
 std::string AccountRules::checkFingerprint(const std::string& hex)
 {
-    const bool ok = hex.size() == 64 && std::all_of(hex.begin(), hex.end(),
-                                                    [](char c)
-                                                    {
-                                                        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                                                    });
+    const auto matches = [](char c)
+    {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    };
+
+    const bool ok = hex.size() == 64 && std::ranges::all_of(hex, matches);
     return hex.empty() || ok ? std::string() : "a key fingerprint is 64 hex digits (the SHA-256 of the public key)";
 }
 

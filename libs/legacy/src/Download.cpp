@@ -116,7 +116,8 @@ std::unique_ptr<Stream> Download::connected(Host& host, const Address& file, std
 // Asks a proxy to pass everything on as it is. It learns the server's name, not what is said there.
 bool Download::tunnel(Host& host, Stream& proxy, const Address& file, const Proxy& p, std::string* why)
 {
-    const std::string to = file.server() + ":" + std::to_string(file.port()), login = p.authorization();
+    const std::string to = file.server() + ":" + std::to_string(file.port());
+    const std::string login = p.authorization();
     const std::string ask = "CONNECT " + to + " HTTP/1.0\r\nHost: " + to + "\r\n" +
                             (login.empty() ? "" : "Proxy-Authorization: " + login + "\r\n") + "\r\n";
     std::string head;
@@ -129,7 +130,8 @@ bool Download::tunnel(Host& host, Stream& proxy, const Address& file, const Prox
     }
 
     while (head.size() < 4 || head.compare(head.size() - 4, 4, "\r\n\r\n") != 0)
-    { // byte by byte: what follows belongs to the server
+    {
+        // byte by byte: what follows belongs to the server
         host.working({});
 
         if (head.size() >= kMaxHead || proxy.read(&c, 1) != 1)
@@ -198,8 +200,8 @@ bool Download::startHttp(const Address& file, const std::optional<Proxy>& proxy,
                          std::string* elsewhere, std::string* why)
 {
     const std::string host = file.server() + (file.port() == file.usualPort() ? "" : ":" + std::to_string(file.port()));
-    const std::string path = file.path().empty() ? "/" : file.path(),
-                      login = proxy ? proxy->authorization() : std::string();
+    const std::string path = file.path().empty() ? "/" : file.path();
+    const std::string login = proxy ? proxy->authorization() : std::string();
     const std::string about =
         body ? "Content-Type: application/json\r\nContent-Length: " + std::to_string(body->size()) + "\r\n"
              : std::string();
@@ -331,8 +333,8 @@ std::optional<std::int64_t> Download::length(std::string_view head, std::string*
             return fail("not an answer this client understands");
         }
 
-        const std::string name = Text::lower(lines[i].substr(0, colon)),
-                          value = Text::trimmed(lines[i].substr(colon + 1));
+        const std::string name = Text::lower(lines[i].substr(0, colon));
+        const std::string value = Text::trimmed(lines[i].substr(colon + 1));
 
         if (name == "transfer-encoding" || (name == "content-encoding" && Text::lower(value) != "identity"))
         {
@@ -344,12 +346,12 @@ std::optional<std::int64_t> Download::length(std::string_view head, std::string*
             continue;
         }
 
-        const bool number = !value.empty() && value.size() <= 15 &&
-                            std::all_of(value.begin(), value.end(),
-                                        [](char c)
-                                        {
-                                            return c >= '0' && c <= '9';
-                                        });
+        const auto matches = [](char c)
+        {
+            return c >= '0' && c <= '9';
+        };
+
+        const bool number = !value.empty() && value.size() <= 15 && std::all_of(value.begin(), value.end(), matches);
         if (!number || length >= 0)
         {
             return fail("not an answer this client understands");
@@ -364,7 +366,8 @@ std::optional<std::int64_t> Download::length(std::string_view head, std::string*
 // Slower than the slowest modem on average is a server that only keeps this client busy.
 bool Download::tooSlow() const
 {
-    constexpr std::int64_t kGrace = 60, kLeastPerSecond = 100;
+    constexpr std::int64_t kGrace = 60;
+    constexpr std::int64_t kLeastPerSecond = 100;
     const std::int64_t seconds = m_host.uptimeSeconds() - m_started;
     return seconds > kGrace && m_received < (seconds - kGrace) * kLeastPerSecond;
 }

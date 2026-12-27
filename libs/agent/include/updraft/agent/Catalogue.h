@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Catalogue.h                                                                         |
+// | Description: The fleet's catalogue as this machine has it, kept in the state database.           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/TrustKeeper.h"
@@ -5,6 +11,8 @@
 #include "updraft/model/AcceptedSerials.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/CatalogKeeper.h"
+#include "updraft/model/Grant.h"
+#include "updraft/model/GrantNumbers.h"
 #include "updraft/state/StateDb.h"
 
 #include <map>
@@ -15,8 +23,9 @@
 namespace updraft::agent
 {
 
-// The fleet's catalogue as this machine has it, kept in the state database. What counts is said by CatalogKeeper; here is where it is stored, and
-// when its grants are looked at again. Nothing outside this class asks whether a grant counts.
+// The fleet's catalogue as this machine has it, kept in the state database. What counts is said by CatalogKeeper; here
+// is where it is stored, and when its grants are looked at again. Nothing outside this class asks whether a grant
+// counts.
 class UPDRAFT_AGENT_EXPORT Catalogue
 {
 public:

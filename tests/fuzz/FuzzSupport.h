@@ -1,9 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FuzzSupport.h                                                                       |
+// | Description: Random mutations of an input, and the sample documents the fuzz tests of the        |
+// |              parsers start from.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "RootText.h"
-#include "TextOps.h"
-#include "Utility.h"
+#include "support/Random.h"
+#include "support/RootText.h"
+#include "support/TextOps.h"
+
+#include <array>
 #include <cstdint>
 #include <iterator>
+#include <regex>
 #include <string>
 
 namespace

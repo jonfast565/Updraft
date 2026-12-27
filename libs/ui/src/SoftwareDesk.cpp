@@ -23,13 +23,13 @@ QString words(const Json& j)
     return QString::fromStdString(j.asString());
 }
 
-QString listed(const QStringList& names)
+}
+
+QString SoftwareDesk::listed(const QStringList& names)
 {
     constexpr qsizetype kMost = 12;
     const QString some = names.mid(0, kMost).join(QStringLiteral(", "));
     return names.size() <= kMost ? some : SoftwareDesk::tr("%1 and %2 more").arg(some).arg(names.size() - kMost);
-}
-
 }
 
 SoftwareDesk::SoftwareDesk(const QStringList& agents, QObject* parent)
@@ -40,38 +40,41 @@ SoftwareDesk::SoftwareDesk(const QStringList& agents, QObject* parent)
     connect(&m_link, &PortalLink::changed, this, &SoftwareDesk::refresh);
     connect(&m_link, &PortalLink::progressed, this, &SoftwareDesk::progressed);
     connect(&m_link, &PortalLink::answered, this, &SoftwareDesk::answer);
-    connect(&m_link, &PortalLink::detailed, this,
-            [this](const QString& id)
-            {
-                if (id == m_shelf.current())
-                {
-                    emit changed();
-                }
-            });
-    connect(&m_link.pictures(), &quick_style::PictureShelf::came, this,
-            [this](const QString& hash)
-            {
-                if (hash == text("icon"))
-                {
-                    emit changed();
-                }
-            });
+    const auto onDetailed = [this](const QString& id)
+    {
+        if (id == m_shelf.current())
+        {
+            emit changed();
+        }
+    };
+
+    connect(&m_link, &PortalLink::detailed, this, onDetailed);
+    const auto onCame = [this](const QString& hash)
+    {
+        if (hash == text("icon"))
+        {
+            emit changed();
+        }
+    };
+
+    connect(&m_link.pictures(), &quick_style::PictureShelf::came, this, onCame);
     connect(&m_shelf, &SoftwareShelf::askedChanged, this, &SoftwareDesk::changed); // the collection that is looked at
-    connect(&m_shelf, &SoftwareShelf::currentChanged, this,
-            [this]
-            {
-                if (m_open && m_shelf.current().isEmpty())
-                {
-                    return close();
-                }
+    const auto onCurrentChanged = [this]
+    {
+        if (m_open && m_shelf.current().isEmpty())
+        {
+            return close();
+        }
 
-                if (m_open)
-                {
-                    m_link.client().loadDetails(m_shelf.current().toStdString());
-                }
+        if (m_open)
+        {
+            m_link.client().loadDetails(m_shelf.current().toStdString());
+        }
 
-                emit changed();
-            });
+        emit changed();
+    };
+
+    connect(&m_shelf, &SoftwareShelf::currentChanged, this, onCurrentChanged);
 }
 
 void SoftwareDesk::keepIn(std::unique_ptr<QSettings> settings)
@@ -79,8 +82,6 @@ void SoftwareDesk::keepIn(std::unique_ptr<QSettings> settings)
     m_shelf.keepIn(settings.get());
     m_settings = std::move(settings);
 }
-
-// ---------------------------------------------------------------- what the agent said
 
 QString SoftwareDesk::reason(const std::string& word)
 {
@@ -99,8 +100,9 @@ QString SoftwareDesk::reason(const std::string& word)
 
 SoftwareDesk::Standing SoftwareDesk::standing(const Json& p, double done)
 {
-    const std::string &state = p["state"].asString(), &install = p["install"].asString(),
-                      &failed = p["failed"].asString();
+    const std::string& state = p["state"].asString();
+    const std::string& install = p["install"].asString();
+    const std::string& failed = p["failed"].asString();
 
     if (state == "working")
     {
@@ -197,7 +199,8 @@ void SoftwareDesk::refresh()
     if (c.loaded())
     {
         m_offered = c.offers();
-        QList<SoftwareShelf::Group> categories, collections;
+        QList<SoftwareShelf::Group> categories;
+        QList<SoftwareShelf::Group> collections;
 
         for (const Json& g : c.categories())
         {
@@ -305,8 +308,6 @@ QString SoftwareDesk::failure() const
     return QString::fromStdString(client().problem());
 }
 
-// ---------------------------------------------------------------- the open package
-
 const Json& SoftwareDesk::one() const
 {
     static const Json none = Json::Object{};
@@ -345,20 +346,22 @@ QVariantList SoftwareDesk::facts() const
     QVariantList all;
     const auto fact = [&all](const QString& label, const QString& value)
     {
-        if (!value.isEmpty())
+        if (value.isEmpty())
         {
-            all << QVariantMap
-            {
-                {
-                    QStringLiteral("label"),
-                    label
-                },
-                {
-                    QStringLiteral("value"),
-                    value
-                }
-            };
+            return;
         }
+
+        all << QVariantMap
+        {
+            {
+                QStringLiteral("label"),
+                label
+            },
+            {
+                QStringLiteral("value"),
+                value
+            }
+        };
     };
 
     const Json d = client().detailsOf(m_shelf.current().toStdString());
@@ -390,7 +393,8 @@ QVariantList SoftwareDesk::facts() const
 
 QString SoftwareDesk::mainText() const
 {
-    const std::string state = one()["state"].asString(), install = one()["install"].asString();
+    const std::string state = one()["state"].asString();
+    const std::string install = one()["install"].asString();
 
     if (state.empty() || state == "working" || install == "installed" || state == "withdrawn" || install == "managed")
     {
@@ -418,8 +422,9 @@ bool SoftwareDesk::canMain() const
 
 QString SoftwareDesk::why() const
 {
-    const std::string install = one()["install"].asString(), request = one()["request"].asString(),
-                      failed = one()["failed"].asString();
+    const std::string install = one()["install"].asString();
+    const std::string request = one()["request"].asString();
+    const std::string failed = one()["failed"].asString();
 
     if (working())
     {
@@ -543,8 +548,6 @@ void SoftwareDesk::openHomepage() const
 {
     quick_style::ReleaseNotes::open(QUrl(homepage()));
 }
-
-// ---------------------------------------------------------------- doing something with it
 
 void SoftwareDesk::act()
 {

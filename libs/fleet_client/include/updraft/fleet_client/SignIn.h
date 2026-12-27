@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SignIn.h                                                                            |
+// | Description: Signing in to a fleet server, for the console and updraftctl alike: with a password |
+// |              and, when the account has one, a code; or through the company's provider in the     |
+// |              system browser.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/ApiCalls.h"
 #include "updraft/fleet_client/Session.h"
@@ -60,7 +68,8 @@ public:
     void password(const std::string& user, const std::string& password, const std::string& device, Done done);
     void code(const std::string& challenge, const std::string& code, Done done);
 
-    // The shared admin token, tried on the server before anything is kept. A server from before accounts takes any here.
+    // The shared admin token, tried on the server before anything is kept. A server from before accounts takes any
+    // here.
     void sharedToken(const std::string& token, Done done);
 
     // Opens the provider's page with `openBrowser` and waits for the person to come back, at most `wait`.
@@ -68,8 +77,8 @@ public:
     void sso(const Options& options, OpenBrowser openBrowser, Done done,
              std::chrono::seconds wait = std::chrono::seconds(180));
     void cancel(); // the company sign-in that is waiting; its `done` does not run
-    // https, or http to this machine when the fleet server is on it too: the server chooses the address, so it is checked
-    // before a browser gets it.
+    // https, or http to this machine when the fleet server is on it too: the server chooses the address, so it is
+    // checked before a browser gets it.
     static bool safeToOpen(const std::string& url, const std::string& server);
     // The address asks for this very sign-in: one challenge (S256) and one redirect, both ours, and nothing that would
     // have the provider take them from elsewhere.
@@ -83,10 +92,12 @@ private:
 
     io::Scheduler& m_scheduler;
     ApiCalls m_calls;
-    std::string m_client, m_base;
+    std::string m_client;
+    std::string m_base;
     std::unique_ptr<CallbackListener> m_listener;
     io::Timer m_timeout;
-    std::string m_verifier, m_state;
+    std::string m_verifier;
+    std::string m_state;
     Done m_waiting;                                          // set while a company sign-in is under way
     std::shared_ptr<int> m_round = std::make_shared<int>(0); // which one, for answers that come late
 };

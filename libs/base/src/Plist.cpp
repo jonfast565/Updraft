@@ -1,6 +1,7 @@
 #include "updraft/base/Plist.h"
 
 #include "updraft/base/Xml.h"
+#include "updraft/base/XmlElement.h"
 
 namespace updraft::base
 {

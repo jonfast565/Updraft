@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        EisInput.h                                                                          |
+// | Description: Input through libei, on the connection the RemoteDesktop portal hands out           |
+// |              (ConnectToEIS).                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "Bus.h"
-#include "PortalTypes.h"
+#include "Fd.h"
+#include "PortalStream.h"
 
 #include <memory>
 #include <string>

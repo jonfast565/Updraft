@@ -2,12 +2,13 @@
 
 #include "InFront.h"
 #include "MacSystem.h"
+#include "Nudge.h"
 #include "Question.h"
 #include "updraft/base/Text.h"
+#include "updraft/desk/Rect.h"
 #include "updraft/legacy/Charset.h"
 
 #include <LowMem.h>
-
 #include <algorithm>
 
 namespace updraft::macos9
@@ -39,36 +40,6 @@ private:
     CGrafPort m_port;
 };
 
-// System 6 has no call that brings a program to the front. With MultiFinder it beeps, and marks Updraft in the Apple menu, as long as the question stands.
-class Nudge
-{
-public:
-    Nudge()
-        : m_note()
-    {
-        constexpr short kNotification = 8; // Apple's nmType
-        m_note.qType = kNotification;
-        m_note.nmMark = 1;
-        m_note.nmSound = reinterpret_cast<Handle>(-1); // the system's own
-        m_there = MacSystem::before7() && NMInstall(&m_note) == noErr;
-    }
-
-    ~Nudge()
-    {
-        if (m_there)
-        {
-            NMRemove(&m_note);
-        }
-    }
-
-    Nudge(const Nudge&) = delete;
-    Nudge& operator=(const Nudge&) = delete;
-
-private:
-    NMRec m_note;
-    bool m_there = false;
-};
-
 legacy::Screen::Answer Mac9Screen::ask(const Question& q)
 {
     const Nudge nudge;
@@ -87,7 +58,8 @@ bool Mac9Screen::tell(const legacy::Host::Notice& n)
         return base::Text::replaceAll(legacy::Charset::display(s, legacy::Charset::Name::MacRoman), "\n", "\r");
     };
 
-    const std::string title = shown(n.title), text = shown(n.text + "\n\nFrom " + n.who);
+    const std::string title = shown(n.title);
+    const std::string text = shown(n.text + "\n\nFrom " + n.who);
     for (std::size_t at = 0; at < text.size();)
     {
         std::size_t count = std::min(kRoom, text.size() - at);
@@ -224,11 +196,12 @@ legacy::Screen::Shape Mac9Screen::shape()
         return (c >> 16) + (c >> 8 & 0xFF) + (c & 0xFF);
     };
 
-    const auto [darkest, lightest] = std::minmax_element(m_shape.palette.begin(), m_shape.palette.end(),
-                                                         [&](std::uint32_t a, std::uint32_t b)
-                                                         {
-                                                             return light(a) < light(b);
-                                                         });
+    const auto isBefore = [&](std::uint32_t a, std::uint32_t b)
+    {
+        return light(a) < light(b);
+    };
+
+    const auto [darkest, lightest] = std::minmax_element(m_shape.palette.begin(), m_shape.palette.end(), isBefore);
     m_black = unsigned(darkest - m_shape.palette.begin());
     m_white = unsigned(lightest - m_shape.palette.begin());
     return m_shape;
@@ -260,7 +233,8 @@ void Mac9Screen::copy(const Rect& strip, int stride)
         return CopyBits(&qd.screenBits, &to, &strip, &strip, srcCopy, nullptr);
     }
 
-    const GDHandle before = GetGDevice(), screen = GetMainDevice();
+    const GDHandle before = GetGDevice();
+    const GDHandle screen = GetMainDevice();
     SetGDevice(screen);
     const PixMapHandle from = (**screen).gdPMap;
     const SignedByte state = HGetState(Handle(from));
@@ -274,7 +248,8 @@ void Mac9Screen::copy(const Rect& strip, int stride)
     SetGDevice(before);
 }
 
-// CopyBits takes the pointer off the screen before it reads. This is the black and white one, which every colored one has too.
+// CopyBits takes the pointer off the screen before it reads. This is the black and white one, which every colored one
+// has too.
 void Mac9Screen::drawPointer(const Rect& strip, int stride)
 {
     const Cursor pointer = *reinterpret_cast<const Cursor*>(0x0844); // TheCrsr
@@ -297,7 +272,8 @@ void Mac9Screen::drawPointer(const Rect& strip, int stride)
         std::uint8_t* to = m_rows.data() + (row - strip.top) * stride;
         for (int x = 0; x < 16; ++x)
         {
-            const int bit = 0x8000 >> x, column = at.h - pointer.hotSpot.h + x;
+            const int bit = 0x8000 >> x;
+            const int column = at.h - pointer.hotSpot.h + x;
             const bool black = pointer.data[y] & bit;
             if (column >= 0 && column < m_shape.width && (black || pointer.mask[y] & bit))
             {

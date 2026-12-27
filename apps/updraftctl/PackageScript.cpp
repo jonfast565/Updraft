@@ -3,6 +3,7 @@
 #include "updraft/package/Package.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/Program.h"
+#include "updraft/uds/RunOptions.h"
 #include "updraft/uds/SystemContext.h"
 
 using namespace updraft;

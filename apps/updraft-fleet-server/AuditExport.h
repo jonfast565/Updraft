@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AuditExport.h                                                                       |
+// | Description: Sends each entry of the server's record on, to a webhook and to syslog, on a thread |
+// |              of its own: offer() only puts the entry in a bounded queue, so a slow or dead       |
+// |              receiver never holds up a request.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "Webhook.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
+#include "Webhook.h"
 
 #include <deque>
 #include <functional>

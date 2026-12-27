@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PostureRunner.h                                                                     |
+// | Description: Collects the machine's protection settings every few hours in the background.       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Collects the security posture rarely: it is slow and changes little.
 
 #include "updraft/agent/BackgroundFact.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/Posture.h"
 #include "updraft/agent/PostureCollector.h"
 
 namespace updraft::agent

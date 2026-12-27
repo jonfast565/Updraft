@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SearchWords.h                                                                       |
+// | Description: What is typed into a search field: every word has to be somewhere, in any order.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QString>
 #include <QStringList>
@@ -17,11 +23,12 @@ public:
 
     bool in(const QString& text) const
     {
-        return std::all_of(m_words.begin(), m_words.end(),
-                           [&](const QString& w)
-                           {
-                               return text.contains(w, Qt::CaseInsensitive);
-                           });
+        const auto matches = [&](const QString& w)
+        {
+            return text.contains(w, Qt::CaseInsensitive);
+        };
+
+        return std::ranges::all_of(m_words, matches);
     }
 
 private:

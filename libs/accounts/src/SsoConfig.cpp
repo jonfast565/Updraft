@@ -1,8 +1,9 @@
 #include "updraft/accounts/SsoConfig.h"
 
-#include "updraft/accounts/AuthorizeRequest.h"
+#include "updraft/accounts/OAuthAddress.h"
 
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/accounts/Roles.h"
 #include "updraft/base/Origin.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
@@ -30,11 +31,12 @@ bool shortText(const Json& v, std::string* out)
     }
 
     *out = v.asString();
-    return std::none_of(out->begin(), out->end(),
-                        [](char c)
-                        {
-                            return static_cast<unsigned char>(c) < 0x20;
-                        });
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20;
+    };
+
+    return std::ranges::none_of(*out, matches);
 }
 
 bool texts(const Json& v, std::vector<std::string>* out)
@@ -191,7 +193,7 @@ const std::map<std::string, Setter>& setters()
             "scopes",
             [](const Json& v, SsoConfig* c)
             {
-                return texts(v, &c->scopes) && std::find(c->scopes.begin(), c->scopes.end(), "openid") != c->scopes.end();
+                return texts(v, &c->scopes) && std::ranges::find(c->scopes, "openid") != c->scopes.end();
             }
         },
         {
@@ -375,8 +377,8 @@ bool SsoConfig::parse(const Json& j, SsoConfig* out, std::string* why)
 
 bool SsoConfig::domainsLetIn(const Json& claims, std::string* why) const
 {
-    if (!hostedDomains.empty() && std::find(hostedDomains.begin(), hostedDomains.end(),
-                                            Text::lower(claims["hd"].asString())) == hostedDomains.end())
+    if (!hostedDomains.empty() &&
+        std::ranges::find(hostedDomains, Text::lower(claims["hd"].asString())) == hostedDomains.end())
     {
         *why = "not in an allowed organisation";
         return false;
@@ -398,7 +400,7 @@ bool SsoConfig::domainsLetIn(const Json& claims, std::string* why) const
     const std::string& email = claims["email"].asString();
     const std::size_t at = email.rfind('@');
     const std::string domain = at == std::string::npos ? std::string() : Text::lower(email.substr(at + 1));
-    if (std::find(emailDomains.begin(), emailDomains.end(), domain) != emailDomains.end())
+    if (std::ranges::find(emailDomains, domain) != emailDomains.end())
     {
         return true;
     }
@@ -444,15 +446,16 @@ bool SsoConfig::provesSecondFactor(const Json& claims) const
 {
     const auto counts = [this](const std::string& v)
     {
-        return std::find(secondFactorValues.begin(), secondFactorValues.end(), v) != secondFactorValues.end();
+        return std::ranges::find(secondFactorValues, v) != secondFactorValues.end();
     };
 
     const auto& amr = claims["amr"].array();
-    return counts(claims["acr"].asString()) || std::any_of(amr.begin(), amr.end(),
-                                                           [&](const Json& v)
-                                                           {
-                                                               return counts(v.asString());
-                                                           });
+    const auto matches = [&](const Json& v)
+    {
+        return counts(v.asString());
+    };
+
+    return counts(claims["acr"].asString()) || std::ranges::any_of(amr, matches);
 }
 
 bool SsoConfig::provesSecondFactor(const std::string& recorded) const
@@ -460,8 +463,7 @@ bool SsoConfig::provesSecondFactor(const std::string& recorded) const
     for (const std::string& word : Text::split(recorded, ' '))
     {
         const std::string v = word.starts_with("acr=") ? word.substr(4) : word;
-        if (!v.empty() &&
-            std::find(secondFactorValues.begin(), secondFactorValues.end(), v) != secondFactorValues.end())
+        if (!v.empty() && std::ranges::find(secondFactorValues, v) != secondFactorValues.end())
         {
             return true;
         }
@@ -485,12 +487,12 @@ std::string SsoConfig::amrOf(const Json& claims)
     std::string out;
     const auto add = [&out](const std::string& v)
     {
-        const bool plain = !v.empty() && v.size() <= 60 &&
-                           std::all_of(v.begin(), v.end(),
-                                       [](char c)
-                                       {
-                                           return c > 0x20 && c < 0x7f;
-                                       });
+        const auto matches = [](char c)
+        {
+            return c > 0x20 && c < 0x7f;
+        };
+
+        const bool plain = !v.empty() && v.size() <= 60 && std::ranges::all_of(v, matches);
         if (plain && out.size() < 200)
         {
             out += (out.empty() ? "" : " ") + v;

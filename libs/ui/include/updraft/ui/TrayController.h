@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TrayController.h                                                                    |
+// | Description: Menu-bar / system-tray item.                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/ui/QtAgentClient.h"
-#include "updraft/ui_style/Notifier.h"
 #include "updraft/ui/Export.h"
+#include "updraft/ui/QtAgentClient.h"
+#include "updraft/ui_style/NotificationCategory.h"
+#include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
 
 #include <QMenu>
@@ -53,7 +60,8 @@ public:
 
     const QList<QAction*>& readyActions() const { return m_ready; }
 
-    // The portal answers: `managed`, but the agent's own socket is an administrator's; `software`, there is something to get.
+    // The portal answers: `managed`, but the agent's own socket is an administrator's; `software`, there is something
+    // to get.
     void setPortal(bool managed, bool software);
     void setRights(const QString& line); // "" = no time as administrator runs
 
@@ -98,7 +106,13 @@ private:
     ui_style::TraySink m_sink;
     notify::Notifier m_notifier;
     QMenu m_menu;
-    QAction *m_status, *m_time, *m_pause, *m_check, *m_software, *m_help, *m_rights;
+    QAction* m_status;
+    QAction* m_time;
+    QAction* m_pause;
+    QAction* m_check;
+    QAction* m_software;
+    QAction* m_help;
+    QAction* m_rights;
     bool m_managed = false;
     QMenu* m_maintain;
     QAction* m_readyEnd; // those above it are one for each update that is ready

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KeyMap.h                                                                            |
+// | Description: The same key in each platform's own numbers.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Export.h"
 
@@ -7,7 +13,8 @@
 namespace updraft::desk
 {
 
-// The same key in each platform's own numbers. Backends turn a USB HID usage into theirs; the viewer goes the other way.
+// The same key in each platform's own numbers. Backends turn a USB HID usage into theirs; the viewer goes the other
+// way.
 class UPDRAFT_DESK_EXPORT KeyMap
 {
 public:

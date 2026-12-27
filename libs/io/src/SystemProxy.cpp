@@ -1,15 +1,19 @@
 #include "updraft/io/SystemProxy.h"
 
+#include "CfRelease.h"
+#include "PacRun.h"
+#include "Session.h"
+#include "updraft/io/ProxyRules.h"
+
 #ifdef __APPLE__
 #include <CFNetwork/CFNetwork.h>
 #include <CoreFoundation/CoreFoundation.h>
-
 #include <algorithm>
 #include <cstring>
-
 #include <memory>
 #include <type_traits>
-#elif defined(_WIN32)
+#endif
+#if !(defined(__APPLE__)) && (defined(_WIN32))
 #include <windows.h>
 #include <winhttp.h>
 #endif
@@ -17,22 +21,10 @@
 namespace updraft::io
 {
 
-#ifdef __APPLE__
 namespace
 {
 
-// Owns one CoreFoundation reference.
-struct CfRelease
-{
-    void operator()(CFTypeRef r) const
-    {
-        if (r)
-        {
-            CFRelease(r);
-        }
-    }
-};
-
+#ifdef __APPLE__
 template <typename T>
 using Cf = std::unique_ptr<std::remove_pointer_t<T>, CfRelease>;
 
@@ -140,12 +132,6 @@ std::optional<ProxyChoice> choiceOf(CFDictionaryRef d)
     return ProxyChoice::via(std::move(p));
 }
 
-struct PacRun
-{
-    bool done = false;
-    Cf<CFArrayRef> proxies;
-};
-
 void pacDone(void* client, CFArrayRef proxies, CFErrorRef)
 {
     auto* run = static_cast<PacRun*>(client);
@@ -157,8 +143,11 @@ void pacDone(void* client, CFArrayRef proxies, CFErrorRef)
     }
 }
 
-} // namespace
+#endif
 
+}
+
+#ifdef __APPLE__
 ProxySettings SystemProxy::fromDictionary(const void* cfDictionary)
 {
     ProxySettings s;
@@ -197,7 +186,8 @@ ProxySettings SystemProxy::fromDictionary(const void* cfDictionary)
 
 ProxyChoice SystemProxy::runPac(const std::string& pacUrl, const std::string& url, std::chrono::milliseconds timeout)
 {
-    const auto pacStr = cfString(pacUrl), urlStr = cfString(url);
+    const auto pacStr = cfString(pacUrl);
+    const auto urlStr = cfString(url);
     const Cf<CFURLRef> pac(pacStr ? CFURLCreateWithString(nullptr, pacStr.get(), nullptr) : nullptr);
     const Cf<CFURLRef> target(urlStr ? CFURLCreateWithString(nullptr, urlStr.get(), nullptr) : nullptr);
 
@@ -283,11 +273,12 @@ ProxyChoice SystemProxy::forUrl(const std::string& url)
     return ProxyRules::choose(s, url);
 }
 
-#elif defined(_WIN32)
-// ---------- Windows (untested) ----------
+#endif
+
 namespace
 {
 
+#if !(defined(__APPLE__)) && (defined(_WIN32))
 std::string narrow(const wchar_t* w)
 {
     if (!w || !*w)
@@ -325,19 +316,6 @@ std::string take(LPWSTR& w)
     return s;
 }
 
-struct Session
-{
-    HINTERNET h = nullptr;
-
-    ~Session()
-    {
-        if (h)
-        {
-            WinHttpCloseHandle(h);
-        }
-    }
-};
-
 // WPAD or the PAC script for `url`; nullopt when neither answered (the static settings apply).
 std::optional<ProxyChoice> autoProxy(const std::string& url, bool autoDetect, const std::string& pacUrl)
 {
@@ -352,7 +330,8 @@ std::optional<ProxyChoice> autoProxy(const std::string& url, bool autoDetect, co
 
     const int ms = int(SystemProxy::kPacTimeout.count());
     WinHttpSetTimeouts(s.h, ms, ms, ms, ms);
-    const std::wstring wurl = widen(url.substr(0, 2083)), wpac = widen(pacUrl);
+    const std::wstring wurl = widen(url.substr(0, 2083));
+    const std::wstring wpac = widen(pacUrl);
     WINHTTP_AUTOPROXY_OPTIONS opt{};
 
     // auto-detect first, then the script, as Qt does (both at once tries WPAD on every URL)
@@ -383,7 +362,8 @@ std::optional<ProxyChoice> autoProxy(const std::string& url, bool autoDetect, co
         return std::nullopt;
     }
 
-    const std::string list = take(info.lpszProxy), bypass = take(info.lpszProxyBypass);
+    const std::string list = take(info.lpszProxy);
+    const std::string bypass = take(info.lpszProxyBypass);
 
     if (info.dwAccessType == WINHTTP_ACCESS_TYPE_NO_PROXY)
     {
@@ -400,8 +380,11 @@ std::optional<ProxyChoice> autoProxy(const std::string& url, bool autoDetect, co
     return ProxyRules::choose(found, url);
 }
 
-} // namespace
+#endif
 
+}
+
+#if !(defined(__APPLE__)) && (defined(_WIN32))
 ProxyChoice SystemProxy::forUrl(const std::string& url)
 {
     const std::string host = ProxyRules::hostOf(url);
@@ -412,7 +395,9 @@ ProxyChoice SystemProxy::forUrl(const std::string& url)
     }
 
     WINHTTP_CURRENT_USER_IE_PROXY_CONFIG ie{};
-    std::string list, bypass, pac;
+    std::string list;
+    std::string bypass;
+    std::string pac;
     const bool hasUser = WinHttpGetIEProxyConfigForCurrentUser(&ie);
 
     if (hasUser)
@@ -423,11 +408,13 @@ ProxyChoice SystemProxy::forUrl(const std::string& url)
     }
 
     if (list.empty() && bypass.empty())
-    { // no user settings (a service): the machine's WinHTTP default
+    {
+        // no user settings (a service): the machine's WinHTTP default
         WINHTTP_PROXY_INFO def{};
         if (WinHttpGetDefaultProxyConfiguration(&def))
         {
-            std::string l = take(def.lpszProxy), b = take(def.lpszProxyBypass);
+            std::string l = take(def.lpszProxy);
+            std::string b = take(def.lpszProxyBypass);
             if (def.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY)
             {
                 list = std::move(l);
@@ -454,7 +441,8 @@ ProxyChoice SystemProxy::forUrl(const std::string& url)
     return ProxyRules::choose(s, url);
 }
 
-#else
+#endif
+#if !(defined(__APPLE__)) && !(defined(_WIN32))
 ProxyChoice SystemProxy::forUrl(const std::string& url)
 {
     if (ProxyRules::isLocal(ProxyRules::hostOf(url)))
@@ -464,6 +452,7 @@ ProxyChoice SystemProxy::forUrl(const std::string& url)
 
     return ProxyChoice::environment();
 }
+
 #endif
 
 } // namespace updraft::io

@@ -36,8 +36,8 @@ Json McpAnswer::only(const Json& entry, const Json& fields)
 Json McpAnswer::page(Json answer, const std::string& list, const Json& a)
 {
     const auto& all = answer[list].array();
-    const std::size_t from = std::min(all.size(), std::size_t(a["offset"].asInt())),
-                      n = std::min(all.size() - from, std::size_t(a["limit"].asInt(McpTools::kUsualPage)));
+    const std::size_t from = std::min(all.size(), std::size_t(a["offset"].asInt()));
+    const std::size_t n = std::min(all.size() - from, std::size_t(a["limit"].asInt(McpTools::kUsualPage)));
     const auto total = std::int64_t(all.size());
     Json some = Json::Array{};
 
@@ -74,7 +74,8 @@ std::size_t McpAnswer::weight(const Json& v)
 
 bool McpAnswer::cut(Json* v, std::size_t excess, const std::string& place, Json* what)
 {
-    const std::size_t mine = weight(*v), keep = mine > excess ? mine - excess : 0;
+    const std::size_t mine = weight(*v);
+    const std::size_t keep = mine > excess ? mine - excess : 0;
 
     if (v->isObject())
     {
@@ -125,7 +126,8 @@ bool McpAnswer::cut(Json* v, std::size_t excess, const std::string& place, Json*
         }
 
         if (kept.empty() && v->size() == 1)
-        { // it is one large thing: some of that is better than nothing
+        {
+            // it is one large thing: some of that is better than nothing
             Json inside = (*v)[0];
 
             if (!cut(&inside, excess, place + "[0]", what))

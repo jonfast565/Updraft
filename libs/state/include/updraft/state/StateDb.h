@@ -1,10 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        StateDb.h                                                                           |
+// | Description: Local state on a db::Database (SQLite by default; WAL mode + foreign keys are       |
+// |              enabled on open).                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/state/Export.h"
-#include "updraft/db/Database.h"
-
 #include "updraft/base/Time.h"
+#include "updraft/db/Database.h"
+#include "updraft/state/DownloadRecord.h"
+#include "updraft/state/EventRecord.h"
+#include "updraft/state/Export.h"
+#include "updraft/state/InstallLogRow.h"
+#include "updraft/state/JobRecord.h"
+#include "updraft/state/JournalRow.h"
+#include "updraft/state/ProductRecord.h"
 
-#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -14,77 +25,6 @@
 
 namespace updraft
 {
-
-struct UPDRAFT_STATE_EXPORT ProductRecord
-{
-    std::string name;
-    std::string installDir;
-    std::string channel = "stable";
-    std::string installedVersion;
-    std::string previousVersion;
-    std::string state = "idle";
-    std::optional<base::TimePoint> updatedAt;
-};
-
-struct UPDRAFT_STATE_EXPORT DownloadRecord
-{
-    int id = 0;
-    std::string url;
-    std::string dest; // UTF-8 path
-    std::int64_t size = -1;
-    std::int64_t received = 0;
-    std::string sha256;
-    std::string state; // queued | active | paused | done | failed
-    int attempts = 0;
-    std::string lastError;
-};
-
-struct UPDRAFT_STATE_EXPORT JobRecord
-{
-    int id = 0;
-    std::string product;
-    std::string kind; // install | update | rollback | uninstall
-    std::string fromVer;
-    std::string toVer;
-    std::string state; // running | succeeded | failed | rolledback
-    double progress = 0;
-    std::string phase;
-    std::string error;
-    std::optional<base::TimePoint> started;
-    std::optional<base::TimePoint> finished; // empty while running
-
-    double seconds() const
-    {
-        return started && finished ? std::chrono::duration<double>(*finished - *started).count() : -1;
-    }
-};
-
-// One write-ahead journal row: an installer instruction and how to undo it.
-struct UPDRAFT_STATE_EXPORT JournalRow
-{
-    int jobId = 0;
-    int seq = 0;
-    std::string op;
-    std::string argsJson;
-    std::string undoJson; // JSON array of undo actions, applied in reverse order
-    std::string status;   // pending | done | undone | irreversible
-};
-
-// One thing a version installed (file, dir, envvar, ...), for uninstalling it later.
-struct UPDRAFT_STATE_EXPORT InstallLogRow
-{
-    std::string kind;
-    std::string target;
-    std::string meta;
-};
-
-struct UPDRAFT_STATE_EXPORT EventRecord
-{
-    std::optional<base::TimePoint> ts;
-    std::string level;
-    std::string product;
-    std::string message;
-};
 
 // Local state on a db::Database (SQLite by default; WAL mode + foreign keys are enabled on open). One instance per
 // thread: a connection is not thread-safe.
@@ -159,8 +99,8 @@ public:
                                           const std::string& version) const; // insertion order
     bool clearInstallLog(const std::string& product, const std::string& version);
 
-    // What removal job `jobId` did is final, all of it or nothing: the job succeeded and can't be rolled back any more, and `product` is forgotten
-    // with its install logs and the settings called "<name>.<product>".
+    // What removal job `jobId` did is final, all of it or nothing: the job succeeded and can't be rolled back any more,
+    // and `product` is forgotten with its install logs and the settings called "<name>.<product>".
     bool removeProduct(int jobId, const std::string& product, const std::vector<std::string>& settings);
 
     // events
@@ -178,6 +118,8 @@ public:
     db::Database& connection() const { return *m_db; }
 
 private:
+    static std::string now();
+
     bool run(std::string_view sql, const db::Params& params = {});
     std::optional<db::Rows> select(std::string_view sql, const db::Params& params = {}) const;
 

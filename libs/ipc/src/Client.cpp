@@ -1,4 +1,7 @@
 #include "updraft/ipc/Client.h"
+
+#include "updraft/ipc/Incoming.h"
+#include "updraft/ipc/Protocol.h"
 #include "updraft/ipc/ServerCheck.h"
 
 #include <chrono>
@@ -21,16 +24,11 @@ namespace updraft::ipc
 
 using Clock = std::chrono::steady_clock;
 
-namespace
-{
-
-int remaining(Clock::time_point end)
+int Client::remaining(Clock::time_point end)
 {
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - Clock::now()).count();
     return left > 0 ? int(left) : 0;
 }
-
-} // namespace
 
 #ifdef _WIN32
 // A byte-mode pipe client; reads poll PeekNamedPipe, since the calls here block anyway.
@@ -70,16 +68,18 @@ public:
                 return nullptr;
             }
 
-            if (GetLastError() != ERROR_PIPE_BUSY || !WaitNamedPipeA(path.c_str(), DWORD(remaining(end))) ||
-                remaining(end) == 0)
+            if (GetLastError() == ERROR_PIPE_BUSY && WaitNamedPipeA(path.c_str(), DWORD(remaining(end))) &&
+                remaining(end) != 0)
             {
-                if (err)
-                {
-                    *err = "cannot open " + path;
-                }
-
-                return nullptr;
+                continue;
             }
+
+            if (err)
+            {
+                *err = "cannot open " + path;
+            }
+
+            return nullptr;
         }
     }
 

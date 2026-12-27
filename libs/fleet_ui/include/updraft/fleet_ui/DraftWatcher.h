@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DraftWatcher.h                                                                      |
+// | Description: Commands that an AI client proposed and that wait for a person.                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet_ui/Export.h"
@@ -5,6 +11,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QJsonObject>
+
 #include <map>
 #include <optional>
 #include <vector>
@@ -12,14 +19,17 @@
 namespace updraft::fleet_ui
 {
 
-// Commands that an AI client proposed and that wait for a person. What one asks for is read from its own text here, never from what the server says about it.
+// Commands that an AI client proposed and that wait for a person. What one asks for is read from its own text here,
+// never from what the server says about it.
 class UPDRAFT_FLEET_UI_EXPORT DraftWatcher : public QObject
 {
     Q_OBJECT
 public:
     struct Draft
     {
-        QString id, by, reason;
+        QString id;
+        QString by;
+        QString reason;
         std::optional<fleet::Command> command; // none: `problem` says why
         QString problem;
     };

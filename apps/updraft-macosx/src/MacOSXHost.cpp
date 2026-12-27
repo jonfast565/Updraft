@@ -82,7 +82,8 @@ ComputerDetails MacOSXHost::details() const
     return d;
 }
 
-// What the kernel knows of them, so a server that is gone holds nobody up. On these systems a volume has its space to itself.
+// What the kernel knows of them, so a server that is gone holds nobody up. On these systems a volume has its space to
+// itself.
 std::vector<MacOSXHost::Volume> MacOSXHost::volumes() const
 {
     constexpr double kGib = 1024.0 * 1024 * 1024;
@@ -94,9 +95,9 @@ std::vector<MacOSXHost::Volume> MacOSXHost::volumes() const
     {
         const struct statfs& m = mounted[i];
         const std::string type = m.f_fstypename;
-        const bool system = std::strcmp(m.f_mntonname, "/") == 0,
-                   stores = type == "hfs" || type == "ufs" || type == "msdos" || type == "apfs";
+        const bool system = std::strcmp(m.f_mntonname, "/") == 0;
 
+        const bool stores = type == "hfs" || type == "ufs" || type == "msdos" || type == "apfs";
         if (!stores || !(m.f_flags & MNT_LOCAL) || (!system && (m.f_flags & (MNT_RDONLY | MNT_DONTBROWSE))))
         {
             continue;
@@ -119,7 +120,8 @@ bool MacOSXHost::tell(const Notice& n)
         return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8);
     };
 
-    const CFStringRef title = text(n.title), body = text(n.text + "\n\nFrom " + n.who);
+    const CFStringRef title = text(n.title);
+    const CFStringRef body = text(n.text + "\n\nFrom " + n.who);
     CFOptionFlags said = kCFUserNotificationCancelResponse;
     const bool shown = title && body &&
                        CFUserNotificationDisplayAlert(n.seconds, kCFUserNotificationNoteAlertLevel, nullptr, nullptr,
@@ -302,7 +304,8 @@ std::unique_ptr<legacy::Stream> MacOSXHost::secured(std::unique_ptr<legacy::Stre
 
 std::string MacOSXHost::programFolder()
 {
-    char path[PATH_MAX], real[PATH_MAX];
+    char path[PATH_MAX];
+    char real[PATH_MAX];
 
     std::uint32_t size = sizeof path;
     if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, real))
@@ -410,7 +413,9 @@ std::vector<std::string> MacOSXHost::commandLine(const RunRequest& request)
 // The child, after fork: nothing of ours stays open, and it leads a group of its own, so a time limit ends all of it.
 void MacOSXHost::become(char* const* argv, const char* folder, int output)
 {
-    static char path[] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin", home[] = "HOME=/var/root", lang[] = "LANG=en_US.UTF-8";
+    static char path[] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
+    static char home[] = "HOME=/var/root";
+    static char lang[] = "LANG=en_US.UTF-8";
     static char* const environment[] = { path, home, lang, nullptr };
     setsid();
 

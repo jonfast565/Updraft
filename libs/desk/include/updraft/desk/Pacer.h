@@ -1,7 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Pacer.h                                                                             |
+// | Description: Decides when the next frame may be sent and how good it may be, from how soon the   |
+// |              viewer acknowledges frames.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/desk/AnnexB.h"
 #include "updraft/desk/Codec.h"
-#include "updraft/desk/Types.h"
+#include "updraft/desk/Codecs.h"
+#include "updraft/desk/Decoder.h"
+#include "updraft/desk/Encoder.h"
+#include "updraft/desk/EncodeSettings.h"
+#include "updraft/desk/Frame.h"
+#include "updraft/desk/Packet.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 
@@ -58,10 +72,15 @@ private:
         Clock::time_point at;
     };
 
-    int m_maxFps, m_first, m_level;
+    int m_maxFps;
+    int m_first;
+    int m_level;
     std::deque<Sent> m_waiting;
-    Clock::time_point m_due{}, m_changed{}, m_goodSince{};
-    double m_smooth = 0, m_best = 0;
+    Clock::time_point m_due{};
+    Clock::time_point m_changed{};
+    Clock::time_point m_goodSince{};
+    double m_smooth = 0;
+    double m_best = 0;
 };
 
 } // namespace updraft::desk

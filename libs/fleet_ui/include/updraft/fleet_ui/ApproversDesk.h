@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApproversDesk.h                                                                     |
+// | Description: Who may approve: the people and services of the trust file, the requests that wait, |
+// |              and how much needs a person.                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/TrustReach.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
@@ -7,8 +14,9 @@
 namespace updraft::fleet_ui
 {
 
-// Who may approve: the people and services of the trust file, the requests that wait, and how much needs a person. Every change is a new trust
-// file, so each one asks for the root's key. The server only passes all this on: what this computer could not check itself is shown as such.
+// Who may approve: the people and services of the trust file, the requests that wait, and how much needs a person.
+// Every change is a new trust file, so each one asks for the root's key. The server only passes all this on: what this
+// computer could not check itself is shown as such.
 class UPDRAFT_FLEET_UI_EXPORT ApproversDesk : public QObject
 {
     Q_OBJECT
@@ -195,6 +203,8 @@ signals:
     void machineWanted(const QString& id);
 
 private:
+    static QString q(const std::string& s);
+
     QString listedKey(const QJsonObject& account) const;
     void show();
     void look(); // for what is chosen
@@ -216,10 +226,15 @@ private:
     void offerMachines();
     RightsForm m_rights;
     RootKeyForm m_root;
-    RowsModel m_list, m_facts, m_late;
+    RowsModel m_list;
+    RowsModel m_facts;
+    RowsModel m_late;
     fleet::TrustReach m_reach;
     Pick m_pick;
-    QString m_chosen, m_search, m_doubt, m_newName;
+    QString m_chosen;
+    QString m_search;
+    QString m_doubt;
+    QString m_newName;
     bool m_forAutomation = false; // the new name
     std::optional<certs::Renewal> m_request;
     std::optional<Account> m_account;

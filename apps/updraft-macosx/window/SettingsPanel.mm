@@ -20,7 +20,9 @@ using Do = Book::Do;
 namespace
 {
 
-constexpr double kWidth = 560, kHeight = 430, kEdge = 20;
+constexpr double kWidth = 560;
+constexpr double kHeight = 430;
+constexpr double kEdge = 20;
 
 }
 
@@ -125,7 +127,8 @@ constexpr double kWidth = 560, kHeight = 430, kEdge = 20;
                                              defer:NO];
     [m_panel setTitle:@"Preferences"];
     NSView* view = [m_panel contentView];
-    const double wide = kWidth - 2 * kEdge, right = kWidth - kEdge - 150;
+    const double wide = kWidth - 2 * kEdge;
+    const double right = kWidth - kEdge - 150;
     m_views = [self menu:NSMakeRect(kEdge - 3, 389, 240, 26) does:@selector(view:) called:@"Which settings" in:view];
     m_where = [self label:NSMakeRect(kEdge - 3, 393, wide, 17) small:NO in:view];
     [self addTable:NSMakeRect(kEdge, 192, wide, 190) in:view];
@@ -619,7 +622,8 @@ constexpr double kWidth = 560, kHeight = 430, kEdge = 20;
 
 - (void)showButtons
 {
-    const auto all = m_book->buttons(), foot = m_book->foot();
+    const auto all = m_book->buttons();
+    const auto foot = m_book->foot();
 
     for (std::size_t i = 0; i < std::size_t(Book::kMostButtons); ++i)
     {

@@ -1,5 +1,6 @@
 #include "ComplianceHistory.h"
 
+#include "updraft/db/Transaction.h"
 #include "updraft/fleet/RuleException.h"
 
 #include <array>

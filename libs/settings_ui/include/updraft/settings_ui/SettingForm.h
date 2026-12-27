@@ -1,9 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingForm.h                                                                       |
+// | Description: settings::SettingEditor for a window: the setting that is being changed, with the   |
+// |              control that fits it.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/PickModel.h"
 #include "updraft/settings/SettingEditor.h"
 #include "updraft/settings_ui/Export.h"
 
 #include <QMap>
+#include <QString>
 
 namespace updraft::settings_ui
 {
@@ -171,16 +179,25 @@ signals:
     void finished();
 
 private:
+    static QString q(const std::string& s);
+    static QStringList list(const std::vector<std::string>& all);
+
     void offerNames();
     void showParts();
     void touched();
     settings::SettingEditor m_editor;
     For m_whom;
     PickModel m_names;
-    RowsModel m_entries, m_parts;
+    RowsModel m_entries;
+    RowsModel m_parts;
     QMap<QString, QStringList> m_known;
     QStringList m_offers;
-    QString m_where, m_text, m_file, m_fileProblem, m_loadProblem, m_refused;
+    QString m_where;
+    QString m_text;
+    QString m_file;
+    QString m_fileProblem;
+    QString m_loadProblem;
+    QString m_refused;
     bool m_busy = false;
     Pick m_pick;
     Save m_save;

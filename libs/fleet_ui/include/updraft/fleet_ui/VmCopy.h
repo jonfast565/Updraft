@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VmCopy.h                                                                            |
+// | Description: What is asked before a VM is copied: a name, how many, the network, and whether     |
+// |              they start.                                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/Export.h"
@@ -10,7 +17,8 @@
 namespace updraft::fleet_ui
 {
 
-// What is asked before a VM is copied: a name, how many, the network, and whether they start. The rest follows from the original.
+// What is asked before a VM is copied: a name, how many, the network, and whether they start. The rest follows from the
+// original.
 class UPDRAFT_FLEET_UI_EXPORT VmCopy : public QObject
 {
     Q_OBJECT
@@ -63,8 +71,12 @@ signals:
     void changed();
 
 private:
-    QString m_original, m_hypervisor, m_name, m_network;
-    QStringList m_networks, m_taken;
+    QString m_original;
+    QString m_hypervisor;
+    QString m_name;
+    QString m_network;
+    QStringList m_networks;
+    QStringList m_taken;
     int m_count = 1;
     bool m_start = true;
 };

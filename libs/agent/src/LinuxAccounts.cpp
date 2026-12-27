@@ -1,4 +1,4 @@
-#include "updraft/agent/AccountSystem.h"
+#include "updraft/agent/LinuxAccounts.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -25,10 +25,13 @@ namespace
 {
 
 constexpr std::size_t kMostText = 4 * 1024 * 1024;
-constexpr const char *kUserTool = "/usr/sbin/usermod", *kGroupTool = "/usr/bin/gpasswd";
+constexpr const char* kUserTool = "/usr/sbin/usermod";
+constexpr const char* kGroupTool = "/usr/bin/gpasswd";
 constexpr std::int64_t kNobody = 65534;
 
-std::vector<std::vector<std::string>> table(const std::string& path, std::size_t columns)
+} // namespace
+
+std::vector<std::vector<std::string>> LinuxAccounts::table(const std::string& path, std::size_t columns)
 {
     std::vector<std::vector<std::string>> out;
 
@@ -44,12 +47,10 @@ std::vector<std::vector<std::string>> table(const std::string& path, std::size_t
 }
 
 // The groups that administer by custom: su and the desktop's own questions (polkit) ask for them, whatever sudo says.
-bool customary(const std::string& group)
+bool LinuxAccounts::customary(const std::string& group)
 {
     return group == "sudo" || group == "wheel" || group == "admin";
 }
-
-} // namespace
 
 std::vector<LinuxAccounts::User> LinuxAccounts::users() const
 {
@@ -57,7 +58,8 @@ std::vector<LinuxAccounts::User> LinuxAccounts::users() const
 
     for (const auto& f : table(m_root + "/etc/passwd", 7))
     {
-        std::int64_t uid = 0, gid = 0;
+        std::int64_t uid = 0;
+        std::int64_t gid = 0;
         if (Text::toInt64(f[2], &uid) && Text::toInt64(f[3], &gid) && uid >= 0 && gid >= 0)
         {
             out.push_back({ f[0], f[1], f[5], f[6], unsigned(uid), unsigned(gid) });
@@ -86,11 +88,12 @@ std::vector<LinuxAccounts::Group> LinuxAccounts::groups() const
 std::vector<LinuxAccounts::Group> LinuxAccounts::groupsOf(const User& u) const
 {
     std::vector<Group> out = groups();
-    std::erase_if(out,
-                  [&u](const Group& g)
-                  {
-                      return g.gid != u.gid && std::find(g.members.begin(), g.members.end(), u.name) == g.members.end();
-                  });
+    const auto matches = [&u](const Group& g)
+    {
+        return g.gid != u.gid && std::ranges::find(g.members, u.name) == g.members.end();
+    };
+
+    std::erase_if(out, matches);
     return out;
 }
 
@@ -156,7 +159,8 @@ Is LinuxAccounts::admin(const User& u, const SudoRules& rules) const
     }
 
     const May own = rules.user(u.name);
-    bool full = own == May::Yes, unclear = own == May::Unclear || rules.allUnclear();
+    bool full = own == May::Yes;
+    bool unclear = own == May::Unclear || rules.allUnclear();
 
     for (const Group& g : groupsOf(u))
     {
@@ -214,13 +218,15 @@ AccountReport LinuxAccounts::read()
 
     for (const std::string& line : Text::split(Fs::readFile(m_root + "/etc/login.defs", kMostText).value_or(""), '\n'))
     {
-        if (line.starts_with("UID_MIN"))
+        if (!line.starts_with("UID_MIN"))
         {
-            std::int64_t n = 0;
-            if (Text::toInt64(Text::trimmed(line.substr(7)), &n) && n > 0)
-            {
-                first = n;
-            }
+            continue;
+        }
+
+        std::int64_t n = 0;
+        if (Text::toInt64(Text::trimmed(line.substr(7)), &n) && n > 0)
+        {
+            first = n;
         }
     }
 
@@ -299,11 +305,12 @@ std::string LinuxAccounts::takeAdmin(const std::string& name) const
 {
     const SudoRules rules = SudoRules::load(m_root);
     const auto all = users();
-    const auto u = std::find_if(all.begin(), all.end(),
-                                [&name](const User& x)
-                                {
-                                    return x.name == name;
-                                });
+    const auto hasName = [&name](const User& x)
+    {
+        return x.name == name;
+    };
+
+    const auto u = std::ranges::find_if(all, hasName);
 
     if (u == all.end())
     {
@@ -343,16 +350,18 @@ std::string LinuxAccounts::takeAdmin(const std::string& name) const
     return {};
 }
 
-// It was in none of these groups when the rights were given. A rule its owner wrote into sudoers meanwhile is seen, not removed.
+// It was in none of these groups when the rights were given. A rule its owner wrote into sudoers meanwhile is seen, not
+// removed.
 std::string LinuxAccounts::takeBack(const std::string& name)
 {
     const SudoRules rules = SudoRules::load(m_root);
     const auto all = users();
-    const auto u = std::find_if(all.begin(), all.end(),
-                                [&name](const User& x)
-                                {
-                                    return x.name == name;
-                                });
+    const auto hasName = [&name](const User& x)
+    {
+        return x.name == name;
+    };
+
+    const auto u = std::ranges::find_if(all, hasName);
 
     if (u == all.end())
     {

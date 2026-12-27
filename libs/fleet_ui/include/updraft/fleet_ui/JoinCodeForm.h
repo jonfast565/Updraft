@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        JoinCodeForm.h                                                                      |
+// | Description: A new code for machines to join with: what is asked, and then the code.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/JoinDesk.h"
 
@@ -6,8 +12,8 @@
 namespace updraft::fleet_ui
 {
 
-// A new code for machines to join with: what is asked, and then the code. Its secret half is shown once: it is here until the
-// window closes, and in no notice, list or record.
+// A new code for machines to join with: what is asked, and then the code. Its secret half is shown once: it is here
+// until the window closes, and in no notice, list or record.
 class UPDRAFT_FLEET_UI_EXPORT JoinCodeForm : public QObject
 {
     Q_OBJECT
@@ -106,8 +112,15 @@ private:
     void say(const QString& note, bool bad);
     JoinDesk* m_desk;
     std::function<QString(const QString&)> m_askFile;
-    QString m_name, m_uses, m_days, m_refused, m_code, m_note;
-    bool m_old = false, m_busy = false, m_noteBad = false;
+    QString m_name;
+    QString m_uses;
+    QString m_days;
+    QString m_refused;
+    QString m_code;
+    QString m_note;
+    bool m_old = false;
+    bool m_busy = false;
+    bool m_noteBad = false;
     int m_turn = 0; // an answer after closing is dropped
 };
 

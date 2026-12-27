@@ -1,5 +1,5 @@
 updraft_add_library(package STATIC_TWIN
-  SOURCES include/updraft/package/Zstd.h include/updraft/package/Gzip.h include/updraft/package/Tar.h include/updraft/package/Package.h include/updraft/package/Sfx.h include/updraft/package/Delta.h include/updraft/package/PackageSignature.h
-          src/Zstd.cpp src/Gzip.cpp src/Gunzip.cpp src/EntryPath.cpp src/Tar.cpp src/Package.cpp src/Sfx.cpp src/Delta.cpp src/PackageSignature.cpp
+  SOURCES include/updraft/package/ZstdCompressor.h include/updraft/package/ZstdDecompressor.h include/updraft/package/GzipCompressor.h include/updraft/package/GzipDecompressor.h include/updraft/package/TarEntry.h include/updraft/package/TarReader.h include/updraft/package/TarWriter.h include/updraft/package/BuildOptions.h include/updraft/package/Package.h include/updraft/package/PackageContents.h include/updraft/package/PackageEntry.h include/updraft/package/PackageInfo.h include/updraft/package/PackageLimits.h include/updraft/package/PackageListing.h include/updraft/package/EmbeddedPackage.h include/updraft/package/Sfx.h include/updraft/package/Delta.h include/updraft/package/DeltaInfo.h include/updraft/package/PackageSignature.h
+          src/ZstdCompressor.cpp src/ZstdDecompressor.cpp src/GzipCompressor.cpp src/GzipDecompressor.cpp src/EntryPath.cpp src/TarFormat.cpp src/TarReader.cpp src/TarWriter.cpp src/Builder.cpp src/Package.cpp src/Scanner.cpp src/Sfx.cpp src/Delta.cpp src/PackageSignature.cpp
   PUBLIC_LIBS Updraft::base Updraft::model
   PRIVATE_LIBS Updraft::zstd Updraft::zlib)

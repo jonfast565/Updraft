@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemWeb.h                                                                         |
+// | Description: Web addresses through CFNetwork, which every Mac OS X has: https, and the proxies   |
+// |              of System Preferences.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/Stream.h"
 
 #include <cstdint>
 #include <memory>
@@ -9,8 +17,9 @@
 namespace updraft::macosx
 {
 
-// Web addresses through CFNetwork, which every Mac OS X has: https, and the proxies of System Preferences. What a certificate must
-// be like is the system's own decision, and no error of it is ever ignored. Up to 10.8 it speaks TLS 1.0 only.
+// Web addresses through CFNetwork, which every Mac OS X has: https, and the proxies of System Preferences. What a
+// certificate must be like is the system's own decision, and no error of it is ever ignored. Up to 10.8 it speaks TLS
+// 1.0 only.
 class SystemWeb
 {
 public:

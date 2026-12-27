@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskHelper.h                                                                        |
+// | Description: One session on a machine nobody sits at.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/DeskClient.h"
-#include "updraft/client/DeskTrust.h"
+#include "updraft/client/DeskOffer.h"
 #include "updraft/desk/HostSession.h"
 #include "updraft/desk_helper/Export.h"
 #include "updraft/io/Reactor.h"
@@ -14,9 +20,10 @@
 namespace updraft::desk_helper
 {
 
-// One session on a machine nobody sits at. The agent starts this for it (agent::SessionHelper) with a pass good for that session alone. It has no
-// window and asks nobody: what it may do is the owner's `desktop.unattended`, a command a person signed, and an agent that runs as the system,
-// each checked here once more. It ends with its session, with the agent, and when no offer comes.
+// One session on a machine nobody sits at. The agent starts this for it (agent::SessionHelper) with a pass good for
+// that session alone. It has no window and asks nobody: what it may do is the owner's `desktop.unattended`, a command a
+// person signed, and an agent that runs as the system, each checked here once more. It ends with its session, with the
+// agent, and when no offer comes.
 class UPDRAFT_DESK_HELPER_EXPORT DeskHelper
 {
 public:
@@ -27,7 +34,8 @@ public:
         std::function<std::unique_ptr<desk::Desktop>()> desktop;               // empty: desk::Backends::unattended
         std::function<ipc::Peer(std::intptr_t)> serverLookup;                  // tests: who serves the agent's socket
         std::function<bool(const std::string&, const ipc::Peer&)> systemCheck; // tests
-        std::chrono::milliseconds every{ 1000 }, offerWithin{ 40000 };
+        std::chrono::milliseconds every{ 1000 };
+        std::chrono::milliseconds offerWithin{ 40000 };
     };
 
     // `over`: nothing is left to do; on the reactor's thread, once.

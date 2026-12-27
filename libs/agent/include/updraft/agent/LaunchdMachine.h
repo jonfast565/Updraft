@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LaunchdMachine.h                                                                    |
+// | Description: A Mac: launchd's system services and the unified log.                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/ManagedSystem.h"
 
@@ -6,7 +12,8 @@
 namespace updraft::agent
 {
 
-// A Mac: launchd's system services and the unified log. Apple's own services are only looked at: the system protects them.
+// A Mac: launchd's system services and the unified log. Apple's own services are only looked at: the system protects
+// them.
 class UPDRAFT_AGENT_EXPORT LaunchdMachine : public ManagedSystem
 {
 public:

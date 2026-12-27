@@ -1,4 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ViewerSession.h                                                                     |
+// | Description: The console's side.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/manage/Messages.h"
 #include "updraft/manage/Wire.h"
 #include "updraft/session/ViewerLine.h"
 
@@ -14,7 +21,8 @@ class UPDRAFT_MANAGE_EXPORT ViewerSession
 public:
     struct Options
     {
-        std::string session, machineId;
+        std::string session;
+        std::string machineId;
         sealed::Handshake::KeyPair keys; // the one the grant names
         std::string expectedKey;         // as ViewerLine's
         std::chrono::milliseconds quietEnd = std::chrono::seconds(12);
@@ -117,7 +125,8 @@ private:
     std::map<std::uint32_t, Answer> m_open; // lists that are asked for
     bool m_live = false;
     std::size_t m_size = 0; // of the message being dealt with; the link's thread only
-    std::uint64_t m_received = 0, m_consumed = 0;
+    std::uint64_t m_received = 0;
+    std::uint64_t m_consumed = 0;
     session::ViewerLine m_line;
 };
 

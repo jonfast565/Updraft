@@ -4,8 +4,8 @@
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/MachineName.h"
-#include "updraft/model/Signatures.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QDateTime>
@@ -32,16 +32,16 @@ namespace
 
 const QString kEnrolment = QStringLiteral("/admin/enrolment");
 
-QString q(const std::string& s)
+}
+
+QString JoinDesk::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-MachineDesk mine()
+MachineDesk JoinDesk::mine()
 {
     return MachineDesk(KeyRing::shared(), KnownFleet::shared());
-}
-
 }
 
 JoinDesk::JoinDesk(QtFleetClient* client, QObject* parent)
@@ -53,29 +53,32 @@ JoinDesk::JoinDesk(QtFleetClient* client, QObject* parent)
 
 void JoinDesk::load()
 {
-    m_client->request("GET", kEnrolment, {},
-                      [self = QPointer(this), turn = m_turn](int status, const QJsonObject& body)
-                      {
-                          if (self && turn == self->m_turn)
-                          {
-                              self->take(status, body);
-                          }
-                      });
+    auto done = [self = QPointer(this), turn = m_turn](int status, const QJsonObject& body)
+    {
+        if (self && turn == self->m_turn)
+        {
+            self->take(status, body);
+        }
+    };
+
+    m_client->request("GET", kEnrolment, {}, std::move(done));
 }
 
 void JoinDesk::poll()
 {
-    m_client->poll(kEnrolment,
-                   [self = QPointer(this), turn = m_turn](int status, const QJsonObject& body)
-                   {
-                       if (self && turn == self->m_turn)
-                       {
-                           self->take(status, body);
-                       }
-                   });
+    auto done = [self = QPointer(this), turn = m_turn](int status, const QJsonObject& body)
+    {
+        if (self && turn == self->m_turn)
+        {
+            self->take(status, body);
+        }
+    };
+
+    m_client->poll(kEnrolment, std::move(done));
 }
 
-// Asked for in the background too, at each connection and each new trust file: the page says what went wrong, no notice does.
+// Asked for in the background too, at each connection and each new trust file: the page says what went wrong, no notice
+// does.
 void JoinDesk::take(int status, const QJsonObject& body)
 {
     m_problem = status == 200 ? QString() : ServerReason::text(status, body.value(u"message").toString());
@@ -105,20 +108,22 @@ void JoinDesk::empty()
 
 int JoinDesk::waiting() const
 {
-    return int(std::count_if(m_machines.begin(), m_machines.end(),
-                             [this](const Machine& m)
-                             {
-                                 return waits(m);
-                             }));
+    const auto matches = [this](const Machine& m)
+    {
+        return waits(m);
+    };
+
+    return int(std::ranges::count_if(m_machines, matches));
 }
 
 const JoinDesk::Machine* JoinDesk::find(const QString& id) const
 {
-    const auto it = std::find_if(m_machines.begin(), m_machines.end(),
-                                 [wanted = id.toStdString()](const Machine& m)
-                                 {
-                                     return m.machine == wanted;
-                                 });
+    auto hasMachine = [wanted = id.toStdString()](const Machine& m)
+    {
+        return m.machine == wanted;
+    };
+
+    const auto it = std::ranges::find_if(m_machines, std::move(hasMachine));
     return it == m_machines.end() ? nullptr : &*it;
 }
 
@@ -305,29 +310,28 @@ void JoinDesk::inTurn(std::vector<Work> work, const QString& done)
     auto problem = std::make_shared<QString>();
     for (const Work& w : work)
     {
-        m_client->request(
-            w.method, w.path, w.body,
-            [self = QPointer(this), left, problem, done, turn = m_turn](int status, const QJsonObject& body)
+        auto l1 = [self = QPointer(this), left, problem, done, turn = m_turn](int status, const QJsonObject& body)
+        {
+            if (!self || turn != self->m_turn)
             {
-                if (!self || turn != self->m_turn)
-                {
-                    return;
-                }
+                return;
+            }
 
-                if (status != 200)
-                {
-                    *problem = ServerReason::text(status, body.value(u"message").toString());
-                }
+            if (status != 200)
+            {
+                *problem = ServerReason::text(status, body.value(u"message").toString());
+            }
 
-                if (--*left > 0)
-                {
-                    return;
-                }
+            if (--*left > 0)
+            {
+                return;
+            }
 
-                emit self->said(problem->isEmpty() ? done : *problem,
-                                problem->isEmpty() ? Tone::Success : Tone::Danger);
-                self->load();
-            });
+            emit self->said(problem->isEmpty() ? done : *problem, problem->isEmpty() ? Tone::Success : Tone::Danger);
+            self->load();
+        };
+
+        m_client->request(w.method, w.path, w.body, std::move(l1));
     }
 }
 

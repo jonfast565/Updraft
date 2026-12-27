@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BuiltinOps.h                                                                        |
+// | Description: Registers the built-in families of script operations, one function each.            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/uds/OpApi.h"
+#include "updraft/uds/OpRegistry.h"
 
 // The built-in op families, one module each (internal; extension libraries register their own modules).
 namespace updraft::uds

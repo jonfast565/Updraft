@@ -1,8 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TestLoop.h                                                                          |
+// | Description: The one event loop of a suite, which the test's waits keep running.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The suite's event loop: one io::EventLoop for the std helpers (downloads, the agent engine, curl) on the test
-// thread. install() (done by the first loop()) makes the harness's waits (Wait::wait / until, Spy::wait, UPDRAFT_TRY*) run it, as QTest's
-// waits ran Qt's loop.
-#include "Test.h"
+// thread. install() (done by the first loop()) makes the harness's waits (Wait::wait / until, Spy::wait, UPDRAFT_TRY*)
+// run it, as QTest's waits ran Qt's loop.
+#include "Wait.h"
 
 #include "updraft/io/EventLoop.h"
 
@@ -26,11 +32,12 @@ public:
     {
         static const bool once = []
         {
-            Wait::setPump(
-                [](std::chrono::milliseconds maxTime)
-                {
-                    runFor(maxTime);
-                });
+            const auto pump = [](std::chrono::milliseconds maxTime)
+            {
+                runFor(maxTime);
+            };
+
+            Wait::setPump(pump);
             return true;
         }();
         (void)once;
@@ -40,11 +47,12 @@ public:
     static void runFor(std::chrono::milliseconds maxTime)
     {
         io::EventLoop& l = loop();
-        const auto timer = l.after(maxTime,
-                                   [&l]
-                                   {
-                                       l.stop();
-                                   });
+        const auto callback = [&l]
+        {
+            l.stop();
+        };
+
+        const auto timer = l.after(maxTime, callback);
         l.run();
         l.cancel(timer);
     }

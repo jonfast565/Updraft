@@ -2,6 +2,7 @@
 
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/JsonParseOptions.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 
@@ -23,23 +24,25 @@ constexpr base::JsonParseOptions kShallow
     8,
     true
 };
-constexpr std::size_t kMaxAddress = 512, kMaxRedirects = 32;
+constexpr std::size_t kMaxAddress = 512;
+constexpr std::size_t kMaxRedirects = 32;
 
-bool localHost(const Url& u)
+} // namespace
+
+bool ClientMetadata::localHost(const Url& u)
 {
     return u.host() == "127.0.0.1" || u.host() == "localhost" || u.host() == "[::1]";
 }
 
-bool named(const Json& list, std::string_view v)
+bool ClientMetadata::named(const Json& list, std::string_view v)
 {
-    return std::any_of(list.array().begin(), list.array().end(),
-                       [v](const Json& e)
-                       {
-                           return e.asString() == v;
-                       });
-}
+    auto hasAsString = [v](const Json& e)
+    {
+        return e.asString() == v;
+    };
 
-} // namespace
+    return std::any_of(list.array().begin(), list.array().end(), std::move(hasAsString));
+}
 
 std::string ClientMetadata::idProblem(const std::string& id)
 {
@@ -171,7 +174,7 @@ bool ClientMetadata::goesBackTo(const std::string& redirect) const
         return false;
     }
 
-    if (std::find(redirects.begin(), redirects.end(), redirect) != redirects.end())
+    if (std::ranges::find(redirects, redirect) != redirects.end())
     {
         return true;
     }
@@ -183,18 +186,19 @@ bool ClientMetadata::goesBackTo(const std::string& redirect) const
         return false; // http is only the person's own computer
     }
 
-    return std::any_of(redirects.begin(), redirects.end(),
-                       [&](const std::string& one)
-                       {
-                           const auto u = Url::parse(one);
-                           return u->scheme() == "http" && u->host() == asked->host() && u->path() == asked->path() &&
-                                  u->hasQuery() == asked->hasQuery() && u->query() == asked->query();
-                       });
+    const auto matches = [&](const std::string& one)
+    {
+        const auto u = Url::parse(one);
+        return u->scheme() == "http" && u->host() == asked->host() && u->path() == asked->path() &&
+               u->hasQuery() == asked->hasQuery() && u->query() == asked->query();
+    };
+
+    return std::ranges::any_of(redirects, matches);
 }
 
 bool ClientMetadata::onlyLocal() const
 {
-    return std::all_of(redirects.begin(), redirects.end(), isLocal);
+    return std::ranges::all_of(redirects, isLocal);
 }
 
 } // namespace updraft::accounts

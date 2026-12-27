@@ -3,6 +3,7 @@
 #include <sqlite3.h>
 
 #include <filesystem>
+#include "updraft/db/Sql.h"
 
 namespace updraft::db
 {

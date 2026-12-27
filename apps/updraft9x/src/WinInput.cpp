@@ -3,6 +3,7 @@
 #include "NtSystem.h"
 #include "SystemDll.h"
 #include "updraft/desk/KeyMap.h"
+#include "updraft/desk/WheelNotches.h"
 #include "updraft/legacy/Charset.h"
 
 #include <cmath>
@@ -33,12 +34,12 @@ KeyEvent* keyEvent()
     return f;
 }
 
-bool isOn(int toggle)
+} // namespace
+
+bool WinInput::isOn(int toggle)
 {
     return GetKeyState(toggle) & 1;
 }
-
-} // namespace
 
 bool WinInput::byItself()
 {
@@ -163,7 +164,8 @@ bool WinInput::key(const InputEvent& e)
         return false;
     }
 
-    const BYTE now = keyOf(*scan), k = !e.down && m_down[*scan] ? m_down[*scan] : now;
+    const BYTE now = keyOf(*scan);
+    const BYTE k = !e.down && m_down[*scan] ? m_down[*scan] : now;
 
     if (!k)
     {

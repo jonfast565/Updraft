@@ -1,9 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineDetail.h                                                                     |
+// | Description: Everything the console says about the one machine that is chosen.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/MachineAccounts.h"
 #include "updraft/fleet_ui/MachineHistory.h"
 #include "updraft/fleet_ui/MachineInstalls.h"
-#include "updraft/fleet_ui/MachineVms.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/MachineVms.h"
 
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -12,8 +18,8 @@
 namespace updraft::fleet_ui
 {
 
-// Everything the console says about the one machine that is chosen. Another machine starts empty: nothing of the last one
-// is shown under its name, and an answer that comes late is dropped.
+// Everything the console says about the one machine that is chosen. Another machine starts empty: nothing of the last
+// one is shown under its name, and an answer that comes late is dropped.
 class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject
 {
     Q_OBJECT
@@ -139,9 +145,15 @@ private:
     QJsonObject facts() const { return m_detail.value(u"facts").toObject(); }
 
     ConsoleCore* m_core;
-    QJsonObject m_listed, m_detail;
+    QJsonObject m_listed;
+    QJsonObject m_detail;
     QHash<QString, QVariantList> m_history; // by metric
-    RowsModel m_disks, m_system, m_computer, m_security, m_software, m_findings;
+    RowsModel m_disks;
+    RowsModel m_system;
+    RowsModel m_computer;
+    RowsModel m_security;
+    RowsModel m_software;
+    RowsModel m_findings;
     MachineInstalls m_installs;
     MachineHistory m_changes;
     MachineAccounts m_accounts;

@@ -41,7 +41,8 @@ CommandLine UserCommand::commandLine()
     return c;
 }
 
-// The database the server uses. It must exist: a mistyped path would otherwise make a new, empty one that no server reads.
+// The database the server uses. It must exist: a mistyped path would otherwise make a new, empty one that no server
+// reads.
 std::optional<std::string> UserCommand::databaseUrl(const CommandLine& c, std::string* why)
 {
     FleetServer::Options o;
@@ -132,22 +133,24 @@ int UserCommand::run(const std::vector<std::string>& args)
     FleetTrust trust; // no command is recorded here
     AuditLog audit(*db, trust);
     const bool recorded = audit.createTables(&why);
-    Admin admin(store,
-                [&](const updraft::accounts::AccountEvent& e)
-                {
-                    EventLog::write(e);
+    const auto token = [&](const updraft::accounts::AccountEvent& e)
+    {
+        EventLog::write(e);
 
-                    if (recorded)
-                    {
-                        audit.account(e);
-                    }
-                });
+        if (recorded)
+        {
+            audit.account(e);
+        }
+    };
+
+    Admin admin(store, token);
     return act(c, store, admin);
 }
 
 int UserCommand::act(const CommandLine& c, AccountStore& store, Admin& admin)
 {
-    const std::string verb = c.positional()[0], what = c.positional().size() > 1 ? c.positional()[1] : std::string();
+    const std::string verb = c.positional()[0];
+    const std::string what = c.positional().size() > 1 ? c.positional()[1] : std::string();
 
     const Admin::By by
     {

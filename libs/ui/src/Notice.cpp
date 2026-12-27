@@ -20,7 +20,8 @@ void Notice::make(const char* type, const char* property)
 void Notice::show()
 {
     if (QGuiApplication::platformName() == u"haiku")
-    { // it puts every window into the corner
+    {
+        // it puts every window into the corner
         const QRect room = m_window->screen()->availableGeometry();
         m_window->setPosition(room.center() - QPoint(m_window->width() / 2, m_window->height() / 2));
     }

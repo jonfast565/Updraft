@@ -1,13 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TextStore.h                                                                         |
+// | Description: The machines' output, kept on disk in a private folder that goes away with this     |
+// |              object, because 500 machines can print 500 MiB.                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ScratchDir.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/results/Export.h"
-#include "updraft/base/Crypto.h"
-#include "updraft/base/Fs.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <functional>
 #include <map>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -15,7 +22,8 @@
 namespace updraft::results
 {
 
-// The machines' output, kept on disk in a private folder that goes away with this object, because 500 machines can print
+// The machines' output, kept on disk in a private folder that goes away with this object, because 500 machines can
+// print
 // 500 MiB. Equal texts are kept once: a text is named by its SHA-256. "" names the empty text. Texts never change once
 // written, so any thread may read them.
 class UPDRAFT_RESULTS_EXPORT TextStore
@@ -59,14 +67,6 @@ private:
     mutable std::mutex m_mutex;
     std::map<std::string, std::int64_t> m_sizes;
     int m_next = 0;
-};
-
-// Text from a machine made safe to print: escape sequences and control characters taken out, line ends made plain. A
-// lone carriage return, which can hide what was printed before it, becomes a new line.
-class UPDRAFT_RESULTS_EXPORT PlainText
-{
-public:
-    static std::string clean(std::string_view s);
 };
 
 } // namespace updraft::results

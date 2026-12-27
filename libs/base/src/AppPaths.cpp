@@ -24,11 +24,6 @@ std::string env(const char* name, const std::string& fallback = {})
     return v && *v ? std::string(v) : fallback;
 }
 
-std::string slashes(std::string p)
-{
-    return Text::replaceAll(p, "\\", "/");
-}
-
 #ifndef _WIN32
 // macOS: the account's home directory, whatever $HOME says (as the Foundation search paths behave); elsewhere $HOME
 // first, as QDir::homePath did.
@@ -60,7 +55,14 @@ std::string xdg(const char* name, const std::string& fallback)
 }
 #endif
 
-std::string systemBase()
+} // namespace
+
+std::string AppPaths::slashes(std::string p)
+{
+    return Text::replaceAll(p, "\\", "/");
+}
+
+std::string AppPaths::systemBase()
 {
 #if defined(_WIN32)
     return slashes(env("ProgramData", "C:/ProgramData")) + "/" + kApp;
@@ -73,12 +75,10 @@ std::string systemBase()
 #endif
 }
 
-std::string userBase()
+std::string AppPaths::userBase()
 {
     return AppPaths::userDataHome() + "/" + kApp;
 }
-
-} // namespace
 
 std::string AppPaths::userDataHome()
 {

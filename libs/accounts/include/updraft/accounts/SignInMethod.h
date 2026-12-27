@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SignInMethod.h                                                                      |
+// | Description: One way to prove who you are.                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 
@@ -16,9 +22,11 @@ class SignInMethod
 public:
     struct Attempt
     {
-        base::Json body;              // the request, as sent
-        std::string network, address; // http::Peer
-        std::string site = {};        // http::Peer::site
+        base::Json body; // the request, as sent
+                         // http::Peer
+        std::string network;
+        std::string address;
+        std::string site = {}; // http::Peer::site
     };
     enum class Outcome
     {
@@ -33,14 +41,18 @@ public:
     struct Result
     {
         Outcome outcome = Outcome::Refused;
-        std::string message;            // for the person; never says whether an account exists
-        std::string account;            // its id, when Ok
-        std::string subject, detail;    // for the record
+        std::string message; // for the person; never says whether an account exists
+        std::string account; // its id, when Ok
+                             // for the record
+        std::string subject;
+        std::string detail;
         std::chrono::seconds wait{ 0 }; // TooMany
         std::string device;             // the hash of a known device, else ""
         bool ownSecondFactor = false;   // the method answers for the second factor itself (the company's provider)
         bool confirmed = false;         // a code of ours was shown just now
-        std::string amr, refresh;       // what the provider said about how, and its refresh token
+                                        // what the provider said about how, and its refresh token
+        std::string amr;
+        std::string refresh;
     };
 
     using Done = std::function<void(Result)>;

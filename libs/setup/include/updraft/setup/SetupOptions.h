@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupOptions.h                                                                      |
+// | Description: Everything an installer run was told: package, trust, choices, mode and test        |
+// |              switches.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup/Export.h"
+#include "updraft/setup/PageAnswer.h"
 #include "updraft/uds/SystemContext.h"
 
 #include <map>
@@ -9,12 +17,6 @@
 
 namespace updraft::setup
 {
-
-// `/PAGE.<page id>.<VAR>=value`: an answer bound to one custom page (checked against the script when it is loaded).
-struct UPDRAFT_SETUP_EXPORT PageAnswer
-{
-    std::string page, var, value;
-};
 
 struct UPDRAFT_SETUP_EXPORT SetupOptions
 {
@@ -62,8 +64,8 @@ struct UPDRAFT_SETUP_EXPORT SetupOptions
     static std::string usage();
     // The root certificate built into this installer, as such a text ("" = none).
     static std::string builtInRoot();
-    // The key of the root to trust, "" = none: the built-in one wins, and an installer that has one refuses another --root.
-    // Returns false with *err on a refusal or an unreadable certificate.
+    // The key of the root to trust, "" = none: the built-in one wins, and an installer that has one refuses another
+    // --root. Returns false with *err on a refusal or an unreadable certificate.
     static bool resolveRoot(const std::string& builtIn, const std::string& given, std::string* key, std::string* err);
 
 private:

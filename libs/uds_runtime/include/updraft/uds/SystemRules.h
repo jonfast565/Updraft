@@ -1,31 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemRules.h                                                                       |
+// | Description: Pure command / file generators behind the FirewallAllow, ScheduledTask and service  |
+// |              ops.                                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Plist.h"
+#include "updraft/uds/FirewallRule.h"
+#include "updraft/uds/TaskDef.h"
 #include "updraft/uds_runtime/Export.h"
 
 #include <string>
 #include <vector>
 
-#include "updraft/base/Plist.h"
-
 namespace updraft::uds
 {
-
-struct UPDRAFT_UDS_RUNTIME_EXPORT FirewallRule
-{
-    std::string name;
-    std::string program; // executable the rule applies to (may be empty when a port is given)
-    int port = 0;        // 0 = any port
-    std::string proto = "tcp";
-};
-
-struct UPDRAFT_UDS_RUNTIME_EXPORT TaskDef
-{
-    std::string name;
-    std::string command;
-    std::string args;
-    std::string trigger = "logon"; // logon | boot | daily
-    std::string at = "03:00";      // HH:MM, daily only
-    bool user = true;              // per-user (no admin) instead of system-wide
-};
 
 // Pure command / file generators behind the FirewallAllow, ScheduledTask and service ops. Nothing here touches the
 // system (beyond looking up which Linux firewall is installed), so every platform's output can be checked as text on
@@ -48,7 +38,8 @@ public:
     static std::string launchdTaskPlist(const TaskDef& t, std::string* error);
     static std::string launchdPlist(const std::string& label, const std::vector<std::string>& argv,
                                     base::Plist::Dict rest, std::string* error);
-    // A job of Haiku's launch_daemon, which reads them when it starts. Empty with *error when a word cannot be written there.
+    // A job of Haiku's launch_daemon, which reads them when it starts. Empty with *error when a word cannot be written
+    // there.
     static std::string haikuJob(const std::string& name, const std::vector<std::string>& argv, bool onDemand,
                                 std::string* error);
     static std::string systemdTaskService(const TaskDef& t);
@@ -64,6 +55,13 @@ public:
     static std::string systemdText(const std::string& text);   // Description= (specifiers escaped)
     static std::string desktopExecArg(const std::string& arg); // one Exec= word of a .desktop entry
     static std::string shellArg(const std::string& arg);       // one POSIX sh word
+
+private:
+    static std::string nativePath(std::string p);
+    static std::string upperAscii(std::string s);
+    static bool isBlank(const std::string& s);
+    static std::vector<std::string> argvOf(const TaskDef& t);
+    static bool installed(const char* tool);
 };
 
 } // namespace updraft::uds

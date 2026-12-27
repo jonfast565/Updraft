@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Tool.h                                                                              |
+// | Description: Runs one of the system's tools with nothing of the caller's environment that could  |
+// |              change what it does.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/mac_apps/Export.h"
 #include "updraft/base/Process.h"
+#include "updraft/mac_apps/Export.h"
 
 #include <string>
 #include <vector>

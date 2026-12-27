@@ -1,5 +1,7 @@
 #include "NtSystem.h"
 
+#include "LocalFreer.h"
+#include "NtCalls.h"
 #include "SystemDll.h"
 
 #include <accctrl.h>
@@ -12,56 +14,35 @@ namespace updraft::win9x
 namespace
 {
 
-template <typename F>
-F* find(const char* dll, const char* name)
-{
-    return SystemDll::find<F>(dll, name);
-}
-
 using CreateSid = BOOL WINAPI(PSID_IDENTIFIER_AUTHORITY, BYTE, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD,
                               PSID*);
+
 using IsMember = BOOL WINAPI(HANDLE, PSID, BOOL*);
 using SidText = BOOL WINAPI(PSID, char**);
 using OpenToken = BOOL WINAPI(HANDLE, DWORD, HANDLE*);
 using TokenInfo = BOOL WINAPI(HANDLE, TOKEN_INFORMATION_CLASS, void*, DWORD, DWORD*);
 using Security = DWORD WINAPI(char*, SE_OBJECT_TYPE, SECURITY_INFORMATION, PSID*, PSID*, PACL*, PACL*,
                               PSECURITY_DESCRIPTOR*);
+
 using CreateFileAt = HANDLE WINAPI(const char*, DWORD, DWORD, SECURITY_ATTRIBUTES*, DWORD, DWORD, HANDLE);
 using Describe = BOOL WINAPI(const char*, DWORD, PSECURITY_DESCRIPTOR*, ULONG*);
 using GetAceAt = BOOL WINAPI(PACL, DWORD, void**);
-using MakeJob = HANDLE WINAPI(SECURITY_ATTRIBUTES*, const char*);
-using AssignJob = BOOL WINAPI(HANDLE, HANDLE);
-using EndJob = BOOL WINAPI(HANDLE, UINT);
-
-constexpr const char *kAdvapi = "advapi32.dll", *kKernel = "kernel32.dll";
-
-struct LocalFreer
-{
-    void* p = nullptr;
-
-    ~LocalFreer()
-    {
-        if (p)
-        {
-            LocalFree(p);
-        }
-    }
-};
+constexpr const char* kAdvapi = "advapi32.dll";
 
 std::string textOf(PSID sid)
 {
     LocalFreer text;
-    const auto convert = find<SidText>(kAdvapi, "ConvertSidToStringSidA");
+    const auto convert = NtCalls::find<SidText>(kAdvapi, "ConvertSidToStringSidA");
     return convert && convert(sid, reinterpret_cast<char**>(&text.p)) ? std::string(static_cast<char*>(text.p))
                                                                       : std::string();
 }
 
-} // namespace
+}
 
 std::string NtSystem::userOf(HANDLE process)
 {
-    const auto open = find<OpenToken>(kAdvapi, "OpenProcessToken");
-    const auto info = find<TokenInfo>(kAdvapi, "GetTokenInformation");
+    const auto open = NtCalls::find<OpenToken>(kAdvapi, "OpenProcessToken");
+    const auto info = NtCalls::find<TokenInfo>(kAdvapi, "GetTokenInformation");
     HANDLE token = nullptr;
 
     if (!open || !info || !open(process, TOKEN_QUERY, &token))
@@ -85,16 +66,11 @@ std::string NtSystem::userOf(HANDLE process)
         sid, 8 + 4 * std::size_t(static_cast<unsigned char>(sid[1]))); // sid[1]: how many numbers it ends with
 }
 
-namespace
-{
-
-std::string thisUser()
+std::string NtSystem::thisUser()
 {
     std::string sid = NtSystem::userOf(GetCurrentProcess());
     return sid.empty() ? sid : textOf(sid.data());
 }
-
-} // namespace
 
 int NtSystem::version()
 {
@@ -126,7 +102,8 @@ std::string NtSystem::systemVersion()
     OSVERSIONINFOA v = {};
     v.dwOSVersionInfoSize = sizeof v;
 
-    const auto read = find<decltype(::GetVersionExA)>(kKernel, "GetVersionExA"); // from NT 3.5 and Win32s on
+    const auto read =
+        NtCalls::find<decltype(::GetVersionExA)>(NtCalls::kKernel, "GetVersionExA"); // from NT 3.5 and Win32s on
     const DWORD old = GetVersion();
     if (!read || !read(&v))
     {
@@ -159,7 +136,8 @@ bool NtSystem::ended(HANDLE process, DWORD patience)
     }
 
     for (const DWORD start = GetTickCount();; yield())
-    { // Win32s does not wait
+    {
+        // Win32s does not wait
         DWORD code = 0;
         if (!GetExitCodeProcess(process, &code) || code != STILL_ACTIVE)
         {
@@ -176,7 +154,7 @@ bool NtSystem::ended(HANDLE process, DWORD patience)
 // Windows 3.1 and NT 3.1 have no such call, or one that only fails: 3.1's names are all short.
 std::string NtSystem::shortPath(const std::string& path)
 {
-    const auto shorten = find<decltype(::GetShortPathNameA)>(kKernel, "GetShortPathNameA");
+    const auto shorten = NtCalls::find<decltype(::GetShortPathNameA)>(NtCalls::kKernel, "GetShortPathNameA");
 
     char out[MAX_PATH];
     const DWORD n = shorten ? shorten(path.c_str(), out, sizeof out) : 0;
@@ -200,18 +178,13 @@ std::string NtSystem::wrongProgram()
            (UPDRAFT_NT ? "updraft9x.exe" : "updraftnt.exe");
 }
 
-HMODULE SystemDll::load(const char* dll)
-{
-    const std::string path = NtSystem::systemFile(dll);
-    return path.empty() ? nullptr : LoadLibraryA(path.c_str());
-}
-
 std::string NtSystem::systemFile(const char* name)
 {
     char folder[MAX_PATH];
     const std::string system(folder, GetSystemDirectoryA(folder, sizeof folder));
     for (const char* in : { "\\", "\\WIN32S\\" })
-    { // Win32s has a folder of its own
+    {
+        // Win32s has a folder of its own
         const std::string path = system + in + name;
         if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
         {
@@ -234,8 +207,8 @@ const char* NtSystem::lockName()
 
 bool NtSystem::administrator()
 {
-    const auto make = find<CreateSid>(kAdvapi, "AllocateAndInitializeSid");
-    const auto member = find<IsMember>(kAdvapi, "CheckTokenMembership");
+    const auto make = NtCalls::find<CreateSid>(kAdvapi, "AllocateAndInitializeSid");
+    const auto member = NtCalls::find<IsMember>(kAdvapi, "CheckTokenMembership");
     SID_IDENTIFIER_AUTHORITY nt = { SECURITY_NT_AUTHORITY };
     PSID administrators = nullptr; // a small leak, once
     BOOL yes = TRUE;               // when in doubt: then the folder is looked at
@@ -249,8 +222,8 @@ bool NtSystem::administrator()
     return yes;
 }
 
-// SYSTEM, Administrators, Windows' own installer, this person, and Power Users: 2000 and XP let those write to Program Files, and
-// they can become administrators anyway.
+// SYSTEM, Administrators, Windows' own installer, this person, and Power Users: 2000 and XP let those write to Program
+// Files, and they can become administrators anyway.
 bool NtSystem::trusted(void* sid)
 {
     static const std::string me = thisUser();
@@ -275,7 +248,7 @@ bool NtSystem::on64Bit()
     using Ask = BOOL WINAPI(HANDLE, BOOL*);
     static const bool is = []
     {
-        const auto ask = find<Ask>(kKernel, "IsWow64Process");
+        const auto ask = NtCalls::find<Ask>(NtCalls::kKernel, "IsWow64Process");
         BOOL yes = FALSE;
         return ask && ask(GetCurrentProcess(), &yes) && yes;
     }();
@@ -285,9 +258,10 @@ bool NtSystem::on64Bit()
 // "P": nothing from the folder is added, so only administrators, SYSTEM and whoever runs this get in.
 HANDLE NtSystem::createPrivate(const std::string& path)
 {
-    const auto describe =
-        version() >= 5 ? find<Describe>(kAdvapi, "ConvertStringSecurityDescriptorToSecurityDescriptorA") : nullptr;
-    const auto create = find<CreateFileAt>(kKernel, "CreateFileA");
+    const auto describe = version() >= 5
+                              ? NtCalls::find<Describe>(kAdvapi, "ConvertStringSecurityDescriptorToSecurityDescriptorA")
+                              : nullptr;
+    const auto create = NtCalls::find<CreateFileAt>(NtCalls::kKernel, "CreateFileA");
     const std::string me = describe ? thisUser() : std::string();
     const std::string rights = "D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FA;;;" + me + ")";
     LocalFreer free;
@@ -317,8 +291,8 @@ std::string NtSystem::distrust(const std::string& path, Change what)
         return {};
     }
 
-    const auto security = find<Security>(kAdvapi, "GetNamedSecurityInfoA");
-    const auto aceAt = find<GetAceAt>(kAdvapi, "GetAce");
+    const auto security = NtCalls::find<Security>(kAdvapi, "GetNamedSecurityInfoA");
+    const auto aceAt = NtCalls::find<GetAceAt>(kAdvapi, "GetAce");
     const std::string others = "Others can change " + path + ": only administrators may";
     PSID owner = nullptr;
     PACL list = nullptr;
@@ -373,38 +347,6 @@ std::string NtSystem::distrust(const std::string& path, Change what)
     }
 
     return {};
-}
-
-NtJob::NtJob()
-{
-    const auto make =
-        UPDRAFT_NT_JOBS && NtSystem::version() >= 5 ? find<MakeJob>(kKernel, "CreateJobObjectA") : nullptr;
-    if (make)
-    {
-        m_job = make(nullptr, nullptr);
-    }
-}
-
-NtJob::~NtJob()
-{
-    if (m_job)
-    {
-        CloseHandle(m_job); // what an installer leaves running goes on
-    }
-}
-
-bool NtJob::add(HANDLE process) const
-{
-    const auto assign = find<AssignJob>(kKernel, "AssignProcessToJobObject");
-    return m_job && assign && assign(m_job, process);
-}
-
-void NtJob::end() const
-{
-    if (const auto stop = find<EndJob>(kKernel, "TerminateJobObject"))
-    {
-        stop(m_job, 1);
-    }
 }
 
 } // namespace updraft::win9x

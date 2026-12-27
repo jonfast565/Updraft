@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Mac9Host.h                                                                          |
+// | Description: Mac OS 9 on PowerPC: applications in StuffIt archives, installers published as      |
+// |              MacBinary, and AppleScripts published as text.                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InternetSettings.h"
 #include "Mac9Computer.h"
@@ -5,6 +12,10 @@
 #include "MacSystem.h"
 #include "Tls.h"
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/RunRequest.h"
+#include "updraft/legacy/RunResult.h"
+#include "updraft/legacy/Step.h"
+#include "updraft/legacy/Stream.h"
 
 #include <functional>
 #include <memory>
@@ -13,7 +24,8 @@
 namespace updraft::macos9
 {
 
-// Mac OS 9 on PowerPC: applications in StuffIt archives, installers published as MacBinary, and AppleScripts published as text.
+// Mac OS 9 on PowerPC: applications in StuffIt archives, installers published as MacBinary, and AppleScripts published
+// as text.
 class Mac9Host : public legacy::Host
 {
 public:
@@ -60,7 +72,8 @@ public:
         return legacy::Paths::extension(file) == ".applescript";
     }
 
-    // Mac OS 9 has no https and no random numbers: both are this client's own. What a person does with mouse and keys, and when, helps.
+    // Mac OS 9 has no https and no random numbers: both are this client's own. What a person does with mouse and keys,
+    // and when, helps.
     bool securesItself() const override { return true; }
 
     std::unique_ptr<legacy::Stream> secured(std::unique_ptr<legacy::Stream> plain, const std::string& server,

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Scheduler.h                                                                         |
+// | Description: Where deferred work runs: io::EventLoop in the Qt-free executables, io::QtScheduler |
+// |              under a Qt event loop.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Export.h"
 

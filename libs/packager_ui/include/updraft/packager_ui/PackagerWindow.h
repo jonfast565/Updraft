@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackagerWindow.h                                                                    |
+// | Description: The packager in a window of its own (qml/PackagerMain.qml).                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager_ui/PackagerDesk.h"
 

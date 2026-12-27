@@ -1,4 +1,4 @@
-add_executable(updraftd main.cpp ProxmoxSetupCommand.cpp ProxmoxSetupCommand.h ProtectDnsmasqCommand.cpp ProtectDnsmasqCommand.h)
+add_executable(updraftd Daemon.cpp main.cpp ProxmoxSetupCommand.cpp ProxmoxSetupCommand.h ProtectDnsmasqCommand.cpp ProtectDnsmasqCommand.h)
 updraft_program_version(updraftd "Updraft agent")
 # Standard C++20 only: the agent links no Qt (tests/no_qt_links.cmake checks it).
 target_link_libraries(updraftd PRIVATE Updraft::agent Updraft::io_curl Updraft::desk_net)

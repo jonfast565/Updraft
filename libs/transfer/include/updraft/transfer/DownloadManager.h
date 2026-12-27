@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DownloadManager.h                                                                   |
+// | Description: Resumable, verifying downloader.                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/transfer/Export.h"
-#include "updraft/base/Result.h"
-#include "updraft/io/Http.h"
+#include "updraft/base/Error.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
 #include "updraft/io/Scheduler.h"
+#include "updraft/transfer/DownloadProgress.h"
+#include "updraft/transfer/DownloadRequest.h"
+#include "updraft/transfer/Export.h"
 
 #include <cstdint>
 #include <deque>
@@ -10,31 +19,11 @@
 #include <map>
 #include <memory>
 #include <string>
-#include <vector>
 
 namespace updraft
 {
 
 class StateDb;
-
-struct UPDRAFT_TRANSFER_EXPORT DownloadRequest
-{
-    io::HttpRequest request;               // URL + headers (auth); headers are never persisted
-    std::string destPath;                  // final path; data goes to destPath + ".part" until verified
-    std::int64_t expectedSize = -1;        // -1 = unknown
-    std::string expectedSha256;            // hex (any case); empty = no check (not recommended)
-    std::vector<std::string> allowedHosts; // non-empty: every redirect hop must stay on one of these hosts
-    bool redirects = true;                 // false: any redirect is a failure
-};
-
-struct UPDRAFT_TRANSFER_EXPORT DownloadProgress
-{
-    int id = 0;
-    std::int64_t received = 0;
-    std::int64_t total = -1;
-    double bytesPerSec = 0;
-    int attempt = 0;
-};
 
 // Resumable, verifying downloader.
 // - Resumes from an existing .part file with an HTTP Range request (re-hashing the bytes already on disk),
@@ -103,6 +92,9 @@ public:
 
 private:
     struct Task;
+
+    static std::int64_t msSince(std::chrono::steady_clock::time_point t);
+
     void schedulePump();
     void pump();
     void start(Task& t);

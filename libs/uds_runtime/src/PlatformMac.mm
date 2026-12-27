@@ -1,6 +1,7 @@
 // Native macOS LaunchServices: register an app bundle and choose which app opens a file type.
-// Compiled with ARC (see CMakeLists.txt). Only used outside sandboxes; tests/native/tst_native_mac.mm exercises it.
-#include "Platform.h"
+// Compiled with ARC (see CMakeLists.txt). Only used outside sandboxes; tests/native/TstNativeMac.mm exercises it.
+#include "LaunchServices.h"
+#include "SystemCommand.h"
 
 #import <AppKit/AppKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>

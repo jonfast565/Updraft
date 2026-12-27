@@ -1,10 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SortingDesk.h                                                                       |
+// | Description: Everything that software and machines are sorted by, in one list: categories and    |
+// |              collections of software, categories of machines, smart groups.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/SortingForm.h"
 
 namespace updraft::fleet_ui
 {
 
-// Everything that software and machines are sorted by, in one list: categories and collections of software, categories of machines, smart groups.
+// Everything that software and machines are sorted by, in one list: categories and collections of software, categories
+// of machines, smart groups.
 class UPDRAFT_FLEET_UI_EXPORT SortingDesk : public QObject
 {
     Q_OBJECT
@@ -114,6 +122,10 @@ signals:
     void smartGroupWanted(const QString& id);
 
 private:
+    static QString q(const std::string& s);
+    static QString packages(int n);
+    static QString machines(int n);
+
     SortingForm::Kind kind() const { return kindOf(m_chosen); }
 
     static SortingForm::Kind kindOf(const QString& key);
@@ -129,9 +141,15 @@ private:
     ConsoleCore* m_core;
     CatalogStore* m_store;
     SortingForm m_form;
-    RowsModel m_list, m_holds;
+    RowsModel m_list;
+    RowsModel m_holds;
     SureQuestion::Ask m_ask;
-    QString m_chosen, m_name, m_about, m_where, m_holdsTitle, m_nothing;
+    QString m_chosen;
+    QString m_name;
+    QString m_about;
+    QString m_where;
+    QString m_holdsTitle;
+    QString m_nothing;
 };
 
 } // namespace updraft::fleet_ui

@@ -1,7 +1,9 @@
 #include "updraft/fleet/Packages.h"
 
+#include "PackagesOpName.h"
 #include "updraft/base/Time.h"
-#include "updraft/model/Catalog.h"
+#include "updraft/fleet/PackageRef.h"
+#include "updraft/model/Grant.h"
 
 #include <algorithm>
 #include <set>
@@ -14,13 +16,7 @@ using base::Json;
 namespace
 {
 
-struct OpName
-{
-    Packages::Op op;
-    const char* name;
-};
-
-const OpName kOps[] =
+const PackagesOpName kOps[] =
 {
     {
         Packages::Op::Install,
@@ -52,7 +48,9 @@ const OpName kOps[] =
     }
 };
 
-bool refuse(std::string* why, const std::string& msg)
+}
+
+bool Packages::refuse(std::string* why, const std::string& msg)
 {
     if (why)
     {
@@ -62,26 +60,25 @@ bool refuse(std::string* why, const std::string& msg)
     return false;
 }
 
-bool alnum(char c)
+bool Packages::alnum(char c)
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 }
 
-bool wordOf(std::string_view s, std::size_t max, std::string_view extra)
+bool Packages::wordOf(std::string_view s, std::size_t max, std::string_view extra)
 {
     if (s.empty() || s.size() > max || !alnum(s.front()))
     {
         return false;
     }
 
-    return std::all_of(s.begin(), s.end(),
-                       [&](char c)
-                       {
-                           return alnum(c) || extra.find(c) != std::string_view::npos;
-                       });
-}
+    const auto matches = [&](char c)
+    {
+        return alnum(c) || extra.find(c) != std::string_view::npos;
+    };
 
-} // namespace
+    return std::all_of(s.begin(), s.end(), matches);
+}
 
 // apt reads a trailing - in an install as "remove this", past the owner's remove setting: no name ends in one.
 bool Packages::validName(std::string_view name)
@@ -96,12 +93,13 @@ bool Packages::validVersion(std::string_view version)
 
 bool Packages::validKb(std::string_view name)
 {
+    const auto matches = [](char c)
+    {
+        return c >= '0' && c <= '9';
+    };
+
     return name.size() >= 8 && name.size() <= 10 && name.starts_with("KB") &&
-           std::all_of(name.begin() + 2, name.end(),
-                       [](char c)
-                       {
-                           return c >= '0' && c <= '9';
-                       });
+           std::all_of(name.begin() + 2, name.end(), matches);
 }
 
 bool Packages::validDay(std::string_view day)

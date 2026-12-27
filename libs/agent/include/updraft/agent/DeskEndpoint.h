@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskEndpoint.h                                                                      |
+// | Description: The local socket the tray app talks to the DeskBroker on, apart from the agent's    |
+// |              main one: it exists only while the owner's desktop setting is on, carries nothing   |
+// |              else, and on a machine-wide agent serves the user at the screen.                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/DeskBroker.h"
@@ -9,14 +17,6 @@
 
 namespace updraft::agent
 {
-
-// The user at this machine's own screen, from the operating system.
-class UPDRAFT_AGENT_EXPORT ConsoleUser
-{
-public:
-    static bool is(const ipc::Peer& peer); // false when it cannot be told
-    static bool nobody();                  // nobody is logged in there, for sure
-};
 
 // The local socket the tray app talks to the DeskBroker on, apart from the agent's main one: it exists only while the
 // owner's desktop setting is on, carries nothing else, and on a machine-wide agent serves the user at the screen.

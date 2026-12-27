@@ -4,6 +4,7 @@
 #include "updraft/legacy/Files.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/RootChain.h"
+#include "updraft/model/Signature.h"
 #include "updraft/model/Signatures.h"
 #include "updraft/model/SoftwareIcon.h"
 #include "updraft/model/TrustFile.h"
@@ -19,7 +20,8 @@ using Kind = base::Error::Kind;
 namespace
 {
 
-constexpr std::size_t kMaxPolicy = 4 * 1024 * 1024, kMaxManifest = 1024 * 1024;
+constexpr std::size_t kMaxPolicy = 4 * 1024 * 1024;
+constexpr std::size_t kMaxManifest = 1024 * 1024;
 
 }
 

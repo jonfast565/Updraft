@@ -90,7 +90,8 @@ void IdeText::apply(const std::vector<uds::FormSource::Edit>& edits)
         c.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
 
         if (lines.isEmpty() && !c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor))
-        { // the last line: with the break before it
+        {
+            // the last line: with the break before it
             c.setPosition(qMax(0, block.position() - 1));
             c.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
         }

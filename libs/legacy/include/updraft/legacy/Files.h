@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Files.h                                                                             |
+// | Description: Whole files, a block at a time.                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/Stream.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +37,8 @@ public:
     static bool matches(Host& host, const std::string& path, std::int64_t size, const std::string& sha256);
 
 private:
+    static bool put(std::unique_ptr<Stream> out, const std::string& path, std::string_view bytes, std::string* why);
+
     static std::unique_ptr<Stream> open(Host& host, const Address& file, std::string* why);
 };
 

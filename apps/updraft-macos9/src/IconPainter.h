@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        IconPainter.h                                                                       |
+// | Description: The pictures of the catalogue's packages, drawn as this Mac's screen can show them: |
+// |              in colors from System 7 on, else in black dots.                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Contents.h"
 #include "updraft/legacy/Host.h"
@@ -10,7 +17,8 @@
 namespace updraft::macos9
 {
 
-// The pictures of the catalogue's packages, drawn as this Mac's screen can show them: in colors from System 7 on, else in black dots.
+// The pictures of the catalogue's packages, drawn as this Mac's screen can show them: in colors from System 7 on, else
+// in black dots.
 class IconPainter
 {
 public:

@@ -1,6 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Portal.h                                                                            |
+// | Description: One conversation with xdg-desktop-portal: a ScreenCast session to see a screen, or  |
+// |              a RemoteDesktop session with the screens chosen on it to control one too, so the    |
+// |              person gets a single dialog from their desktop.                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Bus.h"
-#include "PortalTypes.h"
+#include "BusArg.h"
+#include "Fd.h"
+#include "PortalFacts.h"
+#include "PortalGrant.h"
+#include "updraft/desk/Display.h"
 
 #include <condition_variable>
 #include <functional>
@@ -30,7 +42,8 @@ public:
     ~Portal();
 
     PortalFacts facts(); // no dialog
-    // Blocks while the portal's dialog is up, for at most `timeoutMs`; interrupt() ends the wait and takes the dialog down.
+    // Blocks while the portal's dialog is up, for at most `timeoutMs`; interrupt() ends the wait and takes the dialog
+    // down.
     Outcome start(Scope scope, const PortalFacts& facts, const std::string& token, PortalGrant* grant, std::string* err,
                   int timeoutMs = 180000);
     void interrupt();
@@ -53,9 +66,10 @@ private:
         base::Json results;
     };
 
-    static constexpr const char *kBus = "org.freedesktop.portal.Desktop", *kPath = "/org/freedesktop/portal/desktop";
-    static constexpr const char *kCast = "org.freedesktop.portal.ScreenCast",
-                                *kRemote = "org.freedesktop.portal.RemoteDesktop";
+    static constexpr const char* kBus = "org.freedesktop.portal.Desktop";
+    static constexpr const char* kPath = "/org/freedesktop/portal/desktop";
+    static constexpr const char* kCast = "org.freedesktop.portal.ScreenCast";
+    static constexpr const char* kRemote = "org.freedesktop.portal.RemoteDesktop";
 
     std::uint32_t property(const char* interface, const char* name);
     // Calls a method that answers through a Request object; `args` come before its options.
@@ -73,7 +87,9 @@ private:
     std::string m_session;
     std::function<void()> m_closed;
     int m_next = 0;
-    bool m_interrupted = false, m_listening = false, m_gone = false;
+    bool m_interrupted = false;
+    bool m_listening = false;
+    bool m_gone = false;
 };
 
 } // namespace updraft::desk

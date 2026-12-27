@@ -1,4 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TimesForm.h                                                                         |
+// | Description: When a script runs by itself, while it is filled in.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include <QString>
+#include <QTime>
 #include "updraft/fleet/TaskSchedule.h"
 #include "updraft/fleet_ui/Export.h"
 
@@ -14,7 +22,8 @@
 namespace updraft::fleet_ui
 {
 
-// When a script runs by itself, while it is filled in. Each field says what is wrong with it, by the rules the machines go by.
+// When a script runs by itself, while it is filled in. Each field says what is wrong with it, by the rules the machines
+// go by.
 class UPDRAFT_FLEET_UI_EXPORT TimesForm : public QObject
 {
     Q_OBJECT
@@ -128,6 +137,9 @@ signals:
     void changed();
 
 private:
+    static QDate dayOf(const QString& text);
+    static QTime timeOf(const QString& text);
+
     std::optional<fleet::TaskSchedule> made() const; // from the fields, whether or not it may be so
     static constexpr int kMonths = 2;                // side by side
     void look();                                     // works out the runs of the rule, then says so
@@ -135,10 +147,16 @@ private:
     template <class T>
     void put(T* field, const T& value);
     bool m_on = false;
-    QString m_name, m_time, m_date;
-    int m_kind = Daily, m_interval = 0, m_wait = 0;
+    QString m_name;
+    QString m_time;
+    QString m_date;
+    int m_kind = Daily;
+    int m_interval = 0;
+    int m_wait = 0;
     std::set<int> m_days;
-    QString m_rule, m_from, m_ruleProblem;
+    QString m_rule;
+    QString m_from;
+    QString m_ruleProblem;
     QStringList m_next;
     QMap<QDate, QStringList> m_runs; // the days it runs on, with their times
     int m_page = 0;                  // months the calendar was turned by

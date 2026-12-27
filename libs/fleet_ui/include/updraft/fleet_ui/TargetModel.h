@@ -1,11 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TargetModel.h                                                                       |
+// | Description: Who something is for.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/fleet_ui/PushPlanner.h"
+#include "updraft/fleet_ui/RowsModel.h"
 
 namespace updraft::fleet_ui
 {
 
-// Who something is for. Nothing is chosen to start with, and a machine that a search hides stays as it is: the count says so.
+// Who something is for. Nothing is chosen to start with, and a machine that a search hides stays as it is: the count
+// says so.
 class UPDRAFT_FLEET_UI_EXPORT TargetModel : public QObject
 {
     Q_OBJECT

@@ -1,7 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtNetwork.h                                                                         |
+// | Description: The Qt network stack for code that runs under a Qt event loop: a                    |
+// |              QNetworkAccessManager (with an optional proxy), the io::HttpClient on it and an     |
+// |              io::Scheduler on this thread's loop.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/io_qt/Export.h"
+#include "updraft/io/Proxy.h"
 #include "updraft/io/QtHttpClient.h"
 #include "updraft/io/QtScheduler.h"
+#include "updraft/io_qt/Export.h"
 
 #include <memory>
 #include <string>

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacPackaging.h                                                                      |
+// | Description: macOS distribution formats around the setup wizard.                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
 #include <vector>
@@ -13,4 +19,9 @@ public:
     static int app(const std::vector<std::string>& args);
     static int dmg(const std::vector<std::string>& args);
     static int pkg(const std::vector<std::string>& args);
+
+private:
+    static std::string defaultStub();
+    static bool isBundleId(const std::string& id);
+    static bool isAppBundle(const std::string& app);
 };

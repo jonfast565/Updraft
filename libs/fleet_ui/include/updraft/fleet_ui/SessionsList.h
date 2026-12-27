@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SessionsList.h                                                                      |
+// | Description: Where an account is signed in, and ending one of these.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -48,7 +54,8 @@ private:
     void show(const QJsonArray& sessions);
     QtFleetClient* m_client;
     RowsModel m_rows;
-    QString m_path, m_problem;
+    QString m_path;
+    QString m_problem;
     State m_state = Loading;
     QList<Then> m_waiting; // for the newest answer
     int m_turn = 0;        // whose answer is awaited

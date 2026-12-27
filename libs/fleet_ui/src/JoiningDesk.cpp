@@ -11,13 +11,13 @@ using Machine = JoinDesk::Machine;
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
 constexpr int kPrint = 64; // characters of a fingerprint
 
+}
+
+QString JoiningDesk::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 JoiningDesk::JoiningDesk(ConsoleCore* core, QObject* parent)
@@ -32,11 +32,12 @@ JoiningDesk::JoiningDesk(ConsoleCore* core, QObject* parent)
               return QString();
           })
 {
-    m_names.setNames(
-        [this](const QString& id)
-        {
-            return nameLine(id);
-        });
+    const auto names = [this](const QString& id)
+    {
+        return nameLine(id);
+    };
+
+    m_names.setNames(names);
     connect(&m_names, &PickModel::changed, this, &JoiningDesk::changed);
     connect(desk(), &JoinDesk::changed, this, &JoiningDesk::refresh);
     connect(desk(), &JoinDesk::changed, &m_live,
@@ -44,16 +45,17 @@ JoiningDesk::JoiningDesk(ConsoleCore* core, QObject* parent)
     connect(desk(), &JoinDesk::said, core, &ConsoleCore::showNotice);
     connect(core->session(), &SessionController::changed, this, &JoiningDesk::askServer);
     connect(core->session(), &SessionController::changed, this, &JoiningDesk::changed);
-    connect(core->client(), &QtFleetClient::connectionChanged, this,
-            [this](bool ok)
-            {
-                if (ok)
-                {
-                    askServer();
-                }
+    const auto onConnectionChanged = [this](bool ok)
+    {
+        if (ok)
+        {
+            askServer();
+        }
 
-                emit changed();
-            });
+        emit changed();
+    };
+
+    connect(core->client(), &QtFleetClient::connectionChanged, this, onConnectionChanged);
     m_live.setTopics({ QStringLiteral("machines") });
     m_live.setInterval(15000);
     connect(&m_live, &LiveTimer::timeout, this, &JoiningDesk::askServer);
@@ -101,8 +103,6 @@ void JoiningDesk::empty()
     m_search.clear();
     desk()->empty();
 }
-
-// ---- the list
 
 int JoiningDesk::groupOf(const Machine& m) const
 {
@@ -160,7 +160,8 @@ QVariantMap JoiningDesk::rowOf(const QJsonObject& c) const
 
 void JoiningDesk::refresh()
 {
-    QList<QVariantMap> rows, inGroup[kGroups];
+    QList<QVariantMap> rows;
+    QList<QVariantMap> inGroup[kGroups];
 
     for (const Machine& m : desk()->machines())
     {
@@ -183,12 +184,13 @@ void JoiningDesk::refresh()
 
     m_any = !rows.isEmpty();
     const QString wanted = m_search.trimmed();
-    rows.removeIf(
-        [&](const QVariantMap& r)
-        {
-            return !(r["text"].toString() + u' ' + r["line"].toString() + u' ' + r["key"].toString())
-                        .contains(wanted, Qt::CaseInsensitive);
-        });
+    const auto l1 = [&](const QVariantMap& r)
+    {
+        return !(r["text"].toString() + u' ' + r["line"].toString() + u' ' + r["key"].toString())
+                    .contains(wanted, Qt::CaseInsensitive);
+    };
+
+    rows.removeIf(l1);
     m_list.put(rows);
 
     if (m_list.rowOf(m_chosen) < 0)
@@ -288,8 +290,6 @@ QString JoiningDesk::words() const
                               : QString();
 }
 
-// ---- the chosen one
-
 QJsonObject JoiningDesk::code() const
 {
     if (!m_chosen.startsWith(u"code:"))
@@ -319,20 +319,22 @@ QVariantList JoiningDesk::warnings() const
     const Machine* m = machine();
     const auto say = [&](const QString& text, Tone tone)
     {
-        if (!text.isEmpty())
+        if (text.isEmpty())
         {
-            out << QVariantMap
-            {
-                {
-                    "text",
-                    text
-                },
-                {
-                    "tone",
-                    int(tone)
-                }
-            };
+            return;
         }
+
+        out << QVariantMap
+        {
+            {
+                "text",
+                text
+            },
+            {
+                "tone",
+                int(tone)
+            }
+        };
     };
 
     if (!m)
@@ -350,20 +352,22 @@ QVariantList JoiningDesk::facts() const
     QVariantList out;
     const auto fact = [&](const QString& name, const QString& value)
     {
-        if (!value.isEmpty())
+        if (value.isEmpty())
         {
-            out << QVariantMap
-            {
-                {
-                    "name",
-                    name
-                },
-                {
-                    "value",
-                    value
-                }
-            };
+            return;
         }
+
+        out << QVariantMap
+        {
+            {
+                "name",
+                name
+            },
+            {
+                "value",
+                value
+            }
+        };
     };
 
     if (const Machine* m = machine())
@@ -403,8 +407,9 @@ QString JoiningDesk::whyNotAgain() const
     return !machine() ? QString() : machine()->access == "again" ? tr("It may already.") : why("admin");
 }
 
-// ---- vouching. A machine that joined with this person's code is surely the one they meant. Any other key is compared first, and a
-// name that is not the one vouched for is looked at: it comes from the server, which could have swapped two of them.
+// vouching. A machine that joined with this person's code is surely the one they meant. Any other key is compared
+// first, and a name that is not the one vouched for is looked at: it comes from the server, which could have swapped
+// two of them.
 
 JoiningDesk::Asked JoiningDesk::askedNow(const QString& id) const
 {
@@ -421,11 +426,13 @@ bool JoiningDesk::stands(const Asked& was) const
 // What a person reads in an open question must still be so when they answer it.
 void JoiningDesk::dropOutdated()
 {
-    const bool asked = !m_asked.id.isEmpty() && !stands(m_asked), named = !std::all_of(m_named.begin(), m_named.end(),
-                                                                                       [this](const Asked& one)
-                                                                                       {
-                                                                                           return stands(one);
-                                                                                       });
+    const auto matches = [this](const Asked& one)
+    {
+        return stands(one);
+    };
+
+    const bool asked = !m_asked.id.isEmpty() && !stands(m_asked);
+    const bool named = !std::ranges::all_of(m_named, matches);
 
     if (asked)
     {
@@ -463,11 +470,12 @@ QString JoiningDesk::givenProblem() const
 {
     const QString text = m_given.trimmed();
 
-    const bool hex = std::all_of(text.begin(), text.end(),
-                                 [](QChar c)
-                                 {
-                                     return (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f');
-                                 });
+    const auto matches = [](QChar c)
+    {
+        return (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f');
+    };
+
+    const bool hex = std::ranges::all_of(text, matches);
     if (!hex || text.size() > kPrint)
     {
         return tr("A fingerprint has %1 characters, 0 to 9 and a to f.").arg(kPrint);
@@ -608,8 +616,6 @@ void JoiningDesk::closeNames()
     emit namesDone();
 }
 
-// ---- letting in and shutting out
-
 void JoiningDesk::shut()
 {
     if (!machine() || !whyNotShut().isEmpty())
@@ -622,19 +628,23 @@ void JoiningDesk::shut()
         return desk()->setAccess({ id() }, QStringLiteral("open"));
     }
 
-    if (m_ask)
+    if (!m_ask)
     {
-        m_ask(
-            {
-                tr("Shut out %1?").arg(name()),
-                tr("It can't report or get anything from the fleet server until you let it in. What is installed there stays."),
-                tr("Shut out")
-            },
-            [this, id = id()]
-            {
-                desk()->setAccess({ id }, QStringLiteral("shut"));
-            });
+        return;
     }
+
+    auto l1 = [this, id = id()]
+    {
+        desk()->setAccess({ id }, QStringLiteral("shut"));
+    };
+
+    m_ask(
+        {
+            tr("Shut out %1?").arg(name()),
+            tr("It can't report or get anything from the fleet server until you let it in. What is installed there stays."),
+            tr("Shut out")
+        },
+        std::move(l1));
 }
 
 void JoiningDesk::again()
@@ -644,15 +654,17 @@ void JoiningDesk::again()
         return;
     }
 
+    auto l1 = [this, id = id()]
+    {
+        desk()->setAccess({ id }, QStringLiteral("again"));
+    };
+
     m_ask(
     {
         tr("Let %1 join again?").arg(name()),
         tr("Its key stops working now. It needs a new code, and has to be vouched for again."), tr("Let join again")
     },
-          [this, id = id()]
-          {
-              desk()->setAccess({ id }, QStringLiteral("again"));
-          });
+          std::move(l1));
 }
 
 void JoiningDesk::removeCode()
@@ -662,15 +674,17 @@ void JoiningDesk::removeCode()
         return;
     }
 
+    auto l1 = [this, hash = id()]
+    {
+        desk()->removeCode(hash);
+    };
+
     m_ask(
     {
         tr("Remove the code “%1”?").arg(name()), tr("No more machines can join with it. Those that did stay."),
         tr("Remove")
     },
-          [this, hash = id()]
-          {
-              desk()->removeCode(hash);
-          });
+          std::move(l1));
 }
 
 } // namespace updraft::fleet_ui

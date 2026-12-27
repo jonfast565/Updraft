@@ -1,7 +1,7 @@
 #include "updraft/setup/ActivationClient.h"
 
-#include "updraft/model/CarriedProof.h"
-#include "updraft/model/TrustFile.h"
+#include "updraft/setup/ActivationOutcome.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Platform.h"
@@ -9,6 +9,8 @@
 #include "updraft/base/Url.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
+#include "updraft/model/CarriedProof.h"
+#include "updraft/model/Right.h"
 #include "updraft/uds/SystemRules.h"
 
 #include <charconv>
@@ -25,7 +27,9 @@ namespace
 
 constexpr std::size_t kMaxAnswer = CarriedProof::kMaxBytes;
 
-bool allowedUrl(const std::string& text)
+} // namespace
+
+bool ActivationClient::allowedUrl(const std::string& text)
 {
     const auto u = base::Url::parse(text);
 
@@ -39,7 +43,7 @@ bool allowedUrl(const std::string& text)
 }
 
 // Server text shown to the user: one line, no control characters, bounded (300 UTF-16 units).
-std::string cleanMessage(const std::string& s)
+std::string ActivationClient::cleanMessage(const std::string& s)
 {
     std::u16string in = Text::toUtf16(s);
 
@@ -75,7 +79,7 @@ std::string cleanMessage(const std::string& s)
     return out.size() > 300 ? Text::fromUtf16(out.substr(0, 300)) + "…" : Text::fromUtf16(out);
 }
 
-ActivationOutcome outcome(ActivationOutcome::Status st, const std::string& message)
+ActivationOutcome ActivationClient::outcome(ActivationOutcome::Status st, const std::string& message)
 {
     ActivationOutcome o;
     o.status = st;
@@ -84,14 +88,12 @@ ActivationOutcome outcome(ActivationOutcome::Status st, const std::string& messa
 }
 
 // A JSON number as the value text the script gets: six significant digits (Qt's number format), whatever the C locale.
-std::string numberText(double d)
+std::string ActivationClient::numberText(double d)
 {
     char buf[64];
     const auto r = std::to_chars(buf, buf + sizeof buf, d, std::chars_format::general, 6);
     return std::string(buf, r.ptr);
 }
-
-} // namespace
 
 ActivationClient::ActivationClient(io::HttpClient& http)
     : m_http(http)
@@ -276,7 +278,7 @@ ActivationOutcome ActivationClient::evaluateBody(const Request& r, const std::st
     {
         const std::string name = Text::upperUnicode(key);
 
-        if (std::find(r.outVars.begin(), r.outVars.end(), name) == r.outVars.end())
+        if (std::ranges::find(r.outVars, name) == r.outVars.end())
         {
             continue; // only what the script asked for
         }
@@ -315,13 +317,14 @@ ActivationOutcome ActivationClient::run(const Request& r)
     ActivationClient c(http);
     ActivationOutcome result;
     bool finished = false;
-    c.start(r,
-            [&](const ActivationOutcome& o)
-            {
-                result = o;
-                finished = true;
-                loop.stop();
-            });
+    const auto done = [&](const ActivationOutcome& o)
+    {
+        result = o;
+        finished = true;
+        loop.stop();
+    };
+
+    c.start(r, done);
 
     if (!finished)
     {

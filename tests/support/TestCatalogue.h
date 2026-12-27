@@ -1,8 +1,24 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TestCatalogue.h                                                                     |
+// | Description: A software catalogue that tests fill with packages and grants.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A software catalogue for the tests to fill, and the grants in it.
+#include "Compare.h"
+#include "Current.h"
+#include "Main.h"
+#include "Rows.h"
+#include "Skip.h"
+#include "Suite.h"
+#include "Teardowns.h"
 #include "Test.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/DocumentKind.h"
+#include "updraft/model/Grant.h"
 #include "updraft/model/Signatures.h"
+#include "Wait.h"
 
 #include <algorithm>
 #include <functional>
@@ -54,11 +70,12 @@ public:
     void offer(const std::string& id, Grant g, const std::string& secret, base::TimePoint issued,
                const std::function<void(Catalog::Package&)>& change = {})
     {
-        auto it = std::find_if(catalog.packages.begin(), catalog.packages.end(),
-                               [&](const auto& p)
-                               {
-                                   return p.id == id;
-                               });
+        const auto hasId = [&](const auto& p)
+        {
+            return p.id == id;
+        };
+
+        auto it = std::ranges::find_if(catalog.packages, hasId);
 
         if (it == catalog.packages.end())
         {
@@ -86,11 +103,12 @@ public:
 
     void drop(const std::string& id)
     {
-        std::erase_if(catalog.packages,
-                      [&](const auto& p)
-                      {
-                          return p.id == id;
-                      });
+        const auto hasId = [&](const auto& p)
+        {
+            return p.id == id;
+        };
+
+        std::erase_if(catalog.packages, hasId);
     }
 
     // The next one: the file and its .sig.

@@ -4,9 +4,11 @@
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/State.h"
+#include "updraft/legacy/StateFile.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/settings/SettingRows.h"
+#include "updraft/settings/SettingsEdit.h"
 
 #include <functional>
 #include <map>
@@ -27,7 +29,9 @@ constexpr const char* kFleets[] =
     "root_certificate", "source.url", "source.kind", "report.url", "enrol_code"
 }; // what a fleet says about itself
 
-Json list(const std::vector<std::string>& all)
+}
+
+Json OwnFile::list(const std::vector<std::string>& all)
 {
     Json out = Json::Array{};
 
@@ -39,25 +43,23 @@ Json list(const std::vector<std::string>& all)
     return out;
 }
 
-SettingsKeeper keeperOf(Host& host, const std::string& folder)
+SettingsKeeper OwnFile::keeperOf(Host& host, const std::string& folder)
 {
     std::string ignored;
     const auto state = StateFile(host, folder).load(&ignored);
     return SettingsKeeper::parse(state ? state->settings : std::string());
 }
 
-Json ownOf(Host& host, const std::string& folder, std::string* why)
+Json OwnFile::ownOf(Host& host, const std::string& folder, std::string* why)
 {
     const auto text = Files::read(host, CentralSettings::fileOf(host, folder), Config::kMaxBytes, why);
     const auto own = text ? Json::parse(*text, why) : std::nullopt;
     return own && own->isObject() ? *own : Json();
 }
 
-const char* styleOf(const Paths& p)
+const char* OwnFile::styleOf(const Paths& p)
 {
     return p.style() == Paths::Style::Windows ? "windows" : p.style() == Paths::Style::Classic ? "classic" : "posix";
-}
-
 }
 
 std::vector<std::string> OwnFile::paths(const Host& host)
@@ -336,11 +338,13 @@ Json OwnFile::view(Host& host, const std::string& folder)
     std::string why;
     const Json own = ownOf(host, folder, &why);
     const auto now = CentralSettings::load(host, folder, false, &why);
-    auto rows = SettingRows::of(own.isNull() ? Json(Json::Object{}) : own, keeperOf(host, folder), paths(host),
-                                [&now](const std::string& path)
-                                {
-                                    return now ? inForce(*now, path) : Json();
-                                });
+    const auto charset = [&now](const std::string& path)
+    {
+        return now ? inForce(*now, path) : Json();
+    };
+
+    auto rows =
+        SettingRows::of(own.isNull() ? Json(Json::Object{}) : own, keeperOf(host, folder), paths(host), charset);
 
     const auto states = statesOf(host, folder);
     for (auto& r : rows.rows)
@@ -366,7 +370,8 @@ Json OwnFile::view(Host& host, const std::string& folder)
 
 void OwnFile::show(Host& host, const std::string& folder)
 {
-    const std::string file = host.paths().join(folder, kShown), text = view(host, folder).dump();
+    const std::string file = host.paths().join(folder, kShown);
+    const std::string text = view(host, folder).dump();
     std::string ignored;
 
     if (Files::exists(host, file) && Files::read(host, file, Config::kMaxBytes * 4, &ignored) == text)
@@ -405,7 +410,8 @@ std::string OwnFile::taken(Host& host, const std::string& file, const std::strin
 
 std::string OwnFile::apply(Host& host, const std::string& folder, const std::string& file, const std::string& sha256)
 {
-    std::string text, why = taken(host, file, sha256, &text);
+    std::string text;
+    std::string why = taken(host, file, sha256, &text);
 
     if (!why.empty())
     {
@@ -464,7 +470,8 @@ std::string OwnFile::joinProblem(const Json& o)
 
 std::string OwnFile::join(Host& host, const std::string& folder, const std::string& file, const std::string& sha256)
 {
-    std::string text, why = taken(host, file, sha256, &text);
+    std::string text;
+    std::string why = taken(host, file, sha256, &text);
 
     if (!why.empty())
     {
@@ -542,7 +549,8 @@ void OwnFile::leaveFleet(Host& host, const std::string& folder)
 std::string OwnFile::write(Host& host, const std::string& folder, const std::string& text)
 {
     std::string why;
-    const std::string file = CentralSettings::fileOf(host, folder), next = host.paths().join(folder, "config.new");
+    const std::string file = CentralSettings::fileOf(host, folder);
+    const std::string next = host.paths().join(folder, "config.new");
     host.remove(next);
 
     if (!Files::writePrivate(host, next, text, &why))

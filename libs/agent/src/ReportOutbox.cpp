@@ -8,7 +8,9 @@ namespace updraft::agent
 namespace
 {
 
-constexpr int kCap = 500, kBatch = 20, kTimeoutMs = 30000;
+constexpr int kCap = 500;
+constexpr int kBatch = 20;
+constexpr int kTimeoutMs = 30000;
 
 } // the cap leaves room for a script's streamed output
 

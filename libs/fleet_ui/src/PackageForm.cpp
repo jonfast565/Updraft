@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/PackageForm.h"
+
 #include "updraft/fleet_ui/ProductList.h"
 
 #include "updraft/fleet_ui/PushPlanner.h"
@@ -19,12 +20,17 @@ using base::Json;
 namespace
 {
 
-QString q(const std::string& s)
+constexpr const char* kTexts[] = { "name", "summary", "publisher", "homepage", "description" };
+constexpr const char* kFlags[] = { "listed", "approval", "removable" };
+
+}
+
+QString PackageForm::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-Json list(const QStringList& all)
+Json PackageForm::list(const QStringList& all)
 {
     Json out = Json::Array{};
 
@@ -34,11 +40,6 @@ Json list(const QStringList& all)
     }
 
     return out;
-}
-
-constexpr const char* kTexts[] = { "name", "summary", "publisher", "homepage", "description" };
-constexpr const char* kFlags[] = { "listed", "approval", "removable" };
-
 }
 
 PackageForm::PackageForm(ConsoleCore* core, CatalogStore* store, QObject* parent)
@@ -114,7 +115,8 @@ void PackageForm::offer()
         }
     }
 
-    QStringList audience = PushPlanner::groups(machines), platforms;
+    QStringList audience = PushPlanner::groups(machines);
+    QStringList platforms;
 
     for (const auto& c : m_core->sorting()->categories().all())
     {
@@ -134,18 +136,19 @@ void PackageForm::offer()
     platforms.sort();
     m_audience.offer(audience);
     m_platforms.offer(platforms);
-    m_core->loadFacts(
-        [this, self = QPointer(this)](const QJsonArray& all)
+    auto config = [this, self = QPointer(this)](const QJsonArray& all)
+    {
+        if (!self)
         {
-            if (!self)
-            {
-                return;
-            }
+            return;
+        }
 
-            m_known = PushPlanner::factKeys(all, QStringLiteral("package."),
-                                            { QStringLiteral(".version"), QStringLiteral(".state") });
-            emit changed();
-        });
+        m_known = PushPlanner::factKeys(all, QStringLiteral("package."),
+                                        { QStringLiteral(".version"), QStringLiteral(".state") });
+        emit changed();
+    };
+
+    m_core->loadFacts(std::move(config));
 }
 
 void PackageForm::fill(const Catalog::Package& p)
@@ -236,8 +239,6 @@ void PackageForm::fillGrant(const Grant& g)
     }
 }
 
-// ---- what is filled in
-
 QStringList PackageForm::words(const QString& text, QChar between)
 {
     QStringList out;
@@ -291,11 +292,12 @@ QStringList PackageForm::categories() const
 int PackageForm::category() const
 {
     const auto& all = m_store->catalog().categories;
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [id = text("category").toStdString()](const auto& c)
-                                 {
-                                     return c.id == id;
-                                 });
+    auto hasId = [id = text("category").toStdString()](const auto& c)
+    {
+        return c.id == id;
+    };
+
+    const auto it = std::ranges::find_if(all, std::move(hasId));
     return it == all.end() ? 0 : int(it - all.begin()) + 1;
 }
 
@@ -412,8 +414,6 @@ bool PackageForm::grants() const
 {
     return grant().dump() != m_grantBefore;
 }
-
-// ---- what is wrong with it
 
 // The parser reads the grant last: with only this field in it, any other complaint is about the field.
 QString PackageForm::judged(const char* field) const
@@ -599,12 +599,13 @@ QString PackageForm::whyNot() const
     if (const QVariantMap wrong = problems(); !wrong.isEmpty())
     {
         const QString field = wrong.firstKey();
-        const bool about = field == u"id" || field == u"tags" ||
-                           std::any_of(std::begin(kTexts), std::end(kTexts),
-                                       [&](const char* f)
-                                       {
-                                           return field == QLatin1String(f);
-                                       });
+        const auto matches = [&](const char* f)
+        {
+            return field == QLatin1String(f);
+        };
+
+        const bool about =
+            field == u"id" || field == u"tags" || std::any_of(std::begin(kTexts), std::end(kTexts), matches);
         const bool who = field == u"audience" || field == u"platforms";
         return (about ? m_page == About
                 : who ? m_page == Who
@@ -622,8 +623,6 @@ QString PackageForm::whyNot() const
 
     return m_existing && !grants() && different().size() == 0 && !m_icon ? tr("Nothing is different yet.") : QString();
 }
-
-// ---- its picture
 
 QImage PackageForm::picture() const
 {
@@ -662,8 +661,6 @@ void PackageForm::removePicture()
     touched();
 }
 
-// ---- saving
-
 void PackageForm::save()
 {
     if (!whyNot().isEmpty())
@@ -699,22 +696,23 @@ void PackageForm::save()
         tr("Approve")
     };
 
-    m_store->submit(std::move(e),
-                    [self = QPointer(this), turn = m_turn, id = q(id)](const QString& why)
-                    {
-                        if (!self || turn != self->m_turn)
-                        {
-                            return; // closed meanwhile
-                        }
+    auto done = [self = QPointer(this), turn = m_turn, id = q(id)](const QString& why)
+    {
+        if (!self || turn != self->m_turn)
+        {
+            return; // closed meanwhile
+        }
 
-                        self->m_refused = RuleForm::said(why.toStdString());
-                        emit self->changed();
+        self->m_refused = RuleForm::said(why.toStdString());
+        emit self->changed();
 
-                        if (why.isEmpty())
-                        {
-                            emit self->finished(id);
-                        }
-                    });
+        if (why.isEmpty())
+        {
+            emit self->finished(id);
+        }
+    };
+
+    m_store->submit(std::move(e), std::move(done));
 }
 
 } // namespace updraft::fleet_ui

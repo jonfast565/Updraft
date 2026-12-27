@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WakeLine.h                                                                          |
+// | Description: With report.live: a line to the fleet server (live::Line) on which it says that     |
+// |              something waits for this machine: a command, settings, or another policy.           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/base/Json.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpClient.h"
 #include "updraft/io/Timer.h"
 #include "updraft/live/Line.h"
 
@@ -17,8 +24,9 @@ namespace updraft::agent
 {
 
 // With report.live: a line to the fleet server (live::Line) on which it says that something waits for this machine: a
-// command, settings, or another policy. It carries none of it. It only makes the agent report or check now, and what comes of that is
-// checked like any other time, so a hostile server gains nothing but the time of a report or check, and that less and less often.
+// command, settings, or another policy. It carries none of it. It only makes the agent report or check now, and what
+// comes of that is checked like any other time, so a hostile server gains nothing but the time of a report or check,
+// and that less and less often.
 class UPDRAFT_AGENT_EXPORT WakeLine
 {
 public:
@@ -26,7 +34,8 @@ public:
 
     struct Settings
     {
-        std::string url, userAgent;
+        std::string url;
+        std::string userAgent;
         std::function<std::string(const std::string& method, const std::string& url, const std::string& body)>
             authorization; // signs each request
         std::vector<live::Transport> transports = live::Transports::all();
@@ -65,7 +74,9 @@ private:
     std::string m_before; // what the agent had seen when it began to report
     Clock::time_point m_notBefore{};
     std::optional<Clock::time_point> m_updates; // when it was last told of updates, until that was seen to
-    bool m_waking = false, m_again = false;     // a report for a wake is under way; another one came meanwhile
+    // a report for a wake is under way; another one came meanwhile
+    bool m_waking = false;
+    bool m_again = false;
     int m_failures = 0;
     std::mt19937 m_random
     {

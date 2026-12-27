@@ -41,13 +41,14 @@ QuitSignals::QuitSignals(QObject* parent)
     }
 
     auto* n = new QSocketNotifier(s_pipe[0], QSocketNotifier::Read, this);
-    connect(n, &QSocketNotifier::activated, this,
-            [this]
-            {
-                char c;
-                (void)!::read(s_pipe[0], &c, 1);
-                emit quitRequested();
-            });
+    const auto onActivated = [this]
+    {
+        char c;
+        (void)!::read(s_pipe[0], &c, 1);
+        emit quitRequested();
+    };
+
+    connect(n, &QSocketNotifier::activated, this, onActivated);
 
     for (const int s : kSignals)
     {

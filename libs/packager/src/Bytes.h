@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Bytes.h                                                                             |
+// | Description: Reads numbers out of a file nobody checked, where anything past its end reads as    |
+// |              nothing.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Numbers read out of a file nobody checked: anything past its end reads as nothing.
 

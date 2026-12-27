@@ -1,22 +1,26 @@
 #include "updraft/setup/SetupSession.h"
 
+#include "RecordFile.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
-#include "updraft/base/LocalTime.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/package/Package.h"
 #include "updraft/package/PackageSignature.h"
 #include "updraft/package/Sfx.h"
 #include "updraft/setup/Elevation.h"
+#include "updraft/setup/LoggingHost.h"
 #include "updraft/uds/Files.h"
+#include "updraft/uds/Interpreter.h"
+#include "updraft/uds/Journal.h"
 #include "updraft/uds/Undo.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <optional>
 #include <set>
@@ -30,277 +34,27 @@ using base::Json;
 using base::Text;
 namespace fs = std::filesystem;
 
-// ---------- activity log lines ----------
-
-std::string LoggingHost::stepLine(int index, int count, const std::string& detail)
-{
-    if (detail.starts_with("DetailPrint"))
-    {
-        return {}; // the printed text itself is logged next
-    }
-
-    return "[" + std::to_string(index + 1) + "/" + std::to_string(std::max(count, index + 1)) + "] " + detail;
-}
-
-std::vector<std::string> LoggingHost::resultLines(const uds::RunResult& r, bool uninstall)
-{
-    std::vector<std::string> l;
-
-    for (const std::string& w : r.warnings)
-    {
-        l.push_back("Warning: " + w);
-    }
-
-    if (r.ok)
-    {
-        l.push_back(std::string(uninstall ? "Removal" : "Installation") + " completed (" +
-                    std::to_string(r.opsExecuted) + " operations).");
-
-        if (r.rebootRequired)
-        {
-            l.push_back("A restart is needed to finish replacing files that were in use.");
-        }
-
-        for (const std::string& f : r.followUps)
-        {
-            if (f.starts_with("default-apps "))
-            {
-                l.push_back("To open its files by default, choose it in Settings > Default apps (" +
-                            f.substr(f.find(' ') + 1) + ").");
-            }
-        }
-
-        return l;
-    }
-
-    l.push_back(r.cancelled ? std::string("Cancelled.") : "Error: " + r.error);
-
-    if (r.rolledBack || r.rollback.entriesUndone > 0)
-    {
-        l.push_back("Rolled back: " + std::to_string(r.rollback.entriesUndone) + " change(s) undone.");
-
-        for (const std::string& w : r.rollback.warnings)
-        {
-            l.push_back("Rollback warning: " + w);
-        }
-
-        for (const std::string& i : r.rollback.irreversible)
-        {
-            l.push_back("Could not be undone: " + i);
-        }
-    }
-
-    return l;
-}
-
-// ---------- LoggingHost ----------
-
-void LoggingHost::write(const std::string& line)
-{
-    if (m_log.empty())
-    {
-        return;
-    }
-
-    std::ofstream f(Fs::path(m_log), std::ios::app);
-
-    if (!f)
-    {
-        return;
-    }
-
-    const base::LocalDateTime t = base::LocalTime::fromUtc(base::Time::now());
-    char stamp[32];
-    std::snprintf(stamp, sizeof stamp, "%04d-%02d-%02dT%02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute,
-                  t.second);
-    f << stamp << ' ' << (m_redact ? m_redact(line) : line) << '\n';
-}
-
-void LoggingHost::detail(const std::string& line)
-{
-    write(line);
-
-    if (m_inner)
-    {
-        m_inner->detail(line);
-    }
-}
-
-void LoggingHost::progress(int i, int n, const std::string& d)
-{
-    if (const std::string l = stepLine(i, n, d); !l.empty())
-    {
-        write(l);
-    }
-
-    if (m_inner)
-    {
-        m_inner->progress(i, n, d);
-    }
-}
-
-std::string LoggingHost::messageBox(const std::string& type, const std::string& text, const std::string& sd)
-{
-    const std::string answer = m_inner ? m_inner->messageBox(type, text, sd) : sd;
-    write("[" + type + "] " + text + " -> " + answer);
-    return answer;
-}
-
-// ---------- SetupSession ----------
-
 namespace
 {
 
 constexpr const char* kRecordDir = ".updraft";
-constexpr std::size_t kMaxRecordFile = 256u << 20;
 
-// The installation record's files and the private copy of the package.
-class RecordFile
-{
-public:
-    static std::string join(const std::string& dir, const std::string& name)
-    {
-        return dir.empty() ? name : dir + "/" + name;
-    }
-
-    static bool exists(const std::string& path)
-    {
-        std::error_code ec;
-        return fs::exists(Fs::path(path), ec);
-    }
-
-    static bool isFile(const std::string& path)
-    {
-        std::error_code ec;
-        return fs::is_regular_file(Fs::path(path), ec);
-    }
-
-    static void remove(const std::string& path)
-    {
-        std::error_code ec;
-        fs::remove(Fs::path(path), ec);
-    }
-
-    // The canonical path, or "" when there is nothing there.
-    static std::string canonical(const std::string& path)
-    {
-        std::error_code ec;
-        const fs::path p = fs::canonical(Fs::path(path), ec);
-        return ec ? std::string() : Fs::utf8(p);
-    }
-
-    // A file that must not exist yet ("x": O_EXCL, so a link planted under the name is not followed).
-    static std::FILE* createNew(const std::string& path)
-    {
-#ifdef _WIN32
-        return _wfopen(Fs::path(path).c_str(), L"wbx");
-#else
-        return std::fopen(path.c_str(), "wbx");
-#endif
-    }
-
-    // Readers see the old or the new content. What an administrator's setup writes is read again as root: see Files::readRootOwned.
-    static bool writeAtomic(const std::string& path, std::string_view data)
-    {
-        return Files::writeFile(path, data, Files::guarded() ? 0644 : -1, nullptr);
-    }
-
-    static std::optional<std::string> read(const std::string& path, std::string* err)
-    {
-        std::string text;
-        return Files::readRootOwned(path, kMaxRecordFile, &text, err) ? std::optional(text) : std::nullopt;
-    }
-
-    // Copies and/or hashes in 1 MiB chunks so a large package shows progress: `report` gets 0..1.
-    static bool stream(const std::string& from, const std::string& to, base::Sha256* hash,
-                       const std::function<void(double)>& report)
-    {
-        std::ifstream in(Fs::path(from), std::ios::binary);
-
-        if (!in)
-        {
-            return false;
-        }
-
-        std::error_code ec;
-        const std::uintmax_t size = fs::file_size(Fs::path(from), ec);
-        const double total = double(std::max<std::uintmax_t>(1, ec ? 1 : size));
-        std::unique_ptr<std::FILE, int (*)(std::FILE*)> out(to.empty() ? nullptr : createNew(to), &std::fclose);
-
-        if (!to.empty() && !out)
-        {
-            return false;
-        }
-
-        std::string buf(1 << 20, '\0');
-        double done = 0;
-        while (in)
-        {
-            in.read(buf.data(), std::streamsize(buf.size()));
-            const std::size_t n = std::size_t(in.gcount());
-
-            if (n == 0)
-            {
-                break;
-            }
-
-            if (out && std::fwrite(buf.data(), 1, n, out.get()) != n)
-            {
-                return false;
-            }
-
-            if (hash)
-            {
-                hash->add(std::string_view(buf.data(), n));
-            }
-
-            done += double(n);
-
-            if (report)
-            {
-                report(done / total);
-            }
-        }
-
-        return in.eof() && (!out || std::fclose(out.release()) == 0);
-    }
-
-    static std::string digest(std::string_view text)
-    {
-        base::Sha256 h;
-        h.add(text);
-        return base::Crypto::toHex(h.finish());
-    }
-
-    static Json readJson(const std::string& path)
-    {
-        const auto text = read(path, nullptr);
-        const auto doc = text ? Json::parse(*text) : std::nullopt;
-        return doc ? *doc : Json();
-    }
-
-    static InstallLog logFromText(const std::string& text)
-    {
-        const auto doc = Json::parse(text);
-        return InstallLogEntry::fromJsonArray(doc && doc->isArray() ? *doc : Json(Json::Array{}));
-    }
-};
-
-bool containsNoCase(const std::vector<std::string>& list, const std::string& s)
-{
-    return std::any_of(list.begin(), list.end(),
-                       [&](const std::string& x)
-                       {
-                           return Text::equalsIgnoreCase(x, s);
-                       });
 }
 
-std::string orNothing(const std::vector<std::string>& l)
+bool SetupSession::containsNoCase(const std::vector<std::string>& list, const std::string& s)
+{
+    const auto matches = [&](const std::string& x)
+    {
+        return Text::equalsIgnoreCase(x, s);
+    };
+
+    return std::ranges::any_of(list, matches);
+}
+
+std::string SetupSession::orNothing(const std::vector<std::string>& l)
 {
     return l.empty() ? std::string("nothing") : Text::join(l, ", ");
 }
-
-} // namespace
 
 SetupSession::SetupSession(SetupOptions o)
     : m_options(std::move(o))
@@ -326,14 +80,15 @@ bool SetupSession::load(std::string* err)
     // stages: copy 0-20%, hash 20-35%, unpack 35-100%
     const auto report = [this](double from, double to, const std::string& stage)
     {
-        return std::function<void(double)>(
-            [this, from, to, stage](double f)
+        auto l1 = [this, from, to, stage](double f)
+        {
+            if (m_loadProgress)
             {
-                if (m_loadProgress)
-                {
-                    m_loadProgress(from + (to - from) * std::clamp(f, 0.0, 1.0), stage);
-                }
-            });
+                m_loadProgress(from + (to - from) * std::clamp(f, 0.0, 1.0), stage);
+            }
+        };
+
+        return std::function<void(double)>(std::move(l1));
     };
 
     if (m_loadProgress)
@@ -398,11 +153,12 @@ bool SetupSession::load(std::string* err)
     }
 
     const auto unpack = report(0.35, 1.0, "Unpacking");
-    const auto contents = pkg::Package::extract(pkgPath, workFile("pkg"), {},
-                                                [&](std::int64_t d, std::int64_t t)
-                                                {
-                                                    unpack(t > 0 ? double(d) / double(t) : 0);
-                                                });
+    const auto progress = [&](std::int64_t d, std::int64_t t)
+    {
+        unpack(t > 0 ? double(d) / double(t) : 0);
+    };
+
+    const auto contents = pkg::Package::extract(pkgPath, workFile("pkg"), {}, progress);
 
     if (!contents.ok())
     {
@@ -576,7 +332,8 @@ bool SetupSession::recordIsOf(const std::string& dir, const std::string& program
 
 bool SetupSession::loadInstalled(const std::string& dir, std::string* err)
 {
-    std::string programText, logText;
+    std::string programText;
+    std::string logText;
     return readRecord(dir, &programText, &logText, err) &&
            loadRecorded(dir, programText, RecordFile::logFromText(logText), err);
 }
@@ -617,7 +374,9 @@ bool SetupSession::loadForMaintenance(const std::string& dir, Maintenance kind, 
 {
     const std::string clean = Fs::cleanPath(dir);
     const std::string rec = RecordFile::join(clean, kRecordDir);
-    std::string programText, logText, perr;
+    std::string programText;
+    std::string logText;
+    std::string perr;
 
     if (!readRecord(clean, &programText, &logText, err))
     {
@@ -795,11 +554,12 @@ bool SetupSession::fillPageAnswers(std::string* err)
             return false;
         }
 
-        const bool owns = std::any_of(page->fields.cbegin(), page->fields.cend(),
-                                      [&](const FieldIR& f)
-                                      {
-                                          return f.var == a.var;
-                                      });
+        const auto hasVar = [&](const FieldIR& f)
+        {
+            return f.var == a.var;
+        };
+
+        const bool owns = std::any_of(page->fields.cbegin(), page->fields.cend(), hasVar);
         if (!owns)
         {
             if (err)
@@ -837,7 +597,8 @@ bool SetupSession::fillPageAnswers(std::string* err)
         std::set<std::string> hidden;
         for (const FieldIR& f : p.fields)
         {
-            // a field that does not apply (its /if checkbox is off or itself hidden) keeps the script's default, unchecked
+            // a field that does not apply (its /if checkbox is off or itself hidden) keeps the script's default,
+            // unchecked
             const auto shown = m_options.vars.find(f.showIf);
             if (!f.showIf.empty() &&
                 (hidden.contains(f.showIf) || shown == m_options.vars.end() || shown->second != "1"))
@@ -849,7 +610,9 @@ bool SetupSession::fillPageAnswers(std::string* err)
 
             const auto it = m_options.vars.find(f.var);
             const std::string v = it != m_options.vars.end() ? it->second : f.def;
-            std::string norm, why;
+            std::string norm;
+
+            std::string why;
 
             // Defaults may still contain $VARS: validate them by their literal text, which is what a user would see.
             if (!validateField(f, v, &norm, &why))
@@ -874,15 +637,18 @@ bool SetupSession::fillPageAnswers(std::string* err)
         }
 
         std::string why;
-        if (!checkPage(p, &why))
-        {
-            if (err)
-            {
-                *err = "page '" + p.id + "': " + why;
-            }
 
-            return false;
+        if (checkPage(p, &why))
+        {
+            continue;
         }
+
+        if (err)
+        {
+            *err = "page '" + p.id + "': " + why;
+        }
+
+        return false;
     }
 
     return true;
@@ -919,11 +685,12 @@ bool SetupSession::offersModify() const
 {
     auto scan = [](const std::vector<Instr>& code)
     {
-        return std::any_of(code.cbegin(), code.cend(),
-                           [](const Instr& i)
-                           {
-                               return i.op == "AddUninstallEntry" && i.flags.contains("modify");
-                           });
+        const auto matches = [](const Instr& i)
+        {
+            return i.op == "AddUninstallEntry" && i.flags.contains("modify");
+        };
+
+        return std::any_of(code.cbegin(), code.cend(), matches);
     };
 
     for (const SectionIR& s : m_program.sections)
@@ -954,8 +721,6 @@ std::vector<RequirementStatus> SetupSession::requirements() const
 {
     return Interpreter::checkRequirements(m_program, runOptions(nullptr));
 }
-
-// ---------- license activation ----------
 
 std::string SetupSession::activationKey() const
 {
@@ -1158,11 +923,12 @@ RunResult SetupSession::install(Host* host)
 
     if (!m_options.logFile.empty())
     {
-        logging = std::make_unique<LoggingHost>(host, m_options.logFile,
-                                                [this](const std::string& l)
-                                                {
-                                                    return redact(l);
-                                                });
+        const auto l1 = [this](const std::string& l)
+        {
+            return redact(l);
+        };
+
+        logging = std::make_unique<LoggingHost>(host, m_options.logFile, l1);
         host = logging.get();
     }
 
@@ -1177,7 +943,8 @@ RunResult SetupSession::install(Host* host)
     if (m_mode == "modify")
     {
         const std::vector<std::string> now = selectedSections();
-        std::vector<std::string> remove, add;
+        std::vector<std::string> remove;
+        std::vector<std::string> add;
 
         for (const std::string& k : m_installedSections)
         {
@@ -1260,8 +1027,8 @@ void SetupSession::writeRecord(const RunOptions& o, RunResult& r)
     std::string err;
     const std::string dir = Interpreter::defaultInstallDir(m_program, o, &err);
     const std::string rec = RecordFile::join(dir, kRecordDir);
-    // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later must
-    // get the previous record back too.
+    // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later
+    // must get the previous record back too.
     int recordSeq = 0;
     std::optional<Journal> journal;
 
@@ -1300,7 +1067,8 @@ void SetupSession::writeRecord(const RunOptions& o, RunResult& r)
         recordSeq = journal->begin("InstallRecord", { rec }, undo);
     }
 
-    const std::string program = recordedProgram(), log = InstallLogEntry::toJson(r.installLog).dump();
+    const std::string program = recordedProgram();
+    const std::string log = InstallLogEntry::toJson(r.installLog).dump();
 
     if (!Files::makeRootOwnedDir(rec, &err) || !RecordFile::writeAtomic(rec + "/program.udsc", program) ||
         !RecordFile::writeAtomic(rec + "/install-log.json", log))
@@ -1380,14 +1148,16 @@ void SetupSession::writeRecord(const RunOptions& o, RunResult& r)
         Files::removeFileOrLink(actFile); // a reinstall without activation must not free a seat it does not hold
     }
 
-    if (journal)
+    if (!journal)
     {
-        journal->markDone(recordSeq);
+        return;
+    }
 
-        if (m_commitOnSuccess)
-        {
-            journal->commit();
-        }
+    journal->markDone(recordSeq);
+
+    if (m_commitOnSuccess)
+    {
+        journal->commit();
     }
 }
 
@@ -1483,15 +1253,18 @@ void SetupSession::finishUninstall(Host* host, RunResult* r)
         uds::Files::deleteAtReboot(m_installedDir);
     }
 
-    // the runtime saw our record in the folder and reported it as left in place
-    if (later || !Fs::existsAny(m_installedDir))
+    if (!later && Fs::existsAny(m_installedDir))
     {
-        std::erase_if(r->warnings,
-                      [&](const std::string& w)
-                      {
-                          return w.starts_with("left " + Fs::cleanPath(m_installedDir) + " in place");
-                      });
+        return;
     }
+
+    // the runtime saw our record in the folder and reported it as left in place
+    const auto matches = [&](const std::string& w)
+    {
+        return w.starts_with("left " + Fs::cleanPath(m_installedDir) + " in place");
+    };
+
+    std::erase_if(r->warnings, matches);
 }
 
 std::string SetupSession::language() const

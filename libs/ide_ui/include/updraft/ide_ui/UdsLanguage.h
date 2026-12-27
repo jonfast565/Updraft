@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        UdsLanguage.h                                                                       |
+// | Description: Updraft's installer scripts, for the editor: colours from the compiler's own word   |
+// |              lists, completion from uds::Completion.                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/CodeLanguage.h"
 #include "updraft/ide_ui/Export.h"
@@ -5,7 +12,8 @@
 namespace updraft::ide_ui
 {
 
-// Updraft's installer scripts, for the editor: colours from the compiler's own word lists, completion from uds::Completion.
+// Updraft's installer scripts, for the editor: colours from the compiler's own word lists, completion from
+// uds::Completion.
 class UPDRAFT_IDE_UI_EXPORT UdsLanguage : public code_edit::CodeLanguage
 {
 public:

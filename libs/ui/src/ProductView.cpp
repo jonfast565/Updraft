@@ -115,7 +115,8 @@ ProductView::Status ProductView::status() const
 
 QString ProductView::detail() const
 {
-    const QString a = action(), reason = text(u"reason");
+    const QString a = action();
+    const QString reason = text(u"reason");
 
     if (asks() || a.isEmpty())
     {
@@ -199,7 +200,8 @@ QString ProductView::rollBackHeld() const
         return QObject::tr("%1 is not installed.").arg(name());
     }
 
-    const auto was = Version::parse(previous().toStdString()), now = Version::parse(installed().toStdString());
+    const auto was = Version::parse(previous().toStdString());
+    const auto now = Version::parse(installed().toStdString());
 
     if (!was || !now)
     {

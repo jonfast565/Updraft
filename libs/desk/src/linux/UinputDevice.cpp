@@ -1,9 +1,12 @@
 #include "UinputDevice.h"
 
 #include "updraft/desk/KeyMap.h"
+#include "updraft/desk/WheelNotches.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <string_view>
 
 #ifdef __linux__
 #include <cerrno>
@@ -21,8 +24,14 @@ namespace
 {
 
 // linux/input-event-codes.h, named here so that events() is tested on every system
-constexpr std::uint16_t kSyn = 0, kKey = 1, kRel = 2, kAbs = 3, kHWheel = 6, kWheel = 8, kWheelFine = 0x0b,
-                        kHWheelFine = 0x0c;
+constexpr std::uint16_t kSyn = 0;
+constexpr std::uint16_t kKey = 1;
+constexpr std::uint16_t kRel = 2;
+constexpr std::uint16_t kAbs = 3;
+constexpr std::uint16_t kHWheel = 6;
+constexpr std::uint16_t kWheel = 8;
+constexpr std::uint16_t kWheelFine = 0x0b;
+constexpr std::uint16_t kHWheelFine = 0x0c;
 constexpr std::uint16_t kButtons[] =
 {
     0x110, 0x111, 0x112, 0x113, 0x114
@@ -110,7 +119,9 @@ std::pair<double, double> UinputDevice::place(const std::vector<std::pair<int, i
         return { e.x, e.y };
     }
 
-    double all = 0, left = 0, tall = 1;
+    double all = 0;
+    double left = 0;
+    double tall = 1;
 
     for (std::size_t i = 0; i < sizes.size(); ++i)
     {

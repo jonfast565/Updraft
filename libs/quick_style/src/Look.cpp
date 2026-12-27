@@ -49,7 +49,8 @@ QStringList Look::problems() const
 
 QStringList Look::hints() const
 {
-    const Palette l = light(), d = dark();
+    const Palette l = light();
+    const Palette d = dark();
     const QList<QColor> used{ l.accent, l.muted, d.accent, d.muted };
     QStringList out;
 
@@ -64,11 +65,12 @@ QStringList Look::hints() const
 
 bool Look::ready() const
 {
-    return std::all_of(m_texts.begin(), m_texts.end(),
-                       [](const QString& t)
-                       {
-                           return read(t).isValid();
-                       });
+    const auto matches = [](const QString& t)
+    {
+        return read(t).isValid();
+    };
+
+    return std::ranges::all_of(m_texts, matches);
 }
 
 void Look::begin()
@@ -113,11 +115,12 @@ void Look::pick(int slot)
     auto* d = new QColorDialog(read(m_texts[slot]));
     d->setAttribute(Qt::WA_DeleteOnClose);
     d->setWindowTitle(tr("Color"));
-    connect(d, &QColorDialog::colorSelected, this,
-            [this, slot](const QColor& c)
-            {
-                set(slot, c.name());
-            });
+    auto onColorSelected = [this, slot](const QColor& c)
+    {
+        set(slot, c.name());
+    };
+
+    connect(d, &QColorDialog::colorSelected, this, std::move(onColorSelected));
     connect(this, &QObject::destroyed, d, &QObject::deleteLater);
     d->open();
 }
@@ -180,8 +183,8 @@ QStringList Look::choices(int slot) const
 
 QString Look::nameOf(int slot, int choice) const
 {
-    static const QStringList mains{ tr("Blue"), tr("Teal"), tr("Green"), tr("Violet"), tr("Plum"), tr("Amber") },
-        grays{ tr("Blue gray"), tr("Neutral gray"), tr("Warm gray"), tr("Green gray") };
+    static const QStringList mains{ tr("Blue"), tr("Teal"), tr("Green"), tr("Violet"), tr("Plum"), tr("Amber") };
+    static const QStringList grays{ tr("Blue gray"), tr("Neutral gray"), tr("Warm gray"), tr("Green gray") };
     return (slot % 2 ? grays : mains).value(choice);
 }
 

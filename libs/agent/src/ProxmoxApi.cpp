@@ -1,12 +1,10 @@
 #include "updraft/agent/ProxmoxApi.h"
 
+#include "Exchange.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
-
-#include <algorithm>
-#include <memory>
 
 namespace updraft::agent
 {
@@ -20,19 +18,21 @@ namespace
 
 constexpr int kQuietMs = 60 * 1000;
 
-bool wordOf(std::string_view s, std::size_t max, std::string_view also)
+}
+
+bool ProxmoxApi::wordOf(std::string_view s, std::size_t max, std::string_view also)
 {
-    return !s.empty() && s.size() <= max &&
-           std::all_of(s.begin(), s.end(),
-                       [&](char c)
-                       {
-                           return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-                                  also.find(c) != std::string_view::npos;
-                       });
+    const auto matches = [&](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+               also.find(c) != std::string_view::npos;
+    };
+
+    return !s.empty() && s.size() <= max && std::ranges::all_of(s, matches);
 }
 
 // Proxmox's own words: "message", and for a parameter it refused, "errors": {"name": "why"}.
-std::string saidBy(const Json& answer)
+std::string ProxmoxApi::saidBy(const Json& answer)
 {
     std::string said = Text::trimmed(answer["message"].asString());
 
@@ -41,23 +41,22 @@ std::string saidBy(const Json& answer)
         said += (said.empty() ? "" : "; ") + name + ": " + Text::trimmed(why.asString());
     }
 
-    std::replace_if(
-        said.begin(), said.end(),
-        [](char c)
-        {
-            return static_cast<unsigned char>(c) < 0x20;
-        },
-        ' ');
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20;
+    };
+
+    std::ranges::replace_if(said, matches, ' ');
     return Text::leftUtf16(said, 300);
 }
 
-bool inWord(char c)
+bool ProxmoxApi::inWord(char c)
 {
     return wordOf(std::string_view(&c, 1), 1, "-_");
 }
 
 // What a call is about, without the node or a task's id: "/nodes/pve/qemu/105/config" -> "config".
-std::string subject(const std::string& path)
+std::string ProxmoxApi::subject(const std::string& path)
 {
     if (Text::contains(path, "/tasks/"))
     {
@@ -68,89 +67,6 @@ std::string subject(const std::string& path)
     return last.find_first_not_of("0123456789") == std::string::npos ? "VM " + last : last;
 }
 
-// One request on a loop of its own: there are few calls, and nothing is shared between threads.
-class Exchange
-{
-public:
-    explicit Exchange(const std::string& caFile)
-        : m_http(m_loop)
-    {
-        if (!caFile.empty())
-        {
-            m_http.setCaFile(caFile);
-        }
-    }
-
-    ProxmoxApi::Answer run(io::HttpRequest request)
-    {
-        io::HttpClient::Handlers h;
-        h.onResponse = [this](const io::HttpResponse& head)
-        {
-            m_status = head.status;
-            return true;
-        };
-
-        h.onData = [this](std::string_view chunk)
-        {
-            return take(chunk);
-        };
-
-        h.onDone = [this](const base::Error* e)
-        {
-            done(e != nullptr);
-        };
-
-        m_call = m_http.send(std::move(request), std::move(h));
-
-        if (!m_finished)
-        {
-            m_loop.run();
-        }
-
-        if (!m_failed)
-        {
-            return { m_status, std::move(m_body), {} };
-        }
-
-        return
-        {
-            0,
-            {},
-            m_call && m_call->insecure()   ? "the server's certificate is not trusted (vms.proxmox.ca_file)"
-            : m_call && m_call->timedOut() ? "the server did not answer in time"
-                                           : "no connection to the server, or it broke off"
-        };
-    }
-
-private:
-    bool take(std::string_view chunk)
-    {
-        if (m_body.size() + chunk.size() > ProxmoxApi::kMaxAnswer)
-        {
-            return false;
-        }
-
-        m_body.append(chunk);
-        return true;
-    }
-
-    void done(bool failed)
-    {
-        m_failed = failed;
-        m_finished = true;
-        m_loop.stop();
-    }
-
-    io::EventLoop m_loop;
-    io::CurlHttpClient m_http;
-    std::shared_ptr<io::HttpCall> m_call;
-    std::string m_body;
-    int m_status = 0;
-    bool m_finished = false, m_failed = false;
-};
-
-} // namespace
-
 bool ProxmoxApi::validId(std::string_view id)
 {
     return wordOf(id, 64, "-_.") && id.front() != '-' && id.front() != '.';
@@ -158,7 +74,9 @@ bool ProxmoxApi::validId(std::string_view id)
 
 bool ProxmoxApi::validToken(std::string_view token)
 {
-    const std::size_t at = token.find('@'), bang = token.find('!'), equals = token.find('=');
+    const std::size_t at = token.find('@');
+    const std::size_t bang = token.find('!');
+    const std::size_t equals = token.find('=');
 
     if (at == std::string_view::npos || bang == std::string_view::npos || equals == std::string_view::npos ||
         at > bang || bang > equals)

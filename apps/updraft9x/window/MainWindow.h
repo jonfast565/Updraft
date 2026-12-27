@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MainWindow.h                                                                        |
+// | Description: The one window: a dialog of Windows' own controls (window.rc), filled from          |
+// |              legacy::Contents, and the client doing the work.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientProcess.h"
 #include "ShelfView.h"
@@ -16,8 +23,9 @@
 namespace updraft::win9x
 {
 
-// The one window: a dialog of Windows' own controls (window.rc), filled from legacy::Contents, and the client doing the work. Closed, it
-// goes on as an icon beside the clock and checks every hour; where Windows has no such icon, closing ends it.
+// The one window: a dialog of Windows' own controls (window.rc), filled from legacy::Contents, and the client doing the
+// work. Closed, it goes on as an icon beside the clock and checks every hour; where Windows has no such icon, closing
+// ends it.
 class MainWindow
 {
 public:
@@ -26,6 +34,8 @@ public:
 private:
     using Action = legacy::Contents::Action;
     using Tab = legacy::Contents::Tab;
+
+    static std::string programFolder();
 
     explicit MainWindow(std::string folder)
         : m_client(folder),

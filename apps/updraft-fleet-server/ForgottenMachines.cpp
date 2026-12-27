@@ -1,5 +1,7 @@
 #include "ForgottenMachines.h"
 
+#include "updraft/db/Transaction.h"
+
 using updraft::base::Time;
 
 bool ForgottenMachines::createTables() const

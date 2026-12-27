@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineFilterModel.h                                                                |
+// | Description: Search text plus removable filters (presence, host group).                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+
 #include <QSet>
 #include <QSortFilterProxyModel>
 
@@ -33,7 +40,10 @@ protected:
     bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
 
 private:
-    QString m_text, m_presence, m_group, m_tag;
+    QString m_text;
+    QString m_presence;
+    QString m_group;
+    QString m_tag;
     QList<Value> m_values;
     std::optional<QSet<QString>> m_matches;
 };

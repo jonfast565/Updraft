@@ -1,9 +1,12 @@
-#include "updraft/base/BuildVersion.h"
 #include "updraft/agent/OwnUpdate.h"
+
+#include "updraft/base/BuildVersion.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/github/Release.h"
 #include "updraft/uds/Registry.h"
+#include "updraft/uds/RegValue.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -35,11 +38,12 @@ std::string OwnUpdate::refusal(const AgentConfig& c)
         return "off";
     }
 
-    if (std::ranges::any_of(c.products,
-                            [](const ProductConfig& p)
-                            {
-                                return p.self || p.name == kId;
-                            }))
+    const auto matches = [](const ProductConfig& p)
+    {
+        return p.self || p.name == kId;
+    };
+
+    if (std::ranges::any_of(c.products, matches))
     {
         return "own-product";
     }

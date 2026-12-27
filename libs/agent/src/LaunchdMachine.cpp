@@ -1,5 +1,6 @@
 #include "updraft/agent/LaunchdMachine.h"
 
+#include "updraft/agent/ServiceSpec.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
@@ -21,12 +22,17 @@ using manage::LogLevel;
 namespace
 {
 
-constexpr const char *kLaunchctl = "/bin/launchctl", *kLog = "/usr/bin/log", *kPlutil = "/usr/bin/plutil";
-constexpr int kUnknown = 113, kGoing = 36; // how launchctl ends: no such service; still at it
+constexpr const char* kLaunchctl = "/bin/launchctl";
+constexpr const char* kLog = "/usr/bin/log";
+constexpr const char* kPlutil = "/usr/bin/plutil";
+// how launchctl ends: no such service; still at it
+constexpr int kUnknown = 113;
+constexpr int kGoing = 36;
 
 }
 
-// "launchctl print system" has a part "services = {" with lines of a pid (0: not running), how it last ended, and the name;
+// "launchctl print system" has a part "services = {" with lines of a pid (0: not running), how it last ended, and the
+// name;
 // "print-disabled" says which of all known ones do not start.
 manage::Machine::Found<manage::Service> LaunchdMachine::services()
 {
@@ -53,7 +59,8 @@ manage::Machine::Found<manage::Service> LaunchdMachine::services()
         else if (inside)
         {
             const std::string t = Text::trimmed(line);
-            const std::size_t space = t.find(' '), tab = t.rfind('\t');
+            const std::size_t space = t.find(' ');
+            const std::size_t tab = t.rfind('\t');
             std::uint64_t pid = 0;
 
             if (space == std::string::npos || tab == std::string::npos || !Text::toUInt64(t.substr(0, space), &pid))
@@ -73,7 +80,8 @@ manage::Machine::Found<manage::Service> LaunchdMachine::services()
     const auto disabled = m_tools.run(kLaunchctl, { "print-disabled", "system" });
     for (const std::string& line : Text::split(disabled.output, '\n'))
     {
-        const std::size_t a = line.find('"'), b = line.rfind('"');
+        const std::size_t a = line.find('"');
+        const std::size_t b = line.rfind('"');
 
         if (a == std::string::npos || b <= a || !(line.ends_with("=> disabled") || line.ends_with("=> true")))
         {
@@ -157,7 +165,8 @@ base::Process::Outcome LaunchdMachine::tell(ServiceOp op, const std::string& id)
         return m_tools.run(kLaunchctl, { "disable", target });
     }
 
-    // launchd starts one with KeepAlive again after a signal, disabled or not. One that isn't to start any more is taken out.
+    // launchd starts one with KeepAlive again after a signal, disabled or not. One that isn't to start any more is
+    // taken out.
     if (look(id).service.atStart != AtStart::Off)
     {
         return m_tools.run(kLaunchctl, { "kill", "SIGTERM", target });
@@ -192,11 +201,12 @@ std::string LaunchdMachine::fileOf(const std::string& id)
 {
     bool ok = false;
     std::vector<std::string> files = uds::Files::list(daemons, &ok);
-    std::stable_partition(files.begin(), files.end(),
-                          [&](const std::string& f)
-                          {
-                              return f == id + ".plist";
-                          });
+    const auto matches = [&](const std::string& f)
+    {
+        return f == id + ".plist";
+    };
+
+    std::stable_partition(files.begin(), files.end(), matches);
 
     for (const std::string& f : files)
     {
@@ -216,8 +226,6 @@ std::string LaunchdMachine::fileOf(const std::string& id)
 
     return {};
 }
-
-// ---------- the unified log ----------
 
 // The log has no list of who writes it; whoever runs now is the best there is.
 manage::Machine::Found<std::string> LaunchdMachine::sources()
@@ -242,7 +250,8 @@ std::optional<LaunchdMachine::Entry> LaunchdMachine::entry(std::string_view json
     }
 
     Entry e;
-    const std::string &type = (*j)["messageType"].asString(), &path = (*j)["processImagePath"].asString();
+    const std::string& type = (*j)["messageType"].asString();
+    const std::string& path = (*j)["processImagePath"].asString();
     e.line.level = type == "Error" || type == "Fault" ? LogLevel::Error
                    : type == "Default"                ? LogLevel::Info
                                                       : LogLevel::Debug;
@@ -292,21 +301,22 @@ std::string LaunchdMachine::read(const LogFilter& filter, std::int64_t from, std
         args.insert(args.end(), { "--info", "--debug" });
     }
 
-    const auto o = m_tools.stream(
-        kLog, only(std::move(args), filter.level),
-        [&](std::string_view line)
+    const auto l1 = [&](std::string_view line)
+    {
+        if (auto e = entry(line); e && filter.matches(e->line, e->subsystem))
         {
-            if (auto e = entry(line); e && filter.matches(e->line, e->subsystem))
-            {
-                out->add(std::move(e->line));
-            }
-        },
-        [] {}, stop);
+            out->add(std::move(e->line));
+        }
+    };
+
+    const auto l2 = [] {};
+    const auto o = m_tools.stream(kLog, only(std::move(args), filter.level), l1, l2, stop);
     return !o.started ? "unsupported" : o.cancelled ? std::string() : reason(o);
 }
 
-// A Mac writes tens of thousands of lines a minute and shows them oldest first: so the past is read in slices from its end,
-// each longer than the one after it, until there is enough. Between the last slice and what comes live a second may be missing.
+// A Mac writes tens of thousands of lines a minute and shows them oldest first: so the past is read in slices from its
+// end, each longer than the one after it, until there is enough. Between the last slice and what comes live a second
+// may be missing.
 std::string LaunchdMachine::log(const LogFilter& filter, const Sink& sink)
 {
     const auto now = []
@@ -320,15 +330,17 @@ std::string LaunchdMachine::log(const LogFilter& filter, const Sink& sink)
         return sink.stopped() || sink.enough() || std::chrono::steady_clock::now() > until;
     };
 
-    const std::int64_t begin = now(), oldest = begin - std::int64_t(filter.minutes) * 60;
+    const std::int64_t begin = now();
+    const std::int64_t oldest = begin - std::int64_t(filter.minutes) * 60;
 
     Past past
     {
         filter.most
     };
 
-    std::int64_t to = begin, length = 60;
+    std::int64_t to = begin;
 
+    std::int64_t length = 60;
     for (; to > oldest && !past.cut && !stop(); length *= 3)
     {
         const std::int64_t from = std::max(oldest, to - length);
@@ -373,15 +385,16 @@ std::string LaunchdMachine::log(const LogFilter& filter, const Sink& sink)
         return {};
     }
 
-    const auto live = m_tools.stream(
-        kLog, only({ "stream", "--level", filter.level == LogLevel::Debug ? "debug" : "default" }, filter.level),
-        [&](std::string_view line)
+    const auto l1 = [&](std::string_view line)
+    {
+        if (auto e = entry(line); e && filter.matches(e->line, e->subsystem))
         {
-            if (auto e = entry(line); e && filter.matches(e->line, e->subsystem))
-            {
-                sink.line(std::move(e->line));
-            }
-        },
+            sink.line(std::move(e->line));
+        }
+    };
+
+    const auto live = m_tools.stream(
+        kLog, only({ "stream", "--level", filter.level == LogLevel::Debug ? "debug" : "default" }, filter.level), l1,
         sink.flush, sink.stopped);
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }

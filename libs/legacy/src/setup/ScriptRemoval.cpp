@@ -1,4 +1,5 @@
 // Taking an installed package away again: its script's un.* functions, then everything its install left here.
+#include "Installed.h"
 #include "Script.h"
 
 #include <algorithm>
@@ -25,7 +26,8 @@ bool Script::takeAway(const std::string& dir, const std::set<Installed>& items, 
         return false;
     }
 
-    std::vector<std::string> files, folders;
+    std::vector<std::string> files;
+    std::vector<std::string> folders;
 
     for (const Installed& i : items)
     {

@@ -1,6 +1,13 @@
 #include "updraft/fleet_ui/SessionDesk.h"
+
 #include "updraft/desk_net/RelayLink.h"
+#include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/SentCommand.h"
+#include "updraft/fleet/SerialsJson.h"
+#include "updraft/fleet/VerifiedCommand.h"
+#include "updraft/keys/ApprovalKey.h"
 
 #include <QFileInfo>
 #include <QJsonArray>
@@ -42,8 +49,6 @@ SessionDesk::SessionDesk(fleet::CommandAction action, ConsoleCore* core, const Q
 }
 
 SessionDesk::~SessionDesk() = default;
-
-// ---------- the form
 
 void SessionDesk::setMinutes(const QString& minutes)
 {
@@ -134,8 +139,6 @@ void SessionDesk::setCapturing(bool on)
     }
 }
 
-// ---------- asking for it
-
 void SessionDesk::start()
 {
     if (!whyNot().isEmpty() || !m_core->operatorOrSay())
@@ -189,21 +192,22 @@ void SessionDesk::start()
 
 void SessionDesk::recognise(const std::string& relay)
 {
-    m_peer.look(
-        [this, self = QPointer(this), relay, turn = m_turn](const QString& why, const std::string& key)
+    auto name = [this, self = QPointer(this), relay, turn = m_turn](const QString& why, const std::string& key)
+    {
+        if (!self || turn != m_turn)
         {
-            if (!self || turn != m_turn)
-            {
-                return;
-            }
+            return;
+        }
 
-            if (!why.isEmpty())
-            {
-                return fail(why);
-            }
+        if (!why.isEmpty())
+        {
+            return fail(why);
+        }
 
-            askFor(relay, key);
-        });
+        askFor(relay, key);
+    };
+
+    m_peer.look(std::move(name));
 }
 
 // A session is asked for and joined at once, so it can't wait for a second person's signature.
@@ -256,40 +260,40 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
     }
 
     m_command = QString::fromStdString(built.command->id);
-    m_core->sendCommand(
-        *built.command, m_approver,
-        [this, self = QPointer(this), g, keys, knownKey, turn = m_turn](bool ok, const QString& message)
+    auto done = [this, self = QPointer(this), g, keys, knownKey, turn = m_turn](bool ok, const QString& message)
+    {
+        if (!self || turn != m_turn)
+        {
+            return;
+        }
+
+        if (!ok)
+        {
+            return fail(message);
+        }
+
+        const QByteArray body = QByteArray::fromStdString(base::Json().set("session", g.session).dump());
+        auto l1 = [this, self, g, keys, knownKey, turn](int status, const QJsonObject& o)
         {
             if (!self || turn != m_turn)
             {
                 return;
             }
 
-            if (!ok)
+            const QString ticket = o.value(u"ticket").toString();
+
+            if (status != 200 || ticket.isEmpty())
             {
-                return fail(message);
+                return fail(tr("The fleet server gave no access to its relay. It may need an update."));
             }
 
-            const QByteArray body = QByteArray::fromStdString(base::Json().set("session", g.session).dump());
-            m_core->client()->request(
-                "POST", QStringLiteral("/admin/desk/ticket"), body,
-                [this, self, g, keys, knownKey, turn](int status, const QJsonObject& o)
-                {
-                    if (!self || turn != m_turn)
-                    {
-                        return;
-                    }
+            join(g, keys, knownKey, ticket.toStdString());
+        };
 
-                    const QString ticket = o.value(u"ticket").toString();
+        m_core->client()->request("POST", QStringLiteral("/admin/desk/ticket"), body, std::move(l1));
+    };
 
-                    if (status != 200 || ticket.isEmpty())
-                    {
-                        return fail(tr("The fleet server gave no access to its relay. It may need an update."));
-                    }
-
-                    join(g, keys, knownKey, ticket.toStdString());
-                });
-        });
+    m_core->sendCommand(*built.command, m_approver, std::move(done));
 }
 
 void SessionDesk::join(const fleet::SessionGrant& g, sealed::Handshake::KeyPair keys, const std::string& knownKey,
@@ -315,16 +319,15 @@ void SessionDesk::join(const fleet::SessionGrant& g, sealed::Handshake::KeyPair 
 
 void SessionDesk::later(int turn, std::function<void()> f)
 {
-    QMetaObject::invokeMethod(
-        this,
-        [this, turn, f = std::move(f)]
+    auto l1 = [this, turn, f = std::move(f)]
+    {
+        if (turn == m_turn)
         {
-            if (turn == m_turn)
-            {
-                f();
-            }
-        },
-        Qt::QueuedConnection);
+            f();
+        }
+    };
+
+    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
 }
 
 // Until the machine appears, its answer to the command may already say that it will not.
@@ -335,34 +338,34 @@ void SessionDesk::pollCommand()
         return m_poll.stop();
     }
 
-    m_core->client()->poll(QStringLiteral("/admin/commands/%1/machines").arg(m_command),
-                           [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& o)
-                           {
-                               if (!self || turn != m_turn || live() || status != 200)
-                               {
-                                   return;
-                               }
+    auto done = [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& o)
+    {
+        if (!self || turn != m_turn || live() || status != 200)
+        {
+            return;
+        }
 
-                               const QJsonObject r = o.value(u"machines").toArray().at(0).toObject();
-                               const QString outcome = r.value(u"outcome").toString(),
-                                             code = r.value(u"code").toString();
-                               if (outcome == u"applied" && code == u"started")
-                               {
-                                   requested();
-                               }
-                               else if (!outcome.isEmpty())
-                               {
-                                   onEnded(code);
-                               }
-                           });
+        const QJsonObject r = o.value(u"machines").toArray().at(0).toObject();
+        const QString outcome = r.value(u"outcome").toString();
+        const QString code = r.value(u"code").toString();
+        if (outcome == u"applied" && code == u"started")
+        {
+            requested();
+        }
+        else if (!outcome.isEmpty())
+        {
+            onEnded(code);
+        }
+    };
+
+    m_core->client()->poll(QStringLiteral("/admin/commands/%1/machines").arg(m_command), std::move(done));
 }
-
-// ---------- which machine answered
 
 void SessionDesk::onAnswered(const std::string& key, const std::string& code, bool known)
 {
     if (!m_peer.is(key))
-    { // whoever answers, it must be the machine the server lists: only that one can be compared
+    {
+        // whoever answers, it must be the machine the server lists: only that one can be compared
         hangUp();
         return onEnded(QStringLiteral("key-changed"));
     }
@@ -397,8 +400,6 @@ void SessionDesk::compared(bool same)
     emit changed();
 }
 
-// ---------- the end of it
-
 void SessionDesk::end()
 {
     if (connected())
@@ -414,17 +415,18 @@ void SessionDesk::askToEnd(bool closing)
         return end();
     }
 
-    m_asksEnd = m_sure.ask({ tr("End the session?"), m_words.lost, tr("End") },
-                           [this, closing]
-                           {
-                               if (!closing)
-                               {
-                                   return end();
-                               }
+    auto peer = [this, closing]
+    {
+        if (!closing)
+        {
+            return end();
+        }
 
-                               m_leaving = true;
-                               emit closeWanted();
-                           });
+        m_leaving = true;
+        emit closeWanted();
+    };
+
+    m_asksEnd = m_sure.ask({ tr("End the session?"), m_words.lost, tr("End") }, std::move(peer));
 }
 
 void SessionDesk::backToForm()

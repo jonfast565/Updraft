@@ -1,6 +1,8 @@
 #include "updraft/fleet_ui/PrivateScripts.h"
-#include "updraft/keys/KeyRing.h"
+
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
+#include "updraft/keys/KeyRing.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <algorithm>
@@ -22,26 +24,30 @@ PrivateScripts::PrivateScripts(QtFleetClient* client, QObject* parent)
               return keysOf(machine);
           })
 {
-    m_client->setReader(
-        [this](const std::string& path, base::Json answer)
-        {
-            return read(path, std::move(answer));
-        });
-    m_client->setMachineKeys(
-        [this](const std::string& machine)
-        {
-            return keysOf(machine);
-        });
-    m_client->setAutomatic(
-        [this](const std::string& command, const base::Json& envelope)
-        {
-            return m_reader.automatic(command, envelope);
-        });
-    m_reader.setTrust(
-        [this]
-        {
-            return m_trust;
-        });
+    const auto reader = [this](const std::string& path, base::Json answer)
+    {
+        return read(path, std::move(answer));
+    };
+
+    m_client->setReader(reader);
+    const auto keys = [this](const std::string& machine)
+    {
+        return keysOf(machine);
+    };
+
+    m_client->setMachineKeys(keys);
+    const auto automatic = [this](const std::string& command, const base::Json& envelope)
+    {
+        return m_reader.automatic(command, envelope);
+    };
+
+    m_client->setAutomatic(automatic);
+    const auto trust = [this]
+    {
+        return m_trust;
+    };
+
+    m_reader.setTrust(trust);
 }
 
 PrivateScripts::~PrivateScripts()
@@ -58,11 +64,12 @@ PrivateScripts::~PrivateScripts()
 
 std::vector<std::string> PrivateScripts::keysOf(const std::string& machine) const
 {
-    const auto it = std::find_if(m_machines.begin(), m_machines.end(),
-                                 [&](const auto& m)
-                                 {
-                                     return m.machine == machine;
-                                 });
+    const auto hasMachine = [&](const auto& m)
+    {
+        return m.machine == machine;
+    };
+
+    const auto it = std::ranges::find_if(m_machines, hasMachine);
     return it == m_machines.end() ? std::vector<std::string>() : it->keys;
 }
 

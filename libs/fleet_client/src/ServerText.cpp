@@ -7,16 +7,13 @@ namespace updraft::fleet_client
 
 using base::Json;
 
-namespace
-{
-
-bool hidden(char16_t c)
+bool ServerText::hidden(char16_t c)
 {
     return c < 0x20 || (c >= 0x7f && c < 0xa0) || c == 0x061c || c == 0x200e || c == 0x200f ||
            (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
 }
 
-std::string without(std::string_view s, bool lines)
+std::string ServerText::without(std::string_view s, bool lines)
 {
     std::u16string out;
 
@@ -30,8 +27,6 @@ std::string without(std::string_view s, bool lines)
 
     return base::Text::fromUtf16(out);
 }
-
-} // namespace
 
 std::string ServerText::line(std::string_view s)
 {

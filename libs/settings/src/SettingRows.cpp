@@ -1,5 +1,7 @@
 #include "updraft/settings/SettingRows.h"
 
+#include "updraft/settings/SettingRow.h"
+
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/OwnSettings.h"
 
@@ -17,16 +19,17 @@ namespace
 
 constexpr const char* kSources[] = { "default", "here", "fleet", "kept" };
 
-std::string lockOf(const std::string& path, const std::vector<std::string>& locks)
-{
-    const auto it = std::find_if(locks.begin(), locks.end(),
-                                 [&](const std::string& l)
-                                 {
-                                     return SettingsSchema::locked(path, { l });
-                                 });
-    return it == locks.end() || !SettingsSchema::find(path) ? std::string() : *it;
 }
 
+std::string SettingRows::lockOf(const std::string& path, const std::vector<std::string>& locks)
+{
+    const auto matches = [&](const std::string& l)
+    {
+        return SettingsSchema::locked(path, { l });
+    };
+
+    const auto it = std::find_if(locks.begin(), locks.end(), matches);
+    return it == locks.end() || !SettingsSchema::find(path) ? std::string() : *it;
 }
 
 const char* SettingRows::sourceName(Source s)
@@ -50,7 +53,8 @@ SettingRows SettingRows::of(const Json& own, const SettingsKeeper& fleet, const 
 
     for (const std::string& path : paths)
     {
-        const Json mine = SettingsSchema::at(own, path), made = SettingsSchema::at(theirs, path);
+        const Json mine = SettingsSchema::at(own, path);
+        const Json made = SettingsSchema::at(theirs, path);
         SettingRow r;
         r.path = path;
         r.lock = lockOf(path, locks);
@@ -70,11 +74,12 @@ SettingRows SettingRows::of(const Json& own, const SettingsKeeper& fleet, const 
 
 const SettingRow* SettingRows::find(std::string_view path) const
 {
-    const auto it = std::find_if(rows.begin(), rows.end(),
-                                 [&](const SettingRow& r)
-                                 {
-                                     return r.path == path;
-                                 });
+    const auto hasPath = [&](const SettingRow& r)
+    {
+        return r.path == path;
+    };
+
+    const auto it = std::find_if(rows.begin(), rows.end(), hasPath);
     return it == rows.end() ? nullptr : &*it;
 }
 

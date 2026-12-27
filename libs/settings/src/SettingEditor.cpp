@@ -197,15 +197,14 @@ std::string SettingEditor::take(std::string_view file)
     return {};
 }
 
-// ---- entries and their fields
-
 const SettingEditor::Item* SettingEditor::current() const
 {
-    const auto it = std::find_if(m_items.begin(), m_items.end(),
-                                 [this](const Item& i)
-                                 {
-                                     return i.id == m_at;
-                                 });
+    const auto hasId = [this](const Item& i)
+    {
+        return i.id == m_at;
+    };
+
+    const auto it = std::find_if(m_items.begin(), m_items.end(), hasId);
     return it == m_items.end() ? nullptr : &*it;
 }
 
@@ -233,13 +232,12 @@ std::string SettingEditor::nameProblem(const Item& i) const
         return why;
     }
 
-    return std::count_if(m_items.begin(), m_items.end(),
-                         [&](const Item& o)
-                         {
-                             return o.name == i.name;
-                         }) > 1
-               ? "That name is there already."
-               : "";
+    const auto hasName = [&](const Item& o)
+    {
+        return o.name == i.name;
+    };
+
+    return std::count_if(m_items.begin(), m_items.end(), hasName) > 1 ? "That name is there already." : "";
 }
 
 std::string SettingEditor::itemProblem(const Item& i, bool missing) const
@@ -283,7 +281,8 @@ std::vector<SettingEditor::Row> SettingEditor::rows() const
 
     for (const Item& i : m_items)
     {
-        const std::string wrong = itemProblem(i, false), open = itemProblem(i, true);
+        const std::string wrong = itemProblem(i, false);
+        const std::string open = itemProblem(i, true);
         out.push_back(
         {
             i.id, title(i), !open.empty() ? open : m_shape->words(i.value),
@@ -354,11 +353,12 @@ bool SettingEditor::setPart(const std::string& key, const std::string& text)
     }
 
     const std::string of = key == kValue ? "" : key;
-    const auto p = std::find_if(m_shape->parts.begin(), m_shape->parts.end(),
-                                [&](const SettingPart& one)
-                                {
-                                    return one.key == of && has(*i, one);
-                                });
+    const auto matches = [&](const SettingPart& one)
+    {
+        return one.key == of && has(*i, one);
+    };
+
+    const auto p = std::find_if(m_shape->parts.begin(), m_shape->parts.end(), matches);
 
     if (p == m_shape->parts.end() || typed(*i, *p) == text)
     {
@@ -389,11 +389,12 @@ bool SettingEditor::setPart(const std::string& key, const std::string& text)
 bool SettingEditor::setDay(const std::string& key, const std::string& day, bool on)
 {
     const auto all = fields();
-    const auto f = std::find_if(all.begin(), all.end(),
-                                [&](const Field& one)
-                                {
-                                    return one.key == key;
-                                });
+    const auto hasKey = [&](const Field& one)
+    {
+        return one.key == key;
+    };
+
+    const auto f = std::find_if(all.begin(), all.end(), hasKey);
 
     if (f == all.end())
     {
@@ -461,11 +462,12 @@ std::string SettingEditor::kept() const
 
     for (const auto& [key, value] : now->value.object())
     {
-        if (std::none_of(m_shape->parts.begin(), m_shape->parts.end(),
-                         [&](const SettingPart& p)
-                         {
-                             return p.key == key || p.key.starts_with(key + '.');
-                         }))
+        const auto matches = [&](const SettingPart& p)
+        {
+            return p.key == key || p.key.starts_with(key + '.');
+        };
+
+        if (std::none_of(m_shape->parts.begin(), m_shape->parts.end(), matches))
         {
             more.push_back(key);
         }
@@ -473,8 +475,6 @@ std::string SettingEditor::kept() const
 
     return Text::join(more, ", ");
 }
-
-// ---- the value
 
 Json SettingEditor::items() const
 {

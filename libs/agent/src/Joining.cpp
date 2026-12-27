@@ -40,13 +40,12 @@ void Joining::join(const std::string& codeText, const std::string& machine, Done
         return done({ false, "code", why });
     }
 
-    send(
-        beside("/v1/enrol"), *body, {},
-        [this, machine](const Json& answer, std::string* w)
-        {
-            return m_identity.accepted(answer, machine, w);
-        },
-        std::move(done));
+    auto take = [this, machine](const Json& answer, std::string* w)
+    {
+        return m_identity.accepted(answer, machine, w);
+    };
+
+    send(beside("/v1/enrol"), *body, {}, std::move(take), std::move(done));
 }
 
 void Joining::renewIfDue(base::TimePoint now, Done done)
@@ -70,13 +69,12 @@ void Joining::renewIfDue(base::TimePoint now, Done done)
     }
 
     const std::string url = beside("/v1/renew");
-    send(
-        url, *body, m_identity.authorization("POST", url, body->dump()),
-        [this](const Json& answer, std::string* w)
-        {
-            return m_identity.renewed(answer, w);
-        },
-        std::move(done));
+    const auto take = [this](const Json& answer, std::string* w)
+    {
+        return m_identity.renewed(answer, w);
+    };
+
+    send(url, *body, m_identity.authorization("POST", url, body->dump()), take, std::move(done));
 }
 
 void Joining::send(const std::string& url, const Json& body, const std::string& authorization,

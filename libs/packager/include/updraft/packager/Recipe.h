@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Recipe.h                                                                            |
+// | Description: How something found is going to be packaged: what the recogniser suggests, and      |
+// |              whoever packages it may change.                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager/Export.h"
 #include "updraft/packager/Finding.h"
@@ -21,7 +28,10 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     };
 
     Way way = Way::Package;
-    std::string product, name, version, platform;
+    std::string product;
+    std::string name;
+    std::string version;
+    std::string platform;
     std::vector<std::string> arguments; // for the installer (instead of the usual ones), or for what is started
     bool attended = false;              // Installer: a person has to click through it
     std::string folder;                 // Package: an absolute path to install to; "" = the usual place
@@ -52,7 +62,8 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     std::vector<Problem>
     problems(const Finding& found) const; // everything that has to change, one for each field at most
     std::optional<Problem> problem(const Finding& found) const; // the first of them
-    // Arguments as they are typed: separated by spaces, with quotation marks around one that holds some. Nothing when one is left open.
+    // Arguments as they are typed: separated by spaces, with quotation marks around one that holds some. Nothing when
+    // one is left open.
     static std::optional<std::vector<std::string>> readArguments(const std::string& typed);
 
     std::string usualFolder(const Finding& found) const; // as the machine will name it: "/Applications/Acme Notes"
@@ -62,6 +73,9 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
 
 private:
     std::string argumentsProblem(const Finding& found) const;
+
+    static bool hasControl(const std::string& s);
+    static bool isFolderOn(const std::string& os, const std::string& path);
 };
 
 } // namespace updraft::packager

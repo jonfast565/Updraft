@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OsVersion.h                                                                         |
+// | Description: The operating system's name and version as Qt's QSysInfo spelled them ("macOS       |
+// |              Sequoia (15.2)", "macOS 27.2.1", "Ubuntu 24.04.1 LTS", "Windows 11 Version 24H2"),  |
+// |              so telemetry facts and the rules written against them stay the same.                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -8,7 +16,8 @@ namespace updraft::base
 {
 
 // The operating system's name and version as Qt's QSysInfo spelled them ("macOS Sequoia (15.2)", "macOS 27.2.1",
-// "Ubuntu 24.04.1 LTS", "Windows 11 Version 24H2"), so telemetry facts and the rules written against them stay the same.
+// "Ubuntu 24.04.1 LTS", "Windows 11 Version 24H2"), so telemetry facts and the rules written against them stay the
+// same.
 class UPDRAFT_BASE_EXPORT OsVersion
 {
 public:
@@ -24,8 +33,12 @@ public:
 private:
     struct Release
     {
-        std::string type, version, pretty;
+        std::string type;
+        std::string version;
+        std::string pretty;
     };
+
+    static std::string readAll(const std::string& path);
 
     static bool readEtcFile(const std::string& content, const std::string& idKey, const std::string& versionKey,
                             const std::string& prettyKey, Release& r);

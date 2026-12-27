@@ -2,6 +2,8 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet_ui/ServerReason.h"
+#include "updraft/keys/ApprovalKey.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/model/SoftwareIcon.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -14,14 +16,9 @@ using publish::CatalogEditor;
 using publish::PolicyPublisher;
 using keys::ApprovalKey;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString CatalogStore::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 CatalogStore::CatalogStore(ConsoleCore* core, QObject* parent)
@@ -40,28 +37,30 @@ CatalogStore::CatalogStore(ConsoleCore* core, QObject* parent)
     connect(&m_live, &LiveTimer::timeout, this, &CatalogStore::load);
     connect(core->sorting(), &FleetSorting::changed, this, &CatalogStore::changed); // it says who may
     connect(core->fleetTrust(), &FleetTrust::changed, this, &CatalogStore::changed);
-    connect(core->client(), &QtFleetClient::connectionChanged, this,
-            [this](bool ok)
-            {
-                if (ok && m_from.empty())
-                {
-                    load();
-                }
-            });
+    const auto onConnectionChanged = [this](bool ok)
+    {
+        if (ok && m_from.empty())
+        {
+            load();
+        }
+    };
+
+    connect(core->client(), &QtFleetClient::connectionChanged, this, onConnectionChanged);
     connect(core->session(), &SessionController::forgotten, this, &CatalogStore::forget);
 }
 
 void CatalogStore::setPublishing(Publishing* publishing)
 {
     m_publishing = publishing;
-    connect(publishing, &Publishing::changed, this,
-            [this]
-            {
-                if (place() != m_from)
-                {
-                    load();
-                }
-            });
+    const auto onChanged = [this]
+    {
+        if (place() != m_from)
+        {
+            load();
+        }
+    };
+
+    connect(publishing, &Publishing::changed, this, onChanged);
     load();
 }
 
@@ -260,8 +259,6 @@ QString CatalogStore::whyNot() const
                : QString();
 }
 
-// ---- pictures
-
 void CatalogStore::fetch(const QString& hash)
 {
     if (!m_publishing || !m_publishing->on())
@@ -286,8 +283,6 @@ void CatalogStore::fetch(const QString& hash)
         });
 }
 
-// ---- changing it
-
 void CatalogStore::submit(Edit edit, Done done)
 {
     if (const QString why = whyNot(); !why.isEmpty())
@@ -306,14 +301,15 @@ void CatalogStore::submit(Edit edit, Done done)
     }
 
     const ApprovalQuestion question = edit.question;
-    m_core->askKey(question,
-                   [self = QPointer(this), edit = std::move(edit), done = std::move(done)](const keys::KeyRef& key)
-                   {
-                       if (self)
-                       {
-                           self->begin(edit, key, done);
-                       }
-                   });
+    auto then = [self = QPointer(this), edit = std::move(edit), done = std::move(done)](const keys::KeyRef& key)
+    {
+        if (self)
+        {
+            self->begin(edit, key, done);
+        }
+    };
+
+    m_core->askKey(question, std::move(then));
 }
 
 void CatalogStore::approveAgain(Done done)
@@ -333,18 +329,20 @@ void CatalogStore::approveAgain(Done done)
         return askServer(changes, std::move(done));
     }
 
+    auto then = [self = QPointer(this), changes, done = std::move(done)](const keys::KeyRef& key)
+    {
+        if (self)
+        {
+            self->begin({ changes, std::nullopt, {}, std::nullopt, {} }, key, done);
+        }
+    };
+
     m_core->askKey(
     {
         tr("Approve the catalogue again"), tr("Everything in it: %1 packages.").arg(catalog().packages.size()),
         tr("Review it before you approve."), tr("Approve")
     },
-                   [self = QPointer(this), changes, done = std::move(done)](const keys::KeyRef& key)
-                   {
-                       if (self)
-                       {
-                           self->begin({ changes, std::nullopt, {}, std::nullopt, {} }, key, done);
-                       }
-                   });
+                   std::move(then));
 }
 
 void CatalogStore::finish(const QString& why, const Done& done)
@@ -467,23 +465,23 @@ void CatalogStore::askServer(const CatalogChanges& changes, Done done)
     const Json body = Json()
                           .set("base", m_file.json.empty() ? std::string() : base::Crypto::sha256Hex(m_file.json))
                           .set("changes", changes.toJson());
-    m_core->client()->request(
-        "POST", QStringLiteral("/admin/catalog"), QByteArray::fromStdString(body.dump()),
-        [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
+    auto l1 = [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
+    {
+        if (!self)
         {
-            if (!self)
-            {
-                return;
-            }
+            return;
+        }
 
-            if (status == 0)
-            {
-                return self->finish(tr("The fleet server didn't answer. Check the result before you retry."), done);
-            }
+        if (status == 0)
+        {
+            return self->finish(tr("The fleet server didn't answer. Check the result before you retry."), done);
+        }
 
-            self->finish(status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString()),
-                         done);
-        });
+        self->finish(status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString()), done);
+    };
+
+    m_core->client()->request("POST", QStringLiteral("/admin/catalog"), QByteArray::fromStdString(body.dump()),
+                              std::move(l1));
 }
 
 void CatalogStore::publish(CatalogEditor editor, const std::string& key, Done done)

@@ -1,7 +1,9 @@
-// Where the programs that run scripts are. Apart from the table (ScriptLanguages.cpp), which the clients for old systems use too: they
-// have no std::filesystem and find theirs by themselves.
+// Where the programs that run scripts are. Apart from the table (ScriptLanguages.cpp), which the clients for old
+// systems use too: they have no std::filesystem and find theirs by themselves.
+#include "updraft/fleet/ScriptLanguageDef.h"
 #include "updraft/fleet/ScriptLanguages.h"
 
+#include "updraft/base/Environment.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"

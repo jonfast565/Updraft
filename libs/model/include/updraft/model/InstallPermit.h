@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        InstallPermit.h                                                                     |
+// | Description: Whether a release may be installed by what its grant says: the one rule of the      |
+// |              agent and of the clients for old systems.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/model/Catalog.h"
+#include "updraft/model/Artifact.h"
 #include "updraft/model/Export.h"
-#include "updraft/model/Manifest.h"
+#include "updraft/model/Grant.h"
 
 #include <optional>
 #include <set>
@@ -11,7 +18,8 @@
 namespace updraft
 {
 
-// Whether a release may be installed by what its grant says: the one rule of the agent and of the clients for old systems.
+// Whether a release may be installed by what its grant says: the one rule of the agent and of the clients for old
+// systems.
 class UPDRAFT_MODEL_EXPORT InstallPermit
 {
 public:
@@ -35,7 +43,8 @@ public:
     }; // settings: the machine's own forbid it
 
     static std::optional<No> refusal(const Facts& f); // nullopt = it may be installed
-    // The servers its download and every redirect have to stay on: the grant's, or without one the server that the signed manifest names.
+    // The servers its download and every redirect have to stay on: the grant's, or without one the server that the
+    // signed manifest names.
     static std::vector<std::string> servers(const Facts& f);
 
 private:

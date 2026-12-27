@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OAuthDoor.h                                                                         |
+// | Description: Signing in for AI clients (OAuth 2.1, as the Model Context Protocol asks for): a    |
+// |              person signs in on a page of this server and allows a program to use mcp in their   |
+// |              name, without an access key to copy.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsApi.h"
 #include "updraft/accounts/AuthorizeRequest.h"
@@ -8,24 +16,27 @@
 #include "updraft/accounts/WorkQueue.h"
 
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
 
-// Signing in for AI clients (OAuth 2.1, as the Model Context Protocol asks for): a person signs in on a page of this server and allows a program to use
+// Signing in for AI clients (OAuth 2.1, as the Model Context Protocol asks for): a person signs in on a page of this
+// server and allows a program to use
 // /mcp in their name, without an access key to copy. Off unless the server is told its public address (--mcp-sign-in).
 //
 //   GET  /.well-known/oauth-protected-resource[/mcp], /.well-known/oauth-authorization-server
 //   GET  /oauth/authorize          a program sent the browser here; the page asks who it is
-//   POST /oauth/sign-in, /oauth/code, GET /oauth/company/start, /oauth/company     signing in, by the same ways and limits as in the console
-//   GET  /oauth/step               where a sign-in stands
+//   POST /oauth/sign-in, /oauth/code, GET /oauth/company/start, /oauth/company     signing in, by the same ways and
+//   limits as in the console GET  /oauth/step               where a sign-in stands
 //   POST /oauth/consent            what the program may do; the browser goes back to it with a code
 //   POST /oauth/token, /oauth/revoke                                               for the program (ClientGrants.h)
 //
-// Who a program is comes from the document its client id leads to (ClientMetadata), fetched after the person signed in, each time anew. No program is
-// registered here. A sign-in belongs to one browser: each step needs its cookie, and the word that only its pages know. It opens a session that is
-// never handed out and ends with the answer. Used under the server's lock; the fetching is done outside it.
+// Who a program is comes from the document its client id leads to (ClientMetadata), fetched after the person signed in,
+// each time anew. No program is registered here. A sign-in belongs to one browser: each step needs its cookie, and the
+// word that only its pages know. It opens a session that is never handed out and ends with the answer. Used under the
+// server's lock; the fetching is done outside it.
 class OAuthDoor
 {
 public:
@@ -71,19 +82,28 @@ private:
 
     struct Flow
     {
-        std::string network, site;
+        std::string network;
+        std::string site;
         std::int64_t until = 0;
-        std::string id, browser; // the word its pages know; the hash of the browser's cookie
+        // the word its pages know; the hash of the browser's cookie
+        std::string id;
+        std::string browser;
         updraft::accounts::AuthorizeRequest ask;
         std::optional<updraft::accounts::ClientMetadata> client;
         Stage stage = Stage::SignIn;
         bool busy = false;
-        std::string problem, heading, back; // for the person
-        std::string challenge;              // the second factor's step
-        std::string companyState, verifier;
+        // for the person
+        std::string problem;
+        std::string heading;
+        std::string back;
+        std::string challenge; // the second factor's step
+        std::string companyState;
+        std::string verifier;
         std::string token;  // of the session, which never leaves the server
         std::string device; // for the browser to keep: it signed in before
     };
+
+    static updraft::base::Json words(std::initializer_list<const char*> all);
 
     static const std::map<std::string, Handler>& handlers();
     static std::string clientHost(const Flow& f);

@@ -1,78 +1,35 @@
-// The Windows part of PostureCollector: native APIs and registry reads, and PowerShell only for Windows Update.
+#include "Machine.h"
+#include "updraft/agent/PostureParser.h"
 #ifdef _WIN32
-
+#include "ComApartment.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/OsUpdates.h"
+#include "updraft/agent/Posture.h"
 #include "updraft/agent/PostureCollector.h"
+#include "Wmi.h"
+#endif
 
+#ifdef _WIN32
 #include <chrono>
 #include <initializer_list>
 #include <string>
-
-#include "Wmi.h"
-
 #include <netfw.h>
+#endif
 
+#ifdef _WIN32
+// The Windows part of PostureCollector: native APIs and registry reads, and PowerShell only for Windows Update.
+#endif
 namespace updraft::agent
 {
 
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 
 namespace
 {
 
-class Machine
-{ // HKEY_LOCAL_MACHINE, the 64-bit view
-public:
-    static std::optional<std::int64_t> number(const wchar_t* key, const wchar_t* name)
-    {
-        DWORD value = 0, size = sizeof value;
-        const LSTATUS r = RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr,
-                                       &value, &size);
-        return r == ERROR_SUCCESS ? std::optional<std::int64_t>(value) : std::nullopt;
-    }
-
-    static std::string text(const wchar_t* key, const wchar_t* name) // short plain text, "" for anything else
-    {
-        wchar_t value[64] = {};
-
-        DWORD size = sizeof value;
-        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, value, &size) !=
-            ERROR_SUCCESS)
-        {
-            return {};
-        }
-
-        std::string out;
-
-        for (const wchar_t* c = value; *c; ++c)
-        {
-            out += *c < 0x80 ? char(*c) : '?';
-        }
-
-        return out;
-    }
-
-    static LSTATUS keyStatus(const wchar_t* key)
-    {
-        HKEY h = nullptr;
-        const LSTATUS r = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &h);
-
-        if (r == ERROR_SUCCESS)
-        {
-            RegCloseKey(h);
-        }
-
-        return r;
-    }
-
-    static LSTATUS valueStatus(const wchar_t* key, const wchar_t* name)
-    {
-        DWORD size = 0;
-        return RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_ANY | RRF_SUBKEY_WOW6464KEY, nullptr, nullptr, &size);
-    }
-};
-
+#ifdef _WIN32
 PostureFact comFailure(HRESULT hr)
 {
     if (hr == E_ACCESSDENIED || hr == HRESULT(WBEM_E_ACCESS_DENIED))
@@ -231,8 +188,11 @@ PostureFact rebootPending()
     return unreadable ? PostureFact::unknown("permission") : PostureFact::yesNo(false);
 }
 
-} // namespace
+#endif
 
+}
+
+#ifdef _WIN32
 // From Windows Update's own last check. PowerShell asks, because its API cannot be given a time limit in this process.
 static void addWaitingUpdates(std::map<std::string, PostureFact>* facts, const PostureCollector::Cancelled& cancelled)
 {
@@ -248,13 +208,14 @@ static void addWaitingUpdates(std::map<std::string, PostureFact>* facts, const P
     };
 
     PostureFact kbs = PostureFact::unknown("failed");
-    (*facts)["os.updates_pending"] = PostureCollector::run(exec, HyperVHost::defaultPowerShell(),
-                                                           OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting),
-                                                           [&kbs](const base::Process::Outcome& x)
-                                                           {
-                                                               kbs = OsUpdates::windowsWaitingKbs(x.exitCode, x.output);
-                                                               return OsUpdates::windowsWaiting(x.exitCode, x.output);
-                                                           });
+    const auto prompt = [&kbs](const base::Process::Outcome& x)
+    {
+        kbs = OsUpdates::windowsWaitingKbs(x.exitCode, x.output);
+        return OsUpdates::windowsWaiting(x.exitCode, x.output);
+    };
+
+    (*facts)["os.updates_pending"] = PostureCollector::run(
+        exec, HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting), prompt);
     (*facts)["os.updates_waiting"] = kbs;
 }
 
@@ -301,6 +262,6 @@ Posture PostureCollector::windows(const Cancelled& cancelled)
     return p;
 }
 
-} // namespace updraft::agent
-
 #endif
+
+} // namespace updraft::agent

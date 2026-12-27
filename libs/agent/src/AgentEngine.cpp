@@ -1,57 +1,73 @@
 #include "updraft/agent/AgentEngine.h"
-#include "updraft/agent/ManagedSystem.h"
-#include "updraft/agent/SystemParts.h"
-#include "updraft/agent/ValueParts.h"
-#include "updraft/settings/OwnSettings.h"
-#include "updraft/agent/MachineCopy.h"
-#include "updraft/agent/DeskEndpoint.h"
-#include "updraft/agent/SessionApp.h"
-#include "updraft/agent/SessionHelper.h"
+
+#include "CachedFile.h"
+#include "EngineCommands.h"
+#include "EngineJob.h"
+#include "Lookup.h"
+#include "StateDbReportStore.h"
+#include "updraft/agent/AgentIo.h"
+#include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/ComputerProbe.h"
+#include "updraft/agent/ConsoleUser.h"
+#include "updraft/agent/Enrolment.h"
+#include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent/ExternalResult.h"
+#include "updraft/agent/FilePart.h"
+#include "updraft/agent/GuestProbe.h"
+#include "updraft/agent/HoldRule.h"
+#include "updraft/agent/InstallLogs.h"
+#include "updraft/agent/MachineCopy.h"
+#include "updraft/agent/ManagedSystem.h"
+#include "updraft/agent/NearbyPass.h"
+#include "updraft/agent/NetworkCard.h"
+#include "updraft/agent/OpenPrograms.h"
 #include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
-#include "updraft/agent/Enrolment.h"
-#include "EngineJob.h"
-#include "updraft/agent/GuestProbe.h"
-#include "updraft/base/Fs.h"
-#include "updraft/uds/Files.h"
-#include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/PackageCache.h"
-#include "updraft/agent/HoldRule.h"
-#include "updraft/agent/NearbyPass.h"
+#include "updraft/agent/ReportFacts.h"
+#include "updraft/agent/ServicePart.h"
+#include "updraft/agent/ServiceSpec.h"
+#include "updraft/agent/ServiceUnit.h"
+#include "updraft/agent/SessionApp.h"
+#include "updraft/agent/SessionHelper.h"
+#include "updraft/agent/StoredValues.h"
+#include "updraft/agent/SystemParts.h"
+#include "updraft/agent/SystemServices.h"
+#include "updraft/agent/TelemetryCollector.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Error.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/LocalTime.h"
+#include "updraft/base/Os.h"
+#include "updraft/base/Platform.h"
+#include "updraft/base/Process.h"
+#include "updraft/base/ProgressText.h"
+#include "updraft/base/Result.h"
+#include "updraft/base/Sha256.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
+#include "updraft/base/TrustedPath.h"
+#include "updraft/base/Url.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/GuestTools.h"
+#include "updraft/fleet/VerifiedCommand.h"
 #include "updraft/model/InstallGate.h"
 #include "updraft/model/InstallPermit.h"
 #include "updraft/model/PolicyTarget.h"
-#include "updraft/base/Time.h"
-#include "updraft/base/Result.h"
-#include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/TelemetryCollector.h"
-#include "updraft/agent/InstallLogs.h"
-#include "updraft/agent/StoredValues.h"
-#include "updraft/base/LocalTime.h"
-#include "updraft/base/Crypto.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/UndoRule.h"
-#include "updraft/base/Fs.h"
-#include "updraft/base/Text.h"
-#include "updraft/fleet/CommandSigner.h"
-#include "updraft/agent/ServiceUnit.h"
-#include "updraft/swap/Swap.h"
-#include "updraft/base/TrustedPath.h"
-#include "updraft/base/Url.h"
-
-#include "updraft/base/Progress.h"
 #include "updraft/package/Delta.h"
-#include "updraft/agent/ExternalInstaller.h"
-#include "updraft/agent/OpenPrograms.h"
+#include "updraft/settings/OwnSettings.h"
 #include "updraft/setup/SetupSession.h"
+#include "updraft/swap/SwapPlan.h"
+#include "updraft/uds/Files.h"
+#include "updraft/uds/Journal.h"
 #include "updraft/uds/StateJournalSink.h"
+#include "WorkerHost.h"
 
 #include <algorithm>
-#include <set>
 #include <filesystem>
-#include "updraft/base/Process.h"
-#include "updraft/base/Platform.h"
+#include <set>
 #include <thread>
 
 namespace updraft::agent
@@ -62,8 +78,12 @@ namespace
 
 using Version = base::Version;
 
+constexpr double kPrepareShare = 0.3; // of the install phase: copying, checking and unpacking the package
+
+}
+
 // The file name a download is shown with: the URL's last path segment, decoded.
-std::string downloadName(const std::string& url)
+std::string AgentEngine::downloadName(const std::string& url)
 {
     const auto u = base::Url::parse(url);
 
@@ -75,250 +95,6 @@ std::string downloadName(const std::string& url)
     const std::string& path = u->path();
     return base::Url::percentDecode(path.substr(path.find_last_of('/') + 1));
 }
-
-// The engine as fleet commands see it.
-class EngineCommands : public CommandTarget
-{
-public:
-    EngineCommands(AgentEngine& e, std::string envelope, bool mayWait = true)
-        : m_e(e),
-          m_envelope(std::move(envelope)),
-          m_mayWait(mayWait)
-    {}
-
-    void checkNow() override { m_e.checkNow(); }
-
-    void setPaused(bool paused) override { m_e.setPaused(paused); }
-
-    std::string deferralReason() const override { return m_e.deferralReason(); }
-
-    std::vector<std::string> productNames() const override { return m_e.productNames(); }
-
-    void acceptLicense(const std::string& product, const std::string& licence) override
-    {
-        m_e.acceptLicense(product, licence);
-    }
-
-    bool install(const std::string& product, const std::string& version) override
-    {
-        return asCommand(
-            [&](std::string* e)
-            {
-                return m_e.install(product, version, e);
-            });
-    }
-
-    bool rollback(const std::string& product, const std::string& version) override
-    {
-        return asCommand(
-            [&](std::string* e)
-            {
-                return m_e.rollback(product, version, e);
-            });
-    }
-
-    std::string offerRefusal(const std::string& product) const override { return m_e.offerRefusal(product); }
-
-    bool installLater(const fleet::Command& c) override { return m_mayWait && m_e.installLater(c); }
-
-    JobAnswer uninstall(const fleet::Command& c) override
-    {
-        JobAnswer a;
-        asCommand(
-            [&](std::string*)
-            {
-                a.refusal = m_e.uninstall(c.product, c.id, &a.pending);
-                return a.refusal.empty();
-            });
-        return a;
-    }
-
-    void beginSigned(const fleet::ApprovedBy& by) override { m_e.setCommandApprovedBy(by); }
-
-    void beginCommand(const std::string& id) override { m_id = id; }
-
-    std::string scriptRefusal(const fleet::Script& s) const override { return m_e.scriptRefusal(s); }
-
-    bool startScript(const fleet::Command& c) override { return m_e.startScript(c); }
-
-    std::string fetchRefusal(const fleet::Fetch& f) const override { return m_e.fetchRefusal(f); }
-
-    bool startFetch(const fleet::Command& c) override { return m_e.startFetch(c); }
-
-    bool fetchWaits(const std::string& id) const override { return m_e.fetchWaits(id); }
-
-    std::string netbootRefusal(const fleet::Netboot& n) const override { return m_e.netbootRefusal(n); }
-
-    bool startNetboot(const fleet::Command& c) override { return m_e.startNetboot(c); }
-
-    std::string packagesRefusal(const fleet::Packages& p) const override { return m_e.packagesRefusal(p); }
-
-    bool startPackages(const fleet::Command& c) override { return m_e.startPackages(c); }
-
-    bool packagesWait(const std::string& id) const override { return m_e.packagesWait(id); }
-
-    std::string vmsRefusal(const fleet::Vms& v) const override { return m_e.vmsRefusal(v); }
-
-    bool startVms(const fleet::Command& c) override { return m_e.startVms(c); }
-
-    JobAnswer controlJob(const fleet::Command& c) override
-    {
-        // the pause ends by itself with the command that asked for it (the engine caps it at kMaxPauseHours)
-        const auto a = m_e.controlWork(c.job.op, c.job.command, c.expires);
-        return { a.refusal, a.pending };
-    }
-
-    std::string startDesk(const fleet::Command& c) override { return m_e.startDesk(c, m_envelope); }
-
-    std::string startTerminal(const fleet::Command& c) override { return m_e.startTerminal(c); }
-
-    std::string startManage(const fleet::Command& c) override { return m_e.startManage(c); }
-
-    std::string startRestart(const fleet::Command& c) override { return m_e.startRestart(c); }
-
-    std::string startCollect(const fleet::Command& c) override { return m_e.startCollect(c); }
-
-    std::string sendWake(const fleet::Command& c) override { return m_e.sendWake(c); }
-
-    std::string scheduleScript(const fleet::Command& c) override { return m_e.scheduleScript(c); }
-
-    std::string takeMessage(const fleet::Command& c) override { return m_e.takeMessage(c); }
-
-    std::string changeAccount(const fleet::Command& c) override { return m_e.changeAccount(c); }
-
-private:
-    // The job it queues streams its install log under the command's id.
-    template <class F>
-    bool asCommand(F f)
-    {
-        m_e.setCommandLogId(m_id);
-        std::string err;
-        const bool ok = f(&err);
-        m_e.setCommandLogId({});
-        return ok;
-    }
-
-    AgentEngine& m_e;
-    std::string m_envelope; // the signed command as it came
-    bool m_mayWait;         // whether an install may wait for a newer catalogue
-    std::string m_id;
-};
-
-// A map entry, or a default-made value when the key is absent (QHash::value).
-struct Lookup
-{
-    template <class M>
-    static typename M::mapped_type value(const M& m, const typename M::key_type& k)
-    {
-        const auto it = m.find(k);
-        return it == m.end() ? typename M::mapped_type{} : it->second;
-    }
-};
-
-struct Has
-{
-    static bool item(const std::vector<std::string>& v, const std::string& x)
-    {
-        return std::find(v.begin(), v.end(), x) != v.end();
-    }
-};
-
-}
-
-namespace
-{
-
-// The cached package is the one the signed manifest describes: same SHA-256 and size.
-struct CachedFile
-{
-    static bool matches(const std::string& path, const Artifact& a)
-    {
-        std::int64_t size = -1;
-        const auto sha = base::Sha256::file(path, &size);
-        return sha && base::Text::lower(base::Crypto::toHex(*sha)) == base::Text::lower(a.sha256) && size == a.size;
-    }
-};
-
-constexpr double kPrepareShare = 0.3; // of the install phase: copying, checking and unpacking the package
-
-// Runs on the worker thread: relays interpreter callbacks to the engine's thread.
-struct WorkerHost : uds::Host
-{
-    std::function<void(int, int, const std::string&)> onProgress;
-    std::function<void(const std::string&)> onDetail;
-    std::function<void(std::int64_t, std::int64_t, const std::string&)> onStep;
-    std::atomic<bool>* cancelFlag = nullptr;
-    std::atomic<bool>* pauseFlag = nullptr;
-    std::function<void(bool holding)> onHold;
-
-    void detail(const std::string& l) override { onDetail(l); }
-
-    void progress(int i, int n, const std::string& d) override { onProgress(i, n, d); }
-
-    void stepProgress(std::int64_t done, std::int64_t total, const std::string& item) override
-    {
-        if (onStep)
-        {
-            onStep(done, total, item);
-        }
-    }
-
-    bool cancelled() override { return cancelFlag && cancelFlag->load(); }
-
-    // A paused install waits here, between two ops, until it is resumed or stopped (a stop then rolls it back).
-    void betweenOps() override
-    {
-        if (!pauseFlag || !pauseFlag->load() || cancelled())
-        {
-            return;
-        }
-
-        if (onHold)
-        {
-            onHold(true);
-        }
-
-        while (pauseFlag->load() && !cancelled())
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        }
-
-        if (onHold)
-        {
-            onHold(false);
-        }
-    }
-};
-
-} // namespace
-
-namespace
-{
-
-// The report outbox's store: the reports table of the agent's state db.
-class StateDbReportStore final : public ReportOutbox::Store
-{
-public:
-    explicit StateDbReportStore(StateDb& db)
-        : m_db(db)
-    {}
-
-    void add(const std::string& record, int cap) override { m_db.queueReport(record, cap); }
-
-    std::vector<std::pair<std::int64_t, std::string>> oldest(int limit) const override
-    {
-        return m_db.pendingReports(limit);
-    }
-
-    void drop(const std::vector<std::int64_t>& ids) override { m_db.dropReports(ids); }
-
-    int count() const override { return m_db.pendingReportCount(); }
-
-private:
-    StateDb& m_db;
-};
-
-} // namespace
 
 AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     : m_config(std::move(config)),
@@ -339,41 +115,47 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_relay(std::move(io.relay)),
       m_machine(std::move(io.machine))
 {
-    m_trust = std::make_unique<TrustKeeper>(m_db, m_config,
-                                            [this](const std::string& level, const std::string& m)
-                                            {
-                                                record(level, {}, m);
-                                            });
-    m_catalogue = std::make_unique<Catalogue>(m_db, *m_trust,
-                                              [this](const std::string& level, const std::string& m)
-                                              {
-                                                  log(level, {}, m);
-                                              });
+    const auto l1 = [this](const std::string& level, const std::string& m)
+    {
+        record(level, {}, m);
+    };
+
+    m_trust = std::make_unique<TrustKeeper>(m_db, m_config, l1);
+    const auto l2 = [this](const std::string& level, const std::string& m)
+    {
+        log(level, {}, m);
+    };
+
+    m_catalogue = std::make_unique<Catalogue>(m_db, *m_trust, l2);
     m_chosen = std::make_unique<Chosen>(m_db);
-    m_icons = std::make_unique<SoftwareIcons>(
-        m_config.stateDir + "/icons", Catalog::beside(m_config.policyPath),
-        [this](const std::string& path, ReleaseSource::Done<FetchedFile> done)
-        {
-            m_source->fetchPolicyFile(path, {}, std::move(done));
-        },
-        [this](const std::string& icon, bool ok)
-        {
-            emitEvent("softwareIcon", base::Json().set("icon", icon).set("ok", ok));
-        });
+    const auto l3 = [this](const std::string& path, ReleaseSource::Done<FetchedFile> done)
+    {
+        m_source->fetchPolicyFile(path, {}, std::move(done));
+    };
+
+    const auto l4 = [this](const std::string& icon, bool ok)
+    {
+        emitEvent("softwareIcon", base::Json().set("icon", icon).set("ok", ok));
+    };
+
+    m_icons =
+        std::make_unique<SoftwareIcons>(m_config.stateDir + "/icons", Catalog::beside(m_config.policyPath), l3, l4);
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
     m_identity = std::make_unique<MachineIdentity>(m_config.stateDir);
     m_joining = std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                           m_config.report.url, m_config.github.userAgent);
-    m_settings = std::make_unique<CentralSettings>(m_config,
-                                                   [this](const std::string& level, const std::string& m)
-                                                   {
-                                                       record(level, {}, m);
-                                                   });
-    m_settingsTimer.setCallback(
-        [this]
-        {
-            settingsRound();
-        });
+    const auto l5 = [this](const std::string& level, const std::string& m)
+    {
+        record(level, {}, m);
+    };
+
+    m_settings = std::make_unique<CentralSettings>(m_config, l5);
+    const auto callback = [this]
+    {
+        settingsRound();
+    };
+
+    m_settingsTimer.setCallback(callback);
     m_outbox = makeOutbox();
 
     {
@@ -386,52 +168,58 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
                    ? ReleaseSource::staticHost(m_config.source.url, m_config.source.authorization, *m_http,
                                                m_config.github.userAgent)
                    : ReleaseSource::gitHub(m_client, m_config.policyRepo, m_config.policyRef);
-    m_downloads.setRequestFactory(
-        [this](const std::string& u)
-        {
-            return m_source->downloadRequest(u);
-        });
-    m_timer.setCallback(
-        [this]
-        {
-            if (m_packages)
-            {
-                m_packages->upkeep(base::Time::now());
-            }
+    const auto requestFactory = [this](const std::string& u)
+    {
+        return m_source->downloadRequest(u);
+    };
 
-            if (!m_paused)
-            {
-                checkNow();
-            }
+    m_downloads.setRequestFactory(requestFactory);
+    const auto l6 = [this]
+    {
+        if (m_packages)
+        {
+            m_packages->upkeep(base::Time::now());
+        }
 
-            scheduleNext();
-        });
-    m_dueTimer.setCallback(
-        [this]
+        if (!m_paused)
         {
-            reevaluate();
-            armDueTimer();
-        });
-    m_openTimer.setCallback(
-        [this]
-        {
-            watchOpenApps();
-        });
+            checkNow();
+        }
+
+        scheduleNext();
+    };
+
+    m_timer.setCallback(l6);
+    const auto l7 = [this]
+    {
+        reevaluate();
+        armDueTimer();
+    };
+
+    m_dueTimer.setCallback(l7);
+    const auto l8 = [this]
+    {
+        watchOpenApps();
+    };
+
+    m_openTimer.setCallback(l8);
     m_logTimer.setRepeating(true);
-    m_logTimer.setCallback(
-        [this]
+    const auto l9 = [this]
+    {
+        if (m_job && m_job->logStream)
         {
-            if (m_job && m_job->logStream)
-            {
-                m_job->logStream->tick();
-            }
-        });
+            m_job->logStream->tick();
+        }
+    };
+
+    m_logTimer.setCallback(l9);
     m_pauseTimer.setRepeating(true);
-    m_pauseTimer.setCallback(
-        [this]
-        {
-            expirePauses();
-        });
+    const auto l10 = [this]
+    {
+        expirePauses();
+    };
+
+    m_pauseTimer.setCallback(l10);
 
     DownloadManager::Events events;
     events.progress = [this](const DownloadProgress& p)
@@ -488,7 +276,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
         } // stopped: no fallback to the full package
 
         if (!m_job->deltaPath.empty())
-        { // a delta is only an optimisation: any problem falls back to the full package
+        {
+            // a delta is only an optimisation: any problem falls back to the full package
             Job& j = *m_job;
             log("warn", j.spec.product, "delta download failed (" + error.message + "); downloading the full package");
             base::Fs::remove(j.deltaPath);
@@ -748,9 +537,10 @@ bool AgentEngine::start(std::string* err)
     return true;
 }
 
-// This machine is a copy of a VM. What the original's fleet had asked it to do is the original's, and so are the reports it had not sent.
-// An installation that was cut short is not: its files were copied too, so it is recovered here. The numbers of the commands it has seen
-// stay as well, so that the copy does not run once more what the original ran before.
+// This machine is a copy of a VM. What the original's fleet had asked it to do is the original's, and so are the
+// reports it had not sent. An installation that was cut short is not: its files were copied too, so it is recovered
+// here. The numbers of the commands it has seen stay as well, so that the copy does not run once more what the original
+// ran before.
 void AgentEngine::dropOriginalsWork()
 {
     for (const char* key :
@@ -789,8 +579,6 @@ void AgentEngine::requestRestart(const std::string& product)
         m_restartHook(product);
     }
 }
-
-// ---------------------------------------------------------------- self-update hand-off
 
 void AgentEngine::handOffSelfUpdate(Job& j, const std::string& mode)
 {
@@ -1001,8 +789,6 @@ void AgentEngine::setPaused(bool p)
     emitEvent("stateChanged", status());
 }
 
-// ---------------------------------------------------------------- policy
-
 void AgentEngine::checkNow()
 {
     if (m_checking || !m_started || m_selfUpdate->holding())
@@ -1016,48 +802,51 @@ void AgentEngine::checkNow()
     m_nothingYet = false;
     m_lastCheckError.clear();
     emitEvent("checkStarted", base::Json::Object{});
-    fetchTrust(
-        [this]
+    const auto then = [this]
+    {
+        const auto l1 = [this]
         {
-            fetchCatalogue(
-                [this]
-                {
-                    fetchPolicy();
-                });
-        });
+            fetchPolicy();
+        };
+
+        fetchCatalogue(l1);
+    };
+
+    fetchTrust(then);
 }
 
-// Before the policy, and on its own: a policy that did not change says nothing about who may sign the next one. Goes on whatever comes of
-// it: without a trust file nothing is accepted, and with an older one the machine works on.
+// Before the policy, and on its own: a policy that did not change says nothing about who may sign the next one. Goes on
+// whatever comes of it: without a trust file nothing is accepted, and with an older one the machine works on.
 void AgentEngine::fetchTrust(std::function<void()> then)
 {
     const std::string path = TrustFile::beside(m_config.policyPath);
-    m_source->fetchPolicyFile(path, m_trust->etag(),
-                              [this, path, then = std::move(then)](base::Result<FetchedFile> f)
-                              {
-                                  if (!f)
-                                  {
-                                      log("warn", {}, "no trust file from the update source: " + f.error().message);
-                                  }
+    auto callback = [this, path, then = std::move(then)](base::Result<FetchedFile> f)
+    {
+        if (!f)
+        {
+            log("warn", {}, "no trust file from the update source: " + f.error().message);
+        }
 
-                                  if (!f || f->notModified)
-                                  {
-                                      return then();
-                                  }
+        if (!f || f->notModified)
+        {
+            return then();
+        }
 
-                                  m_source->fetchPolicyFile(
-                                      path + ".sig", {},
-                                      [this, file = *f, then](base::Result<FetchedFile> sig)
-                                      {
-                                          if (sig)
-                                          {
-                                              return takeTrust(file, sig->bytes, then);
-                                          }
+        auto l1 = [this, file = *f, then](base::Result<FetchedFile> sig)
+        {
+            if (sig)
+            {
+                return takeTrust(file, sig->bytes, then);
+            }
 
-                                          log("warn", {}, "no signature of the trust file: " + sig.error().message);
-                                          then();
-                                      });
-                              });
+            log("warn", {}, "no signature of the trust file: " + sig.error().message);
+            then();
+        };
+
+        m_source->fetchPolicyFile(path + ".sig", {}, std::move(l1));
+    };
+
+    m_source->fetchPolicyFile(path, m_trust->etag(), std::move(callback));
 }
 
 // roots.json is only asked for when the trust file is of a root this machine does not know.
@@ -1079,32 +868,35 @@ void AgentEngine::takeTrust(const FetchedFile& file, const std::string& sig, std
         return taken({});
     }
 
-    m_source->fetchPolicyFile(RootChain::beside(m_config.policyPath), {},
-                              [taken](base::Result<FetchedFile> roots)
-                              {
-                                  taken(roots ? roots->bytes : std::string());
-                              });
+    auto callback = [taken](base::Result<FetchedFile> roots)
+    {
+        taken(roots ? roots->bytes : std::string());
+    };
+
+    m_source->fetchPolicyFile(RootChain::beside(m_config.policyPath), {}, std::move(callback));
 }
 
 void AgentEngine::fetchPolicy()
 {
     const std::string etag = storedPolicy() ? m_db.setting("policy.etag") : std::string();
-    m_source->fetchPolicyFile(m_config.policyPath, etag,
-                              [this](base::Result<FetchedFile> doc)
-                              {
-                                  onPolicyFetched(std::move(doc));
-                              });
+    const auto callback = [this](base::Result<FetchedFile> doc)
+    {
+        onPolicyFetched(std::move(doc));
+    };
+
+    m_source->fetchPolicyFile(m_config.policyPath, etag, callback);
 }
 
 void AgentEngine::finishCheck()
 {
     if (std::exchange(m_checkAgain, false))
     {
-        m_scheduler->post(
-            [this]
-            {
-                checkNow();
-            });
+        const auto path = [this]
+        {
+            checkNow();
+        };
+
+        m_scheduler->post(path);
     }
 
     maybeQueueState(); // after a check that failed, too: a fleet with nothing published yet still sees its machines
@@ -1157,8 +949,8 @@ void AgentEngine::useStoredPolicy()
     finishCheck();
 }
 
-// The fleet's own server says that it has no policy, and this machine never had one: a new fleet, not a fault. One that was there and is
-// gone is a fault, and so is an address elsewhere, which may be mistyped.
+// The fleet's own server says that it has no policy, and this machine never had one: a new fleet, not a fault. One that
+// was there and is gone is a fault, and so is an address elsewhere, which may be mistyped.
 bool AgentEngine::awaitsFirstPolicy(const base::Error& e) const
 {
     return e.kind == base::Error::Kind::NotFound && !m_db.currentPolicySerial() && fleetHasUpdates();
@@ -1194,21 +986,24 @@ void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
         return;
     }
 
-    std::string bytes = std::move(doc->bytes), etag = std::move(doc->etag);
-    m_source->fetchPolicyFile(m_config.policyPath + ".sig", {},
-                              [this, bytes, etag](base::Result<FetchedFile> sig)
-                              {
-                                  if (!sig.ok())
-                                  {
-                                      failCheck("error", "policy signature unavailable: " + sig.error().message);
-                                      return;
-                                  }
+    std::string bytes = std::move(doc->bytes);
+    std::string etag = std::move(doc->etag);
+    auto callback = [this, bytes, etag](base::Result<FetchedFile> sig)
+    {
+        if (!sig.ok())
+        {
+            failCheck("error", "policy signature unavailable: " + sig.error().message);
+            return;
+        }
 
-                                  acceptPolicy(bytes, sig->bytes, etag);
-                              });
+        acceptPolicy(bytes, sig->bytes, etag);
+    };
+
+    m_source->fetchPolicyFile(m_config.policyPath + ".sig", {}, std::move(callback));
 }
 
-// The signature is checked over the raw bytes before they are parsed; a policy that fails never replaces the last good one.
+// The signature is checked over the raw bytes before they are parsed; a policy that fails never replaces the last good
+// one.
 void AgentEngine::acceptPolicy(const std::string& bytes, const std::string& sig, const std::string& etag)
 {
     std::string signer;
@@ -1343,7 +1138,8 @@ AgentEngine::Gate AgentEngine::installGate(const std::string& product, const Pen
     return InstallGate::decide(in);
 }
 
-// The held release's reason or time changed (a schedule passed, the rollout reached this machine): remember it and tell the UI.
+// The held release's reason or time changed (a schedule passed, the rollout reached this machine): remember it and tell
+// the UI.
 void AgentEngine::updatePendingGate(const std::string& product, PendingRelease p, const Gate& g)
 {
     const std::string oldReason = p.reason();
@@ -1373,7 +1169,8 @@ void AgentEngine::updatePendingGate(const std::string& product, PendingRelease p
 
     if (g.reason == "approval" && oldReason != "approval")
     {
-        // a package fetched ahead of time just became this machine's target and now asks: this is the moment to tell the user
+        // a package fetched ahead of time just became this machine's target and now asks: this is the moment to tell
+        // the user
         base::Json ev = p.json();
         ev.set("product", product).set("notify", installModeFor(product) == "ask");
         emitEvent("approvalNeeded", ev);
@@ -1476,7 +1273,8 @@ void AgentEngine::applyPolicy(const Policy& policy)
         }
 
         if (!managed(pc.name) && !m_catalogue->grant(pc.name, m_now()))
-        { // it stays as it is, and gets nothing new
+        {
+            // it stays as it is, and gets nothing new
             m_lastResolution.erase(pc.name);
             m_targetInfo.erase(pc.name);
             releaseUnwanted(pc.name, {});
@@ -1513,12 +1311,12 @@ void AgentEngine::applyPolicy(const Policy& policy)
 
     if (m_packageProducts)
     {
-        m_packageProducts->apply(policy,
-                                 [this](const ProductConfig& pc)
-                                 {
-                                     return resolveContext(pc);
-                                 },
-                                 { deferral, m_now(), m_config.checkIntervalMinutes });
+        const auto fleet = [this](const ProductConfig& pc)
+        {
+            return resolveContext(pc);
+        };
+
+        m_packageProducts->apply(policy, fleet, { deferral, m_now(), m_config.checkIntervalMinutes });
     }
 
     followAssigned();
@@ -1562,11 +1360,12 @@ bool AgentEngine::hasJobFor(const std::string& product) const
         return true;
     }
 
-    return std::ranges::any_of(m_queue,
-                               [&](const Spec& s)
-                               {
-                                   return s.product == product;
-                               });
+    const auto hasProduct = [&](const Spec& s)
+    {
+        return s.product == product;
+    };
+
+    return std::ranges::any_of(m_queue, hasProduct);
 }
 
 std::string AgentEngine::jobKind(const Resolution& res)
@@ -1772,8 +1571,6 @@ void AgentEngine::releaseUnwanted(const std::string& product, const std::set<std
     pruneCache(product);
     emitEvent("stateChanged", status());
 }
-
-// ---------------------------------------------------------------- queue
 
 bool AgentEngine::enqueue(const Spec& spec, std::string* err)
 {
@@ -2005,11 +1802,12 @@ bool AgentEngine::cancel(int jobId)
 
 int AgentEngine::waitingJobs() const
 {
-    return int(std::ranges::count_if(m_queue,
-                                     [](const Spec& s)
-                                     {
-                                         return !s.held;
-                                     }));
+    const auto matches = [](const Spec& s)
+    {
+        return !s.held;
+    };
+
+    return int(std::ranges::count_if(m_queue, matches));
 }
 
 void AgentEngine::jobGone()
@@ -2048,18 +1846,18 @@ bool AgentEngine::stillWanted(const Spec& spec) const
 
 void AgentEngine::dropUnwanted()
 {
-    std::erase_if(m_queue,
-                  [this](const Spec& s)
-                  {
-                      if (stillWanted(s))
-                      {
-                          return false;
-                      }
+    const auto matches = [this](const Spec& s)
+    {
+        if (stillWanted(s))
+        {
+            return false;
+        }
 
-                      record("info", s.product,
-                             s.version + " is no longer installed: it is not what this machine should have now");
-                      return true;
-                  });
+        record("info", s.product, s.version + " is no longer installed: it is not what this machine should have now");
+        return true;
+    };
+
+    std::erase_if(m_queue, matches);
 }
 
 void AgentEngine::pump()
@@ -2069,11 +1867,12 @@ void AgentEngine::pump()
         dropUnwanted();
     }
 
-    const auto next = std::find_if(m_queue.begin(), m_queue.end(),
-                                   [](const Spec& s)
-                                   {
-                                       return !s.held;
-                                   });
+    const auto matches = [](const Spec& s)
+    {
+        return !s.held;
+    };
+
+    const auto next = std::ranges::find_if(m_queue, matches);
 
     if (m_job || next == m_queue.end() || m_selfUpdate->holding())
     {
@@ -2137,11 +1936,13 @@ void AgentEngine::beginInstallLog(Job& j)
         j.spec.kind
     };
 
-    j.logStream = std::make_unique<InstallLogStream>(std::move(info), std::size_t(m_config.scripts.maxOutputKib) * 1024,
-                                                     [this](const base::Json& r)
-                                                     {
-                                                         queueRecord(r);
-                                                     });
+    const auto l1 = [this](const base::Json& r)
+    {
+        queueRecord(r);
+    };
+
+    j.logStream =
+        std::make_unique<InstallLogStream>(std::move(info), std::size_t(m_config.scripts.maxOutputKib) * 1024, l1);
     j.logStream->begin();
     j.logStream->line(j.spec.kind + " " + (j.from.empty() ? std::string("(none)") : j.from) + " -> " + j.spec.version +
                       (j.spec.automatic ? " (policy)" : " (manual)"));
@@ -2169,8 +1970,6 @@ void AgentEngine::jobLine(Job& j, const std::string& line, bool error)
         j.logStream->line(line, error);
     }
 }
-
-// ---------------------------------------------------------------- phases
 
 void AgentEngine::progress(Job& j, const std::string& phase, double f, const std::string& detail, base::Json extra)
 {
@@ -2276,37 +2075,39 @@ void AgentEngine::onRelease(Job& j, base::Result<Release> rel)
         return;
     }
 
-    m_source->fetchAsset(*ma,
-                         [this, id = j.id, sa](base::Result<std::string> mb)
-                         {
-                             if (!m_job || m_job->id != id)
-                             {
-                                 return;
-                             }
+    auto callback = [this, id = j.id, sa](base::Result<std::string> mb)
+    {
+        if (!m_job || m_job->id != id)
+        {
+            return;
+        }
 
-                             if (!mb.ok())
-                             {
-                                 failJob("resolve", mb.error().message);
-                                 return;
-                             }
+        if (!mb.ok())
+        {
+            failJob("resolve", mb.error().message);
+            return;
+        }
 
-                             m_source->fetchAsset(*sa,
-                                                  [this, id, manifestBytes = *mb](base::Result<std::string> sb)
-                                                  {
-                                                      if (!m_job || m_job->id != id)
-                                                      {
-                                                          return;
-                                                      }
+        auto l1 = [this, id, manifestBytes = *mb](base::Result<std::string> sb)
+        {
+            if (!m_job || m_job->id != id)
+            {
+                return;
+            }
 
-                                                      if (!sb.ok())
-                                                      {
-                                                          failJob("resolve", sb.error().message);
-                                                          return;
-                                                      }
+            if (!sb.ok())
+            {
+                failJob("resolve", sb.error().message);
+                return;
+            }
 
-                                                      acceptManifest(*m_job, manifestBytes, *sb);
-                                                  });
-                         });
+            acceptManifest(*m_job, manifestBytes, *sb);
+        };
+
+        m_source->fetchAsset(*sa, std::move(l1));
+    };
+
+    m_source->fetchAsset(*ma, std::move(callback));
 }
 
 // The signature is checked over the raw bytes before the manifest is parsed; then the manifest must describe this job.
@@ -2315,16 +2116,18 @@ void AgentEngine::acceptManifest(Job& j, const std::string& bytes, const std::st
     const std::string bad = m_trust->trust().verifyRelease(bytes, sig, machineHash(), m_now());
 
     if (!bad.empty() && !j.trustAsked)
-    { // whoever signed it may be newer than the file known here
+    {
+        // whoever signed it may be newer than the file known here
         j.trustAsked = true;
-        return fetchTrust(
-            [this, id = j.id, bytes, sig]
+        auto then = [this, id = j.id, bytes, sig]
+        {
+            if (m_job && m_job->id == id)
             {
-                if (m_job && m_job->id == id)
-                {
-                    acceptManifest(*m_job, bytes, sig);
-                }
-            });
+                acceptManifest(*m_job, bytes, sig);
+            }
+        };
+
+        return fetchTrust(std::move(then));
     }
 
     j.unvouched = !bad.empty();
@@ -2502,7 +2305,8 @@ void AgentEngine::downloadFromSource(Job& j)
 }
 
 // The delta arrived (size and hash already verified by the download manager): rebuild the package from the cached
-// base. The *full* package hash from the signed manifest is checked again; anything wrong falls back to a full download.
+// base. The *full* package hash from the signed manifest is checked again; anything wrong falls back to a full
+// download.
 void AgentEngine::finishDelta(Job& j)
 {
     progress(j, "download", 1, "Rebuilding the package from the delta");
@@ -2534,7 +2338,9 @@ void AgentEngine::downloadFull(Job& j)
         dr.request = m_source->downloadRequest(*j.release.asset(j.artifact.asset));
     }
     else
-    { // pinned to the vendor: a plain request, never the update source's credentials, and no hop off the allowed hosts
+    {
+        // pinned to the vendor: a plain request, never the update source's credentials, and no hop off the allowed
+        // hosts
         dr.request.url = j.artifact.url;
         dr.request.setHeader("User-Agent", "updraft-agent");
         dr.request.timeoutMs = 30000;
@@ -2602,17 +2408,17 @@ void AgentEngine::startNearby()
             downloadFromSource(*m_job);
         };
 
-        m_nearby = std::make_unique<NearbyFetch>(
-            *m_http, *m_scheduler, m_config.nearby.from,
-            [this](const std::string& path)
+        const auto l1 = [this](const std::string& path)
+        {
+            const auto resources = [this](std::string_view text)
             {
-                return NearbyPass::header(m_identity->certificate(), path, base::Time::now(),
-                                          [this](std::string_view text)
-                                          {
-                                              return m_identity->sign(DocumentKind::Nearby, text);
-                                          });
-            },
-            std::move(e));
+                return m_identity->sign(DocumentKind::Nearby, text);
+            };
+
+            return NearbyPass::header(m_identity->certificate(), path, base::Time::now(), resources);
+        };
+
+        m_nearby = std::make_unique<NearbyFetch>(*m_http, *m_scheduler, m_config.nearby.from, l1, std::move(e));
     }
 
     if (!m_config.nearby.serve)
@@ -2620,11 +2426,12 @@ void AgentEngine::startNearby()
         return;
     }
 
-    m_nearbyServer = std::make_unique<NearbyServer>(*m_scheduler, m_config.nearby,
-                                                    [this](const std::string& level, const std::string& line)
-                                                    {
-                                                        log(level, {}, line);
-                                                    });
+    const auto l2 = [this](const std::string& level, const std::string& line)
+    {
+        log(level, {}, line);
+    };
+
+    m_nearbyServer = std::make_unique<NearbyServer>(*m_scheduler, m_config.nearby, l2);
     shareWithFleet();
     m_nearbyServer->start(packageCache().files());
 }
@@ -2648,7 +2455,8 @@ void AgentEngine::phasePreflight(Job& j)
     progress(j, "preflight", 0, "Checking disk space");
 
     const std::int64_t free = base::Fs::freeBytes(m_config.stateDir);
-    // a vendor installer is run in place, not unpacked; the application on a disk image is copied out of it, and takes more room there
+    // a vendor installer is run in place, not unpacked; the application on a disk image is copied out of it, and takes
+    // more room there
     const int copies = !j.artifact.external() ? 3 : j.artifact.installer->type == InstallerSpec::Type::Dmg ? 4 : 2;
     const std::int64_t needed = j.artifact.size * copies;
     if (free >= 0 && free < needed)
@@ -2754,29 +2562,32 @@ void AgentEngine::phaseInstall(Job& j)
         &j.pause
     };
 
-    j.thread = std::thread(
-        [this, w]
+    auto work = [this, w]
+    {
+        const uds::RunResult r = runInstall(w);
+        auto path = [this, id = w.id, r]
         {
-            const uds::RunResult r = runInstall(w);
-            m_scheduler->post(
-                [this, id = w.id, r]
-                {
-                    onInstallDone(id, r);
-                });
-        });
+            onInstallDone(id, r);
+        };
+
+        m_scheduler->post(std::move(path));
+    };
+
+    j.thread = std::thread(std::move(work));
 }
 
 // From the worker thread: run `f` on the engine's thread if job `id` is still the current one.
 void AgentEngine::postToJob(int id, std::function<void(Job&)> f)
 {
-    m_scheduler->post(
-        [this, id, f = std::move(f)]
+    auto path = [this, id, f = std::move(f)]
+    {
+        if (m_job && m_job->id == id)
         {
-            if (m_job && m_job->id == id)
-            {
-                f(*m_job);
-            }
-        });
+            f(*m_job);
+        }
+    };
+
+    m_scheduler->post(std::move(path));
 }
 
 // Runs on the install worker. A database connection is not thread-safe: the worker opens its own.
@@ -2802,15 +2613,17 @@ uds::RunResult AgentEngine::runInstall(const InstallWork& w)
     so.allowForeignTarget = w.cfg.allowForeignTarget;
     setup::SetupSession session(so);
     // preparing the package (copy, hash, unpack) is the first 30% of the install phase, the script the rest
-    session.setLoadProgress(
-        [this, id = w.id](double f, const std::string& stdStage)
+    auto loadProgress = [this, id = w.id](double f, const std::string& stdStage)
+    {
+        auto l1 = [this, f, stage = stdStage](Job& j)
         {
-            postToJob(id,
-                      [this, f, stage = stdStage](Job& j)
-                      {
-                          progress(j, "install", kPrepareShare * f, stage, base::Json().set("stage", stage));
-                      });
-        });
+            progress(j, "install", kPrepareShare * f, stage, base::Json().set("stage", stage));
+        };
+
+        postToJob(id, std::move(l1));
+    };
+
+    session.setLoadProgress(std::move(loadProgress));
 
     if (!session.load(&r.error))
     {
@@ -2824,47 +2637,51 @@ uds::RunResult AgentEngine::runInstall(const InstallWork& w)
     host.pauseFlag = w.pause;
     host.onHold = [this, id = w.id](bool holding)
     {
-        postToJob(id,
-                  [this, holding](Job& j)
-                  {
-                      onInstallHolding(j, holding);
-                  });
+        auto l1 = [this, holding](Job& j)
+        {
+            onInstallHolding(j, holding);
+        };
+
+        postToJob(id, std::move(l1));
     };
 
     host.onProgress = [this, id = w.id](int i, int n, const std::string& d)
     {
-        postToJob(id,
-                  [this, i, n, d](Job& j)
-                  {
-                      j.ops.op(i, n, d);
-                      progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), d,
-                               base::Json().set("opIndex", i).set("opCount", n));
-                  });
+        auto l1 = [this, i, n, d](Job& j)
+        {
+            j.ops.op(i, n, d);
+            progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), d,
+                     base::Json().set("opIndex", i).set("opCount", n));
+        };
+
+        postToJob(id, std::move(l1));
     };
 
     host.onStep = [this, id = w.id](std::int64_t done, std::int64_t total, const std::string& item)
     {
-        postToJob(id,
-                  [this, done, total, item](Job& j)
-                  {
-                      j.ops.step(done, total, item);
-                      progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), j.ops.detail(),
-                               base::Json()
-                                   .set("opIndex", j.ops.index())
-                                   .set("opCount", j.ops.count())
-                                   .set("item", item)
-                                   .set("bytes", double(done))
-                                   .set("total", double(total)));
-                  });
+        auto l1 = [this, done, total, item](Job& j)
+        {
+            j.ops.step(done, total, item);
+            progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), j.ops.detail(),
+                     base::Json()
+                         .set("opIndex", j.ops.index())
+                         .set("opCount", j.ops.count())
+                         .set("item", item)
+                         .set("bytes", double(done))
+                         .set("total", double(total)));
+        };
+
+        postToJob(id, std::move(l1));
     };
 
     host.onDetail = [this, id = w.id](const std::string& l)
     {
-        postToJob(id,
-                  [this, l](Job& j)
-                  {
-                      jobLine(j, l);
-                  });
+        auto l1 = [this, l](Job& j)
+        {
+            jobLine(j, l);
+        };
+
+        postToJob(id, std::move(l1));
     };
 
     r = session.install(&host);
@@ -2872,12 +2689,13 @@ uds::RunResult AgentEngine::runInstall(const InstallWork& w)
     // for good only once the job says so: the result comes after this
     if (r.ok)
     {
-        postToJob(w.id,
-                  [dir = session.installDir(), program = session.recordedProgram()](Job& j)
-                  {
-                      j.installedIn = dir;
-                      j.program = program;
-                  });
+        auto l1 = [dir = session.installDir(), program = session.recordedProgram()](Job& j)
+        {
+            j.installedIn = dir;
+            j.program = program;
+        };
+
+        postToJob(w.id, std::move(l1));
     }
 
     return r;
@@ -2893,7 +2711,8 @@ base::Json AgentEngine::vendorRecord(const std::string& product) const
     return j && j->isObject() ? *j : base::Json();
 }
 
-// Empty when `product` can be rolled back: it was not installed by a vendor installer, or its manifest says how to remove it.
+// Empty when `product` can be rolled back: it was not installed by a vendor installer, or its manifest says how to
+// remove it.
 std::string AgentEngine::vendorRollbackRefusal(const std::string& product) const
 {
     const base::Json rec = vendorRecord(product);
@@ -2925,9 +2744,9 @@ std::string AgentEngine::vendorRollbackRefusal(const std::string& product) const
     return {};
 }
 
-// "" = this release may go on. A person signed that in the package's grant: a manifest alone never makes the agent run a vendor's code, unless
-// external_installers.without_grant says so for agent.json's products. Those need no grant for an Updraft package, and going back to one that
-// was here before is always possible.
+// "" = this release may go on. A person signed that in the package's grant: a manifest alone never makes the agent run
+// a vendor's code, unless external_installers.without_grant says so for agent.json's products. Those need no grant for
+// an Updraft package, and going back to one that was here before is always possible.
 std::string AgentEngine::grantRefusal(const std::string& product, const Artifact& art, bool rollback) const
 {
     const ProductConfig* pc = productConfig(product);
@@ -2967,7 +2786,8 @@ InstallPermit::Facts AgentEngine::permitFacts(const std::string& product, const 
 }
 
 // Runs the vendor's installer from the verified cache copy on a worker thread. It cannot be rolled back from here, so a
-// failure is reported as a failure; the success path is shared with packages (record the version, health check, report).
+// failure is reported as a failure; the success path is shared with packages (record the version, health check,
+// report).
 void AgentEngine::phaseExternal(Job& j)
 {
     if (j.artifact.installer->attended)
@@ -2980,8 +2800,9 @@ void AgentEngine::phaseExternal(Job& j)
     progress(j, "install", 0, "Running the " + InstallerSpec::typeName(j.artifact.installer->type) + " installer");
     const int id = j.id;
     const InstallerSpec spec = *j.artifact.installer;
-    const std::string file = j.pkgPath, sha = j.artifact.sha256,
-                      os = m_config.platform.substr(0, m_config.platform.find('-'));
+    const std::string file = j.pkgPath;
+    const std::string sha = j.artifact.sha256;
+    const std::string os = m_config.platform.substr(0, m_config.platform.find('-'));
     const std::int64_t size = j.artifact.size;
     std::atomic<bool>* cancelFlag = &j.cancel;
     base::Json old =
@@ -3006,14 +2827,15 @@ void AgentEngine::phaseExternal(Job& j)
             host.apps = apps;
             host.line = [this, id](const std::string& line)
             {
-                m_scheduler->post(
-                    [this, id, line]
+                auto path = [this, id, line]
+                {
+                    if (m_job && m_job->id == id)
                     {
-                        if (m_job && m_job->id == id)
-                        {
-                            jobLine(*m_job, line);
-                        }
-                    });
+                        jobLine(*m_job, line);
+                    }
+                };
+
+                m_scheduler->post(std::move(path));
             };
 
             ExternalResult er;
@@ -3035,45 +2857,47 @@ void AgentEngine::phaseExternal(Job& j)
             r.ok = er.ok;
             r.error = er.error;
 
-            // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller needs the file
+            // multi-gigabyte installers do not stay in the cache once they have done their job, unless the uninstaller
+            // needs the file
             if (er.ok && !ExternalInstaller::staysCached(spec))
             {
                 base::Fs::remove(file);
             }
 
-            m_scheduler->post(
-                [this, id, r, er]
+            auto l1 = [this, id, r, er]
+            {
+                if (!er.inUse.empty())
                 {
-                    if (!er.inUse.empty())
-                    {
-                        onApplicationOpen(id, er);
-                        return;
-                    }
+                    onApplicationOpen(id, er);
+                    return;
+                }
 
-                    if (m_job && m_job->id == id)
-                    {
-                        m_job->application = er.application;
-                        m_job->identifier = er.identifier;
-                    }
+                if (m_job && m_job->id == id)
+                {
+                    m_job->application = er.application;
+                    m_job->identifier = er.identifier;
+                }
 
-                    if (er.uninstalled)
-                    {
-                        forgetVendorInstall(m_job ? m_job->spec.product : std::string());
-                    }
+                if (er.uninstalled)
+                {
+                    forgetVendorInstall(m_job ? m_job->spec.product : std::string());
+                }
 
-                    if (er.rebootRequired && m_job && m_job->id == id)
-                    {
-                        log("warn", m_job->spec.product,
-                            "the installer asks for a restart (exit code " + std::to_string(er.exitCode) + ")");
-                    }
+                if (er.rebootRequired && m_job && m_job->id == id)
+                {
+                    log("warn", m_job->spec.product,
+                        "the installer asks for a restart (exit code " + std::to_string(er.exitCode) + ")");
+                }
 
-                    onInstallDone(id, r);
-                });
+                onInstallDone(id, r);
+            };
+
+            m_scheduler->post(std::move(l1));
         });
 }
 
-// Where the application on a disk image goes: the product's install_dir, else the applications folder of the machine or, for
-// a per-user agent, of the user.
+// Where the application on a disk image goes: the product's install_dir, else the applications folder of the machine
+// or, for a per-user agent, of the user.
 ExternalInstaller::Applications AgentEngine::applicationsFor(const std::string& product) const
 {
     ExternalInstaller::Applications a;
@@ -3086,8 +2910,8 @@ ExternalInstaller::Applications AgentEngine::applicationsFor(const std::string& 
     return a;
 }
 
-// An application is never replaced while it is open. An update waits until it is closed; going back is asked for or urgent
-// and says so instead, and is tried again at the next check when the policy wants it.
+// An application is never replaced while it is open. An update waits until it is closed; going back is asked for or
+// urgent and says so instead, and is tried again at the next check when the policy wants it.
 void AgentEngine::onApplicationOpen(int jobId, const ExternalResult& r)
 {
     if (!m_job || m_job->id != jobId)
@@ -3113,7 +2937,8 @@ void AgentEngine::onApplicationOpen(int jobId, const ExternalResult& r)
     m_failedTarget.erase(product);
 }
 
-// Runs the uninstall recorded when `old` was installed (the signed manifest of that release, checked again by the parser).
+// Runs the uninstall recorded when `old` was installed (the signed manifest of that release, checked again by the
+// parser).
 ExternalResult AgentEngine::removeVendorInstall(const base::Json& old, const std::string& os,
                                                 const ExternalInstaller::Host& host)
 {
@@ -3181,7 +3006,8 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult& r)
     InstallLogs::replace(m_db, j.spec.product, j.spec.version, r.installLog);
 
     if (!j.from.empty() && j.from != j.spec.version && !j.artifact.external())
-    { // a vendor installer keeps no log of its files here
+    {
+        // a vendor installer keeps no log of its files here
         m_selfUpdate->removeStaleFiles(j.spec.product, oldLog, r.installLog);
         m_db.clearInstallLog(j.spec.product, j.from);
     }
@@ -3207,7 +3033,8 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult& r)
         (!j.artifact.external() || j.artifact.installer->uninstall ||
          j.artifact.installer->type ==
              InstallerSpec::Type::
-                 Dmg); // a vendor install can be undone only if its manifest says how to remove it, or it is one application
+                 // a vendor install can be undone only if its manifest says how to remove it, or it is one application
+             Dmg);
     m_db.setSetting("undo.allowed." + j.spec.product, undo ? "1" : "0");
     m_db.setSetting("delivery." + j.spec.product, j.artifact.external() ? "vendor" : "");
     m_db.setSetting("dir." + j.spec.product, j.installedIn);
@@ -3249,11 +3076,12 @@ void AgentEngine::phaseHealthCheck(Job& j)
                 const std::string why = staysUp(folder, *stop);
                 if (!*stop)
                 {
-                    postToJob(id,
-                              [this, why](Job& jj)
-                              {
-                                  onHealthDone(jj, why.empty(), why);
-                              });
+                    auto l1 = [this, why](Job& jj)
+                    {
+                        onHealthDone(jj, why.empty(), why);
+                    };
+
+                    postToJob(id, std::move(l1));
                 }
             });
         return;
@@ -3282,11 +3110,12 @@ void AgentEngine::phaseHealthCheck(Job& j)
                                     : r.crashed  ? std::string("crashed")
                                                  : "exit " + std::to_string(r.exitCode);
             const bool ok = r.ok();
-            postToJob(id,
-                      [this, ok, why](Job& jj)
-                      {
-                          onHealthDone(jj, ok, why);
-                      });
+            auto l1 = [this, ok, why](Job& jj)
+            {
+                onHealthDone(jj, ok, why);
+            };
+
+            postToJob(id, std::move(l1));
         });
 }
 
@@ -3298,7 +3127,9 @@ void AgentEngine::onHealthDone(Job& j, bool ok, const std::string& why)
         return;
     }
 
-    const std::string from = j.from, to = j.spec.version, product = j.spec.product;
+    const std::string from = j.from;
+    const std::string to = j.spec.version;
+    const std::string product = j.spec.product;
     finishJob(false, "failed", "health check failed (" + why + ")");
 
     // Automatic rollback to the previous version, from the package cache when possible.
@@ -3434,8 +3265,6 @@ void AgentEngine::failJob(const std::string& phase, const std::string& error)
     finishJob(false, "failed", phase + ": " + error);
 }
 
-// ---------------------------------------------------------------- fleet reports
-
 // One record per finished job. Only what a fleet view needs: no user names, paths, host names or IP addresses, and
 // no error text (it can contain paths), only the phase that failed. The machine is a hash of the root's key and the
 // machine id, so two fleets cannot match up their machines.
@@ -3488,13 +3317,12 @@ bool AgentEngine::postureReady(base::TimePoint now)
 
     if (!m_posture)
     {
-        m_posture = std::make_unique<PostureRunner>(
-            *m_scheduler,
-            [this]
-            {
-                maybeQueueTelemetry();
-            },
-            m_postureCollect);
+        const auto l1 = [this]
+        {
+            maybeQueueTelemetry();
+        };
+
+        m_posture = std::make_unique<PostureRunner>(*m_scheduler, l1, m_postureCollect);
     }
 
     return m_posture->refresh(now);
@@ -3584,13 +3412,12 @@ void AgentEngine::maybeQueueDisks()
 
         if (!m_disks)
         {
-            m_disks = std::make_unique<BackgroundFact<DiskReport>>(
-                *m_scheduler, kEvery,
-                [this]
-                {
-                    maybeQueueDisks();
-                },
-                m_diskCollect);
+            const auto l1 = [this]
+            {
+                maybeQueueDisks();
+            };
+
+            m_disks = std::make_unique<BackgroundFact<DiskReport>>(*m_scheduler, kEvery, l1, m_diskCollect);
         }
 
         if (!m_disks->refresh(now))
@@ -3612,10 +3439,12 @@ SystemReport::States AgentEngine::systemStates() const
     return kept ? m_system->last()->states : SystemReport::States{};
 }
 
-// When it changed, when something was put back, and once a day. Once more, without a report, when none of it is kept any longer.
+// When it changed, when something was put back, and once a day. Once more, without a report, when none of it is kept
+// any longer.
 void AgentEngine::maybeQueueSystem()
 {
-    const std::string kSent = "system.report.ts", kSig = "system.report.sig";
+    const std::string kSent = "system.report.ts";
+    const std::string kSig = "system.report.sig";
     const auto last = StoredValues::time(m_db.setting(kSent));
     const bool on = m_config.systemItems.apply != SystemItems::Apply::Off;
 
@@ -3653,11 +3482,13 @@ void AgentEngine::maybeQueueSystem()
     queueRecord(r);
 }
 
-// When it changed and once a day. After the owner turned it off once more, without a report: the server then forgets what it had.
+// When it changed and once a day. After the owner turned it off once more, without a report: the server then forgets
+// what it had.
 void AgentEngine::maybeQueueAccounts()
 {
     constexpr std::chrono::minutes kEvery{ 60 };
-    const std::string kSent = "accounts.report.ts", kSig = "accounts.report.sig";
+    const std::string kSent = "accounts.report.ts";
+    const std::string kSig = "accounts.report.sig";
     const auto last = StoredValues::time(m_db.setting(kSent));
 
     if (m_config.report.url.empty() || (!m_config.report.accounts && !last))
@@ -3672,16 +3503,17 @@ void AgentEngine::maybeQueueAccounts()
     {
         if (!m_accounts)
         {
-            m_accounts = std::make_unique<BackgroundFact<AccountReport>>(
-                *m_scheduler, kEvery,
-                [this]
-                {
-                    maybeQueueAccounts();
-                },
-                [this](const auto& cancelled)
-                {
-                    return m_accountSystem(cancelled)->read();
-                });
+            const auto l1 = [this]
+            {
+                maybeQueueAccounts();
+            };
+
+            const auto l2 = [this](const auto& cancelled)
+            {
+                return m_accountSystem(cancelled)->read();
+            };
+
+            m_accounts = std::make_unique<BackgroundFact<AccountReport>>(*m_scheduler, kEvery, l1, l2);
         }
 
         if (!m_accounts->refresh(now))
@@ -3705,7 +3537,8 @@ void AgentEngine::maybeQueueAccounts()
     queueRecord(r);
 }
 
-// How this machine can be woken (report.wake): when that changed and once a day; once more, empty, after the owner turned it off.
+// How this machine can be woken (report.wake): when that changed and once a day; once more, empty, after the owner
+// turned it off.
 void AgentEngine::maybeQueueWake()
 {
     const std::string& network = m_config.report.wakeNetwork;
@@ -3746,7 +3579,8 @@ void AgentEngine::maybeQueueWake()
     queueRecord(r);
 }
 
-// Which trust file this machine has, when that changed and once a day: an old certificate is dropped only when all machines are past it.
+// Which trust file this machine has, when that changed and once a day: an old certificate is dropped only when all
+// machines are past it.
 void AgentEngine::maybeQueueTrust()
 {
     if (m_config.report.url.empty() || !m_config.report.state)
@@ -3879,7 +3713,8 @@ void AgentEngine::queueCommandResult(const std::string& commandId, const std::st
         .set("code", code);
 
     if (!by.approvers.empty())
-    { // fingerprints only: each console has the trust file with the names
+    {
+        // fingerprints only: each console has the trust file with the names
         base::Json keys = base::Json::Array{};
 
         for (const fleet::Approver& s : by.approvers)
@@ -3911,11 +3746,12 @@ bool AgentEngine::streamsInstallLog(const std::string& commandId) const
         return false;
     }
 
-    return std::any_of(m_queue.begin(), m_queue.end(),
-                       [&](const Spec& s)
-                       {
-                           return s.logId == commandId;
-                       });
+    const auto hasLogId = [&](const Spec& s)
+    {
+        return s.logId == commandId;
+    };
+
+    return std::ranges::any_of(m_queue, hasLogId);
 }
 
 std::string AgentEngine::scriptRefusal(const fleet::Script& script) const
@@ -3927,7 +3763,7 @@ std::string AgentEngine::scriptRefusal(const fleet::Script& script) const
         return "scripts-off";
     }
 
-    if (std::find(sc.interpreters.begin(), sc.interpreters.end(), script.interpreter) == sc.interpreters.end())
+    if (std::ranges::find(sc.interpreters, script.interpreter) == sc.interpreters.end())
     {
         return "interpreter";
     }
@@ -3969,20 +3805,22 @@ bool AgentEngine::startScript(const fleet::Command& command)
     o.maxOutput = std::min(o.maxOutput, std::size_t(SealedOutput::kMaxKib) * 1024);
     o.onPaused = [this, id = command.id](bool paused)
     {
-        m_scheduler->post(
-            [this, id, paused]
-            {
-                onScriptPaused(id, paused);
-            });
+        auto path = [this, id, paused]
+        {
+            onScriptPaused(id, paused);
+        };
+
+        m_scheduler->post(std::move(path));
     };
 
     o.onChunk = [this, id = command.id](ScriptChunk c)
     {
-        m_scheduler->post(
-            [this, id, c = std::move(c)]
-            {
-                onScriptChunk(id, c);
-            });
+        auto path = [this, id, c = std::move(c)]
+        {
+            onScriptChunk(id, c);
+        };
+
+        m_scheduler->post(std::move(path));
     };
 
     if (m_config.downloads.enabled)
@@ -3996,16 +3834,18 @@ bool AgentEngine::startScript(const fleet::Command& command)
         }; // where fetched files are
     }
 
-    m_scriptThread = std::thread(
-        [this, o = std::move(o), script = command.script, id = command.id]
+    auto work = [this, o = std::move(o), script = command.script, id = command.id]
+    {
+        const ScriptResult r = ScriptRunner::run(script, o);
+        auto path = [this, id, r]
         {
-            const ScriptResult r = ScriptRunner::run(script, o);
-            m_scheduler->post(
-                [this, id, r]
-                {
-                    onScriptDone(id, r);
-                });
-        });
+            onScriptDone(id, r);
+        };
+
+        m_scheduler->post(std::move(path));
+    };
+
+    m_scriptThread = std::thread(std::move(work));
     record("info", {}, "command " + command.id + ": running a " + command.script.interpreter + " script");
     return true;
 }
@@ -4137,17 +3977,18 @@ void AgentEngine::onFetchDone(const std::string& commandId, const FileFetcher::R
     m_pauseUntil.erase(commandId);
     reportFetch(commandId, result);
     // called from inside the fetcher's own events: it goes away once they have returned, and the next one starts
-    m_scheduler->post(
-        [this, done = m_fetcher.get()]
+    auto path = [this, done = m_fetcher.get()]
+    {
+        if (done && m_fetcher.get() != done)
         {
-            if (done && m_fetcher.get() != done)
-            {
-                return;
-            }
+            return;
+        }
 
-            m_fetcher.reset();
-            startNextFetch();
-        });
+        m_fetcher.reset();
+        startNextFetch();
+    };
+
+    m_scheduler->post(std::move(path));
 }
 
 void AgentEngine::reportFetch(const std::string& commandId, const FileFetcher::Result& result)
@@ -4188,14 +4029,16 @@ void AgentEngine::startPackageRunner()
         m_db.setting("updates.holds"); // these are lifted even when the owner has turned everything off
 
     if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled && holds.empty())
-    { // turned off since: what was waiting ends here
+    {
+        // turned off since: what was waiting ends here
         if (!saved.empty())
         {
-            PackageRunner::abandon(saved,
-                                   [this](const std::string& id)
-                                   {
-                                       reportPackages(id, { "refused", "packages-off", "", {}, 0 });
-                                   });
+            const auto each = [this](const std::string& id)
+            {
+                reportPackages(id, { "refused", "packages-off", "", {}, 0 });
+            };
+
+            PackageRunner::abandon(saved, each);
         }
 
         m_db.setSetting("packages.queue", {});
@@ -4350,13 +4193,13 @@ void AgentEngine::installGuestTools()
     }
 
     record("info", {}, "guest tools for " + f.hypervisor + " are not running: installing them");
-    m_packages->submit("guest tools", p, own,
-                       [this, hv = f.hypervisor](const PackageJob::Result& r)
-                       {
-                           record(r.outcome == "applied" ? "info" : "warn", {},
-                                  "guest tools for " + hv + ": " + r.outcome +
-                                      (r.detail.empty() ? "" : " (" + r.detail + ")"));
-                       });
+    auto done = [this, hv = f.hypervisor](const PackageJob::Result& r)
+    {
+        record(r.outcome == "applied" ? "info" : "warn", {},
+               "guest tools for " + hv + ": " + r.outcome + (r.detail.empty() ? "" : " (" + r.detail + ")"));
+    };
+
+    m_packages->submit("guest tools", p, own, std::move(done));
 }
 
 std::string AgentEngine::vmsRefusal(const fleet::Vms& vms) const
@@ -4537,7 +4380,8 @@ void AgentEngine::startDeskBroker()
     };
 
     if (system)
-    { // an agent of one person's own has no rights beyond theirs
+    {
+        // an agent of one person's own has no rights beyond theirs
         host.openHelper = [this](const std::string& pass)
         {
             return SessionHelper::start(m_config.ipcName, pass);
@@ -4802,14 +4646,16 @@ void AgentEngine::startRestartKeeper()
     const std::string saved = m_db.setting("restart.plan");
 
     if (!m_config.restart.enabled)
-    { // turned off since: what was planned ends here
+    {
+        // turned off since: what was planned ends here
         if (!saved.empty())
         {
-            RestartKeeper::abandon(saved,
-                                   [this](const std::string& id)
-                                   {
-                                       reportSession(id, "refused", "restart-off");
-                                   });
+            const auto each = [this](const std::string& id)
+            {
+                reportSession(id, "refused", "restart-off");
+            };
+
+            RestartKeeper::abandon(saved, each);
         }
 
         m_db.setSetting("restart.plan", {});
@@ -4902,11 +4748,12 @@ void AgentEngine::startTaskRunner()
     host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
     {
         queueCommandResult(id, outcome, code);
-        m_scheduler->post(
-            [this]
-            {
-                flushReports();
-            });
+        const auto path = [this]
+        {
+            flushReports();
+        };
+
+        m_scheduler->post(path);
     };
 
     host.save = [this](const std::string& state)
@@ -5056,11 +4903,12 @@ std::vector<HelpRequest::Problem> AgentEngine::problemsForHelp() const
 void AgentEngine::startAccountKeeper()
 {
     const std::string kRunning = "accounts.running";
-    AccountKeeper::abandon(m_db.setting(kRunning),
-                           [this](const std::string& id)
-                           {
-                               reportSession(id, "failed", "interrupted");
-                           });
+    const auto each = [this](const std::string& id)
+    {
+        reportSession(id, "failed", "interrupted");
+    };
+
+    AccountKeeper::abandon(m_db.setting(kRunning), each);
     m_db.setSetting(kRunning, {});
     AccountKeeper::Host host;
     host.save = [this, kRunning](const std::string& ids)
@@ -5125,10 +4973,12 @@ void AgentEngine::startAccountKeeper()
     m_adminTerms = std::make_unique<AdminTerms>(*m_scheduler, std::move(terms), m_db.setting(kTerms));
 }
 
-// When it changed and once a day: whoever looks after this machine has to hear of rights that somebody here took without asking.
+// When it changed and once a day: whoever looks after this machine has to hear of rights that somebody here took
+// without asking.
 void AgentEngine::queueAdminTerms()
 {
-    const std::string kSent = "terms.report.ts", kSig = "terms.report.sig";
+    const std::string kSent = "terms.report.ts";
+    const std::string kSig = "terms.report.sig";
 
     if (m_config.report.url.empty() || !m_adminTerms)
     {
@@ -5173,12 +5023,14 @@ void AgentEngine::startMessageKeeper()
     const std::string saved = m_db.setting("messages.waiting");
 
     if (!m_config.messagesEnabled)
-    { // turned off since
-        MessageKeeper::abandon(saved,
-                               [this](const std::string& id)
-                               {
-                                   reportSession(id, "refused", "messages-off");
-                               });
+    {
+        // turned off since
+        const auto each = [this](const std::string& id)
+        {
+            reportSession(id, "refused", "messages-off");
+        };
+
+        MessageKeeper::abandon(saved, each);
         m_db.setSetting("messages.waiting", {});
         return;
     }
@@ -5193,11 +5045,12 @@ void AgentEngine::startMessageKeeper()
     {
         record("info", {}, "command " + id + " (message): " + code);
         reportSession(id, outcome, code);
-        m_scheduler->post(
-            [this]
-            {
-                flushReports();
-            });
+        const auto path = [this]
+        {
+            flushReports();
+        };
+
+        m_scheduler->post(path);
     };
 
     host.save = [this](const std::string& state)
@@ -5254,7 +5107,8 @@ void AgentEngine::startBootServer()
     const bool hasPlan = saved && saved->isObject();
 
     if (!m_config.netboot.enabled)
-    { // the owner has since turned it off: the command it was serving ends here
+    {
+        // the owner has since turned it off: the command it was serving ends here
         if (hasPlan)
         {
             finishSavedNetboot(*saved, "refused", "netboot-off");
@@ -5376,7 +5230,8 @@ void AgentEngine::resumeFetch()
     const std::string id = (*o)["command"].asString();
 
     if (!FileFetcher::refusal(m_config.downloads, f).empty() || !fleet::Fetch::validName(f.name))
-    { // the owner has since turned it off
+    {
+        // the owner has since turned it off
         onFetchDone(id,
         {
             "refused", FileFetcher::refusal(m_config.downloads, f), "the machine's download settings changed", 0
@@ -5400,7 +5255,8 @@ void AgentEngine::onScriptChunk(const std::string& commandId, const ScriptChunk&
         .set("data", chunk.data);
 
     if (m_secrecy->seals(commandId))
-    { // if it can't be sealed it is lost, never sent in clear
+    {
+        // if it can't be sealed it is lost, never sent in clear
         const std::string sealed = m_secrecy->seal(chunk.seq, chunk.stream, chunk.data);
 
         if (sealed.empty())
@@ -5423,7 +5279,8 @@ void AgentEngine::onScriptDone(const std::string& commandId, const ScriptResult&
     m_pauseUntil.erase(commandId);
 
     if (m_secrecy->seals(commandId))
-    { // says that this is all of it, which the server could otherwise hide
+    {
+        // says that this is all of it, which the server could otherwise hide
         const base::Json last = base::Json()
                                     .set("outcome", result.outcome())
                                     .set("code", result.code())
@@ -5474,7 +5331,8 @@ void AgentEngine::handleCommands(const base::Json& envelopes)
         return;
     }
 
-    // Nobody's signature can count yet. They are not refused: the server hands them out again once the trust file is here.
+    // Nobody's signature can count yet. They are not refused: the server hands them out again once the trust file is
+    // here.
     if (!m_trust->trust().file() && m_trust->trust().problem().empty())
     {
         return;
@@ -5509,11 +5367,12 @@ void AgentEngine::handleCommands(const base::Json& envelopes)
                    "command " + v.command->id + " (run-script): refused (" + code + ")" +
                        (why.empty() ? "" : ": " + why));
             queueCommandResult(v.command->id, "refused", code, v.approvedBy);
-            m_scheduler->post(
-                [this]
-                {
-                    flushReports();
-                });
+            const auto path = [this]
+            {
+                flushReports();
+            };
+
+            m_scheduler->post(path);
             continue;
         }
 
@@ -5524,18 +5383,20 @@ void AgentEngine::handleCommands(const base::Json& envelopes)
                    " approved by " + v.approvedBy.describe() + ": " + result.outcome);
         setCommandApprovedBy({});
         queueCommandResult(v.command->id, result.outcome, result.code, v.approvedBy);
-        m_scheduler->post(
-            [this]
-            {
-                flushReports();
-            });
+        const auto l1 = [this]
+        {
+            flushReports();
+        };
+
+        m_scheduler->post(l1);
     }
 }
 
 // Signed installs of something this machine did not know when they came.
 void AgentEngine::settleLateInstalls()
 {
-    std::vector<LateInstall> now, later;
+    std::vector<LateInstall> now;
+    std::vector<LateInstall> later;
 
     for (LateInstall& l : m_late)
     {
@@ -5546,11 +5407,12 @@ void AgentEngine::settleLateInstalls()
 
     if (!m_late.empty())
     {
-        m_scheduler->post(
-            [this]
-            {
-                checkNow();
-            });
+        const auto path = [this]
+        {
+            checkNow();
+        };
+
+        m_scheduler->post(path);
     }
 
     for (const LateInstall& l : now)
@@ -5573,11 +5435,12 @@ void AgentEngine::settleLateInstalls()
                "command " + l.command.id + " (install), after a look at the catalogue: " + r.outcome +
                    (r.code.empty() ? "" : " (" + r.code + ")"));
         queueCommandResult(l.command.id, r.outcome, r.code, l.by);
-        m_scheduler->post(
-            [this]
-            {
-                flushReports();
-            });
+        const auto path = [this]
+        {
+            flushReports();
+        };
+
+        m_scheduler->post(path);
     }
 }
 
@@ -5661,7 +5524,8 @@ bool AgentEngine::serverRefused(const base::Json& answer)
     const std::string& code = answer["code"].asString();
 
     if (const auto next = answer["next"].integer(); code == "behind" && next)
-    { // this machine was set back to an earlier state
+    {
+        // this machine was set back to an earlier state
         m_identity->goOnFrom(*next);
         return true;
     }
@@ -5673,8 +5537,6 @@ bool AgentEngine::serverRefused(const base::Json& answer)
 
     return false;
 }
-
-// ---------------------------------------------------------------- how the operating system is to be
 
 SystemKeeper AgentEngine::systemKeeper(const SystemKeeper::Cancelled& cancelled) const
 {
@@ -5726,7 +5588,17 @@ void AgentEngine::startSystemKeeper()
     };
 
     m_outbox->setNewConnections(wish.onTrial);
-    m_system = std::make_unique<SystemRunner>(*m_scheduler, std::move(wish), m_systemMake ? m_systemMake : [this](const auto &cancelled) { return systemKeeper(cancelled); }, [this] { systemLooked(); });
+    const auto l1 = [this](const auto& cancelled)
+    {
+        return systemKeeper(cancelled);
+    };
+
+    const auto l2 = [this]
+    {
+        systemLooked();
+    };
+
+    m_system = std::make_unique<SystemRunner>(*m_scheduler, std::move(wish), m_systemMake ? m_systemMake : l1, l2);
     m_system->look();
 }
 
@@ -5758,8 +5630,8 @@ void AgentEngine::systemLooked()
     m_outbox->flushFresh();
 }
 
-// The server took a report. That proves new settings only once the operating system is as they say, and with an exchange that began after
-// that: the answer to an earlier one says nothing about, say, a firewall that is on since.
+// The server took a report. That proves new settings only once the operating system is as they say, and with an
+// exchange that began after that: the answer to an earlier one says nothing about, say, a firewall that is on since.
 bool AgentEngine::settingsProven() const
 {
     if (!m_system || !m_settings->onTrial())
@@ -5777,7 +5649,8 @@ void AgentEngine::settingsReached()
         return;
     }
 
-    // First that nothing is to be put back any more. The other way round, settings that count could be taken for failed ones.
+    // First that nothing is to be put back any more. The other way round, settings that count could be taken for failed
+    // ones.
     if (m_system && !SystemKeeper::confirm(SystemRecordFile::at(m_config.stateDir + SystemRecordFile::kName)))
     {
         return log("error", {}, "cannot write " + m_config.stateDir + SystemRecordFile::kName);
@@ -5861,14 +5734,17 @@ void AgentEngine::ownFileChanged()
     record("info", {}, "settings changed on this computer: " + base::Text::join(what, ", "));
     m_ownFileChanged = true;
 
-    if (!std::exchange(m_reloadWanted, true))
+    if (std::exchange(m_reloadWanted, true))
     {
-        m_scheduler->post(
-            [this]
-            {
-                reloadWhenIdle();
-            });
+        return;
     }
+
+    const auto path = [this]
+    {
+        reloadWhenIdle();
+    };
+
+    m_scheduler->post(path);
 }
 
 void AgentEngine::serverAnswered(const base::Json& answer)
@@ -5891,30 +5767,33 @@ void AgentEngine::serverAnswered(const base::Json& answer)
     {
         if (!std::exchange(m_reloadWanted, true))
         {
-            m_scheduler->post(
-                [this]
-                {
-                    reloadWhenIdle();
-                });
+            const auto path = [this]
+            {
+                reloadWhenIdle();
+            };
+
+            m_scheduler->post(path);
         }
     }
     else if (m_settings->seen().dump() != told)
     {
-        m_scheduler->post(
-            [this]
-            {
-                flushReports();
-            }); // they stay, or were refused: the console should not wait hours to hear it
+        const auto path = [this]
+        {
+            flushReports();
+        };
+
+        m_scheduler->post(path); // they stay, or were refused: the console should not wait hours to hear it
     }
 
     if (m_settings->serial(SettingsSchema::Part::Software) != assigned)
     {
         softwareChanged();
-        m_scheduler->post(
-            [this]
-            {
-                checkNow();
-            }); // what is assigned may have been published a moment ago
+        const auto path = [this]
+        {
+            checkNow();
+        };
+
+        m_scheduler->post(path); // what is assigned may have been published a moment ago
     }
 
     std::string why;
@@ -5933,13 +5812,13 @@ void AgentEngine::serverAnswered(const base::Json& answer)
         m_tickets[session] = ticket.asString();
     }
 
-    m_joining->renewIfDue(base::Time::now(),
-                          [this](const Joining::Result& r)
-                          {
-                              record(r.ok ? "info" : "warn", {},
-                                     r.ok ? "this machine has a new key"
-                                          : "this machine could not renew its key: " + r.message);
-                          });
+    const auto done = [this](const Joining::Result& r)
+    {
+        record(r.ok ? "info" : "warn", {},
+               r.ok ? "this machine has a new key" : "this machine could not renew its key: " + r.message);
+    };
+
+    m_joining->renewIfDue(base::Time::now(), done);
 }
 
 std::string AgentEngine::ticketFor(const std::string& session) const
@@ -5979,30 +5858,30 @@ void AgentEngine::joinFleet()
         return log("error", {}, why);
     }
 
-    m_joining->join(*code, machineHash(),
-                    [this, file](const Joining::Result& r)
-                    {
-                        if (!r.ok)
-                        {
-                            m_joinNotBefore = std::chrono::steady_clock::now() + std::chrono::minutes(5);
-                            return record("warn", {}, "this machine could not join the fleet: " + r.message);
-                        }
+    auto done = [this, file](const Joining::Result& r)
+    {
+        if (!r.ok)
+        {
+            m_joinNotBefore = std::chrono::steady_clock::now() + std::chrono::minutes(5);
+            return record("warn", {}, "this machine could not join the fleet: " + r.message);
+        }
 
-                        base::Fs::remove(file);
-                        record("info", {}, "this machine has joined the fleet");
+        base::Fs::remove(file);
+        record("info", {}, "this machine has joined the fleet");
 
-                        const std::string left = m_config.enrolCode.empty() || m_config.file.empty()
-                                                     ? std::string()
-                                                     : Enrolment::dropCode(m_config.file);
-                        if (!left.empty())
-                        {
-                            log("warn", {}, "the enrolment code is still in " + m_config.file + ": " + left);
-                        }
+        const std::string left =
+            m_config.enrolCode.empty() || m_config.file.empty() ? std::string() : Enrolment::dropCode(m_config.file);
+        if (!left.empty())
+        {
+            log("warn", {}, "the enrolment code is still in " + m_config.file + ": " + left);
+        }
 
-                        m_config.enrolCode.clear();
-                        startWakeLine();
-                        flushReports();
-                    });
+        m_config.enrolCode.clear();
+        startWakeLine();
+        flushReports();
+    };
+
+    m_joining->join(*code, machineHash(), std::move(done));
 }
 
 // With report.live: the server says at once when a command waits, and the usual report fetches it.
@@ -6029,23 +5908,26 @@ void AgentEngine::startWakeLine()
         hinted(check);
     };
 
-    m_wake = std::make_unique<WakeLine>(
-        *m_scheduler, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
-        WakeLine::Settings
-        {
-            WakeLine::urlFor(m_config.report.url),
-            m_config.github.userAgent,
-            [this](const std::string& m, const std::string& u, const std::string& b)
-            {
-                return m_identity->authorization(m, u, b);
-            },
-            m_config.report.liveTransports
-        },
-        std::move(hooks));
+    const auto l1 = [this](const std::string& m, const std::string& u, const std::string& b)
+    {
+        return m_identity->authorization(m, u, b);
+    };
+
+    m_wake =
+        std::make_unique<WakeLine>(*m_scheduler, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
+                                   WakeLine::Settings
+                                   {
+                                       WakeLine::urlFor(m_config.report.url),
+                                       m_config.github.userAgent,
+                                       l1,
+                                       m_config.report.liveTransports
+                                   },
+                                   std::move(hooks));
     m_wake->start();
 }
 
-// A check that began after the hint has found what it was about; one that is under way may have looked too early. Every check ends with a report.
+// A check that began after the hint has found what it was about; one that is under way may have looked too early. Every
+// check ends with a report.
 void AgentEngine::hinted(std::optional<std::chrono::steady_clock::time_point> check)
 {
     if (!check || m_checkBegan > *check || m_selfUpdate->holding())
@@ -6101,11 +5983,12 @@ base::Json::Object AgentEngine::commandFields() const
 void AgentEngine::queueRecord(const base::Json& r)
 {
     m_outbox->queue(r.dump());
-    m_scheduler->post(
-        [this]
-        {
-            flushReports();
-        });
+    const auto path = [this]
+    {
+        flushReports();
+    };
+
+    m_scheduler->post(path);
 }
 
 void AgentEngine::flushReports()
@@ -6113,8 +5996,6 @@ void AgentEngine::flushReports()
     joinFleet();
     m_outbox->flush();
 }
-
-// ---------------------------------------------------------------- ask before installing
 
 std::string AgentEngine::installModeFor(const std::string& product) const
 {
@@ -6305,8 +6186,8 @@ std::string AgentEngine::holdMessage(const std::string& version, const std::stri
            (reason == "window" ? "the maintenance window" : "its scheduled time") + when;
 }
 
-// Starts a held attended installer in the signed-in user's session. It is verified again first; Updraft cannot see how the
-// vendor's installer ends, so nothing is recorded as installed.
+// Starts a held attended installer in the signed-in user's session. It is verified again first; Updraft cannot see how
+// the vendor's installer ends, so nothing is recorded as installed.
 void AgentEngine::acceptLicense(const std::string& product, const std::string& licence)
 {
     if (!m_acceptedLicenses[product].insert(licence).second)
@@ -6349,7 +6230,8 @@ bool AgentEngine::launchInstaller(const std::string& product, const std::string&
     }
 
     const std::string file = cachePath(product, v->toString());
-    // the signed manifest's description of the file was saved with the hold; it is parsed as strictly as the manifest itself
+    // the signed manifest's description of the file was saved with the hold; it is parsed as strictly as the manifest
+    // itself
     const base::Json& ext = p.member("external");
     std::string perr;
     const auto spec = InstallerSpec::fromJson(ext["installer"], &perr);
@@ -6565,8 +6447,6 @@ void AgentEngine::pruneCache(const std::string& product)
 
     packageCache().prune(product, keep, m_config.keepPackages);
 }
-
-// ---------------------------------------------------------------- introspection
 
 base::Json AgentEngine::products() const
 {

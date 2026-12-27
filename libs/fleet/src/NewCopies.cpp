@@ -1,4 +1,6 @@
-// A file of its own, so that the programs for old systems, which have no random source fit for this, are built without it.
+// A file of its own, so that the programs for old systems, which have no random source fit for this, are built without
+// it.
+#include "updraft/fleet/VmEntry.h"
 #include "updraft/fleet/Vms.h"
 
 #include "updraft/base/Crypto.h"

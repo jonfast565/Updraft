@@ -1,6 +1,7 @@
 // The main for doctest suites on a Qt event loop: a QApplication for the GUI suites (UPDRAFT_TEST_WIDGETS), else a
 // QCoreApplication, with waits that run its events.
 #include "QtPump.h"
+#include "support/Main.h"
 
 #ifdef UPDRAFT_TEST_WIDGETS
 #include <QApplication>

@@ -21,11 +21,12 @@ PortalClient::PortalClient(io::Reactor& reactor, const std::vector<std::string>&
     }
 
     m_timer.setRepeating(true);
-    m_timer.setCallback(
-        [this]
-        {
-            tick();
-        });
+    const auto callback = [this]
+    {
+        tick();
+    };
+
+    m_timer.setCallback(callback);
 }
 
 PortalClient::~PortalClient() = default;
@@ -65,23 +66,26 @@ bool PortalClient::connect()
             continue; // nothing there, or someone who may not be (ipc::ServerCheck)
         }
 
-        ipc->onEvent(
-            [this](const std::string& what, const Json& p)
+        const auto onEvent = [this](const std::string& what, const Json& p)
+        {
+            event(what, p);
+        };
+
+        ipc->onEvent(onEvent);
+        auto onClosed = [this, alive = std::weak_ptr<bool>(m_alive)]
+        {
+            auto path = [this, alive]
             {
-                event(what, p);
-            });
-        ipc->onClosed(
-            [this, alive = std::weak_ptr<bool>(m_alive)]
-            {
-                m_reactor.post(
-                    [this, alive]
-                    {
-                        if (!alive.expired())
-                        {
-                            lost();
-                        }
-                    });
-            });
+                if (!alive.expired())
+                {
+                    lost();
+                }
+            };
+
+            m_reactor.post(std::move(path));
+        };
+
+        ipc->onClosed(std::move(onClosed));
         m_ipc = std::move(ipc);
         return true;
     }
@@ -119,14 +123,15 @@ void PortalClient::call(const std::string& method, const Json& params, std::func
         return then(ipc::Reply::fail("not connected to the update agent"));
     }
 
-    m_ipc->call(method, params,
-                [alive = std::weak_ptr<bool>(m_alive), then = std::move(then)](const ipc::Reply& r)
-                {
-                    if (!alive.expired())
-                    {
-                        then(r);
-                    }
-                });
+    auto l1 = [alive = std::weak_ptr<bool>(m_alive), then = std::move(then)](const ipc::Reply& r)
+    {
+        if (!alive.expired())
+        {
+            then(r);
+        }
+    };
+
+    m_ipc->call(method, params, std::move(l1));
 }
 
 void PortalClient::event(const std::string& name, const Json& p)
@@ -176,8 +181,6 @@ void PortalClient::event(const std::string& name, const Json& p)
     nextIcon();
 }
 
-// ---------------------------------------------------------------- the list
-
 void PortalClient::refresh()
 {
     if (!m_ipc)
@@ -197,16 +200,17 @@ void PortalClient::refresh()
 
 void PortalClient::read(std::size_t offset)
 {
-    call("portal", Json().set("offset", double(offset)),
-         [this, offset](const ipc::Reply& r)
-         {
-             if (!r.error.empty())
-             {
-                 return done(r.error);
-             }
+    auto then = [this, offset](const ipc::Reply& r)
+    {
+        if (!r.error.empty())
+        {
+            return done(r.error);
+        }
 
-             part(offset, r.result);
-         });
+        part(offset, r.result);
+    };
+
+    call("portal", Json().set("offset", double(offset)), std::move(then));
 }
 
 std::vector<Json> PortalClient::list(const Json& array)
@@ -224,7 +228,8 @@ std::vector<Json> PortalClient::list(const Json& array)
 // A long catalogue comes in parts. When it changed meanwhile, parts of two would be mixed: it is read again.
 void PortalClient::part(std::size_t offset, const Json& p)
 {
-    const std::int64_t serial = p["serial"].asInt(-1), total = p["total"].asInt();
+    const std::int64_t serial = p["serial"].asInt(-1);
+    const std::int64_t total = p["total"].asInt();
 
     if (offset == 0)
     {
@@ -266,12 +271,13 @@ void PortalClient::part(std::size_t offset, const Json& p)
         m_at[m_packages[i]["id"].asString()] = i;
     }
 
-    std::erase_if(m_progress,
-                  [this](const auto& one)
-                  {
-                      const Json* j = package(one.first);
-                      return !j || (*j)["state"].asString() != "working";
-                  });
+    const auto matches = [this](const auto& one)
+    {
+        const Json* j = package(one.first);
+        return !j || (*j)["state"].asString() != "working";
+    };
+
+    std::erase_if(m_progress, matches);
     m_loaded = true;
     done({});
 }
@@ -333,7 +339,8 @@ void PortalClient::loadDetails(const std::string& id)
 
 void PortalClient::checkNow()
 {
-    call("checkNow", Json(Json::Object{}), [](const ipc::Reply&) {});
+    const auto then = [](const ipc::Reply&) {};
+    call("checkNow", Json(Json::Object{}), then);
 }
 
 void PortalClient::ask(const char* verb, const char* method, const std::string& id, const std::string& note)
@@ -345,19 +352,18 @@ void PortalClient::ask(const char* verb, const char* method, const std::string& 
         p.set("note", note);
     }
 
-    call(method, p,
-         [this, verb = std::string(verb), id](const ipc::Reply& r)
-         {
-             if (m_listener.answered)
-             {
-                 m_listener.answered(verb, id, r.error);
-             }
+    auto then = [this, verb = std::string(verb), id](const ipc::Reply& r)
+    {
+        if (m_listener.answered)
+        {
+            m_listener.answered(verb, id, r.error);
+        }
 
-             refresh();
-         });
+        refresh();
+    };
+
+    call(method, p, std::move(then));
 }
-
-// ---------------------------------------------------------------- pictures
 
 void PortalClient::wantIcon(const std::string& icon)
 {

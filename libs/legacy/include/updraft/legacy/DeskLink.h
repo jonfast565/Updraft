@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DeskLink.h                                                                          |
+// | Description: A session's sealed messages, by long polling (live::Parcel): one request at a time, |
+// |              which hands over what this side has and brings what the other has, or comes back    |
+// |              after a moment.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/legacy/Export.h"
@@ -12,8 +20,9 @@
 namespace updraft::legacy
 {
 
-// A session's sealed messages, by long polling (live::Parcel): one request at a time, which hands over what this side has and brings
-// what the other has, or comes back after a moment. What got lost on the way is sent again and taken once.
+// A session's sealed messages, by long polling (live::Parcel): one request at a time, which hands over what this side
+// has and brings what the other has, or comes back after a moment. What got lost on the way is sent again and taken
+// once.
 class UPDRAFT_LEGACY_EXPORT DeskLink
 {
 public:
@@ -37,7 +46,8 @@ public:
         Over
     }; // Failed: no answer; it may come next time. Over: the relay has no place for it
     Turn turn(int holdMilliseconds, std::vector<std::string>* in);
-    // How long the last request took: on a slow computer every byte is encrypted for a long time, and the other side takes silence for the end.
+    // How long the last request took: on a slow computer every byte is encrypted for a long time, and the other side
+    // takes silence for the end.
     void took(std::uint64_t milliseconds);
 
     std::size_t most() const { return m_most; } // of bytes in one request, unless one message is larger
@@ -58,10 +68,13 @@ private:
     }
 
     Post m_post;
-    std::string m_link, m_ticket;
+    std::string m_link;
+    std::string m_ticket;
     std::deque<std::string> m_out; // the first is number m_sent
-    std::uint64_t m_sent = 0, m_got = 0;
-    std::size_t m_bytes = 0, m_most = kFirst;
+    std::uint64_t m_sent = 0;
+    std::uint64_t m_got = 0;
+    std::size_t m_bytes = 0;
+    std::size_t m_most = kFirst;
 };
 
 } // namespace updraft::legacy

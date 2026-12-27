@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Origin.h                                                                            |
+// | Description: A server's address reduced to what tells it from another: scheme, host and port.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -7,8 +13,8 @@
 namespace updraft::base
 {
 
-// A server's address reduced to what tells it from another: scheme, host and port. Upper case, a default port written out
-// or left out, a trailing dot on the host and any path make no difference; another name for the same machine does.
+// A server's address reduced to what tells it from another: scheme, host and port. Upper case, a default port written
+// out or left out, a trailing dot on the host and any path make no difference; another name for the same machine does.
 class UPDRAFT_BASE_EXPORT Origin
 {
 public:

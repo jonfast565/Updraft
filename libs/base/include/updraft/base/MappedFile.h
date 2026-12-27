@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MappedFile.h                                                                        |
+// | Description: A whole file mapped read-only into memory (mmap / MapViewOfFile), unmapped on       |
+// |              destruction.                                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 

@@ -1,4 +1,6 @@
-#include "updraft/uds/OpApi.h"
+#include "updraft/uds/OpEnv.h"
+
+#include "updraft/uds/OpOutcome.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -40,7 +42,8 @@ bool OpEnv::insideInstDir(const std::string& p) const
         return os == "windows" ? base::Text::lower(c) : c;
     };
 
-    const std::string inst = plain(var("INSTDIR")), path = plain(p);
+    const std::string inst = plain(var("INSTDIR"));
+    const std::string path = plain(p);
     return !inst.empty() && (path == inst || path.starts_with(inst + '/'));
 }
 

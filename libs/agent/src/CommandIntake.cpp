@@ -7,7 +7,8 @@ namespace
 {
 
 // {"<account>": the highest serial accepted}, one signature and two
-constexpr const char *kSerials = "command.serials", *kSerialsOfTwo = "command.serials.cosigned";
+constexpr const char* kSerials = "command.serials";
+constexpr const char* kSerialsOfTwo = "command.serials.cosigned";
 
 }
 
@@ -36,7 +37,8 @@ bool CommandIntake::readable() const
 
 fleet::VerifiedCommand CommandIntake::take(const std::string& envelope, base::TimePoint now)
 {
-    auto single = serials(kSerials), byTwoPeople = serials(kSerialsOfTwo);
+    auto single = serials(kSerials);
+    auto byTwoPeople = serials(kSerialsOfTwo);
     fleet::VerifiedCommand v;
     v.error = "the last command serials in the state database are unreadable";
 
@@ -45,15 +47,16 @@ fleet::VerifiedCommand CommandIntake::take(const std::string& envelope, base::Ti
         return v;
     }
 
+    const auto save = [&](const fleet::Command& c, bool)
+    {
+        return m_db.setSetting(c.needsTwo ? kSerialsOfTwo : kSerials,
+                               fleet::SerialsJson::of(c.needsTwo ? *byTwoPeople : *single).dump());
+    };
+
     return fleet::CommandDoor::admit(
         envelope, m_trust.trust(),
         { m_trust.machineHash(), m_config.hostGroups, now, *single, *byTwoPeople, m_config.automationEnabled },
-        &*single, &*byTwoPeople,
-        [&](const fleet::Command& c, bool)
-        {
-            return m_db.setSetting(c.needsTwo ? kSerialsOfTwo : kSerials,
-                                   fleet::SerialsJson::of(c.needsTwo ? *byTwoPeople : *single).dump());
-        });
+        &*single, &*byTwoPeople, save);
 }
 
 std::optional<base::Json> CommandIntake::refusal(const fleet::VerifiedCommand& v, const std::string& envelope,

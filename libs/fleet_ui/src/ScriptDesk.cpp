@@ -1,8 +1,13 @@
 #include "updraft/fleet_ui/ScriptDesk.h"
+
 #include "updraft/base/Time.h"
 #include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandTarget.h"
+#include "updraft/fleet/ScriptLanguageDef.h"
 #include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/fleet/ScriptLint.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/rollout/PlanCodec.h"
 
 namespace updraft::fleet_ui
 {
@@ -167,14 +172,15 @@ void ScriptDesk::ask(const From& from, const ScriptRunRequest& r)
         canStage()
     };
 
-    m_askRun(q,
-             [self = QPointer(this), from, r](const Confirmation& c)
-             {
-                 if (self)
-                 {
-                     self->answered(from, r, c);
-                 }
-             });
+    auto l1 = [self = QPointer(this), from, r](const Confirmation& c)
+    {
+        if (self)
+        {
+            self->answered(from, r, c);
+        }
+    };
+
+    m_askRun(q, std::move(l1));
 }
 
 void ScriptDesk::answered(const From& from, const ScriptRunRequest& r, const Confirmation& c)
@@ -219,25 +225,26 @@ void ScriptDesk::send(const From& from, const ScriptRunRequest& r, const keys::K
     m_sending = true;
     m_serial = built.command->serial;
     const QString id = QString::fromStdString(built.command->id);
-    m_console.send(*built.command, key, to,
-                   [self = QPointer<ScriptDesk>(this), from, r, id, to](bool ok, const QString& message)
-                   {
-                       if (!self)
-                       {
-                           return;
-                       }
+    auto done = [self = QPointer<ScriptDesk>(this), from, r, id, to](bool ok, const QString& message)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                       self->m_sending = false;
+        self->m_sending = false;
 
-                       if (ok)
-                       {
-                           self->sent(from, r, id, to);
-                       }
-                       else
-                       {
-                           self->say(from, message, Tone::Danger);
-                       }
-                   });
+        if (ok)
+        {
+            self->sent(from, r, id, to);
+        }
+        else
+        {
+            self->say(from, message, Tone::Danger);
+        }
+    };
+
+    m_console.send(*built.command, key, to, std::move(done));
 }
 
 void ScriptDesk::sent(const From& from, const ScriptRunRequest& r, const QString& command, const PrivateScripts::To& to)
@@ -303,16 +310,16 @@ void ScriptDesk::stage(const From& from, const ScriptRunRequest& r)
     c.validForMinutes = r.validMinutes;
     p.command = std::move(c);
     p.name = r.name.isEmpty() ? p.change() : r.name.left(100).toStdString();
-    m_console.stage(
-        p,
-        [this, self = QPointer(this), from]
+    auto arch = [this, self = QPointer(this), from]
+    {
+        if (self)
         {
-            if (self)
-            {
-                say(from, QStringLiteral("Saved as a staged rollout. Approve its first ring on the Rollouts page."),
-                    Tone::Success);
-            }
-        });
+            say(from, QStringLiteral("Saved as a staged rollout. Approve its first ring on the Rollouts page."),
+                Tone::Success);
+        }
+    };
+
+    m_console.stage(p, std::move(arch));
 }
 
 void ScriptDesk::stop(const Seat& seat, bool everywhere, const QString& machine)

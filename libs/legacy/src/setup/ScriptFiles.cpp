@@ -1,9 +1,11 @@
 // The commands that change files and folders.
+#include "Installed.h"
 #include "Script.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/uds/IniText.h"
+#include "updraft/uds/JsonPath.h"
 #include "updraft/uds/SystemFolders.h"
-#include "updraft/uds/TextEdit.h"
 
 #include <algorithm>
 
@@ -40,7 +42,8 @@ std::string Script::put(const std::vector<Place>& files)
 {
     Json::Array undo;
     std::map<std::string, std::string> backups;
-    std::set<std::string> folders, fresh;
+    std::set<std::string> folders;
+    std::set<std::string> fresh;
     std::string why;
 
     for (const Place& p : files)
@@ -257,11 +260,12 @@ bool Script::remove(const std::vector<std::string>& paths, std::string* why)
 bool Script::removeFolders(const std::vector<std::string>& paths, std::string* why)
 {
     std::vector<std::string> deepest = paths;
-    std::sort(deepest.begin(), deepest.end(),
-              [](const std::string& a, const std::string& b)
-              {
-                  return a.size() > b.size();
-              });
+    const auto bySize = [](const std::string& a, const std::string& b)
+    {
+        return a.size() > b.size();
+    };
+
+    std::sort(deepest.begin(), deepest.end(), bySize);
 
     for (const std::string& p : deepest)
     {
@@ -354,8 +358,8 @@ std::string Script::file(const Call& c)
             return e["src"].asString() + " is not in the package";
         }
 
-        const std::string to = path(e["dest"].asString()),
-                          name = m_ground.computer.nameFor(m_ground.native(item->second.file), Ground::nameOf(to));
+        const std::string to = path(e["dest"].asString());
+        const std::string name = m_ground.computer.nameFor(m_ground.native(item->second.file), Ground::nameOf(to));
         files.push_back(
         {
             item->second.file, Ground::folderOf(to) + "/" + name, int(e["mode"].integer().value_or(-1)), true,
@@ -394,7 +398,8 @@ std::string Script::rmDir(const Call& c)
         return p + " is not a folder";
     }
 
-    std::vector<std::string> folders{ p }, files;
+    std::vector<std::string> folders{ p };
+    std::vector<std::string> files;
     std::string why = tree(p, &folders, &files);
 
     if (!why.empty())
@@ -423,7 +428,8 @@ std::string Script::rmDir(const Call& c)
 
 std::string Script::rename(const Call& c)
 {
-    const std::string from = path(c.a[0]), to = path(c.a[1]);
+    const std::string from = path(c.a[0]);
+    const std::string to = path(c.a[1]);
 
     if (uds::SystemFolders::isOne(from))
     {
@@ -474,7 +480,8 @@ std::string Script::rename(const Call& c)
 
 std::string Script::copyFiles(const Call& c)
 {
-    const std::string from = path(c.a[0]), to = path(c.a[1]);
+    const std::string from = path(c.a[0]);
+    const std::string to = path(c.a[1]);
 
     if (isFile(from))
     {
@@ -505,7 +512,8 @@ std::string Script::copyFiles(const Call& c)
         return "cannot copy " + from + " into itself";
     }
 
-    std::vector<std::string> folders{ from }, files;
+    std::vector<std::string> folders{ from };
+    std::vector<std::string> files;
 
     if (const std::string why = tree(from, &folders, &files); !why.empty())
     {
@@ -537,7 +545,8 @@ std::string Script::copyFiles(const Call& c)
 
 std::string Script::chmod(const Call& c)
 {
-    const std::string p = path(c.a[0]), own = m_ground.native(p);
+    const std::string p = path(c.a[0]);
+    const std::string own = m_ground.native(p);
     std::int64_t mode = 0;
 
     if (!Text::toInt64(c.a[1], &mode, 8) || mode < 0 || mode > 07777)

@@ -49,8 +49,9 @@ std::string ComputerDetails::tidy(std::string_view text)
 
 std::string ComputerDetails::serialNumber(std::string_view text)
 {
-    const std::string serial = tidy(text), low = base::Text::lower(serial);
+    const std::string serial = tidy(text);
 
+    const std::string low = base::Text::lower(serial);
     for (const char* none :
          {
              "to be filled by o.e.m.", "to be filled by o.e.m", "default string", "system serial number",
@@ -68,8 +69,10 @@ std::string ComputerDetails::serialNumber(std::string_view text)
 
 bool ComputerDetails::validAddress(std::string_view text)
 {
-    int dots = 0, digits = 0, value = 0;
+    int dots = 0;
+    int digits = 0;
 
+    int value = 0;
     for (const char c : text)
     {
         if (c == '.')
@@ -156,11 +159,12 @@ std::optional<ComputerDetails> ComputerDetails::read(const Json& j)
 
     for (const auto& [key, value] : j.object())
     {
-        const auto* field = std::find_if(std::begin(kFields), std::end(kFields),
-                                         [&k = key](const Field& f)
-                                         {
-                                             return k == f.key;
-                                         });
+        auto matches = [&k = key](const Field& f)
+        {
+            return k == f.key;
+        };
+
+        const auto* field = std::find_if(std::begin(kFields), std::end(kFields), std::move(matches));
         if (field != std::end(kFields))
         {
             if (!value.isString() || tidy(value.asString()) != value.asString())

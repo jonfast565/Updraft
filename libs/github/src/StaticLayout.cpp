@@ -162,7 +162,8 @@ bool StaticLayout::writeRelease(const std::string& root, const std::string& prod
             return fail("'" + name + "' cannot be an asset name");
         }
 
-        const auto dest = base::Fs::path(dir + "/" + name), tmp = base::Fs::path(dir + "/" + name + ".tmp");
+        const auto dest = base::Fs::path(dir + "/" + name);
+        const auto tmp = base::Fs::path(dir + "/" + name + ".tmp");
         std::filesystem::remove(tmp, ec);
 
         if (take == Take::Copy && !std::filesystem::copy_file(base::Fs::path(source), tmp, ec))

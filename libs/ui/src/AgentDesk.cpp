@@ -1,9 +1,9 @@
 #include "updraft/ui/AgentDesk.h"
 
 #include "updraft/quick_style/Theme.h"
-#include "updraft/ui_style/ComputerWords.h"
 #include "updraft/ui/Moments.h"
 #include "updraft/ui/WorkWords.h"
+#include "updraft/ui_style/ComputerWords.h"
 
 #include <QLocale>
 
@@ -31,25 +31,28 @@ AgentDesk::AgentDesk(QtAgentClient* agent, notify::Notifier* notifier, QObject* 
       m_settings(agent->candidates())
 {
     connect(&m_software, &SoftwareDesk::changed, this, &AgentDesk::changed);
-    connect(&m_software, &SoftwareDesk::said, this,
-            [this](const QString& text, bool bad)
-            {
-                say({ QStringLiteral("software"), text, bad ? Tone::Danger : Tone::Success });
-            });
+    const auto onSaid = [this](const QString& text, bool bad)
+    {
+        say({ QStringLiteral("software"), text, bad ? Tone::Danger : Tone::Success });
+    };
+
+    connect(&m_software, &SoftwareDesk::said, this, onSaid);
     connect(&m_programs, &ProgramsDesk::changed, this, &AgentDesk::changed);
     connect(&m_updates, &UpdatesModel::refreshed, this, &AgentDesk::refresh);
     connect(agent, &QtAgentClient::computerChanged, this, &AgentDesk::changed);
     connect(agent, &QtAgentClient::workAnswered, this, &AgentDesk::answered);
-    connect(agent, &QtAgentClient::requestFailed, this,
-            [this](const QString& method, const QString& error)
-            {
-                say({ QStringLiteral("request"), failureText(method, error), Tone::Danger });
-            });
-    connect(&m_page, &ProductPage::setupFailed, this,
-            [this](const QString& product)
-            {
-                say({ QStringLiteral("request"), tr("The setup of %1 did not open.").arg(product), Tone::Danger });
-            });
+    const auto onRequestFailed = [this](const QString& method, const QString& error)
+    {
+        say({ QStringLiteral("request"), failureText(method, error), Tone::Danger });
+    };
+
+    connect(agent, &QtAgentClient::requestFailed, this, onRequestFailed);
+    const auto onSetupFailed = [this](const QString& product)
+    {
+        say({ QStringLiteral("request"), tr("The setup of %1 did not open.").arg(product), Tone::Danger });
+    };
+
+    connect(&m_page, &ProductPage::setupFailed, this, onSetupFailed);
     connect(notifier, &notify::Notifier::changed, this, &AgentDesk::notificationsChanged);
     refresh();
 }

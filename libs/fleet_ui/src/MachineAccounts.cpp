@@ -1,8 +1,10 @@
 #include "updraft/fleet_ui/MachineAccounts.h"
 
+#include "updraft/fleet/BuiltCommand.h"
 #include "updraft/fleet/CommandBuilder.h"
-#include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet/CommandTarget.h"
 #include "updraft/fleet_ui/FleetSorting.h"
+#include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/model/ApproverLabel.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/results/RefusalWords.h"
@@ -72,11 +74,12 @@ QString MachineAccounts::said(const std::string& refusal)
 
 const AdminTerm* MachineAccounts::term(const std::string& account) const
 {
-    const auto t = std::find_if(m_terms.begin(), m_terms.end(),
-                                [&](const AdminTerm& one)
-                                {
-                                    return one.account == account;
-                                });
+    const auto hasAccount = [&](const AdminTerm& one)
+    {
+        return one.account == account;
+    };
+
+    const auto t = std::ranges::find_if(m_terms, hasAccount);
     return t == m_terms.end() ? nullptr : &*t;
 }
 
@@ -183,7 +186,8 @@ void MachineAccounts::rebuild()
     }
 
     for (const AdminTerm& t : m_terms)
-    { // of an account that isn't reported
+    {
+        // of an account that isn't reported
         if (m_report && m_report->find(t.account))
         {
             continue;
@@ -289,8 +293,6 @@ QVariantList MachineAccounts::acts() const
         aheadAct()
     };
 }
-
-// ---- who may become one without asking (self_service.admin) -----------------------------------------------------------
 
 namespace
 {

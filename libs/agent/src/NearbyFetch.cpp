@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <utility>
 
 namespace updraft::agent
 {
@@ -53,11 +54,12 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
 
     m_downloads.setEvents(std::move(e));
     m_pace.setRepeating(true);
-    m_pace.setCallback(
-        [this]
-        {
-            checkPace();
-        });
+    const auto callback = [this]
+    {
+        checkPace();
+    };
+
+    m_pace.setCallback(callback);
 }
 
 void NearbyFetch::setLimits(const Limits& l)
@@ -108,7 +110,8 @@ void NearbyFetch::askNext()
         return m_events.gaveUp(m_why);
     }
 
-    const std::string path = "/package/" + m_package.sha256, pass = m_pass(path);
+    const std::string path = "/package/" + m_package.sha256;
+    const std::string pass = m_pass(path);
 
     if (pass.empty())
     {

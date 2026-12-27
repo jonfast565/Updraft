@@ -1,9 +1,17 @@
 #include "updraft/state/StateDb.h"
+
 #include "Migrations.h"
+#include "Rec.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-
-#include <charconv>
+#include "updraft/db/Migrator.h"
+#include "updraft/db/Transaction.h"
+#include "updraft/state/DownloadRecord.h"
+#include "updraft/state/EventRecord.h"
+#include "updraft/state/InstallLogRow.h"
+#include "updraft/state/JobRecord.h"
+#include "updraft/state/JournalRow.h"
+#include "updraft/state/ProductRecord.h"
 
 #include <algorithm>
 
@@ -23,66 +31,22 @@ db::Value num(std::int64_t n)
     return n;
 }
 
-// Timestamps are stored as ISO-8601 UTC text with milliseconds ("2026-12-19T04:43:00.123Z").
-std::string now()
-{
-    return base::Time::toIso(base::Time::now(), true);
-}
-
-std::optional<base::TimePoint> time(const db::Row& r, std::size_t i)
-{
-    return base::Time::parseIso(r.text(i));
-}
-
-class Rec
-{
-public:
-    static ProductRecord product(const db::Row& r)
-    {
-        return { r.text(0), r.text(1), r.text(2), r.text(3), r.text(4), r.text(5), time(r, 6) };
-    }
-
-    static DownloadRecord download(const db::Row& r)
-    {
-        DownloadRecord d;
-        d.id = int(r.integer(0));
-        d.url = r.text(1);
-        d.dest = r.text(2);
-        d.size = r.isNull(3) ? -1 : r.integer(3);
-        d.received = r.integer(4);
-        d.sha256 = r.text(5);
-        d.state = r.text(6);
-        d.attempts = int(r.integer(7));
-        d.lastError = r.text(8);
-        return d;
-    }
-
-    static JobRecord job(const db::Row& r)
-    {
-        JobRecord j;
-        j.id = int(r.integer(0));
-        j.product = r.text(1);
-        j.kind = r.text(2);
-        j.fromVer = r.text(3);
-        j.toVer = r.text(4);
-        j.state = r.text(5);
-        j.progress = r.real(6);
-        j.phase = r.text(7);
-        j.error = r.text(8);
-        j.started = time(r, 9);
-        j.finished = time(r, 10);
-        return j;
-    }
-};
-
 constexpr const char* kProductCols =
     "SELECT name, install_dir, channel, installed_version, previous_version, state, updated_at FROM products";
+
 constexpr const char* kDownloadCols =
     "SELECT id, url, dest, size, received, sha256, state, attempts, last_error FROM downloads";
+
 constexpr const char* kJobCols =
     "SELECT id, product, kind, from_ver, to_ver, state, progress, phase, error, started, finished FROM jobs";
 
-} // namespace
+}
+
+// Timestamps are stored as ISO-8601 UTC text with milliseconds ("2026-12-19T04:43:00.123Z").
+std::string StateDb::now()
+{
+    return base::Time::toIso(base::Time::now(), true);
+}
 
 StateDb::StateDb() = default;
 
@@ -346,7 +310,7 @@ std::vector<EventRecord> StateDb::recentEvents(int limit) const
     {
         for (const db::Row& r : *rows)
         {
-            out.push_back({ time(r, 0), r.text(1), r.text(2), r.text(3) });
+            out.push_back({ Rec::time(r, 0), r.text(1), r.text(2), r.text(3) });
         }
     }
 
@@ -512,7 +476,7 @@ double StateDb::typicalJobSeconds(const std::string& product) const
         return -1;
     }
 
-    std::sort(s.begin(), s.end());
+    std::ranges::sort(s);
     return s[s.size() / 2];
 }
 

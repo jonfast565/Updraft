@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetSorting.h                                                                      |
+// | Description: What the machines are sorted by, as the fleet server has it: categories with their  |
+// |              values, and smart groups.                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/MachineCategories.h"
@@ -13,8 +20,8 @@
 namespace updraft::fleet_ui
 {
 
-// What the machines are sorted by, as the fleet server has it: categories with their values, and smart groups. A list is changed as a whole;
-// when somebody else changed it meanwhile the server says so, and theirs is loaded.
+// What the machines are sorted by, as the fleet server has it: categories with their values, and smart groups. A list
+// is changed as a whole; when somebody else changed it meanwhile the server says so, and theirs is loaded.
 class UPDRAFT_FLEET_UI_EXPORT FleetSorting : public QObject
 {
     Q_OBJECT
@@ -55,6 +62,8 @@ signals:
     void changed();
 
 private:
+    static QString q(const std::string& s);
+
     void ask(const char* path, std::function<void(const base::Json&)> take);
     void send(const QByteArray& method, const char* path, const base::Json& body, Done done);
     void forget();
@@ -63,12 +72,14 @@ private:
     LiveTimer m_live;
     fleet::MachineCategories m_categories;
     fleet::SmartGroups m_groups;
-    base::Json m_categoriesRevision, m_groupsRevision;
+    base::Json m_categoriesRevision;
+    base::Json m_groupsRevision;
     QHash<QString, int> m_counts;
     QMap<QString, int> m_loose;
     QHash<QString, QByteArray> m_last; // the answers, to say only what is new
     QString m_problem;
-    bool m_gotCategories = false, m_gotGroups = false;
+    bool m_gotCategories = false;
+    bool m_gotGroups = false;
 };
 
 } // namespace updraft::fleet_ui

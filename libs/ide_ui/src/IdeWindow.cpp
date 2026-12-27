@@ -20,23 +20,25 @@ IdeWindow::IdeWindow(QSettings* settings, QObject* parent)
     m_window->setIcon(ui_style::ideIcon());
     quick_style::WindowPlace::keep(settings, "windows/ide", *m_window);
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested())); // declared in the QML
-    connect(&m_tabs, &IdeTabs::previewEnding, this,
-            [this](const IdeDesk* desk)
-            {
-                if (desk == m_previewed)
-                {
-                    m_preview.reset();
-                }
-            });
+    const auto onPreviewEnding = [this](const IdeDesk* desk)
+    {
+        if (desk == m_previewed)
+        {
+            m_preview.reset();
+        }
+    };
+
+    connect(&m_tabs, &IdeTabs::previewEnding, this, onPreviewEnding);
     connect(&m_tabs, &IdeTabs::previewMade, this, &IdeWindow::showPreview);
-    connect(m_window.get(), &QWindow::visibleChanged, this,
-            [this](bool shown)
-            {
-                if (!shown && m_preview)
-                {
-                    m_preview->window()->hide();
-                }
-            });
+    const auto onVisibleChanged = [this](bool shown)
+    {
+        if (!shown && m_preview)
+        {
+            m_preview->window()->hide();
+        }
+    };
+
+    connect(m_window.get(), &QWindow::visibleChanged, this, onVisibleChanged);
 }
 
 IdeWindow::~IdeWindow() = default;

@@ -1,17 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SavedRoot.h                                                                         |
+// | Description: The root's key while this computer keeps it: until when, or that there is no other  |
+// |              copy.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/SureQuestion.h"
 #include "updraft/fleet_ui/Export.h"
 
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
+#include <string>
 
 namespace updraft::fleet_ui
 {
 
-// The root's key while this computer keeps it: until when, or that there is no other copy. Whoever gets into this computer has the whole
-// fleet with it, so the overview says so for as long as it is here.
+// The root's key while this computer keeps it: until when, or that there is no other copy. Whoever gets into this
+// computer has the whole fleet with it, so the overview says so for as long as it is here.
 class UPDRAFT_FLEET_UI_EXPORT SavedRoot : public QObject
 {
     Q_OBJECT
@@ -49,7 +57,8 @@ private:
     void show(const std::string& problem);
     Pick m_pick;
     SureQuestion::Ask m_ask;
-    QString m_text, m_problem;
+    QString m_text;
+    QString m_problem;
     bool m_copied = false;
 };
 

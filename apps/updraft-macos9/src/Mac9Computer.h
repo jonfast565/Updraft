@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Mac9Computer.h                                                                      |
+// | Description: What an Updraft package changes on Mac OS 9: files with both their forks, and       |
+// |              aliases as shortcuts.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacFile.h"
 #include "MacSystem.h"
 #include "updraft/legacy/Computer.h"
+#include "updraft/legacy/Shortcut.h"
 
 namespace updraft::macos9
 {

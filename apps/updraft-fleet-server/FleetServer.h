@@ -1,36 +1,44 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetServer.h                                                                       |
+// | Description: Collects fleet reports from agents and summarises them for admins.                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "AuditExport.h"
-#include "AuditLog.h"
 #include "AccountsApi.h"
 #include "AlertDesk.h"
+#include "Assignments.h"
+#include "AuditExport.h"
+#include "AuditLog.h"
+#include "AutomationApprover.h"
+#include "Caller.h"
+#include "CommandDrafts.h"
 #include "CommandQueue.h"
-#include "ScheduleList.h"
 #include "DeskRelay.h"
 #include "FleetCare.h"
+#include "FleetMetrics.h"
+#include "FleetSummary.h"
 #include "HelpDesk.h"
+#include "Housekeeper.h"
+#include "LiveChannel.h"
 #include "MachineRegister.h"
+#include "MachineStore.h"
 #include "McpDoor.h"
 #include "OAuthDoor.h"
 #include "OldClients.h"
-#include "Assignments.h"
-#include "SettingsDesk.h"
-#include "FleetMetrics.h"
-#include "FleetSummary.h"
-#include "Housekeeper.h"
-#include "MachineStore.h"
 #include "PendingCommands.h"
-#include "CommandDrafts.h"
 #include "ReportStore.h"
 #include "Repository.h"
 #include "Retention.h"
-#include "LiveChannel.h"
+#include "ScheduleList.h"
 #include "ServerApprover.h"
-#include "AutomationApprover.h"
+#include "SettingsDesk.h"
 #include "TrustDesk.h"
 #include "TrustWatch.h"
 #include "UpdateFolder.h"
 #include "UpdateNews.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include "updraft/db/Database.h"
 
@@ -49,33 +57,44 @@ class TestMachines;
 // Collects fleet reports from agents and summarises them for admins.
 //
 //   POST /v1/report     {"reports":[{machine, platform, agent, product, from, version, channel, kind, automatic,
-//                        outcome, error_code?, rollback, ts}, ...]}    signed by that machine (model::MachineProof); what is about another one is left out
+//                        outcome, error_code?, rollback, ts}, ...]}    signed by that machine (model::MachineProof);
+//                        what is about another one is left out
 //                       -> {"ok":true,"accepted":N}. At most 100 reports per request; malformed ones are skipped.
-//                       A {"type":"state", machine, platform, agent, host_groups?, products:[{product, installed, channel,
-//                       install_mode, ready?, ready_reason?, install_at?}]} entry is a snapshot of one machine: it replaces
-//                       that machine's previous one (what is installed now, and what is downloaded and waiting for when).
-//   GET|POST /v1/live   the live channel (libs/live), signed by the machine: a WebSocket, a stream of events or a held poll
-//                       on which an agent hears that a command waits for it (LiveChannel.h). /admin/live is the console's.
+//                       A {"type":"state", machine, platform, agent, host_groups?, products:[{product, installed,
+//                       channel, install_mode, ready?, ready_reason?, install_at?}]} entry is a snapshot of one
+//                       machine: it replaces that machine's previous one (what is installed now, and what is downloaded
+//                       and waiting for when).
+//   GET|POST /v1/live   the live channel (libs/live), signed by the machine: a WebSocket, a stream of events or a held
+//   poll
+//                       on which an agent hears that a command waits for it (LiveChannel.h). /admin/live is the
+//                       console's.
 //   GET  /admin/fleet?product=P&channel=C&stale_days=N                  (Authorization: Bearer <admin token>)
-//                       -> {"products":[{product, machines, versions[], outcomes{}, failures[], rollbacks, stale[], newest{},
+//                       -> {"products":[{product, machines, versions[], outcomes{}, failures[], rollbacks, stale[],
+//                       newest{},
 //                          ready[{version, reason, machines}], scheduled[{install_at, machines}]}]}
-//   Console API (admin token): GET /admin/machines[?facts=1], GET /admin/machines/<id>[?history=<metric>], GET|PUT /admin/rules
-//                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
+//   Console API (admin token): GET /admin/machines[?facts=1], GET /admin/machines/<id>[?history=<metric>], GET|PUT
+//   /admin/rules
+//                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET
+//                       /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
 //   Tags, notes and the rest of looking after machines: FleetCare.h. Categories and smart groups: MachineSorting.h
 //   Which software is put on which machines, and answers to requests: Assignments.h
-//   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and
+//   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine,
+//   host_groups and
 //                       after, and then answers with the commands addressed to that machine.
-//                       It may also bring "tickets" for the relay, a newer "trust" file and the machine's "certificate".
+//                       It may also bring "tickets" for the relay, a newer "trust" file and the machine's
+//                       "certificate".
 //   GET  /admin/help, POST /admin/help/<number>: people at the machines who asked for help (HelpDesk.h)
 //   POST /v1/enrol, /v1/renew: joining the fleet, and a machine's next key (MachineRegister.h)
 //   GET|POST /v1/old: the same three for old systems, sealed, on a port of its own (OldClients.h)
 //   GET  /admin/audit?after=N&limit=M                                  the server's own record (see AuditLog.h)
-//   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in place of
+//   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in
+//   place of
 //                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
-//   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST /admin/pending/<id>/cosign|decline
-//   This server's own signatures: ServerApprover.h, and commands without a person: AutomationApprover.h. Requests for certificates and the trust file: TrustDesk.h
-//   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk or --desk-port)
-//   GET  /updates/...   -> a file of the signed update folder (UpdateFolder.h, --updates); no token
+//   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST
+//   /admin/pending/<id>/cosign|decline This server's own signatures: ServerApprover.h, and commands without a person:
+//   /AutomationApprover.h. Requests for certificates and the trust file: TrustDesk.h
+//   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk or
+//   --desk-port) GET  /updates/...   -> a file of the signed update folder (UpdateFolder.h, --updates); no token
 //   POST /mcp           the admin API as tools for AI clients (McpDoor.h, --mcp)
 //   GET  /health
 //
@@ -97,7 +116,9 @@ public:
         std::string adminToken;                 // "" = no admin API
         bool mcp = false; // programs with a person's access key may use the admin API at /mcp (McpDoor.h)
         std::string
-            mcpSignIn; // this server's public address: programs may also sign people in on a page (OAuthDoor.h); "" = access keys only
+            // this server's public address: programs may also sign people in on a page (OAuthDoor.h); "" = access keys
+            // only
+            mcpSignIn;
         OAuthDoor::Fetch clientFetch; // tests: instead of fetching a program's description
         std::string metricsToken;     // opens /metrics and nothing else; "" = no /metrics
         RetentionPolicy retention;    // nothing set = everything is kept
@@ -197,7 +218,9 @@ private:
 
     Options m_opt;
     std::mutex
-        m_lock; // the database and every store on it: held for each request, by a worker for its last step, and by the housekeeper for one batch
+        // the database and every store on it: held for each request, by a worker for its last step, and by the
+        // housekeeper for one batch
+        m_lock;
     bool m_stopping = false; // under m_lock: the relay and the accounts are going away
     mutable std::mutex m_bodiesLock;
     std::vector<std::string> m_bodies;

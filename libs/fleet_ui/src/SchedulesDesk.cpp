@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/SchedulesDesk.h"
+
 #include "updraft/base/LocalTime.h"
 #include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/JobControls.h"
@@ -24,17 +25,17 @@ int count(const QJsonObject& schedule, const char* state)
     return schedule[u"machines"][QLatin1String(state)].toInt();
 }
 
-QString shortly(const QDateTime& t)
+} // namespace
+
+QString SchedulesDesk::shortly(const QDateTime& t)
 {
     return t.isValid() ? QLocale().toString(t.toLocalTime(), SchedulesDesk::tr("MMM d, HH:mm")) : QString();
 }
 
-QString shortly(const QString& iso)
+QString SchedulesDesk::shortly(const QString& iso)
 {
     return shortly(QDateTime::fromString(iso, Qt::ISODate));
 }
-
-} // namespace
 
 SchedulesDesk::SchedulesDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
@@ -49,19 +50,18 @@ SchedulesDesk::SchedulesDesk(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(kPollMs);
     m_timer.setTopics({ QStringLiteral("commands") });
     connect(&m_timer, &LiveTimer::timeout, this, &SchedulesDesk::poll);
-    connect(core->client(), &QtFleetClient::commandsChanged, this,
-            [this]
-            {
-                if (m_onScreen)
-                {
-                    poll();
-                }
-            });
+    const auto onCommandsChanged = [this]
+    {
+        if (m_onScreen)
+        {
+            poll();
+        }
+    };
+
+    connect(core->client(), &QtFleetClient::commandsChanged, this, onCommandsChanged);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &SchedulesDesk::rebuildChosen); // their names
     connect(core->session(), &SessionController::changed, this, &SchedulesDesk::changed);
 }
-
-// ---- asking the server ---------------------------------------------------------------------------------------------
 
 void SchedulesDesk::setShown(bool on)
 {
@@ -163,32 +163,32 @@ void SchedulesDesk::fetchChosen()
 
     const auto ask = [this](const char* what, QJsonArray SchedulesDesk::* into)
     {
-        m_core->client()->poll(
-            QStringLiteral("/admin/commands/%1/%2").arg(m_chosen, QLatin1String(what)),
+        auto done =
             [this, self = QPointer(this), round = m_detailRound, what, into](int status, const QJsonObject& body)
+        {
+            if (!self || round != m_detailRound)
             {
-                if (!self || round != m_detailRound)
-                {
-                    return;
-                }
+                return;
+            }
 
-                m_detailProblem = problemOf(status, body);
-                m_detailKnown = true;
+            m_detailProblem = problemOf(status, body);
+            m_detailKnown = true;
 
-                if (status == 200)
-                {
-                    this->*into = body.value(QLatin1String(what)).toArray();
-                }
+            if (status == 200)
+            {
+                this->*into = body.value(QLatin1String(what)).toArray();
+            }
 
-                rebuildChosen();
-            });
+            rebuildChosen();
+        };
+
+        m_core->client()->poll(QStringLiteral("/admin/commands/%1/%2").arg(m_chosen, QLatin1String(what)),
+                               std::move(done));
     };
 
     ask("runs", &SchedulesDesk::m_runRows);
     ask("machines", &SchedulesDesk::m_machineRows);
 }
-
-// ---- the list ------------------------------------------------------------------------------------------------------
 
 // Worked out once: a rule in words can stand for a year of days.
 const std::optional<SchedulesDesk::Read>& SchedulesDesk::timesOf(const QJsonObject& schedule) const
@@ -235,7 +235,9 @@ QString SchedulesDesk::nextOf(const QJsonObject& schedule) const
 
 CommandsDesk::State SchedulesDesk::stateOf(const QJsonObject& s)
 {
-    const int scheduled = count(s, "scheduled"), paused = count(s, "paused"), holding = scheduled + paused;
+    const int scheduled = count(s, "scheduled");
+    const int paused = count(s, "paused");
+    const int holding = scheduled + paused;
 
     if (s.value(u"active").toBool())
     {
@@ -253,7 +255,9 @@ CommandsDesk::State SchedulesDesk::stateOf(const QJsonObject& s)
                           : CommandsDesk::State{ tr("Active"), Tone::Success };
     }
 
-    const int stopped = count(s, "stopped"), ended = count(s, "ended"), refused = count(s, "refused");
+    const int stopped = count(s, "stopped");
+    const int ended = count(s, "ended");
+    const int refused = count(s, "refused");
 
     if (ended + holding == 0 && stopped > 0)
     {
@@ -272,7 +276,8 @@ CommandsDesk::State SchedulesDesk::stateOf(const QJsonObject& s)
 void SchedulesDesk::putRow(const QJsonObject& s, QList<QVariantMap>* rows) const
 {
     const CommandsDesk::State at = stateOf(s);
-    const QString line = tr("%1 · %2").arg(at.text, wordsOf(s)), name = s.value(u"name").toString();
+    const QString line = tr("%1 · %2").arg(at.text, wordsOf(s));
+    const QString name = s.value(u"name").toString();
 
     if (!SearchWords(m_search).in(name + u' ' + line))
     {
@@ -435,8 +440,6 @@ void SchedulesDesk::open(const QString& id)
     }
 }
 
-// ---- the chosen one ------------------------------------------------------------------------------------------------
-
 QJsonObject SchedulesDesk::one() const
 {
     for (const QJsonArray& all : { m_active.rows, m_over.rows })
@@ -503,24 +506,26 @@ void SchedulesDesk::putFacts()
     QList<QVariantMap> facts;
     const auto fact = [&facts](const char* key, const QString& name, const QString& value)
     {
-        if (!value.isEmpty())
+        if (value.isEmpty())
         {
-            facts << QVariantMap
-            {
-                {
-                    "key",
-                    QLatin1String(key)
-                },
-                {
-                    "name",
-                    name
-                },
-                {
-                    "value",
-                    value
-                }
-            };
+            return;
         }
+
+        facts << QVariantMap
+        {
+            {
+                "key",
+                QLatin1String(key)
+            },
+            {
+                "name",
+                name
+            },
+            {
+                "value",
+                value
+            }
+        };
     };
 
     if (!s.isEmpty())
@@ -595,8 +600,6 @@ QString SchedulesDesk::blank() const
     return m_tab == Runs ? tr("It has not run yet.") : tr("No machine has answered yet.");
 }
 
-// ---- its runs ------------------------------------------------------------------------------------------------------
-
 void SchedulesDesk::putRuns()
 {
     QList<QVariantMap> rows;
@@ -604,7 +607,8 @@ void SchedulesDesk::putRuns()
     for (const QJsonValue& v : m_runRows)
     {
         const QJsonObject r = v.toObject();
-        const QString machine = r.value(u"machine").toString(), began = r.value(u"started").toString();
+        const QString machine = r.value(u"machine").toString();
+        const QString began = r.value(u"started").toString();
         rows << QVariantMap
         {
             {
@@ -672,8 +676,6 @@ QString SchedulesDesk::about() const
     return CommandOutput::aboutText(runOf(m_run), m_core->fleetTrust()->trust());
 }
 
-// ---- its machines, and what is done with it on them -----------------------------------------------------------------
-
 void SchedulesDesk::putMachines()
 {
     QList<QVariantMap> rows;
@@ -682,7 +684,8 @@ void SchedulesDesk::putMachines()
     for (const QJsonValue& v : m_machineRows)
     {
         const QJsonObject m = v.toObject();
-        const QString id = m.value(u"machine").toString(), code = m.value(u"code").toString();
+        const QString id = m.value(u"machine").toString();
+        const QString code = m.value(u"code").toString();
         there.insert(id);
 
         const Tone tone = code == u"task-paused"                         ? Tone::Warning

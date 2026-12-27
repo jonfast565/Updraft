@@ -1,8 +1,11 @@
 #include "updraft/fleet_ui/ScriptEditorDesk.h"
+
 #include "updraft/base/Process.h"
+#include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_ui/LimitsText.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <cmath>
@@ -17,13 +20,13 @@ using ui_style::Tone;
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
 constexpr int kPeriods[] = { 15, 60, 24 * 60, 7 * 24 * 60 }; // minutes, as periods() lists them
 
+}
+
+QString ScriptEditorDesk::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 ScriptEditorDesk::ScriptEditorDesk(ConsoleCore* core, const QString& draftsDir, QObject* parent)
@@ -38,31 +41,34 @@ ScriptEditorDesk::ScriptEditorDesk(ConsoleCore* core, const QString& draftsDir, 
     m_soon.setSingleShot(true);
     m_soon.setInterval(200);
     connect(&m_soon, &QTimer::timeout, this, &ScriptEditorDesk::work);
-    connect(&m_source, &ScriptSource::edited, this,
-            [this]
-            {
-                m_soon.start();
-                emit changed();
-            });
+    const auto onEdited = [this]
+    {
+        m_soon.start();
+        emit changed();
+    };
+
+    connect(&m_source, &ScriptSource::edited, this, onEdited);
     connect(&m_source, &ScriptSource::replaced, this, &ScriptEditorDesk::work);
     connect(&m_source, &ScriptSource::said, this, &ScriptEditorDesk::say);
     connect(&m_target, &TargetModel::changed, this, &ScriptEditorDesk::work);
     connect(&m_checks, &ChecksModel::changed, this, &ScriptEditorDesk::work);
-    connect(&m_live, &CommandOutput::changed, this,
-            [this]
-            {
-                ScriptDesk::ranOn(*this, m_live.results());
-                emit changed();
-            });
+    const auto onChanged = [this]
+    {
+        ScriptDesk::ranOn(*this, m_live.results());
+        emit changed();
+    };
+
+    connect(&m_live, &CommandOutput::changed, this, onChanged);
     connect(&m_board, &ResultsBoard::keyWanted, core->client(), &QtFleetClient::keyWanted);
-    connect(core->client(), &QtFleetClient::keysChanged, &m_board,
-            [this](bool given)
-            {
-                if (given)
-                {
-                    m_board.keysCame();
-                }
-            });
+    const auto onKeysChanged = [this](bool given)
+    {
+        if (given)
+        {
+            m_board.keysCame();
+        }
+    };
+
+    connect(core->client(), &QtFleetClient::keysChanged, &m_board, onKeysChanged);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &ScriptEditorDesk::look);
     connect(core->session(), &SessionController::changed, this, &ScriptEditorDesk::changed);
     connect(core->privateScripts(), &PrivateScripts::changed, this, &ScriptEditorDesk::changed);
@@ -80,8 +86,6 @@ void ScriptEditorDesk::look()
     m_selection = desk() ? desk()->selectedMachines() : QStringList();
     emit changed();
 }
-
-// ---- what ScriptDesk asks for ---------------------------------------------------------------------------------------
 
 void ScriptEditorDesk::choose(const QStringList& machines)
 {
@@ -143,8 +147,6 @@ void ScriptEditorDesk::forget()
     dismiss();
     emit changed();
 }
-
-// ---- who, and the limits --------------------------------------------------------------------------------------------
 
 QString ScriptEditorDesk::reach() const
 {
@@ -250,8 +252,6 @@ void ScriptEditorDesk::setLimits(const Script& s)
     m_checks.setText(LimitsText::checks(s)); // its change measures all of it
 }
 
-// ---- what can be said about it --------------------------------------------------------------------------------------
-
 void ScriptEditorDesk::work()
 {
     m_soon.stop();
@@ -275,8 +275,8 @@ void ScriptEditorDesk::measure()
     c.machines = t.machines;
     c.hostGroups = t.groups;
     m_bytes = qsizetype(c.script.body.size());
-    const double text = double(m_bytes) / Script::kMaxBody,
-                 whole = double(fleet::CommandCodec::encode(c).size()) / fleet::CommandCodec::kMaxPayloadBytes;
+    const double text = double(m_bytes) / Script::kMaxBody;
+    const double whole = double(fleet::CommandCodec::encode(c).size()) / fleet::CommandCodec::kMaxPayloadBytes;
     m_full = int(std::ceil(qMax(text, whole) * 100));
 }
 
@@ -336,35 +336,38 @@ void ScriptEditorDesk::goToWarning(const QString& key)
 void ScriptEditorDesk::checkSyntax()
 {
     say(tr("Checking…"), Tone::Neutral);
-    m_checking.start(
-        [this, id = m_source.interpreter().toStdString(),
-         text = m_source.body().toStdString()](const std::atomic<bool>& cancelled)
+    auto err = [this, id = m_source.interpreter().toStdString(),
+                text = m_source.body().toStdString()](const std::atomic<bool>& cancelled)
+    {
+        const auto l1 = [&cancelled]
         {
-            const auto r = fleet::ScriptSyntax::check(id, text,
-                                                      [&cancelled]
-                                                      {
-                                                          return cancelled.load();
-                                                      });
-            return BackgroundJob::Finish(
-                [this, r]
-                {
-                    using S = fleet::ScriptSyntax::State;
+            return cancelled.load();
+        };
 
-                    const QString first = q(r.text).section(u'\n', 0, 1);
-                    if (r.state == S::Ok)
-                    {
-                        say(tr("Syntax OK, says %1 on this computer.").arg(q(r.checker)), Tone::Success);
-                    }
-                    else if (r.state == S::Problems)
-                    {
-                        say(QStringLiteral("%1: %2").arg(q(r.checker), first), Tone::Danger);
-                    }
-                    else
-                    {
-                        say(tr("Not checked. %1").arg(first), Tone::Neutral);
-                    }
-                });
-        });
+        const auto r = fleet::ScriptSyntax::check(id, text, l1);
+        auto l2 = [this, r]
+        {
+            using S = fleet::ScriptSyntax::State;
+
+            const QString first = q(r.text).section(u'\n', 0, 1);
+            if (r.state == S::Ok)
+            {
+                say(tr("Syntax OK, says %1 on this computer.").arg(q(r.checker)), Tone::Success);
+            }
+            else if (r.state == S::Problems)
+            {
+                say(QStringLiteral("%1: %2").arg(q(r.checker), first), Tone::Danger);
+            }
+            else
+            {
+                say(tr("Not checked. %1").arg(first), Tone::Neutral);
+            }
+        };
+
+        return BackgroundJob::Finish(std::move(l2));
+    };
+
+    m_checking.start(std::move(err));
 }
 
 QStringList ScriptEditorDesk::tabs() const
@@ -386,8 +389,6 @@ void ScriptEditorDesk::setTab(int tab)
     m_tab = tab;
     emit changed();
 }
-
-// ---- running --------------------------------------------------------------------------------------------------------
 
 QString ScriptEditorDesk::role() const
 {

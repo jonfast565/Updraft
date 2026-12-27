@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SoftwareIcons.h                                                                     |
+// | Description: The pictures of the catalogue's packages, each fetched from the update source when  |
+// |              somebody first looks at it, and kept in a folder.                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/base/Time.h"
@@ -13,8 +20,9 @@
 namespace updraft::agent
 {
 
-// The pictures of the catalogue's packages, each fetched from the update source when somebody first looks at it, and kept in a folder. The
-// catalogue names them by SHA-256, so what is kept needs no signature of its own. Nothing here decodes one.
+// The pictures of the catalogue's packages, each fetched from the update source when somebody first looks at it, and
+// kept in a folder. The catalogue names them by SHA-256, so what is kept needs no signature of its own. Nothing here
+// decodes one.
 class UPDRAFT_AGENT_EXPORT SoftwareIcons
 {
 public:
@@ -42,7 +50,8 @@ private:
     void fetched(const std::string& hash, const base::Result<FetchedFile>& f);
     void makeRoom() const;
 
-    std::string m_folder, m_beside;
+    std::string m_folder;
+    std::string m_beside;
     Fetch m_fetch;
     Came m_came;
     std::set<std::string> m_running;

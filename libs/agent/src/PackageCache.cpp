@@ -1,4 +1,5 @@
 #include "updraft/agent/PackageCache.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/Version.h"
 
@@ -49,7 +50,8 @@ void PackageCache::prune(const std::string& product, const std::vector<std::stri
         }
     }
 
-    const std::string head = product + '-', tail = '-' + m_platform + ".upkg";
+    const std::string head = product + '-';
+    const std::string tail = '-' + m_platform + ".upkg";
 
     struct File
     {
@@ -87,11 +89,13 @@ void PackageCache::prune(const std::string& product, const std::vector<std::stri
         files.push_back({ it->path(), it->last_write_time(ec) });
     }
 
-    std::sort(files.begin(), files.end(),
-              [](const File& a, const File& b)
-              {
-                  return a.time > b.time;
-              }); // newest first
+    const auto byTime = [](const File& a, const File& b)
+    {
+        return a.time > b.time;
+    };
+
+    std::ranges::sort(files,
+                      byTime); // newest first
 
     const std::size_t extra = std::size_t(std::max(0, keepPackages - int(kept.size())));
     for (std::size_t i = extra; i < files.size(); ++i)

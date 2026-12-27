@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VmFolder.h                                                                          |
+// | Description: The folder made for one virtual machine, removed only when the mark inside names    |
+// |              that machine.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The folder the agent makes for one VM (libvirt and Hyper-V leave a deleted VM's disks behind). A mark inside names the
-// VM it belongs to, and only a folder with the right mark is ever removed.
+// The folder the agent makes for one VM (libvirt and Hyper-V leave a deleted VM's disks behind). A mark inside names
+// the VM it belongs to, and only a folder with the right mark is ever removed.
 
 #include "updraft/agent/Export.h"
 

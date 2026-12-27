@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemContext.h                                                                     |
+// | Description: Every system location the interpreter touches (built-in path variables and the      |
+// |              env-var backends) comes from here, so tests can point all of it at a temporary      |
+// |              root.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 

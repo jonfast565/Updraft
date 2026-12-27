@@ -1,12 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApprovalBench.h                                                                     |
+// | Description: A server that hands out a folder, and the fleet whose root is somewhere else.       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A fleet server that signs, the folder it hands out, and the fleet whose root is somewhere else, for the suites.
 #include "../accounts/AccountsServer.h"
-#include "TestFleet.h"
-#include "Files.h"
+#include "support/TempDir.h"
+#include "support/TestFleet.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/RenewalRound.h"
+#include "updraft/publish/Destination.h"
 #include "updraft/publish/PolicyPublisher.h"
+#include "updraft/publish/TrustFiles.h"
 
 #include <algorithm>
 #include <functional>
@@ -20,8 +28,11 @@ namespace updraft::test
 struct ApprovalBench
 {
     test::TempDir dir;
-    std::string updates = dir.path() + "/updates", keys = dir.path() + "/signer", rootFile = dir.path() + "/root.pem",
-                tokens = dir.path() + "/fleet.sqlite", admin;
+    std::string updates = dir.path() + "/updates";
+    std::string keys = dir.path() + "/signer";
+    std::string rootFile = dir.path() + "/root.pem";
+    std::string tokens = dir.path() + "/fleet.sqlite";
+    std::string admin;
     TestFleet fleet;
     std::string alex = fleet.person("alex", { "release", "policy" });
     std::string approveAs = "server-berlin";
@@ -131,15 +142,16 @@ struct ApprovalBench
 
     void admit(int lasts = 90)
     {
-        const auto a = atTheRoot(
-            [&](const certs::RenewalRound& r, certs::TrustEditor& e)
-            {
-                REQUIRE(r.requests.size() == 1);
-                UPDRAFT_COMPARE(e.add(r.requests[0].request(),
-                                      { Account::Kind::Service, "Berlin", { "policy", "settings", "software" }, {} },
-                                      days(lasts)),
-                                std::string());
-            });
+        const auto l1 = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
+        {
+            REQUIRE(r.requests.size() == 1);
+            UPDRAFT_COMPARE(e.add(r.requests[0].request(),
+                                  { Account::Kind::Service, "Berlin", { "policy", "settings", "software" }, {} },
+                                  days(lasts)),
+                            std::string());
+        };
+
+        const auto a = atTheRoot(l1);
         REQUIRE_MESSAGE(a.status == 200, a.text);
     }
 
@@ -196,11 +208,12 @@ struct ApprovalBench
     bool recorded(const std::string& event, const std::string& part)
     {
         const base::Json entries = s->call("GET", "/admin/audit?limit=200", admin).body["entries"];
-        return std::any_of(entries.array().begin(), entries.array().end(),
-                           [&](const base::Json& e)
-                           {
-                               return e["event"].asString() == event && base::Text::contains(e.dump(), part);
-                           });
+        const auto matches = [&](const base::Json& e)
+        {
+            return e["event"].asString() == event && base::Text::contains(e.dump(), part);
+        };
+
+        return std::any_of(entries.array().begin(), entries.array().end(), matches);
     }
 };
 

@@ -1,10 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AuditLog.h                                                                          |
+// | Description: The server's own record of what admins asked it and what it did: commands and rules |
+// |              taken or refused, script texts and output read, requests turned away, sweeps.       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FleetTrust.h"
 #include "updraft/accounts/AccountEvent.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
+#include "updraft/fleet/AuditPage.h"
+#include "updraft/fleet/AuditQuery.h"
 
 #include <cstdint>
 #include <functional>
@@ -14,11 +23,13 @@
 #include <string_view>
 #include <vector>
 
-// The server's own record of what admins asked it and what it did: commands and rules taken or refused, script texts and
-// output read, requests turned away, sweeps. It only ever adds entries; the sweep removes old ones (--keep-audit-days).
-// Who acted is a user name, or "shared admin token". No tokens, script text or output go in, and no addresses.
+// The server's own record of what admins asked it and what it did: commands and rules taken or refused, script texts
+// and output read, requests turned away, sweeps. It only ever adds entries; the sweep removes old ones
+// (--keep-audit-days). Who acted is a user name, or "shared admin token". No tokens, script text or output go in, and
+// no addresses.
 //
-//   GET /admin/audit?after=N&limit=M   -> {"entries":[{id, ts, event, outcome, subject, detail}], "next", "first", "more",
+//   GET /admin/audit?after=N&limit=M   -> {"entries":[{id, ts, event, outcome, subject, detail}], "next", "first",
+//   "more",
 //                                          "source":"server", "verified":false, "kept_days"?}   (AuditQuery, AuditPage)
 class AuditLog
 {
@@ -26,8 +37,8 @@ public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
     using Sink = std::function<void(const updraft::fleet::AuditEntry&)>;
-    // What a refusal is about. Each group has its own limit, so strangers and misconfigured agents cannot crowd out what
-    // happens to a real admin.
+    // What a refusal is about. Each group has its own limit, so strangers and misconfigured agents cannot crowd out
+    // what happens to a real admin.
     enum class Refusal
     {
         Machine,
@@ -57,7 +68,8 @@ public:
 
     void commandPushed(std::string_view envelope, TimePoint now) { command("command-pushed", envelope, {}, now); }
 
-    // command-waiting, command-cosigned or command-declined; `secondKey` is the fingerprint the envelope does not hold yet.
+    // command-waiting, command-cosigned or command-declined; `secondKey` is the fingerprint the envelope does not hold
+    // yet.
     void command(const std::string& event, std::string_view envelope, const std::string& secondKey, TimePoint now);
     void commandRefused(const std::string& reason, TimePoint now);
     void rulesChanged(const Json& before, const Json& after, TimePoint now); // two {"rules":[...]}

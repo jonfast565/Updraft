@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetTray.h                                                                         |
+// | Description: The console's tray / menu-bar item.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
@@ -68,7 +74,12 @@ signals:
 private:
     QSystemTrayIcon m_tray;
     QMenu m_menu;
-    QAction *m_status, *m_signIn, *m_attention, *m_send, *m_refresh, *m_mute;
+    QAction* m_status;
+    QAction* m_signIn;
+    QAction* m_attention;
+    QAction* m_send;
+    QAction* m_refresh;
+    QAction* m_mute;
     State m_state = State::NotConnected;
 };
 

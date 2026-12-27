@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Record.h                                                                            |
+// | Description: One OSV record, as far as it says which versions are affected.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/osv/Export.h"
@@ -35,12 +41,14 @@ struct UPDRAFT_OSV_EXPORT Record
 
     struct Affected
     {
-        std::string ecosystem, name;
+        std::string ecosystem;
+        std::string name;
         std::vector<Range> ranges;
         std::vector<std::string> versions;
     };
 
-    std::string id, modified;
+    std::string id;
+    std::string modified;
     bool withdrawn = false;
     std::vector<Affected> affected;
 

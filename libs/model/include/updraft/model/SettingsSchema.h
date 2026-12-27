@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingsSchema.h                                                                    |
+// | Description: The settings of a machine that the fleet decides, by their names in agent.json      |
+// |              ("scripts.enabled").                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,16 +19,21 @@
 namespace updraft
 {
 
-// The settings of a machine that the fleet decides, by their names in agent.json ("scripts.enabled"). This table is the only place that says
-// which there are, what they may hold, and whose signature each one needs. What is not in it stays in the machine's own file.
+// The settings of a machine that the fleet decides, by their names in agent.json ("scripts.enabled"). This table is the
+// only place that says which there are, what they may hold, and whose signature each one needs. What is not in it stays
+// in the machine's own file.
 class UPDRAFT_MODEL_EXPORT SettingsSchema
 {
 public:
     enum class Part
     {
         Everyday, // the fleet server may sign it (right `settings`)
-        Protected, // it names a program, a path or where software comes from, so it could run code: a person signs (`protected-settings`)
-        Software // which packages of the catalogue are put on it: whoever signs the catalogue (`software`). No agent.json holds these
+        // it names a program, a path or where software comes from, so it could run code: a person signs
+        // (`protected-settings`)
+        Protected,
+        // which packages of the catalogue are put on it: whoever signs the catalogue (`software`). No agent.json holds
+        // these
+        Software
     };
     enum class Type
     {
@@ -37,7 +50,9 @@ public:
         const char* path;
         Part part;
         Type type;
-        std::int64_t least = 0, most = 0;      // Number: its limits; Text: at most this many characters
+        // Number: its limits; Text: at most this many characters
+        std::int64_t least = 0;
+        std::int64_t most = 0;
         std::vector<std::string> choices = {}; // Choice, and Texts when only certain words may be in it
         bool byName = false;                   // Object: layers are laid over each other entry by entry, not as a whole
     };
@@ -62,6 +77,10 @@ public:
     // A lock names a setting or a group of them ("scripts", "report.telemetry"), "*" all of them.
     static bool validLock(std::string_view lock);
     static bool locked(std::string_view path, const std::vector<std::string>& locks);
+
+private:
+    static std::string walk(const base::Json& settings, const std::string& before,
+                            const std::function<std::string(const SettingsSchema::Entry&, const base::Json&)>& each);
 };
 
 } // namespace updraft

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackageCache.h                                                                      |
+// | Description: The agent's downloaded packages: <dir>/<product>-<version>-<platform>.upkg (paths   |
+// |              are UTF-8).                                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 
@@ -21,7 +28,8 @@ public:
     void prune(const std::string& product, const std::vector<std::string>& keep, int keepPackages) const;
 
 private:
-    std::string m_dir, m_platform;
+    std::string m_dir;
+    std::string m_platform;
 };
 
 } // namespace updraft::agent

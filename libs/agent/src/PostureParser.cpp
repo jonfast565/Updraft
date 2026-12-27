@@ -1,5 +1,7 @@
 #include "updraft/agent/PostureParser.h"
 
+#include "updraft/agent/PostureFact.h"
+
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -13,8 +15,12 @@ using base::Text;
 namespace
 {
 
+const PostureFact kUnreadable = PostureFact::unknown("output");
+
+} // namespace
+
 // The non-empty lines, trimmed.
-std::vector<std::string> linesOf(std::string_view text)
+std::vector<std::string> PostureParser::linesOf(std::string_view text)
 {
     std::vector<std::string> out;
 
@@ -29,7 +35,7 @@ std::vector<std::string> linesOf(std::string_view text)
     return out;
 }
 
-std::vector<std::string> words(std::string_view line)
+std::vector<std::string> PostureParser::words(std::string_view line)
 {
     std::vector<std::string> out;
 
@@ -45,7 +51,8 @@ std::vector<std::string> words(std::string_view line)
 }
 
 // The number between `before` and `after` in `s`; the text around it must be there too.
-std::optional<std::int64_t> numberBetween(std::string_view s, std::string_view before, std::string_view after)
+std::optional<std::int64_t> PostureParser::numberBetween(std::string_view s, std::string_view before,
+                                                         std::string_view after)
 {
     const std::size_t a = s.find(before);
 
@@ -65,12 +72,6 @@ std::optional<std::int64_t> numberBetween(std::string_view s, std::string_view b
 
     return n;
 }
-
-const PostureFact kUnreadable = PostureFact::unknown("output");
-
-} // namespace
-
-// ---------------------------------------------------------------- macOS
 
 // The state line, then possibly progress or deferral lines. While it still encrypts the disk is not protected yet: off,
 // as BitLocker counts it.
@@ -203,8 +204,6 @@ PostureFact PostureParser::gatekeeper(std::string_view text)
     return kUnreadable;
 }
 
-// ---------------------------------------------------------------- Linux
-
 // "36 35 253:0 / / rw,relatime shared:1 - ext4 /dev/mapper/root rw": the last mount on / is the one in use.
 std::optional<PostureParser::Mount> PostureParser::rootMount(std::string_view mountinfo)
 {
@@ -213,7 +212,7 @@ std::optional<PostureParser::Mount> PostureParser::rootMount(std::string_view mo
     for (const std::string& line : linesOf(mountinfo))
     {
         const std::vector<std::string> w = words(line);
-        const auto dash = std::find(w.begin(), w.end(), "-");
+        const auto dash = std::ranges::find(w, "-");
 
         if (w.size() < 7 || w[4] != "/" || dash - w.begin() < 6 || w.end() - dash < 3)
         {
@@ -260,7 +259,8 @@ std::optional<bool> PostureParser::ufwEnabled(std::string_view conf)
 }
 
 // One "hook input" chain. It protects when what no rule accepted is dropped: by its policy, or by a rule with no
-// condition, and no rule before that accepts everything. Other rules (a ban list, a jump) may or may not add up to a firewall, which is not guessed at.
+// condition, and no rule before that accepts everything. Other rules (a ban list, a jump) may or may not add up to a
+// firewall, which is not guessed at.
 PostureFact PostureParser::inputChain(std::string_view header, std::string_view rules)
 {
     const bool dropped = Text::contains(header, "policy drop;");
@@ -296,7 +296,9 @@ PostureFact PostureParser::inputChain(std::string_view header, std::string_view 
 
 PostureFact PostureParser::nftRuleset(std::string_view text)
 {
-    std::string family, header, rules;
+    std::string family;
+    std::string header;
+    std::string rules;
     int depth = 0;
     bool inChain = false;
     PostureFact found = PostureFact::onOff(false);
@@ -309,7 +311,7 @@ PostureFact PostureParser::nftRuleset(std::string_view text)
         }
 
         const int before = depth;
-        depth += int(std::count(line.begin(), line.end(), '{')) - int(std::count(line.begin(), line.end(), '}'));
+        depth += int(std::ranges::count(line, '{')) - int(std::ranges::count(line, '}'));
 
         if (depth < 0 || (before == 0 && !line.starts_with("table ")))
         {
@@ -378,7 +380,9 @@ PostureFact PostureParser::needsRestarting(int exitCode, std::string_view text)
 // agree, which a cut-off output does not. What is held back waits too, so it counts.
 PostureFact PostureParser::aptSimulation(std::string_view text)
 {
-    std::optional<std::int64_t> upgraded, added, held;
+    std::optional<std::int64_t> upgraded;
+    std::optional<std::int64_t> added;
+    std::optional<std::int64_t> held;
     std::int64_t steps = 0;
 
     for (const std::string& line : linesOf(text))
@@ -448,8 +452,6 @@ std::optional<std::int64_t> PostureParser::bootSeconds(std::string_view procStat
     return std::nullopt;
 }
 
-// ---------------------------------------------------------------- Windows
-
 // 1 = encrypted in full, with its key protected. 0 also covers a suspended or half-done one. 2 = locked, cannot tell.
 PostureFact PostureParser::bitLocker(std::optional<std::int64_t> protectionStatus)
 {
@@ -472,20 +474,22 @@ PostureFact PostureParser::windowsFirewall(std::optional<bool> domain, std::opti
 {
     const std::optional<bool> all[] = { domain, privateNet, publicNet };
 
-    if (std::any_of(std::begin(all), std::end(all),
-                    [](auto p)
-                    {
-                        return p && !*p;
-                    }))
+    const auto matches = [](auto p)
+    {
+        return p && !*p;
+    };
+
+    if (std::any_of(std::begin(all), std::end(all), matches))
     {
         return PostureFact::onOff(false);
     }
 
-    if (std::any_of(std::begin(all), std::end(all),
-                    [](auto p)
-                    {
-                        return !p;
-                    }))
+    const auto files = [](auto p)
+    {
+        return !p;
+    };
+
+    if (std::any_of(std::begin(all), std::end(all), files))
     {
         return PostureFact::unknown("failed");
     }

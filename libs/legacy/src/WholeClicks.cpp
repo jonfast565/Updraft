@@ -15,7 +15,8 @@ std::vector<InputEvent> WholeClicks::take(const InputEvent& e)
         return { e };
     }
 
-    const bool full = m_held.size() >= kMost, move = e.kind == Kind::Move;
+    const bool full = m_held.size() >= kMost;
+    const bool move = e.kind == Kind::Move;
     if (full && move && m_held.back().kind == Kind::Move)
     {
         m_held.back() = e;

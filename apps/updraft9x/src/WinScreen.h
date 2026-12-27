@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WinScreen.h                                                                         |
+// | Description: The main screen of an old Windows for a desktop session: read with GDI, a strip at  |
+// |              a time.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "ShareWindows.h"
+#include "ShareBanner.h"
 #include "WinInput.h"
 #include "updraft/legacy/Screen.h"
 

@@ -1,8 +1,12 @@
 #include "updraft/rollout/Evidence.h"
 
+#include "updraft/rollout/Answer.h"
+#include "updraft/rollout/Observation.h"
+
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Version.h"
+#include "updraft/rollout/Members.h"
 
 #include <algorithm>
 #include <set>
@@ -44,7 +48,8 @@ Answer Evidence::versionAnswer(const Plan& p, const Json& r, const Inventory& in
         }
     }
 
-    const std::string &outcome = r["outcome"].asString(), &code = r["code"].asString();
+    const std::string& outcome = r["outcome"].asString();
+    const std::string& code = r["code"].asString();
 
     if (code == "cancelled")
     {
@@ -76,8 +81,8 @@ Answer Evidence::versionAnswer(const Plan& p, const Json& r, const Inventory& in
     const auto have = m->products.find(p.version->product);
     if (have != m->products.end())
     {
-        const auto installed = base::Version::parse(have->second.installed),
-                   want = base::Version::parse(p.version->version);
+        const auto installed = base::Version::parse(have->second.installed);
+        const auto want = base::Version::parse(p.version->version);
         if (!installed || !want || *installed != *want)
         {
             a.detail = "no longer on this version";
@@ -95,7 +100,8 @@ Answer Evidence::commandAnswer(const Plan& p, const Json& r, const Inventory& in
     Answer a;
     a.machine = r["machine"].asString();
     a.ring = p.ringOf(r["command"].asString(), a.machine);
-    const std::string &outcome = r["outcome"].asString(), &code = r["code"].asString();
+    const std::string& outcome = r["outcome"].asString();
+    const std::string& code = r["code"].asString();
 
     if (outcome == "refused")
     {

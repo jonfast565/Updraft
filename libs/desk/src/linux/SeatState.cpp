@@ -22,7 +22,8 @@ std::string SeatState::session(std::string_view seat)
 
 SessionState SeatState::judge(std::string_view properties)
 {
-    bool person = false, locked = false;
+    bool person = false;
+    bool locked = false;
 
     for (const std::string& line : base::Text::split(properties, '\n'))
     {

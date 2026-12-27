@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DnsmasqConfig.h                                                                     |
+// | Description: The text files dnsmasq reads, and its log, as pure functions.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/boot_net/BootHost.h"
 #include "updraft/boot_net/BootNetwork.h"
+#include "updraft/boot_net/DhcpLease.h"
 #include "updraft/boot_net/Export.h"
 
 #include <optional>
@@ -10,19 +18,16 @@
 namespace updraft::boot_net
 {
 
-// A line of dnsmasq's log about a lease it handed out.
-struct UPDRAFT_BOOT_NET_EXPORT DhcpLease
-{
-    std::string mac, address, hostname;
-};
-
 // The text files dnsmasq reads, and its log, as pure functions.
 class UPDRAFT_BOOT_NET_EXPORT DnsmasqConfig
 {
 public:
     struct Paths
     {
-        std::string hostsFile, tftpRoot, leaseFile, pidFile;
+        std::string hostsFile;
+        std::string tftpRoot;
+        std::string leaseFile;
+        std::string pidFile;
     };
 
     static std::string text(const BootNetwork& n, const Paths& p);

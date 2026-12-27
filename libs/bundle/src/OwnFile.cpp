@@ -30,26 +30,29 @@ bool OwnFile::validPattern(const std::string& p)
 
     const fs::path path = Fs::path(p);
 
-    const std::string name = Fs::utf8(path.filename()), dir = Fs::utf8(path.parent_path());
+    const std::string name = Fs::utf8(path.filename());
+    const std::string dir = Fs::utf8(path.parent_path());
     if (name.empty() || dir.find_first_of("*?") != std::string::npos)
     {
         return false;
     }
 
-    if (std::any_of(p.begin(), p.end(),
-                    [](char c)
-                    {
-                        return static_cast<unsigned char>(c) < 0x20;
-                    }))
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20;
+    };
+
+    if (std::any_of(p.begin(), p.end(), matches))
     {
         return false;
     }
 
-    return std::none_of(path.begin(), path.end(),
-                        [](const fs::path& part)
-                        {
-                            return part == ".." || part == ".";
-                        });
+    const auto l1 = [](const fs::path& part)
+    {
+        return part == ".." || part == ".";
+    };
+
+    return std::none_of(path.begin(), path.end(), l1);
 }
 
 bool OwnFile::under(const std::string& dir, const std::string& never)
@@ -60,7 +63,8 @@ bool OwnFile::under(const std::string& dir, const std::string& never)
     }
 
     std::error_code ec;
-    const fs::path d = fs::weakly_canonical(Fs::path(dir), ec), n = fs::weakly_canonical(Fs::path(never), ec);
+    const fs::path d = fs::weakly_canonical(Fs::path(dir), ec);
+    const fs::path n = fs::weakly_canonical(Fs::path(never), ec);
     return std::mismatch(n.begin(), n.end(), d.begin(), d.end()).first == n.end();
 }
 
@@ -108,11 +112,12 @@ std::vector<std::string> OwnFile::find(const std::string& pattern, const std::st
         }
     }
 
-    std::sort(found.begin(), found.end(),
-              [](const auto& a, const auto& b)
-              {
-                  return a.first != b.first ? a.first > b.first : a.second < b.second;
-              });
+    const auto isBefore = [](const auto& a, const auto& b)
+    {
+        return a.first != b.first ? a.first > b.first : a.second < b.second;
+    };
+
+    std::sort(found.begin(), found.end(), isBefore);
     std::vector<std::string> out;
 
     for (auto& f : found)

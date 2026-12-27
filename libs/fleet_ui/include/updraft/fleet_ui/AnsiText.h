@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AnsiText.h                                                                          |
+// | Description: What a program printed for a terminal, read piece by piece: its colours and bold    |
+// |              are kept, "\r" writes the line again, and every other sequence and control          |
+// |              character is left out.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
@@ -7,9 +15,9 @@
 namespace updraft::fleet_ui
 {
 
-// What a program printed for a terminal, read piece by piece: its colours and bold are kept, "\r" writes the line again, and every
-// other sequence and control character is left out. A sequence may be cut in two by the end of a piece. It comes from a machine, so
-// nothing in it can do more than colour its own text.
+// What a program printed for a terminal, read piece by piece: its colours and bold are kept, "\r" writes the line
+// again, and every other sequence and control character is left out. A sequence may be cut in two by the end of a
+// piece. It comes from a machine, so nothing in it can do more than colour its own text.
 class UPDRAFT_FLEET_UI_EXPORT AnsiText
 {
 public:
@@ -47,7 +55,8 @@ private:
     In m_in = In::Text;
     QString m_numbers;
     int m_color = kPlain;
-    bool m_bold = false, m_return = false;
+    bool m_bold = false;
+    bool m_return = false;
 };
 
 } // namespace updraft::fleet_ui

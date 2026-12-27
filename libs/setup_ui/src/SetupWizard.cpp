@@ -1,27 +1,13 @@
 #include "updraft/setup_ui/SetupWizard.h"
 
+#include "Picture.h"
+
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QHash>
 
 namespace updraft::setup_ui
 {
-
-namespace
-{
-
-// The publisher's pictures come with the package.
-class Picture
-{
-public:
-    static QImage of(const setup::SetupSession& s, const std::string& name)
-    {
-        const std::string file = s.payloadFile(name);
-        return file.empty() ? QImage() : QImage(SetupWords::q(file));
-    }
-};
-
-} // namespace
 
 SetupWizard::SetupWizard(setup::SetupSession& session, Mode mode, QObject* parent)
     : QObject(parent),
@@ -174,14 +160,15 @@ void SetupWizard::add(SetupPage* page)
 {
     m_pages << page;
     connect(page, &SetupPage::changed, this, &SetupWizard::changed);
-    connect(page, &SetupPage::left, this,
-            [this, page]
-            {
-                if (page == this->page())
-                {
-                    go(m_index + 1);
-                }
-            });
+    auto onLeft = [this, page]
+    {
+        if (page == this->page())
+        {
+            go(m_index + 1);
+        }
+    };
+
+    connect(page, &SetupPage::left, this, std::move(onLeft));
 }
 
 void SetupWizard::setTitle(const QString& title)

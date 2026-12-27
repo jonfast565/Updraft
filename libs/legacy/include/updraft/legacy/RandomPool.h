@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RandomPool.h                                                                        |
+// | Description: Random numbers for https connections on systems that have none of their own.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
 
@@ -10,10 +16,10 @@
 namespace updraft::legacy
 {
 
-// Random numbers for https connections on systems that have none of their own. Many small things nobody else knows are hashed
-// together (BLAKE2b), and ChaCha20 makes the numbers from that. Never for keys that last: signing keys are made elsewhere
-// (tools/oldsystems/check_no_keys.py). If it were guessed, someone could read a download, not change it: the publisher's
-// signature and the SHA-256 do not depend on it.
+// Random numbers for https connections on systems that have none of their own. Many small things nobody else knows are
+// hashed together (BLAKE2b), and ChaCha20 makes the numbers from that. Never for keys that last: signing keys are made
+// elsewhere (tools/oldsystems/check_no_keys.py). If it were guessed, someone could read a download, not change it: the
+// publisher's signature and the SHA-256 do not depend on it.
 class UPDRAFT_LEGACY_EXPORT RandomPool
 {
 public:

@@ -1,9 +1,10 @@
 #include "updraft/packager_ui/PackagerDesk.h"
 
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/packager/Platforms.h"
 #include "updraft/packager/Recognizer.h"
-#include "updraft/publish/PolicyPublisher.h"
+#include "updraft/publish/Destination.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -22,24 +23,19 @@ using packager::Recipe;
 using ui_style::BackgroundJob;
 using ui_style::Tone;
 
-namespace
-{
-
-QString qs(const std::string& s)
+QString PackagerDesk::qs(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-QString repoSetting(const std::string& product)
+QString PackagerDesk::repoSetting(const std::string& product)
 {
     return QStringLiteral("packager/repos/") + qs(product);
 } // each product has its own
 
-QString appSetting(const QString& app)
+QString PackagerDesk::appSetting(const QString& app)
 {
     return QStringLiteral("packager/apps/") + app;
-}
-
 }
 
 PackagerDesk::PackagerDesk(QObject* parent)
@@ -55,12 +51,14 @@ PackagerDesk::PackagerDesk(QObject* parent)
     connect(&m_recipe, &RecipeModel::changed, this, &PackagerDesk::changed);
     connect(&m_output, &OutputModel::changed, this, &PackagerDesk::changed);
     connect(&m_job, &BackgroundJob::step, this, &PackagerDesk::told);
+    const auto onCommitted = [this]
+    {
+        m_stoppable = false;
+        emit progressChanged();
+    };
+
     connect(&m_job, &BackgroundJob::committed, this,
-            [this]
-            {
-                m_stoppable = false;
-                emit progressChanged();
-            }); // half a release on GitHub helps nobody
+            onCommitted); // half a release on GitHub helps nobody
     connect(&m_job, &BackgroundJob::finished, this, &PackagerDesk::settle);
 }
 
@@ -83,8 +81,6 @@ void PackagerDesk::setPick(PathPicker::Ask pick)
     m_pick = pick;
     m_output.setPick(std::move(pick));
 }
-
-// ---- a file goes in ----
 
 void PackagerDesk::chooseFile()
 {
@@ -114,11 +110,12 @@ void PackagerDesk::chooseFolder()
 
 bool PackagerDesk::takes(const QList<QUrl>& dragged) const
 {
-    return !busy() && std::any_of(dragged.begin(), dragged.end(),
-                                  [](const QUrl& u)
-                                  {
-                                      return u.isLocalFile();
-                                  });
+    const auto isLocalFile = [](const QUrl& u)
+    {
+        return u.isLocalFile();
+    };
+
+    return !busy() && std::ranges::any_of(dragged, isLocalFile);
 }
 
 void PackagerDesk::drop(const QList<QUrl>& dragged)
@@ -128,11 +125,12 @@ void PackagerDesk::drop(const QList<QUrl>& dragged)
         return;
     }
 
-    const auto first = std::find_if(dragged.begin(), dragged.end(),
-                                    [](const QUrl& u)
-                                    {
-                                        return u.isLocalFile();
-                                    });
+    const auto isLocalFile = [](const QUrl& u)
+    {
+        return u.isLocalFile();
+    };
+
+    const auto first = std::ranges::find_if(dragged, isLocalFile);
     open(first->toLocalFile());
 
     if (dragged.size() > 1)
@@ -151,22 +149,24 @@ void PackagerDesk::open(const QString& path)
     startOver();
     m_path = QDir::cleanPath(path); // a dropped folder ends in a slash
     begin(Looking, tr("Looking at %1").arg(QFileInfo(m_path).fileName()));
-    m_job.start(
-        [this, file = m_path.toStdString()]
+    auto replace = [this, file = m_path.toStdString()]
+    {
+        std::string why;
+        const auto cancelled = [this]
         {
-            std::string why;
-            const auto found = packager::Recognizer(
-                                   [this]
-                                   {
-                                       return m_job.cancelled();
-                                   })
-                                   .look(file, &why);
-            return std::function<void()>(
-                [this, found, why]
-                {
-                    took(found, qs(why));
-                });
-        });
+            return m_job.cancelled();
+        };
+
+        const auto found = packager::Recognizer(cancelled).look(file, &why);
+        auto l1 = [this, found, why]
+        {
+            took(found, qs(why));
+        };
+
+        return std::function<void()>(std::move(l1));
+    };
+
+    m_job.start(std::move(replace));
 }
 
 void PackagerDesk::took(const std::optional<Finding>& found, const QString& why)
@@ -216,11 +216,10 @@ void PackagerDesk::putAway()
 
     if (!held.empty())
     {
-        m_bin.start([held = std::move(held)] {});
+        auto replace = [held = std::move(held)] {};
+        m_bin.start(std::move(replace));
     }
 }
-
-// ---- what is shown of it ----
 
 QString PackagerDesk::about() const
 {
@@ -286,8 +285,6 @@ void PackagerDesk::say(const QString& text, Tone tone)
     emit messageChanged();
 }
 
-// ---- questions ----
-
 void PackagerDesk::ask(const Question& q)
 {
     m_question = q;
@@ -303,8 +300,6 @@ void PackagerDesk::answer(bool yes)
     }
 }
 
-// ---- a package comes out ----
-
 void PackagerDesk::make()
 {
     if (m_stage != Filling || !whyNot().isEmpty())
@@ -319,8 +314,8 @@ void PackagerDesk::make()
         return start(false);
     }
 
-    const QString title = tr("Publish %1 %2?").arg(qs(r.name), qs(r.version)),
-                  system = qs(Platforms::title(r.platform));
+    const QString title = tr("Publish %1 %2?").arg(qs(r.name), qs(r.version));
+    const QString system = qs(Platforms::title(r.platform));
 
     if (m_output.onServer())
     {
@@ -342,7 +337,8 @@ void PackagerDesk::make()
     });
 }
 
-// Everything the work needs, taken here: the system may ask the person for the key. Nothing, and it says why, without one.
+// Everything the work needs, taken here: the system may ask the person for the key. Nothing, and it says why, without
+// one.
 std::optional<Maker::Order> PackagerDesk::order(bool replace)
 {
     Maker::Order o;
@@ -428,16 +424,18 @@ void PackagerDesk::start(bool replace)
     }
 
     begin(Making, tr("Starting"));
-    m_job.start(
-        [this, order = *o]
+    auto l1 = [this, order = *o]
+    {
+        const auto m = Maker(host()).run(order);
+        auto l2 = [this, order, m]
         {
-            const auto m = Maker(host()).run(order);
-            return std::function<void()>(
-                [this, order, m]
-                {
-                    finish(order, m);
-                });
-        });
+            finish(order, m);
+        };
+
+        return std::function<void()>(std::move(l2));
+    };
+
+    m_job.start(std::move(l1));
 }
 
 // Called on the job's thread, and so is what it holds.
@@ -445,17 +443,16 @@ Maker::Host PackagerDesk::host()
 {
     const auto part = [this](double done)
     {
-        QMetaObject::invokeMethod(
-            this,
-            [this, done]
+        auto l1 = [this, done]
+        {
+            if (m_stage == Making && m_stoppable)
             {
-                if (m_stage == Making && m_stoppable)
-                {
-                    m_progress = done;
-                    emit progressChanged();
-                }
-            },
-            Qt::QueuedConnection);
+                m_progress = done;
+                emit progressChanged();
+            }
+        };
+
+        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
     };
 
     return

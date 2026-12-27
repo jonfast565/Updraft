@@ -97,16 +97,18 @@ void SoftwareIcons::fetched(const std::string& hash, const base::Result<FetchedF
 
 void SoftwareIcons::keepOnly(const std::set<std::string>& named)
 {
-    std::erase_if(m_failed,
-                  [&](const auto& f)
-                  {
-                      return !named.contains(f.first);
-                  });
-    std::erase_if(m_waiting,
-                  [&](const std::string& hash)
-                  {
-                      return !named.contains(hash);
-                  });
+    const auto matches = [&](const auto& f)
+    {
+        return !named.contains(f.first);
+    };
+
+    std::erase_if(m_failed, matches);
+    const auto has = [&](const std::string& hash)
+    {
+        return !named.contains(hash);
+    };
+
+    std::erase_if(m_waiting, has);
     std::error_code ec;
     std::vector<fs::path> gone;
 

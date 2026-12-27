@@ -5,9 +5,10 @@
 #include "updraft/base/Text.h"
 #include "updraft/bundle/BundlePack.h"
 #include "updraft/fleet/Collect.h"
-#include "updraft/package/Tar.h"
-#include "updraft/package/Zstd.h"
-#include "updraft/model/SealedOutput.h"
+#include "updraft/model/SealedFiles.h"
+#include "updraft/package/TarEntry.h"
+#include "updraft/package/TarReader.h"
+#include "updraft/package/ZstdDecompressor.h"
 
 #include <algorithm>
 
@@ -16,14 +17,9 @@ namespace updraft::bundle
 
 using base::Json;
 
-namespace
-{
-
-BundleReader::Bundle no(std::string why)
+BundleReader::Bundle BundleReader::no(std::string why)
 {
     return { {}, {}, std::move(why) };
-}
-
 }
 
 BundleReader::Bundle BundleReader::open(std::string_view base64, std::string_view mySecret, std::string_view command,
@@ -68,8 +64,10 @@ BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string
         return no(std::move(why));
     }
 
-    std::string list, bad;
-    bool first = true, inList = false;
+    std::string list;
+    std::string bad;
+    bool first = true;
+    bool inList = false;
     pkg::TarReader::Handler h;
     h.onEntry = [&](const pkg::TarEntry& e)
     {
@@ -159,18 +157,19 @@ std::string BundleReader::unpack(std::string_view compressed, std::string* tar)
 {
     pkg::ZstdDecompressor zstd;
     bool tooLong = false;
-    const auto err = zstd.feed(compressed,
-                               [&](std::string_view b)
-                               {
-                                   tooLong = std::int64_t(tar->size() + b.size()) > kMaxTar;
+    const auto sink = [&](std::string_view b)
+    {
+        tooLong = std::int64_t(tar->size() + b.size()) > kMaxTar;
 
-                                   if (!tooLong)
-                                   {
-                                       tar->append(b);
-                                   }
+        if (!tooLong)
+        {
+            tar->append(b);
+        }
 
-                                   return !tooLong;
-                               });
+        return !tooLong;
+    };
+
+    const auto err = zstd.feed(compressed, sink);
 
     if (tooLong)
     {
@@ -191,13 +190,13 @@ bool BundleReader::plainPath(const std::string& p)
     }
 
     const std::string name = p.substr(slash + 1);
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+    };
+
     return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\:") == std::string::npos &&
-           base::Text::sanitizeUtf8(name) == name &&
-           std::none_of(name.begin(), name.end(),
-                        [](char c)
-                        {
-                            return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
-                        });
+           base::Text::sanitizeUtf8(name) == name && std::none_of(name.begin(), name.end(), matches);
 }
 
 std::string BundleReader::checkList(const std::string& json, std::string_view command, std::string_view machine,

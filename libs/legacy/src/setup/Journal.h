@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Journal.h                                                                           |
+// | Description: How everything an install changed is put back.                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Ground.h"
 #include "updraft/base/Json.h"
@@ -8,8 +14,8 @@
 namespace updraft::legacy
 {
 
-// How everything an install changed is put back. What will be changed is on the disk before it is changed, so a computer that
-// stops at any point can still go back when it starts again.
+// How everything an install changed is put back. What will be changed is on the disk before it is changed, so a
+// computer that stops at any point can still go back when it starts again.
 class Journal
 {
 public:
@@ -69,7 +75,8 @@ private:
     void clear();
     Ground& m_ground;
     std::string m_folder;
-    int m_records = 0, m_backups = 0;
+    int m_records = 0;
+    int m_backups = 0;
 };
 
 } // namespace updraft::legacy

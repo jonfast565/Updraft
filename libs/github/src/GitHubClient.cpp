@@ -1,89 +1,17 @@
 #include "updraft/github/GitHubClient.h"
 
 #include "HttpGet.h"
+#include "HttpResult.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/github/GitHubApi.h"
 
 namespace updraft
 {
 
 using base::Json;
 using Kind = base::Error::Kind;
-
-RepoRef RepoRef::parse(std::string_view s)
-{
-    const auto parts = base::Text::split(s, '/');
-
-    if (parts.size() != 2)
-    {
-        return {};
-    }
-
-    return { base::Text::trimmed(parts[0]), base::Text::trimmed(parts[1]) };
-}
-
-const ReleaseAsset* Release::asset(std::string_view n) const
-{
-    for (const auto& a : assets)
-    {
-        if (a.name == n)
-        {
-            return &a;
-        }
-    }
-
-    return nullptr;
-}
-
-// ---------------------------------------------------------------- requests
-
-std::string GitHubApi::encode(std::string_view s, bool keepSlash)
-{
-    return base::Url::percentEncode(s, keepSlash);
-}
-
-std::string GitHubApi::url(const GitHubConfig& config, const std::string& path)
-{
-    std::string base = config.apiBase;
-
-    while (!base.empty() && base.back() == '/')
-    {
-        base.pop_back();
-    }
-
-    return base + path;
-}
-
-std::string GitHubApi::repoPath(const RepoRef& repo)
-{
-    return "/repos/" + encode(repo.owner) + "/" + encode(repo.repo);
-}
-
-bool GitHubApi::onApiOrigin(const GitHubConfig& config, const std::string& url)
-{
-    const auto a = base::Url::parse(url), b = base::Url::parse(config.apiBase);
-    return a && b && base::Url::sameOrigin(*a, *b);
-}
-
-io::HttpRequest GitHubApi::request(const GitHubConfig& config, const std::string& url, const std::string& accept)
-{
-    io::HttpRequest r;
-    r.url = url;
-    r.setHeader("Accept", accept);
-    r.setHeader("User-Agent", config.userAgent);
-    r.setHeader("X-GitHub-Api-Version", "2022-11-28");
-
-    if (!config.token.empty() && onApiOrigin(config, url))
-    {
-        r.setHeader("Authorization", "Bearer " + config.token);
-    }
-
-    r.timeoutMs = config.timeoutMs;
-    return r;
-}
-
-// ---------------------------------------------------------------- client
 
 struct GitHubClient::Answer
 {
@@ -169,52 +97,53 @@ void GitHubClient::apiGet(const std::string& url, const std::string& accept, con
         req.setHeader("If-None-Match", etag);
     }
 
-    HttpGet::run(m_http, std::move(req), maxBytes,
-                 [this, cb = std::move(cb)](base::Result<HttpResult> r)
-                 {
-                     if (!r)
-                     {
-                         return cb(r.error());
-                     }
+    auto prompt = [this, cb = std::move(cb)](base::Result<HttpResult> r)
+    {
+        if (!r)
+        {
+            return cb(r.error());
+        }
 
-                     if (const std::string rem = r->header("X-RateLimit-Remaining"); !rem.empty())
-                     {
-                         m_rateLimit.remaining = std::atoi(rem.c_str());
-                         m_rateLimit.limit = std::atoi(r->header("X-RateLimit-Limit").c_str());
-                         m_rateLimit.reset =
-                             base::TimePoint(std::chrono::seconds(std::atoll(r->header("X-RateLimit-Reset").c_str())));
-                     }
+        if (const std::string rem = r->header("X-RateLimit-Remaining"); !rem.empty())
+        {
+            m_rateLimit.remaining = std::atoi(rem.c_str());
+            m_rateLimit.limit = std::atoi(r->header("X-RateLimit-Limit").c_str());
+            m_rateLimit.reset =
+                base::TimePoint(std::chrono::seconds(std::atoll(r->header("X-RateLimit-Reset").c_str())));
+        }
 
-                     Answer a
-                     {
-                         r->status,
-                         std::move(r->body),
-                         r->header("ETag")
-                     };
+        Answer a
+        {
+            r->status,
+            std::move(r->body),
+            r->header("ETag")
+        };
 
-                     if (a.status == 403 || a.status == 429)
-                     {
-                         if (const std::string ra = r->header("Retry-After"); !ra.empty())
-                         {
-                             base::Error e
-                             {
-                                 Kind::RateLimited,
-                                 "GitHub API rate limited",
-                                 a.status
-                             };
+        if (a.status == 403 || a.status == 429)
+        {
+            if (const std::string ra = r->header("Retry-After"); !ra.empty())
+            {
+                base::Error e
+                {
+                    Kind::RateLimited,
+                    "GitHub API rate limited",
+                    a.status
+                };
 
-                             e.retryAfter = base::Time::now() + std::chrono::seconds(std::atoll(ra.c_str()));
-                             return cb(e);
-                         }
-                     }
+                e.retryAfter = base::Time::now() + std::chrono::seconds(std::atoll(ra.c_str()));
+                return cb(e);
+            }
+        }
 
-                     if (const auto e = failure(a, m_rateLimit))
-                     {
-                         return cb(*e);
-                     }
+        if (const auto e = failure(a, m_rateLimit))
+        {
+            return cb(*e);
+        }
 
-                     cb(std::move(a));
-                 });
+        cb(std::move(a));
+    };
+
+    HttpGet::run(m_http, std::move(req), maxBytes, std::move(prompt));
 }
 
 std::optional<Release> GitHubClient::parseRelease(const Json& o)
@@ -312,37 +241,37 @@ void GitHubClient::fetchAsset(const ReleaseAsset& asset, std::function<void(base
         });
     }
 
-    HttpGet::run(m_http, assetDownloadRequest(asset.apiUrl), maxBytes,
-                 [cb = std::move(cb)](base::Result<HttpResult> r)
-                 {
-                     if (!r)
-                     {
-                         return cb(r.error());
-                     }
+    auto prompt = [cb = std::move(cb)](base::Result<HttpResult> r)
+    {
+        if (!r)
+        {
+            return cb(r.error());
+        }
 
-                     if (r->status == 404)
-                     {
-                         return cb(base::Error
-                         {
-                             Kind::NotFound,
-                             "asset not found",
-                             404
-                         });
-                     }
+        if (r->status == 404)
+        {
+            return cb(base::Error
+            {
+                Kind::NotFound,
+                "asset not found",
+                404
+            });
+        }
 
-                     if (r->status != 200)
-                     {
-                         return cb(
-                             base::Error
-                             {
-                                 Kind::Http,
-                                 "asset download: HTTP " + std::to_string(r->status),
-                                 r->status
-                             });
-                     }
+        if (r->status != 200)
+        {
+            return cb(base::Error
+            {
+                Kind::Http,
+                "asset download: HTTP " + std::to_string(r->status),
+                r->status
+            });
+        }
 
-                     cb(std::move(r->body));
-                 });
+        cb(std::move(r->body));
+    };
+
+    HttpGet::run(m_http, assetDownloadRequest(asset.apiUrl), maxBytes, std::move(prompt));
 }
 
 void GitHubClient::fetchFile(const RepoRef& repo, const std::string& path, const std::string& ref,
@@ -366,25 +295,26 @@ void GitHubClient::fetchFile(const RepoRef& repo, const std::string& path, const
         url += "?ref=" + GitHubApi::encode(ref);
     }
 
-    apiGet(url, "application/vnd.github.raw", knownEtag, maxBytes,
-           [cb = std::move(cb)](base::Result<Answer> r)
-           {
-               if (!r)
-               {
-                   return cb(r.error());
-               }
+    auto callback = [cb = std::move(cb)](base::Result<Answer> r)
+    {
+        if (!r)
+        {
+            return cb(r.error());
+        }
 
-               FetchedFile f;
-               f.etag = r->etag;
-               f.notModified = r->status == 304;
+        FetchedFile f;
+        f.etag = r->etag;
+        f.notModified = r->status == 304;
 
-               if (!f.notModified)
-               {
-                   f.bytes = std::move(r->body);
-               }
+        if (!f.notModified)
+        {
+            f.bytes = std::move(r->body);
+        }
 
-               cb(std::move(f));
-           });
+        cb(std::move(f));
+    };
+
+    apiGet(url, "application/vnd.github.raw", knownEtag, maxBytes, std::move(callback));
 }
 
 } // namespace updraft

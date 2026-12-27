@@ -1,7 +1,9 @@
 #include "updraft/uds/Completion.h"
 
+#include "Outline.h"
 #include "ScriptText.h"
 #include "updraft/uds/Lexer.h"
+#include "updraft/uds/OpSpec.h"
 #include "updraft/uds/OpTable.h"
 #include "updraft/uds/ScriptWords.h"
 
@@ -18,109 +20,6 @@ using T = ScriptText;
 using View = std::u16string_view;
 using Words = std::vector<std::string>;
 
-// What the script says before the cursor's line, and the names it declares anywhere.
-class Outline
-{
-public:
-    enum class Where
-    {
-        Header,
-        Block,
-        CustomPage
-    };
-
-    Outline(View script, std::size_t lineStart)
-    {
-        bool inBlockComment = false;
-        for (std::size_t at = 0; at <= script.size();)
-        {
-            const std::size_t end = std::min(script.find(u'\n', at), script.size());
-
-            if (at == lineStart)
-            {
-                where = m_now;
-                commented = inBlockComment;
-            }
-
-            read(Lexer::tokenize16(Lexer::stripComments16(script.substr(at, end - at), &inBlockComment)));
-            at = end + 1;
-        }
-    }
-
-    Where where = Where::Header;
-    bool commented = false;
-    Words variables, defines, functions, checks;
-
-private:
-    void read(const std::vector<Lexer::Token16>& t)
-    {
-        if (t.empty())
-        {
-            return;
-        }
-
-        const auto word = [&t](std::size_t i)
-        {
-            return i < t.size() ? base::Text::fromUtf16(t[i].text) : std::string();
-        };
-
-        const std::string command = T::lower(word(0)).substr(0, word(0).find('.'));
-
-        if (command == "section" || command == "function")
-        {
-            m_now = Where::Block;
-        }
-
-        if (command == "sectionend" || command == "functionend" || command == "pageend")
-        {
-            m_now = Where::Header;
-        }
-
-        if (command == "page" && T::ieq(word(1), "custom"))
-        {
-            m_now = Where::CustomPage;
-        }
-
-        if (command == "function")
-        {
-            functions.push_back(word(1));
-        }
-
-        if (command == "langstring")
-        {
-            variables.push_back(word(1));
-        }
-
-        if (command == "!define")
-        {
-            defines.push_back(word(1));
-        }
-
-        if (command == "field" && T::ieq(word(1), "check"))
-        {
-            checks.push_back(word(2));
-        }
-
-        if (command == "var")
-        {
-            for (std::size_t i = 1; i < t.size(); ++i)
-            {
-                if (!word(i).starts_with('/'))
-                {
-                    variables.push_back(word(i));
-                }
-            }
-        }
-    }
-
-    Where m_now = Where::Header;
-};
-
-bool nameChar(char16_t c)
-{
-    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') || c == u'_';
-}
-
 void add(Words* to, const Words& more)
 {
     to->insert(to->end(), more.begin(), more.end());
@@ -128,7 +27,8 @@ void add(Words* to, const Words& more)
 
 Completion result(View typed, const Words& offered, const std::string& after = {})
 {
-    const std::string prefix = base::Text::fromUtf16(typed), low = T::lower(prefix);
+    const std::string prefix = base::Text::fromUtf16(typed);
+    const std::string low = T::lower(prefix);
     std::set<std::pair<std::string, std::string>> sorted;
 
     for (const std::string& w : offered)
@@ -151,19 +51,6 @@ Completion result(View typed, const Words& offered, const std::string& after = {
     }
 
     return c;
-}
-
-// Whether the '$' at `at` stands for itself: the second of "$$".
-bool escaped(View s, std::size_t at)
-{
-    std::size_t n = 0;
-
-    while (n < at && s[at - 1 - n] == u'$')
-    {
-        ++n;
-    }
-
-    return n % 2 == 1;
 }
 
 Words commands(Outline::Where where)
@@ -224,7 +111,25 @@ Words arguments(const Outline& o, const std::string& command, const std::string&
     return index == 1 ? ScriptWords::firstArgument(command) : Words();
 }
 
-} // namespace
+}
+
+bool Completion::nameChar(char16_t c)
+{
+    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') || c == u'_';
+}
+
+// Whether the '$' at `at` stands for itself: the second of "$$".
+bool Completion::escaped(View s, std::size_t at)
+{
+    std::size_t n = 0;
+
+    while (n < at && s[at - 1 - n] == u'$')
+    {
+        ++n;
+    }
+
+    return n % 2 == 1;
+}
 
 Completion Completion::at(View script, std::size_t position)
 {
@@ -295,15 +200,17 @@ Completion Completion::at(View script, std::size_t position)
     if (word.starts_with(u'/'))
     {
         Words flags = ScriptWords::flags(command);
-        std::erase_if(flags,
-                      [&](const std::string& f)
-                      {
-                          return std::any_of(tokens.begin(), tokens.begin() + std::ptrdiff_t(index),
-                                             [&](const auto& t)
-                                             {
-                                                 return T::ieq(base::Text::fromUtf16(t.text), f);
-                                             });
-                      });
+        const auto matches = [&](const std::string& f)
+        {
+            const auto files = [&](const auto& t)
+            {
+                return T::ieq(base::Text::fromUtf16(t.text), f);
+            };
+
+            return std::any_of(tokens.begin(), tokens.begin() + std::ptrdiff_t(index), files);
+        };
+
+        std::erase_if(flags, matches);
         return result(word, flags);
     }
 

@@ -1,6 +1,8 @@
 #include "updraft/certs/TrustEditor.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/model/DocumentKind.h"
+#include "updraft/model/Signature.h"
 #include "updraft/model/Signatures.h"
 
 #include <algorithm>
@@ -51,11 +53,12 @@ std::optional<TrustEditor> TrustEditor::open(Issuer root, std::string_view json,
 
 Account* TrustEditor::find(const std::string& id)
 {
-    const auto it = std::find_if(m_file.accounts.begin(), m_file.accounts.end(),
-                                 [&](const Account& a)
-                                 {
-                                     return a.id == id;
-                                 });
+    const auto hasId = [&](const Account& a)
+    {
+        return a.id == id;
+    };
+
+    const auto it = std::ranges::find_if(m_file.accounts, hasId);
     return it == m_file.accounts.end() ? nullptr : &*it;
 }
 
@@ -135,11 +138,13 @@ std::string TrustEditor::renew(const Request& request, Issuer::Validity v)
     }
 
     Account a = *there;
+    const auto matches = [&](const AccountCertificate& c)
+    {
+        return c.until <= v.from;
+    };
+
     std::erase_if(a.certificates,
-                  [&](const AccountCertificate& c)
-                  {
-                      return c.until <= v.from;
-                  }); // ended: counts nowhere any more
+                  matches); // ended: counts nowhere any more
 
     if (a.certificates.size() >= Account::kMaxCertificates)
     {
@@ -152,11 +157,12 @@ std::string TrustEditor::renew(const Request& request, Issuer::Validity v)
     }
 
     TrustFile next = m_file;
-    *std::find_if(next.accounts.begin(), next.accounts.end(),
-                  [&](const Account& x)
-                  {
-                      return x.id == a.id;
-                  }) = a;
+    const auto hasId = [&](const Account& x)
+    {
+        return x.id == a.id;
+    };
+
+    *std::ranges::find_if(next.accounts, hasId) = a;
     return change(std::move(next));
 }
 
@@ -175,11 +181,12 @@ std::string TrustEditor::renew(const Renewal& renewal, Issuer::Validity v)
     Account* a = find(renewal.account());
     if (a->certificates.size() > 1)
     {
-        std::erase_if(a->certificates,
-                      [&](const AccountCertificate& c)
-                      {
-                          return c.fingerprint() != present;
-                      });
+        const auto matches = [&](const AccountCertificate& c)
+        {
+            return c.fingerprint() != present;
+        };
+
+        std::erase_if(a->certificates, matches);
     }
 
     const std::string bad = renew(renewal.request(), v);
@@ -232,11 +239,12 @@ std::string TrustEditor::drop(const std::string& id, const std::string& fingerpr
         return "there is no account " + id;
     }
 
-    const auto c = std::find_if(a->certificates.begin(), a->certificates.end(),
-                                [&](const AccountCertificate& x)
-                                {
-                                    return x.fingerprint() == fingerprint;
-                                });
+    const auto hasFingerprint = [&](const AccountCertificate& x)
+    {
+        return x.fingerprint() == fingerprint;
+    };
+
+    const auto c = std::ranges::find_if(a->certificates, hasFingerprint);
 
     if (c == a->certificates.end())
     {
@@ -260,11 +268,12 @@ std::string TrustEditor::revoke(const std::string& id)
     }
 
     TrustFile next = m_file;
-    std::erase_if(next.accounts,
-                  [&](const Account& a)
-                  {
-                      return a.id == id;
-                  });
+    const auto hasId = [&](const Account& a)
+    {
+        return a.id == id;
+    };
+
+    std::erase_if(next.accounts, hasId);
     next.revoked.push_back(id);
     return change(std::move(next));
 }
@@ -324,7 +333,7 @@ std::string TrustEditor::keep(DocumentKind kind, const std::string& sha256)
     TrustFile next = m_file;
     std::vector<std::string>& kept = kind == DocumentKind::Grant ? next.keptGrants : next.keptReleases;
 
-    if (std::find(kept.begin(), kept.end(), sha256) != kept.end())
+    if (std::ranges::find(kept, sha256) != kept.end())
     {
         return {};
     }
@@ -344,15 +353,17 @@ bool TrustEditor::approvedBy(const Account& a, const Manifest& m)
         return false;
     }
 
-    return std::any_of(signatures->list.begin(), signatures->list.end(),
-                       [&](const Signature& s)
-                       {
-                           return std::any_of(a.certificates.begin(), a.certificates.end(),
-                                              [&](const AccountCertificate& c)
-                                              {
-                                                  return s.verify(m.kind, m.json, c.key);
-                                              });
-                       });
+    const auto matches = [&](const Signature& s)
+    {
+        const auto files = [&](const AccountCertificate& c)
+        {
+            return s.verify(m.kind, m.json, c.key);
+        };
+
+        return std::ranges::any_of(a.certificates, files);
+    };
+
+    return std::ranges::any_of(signatures->list, matches);
 }
 
 int TrustEditor::keepReleasesOf(const std::string& id, const std::vector<Manifest>& releases)

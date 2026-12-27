@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Wake.h                                                                              |
+// | Description: The hardware addresses one machine sends Wake-on-LAN packets to.                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/Export.h"
 #include "updraft/base/Json.h"
+#include "updraft/fleet/Export.h"
 
 #include <string>
 #include <string_view>
@@ -20,6 +26,9 @@ struct UPDRAFT_FLEET_EXPORT Wake
     static bool validNetwork(std::string_view name); // the owner's name for a network: 1 to 40 letters, digits, . _ -
     static bool read(const base::Json& o, Wake* out, std::string* why);
     static base::Json toJson(const Wake& w);
+
+    static bool refuse(std::string* why, const char* text);
+    static int hexDigit(char c);
 };
 
 } // namespace updraft::fleet

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountStore.h                                                                      |
+// | Description: The local accounts of each machine as it last sent them ({"type":"accounts",        |
+// |              machine, "report":AccountReport}, with report.accounts on).                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
@@ -6,7 +13,8 @@
 #include <map>
 #include <string>
 
-// The local accounts of each machine as it last sent them ({"type":"accounts", machine, "report":AccountReport}, with report.accounts on).
+// The local accounts of each machine as it last sent them ({"type":"accounts", machine, "report":AccountReport}, with
+// report.accounts on).
 class AccountStore
 {
 public:

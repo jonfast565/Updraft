@@ -1,5 +1,6 @@
 #include "updraft/fleet/RuleTimes.h"
 
+#include "updraft/base/LocalDateTime.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 

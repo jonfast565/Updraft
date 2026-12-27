@@ -1,10 +1,14 @@
 #include "updraft/model/SystemItems.h"
 
+#include "ItemTables.h"
+#include "List.h"
+#include "Ready.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/SystemItem.h"
 
 #include <algorithm>
-#include <array>
 #include <limits>
+#include <map>
 
 namespace updraft
 {
@@ -16,76 +20,50 @@ using Kind = SystemItem::Kind;
 namespace
 {
 
-struct List
-{
-    const char *path, *prefix;
-    Kind kind;
-};
-
-constexpr std::array<List, 4> kLists
-{
-    {
-        { "services", "service", Kind::Service },
-        { "files", "file", Kind::File },
-        { "registry", "registry", Kind::Registry },
-        { "preferences", "preference", Kind::Preference }
-    }
-};
-
-struct Ready
-{
-    const char* name;
-    Kind kind;
-};
-
-constexpr std::array<Ready, 3> kReady
-{
-    { { "firewall", Kind::Firewall }, { "screen_lock", Kind::ScreenLock }, { "updates", Kind::Updates } }
-};
-
 bool among(std::string_view one, std::initializer_list<std::string_view> all)
 {
     return std::find(all.begin(), all.end(), one) != all.end();
 }
 
-bool controls(std::string_view s)
+// The object has these members and no others.
+bool only(const Json& o, std::initializer_list<std::string_view> names)
 {
-    return std::any_of(s.begin(), s.end(),
-                       [](char c)
-                       {
-                           return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
-                       });
+    const auto matches = [&](const auto& m)
+    {
+        return among(m.first, names);
+    };
+
+    return std::all_of(o.object().begin(), o.object().end(), matches);
 }
 
-bool line(std::string_view s, std::size_t most)
+}
+
+bool SystemItems::controls(std::string_view s)
+{
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+    };
+
+    return std::any_of(s.begin(), s.end(), matches);
+}
+
+bool SystemItems::line(std::string_view s, std::size_t most)
 {
     return Text::utf16Length(s) <= most && !controls(s) && Text::sanitizeUtf8(s) == s;
 }
 
-// The object has these members and no others.
-bool only(const Json& o, std::initializer_list<std::string_view> names)
-{
-    return std::all_of(o.object().begin(), o.object().end(),
-                       [&](const auto& m)
-                       {
-                           return among(m.first, names);
-                       });
-}
-
 // One or more parts between `sep`, none of them empty, "." or "..".
-bool plainParts(std::string_view path, char sep)
+bool SystemItems::plainParts(std::string_view path, char sep)
 {
     const auto parts = Text::split(path, sep);
-    return std::all_of(parts.begin(), parts.end(),
-                       [](const std::string& p)
-                       {
-                           return !p.empty() && p != "." && p != "..";
-                       });
+    const auto matches = [](const std::string& p)
+    {
+        return !p.empty() && p != "." && p != "..";
+    };
+
+    return std::all_of(parts.begin(), parts.end(), matches);
 }
-
-} // namespace
-
-// ---- the rules for single fields ------------------------------------------------------------------------------------------------
 
 const std::vector<std::string>& SystemItems::systems()
 {
@@ -95,12 +73,12 @@ const std::vector<std::string>& SystemItems::systems()
 
 bool SystemItems::validName(std::string_view n)
 {
-    return !n.empty() && n.size() <= 40 &&
-           std::all_of(n.begin(), n.end(),
-                       [](char c)
-                       {
-                           return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
-                       });
+    const auto matches = [](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+    };
+
+    return !n.empty() && n.size() <= 40 && std::all_of(n.begin(), n.end(), matches);
 }
 
 std::string SystemItems::pathProblem(std::string_view system, std::string_view path)
@@ -112,7 +90,8 @@ std::string SystemItems::pathProblem(std::string_view system, std::string_view p
 
     if (system == "windows")
     {
-        // A colon after the drive would name another stream of the file, and a dot or space at an end is dropped by Windows: two names, one file.
+        // A colon after the drive would name another stream of the file, and a dot or space at an end is dropped by
+        // Windows: two names, one file.
         std::string p = Text::replaceAll(path, "/", "\\");
 
         const bool drive = p.size() > 3 && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) &&
@@ -124,11 +103,12 @@ std::string SystemItems::pathProblem(std::string_view system, std::string_view p
         }
 
         const auto parts = Text::split(std::string_view(p).substr(3), '\\');
-        const bool ends = std::any_of(parts.begin(), parts.end(),
-                                      [](const std::string& s)
-                                      {
-                                          return s.back() == '.' || s.back() == ' ' || s.find('~') != std::string::npos;
-                                      });
+        const auto matches = [](const std::string& s)
+        {
+            return s.back() == '.' || s.back() == ' ' || s.find('~') != std::string::npos;
+        };
+
+        const bool ends = std::any_of(parts.begin(), parts.end(), matches);
         return ends ? "Without ~, and no name may end in a dot or a space." : "";
     }
 
@@ -156,11 +136,12 @@ std::string SystemItems::textProblem(std::string_view t)
         return "At most 16 KiB.";
     }
 
-    const bool odd = std::any_of(t.begin(), t.end(),
-                                 [](char c)
-                                 {
-                                     return static_cast<unsigned char>(c) < 0x20 && c != '\n' && c != '\r' && c != '\t';
-                                 });
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 && c != '\n' && c != '\r' && c != '\t';
+    };
+
+    const bool odd = std::any_of(t.begin(), t.end(), matches);
     return odd || Text::sanitizeUtf8(t) != t ? "Only text can be sent." : "";
 }
 
@@ -216,13 +197,13 @@ std::string SystemItems::registryValueProblem(std::string_view type, std::string
 
 std::string SystemItems::preferenceFileProblem(std::string_view f)
 {
-    const bool plain = !f.empty() && f.size() <= 200 && f[0] != '.' &&
-                       std::all_of(f.begin(), f.end(),
-                                   [](char c)
-                                   {
-                                       return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                                              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_';
-                                   });
+    const auto matches = [](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' ||
+               c == '_';
+    };
+
+    const bool plain = !f.empty() && f.size() <= 200 && f[0] != '.' && std::all_of(f.begin(), f.end(), matches);
     if (!plain || Text::lower(f).ends_with(".plist"))
     {
         return "A name in /Library/Preferences, without .plist, such as com.example.app.";
@@ -257,83 +238,8 @@ std::string SystemItems::wordProblem(std::string_view n)
     return !n.empty() && line(n, 255) ? "" : "One line of at most 255 characters.";
 }
 
-// ---- one entry ------------------------------------------------------------------------------------------------------------------
-
-std::string SystemItem::id() const
-{
-    for (const List& l : kLists)
-    {
-        if (l.kind == kind)
-        {
-            return std::string(l.prefix) + ":" + name;
-        }
-    }
-
-    return name;
-}
-
-Json SystemItem::wanted() const
-{
-    switch (kind)
-    {
-    case Kind::Firewall:
-    case Kind::Updates:
-        return true;
-    case Kind::ScreenLock:
-        return minutes;
-    case Kind::Service:
-        return Json().set("service", service).set("running", running);
-    case Kind::File:
-        return Json().set("path", path).set("text", text).set("readers", int(readers)).set("restart", service);
-    case Kind::Registry:
-    case Kind::Preference:
-        return Json().set("path", path).set("key", key).set("type", type).set("text", text);
-    }
-
-    return {};
-}
-
 namespace
 {
-
-// The keys the ready-made settings use: two entries would take turns changing them.
-std::string takenProblem(const SystemItem& i)
-{
-    const std::string path = Text::lower(i.path), key = Text::lower(i.key);
-
-    if (i.kind == Kind::Preference && path == "com.apple.softwareupdate")
-    {
-        return "Automatic updates have a setting of their own.";
-    }
-
-    if (i.kind == Kind::Preference && path == "com.apple.alf")
-    {
-        return "The firewall has a setting of its own.";
-    }
-
-    if (i.kind != Kind::Registry)
-    {
-        return "";
-    }
-
-    if (path == "software\\microsoft\\windows\\currentversion\\policies\\system" && key == "inactivitytimeoutsecs")
-    {
-        return "The screen lock has a setting of its own.";
-    }
-
-    if ((path + "\\").starts_with("software\\policies\\microsoft\\windows\\windowsupdate\\"))
-    {
-        return "Automatic updates have a setting of their own.";
-    }
-
-    if ((path + "\\").starts_with("software\\policies\\microsoft\\windowsfirewall\\") ||
-        (path + "\\").starts_with("system\\currentcontrolset\\services\\sharedaccess\\"))
-    {
-        return "The firewall has a setting of its own.";
-    }
-
-    return "";
-}
 
 std::string service(const Json& o, SystemItem* i)
 {
@@ -378,7 +284,49 @@ std::string file(const Json& o, SystemItem* i)
     return SystemItems::textProblem(i->text);
 }
 
-std::string registry(const Json& o, SystemItem* i)
+}
+
+// The keys the ready-made settings use: two entries would take turns changing them.
+std::string SystemItems::takenProblem(const SystemItem& i)
+{
+    const std::string path = Text::lower(i.path);
+    const std::string key = Text::lower(i.key);
+
+    if (i.kind == Kind::Preference && path == "com.apple.softwareupdate")
+    {
+        return "Automatic updates have a setting of their own.";
+    }
+
+    if (i.kind == Kind::Preference && path == "com.apple.alf")
+    {
+        return "The firewall has a setting of its own.";
+    }
+
+    if (i.kind != Kind::Registry)
+    {
+        return "";
+    }
+
+    if (path == "software\\microsoft\\windows\\currentversion\\policies\\system" && key == "inactivitytimeoutsecs")
+    {
+        return "The screen lock has a setting of its own.";
+    }
+
+    if ((path + "\\").starts_with("software\\policies\\microsoft\\windows\\windowsupdate\\"))
+    {
+        return "Automatic updates have a setting of their own.";
+    }
+
+    if ((path + "\\").starts_with("software\\policies\\microsoft\\windowsfirewall\\") ||
+        (path + "\\").starts_with("system\\currentcontrolset\\services\\sharedaccess\\"))
+    {
+        return "The firewall has a setting of its own.";
+    }
+
+    return "";
+}
+
+std::string SystemItems::registry(const Json& o, SystemItem* i)
 {
     i->system = "windows";
     i->path = o["key"].asString();
@@ -402,7 +350,7 @@ std::string registry(const Json& o, SystemItem* i)
     return SystemItems::registryValueProblem(i->type, i->text);
 }
 
-std::string preference(const Json& o, SystemItem* i)
+std::string SystemItems::preference(const Json& o, SystemItem* i)
 {
     i->system = "macos";
     i->path = o["file"].asString();
@@ -429,65 +377,6 @@ std::string preference(const Json& o, SystemItem* i)
     }
 
     return SystemItems::preferenceValueProblem(i->type, i->text);
-}
-
-} // namespace
-
-std::string SystemItem::about() const
-{
-    const bool windows = system == "windows";
-    const std::string one = windows             ? Text::lowerUnicode(Text::replaceAll(path, "/", "\\"))
-                            : system == "macos" ? Text::lowerUnicode(path)
-                                                : path;
-    const std::string what = kind == Kind::Service ? (windows ? Text::lowerUnicode(service) : service) : one;
-    return std::to_string(int(kind)) + "\n" + system + "\n" + what + "\n" + (windows ? Text::lowerUnicode(key) : key);
-}
-
-std::optional<SystemItem> SystemItem::of(const std::string& id, const Json& w, const std::string& system)
-{
-    SystemItem i;
-    i.system = system;
-    const std::size_t colon = id.find(':');
-    i.name = colon == std::string::npos ? id : id.substr(colon + 1);
-
-    if (colon == std::string::npos)
-    {
-        const auto ready = std::find_if(kReady.begin(), kReady.end(),
-                                        [&](const Ready& r)
-                                        {
-                                            return id == r.name;
-                                        });
-
-        if (ready == kReady.end())
-        {
-            return std::nullopt;
-        }
-
-        i.kind = ready->kind;
-        i.minutes = int(w.asInt());
-        return i;
-    }
-
-    const auto list = std::find_if(kLists.begin(), kLists.end(),
-                                   [&](const List& l)
-                                   {
-                                       return id.substr(0, colon) == l.prefix;
-                                   });
-
-    if (list == kLists.end() || !w.isObject())
-    {
-        return std::nullopt;
-    }
-
-    i.kind = list->kind;
-    i.path = w["path"].asString();
-    i.key = w["key"].asString();
-    i.type = w["type"].asString();
-    i.text = w["text"].asString();
-    i.service = i.kind == Kind::File ? w["restart"].asString() : w["service"].asString();
-    i.running = w["running"].asBool();
-    i.readers = Readers(std::clamp<std::int64_t>(w["readers"].asInt(), 0, 2));
-    return i;
 }
 
 std::optional<SystemItem> SystemItems::entry(Kind kind, const std::string& name, const Json& o, std::string* why)
@@ -546,15 +435,14 @@ std::optional<SystemItem> SystemItems::entry(Kind kind, const std::string& name,
     return std::nullopt;
 }
 
-// ---- all of them ----------------------------------------------------------------------------------------------------------------
-
 bool SystemItems::lists(std::string_view path)
 {
-    return std::any_of(kLists.begin(), kLists.end(),
-                       [&](const List& l)
-                       {
-                           return path == std::string("system.") + l.path;
-                       });
+    const auto matches = [&](const List& l)
+    {
+        return path == std::string("system.") + l.path;
+    };
+
+    return std::any_of(ItemTables::kLists.begin(), ItemTables::kLists.end(), matches);
 }
 
 std::string SystemItems::listProblem(std::string_view path, const Json& value)
@@ -570,16 +458,11 @@ std::string SystemItems::listProblem(std::string_view path, const Json& value)
     return parse(Json().set(key, value), &why) ? "" : why;
 }
 
-namespace
-{
-
 // {"leave": true}: a later layer says that this one is not for these machines.
-bool leftAlone(const Json& o)
+bool SystemItems::leftAlone(const Json& o)
 {
     return o.isObject() && o.size() == 1 && o["leave"].asBool();
 }
-
-} // namespace
 
 std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
 {
@@ -615,7 +498,7 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
 
     all.apply = apply == "keep" ? Apply::Keep : apply == "watch" ? Apply::Watch : Apply::Off;
 
-    for (const Ready& r : kReady)
+    for (const Ready& r : ItemTables::kReady)
     {
         const Json& v = o[r.name];
 
@@ -644,11 +527,12 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
 
     for (const Json& one : o["give_back"].array())
     {
-        if (!std::any_of(kReady.begin(), kReady.end(),
-                         [&](const Ready& r)
-                         {
-                             return one.asString() == r.name;
-                         }))
+        const auto hasAsString = [&](const Ready& r)
+        {
+            return one.asString() == r.name;
+        };
+
+        if (!std::any_of(ItemTables::kReady.begin(), ItemTables::kReady.end(), hasAsString))
         {
             return refuse("system.give_back names firewall, screen_lock or updates");
         }
@@ -657,7 +541,7 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
     }
 
     std::map<std::string, std::string> taken;
-    for (const List& l : kLists)
+    for (const List& l : ItemTables::kLists)
     {
         const Json& list = o[l.path];
         const std::string named = std::string("system.") + l.path;
@@ -702,190 +586,6 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
     }
 
     return all;
-}
-
-// ---- states and the record ------------------------------------------------------------------------------------------------------
-
-namespace
-{
-
-constexpr std::array<std::pair<SystemState::Is, const char*>, 8> kStates
-{
-    {
-        { SystemState::Is::InPlace, "in-place" },
-        { SystemState::Is::Differs, "differs" },
-        { SystemState::Is::Failed, "failed" },
-        { SystemState::Is::ChangedBack, "changed-back" },
-        { SystemState::Is::Elsewhere, "elsewhere" },
-        { SystemState::Is::Impossible, "impossible" },
-        { SystemState::Is::Restart, "restart" },
-        { SystemState::Is::Unknown, "unknown" }
-    }
-};
-
-}
-
-const char* SystemState::word(Is is)
-{
-    return std::find_if(kStates.begin(), kStates.end(),
-                        [is](const auto& s)
-                        {
-                            return s.first == is;
-                        })
-        ->second;
-}
-
-std::optional<SystemState::Is> SystemState::of(std::string_view word)
-{
-    const auto it = std::find_if(kStates.begin(), kStates.end(),
-                                 [word](const auto& s)
-                                 {
-                                     return s.second == word;
-                                 });
-    return it == kStates.end() ? std::nullopt : std::optional(it->first);
-}
-
-bool SystemRecord::damaged(std::string_view text)
-{
-    if (text.empty())
-    {
-        return false;
-    }
-
-    const Json o = Json::parse(text).value_or(Json());
-    return !o["entries"].isObject() || parse(text).all().size() != o["entries"].size();
-}
-
-SystemRecord SystemRecord::parse(std::string_view text)
-{
-    SystemRecord r;
-
-    const Json o = Json::parse(text).value_or(Json());
-    for (const auto& [id, e] : o["entries"].object())
-    {
-        if (!e.isObject() || id.empty() || id.size() > SystemItems::kMostId)
-        {
-            continue;
-        }
-
-        Entry one
-        {
-            e["wanted"],
-            e["before"],
-            e["ours"],
-            e["set"].asBool(),
-            e["trial"],
-            { SystemState::of(e["state"].asString()).value_or(SystemState::Is::Unknown), e["why"].asString() },
-            {},
-            e["tried"].asInt()
-        };
-
-        for (const Json& t : e["changed_back"].array())
-        {
-            one.changedBack.push_back(t.asInt());
-        }
-
-        r.m_entries[id] = std::move(one);
-    }
-
-    return r;
-}
-
-std::string SystemRecord::dump() const
-{
-    if (m_entries.empty())
-    {
-        return {};
-    }
-
-    Json all = Json::Object{};
-
-    for (const auto& [id, e] : m_entries)
-    {
-        Json times = Json::Array{};
-
-        for (const std::int64_t t : e.changedBack)
-        {
-            times.push(t);
-        }
-
-        all.set(id, Json()
-                        .set("wanted", e.wanted)
-                        .set("before", e.before)
-                        .set("ours", e.ours)
-                        .set("set", e.set)
-                        .set("trial", e.trial)
-                        .set("state", SystemState::word(e.state.is))
-                        .set("why", e.state.why)
-                        .set("changed_back", times)
-                        .set("tried", e.tried));
-    }
-
-    return Json().set("format", 1).set("entries", all).dump(1) + "\n";
-}
-
-SystemRecord::Entry* SystemRecord::find(const std::string& id)
-{
-    const auto it = m_entries.find(id);
-    return it == m_entries.end() ? nullptr : &it->second;
-}
-
-const SystemRecord::Entry* SystemRecord::find(const std::string& id) const
-{
-    return const_cast<SystemRecord*>(this)->find(id);
-}
-
-SystemRecord::Entry& SystemRecord::begin(const SystemItem& item, const Json& before, std::int64_t now)
-{
-    const auto [it, fresh] = m_entries.try_emplace(item.id());
-    Entry& e = it->second;
-
-    if (fresh)
-    {
-        e.before = before;
-    }
-
-    e.wanted = item.wanted();
-    e.set = false;
-    e.tried = now;
-    return e;
-}
-
-void SystemRecord::rename(const std::string& from, const std::string& to)
-{
-    auto node = m_entries.extract(from);
-
-    if (node.empty() || m_entries.contains(to))
-    {
-        return;
-    }
-
-    node.key() = to;
-    m_entries.insert(std::move(node));
-}
-
-bool SystemRecord::mayPutBack(const std::string& id, std::int64_t now)
-{
-    Entry* e = find(id);
-
-    if (!e)
-    {
-        return true;
-    }
-
-    std::erase_if(e->changedBack,
-                  [now](std::int64_t t)
-                  {
-                      return t > now || now - t >= kDay;
-                  }); // a clock that was set back must not block it for ever
-
-    if (int(e->changedBack.size()) >= kFights && now >= e->tried && now - e->tried < kDay)
-    {
-        return false;
-    }
-
-    e->changedBack.push_back(now);
-    return true;
 }
 
 } // namespace updraft

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        IconPane.h                                                                          |
+// | Description: Icons in rows, as in a window of the Finder: under each its name, and below that    |
+// |              how it stands.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ScrollBar.h"
 
@@ -8,13 +15,15 @@
 namespace updraft::macos9
 {
 
-// Icons in rows, as in a window of the Finder: under each its name, and below that how it stands. With nothing to say there, a long name has both lines.
+// Icons in rows, as in a window of the Finder: under each its name, and below that how it stands. With nothing to say
+// there, a long name has both lines.
 class IconPane
 {
 public:
     struct Item
     {
-        std::string name, state;
+        std::string name;
+        std::string state;
     };
 
     using Picture = std::function<void(int index, Point at)>; // draws the icon of one
@@ -44,7 +53,10 @@ public:
     int chosen() const { return m_chosen; }
 
 private:
-    static constexpr int kWide = 105, kHigh = 58, kIcon = 32, kLine = 11;
+    static constexpr int kWide = 105;
+    static constexpr int kHigh = 58;
+    static constexpr int kIcon = 32;
+    static constexpr int kLine = 11;
 
     int rows() const { return (m_frame.bottom - m_frame.top) / kHigh; }
 

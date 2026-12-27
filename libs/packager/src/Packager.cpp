@@ -5,13 +5,18 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
+#include "updraft/package/BuildOptions.h"
 #include "updraft/package/Package.h"
 #include "updraft/packager/Platforms.h"
+#include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/ReleaseFolder.h"
+#include "updraft/uds/CompileOptions.h"
 #include "updraft/uds/Compiler.h"
+#include "updraft/uds/Target.h"
 
 #include <filesystem>
 
@@ -109,7 +114,8 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
         return failed(why);
     }
 
-    const std::string file = folder + "/" + fileName(found, recipe), description = file + ".json";
+    const std::string file = folder + "/" + fileName(found, recipe);
+    const std::string description = file + ".json";
     const bool vendor = recipe.way == Way::Installer || recipe.way == Way::Image;
     std::error_code ec;
 
@@ -322,7 +328,8 @@ std::string Packager::makePackage(const Finding& found, const Recipe& recipe, co
     }
 
     const base::ScratchDir files;
-    std::string only, why;
+    std::string only;
+    std::string why;
     step("Copying");
 
     if (why = Payload::gather(found, files.path(), &only, m_host.cancelled); !why.empty())

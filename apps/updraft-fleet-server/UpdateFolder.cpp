@@ -2,10 +2,11 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
-#include "updraft/model/SoftwareIcon.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/Signatures.h"
+#include "updraft/model/SoftwareIcon.h"
 #include "updraft/model/Trust.h"
 
 #include <algorithm>
@@ -58,14 +59,15 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
         plain.bindAddress = m_bind;
         plain.port = std::uint16_t(o.httpPort);
         plain.maxRequest = 16 * 1024;
-        m_http = std::make_unique<HttpServer>(plain,
-                                              [this](const auto& s, const auto& r)
-                                              {
-                                                  if (!serve(s, r))
-                                                  {
-                                                      s->send(404, "not found\n");
-                                                  }
-                                              });
+        const auto l1 = [this](const auto& s, const auto& r)
+        {
+            if (!serve(s, r))
+            {
+                s->send(404, "not found\n");
+            }
+        };
+
+        m_http = std::make_unique<HttpServer>(plain, l1);
 
         if (!m_http->start(err))
         {
@@ -81,11 +83,12 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
     GopherServer::Options g;
     g.bindAddress = m_bind;
     g.port = std::uint16_t(o.gopherPort);
-    m_gopher = std::make_unique<GopherServer>(g,
-                                              [this](const std::string& selector)
-                                              {
-                                                  return find(selector);
-                                              });
+    const auto l2 = [this](const std::string& selector)
+    {
+        return find(selector);
+    };
+
+    m_gopher = std::make_unique<GopherServer>(g, l2);
     return m_gopher->start(err);
 }
 
@@ -121,11 +124,12 @@ bool UpdateFolder::serve(const updraft::http::ResponderPtr& s, const updraft::ht
 
 bool UpdateFolder::plainName(std::string_view name)
 {
-    const bool safe = std::none_of(name.begin(), name.end(),
-                                   [](unsigned char c)
-                                   {
-                                       return c < 0x20 || c == 0x7f || c == '\\' || c == ':' || c == '/';
-                                   });
+    const auto matches = [](unsigned char c)
+    {
+        return c < 0x20 || c == 0x7f || c == '\\' || c == ':' || c == '/';
+    };
+
+    const bool safe = std::ranges::none_of(name, matches);
     return safe && !name.empty() && name.front() != '.' && name.back() != '.' &&
            name.back() != ' '; // Windows would leave out the last
 }
@@ -165,19 +169,19 @@ std::optional<std::string> UpdateFolder::find(std::string_view place) const
     }
 
     const std::vector<std::string> parts = Text::split(place.substr(kPlace.size()), '/');
-    if (!std::all_of(parts.begin(), parts.end(),
-                     [](const std::string& p)
-                     {
-                         return plainName(p);
-                     }) ||
-        !isUpdate(parts))
+    const auto matches = [](const std::string& p)
+    {
+        return plainName(p);
+    };
+
+    if (!std::ranges::all_of(parts, matches) || !isUpdate(parts))
     {
         return std::nullopt;
     }
 
     std::error_code ec;
-    const auto root = Fs::path(m_root),
-               file = std::filesystem::canonical(root / Fs::path(std::string(place.substr(kPlace.size()))), ec);
+    const auto root = Fs::path(m_root);
+    const auto file = std::filesystem::canonical(root / Fs::path(std::string(place.substr(kPlace.size()))), ec);
 
     if (ec || !std::filesystem::is_regular_file(file, ec))
     {
@@ -200,8 +204,8 @@ std::optional<UpdateFolder::TrustFiles> UpdateFolder::trustFiles() const
         return file ? Fs::readFile(*file, most) : std::nullopt;
     };
 
-    const auto json = read(updraft::TrustFile::kName, updraft::TrustFile::kMaxBytes),
-               sig = read(updraft::TrustFile::kName + std::string(".sig"), updraft::Signatures::kMaxBytes);
+    const auto json = read(updraft::TrustFile::kName, updraft::TrustFile::kMaxBytes);
+    const auto sig = read(updraft::TrustFile::kName + std::string(".sig"), updraft::Signatures::kMaxBytes);
     const std::string roots = read(updraft::RootChain::kName, updraft::RootChain::kMaxBytes).value_or(std::string());
 
     if (!json || !sig)

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Fetch.h                                                                             |
+// | Description: One HTTP request run to its end on curl with its own event loop, signed for         |
+// |              machines if set up.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // One HTTP request, run to its end on curl and an event loop of its own: for a server that serves on its own thread
 // (the fleet server), from any suite. The answer is the status and the whole body; a failed exchange is status 0.
@@ -20,7 +27,8 @@ public:
         std::string body;
     };
 
-    // Signs what goes to a fleet server's /v1/ (TestMachines). A plain pointer: suites without machines link nothing for it.
+    // Signs what goes to a fleet server's /v1/ (TestMachines). A plain pointer: suites without machines link nothing
+    // for it.
     inline static std::string (*sign)(const std::string& method, const std::string& url, const std::string& body,
                                       const std::string& given) = nullptr;
 
@@ -62,11 +70,12 @@ public:
         };
 
         auto call = http.send(std::move(request), std::move(h));
-        const auto timer = loop.after(std::chrono::milliseconds(timeoutMs),
-                                      [&]
-                                      {
-                                          loop.stop();
-                                      });
+        const auto callback = [&]
+        {
+            loop.stop();
+        };
+
+        const auto timer = loop.after(std::chrono::milliseconds(timeoutMs), callback);
         loop.run();
         loop.cancel(timer);
         return a;

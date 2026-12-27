@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptPage.h                                                                        |
+// | Description: A `Page custom` of the script.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup_ui/KeyCheck.h"
 #include "updraft/setup_ui/ScriptField.h"
@@ -11,7 +17,8 @@
 namespace updraft::setup_ui
 {
 
-// A `Page custom` of the script. Its answers go to the session; its /validate function and the license server have a say.
+// A `Page custom` of the script. Its answers go to the session; its /validate function and the license server have a
+// say.
 class UPDRAFT_SETUP_UI_EXPORT ScriptPage : public SetupPage
 {
     Q_OBJECT

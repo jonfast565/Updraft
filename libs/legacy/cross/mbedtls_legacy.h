@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        mbedtls_legacy.h                                                                    |
+// | Description: Which parts of Mbed TLS are built for old systems: a TLS 1.2 client, with no random |
+// |              source, clock or network of its own.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 /* What the clients for old systems need of Mbed TLS: a TLS 1.2 client with forward secrecy and authenticated encryption, and
    the certificates in use today. No random source, clock or network of its own (libs/legacy/cross/Tls.cpp gives it ours). */
 #pragma once

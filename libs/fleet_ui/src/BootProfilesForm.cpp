@@ -1,5 +1,8 @@
 #include "updraft/fleet_ui/BootProfilesForm.h"
+
 #include "updraft/base/Text.h"
+#include "updraft/fleet/BootPlaceholders.h"
+#include "updraft/fleet/GuestTools.h"
 
 #include <QHash>
 
@@ -16,11 +19,6 @@ using fleet::Netboot;
 
 namespace
 {
-
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
 
 // The fields that are plain text.
 const std::map<QString, std::string BootProfile::*>& textFields()
@@ -49,6 +47,11 @@ const std::map<QString, std::string BootProfile::*>& textFields()
 }
 
 } // namespace
+
+QString BootProfilesForm::q(const std::string& s)
+{
+    return QString::fromStdString(s);
+}
 
 BootProfilesForm::BootProfilesForm(QObject* parent)
     : RecordForm(tr("Boot profiles"), parent),
@@ -169,7 +172,9 @@ QVariantMap BootProfilesForm::choices() const
         }
     };
 
-    QVariantList systems, archs, hosts;
+    QVariantList systems;
+    QVariantList archs;
+    QVariantList hosts;
 
     for (const auto k : Netboot::kinds())
     {
@@ -189,8 +194,6 @@ QVariantMap BootProfilesForm::choices() const
 
     return { { "kind", systems }, { "arch", archs }, { "hypervisor", hosts } };
 }
-
-// ---- the chosen machine ----
 
 QVariantMap BootProfilesForm::values() const
 {
@@ -321,8 +324,6 @@ QString BootProfilesForm::problemText(const QString& field, const QString& value
     return hash.isEmpty() ? RecordForm::problemText(field, value, text) : hash;
 }
 
-// ---- the list ----
-
 Netboot BootProfilesForm::netboot() const
 {
     Netboot n;
@@ -441,8 +442,6 @@ QString BootProfilesForm::read(const QString& path)
     return {};
 }
 
-// ---- files ----
-
 bool BootProfilesForm::takesDrivers() const
 {
     return m_all.current() && m_all.current()->windows();
@@ -455,7 +454,8 @@ QString BootProfilesForm::fileLabel(const QString& file) const
 
 QStringList BootProfilesForm::knownFor(const QString& file, Profile::Kind kind) const
 {
-    QStringList all = m_known, out;
+    QStringList all = m_known;
+    QStringList out;
 
     for (const auto& i : m_all.items())
     {
@@ -615,36 +615,35 @@ void BootProfilesForm::readCopy(const QString& file, const QString& path)
 
     touched();
     m_readingFor = fileLabel(file);
-    m_copy.read(path,
-                [this, file, id = m_all.chosen()](const LocalCopy::Identity& i)
-                {
-                    Profile* p = m_all.find(id);
-                    FileRef* f = p ? fileOf(*p, file) : nullptr;
+    auto out = [this, file, id = m_all.chosen()](const LocalCopy::Identity& i)
+    {
+        Profile* p = m_all.find(id);
+        FileRef* f = p ? fileOf(*p, file) : nullptr;
 
-                    if (!f)
-                    {
-                        return;
-                    }
+        if (!f)
+        {
+            return;
+        }
 
-                    if (!i.ok)
-                    {
-                        say(LocalCopy::unreadable(), true);
-                    }
-                    else
-                    {
-                        f->sha256 = i.sha.toStdString();
-                    }
+        if (!i.ok)
+        {
+            say(LocalCopy::unreadable(), true);
+        }
+        else
+        {
+            f->sha256 = i.sha.toStdString();
+        }
 
-                    if (i.ok && f->name.empty() && fleet::Fetch::validName(i.name.toStdString()))
-                    {
-                        f->name = i.name.toStdString();
-                    }
+        if (i.ok && f->name.empty() && fleet::Fetch::validName(i.name.toStdString()))
+        {
+            f->name = i.name.toStdString();
+        }
 
-                    refresh();
-                });
+        refresh();
+    };
+
+    m_copy.read(path, std::move(out));
 }
-
-// ---- the answer file ----
 
 QVariantList BootProfilesForm::placeholders() const
 {
@@ -778,8 +777,6 @@ void BootProfilesForm::example()
     refresh();
 }
 
-// ---- the command ----
-
 QString BootProfilesForm::sentence() const
 {
     if (m_clearing)
@@ -823,8 +820,9 @@ QStringList BootProfilesForm::cautions() const
     {
         tr("Takes the place of all profiles the boot server has now."),
         tr("An installer erases the disk its answer file names.")
-    },
-        each;
+    };
+
+    QStringList each;
 
     for (const auto& i : m_all.items())
     {

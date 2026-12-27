@@ -3,11 +3,15 @@
 #include "HttpSync.h"
 
 #include "updraft/base/Fs.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/Approver.h"
+#include "updraft/fleet/Fetch.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/keys/ApprovalKey.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/RootChain.h"
+#include "updraft/model/Signatures.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -17,16 +21,11 @@ using base::CommandLine;
 using base::Fs;
 using keys::KnownFleet;
 
-namespace
-{
-
-std::string env(const char* name)
+std::string TrustOption::env(const char* name)
 {
     const char* v = std::getenv(name);
     return v ? v : "";
 }
-
-} // namespace
 
 void TrustOption::add(CommandLine* p)
 {
@@ -54,8 +53,8 @@ bool TrustOption::given(const CommandLine& p)
 
 std::optional<TrustOption::Files> TrustOption::read(const std::string& file, std::string* why)
 {
-    const auto json = Fs::readFile(file, TrustFile::kMaxBytes, why),
-               sig = json ? Fs::readFile(file + ".sig", Signatures::kMaxBytes, why) : std::nullopt;
+    const auto json = Fs::readFile(file, TrustFile::kMaxBytes, why);
+    const auto sig = json ? Fs::readFile(file + ".sig", Signatures::kMaxBytes, why) : std::nullopt;
 
     if (!sig)
     {
@@ -125,7 +124,8 @@ TrustOption::Fetch TrustOption::fromServer(const std::string& server)
 
 std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine& p, const Fetch& fetch, std::string* why, Files* files)
 {
-    const std::string rootAt = rootFile(p), trustAt = p.isSet("trust") ? p.value("trust") : env("UPDRAFT_TRUST");
+    const std::string rootAt = rootFile(p);
+    const std::string trustAt = p.isSet("trust") ? p.value("trust") : env("UPDRAFT_TRUST");
     const auto once = std::make_shared<KnownFleet>(std::string());
 
     if (!rootAt.empty())
@@ -159,7 +159,8 @@ std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine& p, const Fetch
         return nullptr;
     }
 
-    std::string missing, refused;
+    std::string missing;
+    std::string refused;
     const auto found = !trustAt.empty() ? read(trustAt, &missing) : fetch ? fetch(&missing) : std::nullopt;
 
     if (!trustAt.empty() && !found)

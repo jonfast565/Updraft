@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NearbyServer.h                                                                      |
+// | Description: Gives this machine's cached Updraft packages to others at the site: GET             |
+// |              /package/<sha256>, nothing else, and only to machines of the same fleet             |
+// |              (NearbyPass).                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/NearbyConfig.h"
@@ -28,7 +36,8 @@ namespace updraft::agent
 {
 
 // Gives this machine's cached Updraft packages to others at the site: GET /package/<sha256>, nothing else, and only to
-// machines of the same fleet (NearbyPass). There is no list. Vendor installers are never offered. A package pruned from the cache is gone from here too.
+// machines of the same fleet (NearbyPass). There is no list. Vendor installers are never offered. A package pruned from
+// the cache is gone from here too.
 class UPDRAFT_AGENT_EXPORT NearbyServer
 {
 public:
@@ -51,6 +60,8 @@ public:
     int transfers() const { return m_transfers->load(); }
 
 private:
+    static bool isSha256(std::string_view s);
+
     void listen();
     void handle(const std::shared_ptr<http::Responder>& r, const http::Request& q);
     std::string refusal(const http::Request& q) const; // "" = a machine of this fleet asks

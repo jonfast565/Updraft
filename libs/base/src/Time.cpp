@@ -36,7 +36,12 @@ std::string Time::toIso(TimePoint t, bool withMillis)
 
 std::optional<TimePoint> Time::parseIso(std::string_view s)
 {
-    int y, mo, d, h, mi, sec;
+    int y;
+    int mo;
+    int d;
+    int h;
+    int mi;
+    int sec;
 
     if (s.size() < 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':')
     {
@@ -96,7 +101,8 @@ std::optional<TimePoint> Time::parseIso(std::string_view s)
     }
     else if (i + 6 == s.size() && (s[i] == '+' || s[i] == '-') && s[i + 3] == ':')
     {
-        int oh, om;
+        int oh;
+        int om;
 
         if (!Text::fixedDigits(s, i + 1, 2, &oh) || !Text::fixedDigits(s, i + 4, 2, &om) || oh > 23 || om > 59)
         {

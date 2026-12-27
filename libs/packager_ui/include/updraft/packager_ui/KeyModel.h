@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KeyModel.h                                                                          |
+// | Description: Which key signs, without a window.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
 #include "updraft/packager_ui/Export.h"
 
 #include <QObject>
@@ -71,10 +77,15 @@ signals:
 private:
     void look();
     Pick m_pick;
-    QString m_path, m_problem, m_note;
+    QString m_path;
+    QString m_problem;
+    QString m_note;
     bool m_offers = false;
-    bool m_there = false, m_saved = false, m_wantsFile = false,
-         m_remember = true; // m_wantsFile: the person asked for another key
+    // m_wantsFile: the person asked for another key
+    bool m_there = false;
+    bool m_saved = false;
+    bool m_wantsFile = false;
+    bool m_remember = true;
 };
 
 } // namespace updraft::packager_ui

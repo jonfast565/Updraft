@@ -1,8 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PlanForm.h                                                                          |
+// | Description: Makes a staged rollout, or changes one that has not started: what goes out, and its |
+// |              rings.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/ProductPolicy.h"
 #include "updraft/rollout/Inventory.h"
+#include "updraft/rollout/Plan.h"
+
+#include <QString>
 
 #include <functional>
 #include <optional>
@@ -10,8 +21,8 @@
 namespace updraft::fleet_ui
 {
 
-// Makes a staged rollout, or changes one that has not started: what goes out, and its rings. Nothing is approved or sent
-// here. Each field says what is wrong with it, by the rules the plan file is read with.
+// Makes a staged rollout, or changes one that has not started: what goes out, and its rings. Nothing is approved or
+// sent here. Each field says what is wrong with it, by the rules the plan file is read with.
 class UPDRAFT_FLEET_UI_EXPORT PlanForm : public QObject
 {
     Q_OBJECT
@@ -162,6 +173,8 @@ private:
         rollout::Ring ring;
     };
 
+    static QString q(const std::string& s);
+
     Row* row(const QString& key);
     void take(const rollout::Ring& r, std::size_t at);
     void edited();
@@ -170,10 +183,19 @@ private:
     rollout::Plan m_plan;
     Save m_save;
     Pick m_pick;
-    QString m_name, m_policyFile, m_product, m_version, m_channel, m_scriptFile, m_language, m_arguments;
+    QString m_name;
+    QString m_policyFile;
+    QString m_product;
+    QString m_version;
+    QString m_channel;
+    QString m_scriptFile;
+    QString m_language;
+    QString m_arguments;
     std::optional<Policy> m_policy;
     std::optional<std::string> m_body;
-    int m_what = Version, m_made = 0; // m_made: rows ever made, for their keys
+    // m_made: rows ever made, for their keys
+    int m_what = Version;
+    int m_made = 0;
     std::vector<Row> m_rings;
     QStringList m_groups;
     RowsModel m_rows;

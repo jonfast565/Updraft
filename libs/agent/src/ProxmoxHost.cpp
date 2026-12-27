@@ -16,11 +16,16 @@ using base::Text;
 namespace
 {
 
-constexpr int kLowestVmid = 100, kHighestVmid = 999999999;
-constexpr int kPollMs = 1000, kLostPolls = 30;
-constexpr int kMinutes = 5, kCopyMinutes = 120;
+constexpr int kLowestVmid = 100;
+constexpr int kHighestVmid = 999999999;
+constexpr int kPollMs = 1000;
+constexpr int kLostPolls = 30;
+constexpr int kMinutes = 5;
+constexpr int kCopyMinutes = 120;
 
-std::optional<int> number(std::string_view s, int low, int high)
+} // namespace
+
+std::optional<int> ProxmoxHost::number(std::string_view s, int low, int high)
 {
     int n = 0;
 
@@ -34,7 +39,7 @@ std::optional<int> number(std::string_view s, int low, int high)
 }
 
 // Proxmox writes numbers as numbers or as text.
-std::string textOf(const Json& v)
+std::string ProxmoxHost::textOf(const Json& v)
 {
     if (v.isString())
     {
@@ -45,7 +50,7 @@ std::string textOf(const Json& v)
     return n ? std::to_string(*n) : std::string();
 }
 
-bool isUuid(std::string_view s)
+bool ProxmoxHost::isUuid(std::string_view s)
 {
     if (s.size() != 36)
     {
@@ -63,8 +68,6 @@ bool isUuid(std::string_view s)
 
     return true;
 }
-
-} // namespace
 
 std::string ProxmoxHost::idText(int vmid, const std::string& uuid)
 {
@@ -145,12 +148,13 @@ bool ProxmoxHost::validImage(std::string_view volume)
     }
 
     const std::string_view file = volume.substr(colon + 8);
-    const bool plain = std::all_of(file.begin(), file.end(),
-                                   [](char c)
-                                   {
-                                       return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                                              (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
-                                   });
+    const auto matches = [](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
+               c == '-';
+    };
+
+    const bool plain = std::ranges::all_of(file, matches);
     return plain && file.size() <= 128 && file.find_first_not_of(".-") == 0 &&
            (file.ends_with(".qcow2") || file.ends_with(".raw") || file.ends_with(".vmdk"));
 }
@@ -410,11 +414,12 @@ std::string ProxmoxHost::nameTaken(const std::string& name) const
         }
 
         const auto& list = all.data.array();
-        if (std::any_of(list.begin(), list.end(),
-                        [&](const Json& vm)
-                        {
-                            return vm["name"].asString() == name;
-                        }))
+        const auto matches = [&](const Json& vm)
+        {
+            return vm["name"].asString() == name;
+        };
+
+        if (std::ranges::any_of(list, matches))
         {
             return "exists";
         }
@@ -436,11 +441,12 @@ std::string ProxmoxHost::wrongArch(const std::string& arch) const
     const auto& list = machines.data.array();
     const auto has = [&](const char* type)
     {
-        return std::any_of(list.begin(), list.end(),
-                           [&](const Json& m)
-                           {
-                               return m["type"].asString() == type;
-                           });
+        const auto matches = [&](const Json& m)
+        {
+            return m["type"].asString() == type;
+        };
+
+        return std::ranges::any_of(list, matches);
     };
 
     const std::string runs = has("q35") ? "amd64" : has("virt") ? "arm64" : "";
@@ -484,8 +490,8 @@ VmCreated ProxmoxHost::create(const VmCreate& c)
     return c.entry.spec ? fromSpec(c) : fromTemplate(c);
 }
 
-// Windows has no driver for virtio disks and network cards by itself. Without a CPU named, the API picks one that is too
-// old for RHEL 9; this is what Proxmox's own page picks.
+// Windows has no driver for virtio disks and network cards by itself. Without a CPU named, the API picks one that is
+// too old for RHEL 9; this is what Proxmox's own page picks.
 ProxmoxApi::Form ProxmoxHost::specForm(const VmCreate& c, const std::string& uuid) const
 {
     const fleet::VmSpec& s = *c.entry.spec;
@@ -638,7 +644,8 @@ bool ProxmoxHost::goesOn(const std::string& why)
 // Proxmox gives a copy a UUID of its own, which is read once the copy was made (or half made).
 VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
 {
-    std::string from, why = original(c, &from);
+    std::string from;
+    std::string why = original(c, &from);
 
     if (!why.empty())
     {

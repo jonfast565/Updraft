@@ -1,12 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Platinum.h                                                                          |
+// | Description: On a classic Mac, the Appearance Manager's calls and constants, looked up while the |
+// |              program runs.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "AlertButtons.h"
+#include "ButtonLook.h"
+#include "FontStyle.h"
+
 #include <Dialogs.h>
 #include <Events.h>
 #include <Windows.h>
 
-// The parts of the Appearance Manager this program uses, looked up while it runs: it came with Mac OS 8, and 68K programs do
-// without. Retro68 has no header for them; the names and numbers are those of Apple's Appearance.h, ControlDefinitions.h and Dialogs.h.
 namespace updraft::macos9::platinum
 {
+
+// The parts of the Appearance Manager this program uses, looked up while it runs: it came with Mac OS 8, and 68K
+// programs do without. Retro68 has no header for them; the names and numbers are those of Apple's Appearance.h,
+// ControlDefinitions.h and Dialogs.h.
 
 // Kinds of controls, for NewControl
 enum : short
@@ -41,28 +54,10 @@ enum : OSType
     kTabRectTag = 'rect'
 };
 
-struct FontStyle
-{
-    short flags, font, size, style, mode, just;
-    RGBColor fore, back;
-};
-
 enum : short
 {
     kUseFont = 1,
     kSmallSystemFont = -2
-};
-
-struct TabInfo
-{
-    short version, icon;
-    Str255 name;
-};
-
-struct ButtonLook
-{
-    unsigned long state;
-    unsigned short value, adornment;
 };
 
 enum : unsigned long
@@ -101,24 +96,14 @@ enum : short
     kCautionAlert = 2
 };
 
-#pragma pack(push, 2) // as 68K Macs lay it out
-
-struct AlertButtons
-{
-    Boolean movable, help;
-    UniversalProcPtr filter;
-    const unsigned char *yes, *no, *other;
-    short standard, cancel;
-    unsigned short position;
-};
-
-#pragma pack(pop)
 static_assert(sizeof(AlertButtons) == 24);
-
-// Each is the system's where there is an Appearance Manager to find, else this program's own plain version of it (Classic).
+// Each is the system's where there is an Appearance Manager to find, else this program's own plain version of it
+// (Classic).
 bool appearance();
+
 ControlHandle control(WindowPtr window, const Rect& place, const unsigned char* title, short value, short most,
                       short kind, long reference);
+
 void forget(WindowPtr window); // before it is disposed of
 void drawOver();               // after the window's controls
 long RegisterAppearanceClient();
@@ -127,9 +112,11 @@ long SetThemeWindowBackground(WindowPtr window, short brush, Boolean update);
 long DrawThemeListBoxFrame(const Rect* box, unsigned long state);
 long DrawThemeButton(const Rect* box, unsigned short kind, const ButtonLook* look, const ButtonLook* before,
                      UniversalProcPtr erase, UniversalProcPtr label, unsigned long data);
+
 long UseThemeFont(unsigned short font, short script);
 OSErr StandardAlert(short kind, const unsigned char* error, const unsigned char* explanation, const void* options,
                     short* hit);
+
 OSErr CreateRootControl(WindowPtr window, ControlHandle* root);
 OSErr EmbedControl(ControlHandle control, ControlHandle inside);
 OSErr ActivateControl(ControlHandle control);

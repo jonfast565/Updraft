@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CatalogChanges.h                                                                    |
+// | Description: Changes to a catalogue as data, as PolicyChanges is for a policy: what `updraftctl  |
+// |              catalog`, the console and a fleet server that signs for people go through.          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/publish/CatalogEditor.h"
 
@@ -9,10 +16,11 @@
 namespace updraft::publish
 {
 
-// Changes to a catalogue as data, as PolicyChanges is for a policy: what `updraftctl catalog`, the console and a fleet server that signs
-// for people go through. A list is made as a whole or not at all.
+// Changes to a catalogue as data, as PolicyChanges is for a policy: what `updraftctl catalog`, the console and a fleet
+// server that signs for people go through. A list is made as a whole or not at all.
 //
-//   [{"do": "grant", "text": "...", "signatures": "..."}, {"do": "describe", "package": "firefox", "fields": {"category": "browsers"}}]
+//   [{"do": "grant", "text": "...", "signatures": "..."}, {"do": "describe", "package": "firefox", "fields":
+//   {"category": "browsers"}}]
 class UPDRAFT_PUBLISH_EXPORT CatalogChanges
 {
 public:
@@ -35,6 +43,9 @@ public:
     std::string describe() const;           // for a record: "grant firefox; describe firefox (category)"
 
 private:
+    static std::string problem(const base::Json& c);
+    static std::string about(const base::Json& c);
+
     base::Json::Array m_list;
 };
 

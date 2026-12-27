@@ -83,7 +83,8 @@ void ListPane::drawHeadings(bool active) const
     };
 
     const int width = m_frame.right - ScrollBar::kWidth - m_frame.left - 1;
-    int left = m_frame.left + 1, share = 0;
+    int left = m_frame.left + 1;
+    int share = 0;
     for (const legacy::Contents::Column& c : m_columns)
     {
         share += c.percent;
@@ -97,8 +98,8 @@ void ListPane::drawHeadings(bool active) const
 
 void ListPane::drawRow(int index) const
 {
-    const int top = m_frame.top + kRow * (index - m_bar.value() + 1),
-              width = m_frame.right - ScrollBar::kWidth - m_frame.left - 1;
+    const int top = m_frame.top + kRow * (index - m_bar.value() + 1);
+    const int width = m_frame.right - ScrollBar::kWidth - m_frame.left - 1;
 
     const Rect line =
     {
@@ -117,7 +118,8 @@ void ListPane::drawRow(int index) const
     int share = 0;
     for (std::size_t i = 0; i < m_columns.size(); ++i)
     {
-        const int left = m_frame.left + 1 + width * share / 100, picture = i == 0 && m_picture ? 20 : 0;
+        const int left = m_frame.left + 1 + width * share / 100;
+        const int picture = i == 0 && m_picture ? 20 : 0;
 
         if (picture)
         {

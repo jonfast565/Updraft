@@ -1,4 +1,4 @@
-add_executable(updraft-fleet main.cpp)
+add_executable(updraft-fleet MainConsole.cpp Presence.cpp main.cpp)
 target_link_libraries(updraft-fleet PRIVATE Updraft::fleet_ui Updraft::fleet_client Updraft::ui_style Updraft::notify Qt6::Widgets)
 updraft_app_icon(updraft-fleet NAME UpdraftFleet TITLE "Updraft Fleet" FLEET DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft-fleet.desktop")
 if(APPLE)

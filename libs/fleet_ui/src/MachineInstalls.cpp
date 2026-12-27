@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachineInstalls.h"
+
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ResultText.h"
 #include "updraft/ui_style/Theme.h"
@@ -149,30 +150,31 @@ void MachineInstalls::fetchLog()
     m_inFlight = true;
     const QString path =
         QStringLiteral("/admin/machines/%1/installs/%2/output?after=%3").arg(m_machine, m_log).arg(m_after);
-    m_client->poll(path,
-                   [this, self = QPointer(this), gen = m_generation](int status, const QJsonObject& body)
-                   {
-                       if (!self || gen != m_generation)
-                       {
-                           return;
-                       }
+    auto done = [this, self = QPointer(this), gen = m_generation](int status, const QJsonObject& body)
+    {
+        if (!self || gen != m_generation)
+        {
+            return;
+        }
 
-                       m_inFlight = false;
+        m_inFlight = false;
 
-                       if (status == 200)
-                       {
-                           return took(body);
-                       }
+        if (status == 200)
+        {
+            return took(body);
+        }
 
-                       if (status != 403)
-                       {
-                           return;
-                       }
+        if (status != 403)
+        {
+            return;
+        }
 
-                       m_final = true; // the role may not read this
-                       m_note = body.value(u"message").toString();
-                       emit changed();
-                   });
+        m_final = true; // the role may not read this
+        m_note = body.value(u"message").toString();
+        emit changed();
+    };
+
+    m_client->poll(path, std::move(done));
 }
 
 void MachineInstalls::took(const QJsonObject& page)

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DraftsCommand.h                                                                     |
+// | Description: updraftctl fleet drafts [list | show ID | sign ID | decline ID]: commands that an   |
+// |              AI client proposed.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
@@ -7,7 +14,8 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet drafts [list | show ID | sign ID | decline ID]: commands that an AI client proposed. Signing one makes a command of one's own that does the same.
+// updraftctl fleet drafts [list | show ID | sign ID | decline ID]: commands that an AI client proposed. Signing one
+// makes a command of one's own that does the same.
 class DraftsCommand
 {
 public:
@@ -16,10 +24,17 @@ public:
 private:
     struct Draft
     {
-        std::string id, by, reason, until;              // fit to be printed
+        // fit to be printed
+        std::string id;
+        std::string by;
+        std::string reason;
+        std::string until;
         std::optional<updraft::fleet::Command> command; // read from the draft's own text; none: `problem`
         std::string problem;
     };
+
+    static int bad(const std::string& why);
+    static int fail(const std::string& why);
 
     explicit DraftsCommand(const updraft::base::CommandLine& p);
     std::optional<updraft::base::Json> call(const std::string& method, const std::string& path, const std::string& body,
@@ -34,5 +49,6 @@ private:
     int deny(const std::string& id) const;
 
     const updraft::base::CommandLine& m_p;
-    std::string m_server, m_token;
+    std::string m_server;
+    std::string m_token;
 };

@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HostSession.h                                                                       |
+// | Description: The machine's side of one terminal: it proves which machine it is, and starts the   |
+// |              shell only once the holder of the grant's key says that it recognised the machine.  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/session/HostLine.h"
+#include "updraft/terminal/Messages.h"
 #include "updraft/terminal/Pty.h"
+#include "updraft/terminal/Shell.h"
 #include "updraft/terminal/Wire.h"
 
 #include <condition_variable>
@@ -15,14 +24,16 @@ namespace updraft::terminal
 {
 
 // The machine's side of one terminal: it proves which machine it is, and starts the shell only once the holder of the
-// grant's key says that it recognised the machine. Whatever ends the session ends the shell. It runs on its own threads;
-// events come on them too.
+// grant's key says that it recognised the machine. Whatever ends the session ends the shell. It runs on its own
+// threads; events come on them too.
 class UPDRAFT_TERMINAL_EXPORT HostSession
 {
 public:
     struct Options
     {
-        std::string session, viewerKey, machineId;
+        std::string session;
+        std::string viewerKey;
+        std::string machineId;
         Shell shell;
         base::Environment environment; // clean; Shell::environment() adds to it
         session::HostLine::Limits limits;
@@ -35,7 +46,9 @@ public:
         std::string reason; // exited, ended-by-viewer, ended-here, expired, disconnected, timeout, tampered, start, ...
         bool started = false; // the shell ran
         int seconds = 0;
-        std::uint64_t typed = 0, printed = 0; // bytes: how much, never what
+        // bytes: how much, never what
+        std::uint64_t typed = 0;
+        std::uint64_t printed = 0;
         std::optional<int> exitCode;
     };
 
@@ -99,12 +112,15 @@ private:
     bool m_over = false;
     std::optional<Messages::Ready> m_ready; // the terminal's size, from Ready on
     std::shared_ptr<Pty> m_pty;
-    std::string m_input;                   // not yet given to the shell
-    std::uint64_t m_received = 0;          // of input, all told
-    std::uint64_t m_sent = 0, m_acked = 0; // of output
+    std::string m_input;          // not yet given to the shell
+    std::uint64_t m_received = 0; // of input, all told
+    // of output
+    std::uint64_t m_sent = 0;
+    std::uint64_t m_acked = 0;
     Summary m_summary;
 
-    std::thread m_reader, m_writer;
+    std::thread m_reader;
+    std::thread m_writer;
     session::HostLine m_line;
 };
 

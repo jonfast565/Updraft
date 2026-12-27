@@ -1,128 +1,16 @@
 #include "updraft/accounts/IdToken.h"
 
+#include "JwtJson.h"
+#include "updraft/accounts/KeySet.h"
+#include "updraft/base/Base64Url.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/TextCodec.h"
-
-#include <algorithm>
 
 namespace updraft::accounts
 {
 
 using base::Base64Url;
 using base::Json;
-
-namespace
-{
-
-constexpr base::JsonParseOptions kShallow
-{
-    12,
-    true
-};
-
-bool contains(const Json& list, std::string_view v)
-{
-    return std::any_of(list.array().begin(), list.array().end(),
-                       [&](const Json& e)
-                       {
-                           return e.asString() == v;
-                       });
-}
-
-} // namespace
-
-bool KeySet::addKey(const Json& k, std::vector<Entry>* out, std::string* why)
-{
-    const std::string &kty = k["kty"].asString(), &alg = k["alg"].asString();
-    const bool rsa = kty == "RSA", ec = kty == "EC" && k["crv"].asString() == "P-256";
-
-    const bool signs = (k["use"].isNull() || k["use"].asString() == "sig") &&
-                       (k["key_ops"].isNull() || contains(k["key_ops"], "verify"));
-    if ((!rsa && !ec) || !signs || !(alg.empty() || alg == (rsa ? "RS256" : "ES256")))
-    {
-        return true; // not for us
-    }
-
-    const auto a = Base64Url::decode(k[rsa ? "n" : "x"].asString(), 1024),
-               b = Base64Url::decode(k[rsa ? "e" : "y"].asString(), 1024);
-
-    if (!a || !b)
-    {
-        *why = "a key is not base64url";
-        return false;
-    }
-
-    auto key = rsa ? tls::JwsKey::rsa(*a, *b, why) : tls::JwsKey::p256(*a, *b, why);
-
-    if (!key)
-    {
-        return false;
-    }
-
-    const std::optional<std::string> kid = k["kid"].isString() ? std::optional(k["kid"].asString()) : std::nullopt;
-
-    const bool twice = std::any_of(out->begin(), out->end(),
-                                   [&](const Entry& e)
-                                   {
-                                       return kid && e.kid == kid;
-                                   });
-    if (twice)
-    {
-        *why = "two keys have the same id";
-        return false;
-    }
-
-    out->push_back({ kid, std::move(*key) });
-    return true;
-}
-
-std::optional<KeySet> KeySet::parse(std::string_view json, std::string* why)
-{
-    const auto j = Json::parse(json, nullptr, kShallow);
-
-    if (!j || !(*j)["keys"].isArray() || (*j)["keys"].size() > 100)
-    {
-        *why = "not a key set";
-        return std::nullopt;
-    }
-
-    KeySet set;
-
-    for (const Json& k : (*j)["keys"].array())
-    {
-        if (!addKey(k, &set.m_keys, why))
-        {
-            return std::nullopt;
-        }
-    }
-
-    if (!set.m_keys.empty())
-    {
-        return set;
-    }
-
-    *why = "no RS256 or ES256 signing key";
-    return std::nullopt;
-}
-
-const tls::JwsKey* KeySet::find(const std::optional<std::string>& kid) const
-{
-    if (!kid)
-    {
-        return m_keys.size() == 1 ? &m_keys[0].key : nullptr;
-    }
-
-    for (const Entry& e : m_keys)
-    {
-        if (e.kid == kid)
-        {
-            return &e.key;
-        }
-    }
-
-    return nullptr;
-}
 
 IdToken::Result IdToken::verify(std::string_view token, const KeySet& keys, const Expect& expect)
 {
@@ -131,16 +19,17 @@ IdToken::Result IdToken::verify(std::string_view token, const KeySet& keys, cons
         return refuse("the ID token is too long");
     }
 
-    const std::size_t a = token.find('.'), b = a == std::string_view::npos ? a : token.find('.', a + 1);
+    const std::size_t a = token.find('.');
+    const std::size_t b = a == std::string_view::npos ? a : token.find('.', a + 1);
 
     if (b == std::string_view::npos || token.find('.', b + 1) != std::string_view::npos)
     {
         return refuse("not a signed ID token");
     }
 
-    const auto head = Base64Url::decode(token.substr(0, a), 4096),
-               signature = Base64Url::decode(token.substr(b + 1), 1024);
-    const auto header = head ? Json::parse(*head, nullptr, kShallow) : std::nullopt;
+    const auto head = Base64Url::decode(token.substr(0, a), 4096);
+    const auto signature = Base64Url::decode(token.substr(b + 1), 1024);
+    const auto header = head ? Json::parse(*head, nullptr, JwtJson::kShallow) : std::nullopt;
 
     if (!header || !header->isObject() || !signature || signature->empty())
     {
@@ -183,7 +72,7 @@ IdToken::Result IdToken::verify(std::string_view token, const KeySet& keys, cons
     }
 
     const auto body = Base64Url::decode(token.substr(a + 1, b - a - 1), kMaxBytes);
-    auto claims = body ? Json::parse(*body, nullptr, kShallow) : std::nullopt;
+    auto claims = body ? Json::parse(*body, nullptr, JwtJson::kShallow) : std::nullopt;
 
     if (!claims || !claims->isObject())
     {
@@ -221,11 +110,12 @@ std::string IdToken::checkClaims(const Json& c, const Expect& e)
     }
 
     const std::string& sub = c["sub"].asString();
-    const bool plain = std::all_of(sub.begin(), sub.end(),
-                                   [](char ch)
-                                   {
-                                       return ch >= 0x20 && ch < 0x7f;
-                                   });
+    const auto matches = [](char ch)
+    {
+        return ch >= 0x20 && ch < 0x7f;
+    };
+
+    const bool plain = std::ranges::all_of(sub, matches);
     if (sub.empty() || sub.size() > 255 || !plain)
     {
         return "the ID token does not say who it is about";
@@ -244,7 +134,9 @@ std::string IdToken::checkClaims(const Json& c, const Expect& e)
 // This server and nobody else: a token also meant for another client could have been taken from there.
 std::string IdToken::checkAudience(const Json& c, const std::string& clientId)
 {
-    const Json &aud = c["aud"], &azp = c["azp"];
+    const Json& aud = c["aud"];
+    const Json& azp = c["azp"];
+
     const bool ours =
         aud.asString() == clientId || (aud.isArray() && aud.size() == 1 && aud[std::size_t(0)].asString() == clientId);
     if (!ours)
@@ -262,7 +154,8 @@ std::string IdToken::checkAudience(const Json& c, const std::string& clientId)
 
 std::string IdToken::checkTimes(const Json& c, const Expect& e)
 {
-    const auto exp = c["exp"].integer(), iat = c["iat"].integer();
+    const auto exp = c["exp"].integer();
+    const auto iat = c["iat"].integer();
 
     if (!exp || !iat)
     {

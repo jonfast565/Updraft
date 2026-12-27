@@ -5,6 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/uds/Registry.h"
+#include "updraft/uds/RegValue.h"
 
 #include <algorithm>
 
@@ -13,14 +14,9 @@ namespace updraft::agent
 
 using base::Fs;
 
-namespace
-{
-
-bool on(const AgentConfig& c, std::string_view system)
+bool OwnParts::on(const AgentConfig& c, std::string_view system)
 {
     return c.platform.starts_with(system);
-}
-
 }
 
 std::span<const OwnParts::Part> OwnParts::all()
@@ -49,11 +45,12 @@ std::span<const OwnParts::Part> OwnParts::all()
 
 const OwnParts::Part* OwnParts::find(std::string_view id)
 {
-    const auto it = std::ranges::find_if(all(),
-                                         [&](const Part& p)
-                                         {
-                                             return id == p.id;
-                                         });
+    const auto matches = [&](const Part& p)
+    {
+        return id == p.id;
+    };
+
+    const auto it = std::ranges::find_if(all(), matches);
     return it == all().end() ? nullptr : &*it;
 }
 

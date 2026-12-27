@@ -1,5 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HostSession.h                                                                       |
+// | Description: The machine's side: it answers what the console asks, one question after the other, |
+// |              and shows the log beside that.                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/manage/Limits.h"
 #include "updraft/manage/Machine.h"
+#include "updraft/manage/Messages.h"
 #include "updraft/manage/Wire.h"
 #include "updraft/session/HostLine.h"
 
@@ -12,14 +21,18 @@
 namespace updraft::manage
 {
 
-// The machine's side: it answers what the console asks, one question after the other, and shows the log beside that. What changes
-// something is done only in a session that may, and each is told to the owner of this object, whatever came of it.
+// The machine's side: it answers what the console asks, one question after the other, and shows the log beside that.
+// What changes something is done only in a session that may, and each is told to the owner of this object, whatever
+// came of it.
 class UPDRAFT_MANAGE_EXPORT HostSession
 {
 public:
     struct Options
     {
-        std::string session, viewerKey, machineId, system;
+        std::string session;
+        std::string viewerKey;
+        std::string machineId;
+        std::string system;
         bool control = false;
         Machine::Make machine;
         session::HostLine::Limits limits;
@@ -29,18 +42,21 @@ public:
 
     struct Acted
     {
-        std::string what, code;
+        std::string what;
+        std::string code;
     }; // such as "Restart ssh.service"; "" = done
 
     struct Summary
     {
         std::string reason;
         bool started = false;
-        int seconds = 0, acts = 0;
+        int seconds = 0;
+        int acts = 0;
     };
 
+    // on the session's threads
     struct Events
-    { // on the session's threads
+    {
         std::function<void()> live;
         std::function<void(const Acted&)> acted;
         std::function<void(const Summary&)> ended; // once, unless the session is destroyed first
@@ -125,14 +141,20 @@ private:
 
     mutable std::mutex m_lock; // up to the summary
     std::condition_variable m_wake;
-    bool m_over = false, m_ready = false;
+    bool m_over = false;
+    bool m_ready = false;
     std::deque<Question> m_questions;
     std::optional<Messages::ReadLog> m_log; // to be read, or being read
-    int m_logTurn = 0, m_finished = 0;      // which one it is, and which is to end with what it has
-    std::uint64_t m_sent = 0, m_acked = 0;  // bytes of the log
+    // which one it is, and which is to end with what it has
+    int m_logTurn = 0;
+    int m_finished = 0;
+    // bytes of the log
+    std::uint64_t m_sent = 0;
+    std::uint64_t m_acked = 0;
     Summary m_summary;
 
-    std::thread m_answers, m_logs;
+    std::thread m_answers;
+    std::thread m_logs;
     session::HostLine m_line;
 };
 

@@ -3,6 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/certs/Certificate.h"
 #include "updraft/model/RootChain.h"
+#include "updraft/model/Signatures.h"
 
 using updraft::Trust;
 using updraft::TrustFile;
@@ -47,8 +48,8 @@ const Trust& FleetTrust::now()
         return m_trust;
     }
 
-    const auto json = Fs::readFile(m_file, TrustFile::kMaxBytes),
-               sig = Fs::readFile(m_file + ".sig", updraft::Signatures::kMaxBytes);
+    const auto json = Fs::readFile(m_file, TrustFile::kMaxBytes);
+    const auto sig = Fs::readFile(m_file + ".sig", updraft::Signatures::kMaxBytes);
     m_problem.clear();
 
     if (!json || !sig)
@@ -84,7 +85,8 @@ std::vector<Certificate> FleetTrust::roots()
     }
 
     for (const updraft::RootChain::Step* s : chain->after(m_root->key()))
-    { // up to the one it moved to, whose signatures were checked then
+    {
+        // up to the one it moved to, whose signatures were checked then
         if (auto c = Certificate::parse(s->certificate, nullptr))
         {
             all.push_back(std::move(*c));

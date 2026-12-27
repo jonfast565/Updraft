@@ -2,7 +2,11 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
+#include "updraft/base/ScratchDir.h"
+#include "updraft/package/BuildOptions.h"
 #include "updraft/package/Package.h"
+#include "updraft/uds/Compiler.h"
+#include "updraft/uds/Interpreter.h"
 
 #include <filesystem>
 
@@ -157,7 +161,8 @@ void ScriptBuild::copyShown(const uds::Program& p, const std::string& from, cons
             continue;
         }
 
-        const fs::path source = fs::weakly_canonical(root / Fs::path(f), ec), inside = source.lexically_relative(root);
+        const fs::path source = fs::weakly_canonical(root / Fs::path(f), ec);
+        const fs::path inside = source.lexically_relative(root);
 
         if (inside.empty() || *inside.begin() == ".." || !fs::is_regular_file(source, ec))
         {

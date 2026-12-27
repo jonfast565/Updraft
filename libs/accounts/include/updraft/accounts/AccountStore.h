@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountStore.h                                                                      |
+// | Description: The rows behind accounts and sessions, on the server's connection (or the local     |
+// |              command's own).                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/accounts/Account.h"
 #include "updraft/accounts/Export.h"
-#include "updraft/accounts/Role.h"
+#include "updraft/accounts/Session.h"
 #include "updraft/db/Database.h"
 
 #include <cstdint>
@@ -11,41 +19,8 @@
 namespace updraft::accounts
 {
 
-struct Account
-{
-    std::string id; // random, never reused: what sessions and other tables refer to
-    std::string name, displayName;
-    Role role = Role::Viewer;
-    bool rolePinned = false; // an admin set the role by hand; a company sign-in then leaves it alone
-    bool enabled = true;
-    std::string password;        // Argon2id text, "" = no password sign-in
-    bool mustChange = false;     // the password was handed out by an admin
-    std::string totpSecret;      // raw; "" = none
-    bool totpConfirmed = false;  // a code from it was typed, so it counts
-    std::string issuer, subject; // the identity at a company's provider, "" = none
-    std::string operatorKey;     // the fingerprint of this person's signing key; for people to read, nothing trusts it
-    std::int64_t created = 0, lastSignIn = 0; // Unix seconds, 0 = never
-
-    bool secondFactor() const { return totpConfirmed && !totpSecret.empty(); }
-
-    // Can sign in without a company's provider.
-    bool localAdmin() const { return enabled && role == Role::Admin && !password.empty(); }
-};
-
-struct Session
-{
-    std::string id; // for lists and revoking; not the token
-    std::string account;
-    std::string method; // "password" or "sso"
-    std::string address, client;
-    std::string amr;     // how the provider says the person signed in ("pwd mfa"), "" when it did not
-    std::string refresh; // the provider's refresh token sealed under the session's own token, "" = none
-    std::int64_t created = 0, lastUsed = 0, expires = 0;
-    std::int64_t renewBy = 0; // company sign-ins: past this the provider must confirm the person again; 0 = never
-};
-
-// The rows behind accounts and sessions, on the server's connection (or the local command's own). Everything is read from
-// the database each time: the local command is another process, and what it disables must stop working at once.
+// The rows behind accounts and sessions, on the server's connection (or the local command's own). Everything is read
+// from the database each time: the local command is another process, and what it disables must stop working at once.
 // Tokens and recovery codes are stored as SHA-256 only; they are random, so no slower hash is needed.
 class UPDRAFT_ACCOUNTS_EXPORT AccountStore
 {
@@ -54,7 +29,8 @@ public:
         : m_db(db)
     {}
 
-    // Adds its own tables ("auth_...") to a new or existing database and touches no other; refuses one from a newer build.
+    // Adds its own tables ("auth_...") to a new or existing database and touches no other; refuses one from a newer
+    // build.
     bool createTables(std::string* err) const;
 
     db::Database& db() const { return m_db; }
@@ -89,7 +65,8 @@ public:
     void endSessions(const std::string& account, const std::string& exceptId = {}) const;
     void dropExpired(std::int64_t now, std::int64_t idleBefore) const;
 
-    // An on/off setting: `def` when it was never set, `onError` when the database cannot say, which must be the strict side.
+    // An on/off setting: `def` when it was never set, `onError` when the database cannot say, which must be the strict
+    // side.
     bool isOn(const std::string& name, bool def, bool onError) const;
     bool setSetting(const std::string& name, const std::string& value) const;
 
@@ -98,6 +75,9 @@ public:
     static std::string newId();
 
 private:
+    static std::int64_t flag(bool b);
+    static std::string fromBase32(const std::string& text);
+
     static Account read(const db::Row& r);
     static Session readSession(const db::Row& r);
     std::optional<Account> one(const std::string& where, const db::Params& p) const;

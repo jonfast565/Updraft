@@ -6,8 +6,10 @@ namespace updraft::agent
 namespace
 {
 
-constexpr const char *kFile = "catalog.file", *kAccepted = "catalog.accepted", *kEtag = "catalog.etag",
-                     *kNumbers = "catalog.grants";
+constexpr const char* kFile = "catalog.file";
+constexpr const char* kAccepted = "catalog.accepted";
+constexpr const char* kEtag = "catalog.etag";
+constexpr const char* kNumbers = "catalog.grants";
 constexpr std::chrono::minutes kJudgeAgain{ 30 }; // a certificate may have ended meanwhile
 constexpr std::chrono::minutes kTryAgain
 {
@@ -46,7 +48,8 @@ bool Catalogue::save(std::string* why)
 
 bool Catalogue::load(std::string* err)
 {
-    // an unreadable record is as bad as a damaged one: starting empty would let an old catalogue or a withdrawn grant back in
+    // an unreadable record is as bad as a damaged one: starting empty would let an old catalogue or a withdrawn grant
+    // back in
     if (!m_serials.restore(m_db.readSetting(kAccepted).value_or("unreadable")))
     {
         *err = "the record of accepted catalogues is damaged";

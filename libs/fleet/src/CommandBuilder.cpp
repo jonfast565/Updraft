@@ -1,27 +1,28 @@
 #include "updraft/fleet/CommandBuilder.h"
-#include "updraft/model/TrustFile.h"
+
+#include "updraft/fleet/BuiltCommand.h"
+#include "updraft/fleet/CommandTarget.h"
+#include "updraft/model/Account.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/CommandCodec.h"
 
 #include <algorithm>
 
 namespace updraft::fleet
 {
 
-namespace
-{
-
-BuiltCommand refuse(std::string why)
+BuiltCommand CommandBuilder::refuse(std::string why)
 {
     return { std::nullopt, std::move(why) };
 }
 
 // Fills action-specific fields; an error sentence when they are not acceptable.
-std::string fillAction(Command& c, std::string_view product, std::string_view version, bool overrideWindow,
-                       std::string_view acceptLicense)
+std::string CommandBuilder::fillAction(Command& c, std::string_view product, std::string_view version,
+                                       bool overrideWindow, std::string_view acceptLicense)
 {
     if (CommandBuilder::needsProduct(c.action))
     {
@@ -50,8 +51,6 @@ std::string fillAction(Command& c, std::string_view product, std::string_view ve
     c.acceptLicense = base::Text::trimmed(acceptLicense);
     return {};
 }
-
-} // namespace
 
 BuiltCommand CommandBuilder::build(CommandAction action, std::string_view product, std::string_view version,
                                    const CommandTarget& target, bool overrideWindow, base::TimePoint now,
@@ -405,7 +404,8 @@ BuiltCommand CommandBuilder::buildMacro(const Macro& macro, const CommandTarget&
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 
-// As it will travel. Whose command it is, is known only once somebody signs it: until then the longest name stands in, so it fits whoever does.
+// As it will travel. Whose command it is, is known only once somebody signs it: until then the longest name stands in,
+// so it fits whoever does.
 std::string CommandBuilder::wireOf(Command c)
 {
     if (c.account.empty())
@@ -475,8 +475,8 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget& target, base
     return { c, {} };
 }
 
-// Left out: grants and macros (made for one session), a wake or a job control (made for one moment), and a network boot, which
-// would install its machines over again. A collected file is sealed to whoever signed the first time.
+// Left out: grants and macros (made for one session), a wake or a job control (made for one moment), and a network
+// boot, which would install its machines over again. A collected file is sealed to whoever signed the first time.
 bool CommandBuilder::repeatable(CommandAction a)
 {
     using A = CommandAction;
@@ -505,11 +505,12 @@ BuiltCommand CommandBuilder::again(const Command& sent, const CommandTarget& tar
         return refuse("The script is encrypted for its machines: open it first.");
     }
 
-    if (std::any_of(sent.vms.vms.begin(), sent.vms.vms.end(),
-                    [](const VmEntry& e)
-                    {
-                        return Vms::needsConfirmation(e.op);
-                    }))
+    const auto matches = [](const VmEntry& e)
+    {
+        return Vms::needsConfirmation(e.op);
+    };
+
+    if (std::any_of(sent.vms.vms.begin(), sent.vms.vms.end(), matches))
     {
         return refuse("It deletes data for good. Create a new command.");
     }
@@ -521,7 +522,8 @@ BuiltCommand CommandBuilder::again(const Command& sent, const CommandTarget& tar
     }
 
     if (sent.schedule)
-    { // its last day is counted from when it is issued
+    {
+        // its last day is counted from when it is issued
         if (std::string bad = sent.schedule->problem(now); !bad.empty())
         {
             return refuse(bad + ". Schedule it anew.");

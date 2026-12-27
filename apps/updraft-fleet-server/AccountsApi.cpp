@@ -1,10 +1,15 @@
 #include "AccountsApi.h"
 
+#include "Caller.h"
+
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/accounts/EndpointTable.h"
+#include "updraft/accounts/Roles.h"
+#include "updraft/base/Base32.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Result.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Text.h"
-#include "updraft/base/TextCodec.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Totp.h"
 
@@ -21,31 +26,43 @@ using Outcome = SignInMethod::Outcome;
 namespace
 {
 
-constexpr std::int64_t kChallengeLife = 300, kTouchEvery = 60;
+constexpr std::int64_t kChallengeLife = 300;
+constexpr std::int64_t kTouchEvery = 60;
 constexpr std::int64_t kRenewalGrace = 300;
-constexpr std::size_t kMaxChallenges = 500, kChallengesEach = 5, kMaxBody = 64 * 1024;
+constexpr std::size_t kMaxChallenges = 500;
+constexpr std::size_t kChallengesEach = 5;
+constexpr std::size_t kMaxBody = 64 * 1024;
 constexpr std::int64_t kCountEvery = 600;
-const RateLimiter::Rule kLogSite{ 20, std::chrono::seconds(30) }, kLogAll{ 200, std::chrono::seconds(3) };
+const RateLimiter::Rule kLogSite
+{
+    20,
+    std::chrono::seconds(30)
+};
+const RateLimiter::Rule kLogAll
+{
+    200,
+    std::chrono::seconds(3)
+};
 const std::string kRefreshPurpose = "updraft fleet: refresh token of a session";
 
-std::string iso(std::int64_t seconds)
+} // namespace
+
+std::string AccountsApi::iso(std::int64_t seconds)
 {
     return seconds ? updraft::base::Time::toIso(updraft::base::TimePoint(std::chrono::seconds(seconds)))
                    : std::string();
 }
 
-std::string bearer(const updraft::http::Request& r)
+std::string AccountsApi::bearer(const updraft::http::Request& r)
 {
     const std::string h = r.header("authorization");
     return h.starts_with("Bearer ") ? h.substr(7) : std::string();
 }
 
-Json bodyOf(const updraft::http::Request& r)
+Json AccountsApi::bodyOf(const updraft::http::Request& r)
 {
     return HttpServer::parseObject(r.body).value_or(Json(Json::Object()));
 }
-
-} // namespace
 
 AccountsApi::AccountsApi(updraft::db::Database& db, Options o, SignInMethod::Exclusive exclusive)
     : m_opt(
@@ -269,8 +286,6 @@ void AccountsApi::record(const std::string& kind, const Request& r, const std::s
     m_admin.record(kind, { whoIs(r).label(), r.client.address }, subject, detail);
 }
 
-// ---- who, and may they ----
-
 bool AccountsApi::passwordAllowed(const Account& a) const
 {
     return !m_admin.ssoOnly() || a.localAdmin();
@@ -333,7 +348,8 @@ MayApprove AccountsApi::mayApprove(const Caller& c) const
     return no ? MayApprove{ false, no->message, no->extra } : MayApprove{ true, {} };
 }
 
-// A company sign-in counts when the provider said how the person signed in and that is a second factor: it is asked again by itself (renew()).
+// A company sign-in counts when the provider said how the person signed in and that is a second factor: it is asked
+// again by itself (renew()).
 std::optional<AccountsApi::Unsure> AccountsApi::unsure(const Caller& c) const
 {
     if (c.kind == Caller::Kind::Program)
@@ -393,11 +409,12 @@ bool AccountsApi::sure(const ResponderPtr& s, const Caller& c) const
 void AccountsApi::confirmedNow(const std::string& session)
 {
     const std::int64_t now = m_opt.now();
-    std::erase_if(m_confirmed,
-                  [now](const auto& e)
-                  {
-                      return now - e.second >= kFresh;
-                  });
+    auto matches = [now](const auto& e)
+    {
+        return now - e.second >= kFresh;
+    };
+
+    std::erase_if(m_confirmed, std::move(matches));
     m_confirmed[session] = now;
 }
 
@@ -421,8 +438,8 @@ Caller AccountsApi::whoIs(const Request& r) const
     return safeChannel(r) ? personFor(bearer(r)) : Caller{};
 }
 
-// Accounts that sign in through the company have no keys: one would go on after the company let somebody go. They can connect a program, as then the
-// company is asked again.
+// Accounts that sign in through the company have no keys: one would go on after the company let somebody go. They can
+// connect a program, as then the company is asked again.
 Caller AccountsApi::program(const Request& r) const
 {
     if (bearer(r).starts_with(ClientGrantStore::kAccess))
@@ -570,8 +587,8 @@ bool AccountsApi::admit(const ResponderPtr& s, const Request& r, const Caller& c
     return false;
 }
 
-// What a program may do with somebody's key: what the key is for, and never more than its owner may do now. It has no way to accounts, sign-in
-// settings or keys, so one that leaked can't become a lasting way in.
+// What a program may do with somebody's key: what the key is for, and never more than its owner may do now. It has no
+// way to accounts, sign-in settings or keys, so one that leaked can't become a lasting way in.
 std::string AccountsApi::programProblem(const Endpoint& e, const Caller& c)
 {
     const auto needs = KeyScopes::of(e);
@@ -628,8 +645,8 @@ bool AccountsApi::allowed(const ResponderPtr& s, const Request& r, const Endpoin
 
     if (e.access == Access::Open)
     {
-        // Browsers put an Origin on what a page sends; our programs never do. Without this, any page open on the server's
-        // machine could guess passwords from loopback, or at least use up its tries.
+        // Browsers put an Origin on what a page sends; our programs never do. Without this, any page open on the
+        // server's machine could guess passwords from loopback, or at least use up its tries.
         if (r.method != "GET" && !r.header("origin").empty())
         {
             return refuse(s, 403, "Sign in with the console or updraftctl, not from a web page."), false;
@@ -718,8 +735,6 @@ bool AccountsApi::allowed(const ResponderPtr& s, const Request& r, const Endpoin
     return false;
 }
 
-// ---- signing in ----
-
 void AccountsApi::signInOptions(const ResponderPtr& s, const Request&, const Caller&)
 {
     Json out;
@@ -762,26 +777,27 @@ void AccountsApi::ssoStart(const ResponderPtr& s, const Request& r, const Caller
         return refuse(s, 404, "This server has no company sign-in.");
     }
 
-    m_sso->start({ bodyOf(r), r.client.network, r.client.address, r.client.site },
-                 [s](const SsoSignIn::Started& st)
-                 {
-                     if (st.outcome != Outcome::Ok)
-                     {
-                         return failed(
-                             s, { .outcome = st.outcome, .message = st.message, .wait = std::chrono::seconds(15) });
-                     }
+    auto err = [s](const SsoSignIn::Started& st)
+    {
+        if (st.outcome != Outcome::Ok)
+        {
+            return failed(s, { .outcome = st.outcome, .message = st.message, .wait = std::chrono::seconds(15) });
+        }
 
-                     done(s, Json().set("url", st.url).set("state", st.state));
-                 });
+        done(s, Json().set("url", st.url).set("state", st.state));
+    };
+
+    m_sso->start({ bodyOf(r), r.client.network, r.client.address, r.client.site }, std::move(err));
 }
 
 void AccountsApi::signInWith(SignInMethod& method, const ResponderPtr& s, const Request& r)
 {
-    method.verify({ bodyOf(r), r.client.network, r.client.address, r.client.site },
-                  [this, &method, s, r](const SignInMethod::Result& result)
-                  {
-                      answered(method, result, s, r);
-                  });
+    auto done = [this, &method, s, r](const SignInMethod::Result& result)
+    {
+        answered(method, result, s, r);
+    };
+
+    method.verify({ bodyOf(r), r.client.network, r.client.address, r.client.site }, std::move(done));
 }
 
 void AccountsApi::failed(const ResponderPtr& s, const SignInMethod::Result& result)
@@ -876,17 +892,18 @@ void AccountsApi::dropOldestChallenge(const std::string& account)
     m_challenges.erase(oldest);
 }
 
-// The password was right; a code is still owed. The step also has a row among the account's sessions, under a method that
-// opens nothing: whatever ends those (a new password, another role, disabling, the local command) ends it too.
+// The password was right; a code is still owed. The step also has a row among the account's sessions, under a method
+// that opens nothing: whatever ends those (a new password, another role, disabling, the local command) ends it too.
 void AccountsApi::challenge(const Account& a, const SignInMethod::Result& result, const ResponderPtr& s,
                             const Request& r)
 {
     const std::int64_t now = m_opt.now();
-    std::erase_if(m_challenges,
-                  [now](const auto& c)
-                  {
-                      return c.second.until <= now;
-                  });
+    auto matches = [now](const auto& c)
+    {
+        return c.second.until <= now;
+    };
+
+    std::erase_if(m_challenges, std::move(matches));
     std::map<std::string, std::size_t> each;
 
     for (const auto& [key, c] : m_challenges)
@@ -903,13 +920,14 @@ void AccountsApi::challenge(const Account& a, const SignInMethod::Result& result
                    r);
     }
     else if (m_challenges.size() >= kMaxChallenges)
-    { // whoever holds the most gives way
-        dropOldestChallenge(std::max_element(each.begin(), each.end(),
-                                             [](const auto& x, const auto& y)
-                                             {
-                                                 return x.second < y.second;
-                                             })
-                                ->first);
+    {
+        // whoever holds the most gives way
+        const auto isBefore = [](const auto& x, const auto& y)
+        {
+            return x.second < y.second;
+        };
+
+        dropOldestChallenge(std::ranges::max_element(each, isBefore)->first);
     }
 
     m_store.dropExpired(now, now - m_opt.idleSeconds);
@@ -1032,7 +1050,8 @@ void AccountsApi::signInCode(const ResponderPtr& s, const Request& r, const Call
 void AccountsApi::openSession(const Account& a, const std::string& method, const SignInMethod::Result& result,
                               const std::string& client, const ResponderPtr& s, const Request& r, Json extra)
 {
-    const std::int64_t now = m_opt.now(), span = m_sso ? m_sso->config().sessionMinutes * 60 : 0;
+    const std::int64_t now = m_opt.now();
+    const std::int64_t span = m_sso ? m_sso->config().sessionMinutes * 60 : 0;
     m_store.dropExpired(now, now - m_opt.idleSeconds);
     const std::string token = AccountStore::newToken();
 
@@ -1222,8 +1241,6 @@ void AccountsApi::closeSession(const std::string& token, const std::string& netw
     }
 }
 
-// ---- connecting a program ----
-
 void AccountsApi::startCompany(const Request& r, const std::string& challenge,
                                std::function<void(SsoSignIn::Started)> done)
 {
@@ -1292,7 +1309,8 @@ ClientGrants::Allowed AccountsApi::connect(const std::string& token, const Clien
     return allowed;
 }
 
-// The provider is asked with the refresh token, which only the session's own token opens: a copy of the database cannot.
+// The provider is asked with the refresh token, which only the session's own token opens: a copy of the database
+// cannot.
 void AccountsApi::renew(const ResponderPtr& s, const Request& r, const Caller& c)
 {
     if (c.kind == Caller::Kind::SharedToken || c.session.renewBy == 0)
@@ -1300,14 +1318,16 @@ void AccountsApi::renew(const ResponderPtr& s, const Request& r, const Caller& c
         return done(s, describe(c));
     }
 
-    const std::int64_t now = m_opt.now(), span = m_sso->config().sessionMinutes * 60;
+    const std::int64_t now = m_opt.now();
+    const std::int64_t span = m_sso->config().sessionMinutes * 60;
 
     if (c.session.renewBy - now > span / 2)
     {
         return done(s, describe(c)); // fresh enough: the provider is not bothered
     }
 
-    const std::string key = Secret::deriveKey(bearer(r), kRefreshPurpose), id = c.session.id;
+    const std::string key = Secret::deriveKey(bearer(r), kRefreshPurpose);
+    const std::string id = c.session.id;
     const auto sealed = updraft::base::Crypto::fromBase64Up(c.session.refresh, 32 * 1024);
     const auto refresh = sealed ? Secret::open(*sealed, key, c.account.id) : std::nullopt;
 
@@ -1337,7 +1357,8 @@ void AccountsApi::renew(const ResponderPtr& s, const Request& r, const Caller& c
                      const std::string keep = updraft::base::Crypto::toBase64(
                          Secret::seal(result.refresh.empty() ? old : result.refresh, key, c.account.id));
 
-                     // The provider may have replaced the token before something else failed: kept for the next try, and the session's time stays as it was.
+                     // The provider may have replaced the token before something else failed: kept for the next try,
+                     // and the session's time stays as it was.
                      if (result.outcome == Outcome::Unavailable && !result.refresh.empty())
                      {
                          m_store.renewed(id, c.session.renewBy, keep, c.session.amr);
@@ -1356,8 +1377,6 @@ void AccountsApi::renew(const ResponderPtr& s, const Request& r, const Caller& c
                      done(s, describe(personFor(bearer(r))));
                  });
 }
-
-// ---- one's own account ----
 
 void AccountsApi::withPassword(const ResponderPtr& s, const Request& r, const Caller& c, const char* field,
                                std::function<void(const Json&, const Account&)> then)
@@ -1428,8 +1447,6 @@ void AccountsApi::confirm(const ResponderPtr& s, const Request& r, const Caller&
     m_admin.record("confirmed", by(r, c), c.account.name, detail);
     done(s);
 }
-
-// ---- access keys for programs ----
 
 void AccountsApi::accessKeys(const ResponderPtr& s, const Request&, const Caller& c)
 {
@@ -1560,11 +1577,12 @@ std::string AccountsApi::keyProblem(const Json& body, const Account& a, AccessKe
         return "You have too many access keys. End one first.";
     }
 
-    if (std::any_of(mine.begin(), mine.end(),
-                    [&](const AccessKey& o)
-                    {
-                        return o.name == k->name;
-                    }))
+    const auto hasName = [&](const AccessKey& o)
+    {
+        return o.name == k->name;
+    };
+
+    if (std::ranges::any_of(mine, hasName))
     {
         return "You have an access key with that name.";
     }
@@ -1589,27 +1607,29 @@ void AccountsApi::makeAccessKey(const ResponderPtr& s, const Request& r, const C
         return;
     }
 
-    withPassword(s, r, c, "password",
-                 [this, s, r, c](const Json& body, const Account& a)
-                 {
-                     AccessKey k;
+    auto then = [this, s, r, c](const Json& body, const Account& a)
+    {
+        AccessKey k;
 
-                     if (const std::string why = keyProblem(body, a, &k); !why.empty())
-                     {
-                         return refuse(s, 400, why);
-                     }
+        if (const std::string why = keyProblem(body, a, &k); !why.empty())
+        {
+            return refuse(s, 400, why);
+        }
 
-                     const std::string secret = AccessKey::newSecret(), id = m_keys.add(k, secret);
+        const std::string secret = AccessKey::newSecret();
+        const std::string id = m_keys.add(k, secret);
 
-                     if (id.empty())
-                     {
-                         return refuse(s, 503, "The access key could not be stored. Try again.");
-                     }
+        if (id.empty())
+        {
+            return refuse(s, 503, "The access key could not be stored. Try again.");
+        }
 
-                     m_admin.record("access-key-made", by(r, c), a.name,
-                                    k.name + ": " + AccessKey::scopesText(k.scopes) + ", until " + iso(k.expires));
-                     done(s, Json().set("id", id).set("key", secret).set("expires", iso(k.expires)));
-                 });
+        m_admin.record("access-key-made", by(r, c), a.name,
+                       k.name + ": " + AccessKey::scopesText(k.scopes) + ", until " + iso(k.expires));
+        done(s, Json().set("id", id).set("key", secret).set("expires", iso(k.expires)));
+    };
+
+    withPassword(s, r, c, "password", std::move(then));
 }
 
 void AccountsApi::endAccessKey(const ResponderPtr& s, const Request& r, const Caller& c)
@@ -1651,55 +1671,57 @@ void AccountsApi::changePassword(const ResponderPtr& s, const Request& r, const 
         return refuse(s, 400, "the new password is the old one");
     }
 
-    withPassword(s, r, c, "current",
-                 [this, s, r, c, fresh](const Json&, const Account& a)
-                 {
-                     const bool taken = m_password->hash(
-                         c.account.id, fresh,
-                         [this, s, r, c, id = a.id](const std::string& hash)
-                         {
-                             const Caller now = whoIs(r); // as it is by now: a renewal may have changed it
+    auto then = [this, s, r, c, fresh](const Json&, const Account& a)
+    {
+        auto done = [this, s, r, c, id = a.id](const std::string& hash)
+        {
+            const Caller now = whoIs(r); // as it is by now: a renewal may have changed it
 
-                             if (now.kind != Caller::Kind::Person || now.session.id != c.session.id)
-                             {
-                                 return refuse(s, 401, "sign in first (or the session has ended)");
-                             }
+            if (now.kind != Caller::Kind::Person || now.session.id != c.session.id)
+            {
+                return refuse(s, 401, "sign in first (or the session has ended)");
+            }
 
-                             if (m_renewing.contains(now.session.id))
-                             {
-                                 return refuse(s, 503, "Your company sign-in is being renewed. Try again in a moment.");
-                             }
+            if (m_renewing.contains(now.session.id))
+            {
+                return refuse(s, 503, "Your company sign-in is being renewed. Try again in a moment.");
+            }
 
-                             if (const std::string why = m_admin.setPassword(id, hash, false, by(r, c)); !why.empty())
-                             {
-                                 return refuse(s, 409, why);
-                             }
+            if (const std::string why = m_admin.setPassword(id, hash, false, by(r, c)); !why.empty())
+            {
+                return refuse(s, 409, why);
+            }
 
-                             replaceSession(now, "after a password change", s, r);
-                         });
-                     if (!taken)
-                     {
-                         refuse(s, 503, "The server is busy. Try again in a moment.");
-                     }
-                 });
+            replaceSession(now, "after a password change", s, r);
+        };
+
+        const bool taken = m_password->hash(c.account.id, fresh, std::move(done));
+        if (!taken)
+        {
+            refuse(s, 503, "The server is busy. Try again in a moment.");
+        }
+    };
+
+    withPassword(s, r, c, "current", std::move(then));
 }
 
 void AccountsApi::beginSecondFactor(const ResponderPtr& s, const Request& r, const Caller& c)
 {
-    withPassword(s, r, c, "password",
-                 [this, s](const Json&, const Account& a)
-                 {
-                     const std::string secret = Totp::newSecret();
+    auto then = [this, s](const Json&, const Account& a)
+    {
+        const std::string secret = Totp::newSecret();
 
-                     if (const std::string why = m_admin.startSecondFactor(a.id, secret); !why.empty())
-                     {
-                         return refuse(s, 409, why);
-                     }
+        if (const std::string why = m_admin.startSecondFactor(a.id, secret); !why.empty())
+        {
+            return refuse(s, 409, why);
+        }
 
-                     done(s, Json()
-                                 .set("secret", updraft::base::Base32::encode(secret))
-                                 .set("uri", Totp::uri(secret, "Updraft Fleet", a.name)));
-                 });
+        done(s, Json()
+                    .set("secret", updraft::base::Base32::encode(secret))
+                    .set("uri", Totp::uri(secret, "Updraft Fleet", a.name)));
+    };
+
+    withPassword(s, r, c, "password", std::move(then));
 }
 
 void AccountsApi::confirmSecondFactor(const ResponderPtr& s, const Request& r, const Caller& c)
@@ -1740,35 +1762,35 @@ void AccountsApi::removeSecondFactor(const ResponderPtr& s, const Request& r, co
         return refuse(s, 409, "The owner requires a second factor for your role.");
     }
 
-    withPassword(s, r, c, "password",
-                 [this, s, r, c](const Json& body, const Account& a)
-                 {
-                     std::string detail;
-                     const Caller now = whoIs(r);
+    auto then = [this, s, r, c](const Json& body, const Account& a)
+    {
+        std::string detail;
+        const Caller now = whoIs(r);
 
-                     if (!a.secondFactor())
-                     {
-                         return refuse(s, 409, "There is no second factor to turn off.");
-                     }
+        if (!a.secondFactor())
+        {
+            return refuse(s, 409, "There is no second factor to turn off.");
+        }
 
-                     if (m_renewing.contains(now.session.id))
-                     {
-                         return refuse(s, 503, "Your company sign-in is being renewed. Try again in a moment.");
-                     }
+        if (m_renewing.contains(now.session.id))
+        {
+            return refuse(s, 503, "Your company sign-in is being renewed. Try again in a moment.");
+        }
 
-                     if (const std::string why = useCode(a, body["code"].asString(), {}, r, true, &detail);
-                         !why.empty())
-                     {
-                         return refuse(s, 400, why);
-                     }
+        if (const std::string why = useCode(a, body["code"].asString(), {}, r, true, &detail); !why.empty())
+        {
+            return refuse(s, 400, why);
+        }
 
-                     if (const std::string why = m_admin.clearSecondFactor(a.id, by(r, c)); !why.empty())
-                     {
-                         return refuse(s, 409, why);
-                     }
+        if (const std::string why = m_admin.clearSecondFactor(a.id, by(r, c)); !why.empty())
+        {
+            return refuse(s, 409, why);
+        }
 
-                     replaceSession(now, "after turning the second factor off", s, r);
-                 });
+        replaceSession(now, "after turning the second factor off", s, r);
+    };
+
+    withPassword(s, r, c, "password", std::move(then));
 }
 
 void AccountsApi::freshRecoveryCodes(const ResponderPtr& s, const Request& r, const Caller& c)
@@ -1778,25 +1800,26 @@ void AccountsApi::freshRecoveryCodes(const ResponderPtr& s, const Request& r, co
         return; // or the password alone would make a second factor
     }
 
-    withPassword(s, r, c, "password",
-                 [this, s, r, c](const Json&, const Account& a)
-                 {
-                     const auto codes = AccountAdmin::freshRecoveryCodes();
+    auto then = [this, s, r, c](const Json&, const Account& a)
+    {
+        const auto codes = AccountAdmin::freshRecoveryCodes();
 
-                     if (const std::string why = m_admin.newRecoveryCodes(a.id, codes, by(r, c)); !why.empty())
-                     {
-                         return refuse(s, 409, why);
-                     }
+        if (const std::string why = m_admin.newRecoveryCodes(a.id, codes, by(r, c)); !why.empty())
+        {
+            return refuse(s, 409, why);
+        }
 
-                     Json list = Json::Array{};
+        Json list = Json::Array{};
 
-                     for (const std::string& code : codes)
-                     {
-                         list.push(code);
-                     }
+        for (const std::string& code : codes)
+        {
+            list.push(code);
+        }
 
-                     done(s, Json().set("recovery_codes", std::move(list)));
-                 });
+        done(s, Json().set("recovery_codes", std::move(list)));
+    };
+
+    withPassword(s, r, c, "password", std::move(then));
 }
 
 void AccountsApi::setOwnKey(const ResponderPtr& s, const Request& r, const Caller& c)
@@ -1847,8 +1870,6 @@ void AccountsApi::endOwnSession(const ResponderPtr& s, const Request& r, const C
     done(s);
 }
 
-// ---- accounts and settings, for admins ----
-
 Json AccountsApi::accountJson(const Account& a)
 {
     Json o;
@@ -1885,8 +1906,8 @@ void AccountsApi::createAccount(const ResponderPtr& s, const Request& r, const C
 {
     const Json body = bodyOf(r);
     const auto role = Roles::parse(body["role"].asString());
-    const std::string user = AccountRules::userName(body["user"].asString()),
-                      password = AccountRules::normalPassword(body["password"].asString());
+    const std::string user = AccountRules::userName(body["user"].asString());
+    const std::string password = AccountRules::normalPassword(body["password"].asString());
 
     if (!role)
     {
@@ -1909,26 +1930,26 @@ void AccountsApi::createAccount(const ResponderPtr& s, const Request& r, const C
         return;
     }
 
-    const bool taken =
-        m_password->hash(c.account.id, password,
-                         [this, s, r, c, body, user, role](const std::string& hash)
-                         {
-                             std::string id;
+    auto done = [this, s, r, c, body, user, role](const std::string& hash)
+    {
+        std::string id;
 
-                             if (hash.empty())
-                             {
-                                 return refuse(s, 503, "The password could not be stored. Try again.");
-                             }
+        if (hash.empty())
+        {
+            return refuse(s, 503, "The password could not be stored. Try again.");
+        }
 
-                             if (!stillAdmin(r))
-                             {
-                                 return refuse(s, 401, "sign in first (or the session has ended)");
-                             }
+        if (!stillAdmin(r))
+        {
+            return refuse(s, 401, "sign in first (or the session has ended)");
+        }
 
-                             const std::string why = m_admin.create(
-                                 { user, body["display_name"].asString(), hash, *role, true }, by(r, c), &id);
-                             settle(s, why, Json().set("id", id));
-                         });
+        const std::string why =
+            m_admin.create({ user, body["display_name"].asString(), hash, *role, true }, by(r, c), &id);
+        settle(s, why, Json().set("id", id));
+    };
+
+    const bool taken = m_password->hash(c.account.id, password, std::move(done));
     if (!taken)
     {
         refuse(s, 503, "The server is busy. Try again in a moment.");
@@ -1941,7 +1962,8 @@ bool AccountsApi::stillAdmin(const Request& r) const
     return c.kind == Caller::Kind::Person && c.owes.empty() && c.role() == Role::Admin;
 }
 
-// One change per request, so each is done or not: {"role"} or {"enabled"} or {"display_name"} or {"operator_key"} or {"unlink": true}
+// One change per request, so each is done or not: {"role"} or {"enabled"} or {"display_name"} or {"operator_key"} or
+// {"unlink": true}
 void AccountsApi::changeAccount(const ResponderPtr& s, const Request& r, const Caller& c)
 {
     const Json body = bodyOf(r);
@@ -1960,7 +1982,8 @@ void AccountsApi::changeAccount(const ResponderPtr& s, const Request& r, const C
 
     const auto role = Roles::parse(body["role"].asString());
 
-    // Demoting counts, too: the password of who is no admin now can be set without a code, and it stays when the role comes back. Disabling is free.
+    // Demoting counts, too: the password of who is no admin now can be set without a code, and it stays when the role
+    // comes back. Disabling is free.
     const bool wasAdmin = target->role == Role::Admin;
     if ((role == Role::Admin || (role && wasAdmin) || (body["enabled"].asBool() && wasAdmin)) && !sure(s, c))
     {
@@ -1997,7 +2020,8 @@ void AccountsApi::changeAccount(const ResponderPtr& s, const Request& r, const C
 
 void AccountsApi::resetPassword(const ResponderPtr& s, const Request& r, const Caller& c)
 {
-    const std::string id = idIn(r, 3), password = AccountRules::normalPassword(bodyOf(r)["password"].asString());
+    const std::string id = idIn(r, 3);
+    const std::string password = AccountRules::normalPassword(bodyOf(r)["password"].asString());
     const auto a = m_store.byId(id);
 
     if (!a)
@@ -2020,16 +2044,17 @@ void AccountsApi::resetPassword(const ResponderPtr& s, const Request& r, const C
         return refuse(s, 400, why);
     }
 
-    const bool taken = m_password->hash(c.account.id, password,
-                                        [this, s, r, c, id](const std::string& hash)
-                                        {
-                                            if (!stillAdmin(r))
-                                            {
-                                                return refuse(s, 401, "sign in first (or the session has ended)");
-                                            }
+    auto done = [this, s, r, c, id](const std::string& hash)
+    {
+        if (!stillAdmin(r))
+        {
+            return refuse(s, 401, "sign in first (or the session has ended)");
+        }
 
-                                            settle(s, m_admin.setPassword(id, hash, true, by(r, c)));
-                                        });
+        settle(s, m_admin.setPassword(id, hash, true, by(r, c)));
+    };
+
+    const bool taken = m_password->hash(c.account.id, password, std::move(done));
     if (!taken)
     {
         refuse(s, 503, "The server is busy. Try again in a moment.");

@@ -50,7 +50,9 @@ std::string Script::strCmp(const Call& c)
 
 std::string Script::intOp(const Call& c)
 {
-    std::int64_t x = 0, y = 0, r = 0;
+    std::int64_t x = 0;
+    std::int64_t y = 0;
+    std::int64_t r = 0;
 
     if (!Text::toInt64(Text::trimmed(c.a[1]), &x) || !Text::toInt64(Text::trimmed(c.a[3]), &y))
     {
@@ -111,8 +113,6 @@ std::string Script::messageBox(const Call& c)
 
     return {};
 }
-
-// ---------- programs ----------
 
 std::vector<std::string> Script::words(const std::string& command)
 {
@@ -214,8 +214,6 @@ std::string Script::readEnv(const Call& c)
     result(c.a[0], v ? std::optional<std::string>(Charset::toUtf8(*v, m_ground.host.charset())) : std::nullopt);
     return {};
 }
-
-// ---------- registry ----------
 
 std::string Script::writeValue(const std::string& key, const std::string& name, const RegValue& value)
 {
@@ -392,8 +390,6 @@ std::string Script::deleteKey(const Call& c)
     return {};
 }
 
-// ---------- the system ----------
-
 std::string Script::shortcut(const Call& c)
 {
     if (!m_ground.computer.shortcuts())
@@ -414,11 +410,12 @@ std::string Script::shortcut(const Call& c)
 
     for (const std::string* v : { &s.path, &s.target, &s.arguments, &s.icon, &s.description, &s.folder })
     {
-        if (std::any_of(v->begin(), v->end(),
-                        [](char ch)
-                        {
-                            return static_cast<unsigned char>(ch) < 0x20;
-                        }))
+        const auto matches = [](char ch)
+        {
+            return static_cast<unsigned char>(ch) < 0x20;
+        };
+
+        if (std::any_of(v->begin(), v->end(), matches))
         {
             return "it holds a control character";
         }

@@ -1,21 +1,20 @@
 #include "updraft/boot_helper/HelperSetup.h"
 
+#include "RightsOf.h"
+#include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Plist.h"
-#include "updraft/base/CommandLine.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/boot_net/Ipv4.h"
 #include "updraft/boot_net/MachO.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <thread>
-
 #ifndef _WIN32
 #include <grp.h>
 #include <pwd.h>
@@ -34,9 +33,12 @@ namespace fs = std::filesystem;
 namespace
 {
 
-constexpr std::size_t kMaxProgram = 64 * 1024 * 1024, kMaxLoader = 16 * 1024 * 1024;
+constexpr std::size_t kMaxProgram = 64 * 1024 * 1024;
+constexpr std::size_t kMaxLoader = 16 * 1024 * 1024;
 
-bool fail(std::string* why, const std::string& msg)
+}
+
+bool HelperSetup::fail(std::string* why, const std::string& msg)
 {
     if (why)
     {
@@ -46,63 +48,15 @@ bool fail(std::string* why, const std::string& msg)
     return false;
 }
 
-std::string sum(const std::string& bytes)
+std::string HelperSetup::sum(const std::string& bytes)
 {
     return base::Crypto::sha256Hex(bytes);
 }
 
-std::string nameOf(const std::string& path)
+std::string HelperSetup::nameOf(const std::string& path)
 {
     return Fs::utf8(Fs::path(path).filename());
 }
-
-#ifndef _WIN32
-// This process with another account's rights for files, until this goes away.
-class RightsOf
-{
-public:
-    explicit RightsOf(std::int64_t uid)
-        : m_gid(::getegid())
-    {
-        const passwd* p = ::getpwuid(uid_t(uid));
-
-        if (!p)
-        {
-            return;
-        }
-
-        const gid_t gid = p->pw_gid;
-        m_changed = true;
-        m_ok = ::setgroups(1, &gid) == 0 && ::setegid(gid) == 0 && ::seteuid(uid_t(uid)) == 0;
-    }
-
-    ~RightsOf()
-    {
-        if (!m_changed)
-        {
-            return;
-        }
-
-        // Root's other groups are not put back: setup needs none, and a Mac's root is in more than setgroups() takes.
-        // Going on with half of the rights would be worse than ending here.
-        if (::seteuid(0) != 0 || ::setegid(m_gid) != 0 || ::setgroups(1, &m_gid) != 0)
-        {
-            std::abort();
-        }
-    }
-
-    RightsOf(const RightsOf&) = delete;
-    RightsOf& operator=(const RightsOf&) = delete;
-
-    bool ok() const { return m_ok; }
-
-private:
-    gid_t m_gid;
-    bool m_changed = false, m_ok = false;
-};
-#endif
-
-} // namespace
 
 HelperSetup::System HelperSetup::System::real()
 {
@@ -264,16 +218,18 @@ bool HelperSetup::gather(const Request& r, Plan* out, std::string* why) const
         return false;
     }
 
-    Json pins = Json::Object(), network = r.network;
+    Json pins = Json::Object();
+    Json network = r.network;
 
     for (const auto& [key, path] :
          { std::pair{ "bios", &r.iPxeBios }, std::pair{ "efi", &r.iPxeEfi }, std::pair{ "arm64", &r.iPxeArm64 } })
     {
-        const auto it = std::find_if(out->files.begin(), out->files.end(),
-                                     [&](const File& f)
-                                     {
-                                         return f.path == *path;
-                                     });
+        const auto hasPath = [&](const File& f)
+        {
+            return f.path == *path;
+        };
+
+        const auto it = std::ranges::find_if(out->files, hasPath);
         Json pin = Json::Object();
         if (it != out->files.end())
         {
@@ -310,11 +266,12 @@ bool HelperSetup::gatherFiles(const Request& r, std::int64_t uid, Plan* out, std
 
         const std::string name = nameOf(path);
 
-        if (std::any_of(out->files.begin(), out->files.end(),
-                        [&](const File& f)
-                        {
-                            return f.name == name;
-                        }))
+        const auto hasName = [&](const File& f)
+        {
+            return f.name == name;
+        };
+
+        if (std::ranges::any_of(out->files, hasName))
         {
             return fail(why, "two iPXE files are called " + name + ": rename one");
         }
@@ -333,7 +290,8 @@ bool HelperSetup::gatherFiles(const Request& r, std::int64_t uid, Plan* out, std
     return true;
 }
 
-// The one root may run already, or one to copy: when a person names it, when there is none, and when the copy has fallen behind.
+// The one root may run already, or one to copy: when a person names it, when there is none, and when the copy has
+// fallen behind.
 bool HelperSetup::gatherDnsmasq(const Request& r, Plan* out, std::string* why) const
 {
     out->runs = m_s.programs.find("");
@@ -546,7 +504,8 @@ bool HelperSetup::status()
         m_s.say("  " + w + ": install again to renew it");
     }
 
-    const auto mine = Fs::readRegular(m_s.self, kMaxProgram), its = Fs::readRegular(m_s.places.program(), kMaxProgram);
+    const auto mine = Fs::readRegular(m_s.self, kMaxProgram);
+    const auto its = Fs::readRegular(m_s.places.program(), kMaxProgram);
     if (mine && its && *mine != *its)
     {
         m_s.say("  the helper is another version than this program: install again to renew it");

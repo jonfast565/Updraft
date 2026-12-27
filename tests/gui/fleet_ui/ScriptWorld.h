@@ -1,22 +1,32 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptWorld.h                                                                       |
+// | Description: The console on a real server with two vouched machines and a key in memory, where   |
+// |              the script suites start.                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The Qt Quick console on a real in-process fleet server, with two machines somebody vouched for and a key in memory: what the suites about
-// scripts, their output and results start from.
+// The Qt Quick console on a real in-process fleet server, with two machines somebody vouched for and a key in memory:
+// what the suites about scripts, their output and results start from.
 #include "../support/FleetServerTest.h"
 #include "../support/Me.h"
+#include "../support/QtKeys.h"
+#include "../support/QtTestUtil.h"
 #include "../support/QuickLook.h"
-#include "Fetch.h"
 #include "FleetServer.h"
-#include "SealedScripts.h"
-#include "Test.h"
-#include "Vouching.h"
+#include "support/Fetch.h"
+#include "support/SealedScripts.h"
+#include "support/Test.h"
+#include "support/Vouching.h"
+#include "support/Wait.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
 
 #include <QTemporaryDir>
+
 #include <map>
-#include "QtTestUtil.h"
 
 namespace updraft::test
 {
@@ -24,7 +34,8 @@ namespace updraft::test
 struct ScriptWorld
 {
     using Json = base::Json;
-    static constexpr const char *kMac = "0123456789abcdef", *kPc = "fedcba9876543210";
+    static constexpr const char* kMac = "0123456789abcdef";
+    static constexpr const char* kPc = "fedcba9876543210";
     QTemporaryDir dir;
     Me me;
     const base::Crypto::KeyPair& pair = me.who.pair;
@@ -72,14 +83,15 @@ struct ScriptWorld
         }
 
         core.scriptDesk()->setDraftsDir(dir.filePath("drafts"));
-        QObject::connect(&core, &fleet_ui::ConsoleCore::notice, &core,
-                         [this](const QString& text)
-                         {
-                             if (!text.isEmpty())
-                             {
-                                 said << text;
-                             }
-                         });
+        const auto onNotice = [this](const QString& text)
+        {
+            if (!text.isEmpty())
+            {
+                said << text;
+            }
+        };
+
+        QObject::connect(&core, &fleet_ui::ConsoleCore::notice, &core, onNotice);
         REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());
         plans = std::make_unique<fleet_ui::RolloutPlans>(&client, dir.filePath("plans"));
         made = std::make_unique<fleet_ui::FleetWindow>(&core);
@@ -224,19 +236,21 @@ struct ScriptWorld
     {
         for (const std::string id : { kMac, kPc })
         {
-            if (c.allMachines || c.machines.front() == id || c.machines.back() == id)
+            if (!c.allMachines && c.machines.front() != id && c.machines.back() != id)
             {
-                scripts[{ c.id, id }] =
-                {
-                    c.id,
-                    id,
-                    TestMachines::secretOf(server, id),
-                    {
-                        pair.publicKey
-                    },
-                    0
-                };
+                continue;
             }
+
+            scripts[{ c.id, id }] =
+            {
+                c.id,
+                id,
+                TestMachines::secretOf(server, id),
+                {
+                    pair.publicKey
+                },
+                0
+            };
         }
     }
 
@@ -250,13 +264,14 @@ struct ScriptWorld
     std::string fromHere(const fleet::Command& c)
     {
         bool sent = false;
+        const auto done = [&sent](bool ok, const QString& why)
+        {
+            REQUIRE_MESSAGE(ok, qPrintable(why));
+            sent = true;
+        };
+
         core.sendCommand(
-            c, keys::KeyRef::file(path("publisher.key")),
-            [&sent](bool ok, const QString& why)
-            {
-                REQUIRE_MESSAGE(ok, qPrintable(why));
-                sent = true;
-            },
+            c, keys::KeyRef::file(path("publisher.key")), done,
             { false, core.privateScripts()->offer({ c.allMachines, c.hostGroups, c.machines }, false).ids });
         UPDRAFT_TRY(sent, 10000);
 

@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Mac9Screen.h                                                                        |
+// | Description: The main screen of this Mac for a desktop session: read with CopyBits, a strip at a |
+// |              time, as deep as it is.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacInput.h"
 #include "ShareBanner.h"
+#include "updraft/desk/Rect.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Screen.h"
 
@@ -45,7 +53,9 @@ private:
     ShareBanner m_banner;
     MacInput m_input;
     Shape m_shape;
-    unsigned m_black = 1, m_white = 0; // in the palette
+    // in the palette
+    unsigned m_black = 1;
+    unsigned m_white = 0;
     std::vector<std::uint8_t> m_rows;
 };
 

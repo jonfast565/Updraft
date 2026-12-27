@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/FleetHealth.h"
+
 #include "updraft/fleet_ui/MachinesModel.h"
 
 #include <QJsonObject>
@@ -73,11 +74,12 @@ QList<FleetHealth::Attention> FleetHealth::attention(const QJsonArray& machines,
         }
     }
 
-    std::stable_sort(out.begin(), out.end(),
-                     [](const Attention& a, const Attention& b)
-                     {
-                         return a.severity > b.severity;
-                     });
+    const auto bySeverity = [](const Attention& a, const Attention& b)
+    {
+        return a.severity > b.severity;
+    };
+
+    std::ranges::stable_sort(out, bySeverity);
 
     if (out.size() > limit)
     {

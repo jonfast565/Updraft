@@ -140,19 +140,20 @@ void JoinCodeForm::make()
     m_busy = true;
     m_refused.clear();
     emit changed();
-    m_desk->newCode(what,
-                    [self = QPointer(this), turn = m_turn](const QString& code, const QString& why)
-                    {
-                        if (!self || turn != self->m_turn)
-                        {
-                            return;
-                        }
+    auto done = [self = QPointer(this), turn = m_turn](const QString& code, const QString& why)
+    {
+        if (!self || turn != self->m_turn)
+        {
+            return;
+        }
 
-                        self->m_busy = false;
-                        self->m_code = code;
-                        self->m_refused = why;
-                        emit self->changed();
-                    });
+        self->m_busy = false;
+        self->m_code = code;
+        self->m_refused = why;
+        emit self->changed();
+    };
+
+    m_desk->newCode(what, std::move(done));
 }
 
 void JoinCodeForm::say(const QString& note, bool bad)

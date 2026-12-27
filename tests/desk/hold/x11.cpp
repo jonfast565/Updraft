@@ -1,54 +1,21 @@
-// The X11 backend's hold against a real X server whose only mouse and keyboard are made up (run.sh). It checks what the server's own pointer and
-// keyboard do, as every other program there sees them.
+// The X11 backend's hold against a real X server whose only mouse and keyboard are made up (run.sh). It checks what the
+// server's own pointer and keyboard do, as every other program there sees them.
 #include "Hand.h"
+#include "Seen.h"
+#include "updraft/desk/Backends.h"
 #include "updraft/desk/Desktop.h"
 
 #include <X11/Xlib.h>
-
 #include <atomic>
 #include <cstdio>
-#include <memory>
-
-#include <signal.h>
 #include <sys/wait.h>
+#include <thread>
 
 using namespace updraft::desk;
 using holdtest::Hand;
 
 namespace
 {
-
-struct Seen
-{
-    ::Display* d = XOpenDisplay(nullptr);
-
-    std::pair<int, int> pointer() const
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(80));
-        ::Window a, b;
-        int x = 0, y = 0, c, e;
-        unsigned m;
-        XQueryPointer(d, DefaultRootWindow(d), &a, &b, &x, &y, &c, &e, &m);
-        return { x, y };
-    }
-
-    bool anyKey() const
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(80));
-        char keys[32];
-        XQueryKeymap(d, keys);
-
-        for (const char k : keys)
-        {
-            if (k)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-};
 
 int failed = 0;
 
@@ -71,7 +38,7 @@ LocalInput until(Desktop& d, LocalInput wanted)
     return now;
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv)
 {
@@ -97,7 +64,8 @@ int main(int argc, char** argv)
         }
     }
 
-    const Hand mouse("Made-up mouse", false, argv[1]), keys("Made-up keyboard", true, argv[1]);
+    const Hand mouse("Made-up mouse", false, argv[1]);
+    const Hand keys("Made-up keyboard", true, argv[1]);
 
     if (!mouse.ok() || !keys.ok())
     {
@@ -125,14 +93,15 @@ int main(int argc, char** argv)
     std::string err;
     const auto desktop = Backends::make({});
     std::atomic<int> out{ 0 };
-    desktop->onEnded(
-        [&](const std::string& why)
+    const auto reason = [&](const std::string& why)
+    {
+        if (why == "ended-here")
         {
-            if (why == "ended-here")
-            {
-                ++out;
-            }
-        });
+            ++out;
+        }
+    };
+
+    desktop->onEnded(reason);
     check(desktop->backend() == "x11" && desktop->open(Scope::Control, &err), "opens for control");
 
     const auto before = s.pointer();

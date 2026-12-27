@@ -1,5 +1,9 @@
 #include "updraft/fleet_ui/ReviewDesk.h"
 
+#include "updraft/fleet_ui/ApproverText.h"
+#include "updraft/fleet_ui/ReviewKey.h"
+#include "updraft/keys/ApprovalKey.h"
+
 #include <algorithm>
 
 namespace updraft::fleet_ui
@@ -12,18 +16,20 @@ ReviewDesk::ReviewDesk(ConsoleCore* core, QObject* parent)
       m_core(core),
       m_facts({ "name", "value" })
 {
-    core->pending()->setAsk(
-        [this](const CommandReview& review, const std::vector<std::string>& older)
-        {
-            ask(review, older);
-        });
-    connect(&m_key, &packager_ui::KeyModel::changed, this,
-            [this]
-            {
-                m_problem.clear();
-                open();
-                emit changed();
-            });
+    const auto l1 = [this](const CommandReview& review, const std::vector<std::string>& older)
+    {
+        ask(review, older);
+    };
+
+    core->pending()->setAsk(l1);
+    const auto onChanged = [this]
+    {
+        m_problem.clear();
+        open();
+        emit changed();
+    };
+
+    connect(&m_key, &packager_ui::KeyModel::changed, this, onChanged);
     connect(core->session(), &SessionController::changed, this, &ReviewDesk::changed);
 }
 
@@ -33,11 +39,12 @@ void ReviewDesk::facts(const CommandReview& review, RowsModel* into, bool withTe
     const auto texts = review.texts();
     const auto below = [&texts](const std::string& name)
     {
-        return std::any_of(texts.begin(), texts.end(),
-                           [&](const CommandReview::Fact& t)
-                           {
-                               return t.name == name;
-                           });
+        const auto hasName = [&](const CommandReview::Fact& t)
+        {
+            return t.name == name;
+        };
+
+        return std::ranges::any_of(texts, hasName);
     };
 
     for (const CommandReview::Fact& f : review.facts())

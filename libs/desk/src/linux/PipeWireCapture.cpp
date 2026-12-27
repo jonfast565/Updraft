@@ -10,6 +10,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <mutex>
+#include "updraft/desk/Picture.h"
 
 namespace updraft::desk
 {
@@ -32,8 +33,10 @@ struct PipeWireCapture::Impl
 
     mutable std::mutex lock;
     std::condition_variable changed;
-    int width = 0, height = 0;
-    bool failed = false, stopping = false;
+    int width = 0;
+    int height = 0;
+    bool failed = false;
+    bool stopping = false;
 
     static void onState(void* self, pw_stream_state, pw_stream_state now, const char*)
     {
@@ -44,7 +47,8 @@ struct PipeWireCapture::Impl
         }
     }
 
-    // When the desktop or its portal's own part dies, the stream only pauses, as it also does at other times. Its node goes.
+    // When the desktop or its portal's own part dies, the stream only pauses, as it also does at other times. Its node
+    // goes.
     static void onRemoved(void* self, std::uint32_t id)
     {
         auto* d = static_cast<Impl*>(self);
@@ -77,7 +81,8 @@ struct PipeWireCapture::Impl
     static void onParam(void* self, std::uint32_t id, const spa_pod* param)
     {
         auto* d = static_cast<Impl*>(self);
-        std::uint32_t type = 0, subtype = 0;
+        std::uint32_t type = 0;
+        std::uint32_t subtype = 0;
 
         if (!param || id != SPA_PARAM_Format || spa_format_parse(param, &type, &subtype) < 0)
         {
@@ -177,8 +182,9 @@ struct PipeWireCapture::Impl
             return; // e.g. only the pointer's data
         }
 
-        const int w = int(format.size.width), h = int(format.size.height),
-                  stride = chunk->stride > 0 ? chunk->stride : w * 4;
+        const int w = int(format.size.width);
+        const int h = int(format.size.height);
+        const int stride = chunk->stride > 0 ? chunk->stride : w * 4;
 
         if (stride < w * 4 || std::size_t(chunk->offset) + std::size_t(stride) * std::size_t(h) > data.maxsize)
         {
@@ -261,8 +267,12 @@ struct PipeWireCapture::Impl
         std::uint8_t space[1024];
         spa_pod_builder b;
         spa_pod_builder_init(&b, space, sizeof space);
-        const spa_rectangle size{ 1920, 1080 }, smallest{ 1, 1 }, largest{ 16384, 16384 };
-        const spa_fraction rate{ 60, 1 }, slowest{ 0, 1 }, fastest{ 60, 1 };
+        const spa_rectangle size{ 1920, 1080 };
+        const spa_rectangle smallest{ 1, 1 };
+        const spa_rectangle largest{ 16384, 16384 };
+        const spa_fraction rate{ 60, 1 };
+        const spa_fraction slowest{ 0, 1 };
+        const spa_fraction fastest{ 60, 1 };
         const auto* format = static_cast<const spa_pod*>(spa_pod_builder_add_object(
             &b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat, SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
             SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), SPA_FORMAT_VIDEO_format,
@@ -350,11 +360,12 @@ bool PipeWireCapture::start(Fd remote, std::uint32_t node, std::string* err)
     }
 
     std::unique_lock l(d->lock);
-    const bool known = d->changed.wait_for(l, std::chrono::seconds(10),
-                                           [this]
-                                           {
-                                               return d->width > 0 || d->failed;
-                                           });
+    const auto l1 = [this]
+    {
+        return d->width > 0 || d->failed;
+    };
+
+    const bool known = d->changed.wait_for(l, std::chrono::seconds(10), l1);
 
     if (known && !d->failed)
     {

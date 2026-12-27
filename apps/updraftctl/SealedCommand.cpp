@@ -1,11 +1,11 @@
 #include "SealedCommand.h"
 
-#include "Fleet.h"
+#include "FleetCommand.h"
 #include "MachinesCommand.h"
 #include "Question.h"
 #include "TrustOption.h"
-#include "updraft/keys/MachineDesk.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/MachineDesk.h"
 #include "updraft/model/ApproverLabel.h"
 #include "updraft/sealed_script/Recipients.h"
 
@@ -121,37 +121,40 @@ std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine& p, 
         return {};
     }
 
-    const auto it = std::find_if(all->begin(), all->end(),
-                                 [&](const auto& m)
-                                 {
-                                     return m.machine == machine;
-                                 });
+    const auto hasMachine = [&](const auto& m)
+    {
+        return m.machine == machine;
+    };
+
+    const auto it = std::ranges::find_if(*all, hasMachine);
     return it == all->end() ? std::vector<std::string>() : it->keys;
 }
 
 std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, const Server& server, std::string* why)
 {
     const auto known = std::make_shared<std::map<std::string, std::vector<std::string>>>();
-    auto reader = std::make_shared<PageReader>(
-        [known, p, server](const std::string& machine)
-        {
-            // asked for when the first piece is here
-            const auto it = known->find(machine);
-            return it != known->end() ? it->second : (*known)[machine] = machineKeys(p, server, machine);
-        });
-    reader->setTrust(
-        [p, server, found = std::make_shared<std::optional<Trust>>()]
-        {
-            // asked for when that decides how output is read
-            std::string missing;
-            if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server.url), &missing)))
-            {
-                std::cerr << "note: it can't be told who approved this: " << missing << "\n";
-                *found = Trust();
-            }
+    auto l1 = [known, p, server](const std::string& machine)
+    {
+        // asked for when the first piece is here
+        const auto it = known->find(machine);
+        return it != known->end() ? it->second : (*known)[machine] = machineKeys(p, server, machine);
+    };
 
-            return **found;
-        });
+    auto reader = std::make_shared<PageReader>(std::move(l1));
+    auto trust = [p, server, found = std::make_shared<std::optional<Trust>>()]
+    {
+        // asked for when that decides how output is read
+        std::string missing;
+        if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server.url), &missing)))
+        {
+            std::cerr << "note: it can't be told who approved this: " << missing << "\n";
+            *found = Trust();
+        }
+
+        return **found;
+    };
+
+    reader->setTrust(std::move(trust));
 
     if (!keys::ApprovalKey::available(p.value("key")))
     {

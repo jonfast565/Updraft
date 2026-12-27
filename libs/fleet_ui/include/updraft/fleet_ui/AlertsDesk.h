@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AlertsDesk.h                                                                        |
+// | Description: The server's open alerts, on the Overview: what is wrong since when, who has seen   |
+// |              it, and whom nobody is told about for a while.                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/LiveTimer.h"
@@ -6,7 +13,8 @@
 namespace updraft::fleet_ui
 {
 
-// The server's open alerts, on the Overview: what is wrong since when, who has seen it, and whom nobody is told about for a while.
+// The server's open alerts, on the Overview: what is wrong since when, who has seen it, and whom nobody is told about
+// for a while.
 class UPDRAFT_FLEET_UI_EXPORT AlertsDesk : public QObject
 {
     Q_OBJECT
@@ -58,16 +66,23 @@ signals:
     void silenceAsked();
 
 private:
+    static QDateTime timeOf(const QJsonValue& v);
+
     void put(const QJsonObject& answer);
     void send(const QString& path, const QJsonObject& body);
     void acknowledge(const QJsonArray& ids);
     QString nameOf(const QString& machine) const;
     ConsoleCore* m_core;
-    RowsModel m_rows, m_silences;
+    RowsModel m_rows;
+    RowsModel m_silences;
     LiveTimer m_timer;
-    QString m_machine, m_name, m_problem; // the first two: of the sheet
+    // the first two: of the sheet
+    QString m_machine;
+    QString m_name;
+    QString m_problem;
     QStringList m_tags;
-    int m_fresh = 0, m_total = 0;
+    int m_fresh = 0;
+    int m_total = 0;
     bool m_stuck = false;
 };
 

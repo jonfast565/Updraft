@@ -1,8 +1,10 @@
 #include "updraft/fleet_ui/RunReview.h"
+
 #include "updraft/base/Text.h"
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/LimitsText.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -17,14 +19,9 @@ namespace updraft::fleet_ui
 using code_edit::ScriptText;
 using fleet::ScriptLanguages;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString RunReview::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 RunReview::RunReview(ConsoleCore* core, QObject* parent)
@@ -32,12 +29,13 @@ RunReview::RunReview(ConsoleCore* core, QObject* parent)
       m_core(core),
       m_question{}
 {
-    connect(&m_key, &packager_ui::KeyModel::changed, this,
-            [this]
-            {
-                m_problem.clear();
-                emit changed();
-            });
+    const auto onChanged = [this]
+    {
+        m_problem.clear();
+        emit changed();
+    };
+
+    connect(&m_key, &packager_ui::KeyModel::changed, this, onChanged);
     connect(&m_times, &TimesForm::changed, this, &RunReview::changed);
     connect(core->privateScripts(), &PrivateScripts::changed, this, &RunReview::look);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &RunReview::look);
@@ -76,8 +74,6 @@ void RunReview::look()
     m_offer = m_core->privateScripts()->offer(to, m_leaveOut);
     emit changed();
 }
-
-// ---- what it says ---------------------------------------------------------------------------------------------------
 
 QString RunReview::language() const
 {
@@ -126,7 +122,7 @@ QVariantList RunReview::facts() const
         !def ? language()
              : tr("%1, run as %2")
                    .arg(language(), before.isEmpty() ? q(def->program) : q(def->program) + u' ' + before));
-    const auto lines = std::count(s.body.begin(), s.body.end(), '\n') + (s.body.empty() || s.body.back() != '\n');
+    const auto lines = std::ranges::count(s.body, '\n') + (s.body.empty() || s.body.back() != '\n');
     const bool crlf = s.body.find("\r\n") != std::string::npos;
     add(tr("Size"),
         tr("%1 bytes, %2, lines end in %3")
@@ -215,8 +211,6 @@ QString RunReview::second() const
     return m_core->needsTwo(fleet::CommandAction::RunScript) ? tr("Waits for a second person's approval.") : QString();
 }
 
-// ---- the answer -----------------------------------------------------------------------------------------------------
-
 QString RunReview::whyNot() const
 {
     if (counts() && m_counted.trimmed() != QString::number(expected()))
@@ -259,7 +253,8 @@ void RunReview::run()
     const keys::KeyRef key = m_key.key();
 
     if (const QString why = m_key.accepted(); !why.isEmpty())
-    { // it was to be remembered, and could not be
+    {
+        // it was to be remembered, and could not be
         m_problem = why;
         return emit changed();
     }

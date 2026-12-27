@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Checked.h                                                                           |
+// | Description: 64-bit integer arithmetic that reports overflow instead of wrapping (false =        |
+// |              overflow; *out is then untouched).                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
 #include <limits>

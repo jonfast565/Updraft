@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BackgroundFact.h                                                                    |
+// | Description: Something slow found out now and then on a worker thread, with the last answer      |
+// |              kept.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Something slow the agent finds out on a worker thread now and then, with the last answer kept in memory: a restart, which may have
-// changed it, asks again. For the scheduler's thread only, but for the collection itself.
+// Something slow the agent finds out on a worker thread now and then, with the last answer kept in memory: a restart,
+// which may have changed it, asks again. For the scheduler's thread only, but for the collection itself.
 
 #include "updraft/base/Time.h"
 #include "updraft/io/Scheduler.h"
@@ -76,28 +83,31 @@ private:
         }
 
         m_running = true;
-        m_worker = std::thread(
-            [this, alive = m_alive]
+        auto work = [this, alive = m_alive]
+        {
+            const auto l1 = [this]
             {
-                T found = m_collect(
-                    [this]
-                    {
-                        return m_cancel.load();
-                    });
-                m_scheduler.post(
-                    [this, alive, found = std::move(found)]
-                    {
-                        if (!*alive)
-                        {
-                            return;
-                        }
+                return m_cancel.load();
+            };
 
-                        m_running = false;
-                        m_last = found;
-                        m_collectedAt = base::Time::now();
-                        m_ready();
-                    });
-            });
+            T found = m_collect(l1);
+            auto path = [this, alive, found = std::move(found)]
+            {
+                if (!*alive)
+                {
+                    return;
+                }
+
+                m_running = false;
+                m_last = found;
+                m_collectedAt = base::Time::now();
+                m_ready();
+            };
+
+            m_scheduler.post(std::move(path));
+        };
+
+        m_worker = std::thread(std::move(work));
     }
 
     io::Scheduler& m_scheduler;

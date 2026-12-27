@@ -1,10 +1,11 @@
 #include "updraft/fleet_ui/FilesDesk.h"
+
 #include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/SureQuestion.h"
 
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QPainter>
 
 namespace updraft::fleet_ui
 {
@@ -18,11 +19,12 @@ FilesDesk::FilesDesk(QObject* parent)
                                             QFileDialog::DontConfirmOverwrite);
     };
 
-    connect(&m_key, &packager_ui::KeyModel::changed, this,
-            [this]
-            {
-                say({});
-            });
+    const auto onChanged = [this]
+    {
+        say({});
+    };
+
+    connect(&m_key, &packager_ui::KeyModel::changed, this, onChanged);
 }
 
 void FilesDesk::ask(const CollectedFiles& files, bool pictures)
@@ -177,28 +179,6 @@ void FilesDesk::close()
     m_pictures.clear();
     m_hasPictures = false;
     emit changed();
-}
-
-PictureItem::PictureItem(QQuickItem* parent)
-    : QQuickPaintedItem(parent)
-{
-    connect(this, &PictureItem::changed, this,
-            [this]
-            {
-                update();
-            });
-}
-
-void PictureItem::paint(QPainter* p)
-{
-    if (m_image.isNull())
-    {
-        return;
-    }
-
-    const QSizeF fits = QSizeF(m_image.size()).scaled(size(), Qt::KeepAspectRatio);
-    p->setRenderHint(QPainter::SmoothPixmapTransform);
-    p->drawImage(QRectF(QPointF((width() - fits.width()) / 2, 0), fits), m_image);
 }
 
 } // namespace updraft::fleet_ui

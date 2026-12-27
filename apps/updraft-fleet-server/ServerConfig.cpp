@@ -1,4 +1,5 @@
 #include "ServerConfig.h"
+
 #include "HousekeepingOptions.h"
 
 #include "updraft/base/Crypto.h"
@@ -58,60 +59,6 @@ bool port(const Json& v, int* out)
     }
 
     *out = int(n);
-    return true;
-}
-
-// Ageing out and the server's record: the command line's names with _ for -, their limits included. A number may be written
-// as one, and the secret's file is beside the config.
-bool housekeeping(const std::string& key, const Json& v, const std::string& dir, FleetServer::Options* o,
-                  std::string* why)
-{
-    if (key == "syslog")
-    {
-        if (!v.isBool())
-        {
-            *why = "must be true or false";
-            return false;
-        }
-
-        o->auditExport.syslog = v.asBool();
-        return true;
-    }
-
-    std::string value;
-
-    const double n = v.asNumber(-1);
-    if (v.isNumber() && n >= 0 && n <= 1e9 && std::floor(n) == n)
-    {
-        value = std::to_string(std::int64_t(n));
-    }
-    else if (!v.isString())
-    {
-        *why = "has the wrong type or value";
-        return false;
-    }
-    else if (key == "webhook_secret_file" || key == "metrics_token_file")
-    {
-        path(v, dir, &value);
-    }
-    else
-    {
-        value = v.asString();
-    }
-
-    return HousekeepingOptions::set(updraft::base::Text::replaceAll(key, "_", "-"), value, o, why);
-}
-
-bool sso(const Json& v, FleetServer::Options* o, std::string* why)
-{
-    updraft::accounts::SsoConfig c;
-
-    if (!updraft::accounts::SsoConfig::parse(v, &c, why))
-    {
-        return false;
-    }
-
-    o->accounts.sso = c;
     return true;
 }
 
@@ -328,6 +275,60 @@ const std::map<std::string, Setter>& setters()
 
 } // namespace
 
+// Ageing out and the server's record: the command line's names with _ for -, their limits included. A number may be
+// written as one, and the secret's file is beside the config.
+bool ServerConfig::housekeeping(const std::string& key, const Json& v, const std::string& dir, FleetServer::Options* o,
+                                std::string* why)
+{
+    if (key == "syslog")
+    {
+        if (!v.isBool())
+        {
+            *why = "must be true or false";
+            return false;
+        }
+
+        o->auditExport.syslog = v.asBool();
+        return true;
+    }
+
+    std::string value;
+
+    const double n = v.asNumber(-1);
+    if (v.isNumber() && n >= 0 && n <= 1e9 && std::floor(n) == n)
+    {
+        value = std::to_string(std::int64_t(n));
+    }
+    else if (!v.isString())
+    {
+        *why = "has the wrong type or value";
+        return false;
+    }
+    else if (key == "webhook_secret_file" || key == "metrics_token_file")
+    {
+        path(v, dir, &value);
+    }
+    else
+    {
+        value = v.asString();
+    }
+
+    return HousekeepingOptions::set(updraft::base::Text::replaceAll(key, "_", "-"), value, o, why);
+}
+
+bool ServerConfig::sso(const Json& v, FleetServer::Options* o, std::string* why)
+{
+    updraft::accounts::SsoConfig c;
+
+    if (!updraft::accounts::SsoConfig::parse(v, &c, why))
+    {
+        return false;
+    }
+
+    o->accounts.sso = c;
+    return true;
+}
+
 bool ServerConfig::fail(std::string* why, const std::string& msg)
 {
     if (why)
@@ -358,7 +359,8 @@ bool ServerConfig::parse(const std::string& text, const std::string& dir, FleetS
     for (const auto& [key, value] : j->object())
     {
         if (key == "sso")
-        { // a group of keys with their own reasons
+        {
+            // a group of keys with their own reasons
             if (!sso(value, &parsed, &err))
             {
                 return fail(why, err);

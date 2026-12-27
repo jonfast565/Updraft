@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        EventLog.h                                                                          |
+// | Description: Sign-ins, failures and account changes on standard error, one line each, from the   |
+// |              server and from the local command.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/AccountEvent.h"
 

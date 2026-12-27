@@ -2,6 +2,7 @@
 
 #include "updraft/base/Json.h"
 #include "updraft/model/RootChain.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/model/Trust.h"
 
 #include <algorithm>
@@ -12,21 +13,16 @@ namespace updraft
 using base::Json;
 using base::Time;
 
-namespace
-{
-
-std::string signedText(std::string_view at, std::string_view text)
+std::string CarriedProof::signedText(std::string_view at, std::string_view text)
 {
     return std::string(at) + "\n" + std::string(text);
 }
 
-std::optional<CarriedProof> no(std::string* why, std::string reason)
+std::optional<CarriedProof> CarriedProof::no(std::string* why, std::string reason)
 {
     *why = std::move(reason);
     return std::nullopt;
 }
-
-} // namespace
 
 std::string CarriedProof::make(DocumentKind kind, std::string_view text, std::string_view secretKey, const Files& files,
                                base::TimePoint now)
@@ -93,11 +89,12 @@ std::optional<CarriedProof> CarriedProof::check(DocumentKind kind, std::string_v
         return no(why, v.error);
     }
 
-    const auto may = std::find_if(v.approvers.begin(), v.approvers.end(),
-                                  [&](const Account* a)
-                                  {
-                                      return a->allMachines && a->allows(right);
-                                  });
+    const auto matches = [&](const Account* a)
+    {
+        return a->allMachines && a->allows(right);
+    };
+
+    const auto may = std::find_if(v.approvers.begin(), v.approvers.end(), matches);
 
     if (may == v.approvers.end())
     {

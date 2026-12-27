@@ -8,11 +8,12 @@ namespace updraft::setup_ui
 PictureItem::PictureItem(QQuickItem* parent)
     : QQuickPaintedItem(parent)
 {
-    connect(this, &PictureItem::changed, this,
-            [this]
-            {
-                update();
-            });
+    const auto onChanged = [this]
+    {
+        update();
+    };
+
+    connect(this, &PictureItem::changed, this, onChanged);
 }
 
 void PictureItem::paint(QPainter* p)

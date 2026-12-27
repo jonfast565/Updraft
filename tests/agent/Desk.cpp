@@ -1,0 +1,67 @@
+#include "Desk.h"
+
+#include "FakeComputer.h"
+#include "support/IpcSession.h"
+#include "TestService.h"
+#include "updraft/agent/PortalEndpoint.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#include <sddl.h>
+#endif
+
+void Desk::start(const BackgroundFact<updraft::DiskReport>::Collect& disks)
+{
+    c.reset();
+    svc.reset();
+    svc = std::make_unique<TestService>(cfg, machine);
+    svc->engine().setDiskCollector(disks);
+
+    if (computer)
+    {
+        const auto make = [this](const auto&)
+        {
+            return std::make_unique<FakeComputer::System>(*computer);
+        };
+
+        svc->engine().setAccountSystem(make);
+    }
+
+    std::string why;
+    REQUIRE_MESSAGE(svc->start(&why), why);
+    REQUIRE(svc->portalEndpoint());
+    c = std::make_unique<updraft::test::IpcSession>(updraft::test::TestLoop::loop());
+    REQUIRE_MESSAGE(c->connectTo(ipc::Client::portalName(cfg.ipcName)), c->error());
+}
+
+updraft::DiskReport Desk::twoDisks()
+{
+    updraft::DiskReport r;
+    r.add("/", true, 100, 95);
+
+    r.disks =
+    {
+        {
+            "sda",
+            "Fast disk",
+            931,
+            updraft::DiskReport::Health::Failing,
+            {}
+        }
+    };
+
+    return r;
+}
+
+updraft::base::Json Desk::known()
+{
+    updraft::base::Json h;
+    const auto done = [&]
+    {
+        h = health();
+        return h["at"].isString();
+    };
+
+    CHECK(updraft::test::Wait::waitFor(done, 20000));
+    return h;
+}

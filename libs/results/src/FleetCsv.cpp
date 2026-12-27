@@ -1,7 +1,7 @@
 #include "updraft/results/FleetCsv.h"
 
+#include "updraft/results/PlainText.h"
 #include "updraft/results/ResultFile.h"
-#include "updraft/results/TextStore.h"
 
 namespace updraft::results
 {

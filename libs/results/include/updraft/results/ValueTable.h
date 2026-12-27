@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ValueTable.h                                                                        |
+// | Description: One line per machine as a table, when every machine that ran printed a single line, |
+// |              or every one a JSON object.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/results/Report.h"
 #include "updraft/results/TextStore.h"

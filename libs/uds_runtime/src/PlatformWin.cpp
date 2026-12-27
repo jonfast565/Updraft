@@ -1,6 +1,6 @@
 // Native Windows shortcut (.lnk) creation. Compiled only with -DUPDRAFT_WINDOWS_SUPPORT=ON on Windows.
 // Not verified on Windows since its move to std C++.
-#include "Platform.h"
+#include "WindowsShell.h"
 
 #include "updraft/base/Text.h"
 

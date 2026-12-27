@@ -17,7 +17,9 @@ namespace
 {
 
 constexpr std::int64_t kMostMinutes = 10 * 366 * 24 * 60; // fleet::SessionGrant::kMaxMinutes
-constexpr std::size_t kMostTexts = 256, kLongestText = 260, kLargestObject = 64 * 1024;
+constexpr std::size_t kMostTexts = 256;
+constexpr std::size_t kLongestText = 260;
+constexpr std::size_t kLargestObject = 64 * 1024;
 
 bool under(std::string_view path, std::string_view group)
 {
@@ -28,7 +30,9 @@ bool under(std::string_view path, std::string_view group)
 
 const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
 {
-    constexpr auto E = Part::Everyday, P = Part::Protected, S = Part::Software;
+    constexpr auto E = Part::Everyday;
+    constexpr auto P = Part::Protected;
+    constexpr auto S = Part::Software;
     using T = Type;
 
     static const std::vector<Entry> all =
@@ -599,7 +603,8 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
             P,
             T::Object
         },
-        // how the operating system is to be (SystemItems). What the server may sign can only make a machine stricter: there is no value to loosen anything
+        // how the operating system is to be (SystemItems). What the server may sign can only make a machine stricter:
+        // there is no value to loosen anything
         {
             "system.apply",
             P,
@@ -695,11 +700,12 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
 const SettingsSchema::Entry* SettingsSchema::find(std::string_view path)
 {
     const auto& all = entries();
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [&](const Entry& e)
-                                 {
-                                     return path == e.path;
-                                 });
+    const auto matches = [&](const Entry& e)
+    {
+        return path == e.path;
+    };
+
+    const auto it = std::find_if(all.begin(), all.end(), matches);
     return it == all.end() ? nullptr : &*it;
 }
 
@@ -755,13 +761,13 @@ std::string SettingsSchema::valueProblem(const Entry& e, const Json& v)
         return word(v, e.most) ? "" : name + " must be one line of at most " + std::to_string(e.most) + " characters";
     case Type::Texts:
     {
-        const bool ok = v.isArray() && v.size() <= kMostTexts &&
-                        std::all_of(v.array().begin(), v.array().end(),
-                                    [&](const Json& one)
-                                    {
-                                        return word(one, kLongestText) && !one.asString().empty() &&
-                                               (e.choices.empty() || listed(one));
-                                    });
+        const auto matches = [&](const Json& one)
+        {
+            return word(one, kLongestText) && !one.asString().empty() && (e.choices.empty() || listed(one));
+        };
+
+        const bool ok =
+            v.isArray() && v.size() <= kMostTexts && std::all_of(v.array().begin(), v.array().end(), matches);
         return ok ? "" : name + " must be a list of words";
     }
     case Type::Object:
@@ -773,12 +779,10 @@ std::string SettingsSchema::valueProblem(const Entry& e, const Json& v)
     return name + " can't be set";
 }
 
-namespace
-{
-
-// Walks `settings` down to the entries of the table. `each` is called with every value that has a name in it; the first path without one ends it.
-std::string walk(const Json& settings, const std::string& before,
-                 const std::function<std::string(const SettingsSchema::Entry&, const Json&)>& each)
+// Walks `settings` down to the entries of the table. `each` is called with every value that has a name in it; the first
+// path without one ends it.
+std::string SettingsSchema::walk(const Json& settings, const std::string& before,
+                                 const std::function<std::string(const SettingsSchema::Entry&, const Json&)>& each)
 {
     for (const auto& [key, value] : settings.object())
     {
@@ -812,8 +816,6 @@ std::string walk(const Json& settings, const std::string& before,
     return {};
 }
 
-}
-
 std::string SettingsSchema::problem(const Json& settings, Part part)
 {
     if (!settings.isObject())
@@ -821,19 +823,20 @@ std::string SettingsSchema::problem(const Json& settings, Part part)
         return "settings must be an object";
     }
 
-    return walk(settings, {},
-                [part](const Entry& e, const Json& v)
-                {
-                    if (e.part != part)
-                    {
-                        return std::string("'") + e.path +
-                               (e.part == Part::Protected  ? "' needs a person's approval"
-                                : e.part == Part::Everyday ? "' belongs to the everyday settings"
-                                                           : "' is worked out by the fleet server");
-                    }
+    auto each = [part](const Entry& e, const Json& v)
+    {
+        if (e.part != part)
+        {
+            return std::string("'") + e.path +
+                   (e.part == Part::Protected  ? "' needs a person's approval"
+                    : e.part == Part::Everyday ? "' belongs to the everyday settings"
+                                               : "' is worked out by the fleet server");
+        }
 
-                    return valueProblem(e, v);
-                });
+        return valueProblem(e, v);
+    };
+
+    return walk(settings, {}, std::move(each));
 }
 
 std::vector<const SettingsSchema::Entry*> SettingsSchema::in(const Json& settings)
@@ -919,20 +922,22 @@ Json SettingsSchema::overlay(const Json& beneath, const Json& over, const std::v
 
 bool SettingsSchema::validLock(std::string_view lock)
 {
-    return lock == "*" || std::any_of(entries().begin(), entries().end(),
-                                      [&](const Entry& e)
-                                      {
-                                          return lock == e.path || under(e.path, lock);
-                                      });
+    const auto matches = [&](const Entry& e)
+    {
+        return lock == e.path || under(e.path, lock);
+    };
+
+    return lock == "*" || std::any_of(entries().begin(), entries().end(), matches);
 }
 
 bool SettingsSchema::locked(std::string_view path, const std::vector<std::string>& locks)
 {
-    return std::any_of(locks.begin(), locks.end(),
-                       [&](const std::string& l)
-                       {
-                           return l == "*" || l == path || under(path, l);
-                       });
+    const auto matches = [&](const std::string& l)
+    {
+        return l == "*" || l == path || under(path, l);
+    };
+
+    return std::any_of(locks.begin(), locks.end(), matches);
 }
 
 } // namespace updraft

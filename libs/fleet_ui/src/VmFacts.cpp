@@ -51,11 +51,12 @@ QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject& facts, const QS
         out.push_back(s);
     }
 
-    std::stable_sort(out.begin(), out.end(),
-                     [](const Snapshot& a, const Snapshot& b)
-                     {
-                         return a.time > b.time;
-                     });
+    const auto byTime = [](const Snapshot& a, const Snapshot& b)
+    {
+        return a.time > b.time;
+    };
+
+    std::ranges::stable_sort(out, byTime);
     return out;
 }
 

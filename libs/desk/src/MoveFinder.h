@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MoveFinder.h                                                                        |
+// | Description: Finds out by how much a part of the screen moved: a few short runs of pixels from   |
+// |              the changed tiles are looked for in the picture before.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "TilePack.h"
+#include "TileGrid.h"
 
 #include <utility>
 #include <vector>
@@ -7,7 +14,8 @@
 namespace updraft::desk
 {
 
-// Finds out by how much a part of the screen moved: a few short runs of pixels from the changed tiles are looked for in the picture before.
+// Finds out by how much a part of the screen moved: a few short runs of pixels from the changed tiles are looked for in
+// the picture before.
 class MoveFinder
 {
 public:

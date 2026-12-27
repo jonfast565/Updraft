@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DiskStore.h                                                                         |
+// | Description: The volumes and disks of each machine as it last sent them ({"type":"disks",        |
+// |              machine, "report":DiskReport}, with report.disks on).                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
@@ -6,7 +13,8 @@
 #include <map>
 #include <string>
 
-// The volumes and disks of each machine as it last sent them ({"type":"disks", machine, "report":DiskReport}, with report.disks on).
+// The volumes and disks of each machine as it last sent them ({"type":"disks", machine, "report":DiskReport}, with
+// report.disks on).
 class DiskStore
 {
 public:

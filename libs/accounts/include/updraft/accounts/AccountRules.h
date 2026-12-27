@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountRules.h                                                                      |
+// | Description: What a user name, a display name, a password and a key fingerprint may be.          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/Export.h"
 
@@ -25,6 +31,10 @@ public:
     // What is hashed: Unicode's composed form, so the same password typed on another system matches.
     static std::string normalPassword(std::string_view typed);
     static std::string checkFingerprint(const std::string& hex); // "" (none) or 64 lower-case hex digits
+
+private:
+    static bool nameChar(char c);
+    static bool deceptive(char16_t c);
 };
 
 } // namespace updraft::accounts

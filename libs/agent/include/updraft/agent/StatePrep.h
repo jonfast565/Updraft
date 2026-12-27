@@ -1,3 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        StatePrep.h                                                                         |
+// | Description: Run by the installer (`updraftd prepare-state`, as root/Administrators) before the  |
+// |              agent's first start, so that a state directory or config another user created first |
+// |              (on Windows anyone may create folders in ProgramData) is never trusted: - a state   |
+// |              directory that is a link, or owned by anyone but this user/root                     |
+// |              (SYSTEM/Administrators), is moved aside whole and created anew; - one we own is     |
+// |              restricted (POSIX 0700; Windows: protected DACL for SYSTEM, Administrators, this    |
+// |              user), then every entry in it that fails TrustedPath::isTrusted (someone else's, a  |
+// |              link, writable by others) is moved to a quarantine directory beside it; - an        |
+// |              untrusted config is moved aside; a missing config is created from `sample`          |
+// |              (owner-only).                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 

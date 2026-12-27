@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        EditorTabs.h                                                                        |
+// | Description: The scripts open in the console's editor.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/OpenDocuments.h"
 #include "updraft/fleet_ui/ScriptEditorDesk.h"
@@ -49,6 +55,8 @@ protected:
     bool blank(const QObject* desk) const override;
 
 private:
+    static QString patterns();
+
     ScriptEditorDesk* make();
     ScriptEditorDesk* room(); // a new tab, or the one in front when there is nothing in it
     ConsoleCore* m_core;

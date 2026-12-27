@@ -1,5 +1,7 @@
 #include "updraft/setup_ui/SetupRun.h"
 
+#include "updraft/setup_ui/SetupWords.h"
+
 #include <QThread>
 
 #include <algorithm>
@@ -71,11 +73,12 @@ void SetupRun::start()
         return;
     }
 
-    m_thread.reset(QThread::create(
-        [this]
-        {
-            work();
-        }));
+    const auto key = [this]
+    {
+        work();
+    };
+
+    m_thread.reset(QThread::create(key));
     m_thread->start();
     emit changed();
 }
@@ -97,11 +100,12 @@ void SetupRun::work()
     if (m_mode != Mode::Uninstall && !m_session.program().requirements.empty())
     {
         const auto needs = m_session.requirements();
-        emit packages(1 + int(std::count_if(needs.begin(), needs.end(),
-                                            [](const uds::RequirementStatus& r)
-                                            {
-                                                return r.willInstall;
-                                            })));
+        const auto matches = [](const uds::RequirementStatus& r)
+        {
+            return r.willInstall;
+        };
+
+        emit packages(1 + int(std::ranges::count_if(needs, matches)));
     }
 
     RunHost host(*this);
@@ -112,16 +116,15 @@ void SetupRun::work()
         host.detail(l);
     }
 
-    QMetaObject::invokeMethod(
-        this,
-        [this, r]
-        {
-            m_result = r;
-            m_finished = true;
-            emit changed();
-            emit ended(r.ok);
-        },
-        Qt::QueuedConnection);
+    auto l1 = [this, r]
+    {
+        m_result = r;
+        m_finished = true;
+        emit changed();
+        emit ended(r.ok);
+    };
+
+    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
 }
 
 } // namespace updraft::setup_ui

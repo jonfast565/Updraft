@@ -11,6 +11,7 @@
 
 #include <sys/stat.h>
 #include <unistd.h>
+#include "updraft/legacy/Progress.h"
 
 namespace updraft::macosx
 {
@@ -59,7 +60,8 @@ RunResult AppInstaller::fromImage()
         return failed("Cannot create " + m_image);
     }
 
-    // It reads an answer about a licence from its input, where it finds nothing: nobody is asked, so nothing is agreed to.
+    // It reads an answer about a licence from its input, where it finds nothing: nobody is asked, so nothing is agreed
+    // to.
     const RunResult opened = start(
     {
         "/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", m_image, m_request.file
@@ -161,7 +163,9 @@ std::string AppInstaller::signedBy(const legacy::Payload::Item& item, const std:
 
 std::string AppInstaller::place(const std::string& name) const
 {
-    const std::string from = m_area + "/" + name, to = m_applications + "/" + name, old = m_replaced + "/" + name;
+    const std::string from = m_area + "/" + name;
+    const std::string to = m_applications + "/" + name;
+    const std::string old = m_replaced + "/" + name;
 
     if (!Tree::sameDisk(m_area, m_applications))
     {

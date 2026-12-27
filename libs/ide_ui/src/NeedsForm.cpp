@@ -1,8 +1,14 @@
 #include "updraft/ide_ui/NeedsForm.h"
 
+#include "Named.h"
 #include "updraft/ui_style/Theme.h"
 
+#include <QList>
+#include <QStringList>
+#include <QVariantMap>
+
 #include <algorithm>
+#include <span>
 
 namespace updraft::ide_ui
 {
@@ -12,16 +18,6 @@ using uds::FormSource;
 
 namespace
 {
-
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
-struct Named
-{
-    const char *id, *text;
-};
 
 constexpr Named kRuntimes[] =
 {
@@ -51,21 +47,26 @@ constexpr Named kRuntimes[] =
     }
 };
 
+}
+
+QString NeedsForm::q(const std::string& s)
+{
+    return QString::fromStdString(s);
+}
+
 // "macos>=12" in its two parts
-std::pair<QString, QString> parts(const std::string& value)
+std::pair<QString, QString> NeedsForm::parts(const std::string& value)
 {
     const QString s = q(value);
     const qsizetype at = s.indexOf(QLatin1String(">="));
     return at < 0 ? std::pair{ s, QString() } : std::pair{ s.left(at), s.mid(at + 2) };
 }
 
-std::string joined(const QString& name, const QString& version)
+std::string NeedsForm::joined(const QString& name, const QString& version)
 {
     const QString v = version.trimmed();
     return (v.isEmpty() ? name.trimmed() : name.trimmed() + QStringLiteral(">=") + v).toStdString();
 }
-
-} // namespace
 
 NeedsForm::NeedsForm(Judge judge, std::function<ScriptBuild::Script()> script, QObject* parent)
     : QObject(parent),
@@ -98,24 +99,27 @@ NeedsForm::~NeedsForm() = default;
 NeedRow* NeedsForm::made(const NeedRow::Kind& kind, std::optional<Change> (NeedsForm::*change)(const NeedRow&) const)
 {
     auto* row = new NeedRow(kind, this);
-    connect(row, &NeedRow::typed, this,
-            [this, row, change]
-            {
-                weigh(row, (this->*change)(*row));
-            });
-    connect(row, &NeedRow::left, this,
-            [this, row, change]
-            {
-                if (const auto c = (this->*change)(*row))
-                {
-                    ask(*c);
-                }
-            });
-    connect(row, &NeedRow::removed, this,
-            [this, row]
-            {
-                ask(m_source->removeRequirement(row->index()));
-            });
+    auto onTyped = [this, row, change]
+    {
+        weigh(row, (this->*change)(*row));
+    };
+
+    connect(row, &NeedRow::typed, this, std::move(onTyped));
+    auto onLeft = [this, row, change]
+    {
+        if (const auto c = (this->*change)(*row))
+        {
+            ask(*c);
+        }
+    };
+
+    connect(row, &NeedRow::left, this, std::move(onLeft));
+    auto onRemoved = [this, row]
+    {
+        ask(m_source->removeRequirement(row->index()));
+    };
+
+    connect(row, &NeedRow::removed, this, std::move(onRemoved));
     return row;
 }
 
@@ -144,8 +148,6 @@ NeedRow* NeedsForm::row(const QString& id) const
     return nullptr;
 }
 
-// ---- from the script ------------------------------------------------------------------------------------------------
-
 void NeedsForm::setScript(const QString& script)
 {
     if (script == m_script)
@@ -163,11 +165,12 @@ void NeedsForm::setScript(const QString& script)
 bool NeedsForm::hasLine(int line) const
 {
     const auto& all = m_source->requirements();
-    return std::any_of(all.begin(), all.end(),
-                       [line](const Requirement& r)
-                       {
-                           return r.line == line;
-                       });
+    auto hasLine = [line](const Requirement& r)
+    {
+        return r.line == line;
+    };
+
+    return std::ranges::any_of(all, std::move(hasLine));
 }
 
 int NeedsForm::only(const char* kind) const
@@ -226,8 +229,9 @@ void NeedsForm::fill()
 
 NeedRow::Kind NeedsForm::kindOf(const Requirement& r)
 {
-    const bool runtime = r.kind == "runtime" && !r.values.empty(), command = r.kind == "command";
+    const bool runtime = r.kind == "runtime" && !r.values.empty();
 
+    const bool command = r.kind == "command";
     NeedRow::Kind k
     {
         q(r.kind),
@@ -245,11 +249,12 @@ NeedRow::Kind NeedsForm::kindOf(const Requirement& r)
 
     if (runtime)
     {
-        const auto known = std::find_if(std::begin(kRuntimes), std::end(kRuntimes),
-                                        [&r](const Named& n)
-                                        {
-                                            return r.values.front() == n.id;
-                                        });
+        const auto matches = [&r](const Named& n)
+        {
+            return r.values.front() == n.id;
+        };
+
+        const auto known = std::find_if(std::begin(kRuntimes), std::end(kRuntimes), matches);
         k.title = known == std::end(kRuntimes) ? q(r.values.front()) : QLatin1String(known->text);
     }
     else
@@ -321,8 +326,6 @@ void NeedsForm::fillPrograms()
     }
 }
 
-// ---- to the script --------------------------------------------------------------------------------------------------
-
 // The one line of a kind: made, changed, or taken away when there is nothing to ask for.
 std::optional<FormSource::Change> NeedsForm::set(const char* kind, const std::vector<std::string>& values) const
 {
@@ -359,16 +362,18 @@ std::optional<FormSource::Change> NeedsForm::systemChange(const NeedRow& row) co
     }
 
     if (const int at = only("os"); at >= 0)
-    { // the same ones in another order or case are left as they were written
-        std::vector<std::string> now, then = values;
+    {
+        // the same ones in another order or case are left as they were written
+        std::vector<std::string> now;
+        std::vector<std::string> then = values;
 
         for (const std::string& v : m_source->requirements()[std::size_t(at)].values)
         {
             now.push_back(q(v).toLower().toStdString());
         }
 
-        std::sort(now.begin(), now.end());
-        std::sort(then.begin(), then.end());
+        std::ranges::sort(now);
+        std::ranges::sort(then);
 
         if (now == then)
         {
@@ -508,8 +513,6 @@ void NeedsForm::letGo()
     }
 }
 
-// ---- this computer --------------------------------------------------------------------------------------------------
-
 void NeedsForm::checkHere()
 {
     if (m_job.running())
@@ -518,21 +521,23 @@ void NeedsForm::checkHere()
     }
 
     commit();
-    m_job.start(
-        [this, script = m_build()]
+    auto err = [this, script = m_build()]
+    {
+        const auto found = ScriptBuild::checkHere(script);
+        auto l1 = [this, found, text = script.text]
         {
-            const auto found = ScriptBuild::checkHere(script);
-            return std::function<void()>(
-                [this, found, text = script.text]
-                {
-                    if (text == m_script.toStdString())
-                    {
-                        show(found); // else it was about another one
-                    }
+            if (text == m_script.toStdString())
+            {
+                show(found); // else it was about another one
+            }
 
-                    emit checked();
-                });
-        });
+            emit checked();
+        };
+
+        return std::function<void()>(std::move(l1));
+    };
+
+    m_job.start(std::move(err));
     emit changed();
 }
 

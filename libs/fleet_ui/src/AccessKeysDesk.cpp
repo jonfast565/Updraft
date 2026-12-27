@@ -2,6 +2,9 @@
 
 #include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/accounts/KeyScope.h"
+#include "updraft/accounts/KeyScopes.h"
+#include "updraft/accounts/Roles.h"
 #include "updraft/base/Url.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/ServerReason.h"
@@ -34,15 +37,16 @@ AccessKeysDesk::AccessKeysDesk(ConsoleCore* core, QObject* parent)
       m_rows({ "text", "line", "tone", "connected" }),
       m_scopes({ "text", "hint", "ticked", "whyNot" })
 {
-    connect(core->session(), &SessionController::changed, this,
-            [this]
-            {
-                const bool gone = !m_core->session()->person() || m_core->session()->ended();
-                if (gone && m_step != Made)
-                {
-                    emit finished(); // a new key is shown only once: it stays
-                }
-            });
+    const auto onChanged = [this]
+    {
+        const bool gone = !m_core->session()->person() || m_core->session()->ended();
+        if (gone && m_step != Made)
+        {
+            emit finished(); // a new key is shown only once: it stays
+        }
+    };
+
+    connect(core->session(), &SessionController::changed, this, onChanged);
 }
 
 QString AccessKeysDesk::role() const
@@ -96,8 +100,6 @@ void AccessKeysDesk::go(Step step)
     emit stepChanged();
 }
 
-// ---- the list
-
 void AccessKeysDesk::load()
 {
     m_problem.clear();
@@ -108,30 +110,31 @@ void AccessKeysDesk::load()
     }
 
     emit changed();
-    m_core->client()->request("GET", kPath, {},
-                              [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& body)
-                              {
-                                  if (!self || turn != m_turn)
-                                  {
-                                      return;
-                                  }
+    auto done = [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& body)
+    {
+        if (!self || turn != m_turn)
+        {
+            return;
+        }
 
-                                  if (status == 200)
-                                  {
-                                      m_on = body.value(u"on").toBool();
-                                      m_offered = body.value(u"mcp").toBool();
-                                      m_signInAt = QString::fromStdString(base::Url::forCommand(
-                                          body.value(u"sign_in_at").toString().toStdString())); // the server's word
-                                      put(body.value(u"keys").toArray());
-                                  }
-                                  else
-                                  {
-                                      m_state = m_rows.count() > 0 ? Shown : Failed;
-                                      m_problem = ServerReason::text(status, body.value(u"message").toString());
-                                  }
+        if (status == 200)
+        {
+            m_on = body.value(u"on").toBool();
+            m_offered = body.value(u"mcp").toBool();
+            m_signInAt = QString::fromStdString(
+                base::Url::forCommand(body.value(u"sign_in_at").toString().toStdString())); // the server's word
+            put(body.value(u"keys").toArray());
+        }
+        else
+        {
+            m_state = m_rows.count() > 0 ? Shown : Failed;
+            m_problem = ServerReason::text(status, body.value(u"message").toString());
+        }
 
-                                  emit changed();
-                              });
+        emit changed();
+    };
+
+    m_core->client()->request("GET", kPath, {}, std::move(done));
 }
 
 void AccessKeysDesk::put(const QJsonArray& keys)
@@ -142,18 +145,20 @@ void AccessKeysDesk::put(const QJsonArray& keys)
     for (const QJsonValue& v : keys)
     {
         const QJsonObject k = v.toObject();
-        QStringList may, line;
+        QStringList may;
+        QStringList line;
 
         for (const QJsonValue& s : k.value(u"scopes").toArray())
         {
             may << s.toString();
         }
 
-        const bool over = k.value(u"ended").toBool(), connected = !k.value(u"client").toString().isEmpty();
-        const QString until = QLocale().toString(
-                          QDateTime::fromString(k.value(u"expires").toString(), Qt::ISODate).toLocalTime().date(),
-                          QLocale::ShortFormat),
-                      used = k.value(u"last_used").toString();
+        const bool over = k.value(u"ended").toBool();
+        const bool connected = !k.value(u"client").toString().isEmpty();
+        const QString until =
+            QLocale().toString(QDateTime::fromString(k.value(u"expires").toString(), Qt::ISODate).toLocalTime().date(),
+                               QLocale::ShortFormat);
+        const QString used = k.value(u"last_used").toString();
 
         if (!k.value(u"mine").toBool())
         {
@@ -251,27 +256,26 @@ void AccessKeysDesk::end(const QString& id)
             {
                 tr("End the access key “%1”?").arg(name), tr("Whatever uses it is refused from then on."), tr("End")
             };
-    m_ask(words,
-          [this, id, name]
-          {
-              m_core->client()->request(
-                  "DELETE", kPath + u'/' + id, {},
-                  [this, self = QPointer(this), name](int status, const QJsonObject& body)
-                  {
-                      if (!self)
-                      {
-                          return;
-                      }
+    auto l1 = [this, id, name]
+    {
+        auto done = [this, self = QPointer(this), name](int status, const QJsonObject& body)
+        {
+            if (!self)
+            {
+                return;
+            }
 
-                      m_core->showNotice(status == 200 ? tr("%1 has ended.").arg(name)
-                                                       : ServerReason::text(status, body.value(u"message").toString()),
-                                         status == 200 ? Tone::Success : Tone::Danger);
-                      load();
-                  });
-          });
+            m_core->showNotice(status == 200 ? tr("%1 has ended.").arg(name)
+                                             : ServerReason::text(status, body.value(u"message").toString()),
+                               status == 200 ? Tone::Success : Tone::Danger);
+            load();
+        };
+
+        m_core->client()->request("DELETE", kPath + u'/' + id, {}, std::move(done));
+    };
+
+    m_ask(words, std::move(l1));
 }
-
-// ---- a new one
 
 void AccessKeysDesk::start()
 {
@@ -476,33 +480,34 @@ void AccessKeysDesk::create(const QString& password)
     m_busy = true;
     m_refused.clear();
     emit changed();
-    m_core->client()->request("POST", kPath, QJsonDocument(body).toJson(QJsonDocument::Compact),
-                              [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& answer)
-                              {
-                                  if (!self || turn != m_turn)
-                                  {
-                                      return;
-                                  }
+    auto done = [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& answer)
+    {
+        if (!self || turn != m_turn)
+        {
+            return;
+        }
 
-                                  m_busy = false;
+        m_busy = false;
 
-                                  if (status != 200)
-                                  {
-                                      m_refused = ServerReason::text(status, answer.value(u"message").toString());
-                                      return emit changed();
-                                  }
+        if (status != 200)
+        {
+            m_refused = ServerReason::text(status, answer.value(u"message").toString());
+            return emit changed();
+        }
 
-                                  const QString key = answer.value(u"key").toString();
+        const QString key = answer.value(u"key").toString();
 
-                                  if (!accounts::AccessKey::isSecret(key.toStdString()))
-                                  {
-                                      m_refused = tr("The server's answer is not an access key.");
-                                      return emit changed();
-                                  }
+        if (!accounts::AccessKey::isSecret(key.toStdString()))
+        {
+            m_refused = tr("The server's answer is not an access key.");
+            return emit changed();
+        }
 
-                                  m_secret = key;
-                                  go(Made);
-                              });
+        m_secret = key;
+        go(Made);
+    };
+
+    m_core->client()->request("POST", kPath, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(done));
 }
 
 void AccessKeysDesk::setKept(bool on)

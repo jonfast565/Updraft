@@ -1,152 +1,22 @@
 #include "updraft/base/LocalTime.h"
 
+#include "CTime.h"
+#include "updraft/base/LocalDateTime.h"
 #include "updraft/base/Text.h"
+#include "Zone.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <string>
 
-// UPDRAFT_WIN9X: Windows 95 and 98 (apps/updraft9x) have no zone database, so they stay with the C library alone.
 #if defined(_WIN32) && !defined(UPDRAFT_WIN9X)
-#define UPDRAFT_ZONE_DATABASE
+// UPDRAFT_WIN9X: Windows 95 and 98 (apps/updraft9x) have no zone database, so they stay with the C library alone.
 #endif
-
 namespace updraft::base
 {
 
 using namespace std::chrono;
-
-namespace
-{
-
-// Thin, testable wrappers over the C library calls.
-class CTime
-{
-public:
-    static std::tm toTm(const LocalDateTime& l, int isDst)
-    {
-        std::tm tm{};
-        tm.tm_year = l.year - 1900;
-        tm.tm_mon = l.month - 1;
-        tm.tm_mday = l.day;
-        tm.tm_hour = l.hour;
-        tm.tm_min = l.minute;
-        tm.tm_sec = l.second;
-        tm.tm_isdst = isDst;
-        return tm;
-    }
-
-    static LocalDateTime fromTm(const std::tm& tm)
-    {
-        return { tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec };
-    }
-
-    static std::tm local(std::time_t t)
-    {
-        std::tm tm{};
-
-#if defined(UPDRAFT_WIN9X)
-        if (const std::tm* found = std::localtime(&t))
-        {
-            tm = *found;
-        }
-#elif defined(_WIN32)
-        localtime_s(&tm, &t);
-#else
-        localtime_r(&t, &tm);
-#endif
-        return tm;
-    }
-
-    // mktime with a DST guess; nullopt when the result does not show the same wall time (the guess was wrong).
-    static std::optional<std::time_t> exact(const LocalDateTime& l, int isDst)
-    {
-        std::tm tm = toTm(l, isDst);
-        const std::time_t t = std::mktime(&tm);
-
-        if (t == std::time_t(-1))
-        {
-            return std::nullopt;
-        }
-
-        return fromTm(local(t)) == l ? std::optional<std::time_t>(t) : std::nullopt;
-    }
-};
-
-#ifdef UPDRAFT_ZONE_DATABASE
-// The Windows C library reads TZ as US-style rules only ("CET-1CEST" gets America's change dates), so Windows uses the
-// C++ zone database: TZ when it names a zone ("Europe/Berlin"), else the zone Windows is set to. Null when the
-// database cannot be read; the C library is used then.
-class Zone
-{
-public:
-    static const time_zone* get()
-    {
-        try
-        {
-            char* tz = nullptr;
-            std::size_t n = 0;
-            const bool named = _dupenv_s(&tz, &n, "TZ") == 0 && tz && *tz;
-            const std::string name = named ? tz : "";
-            std::free(tz);
-
-            if (!name.empty())
-            {
-                try
-                {
-                    return locate_zone(name);
-                }
-                catch (const std::exception&)
-                { // not a zone name: Windows' own zone
-                }
-            }
-
-            return current_zone();
-        }
-        catch (const std::exception&)
-        {
-            return nullptr;
-        }
-    }
-
-    static local_seconds of(const LocalDateTime& l)
-    {
-        return local_days{ year_month_day{ year(l.year), month(unsigned(l.month)), day(unsigned(l.day)) } } +
-               hours(l.hour) + minutes(l.minute) + seconds(l.second);
-    }
-
-    static LocalDateTime from(local_seconds t)
-    {
-        const local_days d = floor<days>(t);
-        const year_month_day ymd{ d };
-        const hh_mm_ss hms{ t - d };
-        return
-        {
-            int(ymd.year()), int(unsigned(ymd.month())), int(unsigned(ymd.day())), int(hms.hours().count()),
-            int(hms.minutes().count()), int(hms.seconds().count())
-        };
-    }
-};
-#endif
-
-} // namespace
-
-int LocalDateTime::weekday() const
-{
-    const std::chrono::weekday wd
-    {
-        sys_days
-        {
-            year_month_day
-            {
-                std::chrono::year(year), std::chrono::month(unsigned(month)), std::chrono::day(unsigned(day))
-            }
-        }
-    };
-
-    return int(wd.iso_encoding());
-}
 
 LocalDateTime LocalTime::fromUtc(TimePoint t)
 {
@@ -195,7 +65,8 @@ TimePoint LocalTime::toUtc(const LocalDateTime& l)
         t = dst ? *dst : *std;
     }
     else
-    { // gap: as written in the zone's offset before the change, i.e. moved forward
+    {
+        // gap: as written in the zone's offset before the change, i.e. moved forward
         std::tm tm = CTime::toTm(l, 0);
         t = std::mktime(&tm);
     }
@@ -253,7 +124,8 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
         i += 3;
 
         if (i < text.size() && text[i] == '.')
-        { // fractions of a second: accepted, dropped
+        {
+            // fractions of a second: accepted, dropped
             const std::size_t start = ++i;
 
             while (i < text.size() && text[i] >= '0' && text[i] <= '9')

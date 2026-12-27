@@ -1,26 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ResultsWatcher.h                                                                    |
+// | Description: Asks the server for the results of one set of commands, or of a staged rollout,     |
+// |              until every machine has finished, and hands them on.                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/ResultsSink.h"
 #include "updraft/results/Collector.h"
+#include "updraft/rollout/Plan.h"
 
 namespace updraft::fleet_ui
 {
-
-// What shows results as they come in.
-class UPDRAFT_FLEET_UI_EXPORT ResultsSink
-{
-public:
-    enum class Blank
-    {
-        Nothing,
-        Asking,
-        Refused
-    }; // why there is nothing yet
-    virtual ~ResultsSink() = default;
-    virtual void clear(const QString& why, Blank blank) = 0;
-    virtual void setReport(const results::Report& report, std::shared_ptr<const results::TextStore> texts,
-                           const QString& problem) = 0;
-};
 
 // Asks the server for the results of one set of commands, or of a staged rollout, until every machine has finished, and
 // hands them on. A rollout's plan is read again each time, so a ring approved meanwhile is in.

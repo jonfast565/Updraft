@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/EditorWindow.h"
+
 #include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/WindowPlace.h"
 #include "updraft/ui_style/Icons.h"
@@ -10,19 +11,21 @@ EditorWindow::EditorWindow(ConsoleDesk* console, QObject* parent)
     : QObject(parent),
       m_console(console)
 {
-    m_console->core()->scriptDesk()->setEditor(
-        [this]
+    const auto editor = [this]
+    {
+        return tabs();
+    };
+
+    m_console->core()->scriptDesk()->setEditor(editor);
+    const auto onForgotten = [this]
+    {
+        if (m_tabs)
         {
-            return tabs();
-        });
-    connect(m_console->core()->session(), &SessionController::forgotten, this,
-            [this]
-            {
-                if (m_tabs)
-                {
-                    m_tabs->forget();
-                }
-            });
+            m_tabs->forget();
+        }
+    };
+
+    connect(m_console->core()->session(), &SessionController::forgotten, this, onForgotten);
 }
 
 EditorWindow::~EditorWindow()
@@ -65,22 +68,24 @@ void EditorWindow::make()
     m_tabs->recover();
     connect(m_tabs.get(), &EditorTabs::shown, this, &EditorWindow::show);
     // the console's questions are asked in the window that is used
-    connect(m_window.get(), &QWindow::activeChanged, this,
-            [this]
-            {
-                if (m_window->isActive())
-                {
-                    m_console->setInEditor(true);
-                }
-            });
-    connect(m_window.get(), &QWindow::visibleChanged, this,
-            [this](bool on)
-            {
-                if (!on)
-                {
-                    m_console->setInEditor(false);
-                }
-            });
+    const auto onActiveChanged = [this]
+    {
+        if (m_window->isActive())
+        {
+            m_console->setInEditor(true);
+        }
+    };
+
+    connect(m_window.get(), &QWindow::activeChanged, this, onActiveChanged);
+    const auto onVisibleChanged = [this](bool on)
+    {
+        if (!on)
+        {
+            m_console->setInEditor(false);
+        }
+    };
+
+    connect(m_window.get(), &QWindow::visibleChanged, this, onVisibleChanged);
 }
 
 void EditorWindow::show()

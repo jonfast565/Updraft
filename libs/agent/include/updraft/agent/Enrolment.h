@@ -1,7 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Enrolment.h                                                                         |
+// | Description: `updraftd enrol`: a machine joins its fleet by a code.                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpClient.h"
 
 #include <functional>
 #include <memory>
@@ -11,14 +17,18 @@
 namespace updraft::agent
 {
 
-// `updraftd enrol`: a machine joins its fleet by a code. Writes agent.json when there is none, which then holds only the server and the root
-// certificate: everything else comes from the fleet. The key is made here and stays here.
+// `updraftd enrol`: a machine joins its fleet by a code. Writes agent.json when there is none, which then holds only
+// the server and the root certificate: everything else comes from the fleet. The key is made here and stays here.
 class UPDRAFT_AGENT_EXPORT Enrolment
 {
 public:
     struct Request
     {
-        std::string config, server, rootFile, code; // server and rootFile may be left out when the config has them
+        // server and rootFile may be left out when the config has them
+        std::string config;
+        std::string server;
+        std::string rootFile;
+        std::string code;
         Scope scope = Scope::System;
         std::string root; // the certificate itself, instead of rootFile
     };
@@ -38,6 +48,8 @@ public:
     static std::string dropCode(const std::string& configFile);
 
 private:
+    static std::string machineOf(const AgentConfig& c);
+
     static std::string reportUrl(std::string server);
 };
 

@@ -1,11 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SessionDesk.h                                                                       |
+// | Description: A live session on one machine without its window: its screen, or a terminal.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/BuiltCommand.h"
+#include "updraft/fleet_ui/ApproveDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/SessionPeer.h"
-#include "updraft/fleet_ui/ApproveDesk.h"
+#include "updraft/fleet_ui/SureDesk.h"
 #include "updraft/packager_ui/KeyModel.h"
-#include "updraft/sealed/Channel.h"
+#include "updraft/sealed/Handshake.h"
 #include "updraft/sealed/Link.h"
 
 #include <QSettings>
@@ -16,9 +23,9 @@
 namespace updraft::fleet_ui
 {
 
-// A live session on one machine without its window: its screen, or a terminal. This part holds the form that asks for it,
-// asks with an approved command, joins the machine at the fleet server's relay, and has the operator compare the machine's
-// key when nobody has vouched for it.
+// A live session on one machine without its window: its screen, or a terminal. This part holds the form that asks for
+// it, asks with an approved command, joins the machine at the fleet server's relay, and has the operator compare the
+// machine's key when nobody has vouched for it.
 class UPDRAFT_FLEET_UI_EXPORT SessionDesk : public QObject
 {
     Q_OBJECT
@@ -135,7 +142,10 @@ signals:
 protected:
     struct Words
     {
-        QString about, more, start, lost;
+        QString about;
+        QString more;
+        QString start;
+        QString lost;
     };
 
     SessionDesk(fleet::CommandAction action, ConsoleCore* core, const QString& machine, const QString& machineName,
@@ -180,7 +190,8 @@ protected:
                      PushController::Done done); // through the approving review, in this window
 
     ConsoleCore* m_core;
-    QString m_machine, m_name;
+    QString m_machine;
+    QString m_name;
     LiveTimer m_poll;
 
 private:
@@ -202,9 +213,19 @@ private:
     SureDesk m_sure;
     int m_asksEnd = 0;       // the number of the question whether to end it
     keys::KeyRef m_approver; // of the session asked for
-    QString m_minutes, m_wait, m_problem, m_verifyText, m_hint, m_command;
-    bool m_asking = false, m_inSession = false, m_verifying = false, m_verified = false, m_capturing = false,
-         m_leaving = false, m_approvesHere = false;
+    QString m_minutes;
+    QString m_wait;
+    QString m_problem;
+    QString m_verifyText;
+    QString m_hint;
+    QString m_command;
+    bool m_asking = false;
+    bool m_inSession = false;
+    bool m_verifying = false;
+    bool m_verified = false;
+    bool m_capturing = false;
+    bool m_leaving = false;
+    bool m_approvesHere = false;
     int m_turn = 0;
 };
 

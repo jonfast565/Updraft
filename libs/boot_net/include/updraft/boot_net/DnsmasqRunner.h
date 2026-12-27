@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DnsmasqRunner.h                                                                     |
+// | Description: dnsmasq on one network, with the files it reads.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/boot_net/BootHost.h"
 #include "updraft/boot_net/BootNetwork.h"
-#include "updraft/boot_net/DnsmasqConfig.h"
+#include "updraft/boot_net/DhcpLease.h"
 #include "updraft/boot_net/DnsmasqProgram.h"
 #include "updraft/boot_net/Export.h"
+#include "updraft/boot_net/Problem.h"
 
 #include <chrono>
 #include <functional>
@@ -14,16 +22,8 @@
 namespace updraft::boot_net
 {
 
-// Why something can't run: a code for the results and the reason in words. No code: it runs.
-struct UPDRAFT_BOOT_NET_EXPORT Problem
-{
-    std::string code, detail;
-
-    explicit operator bool() const { return !code.empty(); }
-};
-
-// dnsmasq on one network, with the files it reads. It runs until this goes away; when it stops by itself it is started again, and given up
-// after five stops within five minutes.
+// dnsmasq on one network, with the files it reads. It runs until this goes away; when it stops by itself it is started
+// again, and given up after five stops within five minutes.
 class UPDRAFT_BOOT_NET_EXPORT DnsmasqRunner
 {
 public:

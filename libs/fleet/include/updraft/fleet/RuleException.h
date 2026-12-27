@@ -1,9 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RuleException.h                                                                     |
+// | Description: "This machine may fail this rule until then, because ...": it turns a Fail into     |
+// |              Excepted, which is still not a pass.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/Export.h"
-#include "updraft/fleet/RuleEngine.h"
+#include "updraft/fleet/Finding.h"
 
 #include <string>
 #include <string_view>
@@ -18,10 +25,13 @@ struct UPDRAFT_FLEET_EXPORT RuleException
     static constexpr std::size_t kMaxReasonChars = 300;
     static constexpr int kMaxDays = 366;
 
-    std::string rule, machine;
+    std::string rule;
+    std::string machine;
     std::string reason;
-    std::string until;  // "2027-03-01": its last day, UTC
-    std::string by, at; // who made it and when, as the server noted it
+    std::string until; // "2027-03-01": its last day, UTC
+    // who made it and when, as the server noted it
+    std::string by;
+    std::string at;
 
     // {"reason", "until"} and nothing else, with an end from today to a year ahead.
     static bool read(const base::Json& body, base::TimePoint now, RuleException* out, std::string* why);
@@ -34,6 +44,8 @@ struct UPDRAFT_FLEET_EXPORT RuleException
     void apply(Finding* f) const; // a Fail only
     // Whether two versions of a rule ask the same of the same machines; an exception does not outlive that.
     static bool sameTest(const ComplianceRule& a, const ComplianceRule& b);
+
+    static bool refuse(std::string* why, const std::string& reason);
 };
 
 } // namespace updraft::fleet

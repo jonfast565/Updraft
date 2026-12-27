@@ -1,5 +1,6 @@
 #include "updraft/legacy/Collector.h"
 
+#include "StoredZstd.h"
 #include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Paths.h"
 
@@ -13,38 +14,12 @@ using bundle::BundlePack;
 namespace
 {
 
-// Zstandard's format, which the console reads, without its compression: blocks that are stored as they are.
-class StoredZstd
-{
-public:
-    static std::string of(std::string_view data)
-    {
-        constexpr std::size_t kBlock = 128 * 1024;
-        std::string out("\x28\xb5\x2f\xfd\x00\x38", 6); // the mark, no extras, a window of 128 KiB
-
-        do
-        {
-            const std::string_view block = data.substr(0, kBlock);
-            data.remove_prefix(block.size());
-
-            const std::size_t head = block.size() << 3 | (data.empty() ? 1 : 0);
-            for (int shift = 0; shift < 24; shift += 8)
-            {
-                out += char(head >> shift & 0xff);
-            }
-
-            out += block;
-        } while (!data.empty());
-
-        return out;
-    }
-};
-
-constexpr std::int64_t kLongestTail = 4 * 1024 * 1024, kShortestTail = 1024;
+constexpr std::int64_t kLongestTail = 4 * 1024 * 1024;
+constexpr std::int64_t kShortestTail = 1024;
 constexpr std::int64_t kAround =
     1024 + 200; // of a file in the archive: its header, the filling and its line in the list
 
-} // namespace
+}
 
 std::string Collector::refusal(const fleet::Collect& c) const
 {
@@ -58,13 +33,12 @@ std::string Collector::refusal(const fleet::Collect& c) const
         return "old-system";
     }
 
-    return std::all_of(c.names.begin(), c.names.end(),
-                       [this](const std::string& n)
-                       {
-                           return m_config.entries.contains(n);
-                       })
-               ? ""
-               : "not-listed";
+    const auto matches = [this](const std::string& n)
+    {
+        return m_config.entries.contains(n);
+    };
+
+    return std::all_of(c.names.begin(), c.names.end(), matches) ? "" : "not-listed";
 }
 
 Collector::Entry Collector::find(const std::string& name) const
@@ -79,7 +53,8 @@ Collector::Entry Collector::find(const std::string& name) const
     const Paths paths = m_host.paths();
     for (const std::string& pattern : m_config.entries.at(name))
     {
-        const std::string folder = paths.folderOf(pattern), file = paths.nameOf(pattern);
+        const std::string folder = paths.folderOf(pattern);
+        const std::string file = paths.nameOf(pattern);
 
         if (paths.within(m_host.realPath(folder), m_host.realPath(m_folder)))
         {
@@ -89,11 +64,12 @@ Collector::Entry Collector::find(const std::string& name) const
         for (const Host::Listed& l : m_host.list(folder))
         {
             const std::string path = paths.join(folder, l.name);
-            const bool known = std::any_of(e.files.begin(), e.files.end(),
-                                           [&](const Found& f)
-                                           {
-                                               return f.path == path;
-                                           });
+            const auto hasPath = [&](const Found& f)
+            {
+                return f.path == path;
+            };
+
+            const bool known = std::any_of(e.files.begin(), e.files.end(), hasPath);
             if (!known && paths.matches(file, l.name))
             {
                 e.files.push_back(
@@ -102,11 +78,12 @@ Collector::Entry Collector::find(const std::string& name) const
         }
     }
 
-    std::sort(e.files.begin(), e.files.end(),
-              [](const Found& a, const Found& b)
-              {
-                  return a.changed != b.changed ? a.changed > b.changed : a.path < b.path;
-              });
+    const auto isBefore = [](const Found& a, const Found& b)
+    {
+        return a.changed != b.changed ? a.changed > b.changed : a.path < b.path;
+    };
+
+    std::sort(e.files.begin(), e.files.end(), isBefore);
 
     if (e.files.size() > std::size_t(BundlePack::kMaxFiles))
     {
@@ -175,11 +152,12 @@ std::string Collector::freeName(const std::string& name, const std::vector<Bundl
     std::string out = name;
     const auto used = [&](const std::string& n)
     {
-        return std::any_of(taken.begin(), taken.end(),
-                           [&](const auto& f)
-                           {
-                               return f.name == n;
-                           });
+        const auto hasName = [&](const auto& f)
+        {
+            return f.name == n;
+        };
+
+        return std::any_of(taken.begin(), taken.end(), hasName);
     };
 
     for (int i = 2; used(out); ++i)
@@ -199,11 +177,12 @@ Collector::Made Collector::make(const fleet::Collect& c, const std::string& comm
         found.push_back(find(name));
     }
 
-    if (std::all_of(found.begin(), found.end(),
-                    [](const Entry& e)
-                    {
-                        return e.files.empty();
-                    }))
+    const auto matches = [](const Entry& e)
+    {
+        return e.files.empty();
+    };
+
+    if (std::all_of(found.begin(), found.end(), matches))
     {
         return { "nothing", {}, {} };
     }
@@ -250,12 +229,13 @@ Collector::Made Collector::make(const fleet::Collect& c, const std::string& comm
 
     std::string tar;
 
-    if (!BundlePack::write(entries, command, machine, m_host.now(),
-                           [&tar](std::string_view b)
-                           {
-                               tar += b;
-                               return true;
-                           }))
+    const auto why = [&tar](std::string_view b)
+    {
+        tar += b;
+        return true;
+    };
+
+    if (!BundlePack::write(entries, command, machine, m_host.now(), why))
     {
         return { "too-large", {}, {} };
     }

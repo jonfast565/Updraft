@@ -1,11 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackageRunner.h                                                                     |
+// | Description: Runs signed packages commands one at a time on a worker thread, saving those that   |
+// |              wait.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Signed packages commands, one at a time on a worker thread, the rest waiting in order (saved, so a restart keeps
-// them). It also takes the agent's own guest-tools installs. It touches only packages that Options::granted says yes to.
+// them). It also takes the agent's own guest-tools installs. It touches only packages that Options::granted says yes
+// to.
 
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/PackageJob.h"
 #include "updraft/agent/UpdateHolds.h"
+#include "updraft/base/Result.h"
 #include "updraft/io/Scheduler.h"
 
 #include <atomic>
@@ -66,11 +75,13 @@ public:
     // The agent's own work (a package product, guest tools) in the same line: never saved, `done` gets the result.
     struct Extras
     {
-        bool refreshFirst = false, downgrade = false;
+        bool refreshFirst = false;
+        bool downgrade = false;
         bool ownYes = false; // the owner's settings allow these packages themselves: no grant is asked for
         std::vector<std::string> healthCheck;
         int healthCheckTimeoutMs = 60000;
-        // Asked when its turn comes, if it had to wait: others may have changed the same package. "" or why it doesn't run after all.
+        // Asked when its turn comes, if it had to wait: others may have changed the same package. "" or why it doesn't
+        // run after all.
         std::function<std::string(Extras&)> again;
     };
 
@@ -86,8 +97,8 @@ public:
     bool remove(const std::string& id);
     bool hold(const std::string& id, bool held);
     bool held(const std::string& id) const;
-    // Lifts Windows holds that are over (or that the owner no longer allows) and renews the others, which Windows forgets
-    // when it gets a newer revision of an update. At most every kUpkeep.
+    // Lifts Windows holds that are over (or that the owner no longer allows) and renews the others, which Windows
+    // forgets when it gets a newer revision of an update. At most every kUpkeep.
     void upkeep(base::TimePoint now);
     static constexpr std::chrono::hours kUpkeep{ 6 };
 
@@ -130,7 +141,8 @@ private:
     std::optional<PackageManager::Kind> m_kind;
     std::deque<Entry> m_waiting;
     std::optional<Entry> m_running;
-    UpdateHolds m_holds, m_holdsBefore;
+    UpdateHolds m_holds;
+    UpdateHolds m_holdsBefore;
     std::optional<base::TimePoint> m_upkeptAt;
     std::thread m_worker;
     std::atomic<bool> m_cancel{ false };

@@ -16,19 +16,21 @@ MessageController::MessageController(const QStringList& agents, notify::Notifier
 {
     m_action.setIcon(ui_style::icon(ui_style::Glyph::Info));
     m_action.setVisible(false);
-    connect(&m_action, &QAction::triggered, this,
-            [this]
-            {
-                open(true);
-            });
-    connect(m_notifier, &notify::Notifier::clicked, this,
-            [this](const QString& action)
-            {
-                if (action == QLatin1String(kAction))
-                {
-                    open(true);
-                }
-            });
+    const auto onTriggered = [this]
+    {
+        open(true);
+    };
+
+    connect(&m_action, &QAction::triggered, this, onTriggered);
+    const auto onClicked = [this](const QString& action)
+    {
+        if (action == QLatin1String(kAction))
+        {
+            open(true);
+        }
+    };
+
+    connect(m_notifier, &notify::Notifier::clicked, this, onClicked);
 
     for (const QString& name : agents)
     {
@@ -61,27 +63,30 @@ void MessageController::onWaiting(client::MessageClient* from, const std::vector
 {
     const auto listed = [&](const std::string& id)
     {
-        return std::any_of(waiting.begin(), waiting.end(),
-                           [&](const ReceivedMessage& m)
-                           {
-                               return m.id == id;
-                           });
+        const auto hasId = [&](const ReceivedMessage& m)
+        {
+            return m.id == id;
+        };
+
+        return std::ranges::any_of(waiting, hasId);
     };
 
     const auto known = [&](const std::string& id)
     {
-        return std::any_of(m_unread.begin(), m_unread.end(),
-                           [&](const Unread& u)
-                           {
-                               return u.from == from && u.message.id == id;
-                           });
+        const auto matches = [&](const Unread& u)
+        {
+            return u.from == from && u.message.id == id;
+        };
+
+        return std::ranges::any_of(m_unread, matches);
     };
 
-    std::erase_if(m_unread,
-                  [&](const Unread& u)
-                  {
-                      return u.from == from && !u.told && !listed(u.message.id);
-                  });
+    const auto has = [&](const Unread& u)
+    {
+        return u.from == from && !u.told && !listed(u.message.id);
+    };
+
+    std::erase_if(m_unread, has);
 
     for (const ReceivedMessage& m : waiting)
     {
@@ -108,7 +113,8 @@ void MessageController::arrived(const ReceivedMessage& m, client::MessageClient*
         return; // open() shows it
     }
 
-    const QString by = MessageNotice::signer(m), title = QString::fromStdString(m.message.title);
+    const QString by = MessageNotice::signer(m);
+    const QString title = QString::fromStdString(m.message.title);
     if (m_notifier->notify(
     {
         QStringLiteral("messages"), QStringLiteral("message/") + QString::fromStdString(m.id),
@@ -140,11 +146,12 @@ void MessageController::open(bool all)
         return m_notice->show();
     }
 
-    const auto it = std::find_if(m_unread.begin(), m_unread.end(),
-                                 [this](const Unread& u)
-                                 {
-                                     return m_all || u.message.message.urgent;
-                                 });
+    const auto matches = [this](const Unread& u)
+    {
+        return m_all || u.message.message.urgent;
+    };
+
+    const auto it = std::ranges::find_if(m_unread, matches);
 
     if (it == m_unread.end())
     {
@@ -164,11 +171,12 @@ void MessageController::closed()
 {
     m_notice->deleteLater();
     m_notice = nullptr;
-    std::erase_if(m_unread,
-                  [this](const Unread& u)
-                  {
-                      return u.message.id == m_shown;
-                  });
+    const auto matches = [this](const Unread& u)
+    {
+        return u.message.id == m_shown;
+    };
+
+    std::erase_if(m_unread, matches);
     update();
     open(false);
 }

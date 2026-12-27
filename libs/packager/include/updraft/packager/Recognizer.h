@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Recognizer.h                                                                        |
+// | Description: Works out what a file or folder is.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager/Export.h"
 #include "updraft/packager/Finding.h"
@@ -9,8 +15,8 @@
 namespace updraft::packager
 {
 
-// Works out what a file or folder is. It opens what holds something else (an archive, a disk image) and goes on with that. No
-// program or script of it is started.
+// Works out what a file or folder is. It opens what holds something else (an archive, a disk image) and goes on with
+// that. No program or script of it is started.
 class UPDRAFT_PACKAGER_EXPORT Recognizer
 {
 public:
@@ -22,6 +28,9 @@ public:
     std::optional<Finding> look(const std::string& path, std::string* why) const;
 
 private:
+    static std::string endingOf(const std::string& path);
+    static std::string tooMuch(const std::string& folder);
+
     std::optional<Finding> lookAt(const std::string& path, int depth, std::string* why) const;
     std::optional<Finding> file(const std::string& path, int depth, std::string* why) const;
     std::optional<Finding> folder(const std::string& path, std::string* why) const;

@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Rollout.h                                                                           |
+// | Description: Puts a machine into a fixed bucket from 0 to 99 for a staged rollout of a version.  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/model/Export.h"
 

@@ -31,26 +31,27 @@ void TrayMenu::attach(QSystemTrayIcon* tray, QMenu* menu, std::function<void()> 
 #ifdef Q_OS_MACOS
     TrayClicksMac::guard();
 #endif
-    QObject::connect(tray, &QSystemTrayIcon::activated, menu,
-                     [menu, open = std::move(openWindow)](QSystemTrayIcon::ActivationReason r)
-                     {
-                         const Answer a = answer(r, qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
-                                                        ? QGuiApplication::platformName()
-                                                        : QStringLiteral("wayland")); // also for an X11 program there
+    auto onActivated = [menu, open = std::move(openWindow)](QSystemTrayIcon::ActivationReason r)
+    {
+        const Answer a = answer(r, qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
+                                       ? QGuiApplication::platformName()
+                                       : QStringLiteral("wayland")); // also for an X11 program there
 
-                         if (a == Answer::Window)
-                         {
-                             return open();
-                         }
+        if (a == Answer::Window)
+        {
+            return open();
+        }
 
-                         if (a != Answer::Menu)
-                         {
-                             return;
-                         }
+        if (a != Answer::Menu)
+        {
+            return;
+        }
 
-                         menu->popup(QCursor::pos());
-                         menu->activateWindow(); // so that a click elsewhere closes it (Windows)
-                     });
+        menu->popup(QCursor::pos());
+        menu->activateWindow(); // so that a click elsewhere closes it (Windows)
+    };
+
+    QObject::connect(tray, &QSystemTrayIcon::activated, menu, std::move(onActivated));
 }
 
 } // namespace updraft::ui_style

@@ -112,11 +112,12 @@ SmartGroups::Conditions SmartGroups::conditions() const
 
 const SmartGroups::Group* SmartGroups::find(std::string_view id) const
 {
-    const auto it = std::find_if(m_all.begin(), m_all.end(),
-                                 [&](const Group& g)
-                                 {
-                                     return g.id == id;
-                                 });
+    const auto hasId = [&](const Group& g)
+    {
+        return g.id == id;
+    };
+
+    const auto it = std::find_if(m_all.begin(), m_all.end(), hasId);
     return it == m_all.end() ? nullptr : &*it;
 }
 

@@ -42,31 +42,32 @@ void SessionsList::load(Then then)
         m_waiting << std::move(then);
     }
 
-    m_client->request("GET", m_path, {},
-                      [this, self = QPointer(this), turn = ++m_turn](int status, const QJsonObject& body)
-                      {
-                          if (!self || turn != m_turn)
-                          {
-                              return;
-                          }
+    auto done = [this, self = QPointer(this), turn = ++m_turn](int status, const QJsonObject& body)
+    {
+        if (!self || turn != m_turn)
+        {
+            return;
+        }
 
-                          if (status == 200)
-                          {
-                              show(body.value(u"sessions").toArray());
-                          }
-                          else
-                          {
-                              m_state = m_rows.count() > 0 ? Shown : Failed;
-                              m_problem = ServerReason::text(status, body.value(u"message").toString());
-                          }
+        if (status == 200)
+        {
+            show(body.value(u"sessions").toArray());
+        }
+        else
+        {
+            m_state = m_rows.count() > 0 ? Shown : Failed;
+            m_problem = ServerReason::text(status, body.value(u"message").toString());
+        }
 
-                          emit changed();
+        emit changed();
 
-                          for (const Then& one : std::exchange(m_waiting, {}))
-                          {
-                              one(status == 200);
-                          }
-                      });
+        for (const Then& one : std::exchange(m_waiting, {}))
+        {
+            one(status == 200);
+        }
+    };
+
+    m_client->request("GET", m_path, {}, std::move(done));
 }
 
 void SessionsList::show(const QJsonArray& sessions)
@@ -83,7 +84,8 @@ void SessionsList::show(const QJsonArray& sessions)
     {
         const QJsonObject s = v.toObject();
         const bool mine = s.value(u"current").toBool();
-        const QString client = s.value(u"client").toString(), name = client.isEmpty() ? tr("Unknown program") : client;
+        const QString client = s.value(u"client").toString();
+        const QString name = client.isEmpty() ? tr("Unknown program") : client;
 
         QStringList line
         {

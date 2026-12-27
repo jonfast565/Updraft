@@ -1,4 +1,5 @@
 #include "updraft/agent/TelemetryCollector.h"
+
 #include "updraft/agent/GuestProbe.h"
 #include "updraft/agent/PackageJob.h"
 
@@ -72,8 +73,8 @@ Json TelemetryCollector::facts(const AgentConfig& config, const Inputs& in)
     return f;
 }
 
-// Processor load since the last report, memory, and the space of the volume that holds the agent's state (what the console
-// draws as sparklines and a pie). A figure the OS would not give is left out.
+// Processor load since the last report, memory, and the space of the volume that holds the agent's state (what the
+// console draws as sparklines and a pie). A figure the OS would not give is left out.
 void TelemetryCollector::loadFacts(const AgentConfig& config, const Inputs& in, Json* f)
 {
     using base::SystemStats;
@@ -98,8 +99,8 @@ void TelemetryCollector::loadFacts(const AgentConfig& config, const Inputs& in, 
     }
 }
 
-// The package manager in use and the installed version of each package the catalogue has a grant for, or why there is none. Nothing about
-// any other. Only while os_packages is on.
+// The package manager in use and the installed version of each package the catalogue has a grant for, or why there is
+// none. Nothing about any other. Only while os_packages is on.
 void TelemetryCollector::packageFacts(const AgentConfig& config, const Inputs& in, Json* f)
 {
     if (!config.osPackages.enabled)
@@ -136,7 +137,8 @@ void TelemetryCollector::packageFacts(const AgentConfig& config, const Inputs& i
     }
 }
 
-// Names the owner gave (lists of files, networks, templates), for the console to choose from: never what is behind them. As many as fit.
+// Names the owner gave (lists of files, networks, templates), for the console to choose from: never what is behind
+// them. As many as fit.
 void TelemetryCollector::addWord(std::string* to, const std::string& word)
 {
     if (to->size() + word.size() + 1 <= kMaxText)
@@ -146,8 +148,9 @@ void TelemetryCollector::addWord(std::string* to, const std::string& word)
 }
 
 // The VMs the publisher's own commands made, by the names those commands gave them: "vm.<name>" is what this agent last
-// did to it and the hypervisor confirmed (created, started, stopped, suspended, resumed, reverted), or "unknown". It is not the
-// VM's state: someone may have used the hypervisor since. vms.count says how many there are when not all are listed,
+// did to it and the hypervisor confirmed (created, started, stopped, suspended, resumed, reverted), or "unknown". It is
+// not the VM's state: someone may have used the hypervisor since. vms.count says how many there are when not all are
+// listed,
 // "vms.on.<hypervisor>" which of them are there.
 void TelemetryCollector::vmFacts(const AgentConfig& config, const Inputs& in, Json* f)
 {
@@ -186,8 +189,8 @@ void TelemetryCollector::vmFacts(const AgentConfig& config, const Inputs& in, Js
     }
 }
 
-// The names of the host's own VMs, for the console to choose from: "vms.others.<hypervisor>", then ".2" and so on, each with as many as fit,
-// a / between them. The last facts of all, so that they push none out.
+// The names of the host's own VMs, for the console to choose from: "vms.others.<hypervisor>", then ".2" and so on, each
+// with as many as fit, a / between them. The last facts of all, so that they push none out.
 void TelemetryCollector::otherVmFacts(const Inputs& in, Json* f)
 {
     std::size_t told = 0;

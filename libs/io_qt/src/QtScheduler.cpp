@@ -17,13 +17,12 @@ QtScheduler::~QtScheduler()
 void QtScheduler::post(Callback cb)
 {
     // queued on this object: dropped with it, run on its thread
-    QMetaObject::invokeMethod(
-        this,
-        [cb = std::move(cb)]
-        {
-            cb();
-        },
-        Qt::QueuedConnection);
+    auto l1 = [cb = std::move(cb)]
+    {
+        cb();
+    };
+
+    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
 }
 
 Scheduler::TimerId QtScheduler::after(std::chrono::milliseconds delay, Callback cb)

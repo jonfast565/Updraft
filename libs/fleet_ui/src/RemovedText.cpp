@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/RemovedText.h"
+
 #include "updraft/fleet/Removed.h"
 #include "updraft/qt_convert/QtJson.h"
 

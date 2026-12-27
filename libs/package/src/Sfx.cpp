@@ -1,6 +1,8 @@
 #include "updraft/package/Sfx.h"
 
 #include "updraft/model/CarriedProof.h"
+#include "updraft/package/EmbeddedPackage.h"
+
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -19,76 +21,13 @@ namespace
 
 constexpr char kMagic[8] = { 'U', 'D', 'S', 'F', 'X', '0', '0', '1' };
 constexpr char kMagic2[8] = { 'U', 'D', 'S', 'F', 'X', '0', '0', '2' };
-constexpr std::int64_t kTrailer = 16, kTrailer2 = 24;
+constexpr std::int64_t kTrailer = 16;
+constexpr std::int64_t kTrailer2 = 24;
 constexpr std::int64_t kMaxSig = CarriedProof::kMaxBytes;
 
 Error ioErr(std::string m)
 {
     return Error(Error::Kind::Io, std::move(m));
-}
-
-std::uint64_t le(const char* p, int bytes)
-{
-    std::uint64_t v = 0;
-
-    for (int i = bytes - 1; i >= 0; --i)
-    {
-        v = (v << 8) | static_cast<unsigned char>(p[i]);
-    }
-
-    return v;
-}
-
-std::string le64(std::uint64_t v)
-{
-    std::string s(8, '\0');
-
-    for (int i = 0; i < 8; ++i)
-    {
-        s[size_t(i)] = char((v >> (8 * i)) & 0xff);
-    }
-
-    return s;
-}
-
-// Exactly `n` bytes at `at`, or nullopt.
-std::optional<std::string> readAt(std::ifstream& f, std::int64_t at, std::size_t n)
-{
-    f.clear();
-
-    if (at < 0 || !f.seekg(at))
-    {
-        return std::nullopt;
-    }
-
-    std::string s(n, '\0');
-    f.read(s.data(), std::streamsize(n));
-
-    if (std::size_t(f.gcount()) != n)
-    {
-        return std::nullopt;
-    }
-
-    return s;
-}
-
-bool copyBytes(std::ifstream& in, std::int64_t count, std::ofstream& out)
-{
-    std::string buf(1 << 20, '\0');
-    while (count > 0)
-    {
-        in.read(buf.data(), std::streamsize(std::min<std::int64_t>(std::int64_t(buf.size()), count)));
-        const std::streamsize n = in.gcount();
-
-        if (n <= 0 || !out.write(buf.data(), n))
-        {
-            return false;
-        }
-
-        count -= n;
-    }
-
-    return true;
 }
 
 // Writes `path` through `<path>.part`, renamed into place only when complete.
@@ -121,10 +60,76 @@ Result<bool> writeAtomically(const std::string& path, Fill fill)
     return ioErr("cannot write " + path);
 }
 
+} // namespace
+
+std::uint64_t Sfx::le(const char* p, int bytes)
+{
+    std::uint64_t v = 0;
+
+    for (int i = bytes - 1; i >= 0; --i)
+    {
+        v = (v << 8) | static_cast<unsigned char>(p[i]);
+    }
+
+    return v;
+}
+
+std::string Sfx::le64(std::uint64_t v)
+{
+    std::string s(8, '\0');
+
+    for (int i = 0; i < 8; ++i)
+    {
+        s[size_t(i)] = char((v >> (8 * i)) & 0xff);
+    }
+
+    return s;
+}
+
+// Exactly `n` bytes at `at`, or nullopt.
+std::optional<std::string> Sfx::readAt(std::ifstream& f, std::int64_t at, std::size_t n)
+{
+    f.clear();
+
+    if (at < 0 || !f.seekg(at))
+    {
+        return std::nullopt;
+    }
+
+    std::string s(n, '\0');
+    f.read(s.data(), std::streamsize(n));
+
+    if (std::size_t(f.gcount()) != n)
+    {
+        return std::nullopt;
+    }
+
+    return s;
+}
+
+bool Sfx::copyBytes(std::ifstream& in, std::int64_t count, std::ofstream& out)
+{
+    std::string buf(1 << 20, '\0');
+    while (count > 0)
+    {
+        in.read(buf.data(), std::streamsize(std::min<std::int64_t>(std::int64_t(buf.size()), count)));
+        const std::streamsize n = in.gcount();
+
+        if (n <= 0 || !out.write(buf.data(), n))
+        {
+            return false;
+        }
+
+        count -= n;
+    }
+
+    return true;
+}
+
 // Authenticode appends its certificate table *after* the overlay, so a signed Windows installer no longer ends with
 // our trailer. The PE optional header's certificate-table entry says where the signature starts; the trailer then
 // ends there (minus up to 7 bytes of alignment padding).
-std::int64_t certificateTableOffset(std::ifstream& f, std::int64_t fileSize)
+std::int64_t Sfx::certificateTableOffset(std::ifstream& f, std::int64_t fileSize)
 {
     const auto dos = readAt(f, 0, 64);
 
@@ -160,7 +165,7 @@ std::int64_t certificateTableOffset(std::ifstream& f, std::int64_t fileSize)
     return off && len && off + len <= fileSize ? off : 0;
 }
 
-Result<EmbeddedPackage> parseTrailer(std::ifstream& f, std::int64_t end, int maxPad)
+Result<EmbeddedPackage> Sfx::parseTrailer(std::ifstream& f, std::int64_t end, int maxPad)
 {
     const auto corrupt = []
     {
@@ -202,7 +207,8 @@ Result<EmbeddedPackage> parseTrailer(std::ifstream& f, std::int64_t end, int max
                 return corrupt();
             }
 
-            const std::uint64_t size = le(t->data(), 8), sig = le(t->data() + 8, 8);
+            const std::uint64_t size = le(t->data(), 8);
+            const std::uint64_t sig = le(t->data() + 8, 8);
 
             if (size == 0 || sig == 0 || sig > std::uint64_t(kMaxSig) || sig > std::uint64_t(at) ||
                 size > std::uint64_t(at) - sig)
@@ -217,8 +223,6 @@ Result<EmbeddedPackage> parseTrailer(std::ifstream& f, std::int64_t end, int max
 
     return Error(Error::Kind::NotFound, "no embedded package");
 }
-
-} // namespace
 
 Result<bool> Sfx::write(const std::string& stubPath, const std::string& packagePath, const std::string& outPath,
                         std::string_view signature)
@@ -250,20 +254,20 @@ Result<bool> Sfx::write(const std::string& stubPath, const std::string& packageP
         return Error(Error::Kind::Parse, stubPath + " already contains a package");
     }
 
-    auto r = writeAtomically(outPath,
-                             [&](std::ofstream& out)
-                             {
-                                 if (!copyBytes(stub, stubSize, out) || !copyBytes(pkg, pkgSize, out))
-                                 {
-                                     return false;
-                                 }
+    const auto fill = [&](std::ofstream& out)
+    {
+        if (!copyBytes(stub, stubSize, out) || !copyBytes(pkg, pkgSize, out))
+        {
+            return false;
+        }
 
-                                 std::string trailer = signature.empty()
-                                                           ? le64(std::uint64_t(pkgSize)) + std::string(kMagic, 8)
-                                                           : std::string(signature) + le64(std::uint64_t(pkgSize)) +
-                                                                 le64(signature.size()) + std::string(kMagic2, 8);
-                                 return bool(out.write(trailer.data(), std::streamsize(trailer.size())));
-                             });
+        std::string trailer = signature.empty() ? le64(std::uint64_t(pkgSize)) + std::string(kMagic, 8)
+                                                : std::string(signature) + le64(std::uint64_t(pkgSize)) +
+                                                      le64(signature.size()) + std::string(kMagic2, 8);
+        return bool(out.write(trailer.data(), std::streamsize(trailer.size())));
+    };
+
+    auto r = writeAtomically(outPath, fill);
     if (!r)
     {
         return r;
@@ -340,11 +344,12 @@ Result<bool> Sfx::copyPackage(const std::string& exePath, const std::string& des
         return ioErr("cannot read " + exePath);
     }
 
-    return writeAtomically(destPath,
-                           [&](std::ofstream& out)
-                           {
-                               return copyBytes(in, e->size, out);
-                           });
+    const auto fill = [&](std::ofstream& out)
+    {
+        return copyBytes(in, e->size, out);
+    };
+
+    return writeAtomically(destPath, fill);
 }
 
 } // namespace updraft::pkg

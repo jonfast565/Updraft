@@ -1,8 +1,9 @@
 #include "updraft/base/Totp.h"
+
+#include "updraft/base/Base32.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/LegacyDigest.h"
 #include "updraft/base/Secret.h"
-#include "updraft/base/TextCodec.h"
 #include "updraft/base/Url.h"
 
 namespace updraft::base
@@ -17,7 +18,8 @@ std::string Totp::hmacSha1(std::string_view key, std::string_view message)
 {
     std::string k = key.size() > 64 ? LegacyDigest::sha1(key) : std::string(key);
     k.resize(64, '\0');
-    std::string inner = k, outer = k;
+    std::string inner = k;
+    std::string outer = k;
 
     for (char& c : inner)
     {

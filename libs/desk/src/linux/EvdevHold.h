@@ -1,5 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        EvdevHold.h                                                                         |
+// | Description: The real mice and keyboards of a Linux machine, taken from everything else while    |
+// |              somebody controls it (EVIOCGRAB, so only root may): their events come here and      |
+// |              nowhere else.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/LocalHold.h"
+#include "updraft/desk/LocalInput.h"
 
 #include <atomic>
 #include <functional>
@@ -10,8 +19,9 @@
 namespace updraft::desk
 {
 
-// The real mice and keyboards of a Linux machine, taken from everything else while somebody controls it (EVIOCGRAB, so only root may): their
-// events come here and nowhere else. The kernel gives them back when this process is gone. Never the ones Updraft made itself.
+// The real mice and keyboards of a Linux machine, taken from everything else while somebody controls it (EVIOCGRAB, so
+// only root may): their events come here and nowhere else. The kernel gives them back when this process is gone. Never
+// the ones Updraft made itself.
 class EvdevHold
 {
 public:

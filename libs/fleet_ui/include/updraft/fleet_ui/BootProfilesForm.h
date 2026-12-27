@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BootProfilesForm.h                                                                  |
+// | Description: The machines a boot server installs over the network: which one, with what, and the |
+// |              installer's answer file.                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet/ProfilesFile.h"
 #include "updraft/fleet_ui/LocalCopy.h"
 #include "updraft/fleet_ui/RecordForm.h"
+#include "updraft/fleet_ui/Records.h"
 
 namespace updraft::fleet_ui
 {
@@ -114,6 +123,9 @@ protected:
 
 private:
     using Profile = fleet::BootProfile;
+
+    static QString q(const std::string& s);
+
     static fleet::FileRef* fileOf(Profile& p, const QString& key); // "kernel", "drivers.2"
     static const QStringList& examples();                          // every example's answer file
     fleet::Netboot netboot() const;

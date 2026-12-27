@@ -1,6 +1,8 @@
 #include "updraft/model/RootChain.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/model/KeyFingerprint.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/model/Trust.h"
 
 #include <algorithm>
@@ -13,11 +15,12 @@ using base::Json;
 
 bool RootChain::Step::approvedBy(std::string_view publicKey) const
 {
-    return std::any_of(signatures.begin(), signatures.end(),
-                       [&](const Signature& s)
-                       {
-                           return s.verify(DocumentKind::Root, signedBytes, publicKey);
-                       });
+    const auto matches = [&](const Signature& s)
+    {
+        return s.verify(DocumentKind::Root, signedBytes, publicKey);
+    };
+
+    return std::any_of(signatures.begin(), signatures.end(), matches);
 }
 
 std::optional<RootChain::Step> RootChain::read(const Json& j, std::string* why)
@@ -199,8 +202,8 @@ std::string RootChain::add(std::string_view oldSecret, std::string_view newCerti
         return "a root's private key is not whole";
     }
 
-    const std::string_view oldKey = oldSecret.substr(oldSecret.size() - Crypto::kPublicKeyBytes),
-                           newKey = newSecret.substr(newSecret.size() - Crypto::kPublicKeyBytes);
+    const std::string_view oldKey = oldSecret.substr(oldSecret.size() - Crypto::kPublicKeyBytes);
+    const std::string_view newKey = newSecret.substr(newSecret.size() - Crypto::kPublicKeyBytes);
     Step s;
     s.from = KeyFingerprint::of(oldKey);
     s.certificate = newCertificate;

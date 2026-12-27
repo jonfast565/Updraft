@@ -13,10 +13,7 @@ using Is = AccountReport::Is;
 using Op = fleet::AccountChange::Op;
 using State = AdminTerm::State;
 
-namespace
-{
-
-std::vector<std::string> administrators(const AccountReport& r)
+std::vector<std::string> AdminTerms::administrators(const AccountReport& r)
 {
     std::vector<std::string> out;
 
@@ -31,12 +28,12 @@ std::vector<std::string> administrators(const AccountReport& r)
     return out;
 }
 
-bool has(const std::vector<std::string>& all, const std::string& one)
+bool AdminTerms::has(const std::vector<std::string>& all, const std::string& one)
 {
-    return std::find(all.begin(), all.end(), one) != all.end();
+    return std::ranges::find(all, one) != all.end();
 }
 
-Json namesOf(const std::vector<std::string>& all)
+Json AdminTerms::namesOf(const std::vector<std::string>& all)
 {
     Json out
     {
@@ -51,18 +48,17 @@ Json namesOf(const std::vector<std::string>& all)
     return out;
 }
 
-} // namespace
-
 AdminTerms::AdminTerms(io::Scheduler& scheduler, Host host, const std::string& saved)
     : m_host(std::move(host)),
       m_mark(m_host.boot()),
       m_timer(scheduler)
 {
-    m_timer.setCallback(
-        [this]
-        {
-            tick();
-        });
+    const auto callback = [this]
+    {
+        tick();
+    };
+
+    m_timer.setCallback(callback);
     read(saved);
 
     // One that was being given when the agent stopped: nobody was told that it worked, so it goes back.
@@ -81,35 +77,36 @@ AdminTerms::AdminTerms(io::Scheduler& scheduler, Host host, const std::string& s
     }
 }
 
-// ---- what there is ---------------------------------------------------------------------------------------------------
-
 AdminTerms::Term* AdminTerms::open(const std::string& account)
 {
-    const auto t = std::find_if(m_terms.begin(), m_terms.end(),
-                                [&](const Term& one)
-                                {
-                                    return one.phase != Phase::Over && one.shown.account == account;
-                                });
+    const auto matches = [&](const Term& one)
+    {
+        return one.phase != Phase::Over && one.shown.account == account;
+    };
+
+    const auto t = std::ranges::find_if(m_terms, matches);
     return t == m_terms.end() ? nullptr : &*t;
 }
 
 AdminTerms::Term* AdminTerms::byId(const std::string& id)
 {
-    const auto t = std::find_if(m_terms.begin(), m_terms.end(),
-                                [&](const Term& one)
-                                {
-                                    return one.shown.id == id;
-                                });
+    const auto matches = [&](const Term& one)
+    {
+        return one.shown.id == id;
+    };
+
+    const auto t = std::ranges::find_if(m_terms, matches);
     return t == m_terms.end() ? nullptr : &*t;
 }
 
 bool AdminTerms::any() const
 {
-    return std::any_of(m_terms.begin(), m_terms.end(),
-                       [](const Term& t)
-                       {
-                           return t.phase != Phase::Over;
-                       });
+    const auto matches = [](const Term& t)
+    {
+        return t.phase != Phase::Over;
+    };
+
+    return std::ranges::any_of(m_terms, matches);
 }
 
 const AdminTerm* AdminTerms::of(const std::string& account) const
@@ -152,8 +149,6 @@ std::chrono::seconds AdminTerms::left(const AdminTerm& shown) const
     return std::max(std::chrono::seconds(0), std::chrono::ceil<std::chrono::seconds>(std::min(byUse, byClock)));
 }
 
-// ---- giving ----------------------------------------------------------------------------------------------------------
-
 std::string AdminTerms::give(const Wanted& w, const std::string& command, Done done)
 {
     const std::string id = base::Crypto::toHex(base::Crypto::randomBytes(12));
@@ -182,7 +177,8 @@ std::string AdminTerms::give(const Wanted& w, const std::string& command, Done d
     return m_host.accounts().add(std::move(job));
 }
 
-// Written down before anything is given. Whoever has the rights already keeps them: nothing here may end what it did not begin.
+// Written down before anything is given. Whoever has the rights already keeps them: nothing here may end what it did
+// not begin.
 std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std::string& id, const AccountReport& now)
 {
     const fleet::AccountChange change{ Op::Admin, w.account, 0 };
@@ -243,7 +239,8 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std:
     };
 
     if (running)
-    { // the rights are there: only their end moves
+    {
+        // the rights are there: only their end moves
         t.before = running->before;
         t.alone = running->alone;
         t.phase = Phase::Given;
@@ -252,11 +249,12 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& w, const std:
     else
     {
         t.before = administrators(now);
-        t.alone = std::none_of(now.accounts.begin(), now.accounts.end(),
-                               [](const auto& a)
-                               {
-                                   return a.admin == Is::Yes && a.enabled == Is::Yes;
-                               });
+        const auto matches = [](const auto& a)
+        {
+            return a.admin == Is::Yes && a.enabled == Is::Yes;
+        };
+
+        t.alone = std::ranges::none_of(now.accounts, matches);
         m_terms.push_back(t);
     }
 
@@ -316,8 +314,6 @@ std::string AdminTerms::sentence(const Term& t) const
                              : ", allowed by " + s.by) +
            (s.why.empty() ? "" : ": " + s.why);
 }
-
-// ---- the end ---------------------------------------------------------------------------------------------------------
 
 bool AdminTerms::endNow(const std::string& account)
 {
@@ -461,17 +457,18 @@ void AdminTerms::close(Term& t, const std::string& end)
                                                       ? t.shown.account + " is an administrator for good now"
                                                       : t.shown.account + " is no administrator any more" + more);
 
-    while (std::count_if(m_terms.begin(), m_terms.end(),
-                         [](const Term& o)
-                         {
-                             return o.phase == Phase::Over;
-                         }) > std::ptrdiff_t(kRemembered))
+    while (std::ranges::count_if(m_terms,
+                                 [](const Term& o)
+                                 {
+                                     return o.phase == Phase::Over;
+                                 }) > std::ptrdiff_t(kRemembered))
     {
-        m_terms.erase(std::find_if(m_terms.begin(), m_terms.end(),
-                                   [](const Term& o)
-                                   {
-                                       return o.phase == Phase::Over;
-                                   }));
+        const auto hasPhase = [](const Term& o)
+        {
+            return o.phase == Phase::Over;
+        };
+
+        m_terms.erase(std::ranges::find_if(m_terms, hasPhase));
     }
 
     keep();
@@ -545,8 +542,6 @@ void AdminTerms::tick()
         m_timer.start(kLook);
     }
 }
-
-// ---- kept ------------------------------------------------------------------------------------------------------------
 
 void AdminTerms::read(const std::string& saved)
 {

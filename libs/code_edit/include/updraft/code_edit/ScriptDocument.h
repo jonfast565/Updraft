@@ -1,20 +1,27 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptDocument.h                                                                    |
+// | Description: The script in a Qt Quick text area: colours, keys, completion, brackets, find and   |
+// |              replace.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/code_edit/Export.h"
 #include "updraft/code_edit/ScriptEditing.h"
 #include "updraft/code_edit/ScriptHighlighter.h"
-#include "updraft/code_edit/Export.h"
 
 #include <QQuickItem>
 #include <QQuickPaintedItem>
 #include <QTextDocument>
 #include <QtQml/qqmlregistration.h>
-
 #include <memory>
+#include <QObject>
 
 namespace updraft::code_edit
 {
 
-// The script in a Qt Quick text area: colours, keys, completion, brackets, find and replace. The area draws the text; what
-// editing means is ScriptEditing's.
+// The script in a Qt Quick text area: colours, keys, completion, brackets, find and replace. The area draws the text;
+// what editing means is ScriptEditing's.
 class UPDRAFT_CODE_EDIT_EXPORT ScriptDocument : public QObject
 {
     Q_OBJECT
@@ -70,7 +77,8 @@ public:
     Q_INVOKABLE void setText(const QString& text);                             // a new script: nothing to undo
     void setLanguage(std::shared_ptr<const code_edit::CodeLanguage> language); // instead of an interpreter
 
-    // Offers words while typing, too. None is picked then, so that Return is a new line: Tab takes the first, the arrow keys pick.
+    // Offers words while typing, too. None is picked then, so that Return is a new line: Tab takes the first, the arrow
+    // keys pick.
     bool suggests() const { return m_suggests; }
 
     void setSuggests(bool on);
@@ -78,7 +86,9 @@ public:
     // Problems to underline, each with what to say about it. Editing keeps them where they are until the next call.
     struct Problem
     {
-        int line = 1, column = 0; // from 1; column 0: the whole line
+        // from 1; column 0: the whole line
+        int line = 1;
+        int column = 0;
         QString text;
         bool error = true;
     };
@@ -129,7 +139,8 @@ private:
     void suggest(); // after the second letter of a word, or a sign that starts something
     std::shared_ptr<const code_edit::CodeLanguage> m_language;
     QList<Mark> m_marks;
-    bool m_suggests = false, m_pickFirst = true;
+    bool m_suggests = false;
+    bool m_pickFirst = true;
     int m_typedAt = -1; // where a letter is being typed
     QQuickItem* m_area = nullptr;
     QTextDocument* m_doc = nullptr;
@@ -140,60 +151,6 @@ private:
     std::pair<int, int> m_brackets{ -1, -1 };
     QStringList m_words;
     int m_choice = 0;
-};
-
-// The numbers beside it, for the lines that are in sight.
-class UPDRAFT_CODE_EDIT_EXPORT LineNumbers : public QQuickPaintedItem
-{
-    Q_OBJECT
-    QML_ELEMENT
-    Q_PROPERTY(updraft::code_edit::ScriptDocument* script READ script WRITE setScript NOTIFY changed FINAL)
-    Q_PROPERTY(double offset MEMBER m_offset NOTIFY changed FINAL) // how far the text is scrolled
-    Q_PROPERTY(QFont font MEMBER m_font NOTIFY changed FINAL)
-    Q_PROPERTY(QColor color MEMBER m_color NOTIFY changed FINAL)
-    Q_PROPERTY(QColor strong MEMBER m_strong NOTIFY changed FINAL) // of the cursor's line
-    Q_PROPERTY(QColor wrong MEMBER m_wrong NOTIFY changed FINAL)   // the bar at a line with a problem
-public:
-    explicit LineNumbers(QQuickItem* parent = nullptr);
-
-    ScriptDocument* script() const { return m_script; }
-
-    void setScript(ScriptDocument* s);
-    void paint(QPainter* p) override;
-signals:
-    void changed();
-
-private:
-    int firstAt(double y) const;
-    ScriptDocument* m_script = nullptr;
-    double m_offset = 0;
-    QFont m_font;
-    QColor m_color, m_strong, m_wrong;
-};
-
-// Waves under what is wrong, over the text.
-class UPDRAFT_CODE_EDIT_EXPORT ProblemMarks : public QQuickPaintedItem
-{
-    Q_OBJECT
-    QML_ELEMENT
-    Q_PROPERTY(updraft::code_edit::ScriptDocument* script READ script WRITE setScript NOTIFY changed FINAL)
-    Q_PROPERTY(QPointF offset MEMBER m_offset NOTIFY changed FINAL) // how far the text is scrolled
-    Q_PROPERTY(QColor error MEMBER m_error NOTIFY changed FINAL)
-    Q_PROPERTY(QColor warning MEMBER m_warning NOTIFY changed FINAL)
-public:
-    explicit ProblemMarks(QQuickItem* parent = nullptr);
-
-    ScriptDocument* script() const { return m_script; }
-
-    void setScript(ScriptDocument* s);
-    void paint(QPainter* p) override;
-signals:
-    void changed();
-
-private:
-    ScriptDocument* m_script = nullptr;
-    QPointF m_offset;
-    QColor m_error, m_warning;
 };
 
 } // namespace updraft::code_edit

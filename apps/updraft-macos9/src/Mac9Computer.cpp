@@ -1,7 +1,8 @@
 #include "Mac9Computer.h"
 
 #include "MacApplication.h"
-#include "MacArchive.h"
+#include "MacFolder.h"
+#include "Hfs.h"
 #include "MacSystem.h"
 #include "updraft/base/Text.h"
 #include "updraft/legacy/MacBinary.h"
@@ -103,7 +104,10 @@ std::map<std::string, std::string> Mac9Computer::places(bool) const
         return MacSystem::folder(type, &at.volume, &at.id) ? at.path() : std::string();
     };
 
-    const std::string apps = folder('apps'), settings = folder('pref'), system = folder('macs'), menu = folder('amnu');
+    const std::string apps = folder('apps');
+    const std::string settings = folder('pref');
+    const std::string system = folder('macs');
+    const std::string menu = folder('amnu');
     std::map<std::string, std::string> out =
     {
         {
@@ -182,7 +186,8 @@ bool Mac9Computer::wrapped(const std::string& file)
     }
 
     const auto in = MacFile::open(s, MacFile::Fork::Data, false);
-    std::string head(legacy::MacBinary::kHeader, '\0'), why;
+    std::string head(legacy::MacBinary::kHeader, '\0');
+    std::string why;
     return in && in->read(head.data(), head.size()) == std::ptrdiff_t(head.size()) &&
            legacy::MacBinary::parse(head, MacFile::dataSize(s), &why);
 }
@@ -195,7 +200,8 @@ std::string Mac9Computer::nameFor(const std::string& file, const std::string& na
 
 bool Mac9Computer::copyFork(const FSSpec& from, const FSSpec& to, MacFile::Fork fork)
 {
-    const auto in = MacFile::open(from, fork, false), out = MacFile::open(to, fork, true);
+    const auto in = MacFile::open(from, fork, false);
+    const auto out = MacFile::open(to, fork, true);
     std::vector<char> block(32 * 1024);
     std::ptrdiff_t n = in && out ? 1 : -1;
 
@@ -235,8 +241,10 @@ std::optional<bool> Mac9Computer::copy(const std::string& from, const std::strin
         return MacApplication::unpack(from, target, false).empty();
     }
 
-    FSSpec source, made;
-    CInfoPBRec pb, at;
+    FSSpec source;
+    FSSpec made;
+    CInfoPBRec pb;
+    CInfoPBRec at;
 
     if (!about(from, &pb, &source) || MacFolder::isFolder(pb))
     {
@@ -271,7 +279,8 @@ std::string Mac9Computer::makeShortcut(const legacy::Shortcut& s)
         return "This Mac passes no arguments to an application";
     }
 
-    FSSpec target, alias;
+    FSSpec target;
+    FSSpec alias;
     CInfoPBRec pb;
 
     if (!about(s.target, &pb, &target))
@@ -285,12 +294,15 @@ std::string Mac9Computer::makeShortcut(const legacy::Shortcut& s)
 // An alias is a file with one resource, a flag, and the kind of what it leads to.
 std::string Mac9Computer::aliasTo(const FSSpec& where, FSSpec* alias, const CInfoPBRec& about)
 {
-    constexpr OSType kAlias = 'alis', kToApplication = 'adrp', kToFolder = 'fdrp', kFinder = 'MACS';
+    constexpr OSType kAlias = 'alis';
+    constexpr OSType kToApplication = 'adrp';
+    constexpr OSType kToFolder = 'fdrp';
+    constexpr OSType kFinder = 'MACS';
     constexpr unsigned short kIsAlias = 0x8000;
     const std::string failed = "cannot write " + MacFile::text(alias->name);
     const bool folder = MacFolder::isFolder(about);
-    const OSType kind = folder ? kToFolder : about.hFileInfo.ioFlFndrInfo.fdType,
-                 creator = folder ? kFinder : about.hFileInfo.ioFlFndrInfo.fdCreator;
+    const OSType kind = folder ? kToFolder : about.hFileInfo.ioFlFndrInfo.fdType;
+    const OSType creator = folder ? kFinder : about.hFileInfo.ioFlFndrInfo.fdCreator;
     FSSpec target = where;
     AliasHandle record = nullptr;
 

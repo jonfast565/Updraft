@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Url.h                                                                               |
+// | Description: An absolute URL (RFC 3986) parsed strictly: ASCII only, valid percent escapes, no   |
+// |              spaces or control characters.                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -26,8 +33,8 @@ public:
     static std::string removeDotSegments(std::string_view path);
     // Same scheme, host and effective port (80 for http, 443 for https, else the explicit one).
     static bool sameOrigin(const Url& a, const Url& b);
-    // A web address that somebody else named, for a command that a person pastes into a shell: as it is, or "" when any character of it could
-    // mean something there, also between quotes.
+    // A web address that somebody else named, for a command that a person pastes into a shell: as it is, or "" when any
+    // character of it could mean something there, also between quotes.
     static std::string forCommand(std::string_view text);
 
     std::string toString() const;
@@ -55,9 +62,16 @@ public:
 
 private:
     std::string authority() const;
-    std::string m_scheme, m_host, m_userInfo, m_path, m_query, m_fragment;
+    std::string m_scheme;
+    std::string m_host;
+    std::string m_userInfo;
+    std::string m_path;
+    std::string m_query;
+    std::string m_fragment;
     int m_port = -1;
-    bool m_hasAuthority = false, m_hasQuery = false, m_hasFragment = false;
+    bool m_hasAuthority = false;
+    bool m_hasQuery = false;
+    bool m_hasFragment = false;
 };
 
 } // namespace updraft::base

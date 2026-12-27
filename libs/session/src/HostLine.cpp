@@ -23,11 +23,12 @@ void HostLine::start(Identity identity, std::unique_ptr<Link> link)
     m_identity = std::move(identity);
     m_link = std::move(link);
     m_began = Clock::now();
-    m_thread = std::thread(
-        [this]
-        {
-            run();
-        });
+    const auto work = [this]
+    {
+        run();
+    };
+
+    m_thread = std::thread(work);
 }
 
 void HostLine::close()
@@ -128,11 +129,12 @@ bool HostLine::wait()
     std::unique_lock lock(m_lock);
     for (;;)
     {
-        m_wake.wait_for(lock, std::chrono::milliseconds(200),
-                        [this]
-                        {
-                            return !m_reason.empty() || m_begin;
-                        });
+        const auto l1 = [this]
+        {
+            return !m_reason.empty() || m_begin;
+        };
+
+        m_wake.wait_for(lock, std::chrono::milliseconds(200), l1);
 
         if (!m_reason.empty())
         {

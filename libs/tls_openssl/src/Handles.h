@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Handles.h                                                                           |
+// | Description: Owning handles for the OpenSSL objects the adapter makes: freed with the right      |
+// |              call, never by hand.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <openssl/bio.h>
 #include <openssl/err.h>

@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptEditorDesk.h                                                                  |
+// | Description: One tab of the script editor without its window: the script, who to run it on, what |
+// |              can be said about it and what came of it.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/BackgroundJob.h"
 #include "updraft/fleet_ui/ChecksModel.h"
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/ResultsBoard.h"
+#include "updraft/fleet_ui/ResultsWatcher.h"
 #include "updraft/fleet_ui/ScriptDesk.h"
 #include "updraft/fleet_ui/ScriptSource.h"
 #include "updraft/fleet_ui/TargetModel.h"
@@ -10,8 +18,8 @@
 namespace updraft::fleet_ui
 {
 
-// One tab of the script editor without its window: the script, who to run it on, what can be said about it and what came
-// of it. It approves and sends nothing itself, it only asks ScriptDesk.
+// One tab of the script editor without its window: the script, who to run it on, what can be said about it and what
+// came of it. It approves and sends nothing itself, it only asks ScriptDesk.
 class UPDRAFT_FLEET_UI_EXPORT ScriptEditorDesk : public QObject, public ScriptDesk::Seat
 {
     Q_OBJECT
@@ -163,6 +171,8 @@ signals:
     void saidChanged();
 
 private:
+    static QString q(const std::string& s);
+
     ScriptDesk* desk() const;
     QString role() const;       // why this person may not
     QString whyNotSend() const; // apart from who it is for
@@ -180,9 +190,14 @@ private:
     ResultsWatcher m_results;
     RowsModel m_warnings;
     QStringList m_selection;
-    QString m_arguments, m_limit, m_said, m_again;
+    QString m_arguments;
+    QString m_limit;
+    QString m_said;
+    QString m_again;
     ui_style::Tone m_saidTone = ui_style::Tone::None;
-    int m_period = 1, m_full = 0, m_tab = Warnings;
+    int m_period = 1;
+    int m_full = 0;
+    int m_tab = Warnings;
     qsizetype m_bytes = 0;
     QTimer m_soon;
     BackgroundJob m_checking;

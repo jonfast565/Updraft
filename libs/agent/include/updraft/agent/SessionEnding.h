@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SessionEnding.h                                                                     |
+// | Description: How a live session ended: the outcome reported, and the words for the history.      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 
@@ -9,7 +15,9 @@ namespace updraft::agent
 // How a live session ended: the outcome reported, and the words for the history.
 struct UPDRAFT_AGENT_EXPORT SessionEnding
 {
-    const char *reason, *outcome, *words;
+    const char* reason;
+    const char* outcome;
+    const char* words;
 
     bool applied() const { return std::string(outcome) == "applied"; }
 

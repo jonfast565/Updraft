@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HoldRule.h                                                                          |
+// | Description: A downloaded, verified release waits ("is held") for a reason: approval, a window,  |
+// |              a scheduled time, an attended installer, or, fetched ahead of time, a rollout that  |
+// |              has not reached this machine yet ("rollout") or an announced next release ("next"). |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 
@@ -26,7 +34,8 @@ public:
                        std::string_view newReason)
     {
         const bool same = !oldVersion.empty() && oldVersion == newVersion;
-        const bool ahead = fetchedAhead(newReason), oldAhead = fetchedAhead(oldReason);
+        const bool ahead = fetchedAhead(newReason);
+        const bool oldAhead = fetchedAhead(oldReason);
         Merge m;
         // a package fetched ahead of time never replaces the release that is waiting for this machine's own target
         m.keepOld = ahead && !oldVersion.empty() && !same && !oldAhead;

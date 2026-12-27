@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ApproveDesk.h                                                                       |
+// | Description: The one question before a key approves something that is ready: what it is, what is |
+// |              lost by it, and which key.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyModel.h"
 
 #include <QObject>
@@ -8,8 +15,8 @@
 namespace updraft::fleet_ui
 {
 
-// The one question before a key approves something that is ready: what it is, what is lost by it, and which key. The answer
-// goes to whoever asked, once.
+// The one question before a key approves something that is ready: what it is, what is lost by it, and which key. The
+// answer goes to whoever asked, once.
 class UPDRAFT_FLEET_UI_EXPORT ApproveDesk : public QObject
 {
     Q_OBJECT
@@ -77,42 +84,8 @@ private:
     ApprovalQuestion::Answer m_answer;
     packager_ui::KeyModel m_key;
     bool m_understood = false;
-    QString m_reason, m_problem;
-};
-
-// Yes or no before something is given up.
-class UPDRAFT_FLEET_UI_EXPORT SureDesk : public QObject
-{
-    Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(QString title READ title NOTIFY asked FINAL)
-    Q_PROPERTY(QString words READ words NOTIFY asked FINAL)
-    Q_PROPERTY(QString verb READ verb NOTIFY asked FINAL)
-public:
-    using QObject::QObject;
-    int ask(const SureQuestion& question, std::function<void()> yes); // its number, for takeBack()
-
-    QString title() const { return m_question.title; }
-
-    QString words() const { return m_question.words; }
-
-    QString verb() const { return m_question.verb; }
-
-    Q_INVOKABLE void yes();
-
-    Q_INVOKABLE void close() { m_yes = {}; }
-
-    void takeBack(int number); // when there is nothing left to ask about; another question stays
-
-signals:
-    void asked();
-    void takenBack();
-
-private:
-    SureQuestion m_question;
-    std::function<void()> m_yes;
-    int m_number = 0;
+    QString m_reason;
+    QString m_problem;
 };
 
 } // namespace updraft::fleet_ui

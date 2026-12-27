@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PolicyEditor.h                                                                      |
+// | Description: Edits channels.json (the push/recall control plane).                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
@@ -21,7 +27,8 @@ public:
     static base::Result<PolicyEditor> parse(std::string_view json); // empty input = a new empty policy
     static PolicyEditor empty();
 
-    // Make `version` the target of `channel` (the old target becomes `previous`, which is what recalled/out-of-rollout machines use).
+    // Make `version` the target of `channel` (the old target becomes `previous`, which is what recalled/out-of-rollout
+    // machines use).
     std::string promote(const std::string& product, const std::string& channel, const std::string& version,
                         int rolloutPct = 100);
 
@@ -36,11 +43,13 @@ public:
     };
 
     std::string setChannelOptions(const std::string& product, const std::string& channel, const ChannelOptions& o);
-    // When a host group's machines may install: {"install_at": ...} and/or {"days": [...], "at": "03:00", "duration_minutes": 120}
+    // When a host group's machines may install: {"install_at": ...} and/or {"days": [...], "at": "03:00",
+    // "duration_minutes": 120}
     std::string setSchedule(const std::string& product, const std::string& group, const base::Json& schedule);
     std::string clearSchedule(const std::string& product, const std::string& group);
     std::string setRollout(const std::string& product, const std::string& channel, int rolloutPct);
-    // Recall: add to `recalled`; channels targeting it fall back to their `previous` (or `fallbackTo`). Machines on it get moved.
+    // Recall: add to `recalled`; channels targeting it fall back to their `previous` (or `fallbackTo`). Machines on it
+    // get moved.
     std::string recall(const std::string& product, const std::string& version, const std::string& fallbackTo = {});
     std::string unrecall(const std::string& product, const std::string& version);
     std::string pin(const std::string& product, const std::string& key,
@@ -51,7 +60,8 @@ public:
     std::string clearPlatformOverride(const std::string& product, const std::string& platform,
                                       const std::string& channel);
 
-    // A person's word that machines may go back (model/StepBack.h). It takes the place of one for the same two versions; ended ones go at finish().
+    // A person's word that machines may go back (model/StepBack.h). It takes the place of one for the same two
+    // versions; ended ones go at finish().
     std::string addStepBack(const std::string& document, const std::string& signatures);
 
     static constexpr int kMaxValidDays = 3650;
@@ -61,7 +71,8 @@ public:
 
     bool expires() const { return m_root.contains("expires"); }
 
-    // A month before its date, or in the last third of a shorter validity: of any signed document with "expires" and "valid_days".
+    // A month before its date, or in the last third of a shorter validity: of any signed document with "expires" and
+    // "valid_days".
     static bool renewalDue(std::string_view json, base::TimePoint now);
 
     // Human-readable notes from the last mutation (e.g. "pin machine:x still targets the recalled version").

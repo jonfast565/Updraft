@@ -1,4 +1,5 @@
 #include "ScheduleList.h"
+
 #include "CommandQueue.h"
 
 #include <algorithm>
@@ -68,8 +69,8 @@ std::map<std::string, ScheduleList::State> ScheduleList::states(const std::vecto
     return out;
 }
 
-// The latest run of each machine is the one with the highest id: a slot is written as a time in UTC. Machines in different time zones
-// have different slots, so they are not grouped by run.
+// The latest run of each machine is the one with the highest id: a slot is written as a time in UTC. Machines in
+// different time zones have different slots, so they are not grouped by run.
 std::map<std::string, ScheduleList::Last> ScheduleList::lastRuns(const std::vector<std::string>& ids) const
 {
     std::map<std::string, Last> out;
@@ -100,7 +101,8 @@ ScheduleList::Standing ScheduleList::standing(const State& s, const Json& target
                                               const std::string& runsUntil, TimePoint now)
 {
     Standing out;
-    const auto valid = Time::parseIso(expires), until = Time::parseIso(runsUntil);
+    const auto valid = Time::parseIso(expires);
+    const auto until = Time::parseIso(runsUntil);
     const bool many = targets["all"].asBool() || targets["host_groups"].size() > 0;
 
     if (!many)

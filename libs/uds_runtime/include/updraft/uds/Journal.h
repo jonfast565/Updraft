@@ -1,80 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Journal.h                                                                           |
+// | Description: Write-ahead journal: an entry (with all undo data) is stored *before* the operation |
+// |              runs, so a crash at any point can be repaired.                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/uds_runtime/Export.h"
+#include "updraft/uds/JournalEntry.h"
+#include "updraft/uds/JournalSink.h"
+#include "updraft/uds/RollbackReport.h"
 #include "updraft/uds/Undo.h"
+#include "updraft/uds_runtime/Export.h"
 
 #include <string>
 #include <vector>
 
 namespace updraft::uds
 {
-
-// One write-ahead journal row: an installer instruction and how to undo it.
-struct UPDRAFT_UDS_RUNTIME_EXPORT JournalEntry
-{
-    int jobId = 0;
-    int seq = 0;
-    std::string op;
-    std::string argsJson;
-    std::string undoJson; // JSON array of undo actions, applied in reverse order
-    std::string status;   // pending | done | undone | irreversible
-};
-
-// Where journal rows live: in memory (tests, dry runs) or in the StateDb (crash recovery).
-// Storage abstraction (DIP): the runtime only knows this interface. Adapters live elsewhere (see StateJournalSink).
-class UPDRAFT_UDS_RUNTIME_EXPORT JournalSink
-{
-public:
-    virtual ~JournalSink() = default;
-    virtual bool append(const JournalEntry& e) = 0;
-    virtual bool setStatus(int seq, const std::string& status) = 0;
-    virtual std::vector<JournalEntry> load() const = 0;
-    virtual bool clear() = 0;
-
-    virtual bool durable() const { return false; } // survives a crash/reboot (then backups must too)
-};
-
-class UPDRAFT_UDS_RUNTIME_EXPORT MemoryJournalSink : public JournalSink
-{
-public:
-    bool append(const JournalEntry& e) override
-    {
-        m_entries.push_back(e);
-        return true;
-    }
-
-    bool setStatus(int seq, const std::string& s) override
-    {
-        for (auto& e : m_entries)
-        {
-            if (e.seq == seq)
-            {
-                e.status = s;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    std::vector<JournalEntry> load() const override { return m_entries; }
-
-    bool clear() override
-    {
-        m_entries.clear();
-        return true;
-    }
-
-private:
-    std::vector<JournalEntry> m_entries;
-};
-
-struct UPDRAFT_UDS_RUNTIME_EXPORT RollbackReport
-{
-    bool ok = true; // every undo action applied
-    int entriesUndone = 0;
-    std::vector<std::string> warnings;
-    std::vector<std::string> irreversible; // ops (Exec...) that cannot be undone and were left as they are
-};
 
 // Write-ahead journal: an entry (with all undo data) is stored *before* the operation runs, so a
 // crash at any point can be repaired. Status: pending -> done | irreversible, then undone.

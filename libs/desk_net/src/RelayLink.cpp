@@ -1,73 +1,24 @@
 #include "updraft/desk_net/RelayLink.h"
 
+#include "Remembered.h"
 #include "RequestLink.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Url.h"
 #include "updraft/io/SystemProxy.h"
+#include "updraft/live/Transports.h"
 #include "updraft/ws_client/Client.h"
 
-#include <algorithm>
 #include <atomic>
-#include <map>
 #include <mutex>
 #include <thread>
-#include <utility>
 
 namespace updraft::desk_net
 {
 
 using live::Transport;
 
-namespace
-{
-
-// Which transport last worked for a relay. A network that lets no WebSocket through does not change in between two
-// sessions, and finding out takes a while each time.
-class Remembered
-{
-public:
-    static std::optional<Transport> of(const std::string& relay)
-    {
-        const std::lock_guard l(s_lock);
-        const auto it = s_known.find(relay);
-
-        if (it == s_known.end() || std::chrono::steady_clock::now() - it->second.second > std::chrono::minutes(30))
-        {
-            return std::nullopt;
-        }
-
-        return it->second.first;
-    }
-
-    static void set(const std::string& relay, Transport t)
-    {
-        const std::lock_guard l(s_lock);
-
-        if (t == Transport::WebSocket)
-        {
-            s_known.erase(relay);
-        }
-        else
-        {
-            s_known.try_emplace(relay, t,
-                                std::chrono::steady_clock::now()); // not renewed: a better one gets its chance again
-        }
-    }
-
-    static void forget(const std::string& relay)
-    {
-        const std::lock_guard l(s_lock);
-        s_known.erase(relay);
-    }
-
-private:
-    static inline std::mutex s_lock;
-    static inline std::map<std::string, std::pair<Transport, std::chrono::steady_clock::time_point>> s_known;
-};
-
-} // namespace
-
-// The WebSocket has a thread of its own and its messages go straight through; everything else happens on this one's loop.
+// The WebSocket has a thread of its own and its messages go straight through; everything else happens on this one's
+// loop.
 class RelayLink::Impl
 {
 public:
@@ -115,16 +66,18 @@ public:
             m_http.setProxyResolver(&io::SystemProxy::forUrl);
         }
 
-        m_greeting.setCallback(
-            [this]
-            {
-                failed("unreachable", 0);
-            });
-        m_limit.setCallback(
-            [this]
-            {
-                m_loop.stop();
-            });
+        const auto callback = [this]
+        {
+            failed("unreachable", 0);
+        };
+
+        m_greeting.setCallback(callback);
+        const auto l1 = [this]
+        {
+            m_loop.stop();
+        };
+
+        m_limit.setCallback(l1);
     }
 
     ~Impl()
@@ -140,17 +93,19 @@ public:
     void open(Events e)
     {
         m_events = std::move(e);
-        m_loop.post(
-            [this]
-            {
-                start();
-            });
-        m_thread = std::thread(
-            [this]
-            {
-                m_loop.run();
-                m_requests.reset();
-            });
+        const auto path = [this]
+        {
+            start();
+        };
+
+        m_loop.post(path);
+        const auto work = [this]
+        {
+            m_loop.run();
+            m_requests.reset();
+        };
+
+        m_thread = std::thread(work);
     }
 
     void send(std::string message)
@@ -164,11 +119,12 @@ public:
 
         m_queued += message.size();
         m_waiting.push_back(std::move(message));
-        m_loop.post(
-            [this]
-            {
-                hand();
-            });
+        const auto path = [this]
+        {
+            hand();
+        };
+
+        m_loop.post(path);
     }
 
     std::size_t queued() const
@@ -195,21 +151,26 @@ private:
     void hand();
 
     Options m_opt;
-    std::string m_link, m_rest; // m_rest: the address after its scheme; empty: none
+    // m_rest: the address after its scheme; empty: none
+    std::string m_link;
+    std::string m_rest;
     bool m_tls = false;
     Events m_events;
     io::EventLoop m_loop;
     io::CurlHttpClient m_http;
-    io::Timer m_greeting, m_limit;
+    io::Timer m_greeting;
+    io::Timer m_limit;
     std::unique_ptr<RequestLink> m_requests;
-    std::size_t m_step = 0, m_tried = 0;
+    std::size_t m_step = 0;
+    std::size_t m_tried = 0;
     std::string m_why;         // the first failure; a refusal is worth more
     mutable std::mutex m_lock; // m_socket, m_live, m_waiting and m_queued
     std::unique_ptr<ws::Client> m_socket;
     std::optional<Transport> m_live;
     std::vector<std::string> m_waiting; // sent before there was a connection, or not yet seen by the loop
     std::size_t m_queued = 0;
-    std::atomic<bool> m_silent{ false }, m_over{ false };
+    std::atomic<bool> m_silent{ false };
+    std::atomic<bool> m_over{ false };
     std::thread m_thread;
 };
 
@@ -227,7 +188,7 @@ void RelayLink::Impl::start()
 
     if (const auto known = Remembered::of(m_opt.url))
     {
-        const auto it = std::find(m_opt.transports.begin(), m_opt.transports.end(), *known);
+        const auto it = std::ranges::find(m_opt.transports, *known);
         if (it != m_opt.transports.end())
         {
             m_step = std::size_t(it - m_opt.transports.begin());
@@ -293,16 +254,17 @@ void RelayLink::Impl::openSocket()
 
     e.closed = [this, s, turn = m_tried](const std::string& why)
     {
-        m_loop.post(
-            [this, turn, why, status = s->status()]
+        auto path = [this, turn, why, status = s->status()]
+        {
+            if (turn != m_tried)
             {
-                if (turn != m_tried)
-                {
-                    return;
-                }
+                return;
+            }
 
-                transport() ? ended("disconnected") : failed(why, status == 101 ? 0 : status);
-            });
+            transport() ? ended("disconnected") : failed(why, status == 101 ? 0 : status);
+        };
+
+        m_loop.post(std::move(path));
     };
 
     s->open(std::move(e));
@@ -327,21 +289,22 @@ void RelayLink::Impl::openRequests(Transport t)
 
     e.closed = [this, turn = m_tried](int status)
     {
-        m_loop.post(
-            [this, turn, status]
+        auto path = [this, turn, status]
+        {
+            if (turn != m_tried)
             {
-                if (turn != m_tried)
-                {
-                    return;
-                }
+                return;
+            }
 
-                transport() ? ended("disconnected")
-                            : failed(status == RequestLink::kInsecure ? "tls"
-                                     : status == 409                  ? "taken"
-                                     : status >= 400                  ? "refused"
-                                                                      : "unreachable",
-                                     status);
-            });
+            transport() ? ended("disconnected")
+                        : failed(status == RequestLink::kInsecure ? "tls"
+                                 : status == 409                  ? "taken"
+                                 : status >= 400                  ? "refused"
+                                                                  : "unreachable",
+                                 status);
+        };
+
+        m_loop.post(std::move(path));
     };
 
     e.confirmed = [this](std::size_t bytes)
@@ -393,12 +356,13 @@ bool RelayLink::Impl::greeted(Transport t)
         }
     }
 
-    m_loop.post(
-        [this]
-        {
-            m_greeting.stop();
-            hand();
-        });
+    const auto path = [this]
+    {
+        m_greeting.stop();
+        hand();
+    };
+
+    m_loop.post(path);
     Remembered::set(m_opt.url, t);
 
     if (m_events.opened && !m_silent)
@@ -513,19 +477,20 @@ void RelayLink::Impl::close()
             socket->close(); // after what was sent
         }
 
-        m_loop.post(
-            [this]
+        const auto path = [this]
+        {
+            hand();
+
+            if (!m_requests)
             {
-                hand();
+                return m_loop.stop();
+            }
 
-                if (!m_requests)
-                {
-                    return m_loop.stop();
-                }
+            m_limit.start(std::chrono::seconds(1));
+            m_requests->sayGoodbye();
+        };
 
-                m_limit.start(std::chrono::seconds(1));
-                m_requests->sayGoodbye();
-            });
+        m_loop.post(path);
     }
 
     if (m_thread.joinable() && m_thread.get_id() != std::this_thread::get_id())

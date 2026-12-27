@@ -88,38 +88,37 @@ target_include_directories(legacy_zlib PUBLIC "${UPDRAFT_ROOT}/libs/legacy/cross
 target_compile_definitions(legacy_zlib PUBLIC Z_SOLO)   # no memory functions or files of its own
 
 set(_core "")
-foreach(_f IN ITEMS Json Version BuildVersion Text TextCase TextCodec Time LocalTime Url Redirect Crypto)
+foreach(_f IN ITEMS Decimal Json Parser Writer Grammar Version VersionRange BuildVersion Text CaseMap TextCase Base32 Base64Url BitDigits BitReader Time CTime LocalDateTime LocalTime Zone Chars Reference Url Redirect Crypto Sha256)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedSoftware Catalog CatalogKeeper EnrolCode InstallGate InstallPermit InstallSchedule MachineKey MachineName ComputerDetails DiskReport FleetAdvice HelpRequest MachineSettings Manifest Policy PolicyTarget Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures ApproverLabel SoftwareIcon SoftwareOffer StepBack Trust TrustFile UndoRule SystemItems SystemKeeper SystemReport)
+foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedRecord AssignedSoftware Catalog CatalogReader CatalogText Grant GrantNumbers CatalogKeeper EnrolCode InstallGate InstallPermit Clock InstallSchedule MaintenanceWindow MachineKey MachineProof MachineName ComputerDetails DiskReport FleetAdvice HelpRequest HelpState SettingsFile SettingsKeeper Check InstallerSpec Manifest PackageParser PackagePolicy Policy ProductParser ResolveContext PolicyTarget Rollout RootChain SealedLetter SealedFiles SealedOutput SealedPost SettingsSchema KeyFingerprint Signature Signatures ApproverLabel SoftwareIcon SoftwareOffer GoingBack StepBack Trust Account AccountCertificate Right TrustFile TrustFileReader UndoRule SystemItem SystemItems SystemRecord SystemState SystemKeeper ReportTables SystemReport SystemWords)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
-foreach(_f IN ITEMS AccountChange Collect Command CommandDoor CommandEnvelope CommandSigner DayRule DayRuleParser DeskEnding DesktopGrant Keys Macro Netboot Packages RuleTimes ScriptLanguages SealedScript Approvers TaskBook TaskSchedule UserMessage Vms Wake)
+foreach(_f IN ITEMS AccountChange Collect Command CommandCodec CommandField CommandJson Fetch FetchReader JobControl Script ScriptCheck ScriptReader CommandDoor CommandEnvelope CommandSigner CommandVerifier SentCommand SerialsJson VerifiedCommand DayRule MonthDays DayRuleParser DeskEnding DesktopGrant ManageGrant RelayTicket SessionGrant SessionProof TerminalGrant KeyCombo Keys Macro MacroReader MacroStep BootPlaceholders ExampleNames GuestTools Netboot ProfileCheck ProfileReader ProfilesFile Packages RuleTimes Def ScriptLanguages SealedScript ApprovedBy Approver Rights ScheduledTask TaskBook TaskJson TaskRun TaskSchedule TaskScheduleReader Written UserMessage Words EntryCheck EntryReader Vms Wake)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Engine EngineSoftware EngineSystem SystemSettings NtRights SoftwareIcons Cli OwnFile SettingsBook MacBinary Charset View Shelf Contents Programs Progress SelfService
-        Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
+foreach(_f IN ITEMS Paths Address Entry Proxy ProxySettings RandomPool Download Host Blocks Files Config Reader Attempt CommandsReader MemberReader MessagesReader ProductReader SelfServiceReader SoftwareReader State StateFile Commands Collector StoredZstd Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Arguments Engine EngineSoftware EngineSystem FileSettings RegistrySettings ServiceSettings SystemSettings Ace NtRights SoftwareIcons Cli OwnFile SettingsBook MacBinary Charset IniReader View Shelf Contents Programs Running Bars Progress ProgressFile SelfService Payload StuffIt Unpacker stuffit/Archive stuffit/ClassicArchive stuffit/StuffIt5Archive stuffit/ForkWriter stuffit/PackedFork stuffit/PrefixCode stuffit/Huffman stuffit/HuffmanTree stuffit/Lzw stuffit/LzwWords stuffit/Rle90 stuffit/Stored stuffit/CodeReader stuffit/Method13 stuffit/ArithmeticDecoder stuffit/Arsenic stuffit/BlockReader stuffit/Model stuffit/Runs stuffit/Unsorted)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Trail setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem setup/ScriptRemoval)
+foreach(_f IN ITEMS RegValue Registry setup/InstallLog setup/Leftovers setup/Setup setup/Ground setup/Trail setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem setup/ScriptRemoval)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()
 # The settings as a window shows and changes them: the agent's own code, without what only its settings need.
-foreach(_f IN ITEMS LocalSettings OwnSettings SettingCheck SettingDrafts SettingEditor SettingRows SettingShape SettingWords)
+foreach(_f IN ITEMS LocalSettings ProxyAddress OwnSettings SettingsEdit Numeric SettingCheck SettingDrafts SettingEditor SettingRows BootRules Make ProxmoxRules SettingPart SettingShape SystemForms VmRules Words SettingWords)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/settings/src/${_f}.cpp")
 endforeach()
 # A desktop session: its sealed messages, what travels in them, and the pictures.
-list(APPEND _core "${UPDRAFT_ROOT}/libs/sealed/src/Channel.cpp" "${UPDRAFT_ROOT}/libs/live/src/Parcel.cpp")
-foreach(_f IN ITEMS Types KeyMap RunTiles Wire)
+list(APPEND _core "${UPDRAFT_ROOT}/libs/sealed/src/Handshake.cpp" "${UPDRAFT_ROOT}/libs/sealed/src/SecureChannel.cpp" "${UPDRAFT_ROOT}/libs/live/src/Parcel.cpp" "${UPDRAFT_ROOT}/libs/live/src/ParcelReader.cpp")
+foreach(_f IN ITEMS HeldInput InputEvent Picture Rect SessionStates KeyMap RunTiles Decode Encode Reader Trail Wire Writer)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/desk/src/${_f}.cpp")
 endforeach()
 # What Updraft packages are read with: the parts of those libraries that need no std::filesystem.
-list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/package/src/Gunzip.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
-     "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/SystemFolders.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/TextEdit.cpp")
-add_library(updraft_legacy_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/legacy/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Tls.cpp"
-  "${UPDRAFT_ROOT}/libs/legacy/cross/Cms.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authorities.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authenticode.cpp")
+list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/TarFormat.cpp" "${UPDRAFT_ROOT}/libs/package/src/TarReader.cpp" "${UPDRAFT_ROOT}/libs/package/src/TarWriter.cpp" "${UPDRAFT_ROOT}/libs/package/src/GzipDecompressor.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
+     "${UPDRAFT_ROOT}/libs/uds_lang/src/Instr.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/ProgramJson.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/CommandLine.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/SystemFolders.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/IniText.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/JsonPath.cpp")
+add_library(updraft_legacy_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/legacy/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Secured.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Tls.cpp"
+  "${UPDRAFT_ROOT}/libs/legacy/cross/Cms.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Der.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authorities.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Authenticode.cpp" "${UPDRAFT_ROOT}/libs/legacy/cross/Names.cpp")
 target_compile_features(updraft_legacy_core PUBLIC cxx_std_20)
 set_source_files_properties("${UPDRAFT_ROOT}/libs/base/src/BuildVersion.cpp" PROPERTIES COMPILE_DEFINITIONS UPDRAFT_BUILD_VERSION_TEXT="${PROJECT_VERSION}")
 # The same for resources. A Mac's has one digit each for the second and the third number: 9 stands for more, and the text beside it is right.
@@ -150,4 +149,4 @@ target_link_options(updraft_legacy_core INTERFACE $<IF:$<STREQUAL:${CMAKE_SYSTEM
 # the functions that make keys go (tools/oldsystems/check_no_keys.py); nothing here throws through this code and catches it.
 target_compile_options(legacy_sodium PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
 target_compile_options(legacy_mbedtls PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
-set_source_files_properties("${UPDRAFT_ROOT}/libs/base/src/Crypto.cpp" "${UPDRAFT_ROOT}/libs/sealed/src/Channel.cpp" PROPERTIES COMPILE_OPTIONS "-fno-exceptions;-fno-asynchronous-unwind-tables;-fno-unwind-tables")
+set_source_files_properties("${UPDRAFT_ROOT}/libs/base/src/Crypto.cpp" "${UPDRAFT_ROOT}/libs/base/src/Sha256.cpp" "${UPDRAFT_ROOT}/libs/sealed/src/Handshake.cpp" "${UPDRAFT_ROOT}/libs/sealed/src/SecureChannel.cpp" PROPERTIES COMPILE_OPTIONS "-fno-exceptions;-fno-asynchronous-unwind-tables;-fno-unwind-tables")

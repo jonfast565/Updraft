@@ -1,16 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccessKeysDesk.h                                                                    |
+// | Description: What lets a program use this fleet server in somebody's name: access keys           |
+// |              (accounts::AccessKey) and programs that somebody connected by signing in            |
+// |              (accounts::ClientGrant).                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/SureQuestion.h"
 
 #include <set>
 
 namespace updraft::fleet_ui
 {
 
-// What lets a program use this fleet server in somebody's name: access keys (accounts::AccessKey) and programs that somebody connected by signing in
-// (accounts::ClientGrant). The list, making a key, and ending either. Everybody sees their
-// own, an admin all of them. The password comes in with the call that uses it, and a new key is forgotten with the sheet: the server doesn't know it either.
+// What lets a program use this fleet server in somebody's name: access keys (accounts::AccessKey) and programs that
+// somebody connected by signing in (accounts::ClientGrant). The list, making a key, and ending either. Everybody sees
+// their own, an admin all of them. The password comes in with the call that uses it, and a new key is forgotten with
+// the sheet: the server doesn't know it either.
 class UPDRAFT_FLEET_UI_EXPORT AccessKeysDesk : public QObject
 {
     Q_OBJECT
@@ -124,13 +133,22 @@ private:
     QString role() const;
     ConsoleCore* m_core;
     SureQuestion::Ask m_ask;
-    RowsModel m_rows, m_scopes;
+    RowsModel m_rows;
+    RowsModel m_scopes;
     std::set<QString> m_ticked;
-    QString m_problem, m_name, m_refused, m_secret, m_signInAt;
+    QString m_problem;
+    QString m_name;
+    QString m_refused;
+    QString m_secret;
+    QString m_signInAt;
     Step m_step = List;
     State m_state = Loading;
-    int m_period = 1, m_turn = 0;
-    bool m_on = true, m_offered = true, m_busy = false, m_kept = false;
+    int m_period = 1;
+    int m_turn = 0;
+    bool m_on = true;
+    bool m_offered = true;
+    bool m_busy = false;
+    bool m_kept = false;
 };
 
 } // namespace updraft::fleet_ui

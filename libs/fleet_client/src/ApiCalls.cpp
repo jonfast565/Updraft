@@ -1,4 +1,5 @@
 #include "updraft/fleet_client/ApiCalls.h"
+
 #include "updraft/base/Url.h"
 
 namespace updraft::fleet_client

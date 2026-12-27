@@ -55,7 +55,8 @@ INT_PTR CALLBACK AskDialog::received(HWND window, UINT message, WPARAM w, LPARAM
     }
 
     if (LOWORD(w) == IDOK && self->check().empty())
-    { // once more: a time can pass meanwhile
+    {
+        // once more: a time can pass meanwhile
         self->m_answer = self->typed();
         EndDialog(window, IDOK);
     }
@@ -105,10 +106,9 @@ void AskDialog::fit() const
     DrawTextA(dc, m_question.text.c_str(), -1, &needed, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
     SelectObject(dc, before);
     ReleaseDC(text, dc);
-    const int up = question.bottom - question.top - needed.bottom,
-              upButtons = up + (m_question.line
-                                    ? 0
-                                    : at(IDOK).top - at(IDC_ANSWER).top - (at(IDC_ANSWER).top - question.bottom) * 2);
+    const int up = question.bottom - question.top - needed.bottom;
+    const int upButtons =
+        up + (m_question.line ? 0 : at(IDOK).top - at(IDC_ANSWER).top - (at(IDC_ANSWER).top - question.bottom) * 2);
     MoveWindow(text, question.left, question.top,
                needed.right > question.right - question.left ? needed.right : question.right - question.left,
                needed.bottom, FALSE);
@@ -120,10 +120,12 @@ void AskDialog::fit() const
                    r.right - r.left, r.bottom - r.top, FALSE);
     }
 
-    RECT all, owner;
+    RECT all;
+    RECT owner;
     GetWindowRect(m_window, &all);
     GetWindowRect(GetParent(m_window), &owner);
-    const int wide = all.right - all.left, high = all.bottom - all.top - upButtons;
+    const int wide = all.right - all.left;
+    const int high = all.bottom - all.top - upButtons;
     MoveWindow(m_window, (owner.left + owner.right - wide) / 2, (owner.top + owner.bottom - high) / 2, wide, high,
                FALSE);
 }

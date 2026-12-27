@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtPrint.h                                                                           |
+// | Description: Prints Qt values in the message of a failed comparison.                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Qt values in a failed comparison's message, for the suites built with Qt (updraft_add_qt_test includes it in each).
 #include <QByteArray>
@@ -7,6 +13,7 @@
 #include <QStringList>
 #include <QTime>
 #include <QUrl>
+
 #include <ostream>
 
 inline std::ostream& operator<<(std::ostream& os, const QString& s)

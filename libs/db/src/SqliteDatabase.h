@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SqliteDatabase.h                                                                    |
+// | Description: A database kept in one SQLite file or in memory.                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/db/Database.h"
+#include "updraft/db/Engine.h"
 
 struct sqlite3;
 struct sqlite3_stmt;

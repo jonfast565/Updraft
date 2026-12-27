@@ -24,7 +24,9 @@ namespace
 
 constexpr std::size_t kMaxProgram = 32 * 1024 * 1024;
 
-bool runsAsRoot()
+} // namespace
+
+bool DnsmasqProgram::runsAsRoot()
 {
 #ifdef _WIN32
     return false;
@@ -33,14 +35,12 @@ bool runsAsRoot()
 #endif
 }
 
-DnsmasqProgram::Places here()
+DnsmasqProgram::Places DnsmasqProgram::here()
 {
     DnsmasqProgram::Places p;
     p.root = runsAsRoot();
     return p;
 }
-
-} // namespace
 
 DnsmasqProgram::DnsmasqProgram()
     : DnsmasqProgram(here())
@@ -61,11 +61,12 @@ std::string DnsmasqProgram::find(const std::string& named) const
     std::vector<std::string> all = m_places.system;
     all.push_back(copyPath());
     all.insert(all.end(), m_places.others.begin(), m_places.others.end());
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [this](const std::string& p)
-                                 {
-                                     return Fs::existsAny(p) && (!m_places.root || !m_places.changeable(p));
-                                 });
+    const auto matches = [this](const std::string& p)
+    {
+        return Fs::existsAny(p) && (!m_places.root || !m_places.changeable(p));
+    };
+
+    const auto it = std::ranges::find_if(all, matches);
     return it == all.end() ? std::string() : *it;
 }
 

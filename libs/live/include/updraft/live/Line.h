@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Line.h                                                                              |
+// | Description: The client's end of the live channel.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpCall.h"
+#include "updraft/io/HttpClient.h"
 #include "updraft/io/Timer.h"
 #include "updraft/live/Export.h"
-#include "updraft/live/Messages.h"
+#include "updraft/live/Hello.h"
+#include "updraft/live/Transport.h"
+#include "updraft/live/Transports.h"
 
 #include <chrono>
 #include <functional>
@@ -23,10 +32,10 @@ class Client;
 namespace updraft::live
 {
 
-// The client's end of the live channel. It tries the transports from the best down: a WebSocket, then server-sent events,
-// then a request the server holds until there is news. It stays with the first that brings a word from the server and tries
-// the better ones again later. A line that breaks is opened again, later and later while that fails. Everything is on the
-// scheduler's thread.
+// The client's end of the live channel. It tries the transports from the best down: a WebSocket, then server-sent
+// events, then a request the server holds until there is news. It stays with the first that brings a word from the
+// server and tries the better ones again later. A line that breaks is opened again, later and later while that fails.
+// Everything is on the scheduler's thread.
 class UPDRAFT_LIVE_EXPORT Line
 {
 public:
@@ -36,7 +45,8 @@ public:
     struct Options
     {
         std::string url; // http(s)://.../live, for all three
-        std::string token, userAgent = "Updraft";
+        std::string token;
+        std::string userAgent = "Updraft";
         std::function<std::string(const std::string& method, const std::string& url, const std::string& body)>
             authorization; // in place of `token`: made anew for each request
         std::vector<std::pair<std::string, std::string>> headers;
@@ -93,7 +103,10 @@ private:
     io::HttpClient& m_http;
     Options m_opt;
     Hooks m_hooks;
-    io::Timer m_open, m_silence, m_better, m_rewatch;
+    io::Timer m_open;
+    io::Timer m_silence;
+    io::Timer m_better;
+    io::Timer m_rewatch;
     Topics m_told;
     std::shared_ptr<Attempt> m_attempt; // null between connections
     std::unique_ptr<ws::Client> m_socket;
@@ -102,8 +115,13 @@ private:
     std::size_t m_step = 0;          // which of the transports
     std::vector<Transport> m_offers; // what the server says it can do; empty = not known
     Clock::time_point m_since{};
-    int m_failures = 0, m_unknown = 0; // m_unknown: transports in a row answered with "no such thing"
-    bool m_on = false, m_up = false, m_greeted = false, m_replaced = false;
+    // m_unknown: transports in a row answered with "no such thing"
+    int m_failures = 0;
+    int m_unknown = 0;
+    bool m_on = false;
+    bool m_up = false;
+    bool m_greeted = false;
+    bool m_replaced = false;
     std::mt19937 m_random
     {
         std::random_device{}()

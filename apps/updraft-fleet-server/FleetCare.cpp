@@ -1,4 +1,5 @@
 #include "FleetCare.h"
+
 #include "Assignments.h"
 #include "ComplianceHistory.h"
 #include "FleetFields.h"
@@ -11,7 +12,7 @@
 
 #include "updraft/accounts/EndpointTable.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
 
 #include <algorithm>
 
@@ -25,7 +26,8 @@ bool FleetCare::handle(const ResponderPtr& s, const Request& r, const By& who) c
 
     struct Route
     {
-        const char *method, *pattern;
+        const char* method;
+        const char* pattern;
         Handler handler;
     };
 
@@ -161,11 +163,12 @@ bool FleetCare::steered(const std::string& machine) const
     const auto tags = MachineAbout(m_db).all(machine)[machine].tags;
     const auto categories = MachineSorting::categories(m_db);
     const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
-    return std::any_of(tags.begin(), tags.end(),
-                       [&](const std::string& t)
-                       {
-                           return steering.contains(t) || categories.value(t) != nullptr;
-                       });
+    const auto matches = [&](const std::string& t)
+    {
+        return steering.contains(t) || categories.value(t) != nullptr;
+    };
+
+    return std::ranges::any_of(tags, matches);
 }
 
 void FleetCare::forget(const ResponderPtr& s, const Request& r, const By& who) const
@@ -234,8 +237,11 @@ void FleetCare::softwareRequests(const ResponderPtr& s, const Request&, const By
 
 void FleetCare::changes(const ResponderPtr& s, const Request& r, const By&) const
 {
-    const std::string machine = r.query.value("machine"), from = r.query.value("before"), most = r.query.value("limit");
-    std::int64_t before = 0, limit = MachineChanges::kPage;
+    const std::string machine = r.query.value("machine");
+    const std::string from = r.query.value("before");
+    const std::string most = r.query.value("limit");
+    std::int64_t before = 0;
+    std::int64_t limit = MachineChanges::kPage;
 
     if ((!from.empty() && (!Text::toInt64(from, &before) || before < 1)) ||
         (!most.empty() && (!Text::toInt64(most, &limit) || limit < 1 || limit > MachineChanges::kMaxPage)))
@@ -249,7 +255,8 @@ void FleetCare::changes(const ResponderPtr& s, const Request& r, const By&) cons
     }
 
     bool more = false;
-    Json list = MachineChanges(m_db).list(machine, before, int(limit), &more), out = Json::Array{};
+    Json list = MachineChanges(m_db).list(machine, before, int(limit), &more);
+    Json out = Json::Array{};
     std::map<std::string, std::string> names;
 
     if (list.size() > 0)

@@ -1,46 +1,29 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Notifier.h                                                                          |
+// | Description: The Qt face of notify::Gate: QString messages, QSettings preferences and signals.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/notify/Gate.h"
 #include "updraft/ui_style/Export.h"
+#include "updraft/ui_style/Notification.h"
+#include "updraft/ui_style/NotificationCategory.h"
+#include "updraft/ui_style/NotificationSink.h"
 
 #include <QDateTime>
 #include <QList>
 #include <QObject>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 
 #include <memory>
 
-// The Qt face of notify::Gate: QString messages, QSettings preferences and signals.
 namespace updraft::notify
 {
 
-struct Notification
-{
-    QString category; // a registered category id ("presence", "updates", ...)
-    QString key;      // identity for de-duplication ("offline:<machine>"); empty = the title
-    QString title;
-    QString body;
-    Severity severity = Severity::Info;
-    QString action; // opaque string handed back when the user clicks it ("page:machines")
-};
-
-// Where notifications are shown. The system tray implements it for real; tests use a recording sink.
-class UPDRAFT_UI_STYLE_EXPORT NotificationSink : public QObject
-{
-    Q_OBJECT
-public:
-    using QObject::QObject;
-    virtual void show(const Notification& n) = 0;
-signals:
-    void clicked(const QString& action);
-};
-
-struct NotificationCategory
-{
-    QString id, title, description;
-    bool defaultOn = true;
-};
-
+// The Qt face of notify::Gate: QString messages, QSettings preferences and signals.
 class UPDRAFT_UI_STYLE_EXPORT Notifier : public QObject
 {
     Q_OBJECT
@@ -73,6 +56,9 @@ signals:
 
 private:
     class SettingsPreferences;
+
+    static std::string s(const QString& q);
+    static QString q(const std::string& s);
 
     NotificationSink* m_sink;
     std::unique_ptr<SettingsPreferences> m_prefs;

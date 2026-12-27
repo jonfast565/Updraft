@@ -1,3 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SsoConfig.h                                                                         |
+// | Description: Sign-in through a company's OpenID Connect provider, as the server's owner sets it  |
+// |              up ("sso" in the server's config file): "sso": {"name": "Example Corp",             |
+// |              "public_url": "https://fleet.example.com:8444", "issuer":                           |
+// |              "https://login.example.com", "client_id": "...", "client_secret": "...",            |
+// |              "redirect_ports": [8765], "scopes": ["openid", ...], "groups_claim": "groups",      |
+// |              "group_roles": {"it-admins": "admin"}, "email_domains": ["example.com"],            |
+// |              "hosted_domains": ["example.com"], "default_role": "viewer",                        |
+// |              "require_second_factor": true, "second_factor_values": ["mfa"], "request_amr":      |
+// |              false, "session_minutes": 15}                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/Export.h"
 #include "updraft/accounts/Role.h"
@@ -12,15 +26,23 @@
 namespace updraft::accounts
 {
 
-// Sign-in through a company's OpenID Connect provider, as the server's owner sets it up ("sso" in the server's config file):
+// Sign-in through a company's OpenID Connect provider, as the server's owner sets it up ("sso" in the server's config
+// file):
 //
-//   "sso": {"name": "Example Corp", "public_url": "https://fleet.example.com:8444", "issuer": "https://login.example.com", "client_id": "...", "client_secret": "...",
-//           "redirect_ports": [8765], "scopes": ["openid", ...], "groups_claim": "groups", "group_roles": {"it-admins": "admin"},
+//   "sso": {"name": "Example Corp", "public_url": "https://fleet.example.com:8444", "issuer":
+//   "https://login.example.com", "client_id": "...", "client_secret": "...",
+//           "redirect_ports": [8765], "scopes": ["openid", ...], "groups_claim": "groups", "group_roles": {"it-admins":
+//           "admin"},
 //           "email_domains": ["example.com"], "hosted_domains": ["example.com"], "default_role": "viewer",
-//           "require_second_factor": true, "second_factor_values": ["mfa"], "request_amr": false, "session_minutes": 15}
+//           "require_second_factor": true, "second_factor_values": ["mfa"], "request_amr": false, "session_minutes":
+//           15}
 struct UPDRAFT_ACCOUNTS_EXPORT SsoConfig
 {
-    std::string name, issuer, clientId, clientSecret; // the secret only where the provider wants one
+    // the secret only where the provider wants one
+    std::string name;
+    std::string issuer;
+    std::string clientId;
+    std::string clientSecret;
     std::string publicUrl;           // the address people type for this fleet server; a sign-in is tied to it
     std::vector<int> redirectPorts;  // for providers that match the redirect's port; empty = any free one
     std::vector<std::string> scopes; // empty = openid profile email, and offline_access where offered

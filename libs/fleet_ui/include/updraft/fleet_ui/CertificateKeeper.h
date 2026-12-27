@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CertificateKeeper.h                                                                 |
+// | Description: Looks after certificates while the console runs: asks for this person's next one a  |
+// |              month before theirs ends, warns before any ends, and renews by itself when a person |
+// |              chose to keep the root's key here.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ApprovalsDesk.h"
-#include "updraft/ui_style/Notifier.h"
+#include "updraft/fleet_ui/Export.h"
+#include "updraft/ui_style/Notification.h"
 
 #include <QList>
 #include <QObject>
@@ -13,15 +21,18 @@
 namespace updraft::fleet_ui
 {
 
-// Looks after certificates while the console runs: asks for this person's next one a month before theirs ends, warns before any ends, and
-// renews by itself when a person chose to keep the root's key here. Certificates last 90 days, so once an hour is often enough.
+// Looks after certificates while the console runs: asks for this person's next one a month before theirs ends, warns
+// before any ends, and renews by itself when a person chose to keep the root's key here. Certificates last 90 days, so
+// once an hour is often enough.
 class UPDRAFT_FLEET_UI_EXPORT CertificateKeeper : public QObject
 {
     Q_OBJECT
 public:
     struct UPDRAFT_FLEET_UI_EXPORT Due
     {
-        QString id, what; // "account:alex", "Alex from IT"; id also says what was told already
+        // "account:alex", "Alex from IT"; id also says what was told already
+        QString id;
+        QString what;
         base::TimePoint until{};
         enum class Kind
         {
@@ -53,7 +64,8 @@ public:
 
     const QList<Due>& due() const { return m_due; }
 
-    // What ends within a month, the soonest first. `policy`, `signature`: the published policy, "" when it is not known.
+    // What ends within a month, the soonest first. `policy`, `signature`: the published policy, "" when it is not
+    // known.
     static QList<Due> find(const Trust& trust, base::TimePoint rootUntil, const std::string& policy,
                            const std::string& signature, base::TimePoint now);
 
@@ -65,6 +77,8 @@ signals:
     void problem(const QString& why);
 
 private:
+    static QString q(const std::string& s);
+
     static std::optional<Due> expiry(const std::string& policy,
                                      base::TimePoint now); // by the date in the policy itself
     void askForMine(base::TimePoint now);

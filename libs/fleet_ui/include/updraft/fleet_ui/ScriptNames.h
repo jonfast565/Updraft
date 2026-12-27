@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptNames.h                                                                       |
+// | Description: What the scripts were called that this computer sent, by command id.                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
@@ -8,8 +14,8 @@
 namespace updraft::fleet_ui
 {
 
-// What the scripts were called that this computer sent, by command id. A file's name can say something about people and customers:
-// it stays here, readable only by its owner, and the fleet server is never told.
+// What the scripts were called that this computer sent, by command id. A file's name can say something about people and
+// customers: it stays here, readable only by its owner, and the fleet server is never told.
 class UPDRAFT_FLEET_UI_EXPORT ScriptNames
 {
 public:
@@ -25,7 +31,8 @@ public:
 private:
     struct Entry
     {
-        QString command, name;
+        QString command;
+        QString name;
     };
 
     static QString cleaned(const QString& name);

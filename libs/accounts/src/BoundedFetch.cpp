@@ -67,11 +67,12 @@ BoundedFetch::Reply BoundedFetch::run(io::HttpRequest request, const Limits& lim
         loop.after(100ms, watch);
     };
 
-    loop.after(limits.total,
-               [&]
-               {
-                   give_up("no answer in time");
-               });
+    const auto callback = [&]
+    {
+        give_up("no answer in time");
+    };
+
+    loop.after(limits.total, callback);
     watch();
     request.timeoutMs = int(limits.total.count());
     const auto call = client.send(std::move(request), std::move(h));

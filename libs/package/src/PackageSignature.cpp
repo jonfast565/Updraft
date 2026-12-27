@@ -2,7 +2,7 @@
 
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
-#include "updraft/model/TrustFile.h"
+#include "updraft/model/Right.h"
 
 namespace updraft::pkg
 {

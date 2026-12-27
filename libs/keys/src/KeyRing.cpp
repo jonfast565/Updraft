@@ -1,5 +1,9 @@
 #include "updraft/keys/KeyRing.h"
+
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
+#include "updraft/keys/SavedKey.h"
+#include "updraft/keys/State.h"
 
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Crypto.h"
@@ -7,7 +11,8 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Time.h"
-#include "updraft/model/Signatures.h"
+#include "updraft/model/KeyFingerprint.h"
+#include "updraft/secret_store/MemoryStore.h"
 
 #include <algorithm>
 
@@ -23,14 +28,14 @@ namespace
 
 constexpr std::size_t kMaxIndex = 256 * 1024;
 
-std::unique_ptr<KeyRing>& current()
+} // namespace
+
+std::unique_ptr<KeyRing>& KeyRing::current()
 {
     static std::unique_ptr<KeyRing> ring =
         std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string());
     return ring;
 }
-
-} // namespace
 
 KeyRing::KeyRing(std::shared_ptr<secret_store::SecretStore> store, std::string file)
     : m_store(std::move(store)),
@@ -82,8 +87,6 @@ std::string KeyRing::entry(const std::string& publicKey)
 {
     return "signing key " + Crypto::toBase64(publicKey);
 }
-
-// ---- the index -------------------------------------------------------------------------------------------------------
 
 // No file is no keys. One that does not read whole is a problem, and is never written over.
 std::optional<KeyRing::Index> KeyRing::readIndex(std::string* why) const
@@ -176,7 +179,8 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string* why) const
 
 bool KeyRing::writeIndex(const Index& index, std::string* why)
 {
-    Json list = Json::Array{}, github = Json::Array{};
+    Json list = Json::Array{};
+    Json github = Json::Array{};
 
     for (const std::string& api : index.github)
     {
@@ -236,8 +240,6 @@ std::optional<SavedKey> KeyRing::approver() const
 
     return std::nullopt;
 }
-
-// ---- the secrets -----------------------------------------------------------------------------------------------------
 
 KeyRing::Loaded KeyRing::load(const SavedKey& k)
 {
@@ -314,7 +316,7 @@ std::vector<std::string> KeyRing::openingKeys(std::string* problem)
                 *problem = l.error;
             }
         }
-        else if (std::find(out.begin(), out.end(), l.key) == out.end())
+        else if (std::ranges::find(out, l.key) == out.end())
         {
             out.push_back(std::move(l.key));
         }
@@ -337,10 +339,8 @@ void KeyRing::askAgain()
     m_failed.clear();
 }
 
-// ---- saving and removing ---------------------------------------------------------------------------------------------
-
-// The secret goes in before the list names it, so a crash in between leaves at worst a secret that nothing uses. It goes out
-// before the list drops it: what is no longer listed is really gone.
+// The secret goes in before the list names it, so a crash in between leaves at worst a secret that nothing uses. It
+// goes out before the list drops it: what is no longer listed is really gone.
 bool KeyRing::add(const std::string& key, std::string* why)
 {
     const std::lock_guard lock(m_mutex);
@@ -367,17 +367,18 @@ bool KeyRing::add(const std::string& key, std::string* why)
     }
 
     std::string added = base::Time::toIso(base::Time::now());
-    std::erase_if(keys,
-                  [&](const SavedKey& k)
-                  {
-                      if (k.publicKey != pub)
-                      {
-                          return false;
-                      }
+    const auto matches = [&](const SavedKey& k)
+    {
+        if (k.publicKey != pub)
+        {
+            return false;
+        }
 
-                      added = k.added; // saved again: as old as it was
-                      return true;
-                  });
+        added = k.added; // saved again: as old as it was
+        return true;
+    };
+
+    std::erase_if(keys, matches);
 
     for (SavedKey& k : keys)
     {
@@ -410,8 +411,6 @@ bool KeyRing::store(const std::string& key, std::string* why)
     return false;
 }
 
-// ---- two at a time ---------------------------------------------------------------------------------------------------
-
 std::optional<SavedKey> KeyRing::next() const
 {
     for (const SavedKey& k : all())
@@ -442,11 +441,12 @@ bool KeyRing::addNext(const std::string& key, std::string* why)
         return false;
     }
 
-    if (std::any_of(index->keys.begin(), index->keys.end(),
-                    [&](const SavedKey& k)
-                    {
-                        return k.publicKey == pub || k.state == State::Next;
-                    }))
+    const auto matches = [&](const SavedKey& k)
+    {
+        return k.publicKey == pub || k.state == State::Next;
+    };
+
+    if (std::ranges::any_of(index->keys, matches))
     {
         *why = "There is a next key already.";
         return false;
@@ -478,11 +478,12 @@ bool KeyRing::activateNext(std::string* why)
         return false;
     }
 
-    const auto next = std::find_if(index->keys.begin(), index->keys.end(),
-                                   [](const SavedKey& k)
-                                   {
-                                       return k.state == State::Next;
-                                   });
+    const auto hasState = [](const SavedKey& k)
+    {
+        return k.state == State::Next;
+    };
+
+    const auto next = std::ranges::find_if(index->keys, hasState);
 
     if (next == index->keys.end())
     {
@@ -533,11 +534,12 @@ std::optional<int> KeyRing::restore(const std::vector<Entry>& entries, std::stri
     {
         const auto& keys = index->keys;
 
-        if (std::any_of(keys.begin(), keys.end(),
-                        [&](const SavedKey& k)
-                        {
-                            return k.publicKey == e.about.publicKey;
-                        }))
+        const auto hasPublicKey = [&](const SavedKey& k)
+        {
+            return k.publicKey == e.about.publicKey;
+        };
+
+        if (std::ranges::any_of(keys, hasPublicKey))
         {
             continue;
         }
@@ -549,11 +551,12 @@ std::optional<int> KeyRing::restore(const std::vector<Entry>& entries, std::stri
 
         SavedKey k = e.about;
 
-        const bool taken = std::any_of(keys.begin(), keys.end(),
-                                       [&](const SavedKey& o)
-                                       {
-                                           return o.state == k.state;
-                                       });
+        const auto hasState = [&](const SavedKey& o)
+        {
+            return o.state == k.state;
+        };
+
+        const bool taken = std::ranges::any_of(keys, hasState);
         if (k.state != State::Retired && taken)
         {
             k.state = State::Retired;
@@ -578,11 +581,12 @@ bool KeyRing::remove(const std::string& publicKey, std::string* why)
     }
 
     std::vector<SavedKey>& keys = index->keys;
-    if (std::erase_if(keys,
-                      [&](const SavedKey& k)
-                      {
-                          return k.publicKey == publicKey;
-                      }) == 0)
+    const auto hasPublicKey = [&](const SavedKey& k)
+    {
+        return k.publicKey == publicKey;
+    };
+
+    if (std::erase_if(keys, hasPublicKey) == 0)
     {
         *why = "That key is not saved here.";
         return false;
@@ -609,8 +613,6 @@ bool KeyRing::remove(const std::string& publicKey, std::string* why)
     return true;
 }
 
-// ---- the GitHub token -------------------------------------------------------------------------------------------------
-
 std::vector<std::string> KeyRing::githubApis() const
 {
     const std::lock_guard lock(m_mutex);
@@ -620,7 +622,7 @@ std::vector<std::string> KeyRing::githubApis() const
 bool KeyRing::hasGithubToken(const std::string& api) const
 {
     const auto apis = githubApis();
-    return std::find(apis.begin(), apis.end(), api) != apis.end();
+    return std::ranges::find(apis, api) != apis.end();
 }
 
 std::string KeyRing::githubToken(const std::string& api)
@@ -644,11 +646,12 @@ std::string KeyRing::githubToken(const std::string& api)
 // It goes into a header line.
 bool KeyRing::isToken(const std::string& token)
 {
-    return !token.empty() && std::all_of(token.begin(), token.end(),
-                                         [](unsigned char c)
-                                         {
-                                             return c > 0x20 && c < 0x7f;
-                                         });
+    const auto matches = [](unsigned char c)
+    {
+        return c > 0x20 && c < 0x7f;
+    };
+
+    return !token.empty() && std::ranges::all_of(token, matches);
 }
 
 bool KeyRing::saveGithubToken(const std::string& api, const std::string& token, std::string* why)
@@ -674,7 +677,7 @@ bool KeyRing::saveGithubToken(const std::string& api, const std::string& token, 
         return false;
     }
 
-    if (std::find(index->github.begin(), index->github.end(), api) == index->github.end())
+    if (std::ranges::find(index->github, api) == index->github.end())
     {
         index->github.push_back(api);
     }
@@ -712,14 +715,13 @@ bool KeyRing::removeGithubToken(const std::string& api, std::string* why)
 bool KeyRing::holds(const std::string& fingerprint) const
 {
     const auto keys = all();
-    return std::any_of(keys.begin(), keys.end(),
-                       [&](const SavedKey& k)
-                       {
-                           return k.state != State::Retired && KeyFingerprint::of(k.publicKey) == fingerprint;
-                       });
-}
+    const auto matches = [&](const SavedKey& k)
+    {
+        return k.state != State::Retired && KeyFingerprint::of(k.publicKey) == fingerprint;
+    };
 
-// ---- the root ----------------------------------------------------------------------------------------------------------
+    return std::ranges::any_of(keys, matches);
+}
 
 bool KeyRing::hasRootKey(const std::string& publicKey) const
 {
@@ -734,7 +736,8 @@ std::optional<base::TimePoint> KeyRing::rootSince(const Index& index) const
     return saved && *saved <= m_clock() + std::chrono::hours(24) ? saved : std::nullopt;
 }
 
-// Without a date that makes sense nobody knows how long it has been here, nor whether the rest is right: it counts as the only copy.
+// Without a date that makes sense nobody knows how long it has been here, nor whether the rest is right: it counts as
+// the only copy.
 std::optional<KeyRing::SavedRoot> KeyRing::rootOf(const Index& index) const
 {
     if (index.root.empty())

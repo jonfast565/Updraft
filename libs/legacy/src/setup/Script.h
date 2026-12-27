@@ -1,35 +1,28 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Script.h                                                                            |
+// | Description: Runs a package's compiled script, silently, with everything it changes in the       |
+// |              journal first.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "Installed.h"
 #include "Journal.h"
 #include "PackageFile.h"
 #include "updraft/legacy/Progress.h"
 
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
-#include <tuple>
 #include <vector>
 
 namespace updraft::legacy
 {
 
-// Something an install left on the computer.
-struct Installed
-{
-    std::string kind; // file | dir | link | reg
-    std::string target;
-    std::string meta; // a file's SHA-256 when it came from the package, a value's name
-
-    bool operator<(const Installed& o) const
-    {
-        return std::tie(kind, target, meta) < std::tie(o.kind, o.target, o.meta);
-    }
-};
-
-// Runs a package's compiled script, silently, with everything it changes in the journal first. The commands mean what they mean
-// in libs/uds_runtime; docs/old-systems.md lists the ones that are not here.
+// Runs a package's compiled script, silently, with everything it changes in the journal first. The commands mean what
+// they mean in libs/uds_runtime; docs/old-systems.md lists the ones that are not here.
 class Script
 {
 public:
@@ -68,8 +61,9 @@ private:
         Fail
     };
 
+    // one command with its variables filled in
     struct Call
-    { // one command with its variables filled in
+    {
         std::vector<std::string> a;
         std::map<std::string, std::vector<std::string>> flags;
         const base::Json& data;
@@ -121,7 +115,8 @@ private:
     // Changing files. Each is one record in the journal, then the change.
     struct Place
     {
-        std::string from, to;
+        std::string from;
+        std::string to;
         int mode = -1;
         bool payload = false;
         std::string sha256;
@@ -144,18 +139,45 @@ private:
     std::string start(const Call& c, bool wait, int* code);
     static std::vector<std::string> words(const std::string& command);
 
-    std::string strCpy(const Call&), strCmp(const Call&), intOp(const Call&), nothing(const Call&), sleep(const Call&),
-        messageBox(const Call&);
-    std::string setOutPath(const Call&), file(const Call&), deleteFile(const Call&), rmDir(const Call&),
-        rename(const Call&), copyFiles(const Call&);
-    std::string createDirectory(const Call&), chmod(const Call&), symlink(const Call&), ifFileExists(const Call&);
-    std::string fileWrite(const Call&), fileReplace(const Call&), writeIni(const Call&), readIni(const Call&),
-        deleteIni(const Call&), jsonSet(const Call&), jsonGet(const Call&);
-    std::string exec(const Call&), execWait(const Call&), readEnv(const Call&);
-    std::string writeText(const Call&), writeExpand(const Call&), writeDword(const Call&), writeQword(const Call&),
-        readReg(const Call&), deleteValue(const Call&), deleteKey(const Call&);
-    std::string shortcut(const Call&), uninstallEntry(const Call&), rebootRequired(const Call&), diskSpace(const Call&),
-        osVersion(const Call&), isAdmin(const Call&);
+    std::string strCpy(const Call&);
+    std::string strCmp(const Call&);
+    std::string intOp(const Call&);
+    std::string nothing(const Call&);
+    std::string sleep(const Call&);
+    std::string messageBox(const Call&);
+    std::string setOutPath(const Call&);
+    std::string file(const Call&);
+    std::string deleteFile(const Call&);
+    std::string rmDir(const Call&);
+    std::string rename(const Call&);
+    std::string copyFiles(const Call&);
+    std::string createDirectory(const Call&);
+    std::string chmod(const Call&);
+    std::string symlink(const Call&);
+    std::string ifFileExists(const Call&);
+    std::string fileWrite(const Call&);
+    std::string fileReplace(const Call&);
+    std::string writeIni(const Call&);
+    std::string readIni(const Call&);
+    std::string deleteIni(const Call&);
+    std::string jsonSet(const Call&);
+    std::string jsonGet(const Call&);
+    std::string exec(const Call&);
+    std::string execWait(const Call&);
+    std::string readEnv(const Call&);
+    std::string writeText(const Call&);
+    std::string writeExpand(const Call&);
+    std::string writeDword(const Call&);
+    std::string writeQword(const Call&);
+    std::string readReg(const Call&);
+    std::string deleteValue(const Call&);
+    std::string deleteKey(const Call&);
+    std::string shortcut(const Call&);
+    std::string uninstallEntry(const Call&);
+    std::string rebootRequired(const Call&);
+    std::string diskSpace(const Call&);
+    std::string osVersion(const Call&);
+    std::string isAdmin(const Call&);
     std::string number(const Call& c, std::uint64_t max, bool wide);
 
     Ground& m_ground;

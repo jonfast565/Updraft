@@ -1,6 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        VulnRule.h                                                                          |
+// | Description: Writes the compliance rule "no version with a known, fixed vulnerability" for one   |
+// |              package or product.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/osv/Exposure.h"
 #include "updraft/osv/Export.h"
+#include "updraft/osv/Exposure.h"
 
 #include <optional>
 #include <string>
@@ -40,6 +47,8 @@ public:
     static Result make(const Subject& s, const std::vector<Record>& records);
 
 private:
+    static std::optional<int> semantic(const std::string& a, const std::string& b);
+
     static std::string condition(const Subject& s, const std::vector<Exposure::Span>& safe);
     static std::string listOf(const std::vector<std::string>& ids);
 };

@@ -1,26 +1,22 @@
 #include "updraft/fleet/ChangeWords.h"
 
 #include "updraft/model/SystemReport.h"
+#include "updraft/model/SystemWords.h"
 
 #include <map>
 
 namespace updraft::fleet
 {
 
-namespace
-{
-
-std::string_view listOf(std::string_view item)
+std::string_view ChangeWords::listOf(std::string_view item)
 {
     return item.substr(0, item.find('.'));
 }
 
-std::string_view partOf(std::string_view item)
+std::string_view ChangeWords::partOf(std::string_view item)
 {
     return item.find('.') == std::string_view::npos ? std::string_view() : item.substr(item.find('.') + 1);
 }
-
-} // namespace
 
 std::string ChangeWords::name(std::string_view item)
 {
@@ -147,7 +143,8 @@ std::string ChangeWords::value(std::string_view list, std::string_view of, const
 
 std::string ChangeWords::text(std::string_view item, const std::string& before, const std::string& after)
 {
-    const std::string_view list = listOf(item), of = partOf(item);
+    const std::string_view list = listOf(item);
+    const std::string_view of = partOf(item);
 
     if (list == "disk" && !before.empty() && !after.empty())
     {
@@ -159,7 +156,8 @@ std::string ChangeWords::text(std::string_view item, const std::string& before, 
         return std::string(of) + (before.empty() ? " " : ": ") + after;
     }
 
-    const std::string was = value(list, of, before), is = value(list, of, after);
+    const std::string was = value(list, of, before);
+    const std::string is = value(list, of, after);
 
     if (list == "kept" && before.empty())
     {

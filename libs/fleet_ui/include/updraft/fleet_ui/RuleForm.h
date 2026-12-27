@@ -1,12 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RuleForm.h                                                                          |
+// | Description: A compliance rule as fields, or as text in the rule language, and what fixes it.    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/ComplianceRule.h"
-#include "updraft/fleet/RuleSchema.h"
-#include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/code_edit/ScriptText.h"
+#include "updraft/fleet/Packages.h"
+#include "updraft/fleet/ResolvedField.h"
+#include "updraft/fleet/RuleOp.h"
+#include "updraft/fleet_ui/RowsModel.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 
 #include <optional>
 
@@ -173,6 +181,11 @@ signals:
 
 private:
     using ScriptText = code_edit::ScriptText;
+
+    static QString opName(fleet::RuleOp op);
+    static int languages();
+    static QString valueText(const QJsonValue& v);
+
     std::optional<fleet::ResolvedField> field() const;
     void fill(const QJsonObject& rule);
     void loadFix(const QJsonObject& fix);
@@ -189,19 +202,39 @@ private:
     QJsonObject fixObject() const; // empty: none
     std::optional<fleet::Packages::Op> fixOp() const;
     Save m_save;
-    QJsonArray m_rules, m_machines;
-    QJsonObject m_asText, m_keptFix; // m_asText: the rule the text says, when it is one
-    QString m_locked, m_title, m_id, m_fact, m_value, m_group, m_text, m_textProblem, m_refused, m_keptWhy;
-    QStringList m_facts, m_values, m_groups;
+    QJsonArray m_rules;
+    QJsonArray m_machines;
+    // m_asText: the rule the text says, when it is one
+    QJsonObject m_asText;
+    QJsonObject m_keptFix;
+    QString m_locked;
+    QString m_title;
+    QString m_id;
+    QString m_fact;
+    QString m_value;
+    QString m_group;
+    QString m_text;
+    QString m_textProblem;
+    QString m_refused;
+    QString m_keptWhy;
+    QStringList m_facts;
+    QStringList m_values;
+    QStringList m_groups;
     QList<fleet::RuleOp> m_ops;
     fleet::RuleOp m_op = fleet::RuleOp::Eq;
     QByteArray m_script;
     ScriptText::Eol m_eol = ScriptText::Eol::Lf;
     PickModel m_packages;
-    int m_page = Fields, m_written = Fields, m_fix = 0; // m_written: fields or text, which counts
+    // m_written: fields or text, which counts
+    int m_page = Fields;
+    int m_written = Fields;
+    int m_fix = 0;
     bool m_shown = false;
     QString m_advice;
-    bool m_ownId = false, m_titled = false, m_loading = false; // the first two: typed by the person
+    // the first two: typed by the person
+    bool m_ownId = false;
+    bool m_titled = false;
+    bool m_loading = false;
 };
 
 } // namespace updraft::fleet_ui

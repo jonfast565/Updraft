@@ -1,8 +1,10 @@
 #include "EvdevHold.h"
 
+#include "Bits.h"
+#include "updraft/desk/LocalInput.h"
+
 #include <cerrno>
 #include <filesystem>
-
 #include <fcntl.h>
 #include <linux/input.h>
 #include <poll.h>
@@ -11,33 +13,6 @@
 
 namespace updraft::desk
 {
-
-namespace
-{
-
-constexpr std::size_t kLong = 8 * sizeof(unsigned long);
-
-struct Bits
-{
-    unsigned long words[KEY_MAX / kLong + 1] = {};
-
-    bool has(int code) const { return (words[std::size_t(code) / kLong] >> (std::size_t(code) % kLong)) & 1; }
-
-    bool any() const
-    {
-        for (const unsigned long w : words)
-        {
-            if (w)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-};
-
-}
 
 EvdevHold::EvdevHold(std::function<void()> out, std::string folder)
     : m_out(std::move(out)),
@@ -83,11 +58,12 @@ LocalInput EvdevHold::hold(bool on)
     if (on && !m_thread.joinable())
     {
         m_on = true;
-        m_thread = std::thread(
-            [this]
-            {
-                run();
-            });
+        const auto work = [this]
+        {
+            run();
+        };
+
+        m_thread = std::thread(work);
     }
 
     if (!on)
@@ -119,7 +95,8 @@ void EvdevHold::run()
             drop(); // nobody renewed it
         }
         else if (Clock::now() - looked > std::chrono::milliseconds(500))
-        { // and what was plugged in since
+        {
+            // and what was plugged in since
             looked = Clock::now();
             grab();
         }
@@ -145,12 +122,14 @@ void EvdevHold::run()
     drop();
 }
 
-// All or none: a mouse alone would lock somebody out who has no Escape to press. The release of a key that is down would be lost, so none may be.
+// All or none: a mouse alone would lock somebody out who has no Escape to press. The release of a key that is down
+// would be lost, so none may be.
 bool EvdevHold::grab()
 {
     namespace fs = std::filesystem;
     std::map<std::string, Device> found;
-    bool keyboard = false, down = false;
+    bool keyboard = false;
+    bool down = false;
 
     std::error_code ec;
     for (const auto& f : fs::directory_iterator(m_folder, ec))
@@ -271,7 +250,8 @@ bool EvdevHold::read(int fd)
     }
 
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it)
-    { // unplugged
+    {
+        // unplugged
         if (it->second.fd != fd)
         {
             continue;

@@ -158,8 +158,9 @@ std::string DiskImage::make(const std::string& app, const std::string& image, co
         return "cannot read " + app;
     }
 
-    const std::string blank = work + "/blank.dmg", name = Fs::utf8(Fs::path(app).filename()),
-                      title = Fs::utf8(Fs::path(app).stem());
+    const std::string blank = work + "/blank.dmg";
+    const std::string name = Fs::utf8(Fs::path(app).filename());
+    const std::string title = Fs::utf8(Fs::path(app).stem());
     const std::string megabytes = std::to_string(size / (1 << 20) * 11 / 10 + 16) + "m";
     // Filled by hand: "hdiutil create -srcfolder" does the same several times slower.
     std::string why = Tool::run(

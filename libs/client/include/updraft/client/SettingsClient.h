@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingsClient.h                                                                    |
+// | Description: The window's side of the agent's settings socket (agent::SettingsEndpoint), which   |
+// |              only shows them.                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/client/Export.h"
@@ -12,8 +19,8 @@
 namespace updraft::client
 {
 
-// The window's side of the agent's settings socket (agent::SettingsEndpoint), which only shows them. It looks for the agent now and then, since
-// one starts again with its new settings. Everything runs on the reactor's thread.
+// The window's side of the agent's settings socket (agent::SettingsEndpoint), which only shows them. It looks for the
+// agent now and then, since one starts again with its new settings. Everything runs on the reactor's thread.
 class UPDRAFT_CLIENT_EXPORT SettingsClient
 {
 public:
@@ -38,7 +45,8 @@ public:
 
     const std::string& problem() const { return m_problem; }
 
-    // Whether an edit (SettingsEdit::dump) would be taken: {"problem": ""}. `then` always hears an answer, unless this object goes first.
+    // Whether an edit (SettingsEdit::dump) would be taken: {"problem": ""}. `then` always hears an answer, unless this
+    // object goes first.
     void check(const base::Json& edit, Then then);
 
 private:
@@ -53,7 +61,8 @@ private:
         }
     }
 
-    std::string m_name, m_problem;
+    std::string m_name;
+    std::string m_problem;
     io::Reactor& m_reactor;
     std::unique_ptr<ipc::AsyncClient> m_ipc;
     io::Timer m_timer;

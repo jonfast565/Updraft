@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/RecordForm.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -35,7 +36,8 @@ QList<RecordForm::Fault> RecordForm::faults(int index) const
 
     for (const fleet::FieldProblem& p : check(index))
     {
-        const QString field = QString::fromStdString(p.field), value = valueOf(index, field);
+        const QString field = QString::fromStdString(p.field);
+        const QString value = valueOf(index, field);
         out << Fault
         {
             field,
@@ -108,11 +110,12 @@ void RecordForm::refresh()
     for (int i = 0; i < all.size(); ++i)
     {
         auto wrong = faults(i);
-        std::stable_partition(wrong.begin(), wrong.end(),
-                              [](const Fault& f)
-                              {
-                                  return !f.missing;
-                              });
+        const auto matches = [](const Fault& f)
+        {
+            return !f.missing;
+        };
+
+        std::stable_partition(wrong.begin(), wrong.end(), matches);
 
         const Tone tone = wrong.isEmpty() ? Tone::Neutral : wrong[0].missing ? Tone::Warning : Tone::Danger;
         rows << QVariantMap
@@ -231,7 +234,8 @@ void RecordForm::open()
 
 void RecordForm::openFile(const QString& path)
 {
-    const QString why = read(path), name = QFileInfo(path).fileName();
+    const QString why = read(path);
+    const QString name = QFileInfo(path).fileName();
     say(why.isEmpty() ? tr("Opened %1.").arg(name) : tr("%1 was not opened: %2.").arg(name, why), !why.isEmpty());
     m_undoable = m_undoable || why.isEmpty();
     refresh();

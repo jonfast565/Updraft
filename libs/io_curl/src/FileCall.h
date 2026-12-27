@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileCall.h                                                                          |
+// | Description: A file: URL, read in chunks on the loop: 200 with the bytes, 404 when it is not a   |
+// |              regular file, 403 when it cannot be opened.                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/io/HttpCall.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
 #include "updraft/io/Scheduler.h"
-#include "updraft/io/Http.h"
 
 #include <fstream>
 #include <memory>
@@ -40,7 +49,9 @@ private:
     HttpClient::Handlers m_h;
     std::ifstream m_in;
     std::string m_buf; // pull mode: read from the file, not yet by the caller
-    bool m_done = false, m_eof = false, m_pumping = false;
+    bool m_done = false;
+    bool m_eof = false;
+    bool m_pumping = false;
 };
 
 } // namespace updraft::io

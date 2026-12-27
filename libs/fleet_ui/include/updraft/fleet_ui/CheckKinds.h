@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CheckKinds.h                                                                        |
+// | Description: What a check after a script can look at, and how its value stands in a line as      |
+// |              PushPlanner::parseChecks reads it.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
@@ -13,7 +20,9 @@ class UPDRAFT_FLEET_UI_EXPORT CheckKinds
 public:
     struct Kind
     {
-        QString id, label, hint;
+        QString id;
+        QString label;
+        QString hint;
     };
 
     static QList<Kind> kinds();

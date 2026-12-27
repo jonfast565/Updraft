@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScreenTiles.h                                                                       |
+// | Description: Which parts of the screen changed since they were sent, packed for the viewer.      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/RunTiles.h"
 #include "updraft/legacy/Screen.h"
@@ -10,8 +16,9 @@
 namespace updraft::legacy
 {
 
-// Which parts of the screen changed since they were sent, packed for the viewer. It keeps a check sum of each tile instead of the
-// whole picture, and reads the screen a row of tiles at a time, as long as there is time and room; the next packet goes on from there.
+// Which parts of the screen changed since they were sent, packed for the viewer. It keeps a check sum of each tile
+// instead of the whole picture, and reads the screen a row of tiles at a time, as long as there is time and room; the
+// next packet goes on from there.
 class UPDRAFT_LEGACY_EXPORT ScreenTiles
 {
 public:
@@ -26,7 +33,8 @@ public:
 
     // Every tile black, so the viewer has a picture at once; what is really there follows.
     std::string key();
-    // What changed, `most` bytes and what the last tile has more, from as many rows as can be read in `milliseconds`. Empty: nothing did there. False: the screen can't be read.
+    // What changed, `most` bytes and what the last tile has more, from as many rows as can be read in `milliseconds`.
+    // Empty: nothing did there. False: the screen can't be read.
     bool changes(std::size_t most, int milliseconds, std::string* out);
 
 private:

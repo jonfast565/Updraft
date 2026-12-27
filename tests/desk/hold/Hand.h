@@ -1,13 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Hand.h                                                                              |
+// | Description: Linux: a virtual keyboard or mouse made with uinput, with its device node in a      |
+// |              folder of the test's own.                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// A made-up person's keyboard and mouse: devices of the kernel's own (/dev/uinput), and the nodes under which everybody else reads them.
 #include <cerrno>
-#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <thread>
-
 #include <fcntl.h>
 #include <linux/uinput.h>
 #include <sys/ioctl.h>
@@ -15,13 +18,17 @@
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
+// A made-up person's keyboard and mouse: devices of the kernel's own (/dev/uinput), and the nodes under which everybody
+// else reads them.
+
 namespace holdtest
 {
 
 class Hand
 {
 public:
-    // Its node goes into `folder`; nothing else in there is a real device. ok() is false where the kernel or the rights lack for it.
+    // Its node goes into `folder`; nothing else in there is a real device. ok() is false where the kernel or the rights
+    // lack for it.
     Hand(const std::string& name, bool keyboard, const std::filesystem::path& folder)
     {
         m_fd = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
@@ -75,7 +82,8 @@ public:
                 continue;
             }
 
-            unsigned major = 0, minor = 0;
+            unsigned major = 0;
+            unsigned minor = 0;
             char colon = 0;
             std::ifstream(f.path() / "dev") >> major >> colon >> minor;
             node = (folder / event).string();
@@ -138,34 +146,6 @@ private:
 
     int m_fd = -1;
     bool m_ok = false;
-};
-
-// Everybody else: what still arrives at a device.
-class Ear
-{
-public:
-    explicit Ear(const std::string& node)
-        : m_fd(::open(node.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC))
-    {}
-
-    ~Ear() { ::close(m_fd); }
-
-    int heard() // events since the last call
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
-        input_event e[64];
-        int n = 0;
-
-        for (ssize_t got; (got = ::read(m_fd, e, sizeof e)) > 0;)
-        {
-            n += int(std::size_t(got) / sizeof e[0]);
-        }
-
-        return n;
-    }
-
-private:
-    int m_fd;
 };
 
 } // namespace holdtest

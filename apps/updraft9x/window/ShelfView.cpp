@@ -2,8 +2,8 @@
 
 #include "ListLook.h"
 #include "Look.h"
-#include "SystemDll.h"
 #include "resource.h"
+#include "SystemDll.h"
 #include "updraft/base/Text.h"
 #include "updraft/legacy/SoftwareIcons.h"
 #include "updraft/model/SoftwareIcon.h"
@@ -23,7 +23,10 @@ constexpr int kControls[] =
     IDC_FILTER, IDC_FILTER_STATE, IDC_FILTER_PUBLISHER, IDC_ICONS, IDC_AS_LIST, IDC_SHELF, IDC_ABOUT, IDC_PACKAGE,
     IDC_FIRST, IDM_REMOVE
 };
-constexpr int kLeastSpacing = 100, kHighSpacing = 66, kMostWaiting = 32, kOpenFilter = 180;
+constexpr int kLeastSpacing = 100;
+constexpr int kHighSpacing = 66;
+constexpr int kMostWaiting = 32;
+constexpr int kOpenFilter = 180;
 
 }
 
@@ -45,8 +48,8 @@ void ShelfView::setUp(HWND window)
     // Not every Windows can set how far apart icons are; the message then answers 0.
     RECT inside;
     GetClientRect(list(), &inside);
-    const int room = int(inside.right) - GetSystemMetrics(SM_CXVSCROLL),
-              spacing = room / (room / kLeastSpacing > 0 ? room / kLeastSpacing : 1);
+    const int room = int(inside.right) - GetSystemMetrics(SM_CXVSCROLL);
+    const int spacing = room / (room / kLeastSpacing > 0 ? room / kLeastSpacing : 1);
     m_wide = send(IDC_SHELF, LVM_SETICONSPACING, 0, MAKELONG(spacing, kHighSpacing)) != 0
                  ? spacing
                  : GetSystemMetrics(SM_CXICONSPACING);
@@ -245,8 +248,9 @@ std::string ShelfView::label(const legacy::View::Package& p) const
 
 int ShelfView::picture(const legacy::View::Package& p)
 {
-    const std::string mark = "/" + std::to_string(int(p.mark())), own = "+" + p.icon + mark,
-                      plain = "-" + p.icon + p.top + mark;
+    const std::string mark = "/" + std::to_string(int(p.mark()));
+    const std::string own = "+" + p.icon + mark;
+    const std::string plain = "-" + p.icon + p.top + mark;
 
     for (const std::string& key : { own, plain })
     {

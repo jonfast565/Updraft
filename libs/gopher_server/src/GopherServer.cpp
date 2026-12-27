@@ -35,17 +35,18 @@ public:
             return;
         }
 
-        asio::post(m_io,
-                   [this]
-                   {
-                       const auto all = std::exchange(m_all, {});
-                       for (const auto& c : all)
-                       {
-                           c->drop();
-                       }
+        const auto l1 = [this]
+        {
+            const auto all = std::exchange(m_all, {});
+            for (const auto& c : all)
+            {
+                c->drop();
+            }
 
-                       m_io.stop();
-                   });
+            m_io.stop();
+        };
+
+        asio::post(m_io, l1);
         m_thread.join();
     }
 
@@ -90,11 +91,12 @@ public:
         }
 
         accept();
-        m_thread = std::thread(
-            [this]
-            {
-                m_io.run();
-            });
+        const auto work = [this]
+        {
+            m_io.run();
+        };
+
+        m_thread = std::thread(work);
         return true;
     }
 
@@ -135,32 +137,33 @@ private:
         void start()
         {
             limit();
-            asio::async_read_until(m_socket, asio::dynamic_buffer(m_line, kLongestRequest), '\n',
-                                   then(
-                                       [this](error_code e, std::size_t n)
-                                       {
-                                           if (e)
-                                           {
-                                               return end(); // gone, or too long
-                                           }
+            const auto seen = [this](error_code e, std::size_t n)
+            {
+                if (e)
+                {
+                    return end(); // gone, or too long
+                }
 
-                                           m_line.resize(n);
-                                           answer();
-                                       }));
+                m_line.resize(n);
+                answer();
+            };
+
+            asio::async_read_until(m_socket, asio::dynamic_buffer(m_line, kLongestRequest), '\n', then(seen));
         }
 
     private:
         void limit()
         {
             m_timer.expires_after(m_all.m_opt.patience);
-            m_timer.async_wait(
-                [self = shared_from_this()](error_code e)
+            auto l1 = [self = shared_from_this()](error_code e)
+            {
+                if (!e)
                 {
-                    if (!e)
-                    {
-                        self->end();
-                    }
-                });
+                    self->end();
+                }
+            };
+
+            m_timer.async_wait(std::move(l1));
         }
 
         void answer()
@@ -181,12 +184,12 @@ private:
 
             static const std::string kNone = "3There is no such file here\t\terror.host\t1\r\n.\r\n";
             limit();
-            asio::async_write(m_socket, asio::buffer(kNone),
-                              then(
-                                  [this](error_code, std::size_t)
-                                  {
-                                      goodbye();
-                                  }));
+            const auto seen = [this](error_code, std::size_t)
+            {
+                goodbye();
+            };
+
+            asio::async_write(m_socket, asio::buffer(kNone), then(seen));
         }
 
         void next()
@@ -200,12 +203,12 @@ private:
             }
 
             limit();
-            asio::async_write(m_socket, asio::buffer(m_block.data(), n),
-                              then(
-                                  [this](error_code e, std::size_t)
-                                  {
-                                      return e ? end() : next();
-                                  }));
+            const auto seen = [this](error_code e, std::size_t)
+            {
+                return e ? end() : next();
+            };
+
+            asio::async_write(m_socket, asio::buffer(m_block.data(), n), then(seen));
         }
 
         // Closing at once could take back what is still on its way: first the other side has to be done.
@@ -219,11 +222,12 @@ private:
 
         void drain()
         {
-            m_socket.async_read_some(asio::buffer(m_block), then(
-                                                                [this](error_code e, std::size_t)
-                                                                {
-                                                                    return e ? end() : drain();
-                                                                }));
+            const auto seen = [this](error_code e, std::size_t)
+            {
+                return e ? end() : drain();
+            };
+
+            m_socket.async_read_some(asio::buffer(m_block), then(seen));
         }
 
         void end()
@@ -236,7 +240,8 @@ private:
         Impl& m_all;
         tcp::socket m_socket;
         asio::steady_timer m_timer;
-        std::string m_from, m_line;
+        std::string m_from;
+        std::string m_line;
         std::ifstream m_file;
         std::array<char, 16 * 1024> m_block;
     };
@@ -253,30 +258,33 @@ private:
 
     void accept()
     {
-        m_listener.async_accept(
-            [this](error_code e, tcp::socket s)
+        const auto l1 = [this](error_code e, tcp::socket s)
+        {
+            if (e == asio::error::operation_aborted)
             {
-                if (e == asio::error::operation_aborted)
+                return;
+            }
+
+            if (e)
+            {
+                // out of file handles, most likely: trying again at once would only spin
+                m_pause.expires_after(100ms);
+                const auto l2 = [this](error_code stopped)
                 {
-                    return;
-                }
+                    if (!stopped)
+                    {
+                        accept();
+                    }
+                };
 
-                if (e)
-                { // out of file handles, most likely: trying again at once would only spin
-                    m_pause.expires_after(100ms);
-                    return m_pause.async_wait(
-                        [this](error_code stopped)
-                        {
-                            if (!stopped)
-                            {
-                                accept();
-                            }
-                        });
-                }
+                return m_pause.async_wait(l2);
+            }
 
-                begin(std::move(s));
-                accept();
-            });
+            begin(std::move(s));
+            accept();
+        };
+
+        m_listener.async_accept(l1);
     }
 
     void begin(tcp::socket s)
@@ -291,11 +299,12 @@ private:
 
         const std::string from = peer.address().to_string();
 
-        const auto same = std::size_t(std::count_if(m_all.begin(), m_all.end(),
-                                                    [&](const auto& c)
-                                                    {
-                                                        return c->from() == from;
-                                                    }));
+        const auto hasFrom = [&](const auto& c)
+        {
+            return c->from() == from;
+        };
+
+        const auto same = std::size_t(std::ranges::count_if(m_all, hasFrom));
         if (m_all.size() >= m_opt.maxConnections || same >= m_opt.maxPerAddress)
         {
             return; // closes it

@@ -5,7 +5,8 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Process.h"
-#include "updraft/fleet/Command.h"
+#include "updraft/base/Sha256.h"
+#include "updraft/fleet/Fetch.h"
 
 #include <filesystem>
 #include <iostream>
@@ -18,15 +19,17 @@ using updraft::base::Json;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 
-int fail(const std::string& msg)
+} // namespace
+
+int WindowsFiles::fail(const std::string& msg)
 {
     std::cerr << "error: " << msg << "\n";
     return kFail;
 }
-
-} // namespace
 
 const WindowsFiles::Part WindowsFiles::kParts[3] =
 {
@@ -65,7 +68,8 @@ int WindowsFiles::run(const std::vector<std::string>& args)
         return kUsage;
     }
 
-    const std::string source = p.positional()[0], prefix = p.isSet("name") ? p.value("name") : "win";
+    const std::string source = p.positional()[0];
+    const std::string prefix = p.isSet("name") ? p.value("name") : "win";
 
     if (!updraft::fleet::Fetch::validName(prefix + "-boot.wim"))
     {
@@ -102,7 +106,9 @@ int WindowsFiles::copy(const std::string& root, const std::string& dir, const st
 
     for (const Part& part : kParts)
     {
-        const std::string from = root + "/" + part.inIso, name = prefix + part.suffix, to = dir + "/" + name;
+        const std::string from = root + "/" + part.inIso;
+        const std::string name = prefix + part.suffix;
+        const std::string to = dir + "/" + name;
         std::error_code ec;
 
         if (Fs::existsAny(to))

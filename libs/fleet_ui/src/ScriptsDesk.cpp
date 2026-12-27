@@ -1,10 +1,11 @@
 #include "updraft/fleet_ui/ScriptsDesk.h"
-#include "updraft/fleet_ui/AsOf.h"
-#include "updraft/fleet_ui/CheckKinds.h"
-#include "updraft/fleet_ui/MachinesModel.h"
+
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/fleet_ui/AsOf.h"
+#include "updraft/fleet_ui/CheckKinds.h"
 #include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ResultText.h"
 #include "updraft/fleet_ui/SearchWords.h"
@@ -38,18 +39,17 @@ ScriptsDesk::ScriptsDesk(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &ScriptsDesk::poll);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &ScriptsDesk::rebuild); // their names
-    connect(core->client(), &QtFleetClient::keysChanged, this,
-            [this](bool given)
-            {
-                m_tried = m_tried || given;
-                forgetScript();
-                fetchScript();
-            });
+    const auto onKeysChanged = [this](bool given)
+    {
+        m_tried = m_tried || given;
+        forgetScript();
+        fetchScript();
+    };
+
+    connect(core->client(), &QtFleetClient::keysChanged, this, onKeysChanged);
     connect(core->session(), &SessionController::changed, this, &ScriptsDesk::changed);
     connect(core->pending(), &PendingWatcher::changed, this, &ScriptsDesk::changed); // who approved
 }
-
-// ---- the list -----------------------------------------------------------------------------------------------------
 
 void ScriptsDesk::setShown(bool on)
 {
@@ -105,14 +105,15 @@ void ScriptsDesk::fetch()
 
     const QString path =
         m_machine.isEmpty() ? QStringLiteral("/admin/jobs") : QStringLiteral("/admin/jobs?machine=%1").arg(m_machine);
-    m_core->client()->poll(path,
-                           [this, self = QPointer(this), round = m_round](int status, const QJsonObject& body)
-                           {
-                               if (self && round == m_round)
-                               {
-                                   take(status, body);
-                               }
-                           });
+    auto done = [this, self = QPointer(this), round = m_round](int status, const QJsonObject& body)
+    {
+        if (self && round == m_round)
+        {
+            take(status, body);
+        }
+    };
+
+    m_core->client()->poll(path, std::move(done));
 }
 
 // What was there stays while the server can't answer, and says from when it is. Refused, nothing stays.
@@ -151,8 +152,9 @@ void ScriptsDesk::rebuild()
             continue;
         }
 
-        const QString key = keyOf(j), name = nameOf(j.value(u"machine").toString()),
-                      line = tr("%1 · %2").arg(ResultText::outcome(j), m_core->scriptNames().describeJob(j));
+        const QString key = keyOf(j);
+        const QString name = nameOf(j.value(u"machine").toString());
+        const QString line = tr("%1 · %2").arg(ResultText::outcome(j), m_core->scriptNames().describeJob(j));
 
         if (!words.in(name + u' ' + line))
         {
@@ -355,8 +357,6 @@ void ScriptsDesk::clearFilters()
     m_machine.isEmpty() ? rebuild() : showMachine({});
 }
 
-// ---- which are chosen -----------------------------------------------------------------------------------------------
-
 void ScriptsDesk::put(const QSet<QString>& keys, const QString& cursor)
 {
     m_chosen = keys;
@@ -415,7 +415,8 @@ void ScriptsDesk::toggle(const QString& key)
 
 void ScriptsDesk::extendTo(const QString& key)
 {
-    const int from = m_list.rowOf(m_anchor), to = m_list.rowOf(key);
+    const int from = m_list.rowOf(m_anchor);
+    const int to = m_list.rowOf(key);
 
     if (from < 0)
     {
@@ -530,8 +531,6 @@ void ScriptsDesk::setTab(int tab)
     emit changed();
 }
 
-// ---- stopping and pausing ------------------------------------------------------------------------------------------
-
 // Pausing one job is undone with a click, so that alone is not asked about.
 QVariantList ScriptsDesk::acts() const
 {
@@ -578,11 +577,12 @@ QString ScriptsDesk::actsNote() const
         return JobControls::of(job()).note;
     }
 
-    const bool any = std::any_of(std::begin(kOps), std::end(kOps),
-                                 [&all](Op op)
-                                 {
-                                     return !JobControls::fit(op, all).isEmpty();
-                                 });
+    const auto matches = [&all](Op op)
+    {
+        return !JobControls::fit(op, all).isEmpty();
+    };
+
+    const bool any = std::any_of(std::begin(kOps), std::end(kOps), matches);
     return any ? QString() : tr("None of these can be stopped or paused.");
 }
 
@@ -625,8 +625,6 @@ void ScriptsDesk::edit()
     }
 }
 
-// ---- its script ------------------------------------------------------------------------------------------------------
-
 void ScriptsDesk::forgetScript()
 {
     ++m_scriptRound;
@@ -648,25 +646,26 @@ void ScriptsDesk::fetchScript()
         return;
     }
 
-    m_core->client()->poll(QStringLiteral("/admin/commands/%1/script").arg(m_command),
-                           [this, self = QPointer(this), round = m_scriptRound](int status, const QJsonObject& body)
-                           {
-                               if (!self || round != m_scriptRound)
-                               {
-                                   return;
-                               }
+    auto done = [this, self = QPointer(this), round = m_scriptRound](int status, const QJsonObject& body)
+    {
+        if (!self || round != m_scriptRound)
+        {
+            return;
+        }
 
-                               if (status == 200)
-                               {
-                                   return showScript(body, m_core->approvedScripts().find(m_command));
-                               }
+        if (status == 200)
+        {
+            return showScript(body, m_core->approvedScripts().find(m_command));
+        }
 
-                               const QString message = body.value(u"message").toString();
-                               m_noScript = !message.isEmpty() ? message
-                                            : status == 0      ? tr("The fleet server can't be reached.")
-                                                               : tr("The script can't be loaded.");
-                               emit scriptChanged();
-                           });
+        const QString message = body.value(u"message").toString();
+        m_noScript = !message.isEmpty() ? message
+                     : status == 0      ? tr("The fleet server can't be reached.")
+                                        : tr("The script can't be loaded.");
+        emit scriptChanged();
+    };
+
+    m_core->client()->poll(QStringLiteral("/admin/commands/%1/script").arg(m_command), std::move(done));
 }
 
 // What this console approved itself is believed over the server's copy.
@@ -703,7 +702,8 @@ QString ScriptsDesk::fingerprint() const
 
 QString ScriptsDesk::settingsText(const fleet::Script& s)
 {
-    QStringList out{ QString::fromStdString(fleet::ScriptLanguages::displayName(s.interpreter)) }, args;
+    QStringList out{ QString::fromStdString(fleet::ScriptLanguages::displayName(s.interpreter)) };
+    QStringList args;
 
     for (const std::string& a : s.args)
     {

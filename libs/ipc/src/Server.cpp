@@ -1,9 +1,10 @@
 #include "updraft/ipc/Server.h"
+
 #include "updraft/ipc/Client.h"
 
-#include <utility>
 #include <algorithm>
 #include <chrono>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -80,7 +81,8 @@ bool Server::admits(const Peer& peer) const
         return true;
     }
 
-    std::size_t all = 0, same = 0;
+    std::size_t all = 0;
+    std::size_t same = 0;
 
     for (const auto& [id, c] : m_conns)
     {
@@ -110,19 +112,20 @@ void Server::adopt(std::intptr_t handle)
     m_conns.emplace(m_nextId++, std::move(c));
 #ifndef _WIN32
     const ConnId id = m_nextId - 1;
-    m_conns[id]->watch = m_reactor.watch(int(handle), io::Reactor::Read,
-                                         [this, id](int ready)
-                                         {
-                                             if (ready & io::Reactor::Write)
-                                             {
-                                                 flush(id);
-                                             }
+    auto callback = [this, id](int ready)
+    {
+        if (ready & io::Reactor::Write)
+        {
+            flush(id);
+        }
 
-                                             if (ready & io::Reactor::Read)
-                                             {
-                                                 readFrom(id);
-                                             }
-                                         });
+        if (ready & io::Reactor::Read)
+        {
+            readFrom(id);
+        }
+    };
+
+    m_conns[id]->watch = m_reactor.watch(int(handle), io::Reactor::Read, std::move(callback));
 #endif
 }
 
@@ -208,7 +211,7 @@ void Server::broadcast(const std::string& event, const base::Json& params)
 }
 
 #ifdef _WIN32
-// ---------- Windows: non-blocking pipe instances, polled on the reactor ----------
+// Windows: non-blocking pipe instances, polled on the reactor
 
 namespace
 {
@@ -270,11 +273,12 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
 
     m_listener = std::intptr_t(h);
     m_allowGroup = allowGroup; // for the next instances
-    m_listenWatch = m_reactor.after(kPoll,
-                                    [this]
-                                    {
-                                        poll();
-                                    });
+    const auto callback = [this]
+    {
+        poll();
+    };
+
+    m_listenWatch = m_reactor.after(kPoll, callback);
     return true;
 }
 
@@ -300,11 +304,12 @@ void Server::poll()
         flush(id);
     }
 
-    m_listenWatch = m_reactor.after(kPoll,
-                                    [this]
-                                    {
-                                        poll();
-                                    });
+    const auto callback = [this]
+    {
+        poll();
+    };
+
+    m_listenWatch = m_reactor.after(kPoll, callback);
 }
 
 void Server::closeListener()
@@ -440,7 +445,7 @@ void Server::drop(ConnId id)
     }
 }
 #else
-// ---------- POSIX: a Unix socket, watched on the reactor ----------
+// POSIX: a Unix socket, watched on the reactor
 
 namespace
 {
@@ -450,7 +455,8 @@ std::string sysError(const std::string& what)
     return what + ": " + std::strerror(errno);
 }
 
-// Close-on-exec (installers the agent starts never inherit it), non-blocking, and no SIGPIPE where the socket can say so.
+// Close-on-exec (installers the agent starts never inherit it), non-blocking, and no SIGPIPE where the socket can say
+// so.
 void prepare(int fd)
 {
     ::fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -587,11 +593,12 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
     m_path = path;
     m_listener = fd;
     m_allowGroup = allowGroup;
-    m_listenWatch = m_reactor.watch(fd, io::Reactor::Read,
-                                    [this](int)
-                                    {
-                                        acceptPending();
-                                    });
+    const auto callback = [this](int)
+    {
+        acceptPending();
+    };
+
+    m_listenWatch = m_reactor.watch(fd, io::Reactor::Read, callback);
     return true;
 }
 

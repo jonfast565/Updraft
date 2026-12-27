@@ -13,14 +13,9 @@ namespace updraft::certs
 using base::Crypto;
 using tls::Handles;
 
-namespace
-{
-
-const unsigned char* u(std::string_view s)
+const unsigned char* Ossl::u(std::string_view s)
 {
     return reinterpret_cast<const unsigned char*>(s.data());
-}
-
 }
 
 // libsodium keeps the seed and then the public key; OpenSSL wants the seed alone.
@@ -146,7 +141,8 @@ std::optional<std::string> Ossl::fromPem(const char* type, std::string_view pem)
 
     for (int blocks = 0; in; ++blocks)
     {
-        char *name = nullptr, *header = nullptr;
+        char* name = nullptr;
+        char* header = nullptr;
         unsigned char* data = nullptr;
         long n = 0;
 

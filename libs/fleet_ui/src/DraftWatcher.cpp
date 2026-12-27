@@ -1,7 +1,14 @@
 #include "updraft/fleet_ui/DraftWatcher.h"
 
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandDraft.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/fleet/SentCommand.h"
+#include "updraft/fleet/SerialsJson.h"
+#include "updraft/fleet/VerifiedCommand.h"
 #include "updraft/fleet_ui/ServerReason.h"
 
 #include <QCryptographicHash>
@@ -19,11 +26,12 @@ DraftWatcher::DraftWatcher(QtFleetClient* client, QObject* parent)
       m_client(client)
 {
     connect(client, &QtFleetClient::commandsChanged, this, &DraftWatcher::refresh);
-    m_watch = client->watch({ QStringLiteral("drafts") },
-                            [this]
-                            {
-                                refresh();
-                            });
+    const auto events = [this]
+    {
+        refresh();
+    };
+
+    m_watch = client->watch({ QStringLiteral("drafts") }, events);
 }
 
 DraftWatcher::~DraftWatcher()
@@ -62,21 +70,22 @@ DraftWatcher::Draft DraftWatcher::read(const QJsonObject& o)
 
 void DraftWatcher::refresh()
 {
-    m_client->poll(QStringLiteral("/admin/drafts"),
-                   [this](int status, const QJsonObject& body)
-                   {
-                       if (status != 200)
-                       {
-                           return; // the role may not see them
-                       }
+    const auto done = [this](int status, const QJsonObject& body)
+    {
+        if (status != 200)
+        {
+            return; // the role may not see them
+        }
 
-                       m_waiting = taken(body.value(u"drafts").toArray());
-                       emit changed();
-                   });
+        m_waiting = taken(body.value(u"drafts").toArray());
+        emit changed();
+    };
+
+    m_client->poll(QStringLiteral("/admin/drafts"), done);
 }
 
-// Nobody can change a draft on a server that does as it should: one that says something else now would be approved for what it said
-// when somebody read it.
+// Nobody can change a draft on a server that does as it should: one that says something else now would be approved for
+// what it said when somebody read it.
 std::vector<DraftWatcher::Draft> DraftWatcher::taken(const QJsonArray& drafts)
 {
     std::vector<Draft> out;
@@ -152,23 +161,24 @@ void DraftWatcher::settle(const QString& id, const QString& verb, const QJsonObj
 {
     const QString path =
         QStringLiteral("/admin/drafts/%1/%2").arg(QString::fromLatin1(QUrl::toPercentEncoding(id)), verb);
-    m_client->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact),
-                      [this, done](int status, const QJsonObject& answer)
-                      {
-                          refresh();
+    auto l1 = [this, done](int status, const QJsonObject& answer)
+    {
+        refresh();
 
-                          if (status == 200 && !done.isEmpty())
-                          {
-                              emit notice(done, Tone::Success);
-                          }
+        if (status == 200 && !done.isEmpty())
+        {
+            emit notice(done, Tone::Success);
+        }
 
-                          if (status != 200)
-                          {
-                              emit notice(tr("The draft still waits. %1")
-                                              .arg(ServerReason::text(status, answer.value(u"message").toString())),
-                                          Tone::Danger);
-                          }
-                      });
+        if (status != 200)
+        {
+            emit notice(
+                tr("The draft still waits. %1").arg(ServerReason::text(status, answer.value(u"message").toString())),
+                Tone::Danger);
+        }
+    };
+
+    m_client->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(l1));
 }
 
 } // namespace updraft::fleet_ui

@@ -1,0 +1,647 @@
+#include "Reader.h"
+
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+#include "updraft/fleet/Collect.h"
+#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/legacy/Config.h"
+#include "updraft/legacy/Product.h"
+#include "updraft/model/EnrolCode.h"
+#include "updraft/model/SettingsKeeper.h"
+#include "updraft/model/Trust.h"
+
+#include <algorithm>
+#include <initializer_list>
+
+namespace updraft::legacy
+{
+
+std::optional<Config> Reader::read(std::string* error)
+{
+    static constexpr bool (Reader::* kSteps[])() =
+    {
+        &Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts,
+        &Reader::collect, &Reader::desktop, &Reader::selfService, &Reader::messages, &Reader::automation,
+        &Reader::system, &Reader::times, &Reader::proxy, &Reader::products
+    };
+
+    for (const auto step : kSteps)
+    {
+        if ((this->*step)())
+        {
+            continue;
+        }
+
+        *error = m_error;
+        return std::nullopt;
+    }
+
+    return m_c;
+}
+
+bool Reader::known(const base::Json& o, const std::string& where, std::initializer_list<std::string_view> keys)
+{
+    if (!o.isObject())
+    {
+        return fail(where + " must be an object");
+    }
+
+    for (const auto& [key, value] : o.object())
+    {
+        if (std::find(keys.begin(), keys.end(), key) == keys.end())
+        {
+            return fail(where + ": this client does not support \"" + key + "\"");
+        }
+    }
+
+    return true;
+}
+
+bool Reader::text(const base::Json& v, const std::string& what, std::size_t max, std::string* out)
+{
+    if (v.isNull())
+    {
+        return true;
+    }
+
+    const std::string& s = v.asString();
+
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+    };
+
+    const bool plain = std::none_of(s.begin(), s.end(), matches);
+    if (s.empty() || s.size() > max || !plain)
+    {
+        return fail(what + " must be one line of text");
+    }
+
+    *out = s;
+    return true;
+}
+
+bool Reader::texts(const base::Json& v, const std::string& what, std::vector<std::string>* out)
+{
+    if (v.isNull())
+    {
+        return true;
+    }
+
+    if (!v.isArray() || v.size() > 500)
+    {
+        return fail(what + " must be a list");
+    }
+
+    for (const base::Json& x : v.array())
+    {
+        std::string s;
+
+        if (!text(x, what, 200, &s))
+        {
+            return false;
+        }
+
+        if (s.empty())
+        {
+            return fail(what + " must be a list of names");
+        }
+
+        out->push_back(std::move(s));
+    }
+
+    return true;
+}
+
+bool Reader::flag(const base::Json& v, const std::string& what, bool* out)
+{
+    if (!v.isNull() && !v.isBool())
+    {
+        return fail(what + " must be true or false");
+    }
+
+    *out = v.asBool(*out);
+    return true;
+}
+
+bool Reader::mode(const base::Json& v, const std::string& what, bool* automatic)
+{
+    if (v.isNull())
+    {
+        return true;
+    }
+
+    if (v.asString() != "auto" && v.asString() != "ask")
+    {
+        return fail(what + " must be \"ask\" or \"auto\"");
+    }
+
+    *automatic = v.asString() == "auto";
+    return true;
+}
+
+bool Reader::keys()
+{
+    return known(m_o, "config",
+                 {
+                     "root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups",
+                     "categories", "install_mode", "applications", "external_installers", "portal", "products",
+                     "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts",
+                     "collect", "desktop", "messages", "automation", "self_service", "system", "enrol_code", "locks"
+                 }) &&
+           applications();
+}
+
+bool Reader::applications()
+{
+    if (!m_o.contains("applications"))
+    {
+        return true;
+    }
+
+    if (m_paths.style() == Paths::Style::Windows)
+    {
+        return fail("applications: only the Mac clients have such a folder");
+    }
+
+    if (!text(m_o["applications"], "applications", 200, &m_c.applications))
+    {
+        return false;
+    }
+
+    return m_paths.absolute(m_c.applications) || fail("applications must be a folder's full path");
+}
+
+bool Reader::source()
+{
+    const base::Json& s = m_o["source"];
+
+    if (!known(s, "source", { "kind", "url" }))
+    {
+        return false;
+    }
+
+    if (s.contains("kind") && s["kind"].asString() != "https")
+    {
+        return fail("source.kind must be \"https\"; the address itself is in source.url");
+    }
+
+    std::string why;
+    const auto address = Address::parse(s["url"].asString(), m_paths, &why, m_secure);
+
+    if (!address)
+    {
+        return fail(why);
+    }
+
+    m_c.updates = *address;
+    return true;
+}
+
+bool Reader::policy()
+{
+    const auto root = base::Crypto::fromBase64Up(m_o["root_certificate"].asString(), kMaxCertificate);
+    m_c.rootKey = root ? Trust::rootKeyIn(*root) : std::string();
+
+    if (m_c.rootKey.empty())
+    {
+        return fail(
+            "root_certificate must be the fleet's root certificate: updates nobody approved are never accepted");
+    }
+
+    if (!text(m_o["policy_path"], "policy_path", 200, &m_c.policyPath))
+    {
+        return false;
+    }
+
+    for (const std::string& part : base::Text::split(m_c.policyPath, '/'))
+    {
+        if (!Paths::validName(part))
+        {
+            return fail("policy_path must be a file in the update folder");
+        }
+    }
+
+    if (TrustFile::beside(m_c.policyPath) == m_c.policyPath)
+    {
+        return fail("policy_path: that is the trust file's name");
+    }
+
+    if (m_o.contains("min_policy_serial"))
+    {
+        const auto least = m_o["min_policy_serial"].integer();
+
+        if (!least || *least < 0)
+        {
+            return fail("min_policy_serial must be a whole number, 0 or more");
+        }
+
+        m_c.minPolicySerial = *least;
+    }
+
+    return text(m_o["machine_id"], "machine_id", 200, &m_c.machineId) &&
+           texts(m_o["host_groups"], "host_groups", &m_c.hostGroups) &&
+           texts(m_o["categories"], "categories", &m_c.categories) &&
+           mode(m_o["install_mode"], "install_mode", &m_c.automatic) &&
+           number(m_o["undo_window_hours"], "undo_window_hours", 0, 10000, &m_c.undoWindowHours);
+}
+
+bool Reader::software()
+{
+    const base::Json& vendors = m_o["external_installers"];
+    if (m_o.contains("external_installers") &&
+        !(known(vendors, "external_installers", { "enabled", "without_grant" }) &&
+          flag(vendors["enabled"], "external_installers.enabled", &m_c.external.enabled) &&
+          flag(vendors["without_grant"], "external_installers.without_grant", &m_c.external.withoutGrant)))
+    {
+        return false;
+    }
+
+    return enabled("portal", &m_c.portal.enabled);
+}
+
+bool Reader::times()
+{
+    std::string why;
+    if (m_o.contains("maintenance_window"))
+    {
+        const auto w = MaintenanceWindow::fromJson(m_o["maintenance_window"], &why);
+
+        if (!w)
+        {
+            return fail("maintenance_window: " + why);
+        }
+
+        m_c.window = *w;
+    }
+
+    return schedule(m_o, "install_schedule", &m_c.schedule);
+}
+
+bool Reader::schedule(const base::Json& o, const std::string& what, InstallSchedule* out)
+{
+    if (!o.contains("install_schedule"))
+    {
+        return true;
+    }
+
+    std::string why;
+    const auto s = InstallSchedule::fromJson(o["install_schedule"], &why);
+
+    if (!s)
+    {
+        return fail(what + ": " + why);
+    }
+
+    *out = *s;
+    return true;
+}
+
+bool Reader::proxy()
+{
+    if (!m_o.contains("proxy"))
+    {
+        return true;
+    }
+
+    std::string why;
+    m_c.proxy = Proxy::parse(m_o["proxy"].asString(), &why);
+    return m_c.proxy || fail(why);
+}
+
+bool Reader::health(const base::Json& o, Product* p)
+{
+    if (!texts(o["health_check"], p->name + ": health_check", &p->healthCheck))
+    {
+        return false;
+    }
+
+    if (!p->healthCheck.empty() && !m_paths.absolute(p->healthCheck[0]))
+    {
+        return fail(p->name + ": health_check must begin with a program's full path");
+    }
+
+    if (!o.contains("health_check_timeout_ms"))
+    {
+        return true;
+    }
+
+    const auto ms = o["health_check_timeout_ms"].integer();
+
+    if (!ms || *ms < 1000 || *ms > 3600 * 1000)
+    {
+        return fail(p->name + ": health_check_timeout_ms must be 1000 to 3600000");
+    }
+
+    p->healthCheckSeconds = int(*ms / 1000);
+    return true;
+}
+
+bool Reader::system()
+{
+    std::string why;
+    const auto all = SystemItems::parse(m_o["system"], &why);
+
+    if (!all)
+    {
+        return fail("system: " + why);
+    }
+
+    m_c.system = *all;
+    return true;
+}
+
+bool Reader::fleet()
+{
+    std::string why;
+    m_c.locks = SettingsKeeper::locksOf(m_o, &why);
+
+    if (!why.empty())
+    {
+        return fail(why);
+    }
+
+    const base::Json& r = m_o["report"];
+
+    if (r.isNull())
+    {
+        return m_o["enrol_code"].isNull() || fail("enrol_code is for a fleet server: name it in report.url");
+    }
+
+    if (!known(r, "report",
+               { "url", "state", "telemetry", "disks", "identify", "details", "commands", "software", "requests" }) ||
+        !flag(r["identify"], "report.identify", &m_c.report.identify) ||
+        !flag(r["disks"], "report.disks", &m_c.report.disks) ||
+        !flag(r["software"], "report.software", &m_c.report.software) ||
+        !flag(r["requests"], "report.requests", &m_c.report.requests) || !details(r) ||
+        !flag(r["commands"], "report.commands", &m_c.report.commands) ||
+        !flag(r["state"], "report.state", &m_c.report.state) ||
+        !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry))
+    {
+        return false;
+    }
+
+    if (r["url"].isNull())
+    {
+        return true;
+    }
+
+    const auto server = Address::parse(r["url"].asString(), m_paths, &why);
+
+    if (!server || server->kind() != Address::Kind::Http || !server->path().empty())
+    {
+        return fail("report.url must be the server's address for old clients, such as http://192.0.2.10:8446");
+    }
+
+    m_c.report.server = *server;
+
+    if (!text(m_o["enrol_code"], "enrol_code", 200, &m_c.enrolCode))
+    {
+        return false;
+    }
+
+    return m_c.enrolCode.empty() || EnrolCode::parse(m_c.enrolCode, &why) || fail("enrol_code: " + why);
+}
+
+bool Reader::number(const base::Json& v, const std::string& what, int least, int most, int* out)
+{
+    if (v.isNull())
+    {
+        return true;
+    }
+
+    const auto n = v.integer();
+
+    if (!n || *n < least || *n > most)
+    {
+        return fail(what + " must be " + std::to_string(least) + " to " + std::to_string(most));
+    }
+
+    *out = int(*n);
+    return true;
+}
+
+bool Reader::scripts()
+{
+    const base::Json& o = m_o["scripts"];
+    Config::Scripts& s = m_c.scripts;
+
+    if (o.isNull())
+    {
+        return true;
+    }
+
+    if (!known(o, "scripts", { "enabled", "interpreters", "max_output_kib" }) ||
+        !flag(o["enabled"], "scripts.enabled", &s.enabled) ||
+        !texts(o["interpreters"], "scripts.interpreters", &s.interpreters) ||
+        !number(o["max_output_kib"], "scripts.max_output_kib", 1, 4096, &s.maxOutputKib))
+    {
+        return false;
+    }
+
+    for (const std::string& i : s.interpreters)
+    {
+        if (!fleet::ScriptLanguages::find(i))
+        {
+            return fail("scripts.interpreters: unknown interpreter \"" + i + "\"");
+        }
+    }
+
+    return true;
+}
+
+bool Reader::collect()
+{
+    const base::Json& o = m_o["collect"];
+    Config::Collect& c = m_c.collect;
+
+    if (o.isNull())
+    {
+        return true;
+    }
+
+    if (!known(o, "collect", { "enabled", "entries", "max_kib" }) ||
+        !flag(o["enabled"], "collect.enabled", &c.enabled) ||
+        !number(o["max_kib"], "collect.max_kib", 16, 2900, &c.maxKib))
+    {
+        return false;
+    }
+
+    if (o["entries"].size() > 64)
+    {
+        return fail("collect.entries: at most 64");
+    }
+
+    for (const auto& [name, patterns] : o["entries"].object())
+    {
+        if (!fleet::Collect::validName(name))
+        {
+            return fail("collect.entries: a name may have lower-case letters, digits, - and _");
+        }
+
+        if (!texts(patterns, "collect.entries." + name, &c.entries[name]))
+        {
+            return false;
+        }
+
+        const auto& all = c.entries[name];
+        const auto matches = [this](const std::string& p)
+        {
+            return m_paths.pattern(p);
+        };
+
+        if (all.empty() || all.size() > 32 || !std::all_of(all.begin(), all.end(), matches))
+        {
+            return fail("collect.entries." + name +
+                        " must list 1 to 32 full paths of this system, with * and ? in the file name alone");
+        }
+    }
+
+    return true; // on without a list allows nothing: the list is a person's to sign and may come later
+}
+
+bool Reader::desktop()
+{
+    const base::Json& o = m_o["desktop"];
+    Config::Desktop& d = m_c.desktop;
+    return o.isNull() || (known(o, "desktop", { "enabled", "control", "ask", "max_minutes", "max_fps" }) &&
+                          flag(o["enabled"], "desktop.enabled", &d.enabled) &&
+                          flag(o["control"], "desktop.control", &d.control) && flag(o["ask"], "desktop.ask", &d.ask) &&
+                          number(o["max_minutes"], "desktop.max_minutes", 1, 10 * 366 * 24 * 60, &d.maxMinutes) &&
+                          number(o["max_fps"], "desktop.max_fps", 1, 60, &d.maxFps));
+}
+
+bool Reader::selfService()
+{
+    const base::Json& o = m_o["self_service"];
+    Config::SelfService& s = m_c.selfService;
+
+    if (o.isNull())
+    {
+        return true;
+    }
+
+    if (!known(o, "self_service", { "health", "programs", "help", "services" }) ||
+        !flag(o["health"], "self_service.health", &s.health) ||
+        !flag(o["programs"], "self_service.programs", &s.programs) || !flag(o["help"], "self_service.help", &s.help) ||
+        !texts(o["services"], "self_service.services", &s.services))
+    {
+        return false;
+    }
+
+    const auto plain = [](const std::string& name)
+    {
+        const auto matches = [](unsigned char c)
+        {
+            return c < 0x20 || c == '/' || c == '\\';
+        };
+
+        return std::none_of(name.begin(), name.end(), matches);
+    };
+
+    return (s.services.size() <= Config::SelfService::kMostServices &&
+            std::all_of(s.services.begin(), s.services.end(), plain)) ||
+           fail("self_service.services: at most 32 names of services");
+}
+
+bool Reader::products()
+{
+    const base::Json& list = m_o["products"];
+    const bool fromElsewhere = m_c.report.server || m_c.portal.enabled;
+
+    if (list.isNull() && fromElsewhere)
+    {
+        return true;
+    }
+
+    if (!list.isArray() || (list.size() == 0 && !fromElsewhere) || list.size() > 200)
+    {
+        return fail("products must be a list of 1 to 200 products");
+    }
+
+    const auto matches = [this](const base::Json& p)
+    {
+        return product(p);
+    };
+
+    return std::all_of(list.array().begin(), list.array().end(), matches);
+}
+
+bool Reader::product(const base::Json& o)
+{
+    if (!known(o, "products",
+               {
+                   "name", "channel", "tag_prefix", "install_mode", "install_schedule", "health_check",
+                   "health_check_timeout_ms", "self"
+               }))
+    {
+        return false;
+    }
+
+    Product p;
+    p.automatic = m_c.automatic;
+
+    if (!text(o["name"], "a product's name", 80, &p.name))
+    {
+        return false;
+    }
+
+    if (!Paths::validName(p.name))
+    {
+        return fail("every product needs a name that can be a folder name");
+    }
+
+    if (m_c.product(p.name))
+    {
+        return fail(p.name + " is listed twice");
+    }
+
+    if (!flag(o["self"], p.name + ": self", &p.self))
+    {
+        return false;
+    }
+
+    const auto matches = [](const Product& q)
+    {
+        return q.self;
+    };
+
+    if (p.self && std::any_of(m_c.products.begin(), m_c.products.end(), matches))
+    {
+        return fail("only one product can be Updraft itself");
+    }
+
+    if (!text(o["channel"], p.name + ": channel", 80, &p.channel) ||
+        !mode(o["install_mode"], p.name + ": install_mode", &p.automatic))
+    {
+        return false;
+    }
+
+    if (!schedule(o, p.name + ": install_schedule", &p.schedule) || !health(o, &p))
+    {
+        return false;
+    }
+
+    const base::Json& prefix = o["tag_prefix"];
+
+    if (!prefix.isNull() && !prefix.isString())
+    {
+        return fail(p.name + ": tag_prefix must be text");
+    }
+
+    if (prefix.isString())
+    {
+        p.tagPrefix = prefix.asString();
+    }
+
+    if (!Paths::validName(p.tagPrefix + "1"))
+    {
+        return fail(p.name + ": tag_prefix cannot be part of a folder name");
+    }
+
+    m_c.products.push_back(std::move(p));
+    return true;
+}
+
+} // namespace updraft::legacy

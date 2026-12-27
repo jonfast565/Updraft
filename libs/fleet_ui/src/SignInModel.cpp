@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/SignInModel.h"
+
+#include "updraft/fleet_client/SavedSession.h"
 #include "updraft/fleet_client/Session.h"
 #include "updraft/fleet_ui/Recent.h"
 
@@ -205,13 +207,12 @@ void SignInModel::withCompany(const QString& server)
     }
 
     go(Browser);
-    m_approving->sso(
-        m_options,
-        [this](const std::string& url)
-        {
-            return m_browser(QUrl::fromEncoded(QByteArray::fromStdString(url), QUrl::StrictMode));
-        },
-        mine(&SignInModel::answered));
+    const auto openBrowser = [this](const std::string& url)
+    {
+        return m_browser(QUrl::fromEncoded(QByteArray::fromStdString(url), QUrl::StrictMode));
+    };
+
+    m_approving->sso(m_options, openBrowser, mine(&SignInModel::answered));
 }
 
 void SignInModel::askForToken(const QString& server)

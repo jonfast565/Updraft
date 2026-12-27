@@ -15,20 +15,15 @@ namespace updraft::ui
 using base::Json;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const Json& j)
+QString HelpDesk::q(const Json& j)
 {
     return QString::fromStdString(j.asString());
 }
 
-QString moment(const Json& iso)
+QString HelpDesk::moment(const Json& iso)
 {
     const QDateTime at = Moments::parse(q(iso));
     return at.isValid() ? QLocale().toString(at.toLocalTime(), QLocale::ShortFormat) : QString();
-}
-
 }
 
 HelpDesk::HelpDesk(PortalLink* link, QObject* parent)
@@ -36,14 +31,15 @@ HelpDesk::HelpDesk(PortalLink* link, QObject* parent)
       m_link(link)
 {
     connect(link, &PortalLink::changed, this, &HelpDesk::connected);
-    connect(link, &PortalLink::happened, this,
-            [this](const QString& event)
-            {
-                if (event == u"helpChanged")
-                {
-                    load();
-                }
-            });
+    const auto onHappened = [this](const QString& event)
+    {
+        if (event == u"helpChanged")
+        {
+            load();
+        }
+    };
+
+    connect(link, &PortalLink::happened, this, onHappened);
 }
 
 void HelpDesk::connected()
@@ -63,13 +59,14 @@ void HelpDesk::connected()
         return;
     }
 
-    m_link->client().call("selfService", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              m_offered = r.error.empty() && r.result["help"].asBool();
-                              emit changed();
-                              load();
-                          });
+    const auto body = [this](const ipc::Reply& r)
+    {
+        m_offered = r.error.empty() && r.result["help"].asBool();
+        emit changed();
+        load();
+    };
+
+    m_link->client().call("selfService", {}, body);
 }
 
 void HelpDesk::load()
@@ -79,16 +76,17 @@ void HelpDesk::load()
         return;
     }
 
-    m_link->client().call("help", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              if (r.error.empty())
-                              {
-                                  m_all = r.result;
-                              }
+    const auto body = [this](const ipc::Reply& r)
+    {
+        if (r.error.empty())
+        {
+            m_all = r.result;
+        }
 
-                              emit changed();
-                          });
+        emit changed();
+    };
+
+    m_link->client().call("help", {}, body);
 }
 
 QVariantList HelpDesk::requests() const
@@ -204,8 +202,6 @@ QStringList HelpDesk::subjects()
     return out;
 }
 
-// ---------- the form ----------
-
 void HelpDesk::begin()
 {
     if (!whyNot().isEmpty())
@@ -271,23 +267,24 @@ void HelpDesk::setAttach(bool on)
 
 void HelpDesk::showProblems()
 {
-    m_link->client().call("helpProblems", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              if (!m_attach)
-                              {
-                                  return;
-                              }
+    const auto body = [this](const ipc::Reply& r)
+    {
+        if (!m_attach)
+        {
+            return;
+        }
 
-                              m_problems = r.error.empty() ? r.result : Json();
+        m_problems = r.error.empty() ? r.result : Json();
 
-                              if (!r.error.empty())
-                              {
-                                  m_refused = reasonText(QString::fromStdString(r.error));
-                              }
+        if (!r.error.empty())
+        {
+            m_refused = reasonText(QString::fromStdString(r.error));
+        }
 
-                              emit changed();
-                          });
+        emit changed();
+    };
+
+    m_link->client().call("helpProblems", {}, body);
 }
 
 QStringList HelpDesk::problems() const
@@ -350,28 +347,29 @@ void HelpDesk::send()
         p.set("token", m_problems["token"]);
     }
 
-    m_link->client().call("askForHelp", p,
-                          [this](const ipc::Reply& r)
-                          {
-                              m_sending = false;
-                              m_refused = reasonText(QString::fromStdString(r.error));
+    const auto body = [this](const ipc::Reply& r)
+    {
+        m_sending = false;
+        m_refused = reasonText(QString::fromStdString(r.error));
 
-                              if (r.error == "problems-gone")
-                              {
-                                  m_problems = {};
-                                  showProblems();
-                              }
+        if (r.error == "problems-gone")
+        {
+            m_problems = {};
+            showProblems();
+        }
 
-                              emit changed();
+        emit changed();
 
-                              if (!r.error.empty())
-                              {
-                                  return;
-                              }
+        if (!r.error.empty())
+        {
+            return;
+        }
 
-                              load();
-                              emit sent();
-                          });
+        load();
+        emit sent();
+    };
+
+    m_link->client().call("askForHelp", p, body);
 }
 
 QString HelpDesk::reasonText(const QString& code)

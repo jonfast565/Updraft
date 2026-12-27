@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NeedsForm.h                                                                         |
+// | Description: What a computer needs before the program is installed: the `Requires` lines of the  |
+// |              script as a form.                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ide_ui/Export.h"
 #include "updraft/ide_ui/NeedRow.h"
@@ -14,8 +21,8 @@
 namespace updraft::ide_ui
 {
 
-// What a computer needs before the program is installed: the `Requires` lines of the script as a form. Like PagesDesk it
-// asks for line changes and is given the changed script back.
+// What a computer needs before the program is installed: the `Requires` lines of the script as a form. Like PagesDesk
+// it asks for line changes and is given the changed script back.
 class UPDRAFT_IDE_UI_EXPORT NeedsForm : public QObject
 {
     Q_OBJECT
@@ -68,6 +75,10 @@ private:
     using Requirement = uds::FormSource::Requirement;
     using Change = uds::FormSource::Change;
 
+    static QString q(const std::string& s);
+    static std::pair<QString, QString> parts(const std::string& value);
+    static std::string joined(const QString& name, const QString& version);
+
     QQmlListProperty<NeedRow> systemList() { return { this, &m_systems }; }
 
     QQmlListProperty<NeedRow> sizeList() { return { this, &m_sizes }; }
@@ -93,8 +104,11 @@ private:
     Judge m_judge;
     std::function<ScriptBuild::Script()> m_build;
     std::unique_ptr<uds::FormSource> m_source;
-    QString m_script, m_said;
-    QList<NeedRow*> m_systems, m_sizes, m_programs;
+    QString m_script;
+    QString m_said;
+    QList<NeedRow*> m_systems;
+    QList<NeedRow*> m_sizes;
+    QList<NeedRow*> m_programs;
     QStringList m_shape; // what the programs are: they are made again only when it changes
     QVariantList m_results;
     ui_style::BackgroundJob m_job; // last: its thread uses the rest

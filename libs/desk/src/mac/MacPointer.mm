@@ -55,8 +55,8 @@ void MacPointer::look()
         return;
     }
 
-    const int x = int((at.x - r.origin.x) * m_width / r.size.width),
-              y = int((at.y - r.origin.y) * m_height / r.size.height);
+    const int x = int((at.x - r.origin.x) * m_width / r.size.width);
+    const int y = int((at.y - r.origin.y) * m_height / r.size.height);
     m_teller.tell(CGRectContainsPoint(r, at), x, y, m_width, m_height, m_ticks++ % 4 == 0 ? shape() : nullptr);
 }
 
@@ -68,7 +68,8 @@ std::shared_ptr<const Pointer::Look> MacPointer::shape()
 #pragma clang diagnostic pop
     NSImage* image = cursor.image;
     const double scale = m_width / std::max(1.0, CGDisplayBounds(m_display).size.width);
-    const int w = int(std::lround(image.size.width * scale)), h = int(std::lround(image.size.height * scale));
+    const int w = int(std::lround(image.size.width * scale));
+    const int h = int(std::lround(image.size.height * scale));
 
     if (!image || w < 1 || h < 1 || w > 1024 || h > 1024)
     {

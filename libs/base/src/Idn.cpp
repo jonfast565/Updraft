@@ -17,11 +17,12 @@ std::optional<std::string> Idn::toAscii(std::string_view host)
         return std::nullopt;
     }
 
-    const bool ascii = std::all_of(host.begin(), host.end(),
-                                   [](char c)
-                                   {
-                                       return static_cast<unsigned char>(c) < 0x80;
-                                   });
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x80;
+    };
+
+    const bool ascii = std::all_of(host.begin(), host.end(), matches);
     if (ascii)
     {
         return Text::lower(host);

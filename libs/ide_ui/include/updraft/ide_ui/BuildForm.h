@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BuildForm.h                                                                         |
+// | Description: What a package is made of and where it goes.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ide_ui/FileAsk.h"
 #include "updraft/ide_ui/ScriptBuild.h"
@@ -69,7 +75,9 @@ private:
     bool within() const; // the package would have itself in it
     FileAsk::Ask m_ask;
     ScriptBuild::Script m_script;
-    QString m_payload, m_folder, m_fileName;
+    QString m_payload;
+    QString m_folder;
+    QString m_fileName;
     int m_platform = 0;
 };
 

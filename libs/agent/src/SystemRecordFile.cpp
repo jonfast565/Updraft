@@ -1,6 +1,7 @@
 #include "updraft/agent/SystemRecordFile.h"
 
 #include "updraft/base/Fs.h"
+#include "updraft/base/Os.h"
 #include "updraft/base/Platform.h"
 #include "updraft/uds/Files.h"
 

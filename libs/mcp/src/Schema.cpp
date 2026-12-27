@@ -112,7 +112,8 @@ Json Schema::toJson() const
         return o;
     }
 
-    Json properties = Json::Object{}, needed = Json::Array{};
+    Json properties = Json::Object{};
+    Json needed = Json::Array{};
 
     for (const auto& [field, schema] : m_fields)
     {
@@ -156,7 +157,7 @@ std::string Schema::problem(const Json& v, const std::string& place) const
                    : std::string();
     case Kind::Choice:
     {
-        if (v.isString() && std::find(m_values.begin(), m_values.end(), v.asString()) != m_values.end())
+        if (v.isString() && std::ranges::find(m_values, v.asString()) != m_values.end())
         {
             return {};
         }
@@ -226,11 +227,12 @@ std::string Schema::objectProblem(const Json& v, const std::string& place) const
 
     for (const auto& [name, value] : v.object())
     {
-        const auto it = std::find_if(m_fields.begin(), m_fields.end(),
-                                     [&n = name](const Field& f)
-                                     {
-                                         return f.first == n;
-                                     });
+        auto matches = [&n = name](const Field& f)
+        {
+            return f.first == n;
+        };
+
+        const auto it = std::ranges::find_if(m_fields, std::move(matches));
 
         if (it == m_fields.end())
         {

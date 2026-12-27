@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SignedWith.h                                                                        |
+// | Description: Whether exactly this key signed a document, for a suite that has a key and no       |
+// |              fleet.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Whether exactly this key signed a document: for a suite that has a key and no fleet.
+#include "updraft/model/DocumentKind.h"
 #include "updraft/model/Signatures.h"
 
 #include <string>

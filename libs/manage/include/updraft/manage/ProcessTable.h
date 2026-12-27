@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ProcessTable.h                                                                      |
+// | Description: The processes of this machine, and ending one.                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/manage/Export.h"
-#include "updraft/manage/Items.h"
+#include "updraft/manage/Process.h"
 
 #include <map>
 #include <optional>
@@ -15,11 +21,12 @@ class UPDRAFT_MANAGE_EXPORT ProcessTable
 {
 public:
     static std::vector<Process> list();
-    // "" when it is gone, busy when it was told and is still there, else gone, permission, own-process, system-process or failed.
+    // "" when it is gone, busy when it was told and is still there, else gone, permission, own-process, system-process
+    // or failed.
     static std::string end(std::uint64_t pid, std::uint64_t started, bool force);
 
-    // Of whoever runs this program, and only theirs, whatever else it may see; none for root, who has the whole system. What their session
-    // stands on, and Updraft, is `fixed`.
+    // Of whoever runs this program, and only theirs, whatever else it may see; none for root, who has the whole system.
+    // What their session stands on, and Updraft, is `fixed`.
     static std::vector<Process> own();
     static std::vector<Process> ownOf(std::vector<Process> all, std::uint64_t self);
     static bool forPerson(); // whoever runs this program is a person with programs of their own

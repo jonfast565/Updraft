@@ -1,213 +1,18 @@
 #include "MacArchive.h"
 
+#include "Hfs.h"
 #include "MacFile.h"
+#include "MacFolder.h"
 #include "MacSystem.h"
-#include "updraft/legacy/Progress.h"
 #include "updraft/legacy/Charset.h"
-
-#include <algorithm>
-#include <cstdint>
-#include <utility>
+#include "updraft/legacy/Progress.h"
+#include "Writer.h"
 
 namespace updraft::macos9
 {
 
 using legacy::Payload;
 using legacy::StuffIt;
-
-OSErr MacFolder::item(const std::string& name, FSSpec* out) const
-{
-    if (name.empty() || name.size() > kLongestName)
-    {
-        return bdNamErr;
-    }
-
-    Str255 text;
-    MacFile::pstring(name, text);
-    return Hfs::spec(volume, id, text, out);
-}
-
-std::string MacFolder::path() const
-{
-    std::string out;
-
-    for (long at = id; at != 1;)
-    { // 1: above the disk itself
-        Str255 name = {};
-        CInfoPBRec pb = {};
-        pb.dirInfo.ioNamePtr = name;
-        pb.dirInfo.ioVRefNum = volume;
-        pb.dirInfo.ioDrDirID = at;
-        pb.dirInfo.ioFDirIndex = -1; // by number
-
-        if (PBGetCatInfoSync(&pb) != noErr)
-        {
-            return {};
-        }
-
-        out = MacFile::text(name) + (out.empty() ? "" : ":") + out;
-        at = pb.dirInfo.ioDrParID;
-    }
-
-    return out;
-}
-
-bool MacFolder::enter(const std::string& name, MacFolder* out) const
-{
-    FSSpec s;
-
-    if (item(name, &s) != noErr)
-    {
-        return false;
-    }
-
-    CInfoPBRec pb = {};
-    pb.dirInfo.ioNamePtr = s.name;
-    pb.dirInfo.ioVRefNum = s.vRefNum;
-    pb.dirInfo.ioDrDirID = s.parID;
-
-    if (PBGetCatInfoSync(&pb) != noErr || !isFolder(pb))
-    {
-        return false;
-    }
-
-    *out = { s.vRefNum, pb.dirInfo.ioDrDirID };
-    return true;
-}
-
-bool MacFolder::at(short index, FSSpec* out, CInfoPBRec* about) const
-{
-    *out = {};
-    *about = {};
-    about->hFileInfo.ioNamePtr = out->name;
-    about->hFileInfo.ioVRefNum = volume;
-    about->hFileInfo.ioDirID = id;
-    about->hFileInfo.ioFDirIndex = index;
-    out->vRefNum = volume;
-    out->parID = id;
-    return PBGetCatInfoSync(about) == noErr;
-}
-
-bool MacFolder::empty() const
-{
-    FSSpec s;
-    CInfoPBRec about;
-    while (at(1, &s, &about))
-    { // the next one moves up
-        if (isFolder(about) && !MacFolder{ volume, about.dirInfo.ioDrDirID }.empty())
-        {
-            return false;
-        }
-
-        Hfs::unlock(s);
-
-        if (Hfs::remove(s) != noErr)
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-namespace
-{
-
-// Writes what is in an archive below one folder. An archive is read from front to back, so the folders entered last are the ones that count.
-class Writer : public StuffIt::Sink
-{
-public:
-    explicit Writer(const MacFolder& to)
-        : m_folders{ to }
-    {}
-
-    std::string begin(const StuffIt::Entry& e) override
-    {
-        const std::string unwritten = "Cannot write " + e.path.back();
-
-        if (e.path.back().size() > MacFolder::kLongestName)
-        {
-            return "This name is too long for Mac OS 9: " + e.path.back();
-        }
-
-        m_folders.resize(e.path.size());
-        const MacFolder in = m_folders.back();
-
-        if (in.item(e.path.back(), &m_file) != fnfErr)
-        {
-            return unwritten; // two of the same name
-        }
-
-        if (!e.folder)
-        {
-            return Hfs::create(m_file, e.creator, e.type) == noErr ? std::string() : unwritten;
-        }
-
-        std::int32_t made = 0;
-
-        if (Hfs::makeFolder(m_file, &made) != noErr)
-        {
-            return unwritten;
-        }
-
-        m_folders.push_back({ in.volume, made });
-        return describe(e) ? std::string() : unwritten;
-    }
-
-    std::unique_ptr<legacy::Stream> fork(const StuffIt::Entry&, StuffIt::Fork which) override
-    {
-        return MacFile::open(m_file, which == StuffIt::Fork::Data ? MacFile::Fork::Data : MacFile::Fork::Resource,
-                             true);
-    }
-
-    std::string end(const StuffIt::Entry& e) override
-    {
-        return describe(e) ? std::string() : "Cannot write " + e.path.back();
-    }
-
-private:
-    bool describe(const StuffIt::Entry& e) // Finder flags and date
-    {
-        constexpr unsigned short kOnDesk = 0x0001, kPlaced = 0x0100; // only true where it came from
-        CInfoPBRec pb = {};
-        const auto here = [&]
-        {
-            pb.hFileInfo.ioNamePtr = m_file.name;
-            pb.hFileInfo.ioVRefNum = m_file.vRefNum;
-            pb.hFileInfo.ioDirID = m_file.parID;
-        };
-
-        here();
-
-        if (PBGetCatInfoSync(&pb) != noErr)
-        {
-            return false;
-        }
-
-        const auto flags = static_cast<unsigned short>(e.finderFlags & ~(kOnDesk | kPlaced));
-        if (e.folder)
-        {
-            pb.dirInfo.ioDrUsrWds.frFlags = flags;
-        }
-        else
-        {
-            pb.hFileInfo.ioFlFndrInfo.fdFlags = flags;
-        }
-
-        if (e.modified != 0 && !e.folder)
-        {
-            pb.hFileInfo.ioFlMdDat = e.modified;
-        }
-
-        here(); // the call before put the thing's own number there
-        return PBSetCatInfoSync(&pb) == noErr;
-    }
-
-    std::vector<MacFolder> m_folders;
-    FSSpec m_file = {};
-};
-
-} // namespace
 
 legacy::RunResult MacArchive::install(legacy::Host& host, const legacy::RunRequest& request,
                                       const std::function<void()>& tick)
@@ -219,7 +24,9 @@ legacy::RunResult MacArchive::install(legacy::Host& host, const legacy::RunReque
 
     const std::string path = request.folder + ":Unpacked";
     FSSpec spec;
-    MacFolder work, area, apps;
+    MacFolder work;
+    MacFolder area;
+    MacFolder apps;
 
     if (!MacFile::makeFolder(path) || MacFile::spec(path, &spec) != noErr)
     {
@@ -299,7 +106,8 @@ std::string MacArchive::applications(const std::string& wanted, const MacFolder&
 
 std::vector<Payload::Item> MacArchive::list(const MacFolder& folder)
 {
-    constexpr unsigned short kInvisible = 0x4000, kAlias = 0x8000;
+    constexpr unsigned short kInvisible = 0x4000;
+    constexpr unsigned short kAlias = 0x8000;
     std::vector<Payload::Item> out;
 
     FSSpec s;
@@ -358,7 +166,8 @@ bool MacArchive::sameApplication(const MacFolder& a, const MacFolder& b, const s
         return creator == creatorOf(b, name);
     }
 
-    MacFolder x, y;
+    MacFolder x;
+    MacFolder y;
 
     if (!a.enter(name, &x) || !b.enter(name, &y))
     {
@@ -381,7 +190,9 @@ bool MacArchive::sameApplication(const MacFolder& a, const MacFolder& b, const s
 
 std::string MacArchive::place(const std::string& name, const MacFolder& from, const MacFolder& to)
 {
-    FSSpec made, there, trashed = {};
+    FSSpec made;
+    FSSpec there;
+    FSSpec trashed = {};
 
     if (from.item(name, &made) != noErr)
     {
@@ -406,7 +217,8 @@ std::string MacArchive::place(const std::string& name, const MacFolder& from, co
     }
 
     if (replaces && move(trashed, to))
-    { // as it was; in the Trash it may have got another name
+    {
+        // as it was; in the Trash it may have got another name
         Str255 before;
         MacFile::pstring(name, before);
 
@@ -435,20 +247,33 @@ bool MacArchive::toTrash(const FSSpec& item, FSSpec* there)
         return false;
     }
 
-    const MacFolder trash{ volume, id }, home{ item.vRefNum, item.parID };
+    const MacFolder trash
+    {
+        volume,
+        id
+    };
+
+    const MacFolder home
+    {
+        item.vRefNum,
+        item.parID
+    };
+
     const std::string name = MacFile::text(item.name);
     for (int n = 1; n < 100; ++n)
     {
         const std::string number = n == 1 ? std::string() : " " + std::to_string(n);
         const std::string other = name.substr(0, MacFolder::kLongestName - number.size()) + number;
-        FSSpec moved = item, taken;
+        FSSpec moved = item;
 
+        FSSpec taken;
         if (trash.item(other, there) != fnfErr || (n > 1 && home.item(other, &taken) != fnfErr))
         {
             continue;
         }
 
-        Str255 text, before;
+        Str255 text;
+        Str255 before;
         MacFile::pstring(other, text);
         MacFile::pstring(name, before);
 

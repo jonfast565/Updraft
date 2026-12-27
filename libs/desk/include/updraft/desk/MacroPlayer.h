@@ -1,36 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacroPlayer.h                                                                       |
+// | Description: Plays a macro into a Desktop on the calling thread.                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Desktop.h"
+#include "updraft/desk/MacroTimeline.h"
 #include "updraft/fleet/Macro.h"
 
 #include <condition_variable>
 #include <functional>
 #include <mutex>
-#include <optional>
 #include <string>
-#include <thread>
-#include <utility>
 #include <vector>
 
 namespace updraft::desk
 {
-
-// A macro as single pieces of input with the moment each is due.
-class UPDRAFT_DESK_EXPORT MacroTimeline
-{
-public:
-    struct Entry
-    {
-        int atMs = 0;
-        int step = 0;
-        InputEvent event;
-    };
-
-    using Point = std::pair<double, double>;
-    static constexpr int kMoveEveryMs = 8;
-    // One pass. `from`: where the pointer is, when known; without it the first timed move arrives at its end at once.
-    static std::vector<Entry> expand(const fleet::Macro& m, std::optional<Point> from = std::nullopt);
-    static std::optional<Point> endsAt(const fleet::Macro& m); // where one pass leaves the pointer
-};
 
 // Plays a macro into a Desktop on the calling thread. It can be stopped between any two pieces of input, and whatever
 // it holds down is released however it ends. When the person uses their own mouse or keyboard it lets go and waits for
@@ -40,9 +26,14 @@ class UPDRAFT_DESK_EXPORT MacroPlayer
 public:
     struct Progress
     {
-        bool running = false, paused = false;
-        int steps = 0, of = 0; // of all passes
-        int characters = 0, keys = 0, clicks = 0;
+        bool running = false;
+        bool paused = false;
+        // of all passes
+        int steps = 0;
+        int of = 0;
+        int characters = 0;
+        int keys = 0;
+        int clicks = 0;
         std::string reason; // at the end: done, interrupted, locked, expired, input, or what stop() was given
     };
 
@@ -76,7 +67,9 @@ private:
 
     Desktop& m_desktop;
     ProgressFn m_progress;
-    std::chrono::milliseconds m_pauseLimit = std::chrono::seconds(30), m_longest{ 0 }; // 0 = no limit
+    // 0 = no limit
+    std::chrono::milliseconds m_pauseLimit = std::chrono::seconds(30);
+    std::chrono::milliseconds m_longest{ 0 };
     Clock::time_point m_until = Clock::time_point::max();
     std::mutex m_lock;
     std::condition_variable m_wake;
@@ -84,32 +77,8 @@ private:
     std::string m_reason; // why it stops; empty while it plays
     Progress m_state;
     std::vector<InputEvent> m_down; // what it holds, to press again after a pause
-    Clock::time_point m_base{}, m_ignoreBefore{};
-};
-
-// A macro sent as a command: gets the desktop ready, plays, and lets go, on a thread of its own.
-class UPDRAFT_DESK_EXPORT MacroRun
-{
-public:
-    // `ended` comes once, on the run's thread, unless the run is destroyed first.
-    // `longest`: from start(), the system's own questions included.
-    MacroRun(Desktop& desktop, fleet::Macro macro, std::chrono::milliseconds longest, MacroPlayer::ProgressFn progress,
-             std::function<void(const MacroPlayer::Progress&)> ended);
-    ~MacroRun();
-    void start();
-    void end(const std::string& reason);
-
-    void resume() { m_player.resume(); }
-
-private:
-    void run();
-    Desktop& m_desktop;
-    fleet::Macro m_macro;
-    std::function<void(const MacroPlayer::Progress&)> m_ended;
-    MacroPlayer m_player;
-    std::chrono::milliseconds m_longest;
-    Clock::time_point m_started{};
-    std::thread m_thread;
+    Clock::time_point m_base{};
+    Clock::time_point m_ignoreBefore{};
 };
 
 } // namespace updraft::desk

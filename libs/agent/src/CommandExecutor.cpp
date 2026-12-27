@@ -1,5 +1,7 @@
 #include "updraft/agent/CommandExecutor.h"
 
+#include "updraft/agent/CommandTarget.h"
+
 #include <algorithm>
 
 namespace updraft::agent
@@ -75,7 +77,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::VerifiedCommand& v)
 CommandExecutor::Result CommandExecutor::runInstall(const fleet::Command& c)
 {
     const std::vector<std::string> names = m_target.productNames();
-    if (std::find(names.begin(), names.end(), c.product) == names.end())
+    if (std::ranges::find(names, c.product) == names.end())
     {
         const std::string why = m_target.offerRefusal(c.product);
 
@@ -91,7 +93,8 @@ CommandExecutor::Result CommandExecutor::runInstall(const fleet::Command& c)
         }
     }
 
-    // A manual install never waits for the window; unless the operator said to override it, a held machine refuses instead.
+    // A manual install never waits for the window; unless the operator said to override it, a held machine refuses
+    // instead.
     if (!c.overrideWindow && !m_target.deferralReason().empty())
     {
         return { "refused", "held" };
@@ -232,7 +235,8 @@ CommandExecutor::Result CommandExecutor::runManage(const fleet::Command& c)
     return why.empty() ? Result{ "applied", "started" } : Result{ "refused", why };
 }
 
-// Planned, never at once: the person at the machine is warned first. The final result comes after the machine has started again.
+// Planned, never at once: the person at the machine is warned first. The final result comes after the machine has
+// started again.
 CommandExecutor::Result CommandExecutor::runRestart(const fleet::Command& c)
 {
     const std::string why = m_target.startRestart(c);

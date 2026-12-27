@@ -1,13 +1,17 @@
 #include "updraft/fleet/RuleEngine.h"
 
+#include "PackageFact.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/Finding.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/PackageVersion.h"
+#include "updraft/fleet/RuleParser.h"
 #include "updraft/fleet/RuleSchema.h"
+#include "updraft/fleet/Verdict.h"
+#include "Value.h"
 
 #include <algorithm>
-#include <charconv>
 #include <functional>
 #include <map>
 
@@ -18,70 +22,6 @@ using base::Json;
 
 namespace
 {
-
-// How a fact or rule value compares: as a number when it reads as one, otherwise as text.
-class Value
-{
-public:
-    static std::string text(const Json& v) { return RuleParser::valueText(v); }
-
-    static std::optional<double> number(const Json& v)
-    {
-        if (v.isNumber())
-        {
-            return v.asNumber();
-        }
-
-        if (v.isBool())
-        {
-            return v.asBool() ? 1.0 : 0.0;
-        }
-
-        if (v.isString())
-        {
-            return parse(v.asString());
-        }
-
-        return std::nullopt;
-    }
-
-    // <0, 0 or >0.
-    static int compare(const Json& a, const Json& b)
-    {
-        const auto da = number(a), db = number(b);
-        if (da && db)
-        {
-            return *da < *db ? -1 : (*da > *db ? 1 : 0);
-        }
-
-        return text(a).compare(text(b));
-    }
-
-    // Bool facts compare as "true"/"false" text so a rule value of true matches a fact of true.
-    static Json normalized(const Json& v) { return v.isBool() ? Json(v.asBool() ? "true" : "false") : v; }
-
-private:
-    static std::optional<double> parse(std::string_view s)
-    {
-        const std::string t = base::Text::trimmedUnicode(s);
-        std::string_view body = t;
-
-        if (!body.empty() && body.front() == '+')
-        {
-            body.remove_prefix(1);
-        }
-
-        double d = 0;
-
-        const auto [end, ec] = std::from_chars(body.data(), body.data() + body.size(), d);
-        if (body.empty() || ec != std::errc() || end != body.data() + body.size())
-        {
-            return std::nullopt;
-        }
-
-        return d;
-    }
-};
 
 using Check = std::function<bool(const Json& fact, const Json& want)>;
 
@@ -95,7 +35,8 @@ bool versionCompare(const Json& fact, const Json& want, Pred pred)
 
 bool textCheck(const Json& fact, const Json& want, bool prefix)
 {
-    const std::string f = base::Text::lower(Value::text(fact)), w = base::Text::lower(Value::text(want));
+    const std::string f = base::Text::lower(Value::text(fact));
+    const std::string w = base::Text::lower(Value::text(want));
     return prefix ? f.rfind(w, 0) == 0 : f.find(w) != std::string::npos;
 }
 
@@ -151,44 +92,48 @@ const std::map<RuleOp, Check>& checks()
             RuleOp::VersionGe,
             [](const Json& f, const Json& w)
             {
-                return versionCompare(f, w,
-                                      [](int c)
-                                      {
-                                          return c >= 0;
-                                      });
+                const auto pred = [](int c)
+                {
+                    return c >= 0;
+                };
+
+                return versionCompare(f, w, pred);
             }
         },
         {
             RuleOp::VersionLt,
             [](const Json& f, const Json& w)
             {
-                return versionCompare(f, w,
-                                      [](int c)
-                                      {
-                                          return c < 0;
-                                      });
+                const auto pred = [](int c)
+                {
+                    return c < 0;
+                };
+
+                return versionCompare(f, w, pred);
             }
         },
         {
             RuleOp::VersionGt,
             [](const Json& f, const Json& w)
             {
-                return versionCompare(f, w,
-                                      [](int c)
-                                      {
-                                          return c > 0;
-                                      });
+                const auto pred = [](int c)
+                {
+                    return c > 0;
+                };
+
+                return versionCompare(f, w, pred);
             }
         },
         {
             RuleOp::VersionLe,
             [](const Json& f, const Json& w)
             {
-                return versionCompare(f, w,
-                                      [](int c)
-                                      {
-                                          return c <= 0;
-                                      });
+                const auto pred = [](int c)
+                {
+                    return c <= 0;
+                };
+
+                return versionCompare(f, w, pred);
             }
         },
         {
@@ -210,7 +155,24 @@ const std::map<RuleOp, Check>& checks()
     return table;
 }
 
-std::string wantText(const Condition& r)
+bool passes(const Condition& r, bool has, const Json& fact)
+{
+    if (r.op == RuleOp::Present)
+    {
+        return has;
+    }
+
+    if (r.op == RuleOp::Absent)
+    {
+        return !has;
+    }
+
+    return checks().at(r.op)(fact, r.value);
+}
+
+}
+
+std::string RuleEngine::wantText(const Condition& r)
 {
     static const std::map<RuleOp, const char*> prefix =
     {
@@ -293,105 +255,9 @@ std::string wantText(const Condition& r)
     return prefix.at(r.op) + Value::text(r.value);
 }
 
-bool passes(const Condition& r, bool has, const Json& fact)
-{
-    if (r.op == RuleOp::Present)
-    {
-        return has;
-    }
-
-    if (r.op == RuleOp::Absent)
-    {
-        return !has;
-    }
-
-    return checks().at(r.op)(fact, r.value);
-}
-
-// What the agent said about an OS package. It sends the version of an installed one, and otherwise why there is none.
-class PackageFact
-{
-public:
-    static constexpr std::string_view kVersion = ".version", kState = ".state";
-
-    // The fact a rule reads. A package with a version is installed; the agent does not send that twice.
-    static std::optional<Json> read(const std::string& key, const Json& facts)
-    {
-        if (!facts.isObject())
-        {
-            return std::nullopt;
-        }
-
-        if (const Json* f = facts.object().find(key))
-        {
-            return *f;
-        }
-
-        if (is(key, kState) && facts.contains(other(key, kState, kVersion)))
-        {
-            return Json("installed");
-        }
-
-        return std::nullopt;
-    }
-
-    // No version because the agent could not find out, which is not the same as "not installed".
-    static bool undetermined(const std::string& key, const Json& facts)
-    {
-        return is(key, kVersion) && !facts.contains(key) && facts[other(key, kVersion, kState)].asString() == "unknown";
-    }
-
-    // "1.10" and "1.1" are the same number and different versions.
-    static bool textual(const Condition& c)
-    {
-        return is(c.fact, kVersion) && (c.op == RuleOp::Eq || c.op == RuleOp::Ne);
-    }
-
-    // nullopt when the two versions have no order there: another package manager, or not a version.
-    static std::optional<bool> passes(const Condition& c, const Json& fact, const Json& facts)
-    {
-        const auto scheme = PackageVersion::schemeFor(facts["os.package_manager"].asString());
-        const auto o = scheme && fact.isString() ? PackageVersion::compare(*scheme, fact.asString(), c.value.asString())
-                                                 : std::nullopt;
-
-        if (!o)
-        {
-            return std::nullopt;
-        }
-
-        if (c.op == RuleOp::PackageGe)
-        {
-            return *o >= 0;
-        }
-
-        if (c.op == RuleOp::PackageGt)
-        {
-            return *o > 0;
-        }
-
-        return c.op == RuleOp::PackageLt ? *o < 0 : *o <= 0;
-    }
-
-    static bool ordered(RuleOp op)
-    {
-        return op == RuleOp::PackageGe || op == RuleOp::PackageLt || op == RuleOp::PackageGt || op == RuleOp::PackageLe;
-    }
-
-private:
-    static bool is(const std::string& key, std::string_view end)
-    {
-        return key.starts_with("package.") && key.ends_with(end);
-    }
-
-    static std::string other(const std::string& key, std::string_view from, std::string_view to)
-    {
-        return key.substr(0, key.size() - from.size()) + std::string(to);
-    }
-};
-
 // Three-valued logic: a Fail decides "and", a Pass decides "or"; otherwise any Unknown leaves the answer Unknown.
 // Evidence is the evidence of the parts that decided the answer.
-Finding combine(const std::vector<Finding>& parts, Verdict decisive)
+Finding RuleEngine::combine(const std::vector<Finding>& parts, Verdict decisive)
 {
     const auto evidenceOf = [&](auto keep)
     {
@@ -434,17 +300,17 @@ Finding combine(const std::vector<Finding>& parts, Verdict decisive)
     }
 
     f.verdict = decisive == Verdict::Fail ? Verdict::Pass : Verdict::Fail;
-    f.evidence = evidenceOf(
-        [](const Finding&)
-        {
-            return true;
-        });
+    const auto l1 = [](const Finding&)
+    {
+        return true;
+    };
+
+    f.evidence = evidenceOf(l1);
     return f;
 }
 
-} // namespace
-
-// The agent reported that it could not find out: Unknown whatever the rule asks, with the agent's reason if it gave one.
+// The agent reported that it could not find out: Unknown whatever the rule asks, with the agent's reason if it gave
+// one.
 static Finding undetermined(const std::string& key, const Json& facts)
 {
     const Json* reason = facts.object().find(key + ".reason");
@@ -588,7 +454,8 @@ std::vector<Finding> RuleEngine::evaluateAll(const std::vector<ComplianceRule>& 
 
 double RuleEngine::passRate(const std::vector<Finding>& findings)
 {
-    int applicable = 0, pass = 0;
+    int applicable = 0;
+    int pass = 0;
 
     for (const Finding& f : findings)
     {

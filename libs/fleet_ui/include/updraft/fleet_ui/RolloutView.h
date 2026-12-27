@@ -1,5 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RolloutView.h                                                                       |
+// | Description: One plan as it is shown: the plan, what the state machine says, or why it can't say |
+// |              anything.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/rollout/Judge.h"
+#include "updraft/rollout/Plan.h"
+#include "updraft/rollout/Verdict.h"
 
 #include <QString>
 

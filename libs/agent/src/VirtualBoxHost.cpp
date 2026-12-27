@@ -1,5 +1,7 @@
 #include "updraft/agent/VirtualBoxHost.h"
 
+#include "NetworkKind.h"
+#include "OsType.h"
 #include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/VmFolder.h"
 #include "updraft/base/Fs.h"
@@ -17,12 +19,6 @@ namespace
 {
 
 const char* const kController = "SATA";
-
-struct OsType
-{
-    const char *guest, *arm64, *amd64;
-}; // VBoxManage list ostypes
-
 const OsType kOsTypes[] =
 {
     {
@@ -52,12 +48,6 @@ const OsType kOsTypes[] =
     },
 };
 
-// The networks that have a name: the owner's word, VirtualBox's, and the option that takes the name.
-struct NetworkKind
-{
-    const char *word, *nic, *option;
-};
-
 const NetworkKind kNetworks[] =
 {
     {
@@ -85,22 +75,25 @@ const NetworkKind kNetworks[] =
 const NetworkKind* kindOf(std::string_view network)
 {
     const std::string_view word = network.substr(0, network.find(':'));
-    const auto it = std::find_if(std::begin(kNetworks), std::end(kNetworks),
-                                 [&](const NetworkKind& k)
-                                 {
-                                     return word == k.word;
-                                 });
+    const auto matches = [&](const NetworkKind& k)
+    {
+        return word == k.word;
+    };
+
+    const auto it = std::find_if(std::begin(kNetworks), std::end(kNetworks), matches);
     return it == std::end(kNetworks) ? nullptr : &*it;
 }
 
-std::string value(const VirtualBoxHost::Info& info, const std::string& key)
+}
+
+std::string VirtualBoxHost::value(const VirtualBoxHost::Info& info, const std::string& key)
 {
     const auto it = info.find(key);
     return it == info.end() ? std::string() : it->second;
 }
 
 // One name or value from `at` on, quoted or bare, up to `end`; `at` is left behind it.
-std::string token(const std::string& line, std::size_t* at, char end)
+std::string VirtualBoxHost::token(const std::string& line, std::size_t* at, char end)
 {
     std::string out;
     const bool quoted = *at < line.size() && line[*at] == '"';
@@ -131,8 +124,6 @@ std::string token(const std::string& line, std::size_t* at, char end)
 
     return out;
 }
-
-} // namespace
 
 std::string VirtualBoxHost::defaultTool()
 {
@@ -237,12 +228,12 @@ bool VirtualBoxHost::validNetwork(std::string_view network)
     }
 
     const std::string_view name = network.substr(colon + 1); // an interface may be called "en0: Wi-Fi"
-    return !name.empty() && name.size() <= 128 &&
-           std::none_of(name.begin(), name.end(),
-                        [](char c)
-                        {
-                            return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
-                        });
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+    };
+
+    return !name.empty() && name.size() <= 128 && std::ranges::none_of(name, matches);
 }
 
 std::vector<std::string> VirtualBoxHost::networkArgs(const std::string& network, const std::string& mac)
@@ -322,7 +313,8 @@ VmCreated VirtualBoxHost::create(const VmCreate& c)
     const auto made = info(uuid);
 
     if (!made)
-    { // what is left in the folder is this VM's alone: it was not there before
+    {
+        // what is left in the folder is this VM's alone: it was not there before
         if (Fs::existsAny(folder))
         {
             (void)Fs::removeTree(folder);
@@ -348,7 +340,8 @@ VmCreated VirtualBoxHost::create(const VmCreate& c)
 std::string VirtualBoxHost::fromSpec(const VmCreate& c, const std::string& uuid, const std::string& folder)
 {
     const fleet::VmSpec& s = *c.entry.spec;
-    const bool arm = s.arch == "arm64", windows = s.guest == "windows";
+    const bool arm = s.arch == "arm64";
+    const bool windows = s.guest == "windows";
 
     std::vector<std::string> make
     {
@@ -467,7 +460,8 @@ std::string VirtualBoxHost::addDisks(const VmCreate& c, const std::string& uuid,
     return c.bootDisk.empty() ? std::string() : attachBootDisk(c.bootDisk, uuid, folder);
 }
 
-// A copy of its disks, with a hardware id of its own. Its other network cards are taken out: a command names one network.
+// A copy of its disks, with a hardware id of its own. Its other network cards are taken out: a command names one
+// network.
 std::string VirtualBoxHost::fromTemplate(const VmCreate& c, const std::string& uuid, const std::string& folder)
 {
     std::string why;
@@ -657,14 +651,14 @@ VmSource VirtualBoxHost::source(const std::string& uuid)
     for (const auto& [key, file] : now ? *now : Info{})
     {
         if (Text::contains(key, "ImageUUID") || !Fs::isAbsolute(file) || Text::lower(file).ends_with(".iso") ||
-            std::count(key.begin(), key.end(), '-') < 2)
+            std::ranges::count(key, '-') < 2)
         {
             continue;
         }
 
         const auto o = m_exec(m_tool, { "showmediuminfo", "disk", file });
-        const std::int64_t disk = o.ok() ? mebibytes(o.output, "Capacity:") : -1,
-                           takes = o.ok() ? mebibytes(o.output, "Size on disk:") : -1;
+        const std::int64_t disk = o.ok() ? mebibytes(o.output, "Capacity:") : -1;
+        const std::int64_t takes = o.ok() ? mebibytes(o.output, "Size on disk:") : -1;
 
         if (disk > 0)
         {
@@ -688,11 +682,12 @@ std::string VirtualBoxHost::foreignDisk(const Info& info, const std::string& fol
 {
     const auto number = [](const std::string& s)
     {
-        return !s.empty() && std::all_of(s.begin(), s.end(),
-                                         [](char c)
-                                         {
-                                             return c >= '0' && c <= '9';
-                                         });
+        const auto matches = [](char c)
+        {
+            return c >= '0' && c <= '9';
+        };
+
+        return !s.empty() && std::ranges::all_of(s, matches);
     };
 
     const std::string inside = Fs::cleanPath(folder) + "/";

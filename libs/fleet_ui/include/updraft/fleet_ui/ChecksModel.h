@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ChecksModel.h                                                                       |
+// | Description: What must hold after a script, a row each, checked as it is typed by what reads the |
+// |              finished list.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/RowsModel.h"
 
@@ -39,7 +46,10 @@ signals:
 private:
     struct Row
     {
-        QString key, name, kind, value;
+        QString key;
+        QString name;
+        QString kind;
+        QString value;
     };
     template <class Change>
     void edit(const QString& row, Change change);

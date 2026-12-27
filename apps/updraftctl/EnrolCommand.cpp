@@ -16,7 +16,9 @@ using updraft::base::Text;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 
 const char* const kText =
     "usage: updraftctl fleet init [--server URL [--code CODE]] [--policy-repo OWNER/REPO | --source URL] [--product NAME[=OWNER/REPO] ...]\n"
@@ -24,7 +26,9 @@ const char* const kText =
     "       updraftctl fleet init --old --server http://SERVER:PORT [--code CODE] [...] [-o config.jsn]\n"
     "       Writes a config for updraftd. Commands, scripts, telemetry and the like are in it, switched off; fleet settings can switch them on.\n";
 
-CommandLine options()
+} // namespace
+
+CommandLine EnrolCommand::options()
 {
     CommandLine p("updraftctl fleet init", "A config for the agent");
     p.add({ "policy-repo", "owner/repo", "The GitHub repository with the approved policy", "" })
@@ -59,8 +63,6 @@ CommandLine options()
         .add({ "out", "file", "The file to write", "agent.json", { "o" } });
     return p;
 }
-
-} // namespace
 
 int EnrolCommand::bad(const std::string& why)
 {
@@ -193,7 +195,9 @@ Json EnrolCommand::groups() const
 
 bool EnrolCommand::where(Json* o, std::string* why) const
 {
-    const bool github = m_p.isSet("policy-repo"), folder = m_p.isSet("source"), server = m_p.isSet("server");
+    const bool github = m_p.isSet("policy-repo");
+    const bool folder = m_p.isSet("source");
+    const bool server = m_p.isSet("server");
 
     if ((github && folder) || (!github && !folder && !server))
     {

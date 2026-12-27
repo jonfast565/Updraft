@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackageScript.h                                                                     |
+// | Description: What a built .upkg's install script says about its product.                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <memory>
 #include <optional>
@@ -18,7 +24,12 @@ public:
     // Unpacks `pkgPath` into `workDir` (which must be empty or missing) and parses its install script.
     static std::optional<PackageScript> read(const std::string& pkgPath, const std::string& workDir, std::string* why);
 
-    std::string product, name, version, target, macBundleId, wizardIcon;
+    std::string product;
+    std::string name;
+    std::string version;
+    std::string target;
+    std::string macBundleId;
+    std::string wizardIcon;
     std::string payloadDir; // the unpacked payload, for the icon
     bool admin = false;     // RequestExecutionLevel admin
 

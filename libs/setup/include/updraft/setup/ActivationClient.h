@@ -1,9 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ActivationClient.h                                                                  |
+// | Description: One request to an activation server (protocol: docs/uds-grammar.md, "License        |
+// |              activation"): POST {product, version, key, machine_id, platform, language, nonce}   |
+// |              as JSON 200 {ok, message, nonce, values:{NAME: value}}, or a CarriedProof of kind   |
+// |              `activation` with that as its text.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpCall.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpResponse.h"
+#include "updraft/setup/ActivationOutcome.h"
 #include "updraft/setup/Export.h"
 
 #include <functional>
-#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -11,25 +22,10 @@
 namespace updraft::setup
 {
 
-// What the publisher's activation server said about a license key.
-struct UPDRAFT_SETUP_EXPORT ActivationOutcome
-{
-    enum Status
-    {
-        Approved,    // ok: install, with `values` for the script's /out variables
-        Refused,     // the server refused the key (message says why)
-        Unreachable, // no answer: network, timeout, HTTP error
-        Untrusted,   // an answer that cannot be used: unreadable, not for this request, or a bad signature
-    };
-
-    Status status = Unreachable;
-    std::string message;                       // for the user
-    std::map<std::string, std::string> values; // only the script's /out variables
-};
-
 // One request to an activation server (protocol: docs/uds-grammar.md, "License activation"):
 //   POST {product, version, key, machine_id, platform, language, nonce} as JSON
-//   200  {ok, message, nonce, values:{NAME: value}}, or a CarriedProof of kind `activation` with that as its text. Where the
+//   200  {ok, message, nonce, values:{NAME: value}}, or a CarriedProof of kind `activation` with that as its text.
+//   Where the
 //        setup knows its publisher's root certificate, it has to be one, by an account with the right `activation`.
 // The answer must repeat the request's random nonce, so a recorded answer cannot be replayed.
 class UPDRAFT_SETUP_EXPORT ActivationClient
@@ -37,7 +33,12 @@ class UPDRAFT_SETUP_EXPORT ActivationClient
 public:
     struct Request
     {
-        std::string url, product, version, key, platform, language;
+        std::string url;
+        std::string product;
+        std::string version;
+        std::string key;
+        std::string platform;
+        std::string language;
         std::string rootKey;              // 32 raw bytes; "" = answers are not signature-checked
         std::vector<std::string> outVars; // the values the script accepts
         int timeoutSec = 20;
@@ -75,6 +76,11 @@ private:
         std::string body;
         bool tooLarge = false;
     };
+
+    static bool allowedUrl(const std::string& text);
+    static std::string cleanMessage(const std::string& s);
+    static ActivationOutcome outcome(ActivationOutcome::Status st, const std::string& message);
+    static std::string numberText(double d);
 
     static std::string requestBody(const Request& r, const std::string& nonce);
     void finish(const ActivationOutcome& o);

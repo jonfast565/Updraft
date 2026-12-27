@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Totp.h                                                                              |
+// | Description: Authenticator codes (TOTP, RFC 6238): HMAC-SHA-1, 30-second steps, six digits,      |
+// |              which is what authenticator apps implement.                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -22,8 +29,8 @@ public:
     static std::int64_t stepAt(std::int64_t unixSeconds) { return unixSeconds / kStepSeconds; }
 
     static std::string code(std::string_view secret, std::int64_t step, int digits = kDigits);
-    // The step `typed` belongs to: the current one or one either side (clocks drift). It must be later than `lastUsed`, so a
-    // code works once. Every candidate is compared, whichever matches.
+    // The step `typed` belongs to: the current one or one either side (clocks drift). It must be later than `lastUsed`,
+    // so a code works once. Every candidate is compared, whichever matches.
     static std::optional<std::int64_t> match(std::string_view secret, std::string_view typed, std::int64_t unixSeconds,
                                              std::int64_t lastUsed);
     // otpauth://totp/... for an authenticator app.

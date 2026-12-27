@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineTags.h                                                                       |
+// | Description: What operators write about a machine on the server: tags and a note.                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
@@ -9,8 +15,8 @@
 namespace updraft::fleet
 {
 
-// What operators write about a machine on the server: tags and a note. They are the server's word, not the machine's and not
-// signed, so a signed command never targets a tag: it names the machines that had it when it was signed.
+// What operators write about a machine on the server: tags and a note. They are the server's word, not the machine's
+// and not signed, so a signed command never targets a tag: it names the machines that had it when it was signed.
 class UPDRAFT_FLEET_EXPORT MachineTags
 {
 public:

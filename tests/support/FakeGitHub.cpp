@@ -17,14 +17,14 @@ namespace
 
 constexpr std::string_view kNotFound = R"({"message":"Not Found"})";
 
-std::int64_t number(const std::string& s)
+} // namespace
+
+std::int64_t FakeGitHub::number(const std::string& s)
 {
     bool ok = false;
     const auto n = TextOps::toInt(s, &ok);
     return ok ? n : 0;
 }
-
-} // namespace
 
 FakeGitHub::FakeGitHub()
     : m_server(std::make_unique<TestHttpServer>(
@@ -216,11 +216,12 @@ void FakeGitHub::replyJson(const Conn& c, const Recorded& req, const std::string
     if (inm != req.headers.end() && inm->second == etag)
     {
         // 304s don't consume rate limit on GitHub, and need not repeat Link.
-        std::erase_if(extra,
-                      [](const auto& h)
-                      {
-                          return h.first == "Link";
-                      });
+        const auto matches = [](const auto& h)
+        {
+            return h.first == "Link";
+        };
+
+        std::erase_if(extra, matches);
         reply(c, 304, {}, extra);
         return;
     }
@@ -306,8 +307,8 @@ void FakeGitHub::handle(const Conn& c, const TestHttpServer::Request& r)
     }
 
     const auto q = req.target.find('?');
-    const std::string path = req.target.substr(0, q),
-                      query = q == std::string::npos ? std::string() : req.target.substr(q + 1);
+    const std::string path = req.target.substr(0, q);
+    const std::string query = q == std::string::npos ? std::string() : req.target.substr(q + 1);
 
     if (const auto raw = rawResponses.find(Url::fromPercentEncoding(path)); raw != rawResponses.end())
     {
@@ -568,7 +569,8 @@ void FakeGitHub::getContents(const Conn& c, const Recorded& req, const std::stri
 
     const auto accept = req.headers.find("accept");
     if (accept == req.headers.end() || accept->second.find("raw") == std::string::npos)
-    { // metadata, as publishers read the sha
+    {
+        // metadata, as publishers read the sha
         reply(
             c, 200,
             JsonOps::object({ { "sha", sha40(it->second) }, { "content", base::Crypto::toBase64(it->second) } }).dump(),

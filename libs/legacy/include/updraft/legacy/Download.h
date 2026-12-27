@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Download.h                                                                          |
+// | Description: One file from a server, as a stream to read.                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/Stream.h"
 
 #include <cstdint>
 #include <memory>
@@ -12,8 +19,8 @@
 namespace updraft::legacy
 {
 
-// One file from a server, as a stream to read. Everything a server says is untrusted: this only takes the bytes off the wire, and
-// whoever reads them checks the signature or the SHA-256.
+// One file from a server, as a stream to read. Everything a server says is untrusted: this only takes the bytes off the
+// wire, and whoever reads them checks the signature or the SHA-256.
 class UPDRAFT_LEGACY_EXPORT Download : public Stream
 {
 public:
@@ -22,13 +29,14 @@ public:
     static constexpr int kMostHops = 5;
     static constexpr std::string_view kMissing = "it does not have that file";
 
-    // Asks for `file` (http:, https: or gopher:), and follows a server that says it is elsewhere. Null with *why when the server cannot be reached or does not have it.
-    // With `body`, it is sent there first (HTTP only), and nowhere else.
+    // Asks for `file` (http:, https: or gopher:), and follows a server that says it is elsewhere. Null with *why when
+    // the server cannot be reached or does not have it. With `body`, it is sent there first (HTTP only), and nowhere
+    // else.
     static std::unique_ptr<Stream> open(Host& host, const Address& file, std::string* why,
                                         const std::string* body = nullptr);
 
-    // The answer's length from an HTTP head without its last empty line; -1 when the server did not say. nullopt with *why for
-    // anything but a plain 200.
+    // The answer's length from an HTTP head without its last empty line; -1 when the server did not say. nullopt with
+    // *why for anything but a plain 200.
     static std::optional<std::int64_t> length(std::string_view head, std::string* why);
     // A gopher server has no codes: it answers with a menu of one line that starts with a 3.
     static bool gopherError(std::string_view answer);

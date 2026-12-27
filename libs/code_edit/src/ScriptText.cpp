@@ -37,7 +37,9 @@ ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
         return refuse(QStringLiteral("It is not UTF-8 text."));
     }
 
-    const qsizetype crlf = body.count("\r\n"), lf = body.count('\n') - crlf, cr = body.count('\r') - crlf;
+    const qsizetype crlf = body.count("\r\n");
+    const qsizetype lf = body.count('\n') - crlf;
+    const qsizetype cr = body.count('\r') - crlf;
 
     if (crlf + lf + cr > 0)
     {

@@ -1,6 +1,6 @@
 #include "updraft/code_edit/ScriptEditing.h"
 
-#include "updraft/code_edit/ScriptHighlighter.h"
+#include "updraft/code_edit/ScriptLineData.h"
 
 #include <QTextBlock>
 
@@ -37,39 +37,41 @@ void ScriptEditing::forLines(const QTextCursor& chosen, const std::function<void
 
 void ScriptEditing::indent(const QTextCursor& chosen, const Indent& by)
 {
-    forLines(chosen,
-             [&by](QTextCursor& c)
-             {
-                 if (!c.block().text().isEmpty())
-                 {
-                     c.insertText(by.text());
-                 }
-             });
+    const auto change = [&by](QTextCursor& c)
+    {
+        if (!c.block().text().isEmpty())
+        {
+            c.insertText(by.text());
+        }
+    };
+
+    forLines(chosen, change);
 }
 
 void ScriptEditing::unindent(const QTextCursor& chosen, const Indent& by)
 {
-    forLines(chosen,
-             [&by](QTextCursor& c)
-             {
-                 const QString text = c.block().text();
-                 int n = 0;
+    const auto change = [&by](QTextCursor& c)
+    {
+        const QString text = c.block().text();
+        int n = 0;
 
-                 if (text.startsWith(u'\t'))
-                 {
-                     n = 1;
-                 }
-                 else
-                 {
-                     while (n < by.width && n < text.size() && text[n] == u' ')
-                     {
-                         ++n;
-                     }
-                 }
+        if (text.startsWith(u'\t'))
+        {
+            n = 1;
+        }
+        else
+        {
+            while (n < by.width && n < text.size() && text[n] == u' ')
+            {
+                ++n;
+            }
+        }
 
-                 c.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, n);
-                 c.removeSelectedText();
-             });
+        c.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, n);
+        c.removeSelectedText();
+    };
+
+    forLines(chosen, change);
 }
 
 void ScriptEditing::tab(QTextCursor& c, const Indent& by)
@@ -91,57 +93,60 @@ void ScriptEditing::toggleComment(const QTextCursor& chosen, const CodeLanguage*
         return;
     }
 
-    bool all = true, any = false;
+    bool all = true;
+    bool any = false;
     const auto starts = [&mark](const QString& t)
     {
         return t.trimmed().startsWith(mark, Qt::CaseInsensitive);
     };
 
-    forLines(chosen,
-             [&](QTextCursor& c)
-             {
-                 const QString t = c.block().text();
-                 if (!t.trimmed().isEmpty())
-                 {
-                     any = true;
-                     all = all && starts(t);
-                 }
-             });
+    const auto change = [&](QTextCursor& c)
+    {
+        const QString t = c.block().text();
+        if (!t.trimmed().isEmpty())
+        {
+            any = true;
+            all = all && starts(t);
+        }
+    };
+
+    forLines(chosen, change);
 
     if (!any)
     {
         return;
     }
 
-    forLines(chosen,
-             [&](QTextCursor& c)
-             {
-                 const QString text = c.block().text();
+    const auto l1 = [&](QTextCursor& c)
+    {
+        const QString text = c.block().text();
 
-                 if (text.trimmed().isEmpty())
-                 {
-                     return;
-                 }
+        if (text.trimmed().isEmpty())
+        {
+            return;
+        }
 
-                 qsizetype at = 0;
+        qsizetype at = 0;
 
-                 while (text[at].isSpace())
-                 {
-                     ++at;
-                 }
+        while (text[at].isSpace())
+        {
+            ++at;
+        }
 
-                 c.movePosition(QTextCursor::Right, QTextCursor::MoveAnchor, int(at));
+        c.movePosition(QTextCursor::Right, QTextCursor::MoveAnchor, int(at));
 
-                 if (!all)
-                 {
-                     c.insertText(mark + u' ');
-                     return;
-                 }
+        if (!all)
+        {
+            c.insertText(mark + u' ');
+            return;
+        }
 
-                 const bool space = text.mid(at + mark.size(), 1) == QLatin1String(" ");
-                 c.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, int(mark.size()) + (space ? 1 : 0));
-                 c.removeSelectedText();
-             });
+        const bool space = text.mid(at + mark.size(), 1) == QLatin1String(" ");
+        c.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, int(mark.size()) + (space ? 1 : 0));
+        c.removeSelectedText();
+    };
+
+    forLines(chosen, l1);
 }
 
 void ScriptEditing::newLine(QTextCursor& c)
@@ -159,7 +164,8 @@ void ScriptEditing::newLine(QTextCursor& c)
 
 QChar ScriptEditing::partner(QChar c, int* direction)
 {
-    static const QString open = QStringLiteral("([{"), close = QStringLiteral(")]}");
+    static const QString open = QStringLiteral("([{");
+    static const QString close = QStringLiteral(")]}");
 
     if (const qsizetype i = open.indexOf(c); i >= 0)
     {
@@ -180,7 +186,9 @@ QChar ScriptEditing::partner(QChar c, int* direction)
 int ScriptEditing::matchingBracket(const QTextDocument& doc, int position)
 {
     QTextBlock block = doc.findBlock(position);
-    int at = position - block.position(), direction = 0, depth = 0;
+    int at = position - block.position();
+    int direction = 0;
+    int depth = 0;
     const auto isCode = [](const QTextBlock& b, int column)
     {
         const auto* d = static_cast<ScriptLineData*>(b.userData());
@@ -193,7 +201,8 @@ int ScriptEditing::matchingBracket(const QTextDocument& doc, int position)
         return -1;
     }
 
-    const QChar own = block.text().at(at), other = partner(own, &direction);
+    const QChar own = block.text().at(at);
+    const QChar other = partner(own, &direction);
 
     if (other.isNull() || !isCode(block, at))
     {

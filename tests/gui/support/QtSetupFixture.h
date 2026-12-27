@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QtSetupFixture.h                                                                    |
+// | Description: Qt string overloads of the functions that build test setup packages.                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Qt overloads of tests/setup/SetupFixture.h for the GUI suites, which hold paths and reasons as QString.
 // The GUI suites include this in place of SetupFixture.h.
 #include "../../setup/SetupFixture.h"
+
 #include <QByteArray>
 #include <QString>
 

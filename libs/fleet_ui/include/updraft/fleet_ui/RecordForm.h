@@ -1,119 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RecordForm.h                                                                        |
+// | Description: A command that is a list of entries: the list with what is wrong with each, and the |
+// |              fields of the chosen one by the names they have in the file.                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/FieldProblem.h"
 #include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/fleet_ui/SendForm.h"
 
+#include <QVariant>
 #include <QVariantMap>
 
 #include <functional>
-#include <optional>
 
 namespace updraft::fleet_ui
 {
-
-// The entries of a list that is being filled in, one of them chosen, and the list as it was before something was taken away.
-template <class Entry>
-class Records
-{
-public:
-    struct Item
-    {
-        int id;
-        Entry entry;
-    };
-
-    const QList<Item>& items() const { return m_items; }
-
-    int count() const { return int(m_items.size()); }
-
-    int at() const { return indexOf(m_chosen); } // the chosen one's place, -1 when the list is empty
-
-    int chosen() const { return m_chosen; }
-
-    void choose(int id)
-    {
-        if (indexOf(id) >= 0)
-        {
-            m_chosen = id;
-        }
-    }
-
-    Entry* find(int id)
-    {
-        const int i = indexOf(id);
-        return i < 0 ? nullptr : &m_items[i].entry;
-    }
-
-    Entry* current() { return find(m_chosen); }
-
-    const Entry* current() const
-    {
-        const int i = at();
-        return i < 0 ? nullptr : &m_items[i].entry;
-    }
-
-    void add(Entry e) // after the chosen one, and chosen
-    {
-        m_items.insert(at() + 1, { m_next, std::move(e) });
-        m_chosen = m_next++;
-    }
-
-    void put(const QList<Entry>& all)
-    {
-        m_items.clear();
-
-        for (const Entry& e : all)
-        {
-            m_items.append({ m_next++, e });
-        }
-
-        m_chosen = m_items.isEmpty() ? 0 : m_items.first().id;
-    }
-
-    void remove()
-    {
-        const int i = at();
-
-        if (i < 0)
-        {
-            return;
-        }
-
-        m_items.removeAt(i);
-        m_chosen = m_items.isEmpty() ? 0 : m_items[std::min(i, count() - 1)].id;
-    }
-
-    void keep() { m_before = { m_items, m_chosen }; }
-
-    void restore()
-    {
-        if (!m_before)
-        {
-            return;
-        }
-
-        std::tie(m_items, m_chosen) = *m_before;
-        m_before.reset();
-    }
-
-private:
-    int indexOf(int id) const
-    {
-        for (int i = 0; i < m_items.size(); ++i)
-        {
-            if (m_items[i].id == id)
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    QList<Item> m_items;
-    int m_chosen = 0, m_next = 1;
-    std::optional<std::pair<QList<Item>, int>> m_before;
-};
 
 // A command that is a list of entries: the list with what is wrong with each, and the fields of the chosen one by the
 // names they have in the file. The checks are the parser's own (fleet::FieldProblem); this only puts them at the field.
@@ -187,7 +90,9 @@ public:
 protected:
     struct Row
     {
-        QString key, title, summary;
+        QString key;
+        QString title;
+        QString summary;
     };
 
     virtual QList<Row> list() const = 0;
@@ -210,16 +115,19 @@ protected:
 private:
     struct Fault
     {
-        QString field, text;
+        QString field;
+        QString text;
         bool missing;
     };
 
     QList<Fault> faults(int index) const;
     QString line(const Fault& f) const;
     RowsModel m_rows;
-    Pick m_open, m_save;
+    Pick m_open;
+    Pick m_save;
     QString m_note;
-    bool m_noteBad = false, m_undoable = false;
+    bool m_noteBad = false;
+    bool m_undoable = false;
 };
 
 } // namespace updraft::fleet_ui

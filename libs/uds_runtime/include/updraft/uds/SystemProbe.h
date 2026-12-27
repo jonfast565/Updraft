@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemProbe.h                                                                       |
+// | Description: What `Requires` asks of the real machine, and how it compares versions.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 
@@ -29,7 +35,8 @@ public:
     // The running OS: macOS and Windows major.minor.patch/build, Linux the kernel release.
     static std::string osVersion();
     // The OS product version as QSysInfo::productVersion gave it to scripts (OSVersion): macOS "major.minor.patch",
-    // Linux the os-release VERSION_ID, Windows "10" / "11" for desktop releases (unverified); "unknown" when unreadable.
+    // Linux the os-release VERSION_ID, Windows "10" / "11" for desktop releases (unverified); "unknown" when
+    // unreadable.
     static std::string productVersion();
     // What a detection command prints (stdout and stderr, at most 64 KiB), "" if it cannot run or takes over 15 s.
     static std::string commandOutput(const std::string& command);

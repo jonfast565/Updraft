@@ -31,11 +31,12 @@ std::vector<std::string> Platforms::of(const std::vector<std::string>& systems)
     }
 
     const std::string here = base::Platform::currentPlatformId();
-    std::ranges::stable_partition(ids,
-                                  [&here](const std::string& id)
-                                  {
-                                      return id == here;
-                                  });
+    const auto matches = [&here](const std::string& id)
+    {
+        return id == here;
+    };
+
+    std::ranges::stable_partition(ids, matches);
     return ids;
 }
 

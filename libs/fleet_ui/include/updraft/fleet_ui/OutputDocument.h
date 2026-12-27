@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OutputDocument.h                                                                    |
+// | Description: What a script or an installer printed, in a Qt Quick text: chunks as the server     |
+// |              pages them ({seq, stream, data}).                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/AnsiText.h"
 #include "updraft/fleet_ui/Export.h"
@@ -14,8 +21,8 @@
 namespace updraft::fleet_ui
 {
 
-// What a script or an installer printed, in a Qt Quick text: chunks as the server pages them ({seq, stream, data}). It is
-// put in as plain text, never as markup, with the colours the program gave it.
+// What a script or an installer printed, in a Qt Quick text: chunks as the server pages them ({seq, stream, data}). It
+// is put in as plain text, never as markup, with the colours the program gave it.
 class UPDRAFT_FLEET_UI_EXPORT OutputDocument : public QObject
 {
     Q_OBJECT
@@ -51,7 +58,9 @@ private:
     QPointer<QTextDocument> m_doc;
     QJsonArray m_chunks;
     QList<QColor> m_colors;
-    AnsiText m_out, m_err; // each has a style of its own
+    // each has a style of its own
+    AnsiText m_out;
+    AnsiText m_err;
 };
 
 } // namespace updraft::fleet_ui

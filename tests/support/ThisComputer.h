@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ThisComputer.h                                                                      |
+// | Description: Makes this computer work for a test fleet, in memory, for the length of one test.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The fleet that this computer works for, for one test: in memory, and none again afterwards.
 #include "TestFleet.h"

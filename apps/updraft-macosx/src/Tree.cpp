@@ -1,10 +1,10 @@
 #include "Tree.h"
 
+#include "Walk.h"
 #include "updraft/legacy/Paths.h"
 
 #include <algorithm>
 #include <cstring>
-
 #include <CoreFoundation/CoreFoundation.h>
 #include <dirent.h>
 #include <fts.h>
@@ -16,40 +16,6 @@ namespace updraft::macosx
 {
 
 using Kind = legacy::Payload::Kind;
-
-namespace
-{
-
-// Every file and folder of a tree, folders before and after what is in them.
-class Walk
-{
-public:
-    explicit Walk(const std::string& path)
-        : m_path(path)
-    {
-        char* const roots[] = { m_path.data(), nullptr };
-        m_fts = fts_open(roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nullptr);
-    }
-
-    ~Walk()
-    {
-        if (m_fts)
-        {
-            fts_close(m_fts);
-        }
-    }
-
-    Walk(const Walk&) = delete;
-    Walk& operator=(const Walk&) = delete;
-
-    FTSENT* next() { return m_fts ? fts_read(m_fts) : nullptr; }
-
-private:
-    std::string m_path;
-    FTS* m_fts;
-};
-
-} // namespace
 
 bool Tree::exists(const std::string& path)
 {
@@ -175,13 +141,12 @@ Kind Tree::kindOf(const std::string& path, bool lookInside)
     }
 
     const std::vector<std::string> inside = names(path);
-    return std::any_of(inside.begin(), inside.end(),
-                       [&](const std::string& n)
-                       {
-                           return kindOf(path + "/" + n, false) == Kind::Application;
-                       })
-               ? Kind::Folder
-               : Kind::Other;
+    const auto matches = [&](const std::string& n)
+    {
+        return kindOf(path + "/" + n, false) == Kind::Application;
+    };
+
+    return std::any_of(inside.begin(), inside.end(), matches) ? Kind::Folder : Kind::Other;
 }
 
 std::vector<legacy::Payload::Item> Tree::list(const std::string& folder)
@@ -249,12 +214,12 @@ bool Tree::sameApplication(const std::string& there, const std::string& now)
     }
 
     const std::vector<std::string> inside = names(now);
-    return std::any_of(inside.begin(), inside.end(),
-                       [&](const std::string& n)
-                       {
-                           return kindOf(now + "/" + n, false) == Kind::Application &&
-                                  sameApplication(there + "/" + n, now + "/" + n);
-                       });
+    const auto matches = [&](const std::string& n)
+    {
+        return kindOf(now + "/" + n, false) == Kind::Application && sameApplication(there + "/" + n, now + "/" + n);
+    };
+
+    return std::any_of(inside.begin(), inside.end(), matches);
 }
 
 } // namespace updraft::macosx

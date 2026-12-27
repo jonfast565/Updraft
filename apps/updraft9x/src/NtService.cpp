@@ -1,7 +1,8 @@
 #include "NtService.h"
 
 #include "NtFeatures.h"
-#include "NtSystem.h"
+#include "NtServiceHandle.h"
+#include "Services.h"
 #include "SystemDll.h"
 
 namespace updraft::win9x
@@ -10,71 +11,13 @@ namespace updraft::win9x
 namespace
 {
 
-constexpr char kName[] = "Updraft", kTitle[] = "Updraft updates";
+constexpr char kName[] = "Updraft";
+constexpr char kTitle[] = "Updraft updates";
 constexpr DWORD kHour = 60 * 60 * 1000;
 
-struct Services
-{
-    static const Services* get()
-    {
-        static Services s;
-        static const bool there = UPDRAFT_NT_SERVICE && NtSystem::version() > 0 && s.load();
-        return there ? &s : nullptr;
-    }
+}
 
-    decltype(::OpenSCManagerA)* manager = nullptr;
-    decltype(::CreateServiceA)* create = nullptr;
-    decltype(::OpenServiceA)* open = nullptr;
-    decltype(::StartServiceA)* start = nullptr;
-    decltype(::ControlService)* tell = nullptr;
-    decltype(::DeleteService)* erase = nullptr;
-    decltype(::CloseServiceHandle)* close = nullptr;
-    decltype(::StartServiceCtrlDispatcherA)* serve = nullptr;
-    decltype(::RegisterServiceCtrlHandlerA)* listen = nullptr;
-    decltype(::SetServiceStatus)* report = nullptr;
-
-private:
-    bool load()
-    {
-        const auto find = [](auto*& f, const char* name)
-        {
-            return SystemDll::find(f, "advapi32.dll", name);
-        };
-
-        return find(manager, "OpenSCManagerA") && find(create, "CreateServiceA") && find(open, "OpenServiceA") &&
-               find(start, "StartServiceA") && find(tell, "ControlService") && find(erase, "DeleteService") &&
-               find(close, "CloseServiceHandle") && find(serve, "StartServiceCtrlDispatcherA") &&
-               find(listen, "RegisterServiceCtrlHandlerA") && find(report, "SetServiceStatus");
-    }
-};
-
-class Handle
-{
-public:
-    Handle(const Services& s, SC_HANDLE h)
-        : m_s(s),
-          m_h(h)
-    {}
-
-    ~Handle()
-    {
-        if (m_h)
-        {
-            m_s.close(m_h);
-        }
-    }
-
-    Handle(const Handle&) = delete;
-    Handle& operator=(const Handle&) = delete;
-
-    operator SC_HANDLE() const { return m_h; }
-
-private:
-    const Services& m_s;
-    SC_HANDLE m_h;
-};
-
-std::string failure(const char* what)
+std::string NtService::failure(const char* what)
 {
     const DWORD e = GetLastError();
 
@@ -96,8 +39,6 @@ std::string failure(const char* what)
     return std::string(what) + " (Windows error " + std::to_string(e) + ")";
 }
 
-} // namespace
-
 bool NtService::there()
 {
     return Services::get() != nullptr;
@@ -115,16 +56,16 @@ std::string NtService::install()
     char path[MAX_PATH] = {};
     GetModuleFileNameA(nullptr, path, sizeof path - 1);
     const std::string line = "\"" + std::string(path) + "\" service";
-    const Handle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE));
+    const NtServiceHandle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE));
 
     if (!manager)
     {
         return failure("Cannot reach Windows' services");
     }
 
-    const Handle service(*s,
-                         s->create(manager, kName, kTitle, SERVICE_START, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
-                                   SERVICE_ERROR_NORMAL, line.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr));
+    const NtServiceHandle service(*s, s->create(manager, kName, kTitle, SERVICE_START, SERVICE_WIN32_OWN_PROCESS,
+                                                SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, line.c_str(), nullptr,
+                                                nullptr, nullptr, nullptr, nullptr));
 
     if (!service)
     {
@@ -143,14 +84,14 @@ std::string NtService::remove()
         return "This Windows has no services";
     }
 
-    const Handle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
+    const NtServiceHandle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
 
     if (!manager)
     {
         return failure("Cannot reach Windows' services");
     }
 
-    const Handle service(*s, s->open(manager, kName, SERVICE_STOP | DELETE));
+    const NtServiceHandle service(*s, s->open(manager, kName, SERVICE_STOP | DELETE));
 
     if (!service)
     {
@@ -172,14 +113,14 @@ std::string NtService::restart()
         return "This Windows has no services";
     }
 
-    const Handle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
+    const NtServiceHandle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
 
     if (!manager)
     {
         return failure("Cannot reach Windows' services");
     }
 
-    const Handle service(*s, s->open(manager, kName, SERVICE_START));
+    const NtServiceHandle service(*s, s->open(manager, kName, SERVICE_START));
 
     if (!service)
     {
@@ -272,8 +213,8 @@ void NtService::goOnAsNew()
     CloseHandle(made.hProcess);
 }
 
-// On another thread than the work: it only leaves a note. An installer that runs is not cut off; Windows waits, or ends us, and the
-// next start finds the install interrupted.
+// On another thread than the work: it only leaves a note. An installer that runs is not cut off; Windows waits, or ends
+// us, and the next start finds the install interrupted.
 void WINAPI NtService::control(DWORD what)
 {
     if (what != SERVICE_CONTROL_STOP && what != SERVICE_CONTROL_SHUTDOWN)

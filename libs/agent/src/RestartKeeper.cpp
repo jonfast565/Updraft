@@ -1,7 +1,8 @@
 #include "updraft/agent/RestartKeeper.h"
 
+#include "updraft/base/LocalDateTime.h"
 #include "updraft/base/LocalTime.h"
-#include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandCodec.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -20,11 +21,12 @@ RestartKeeper::RestartKeeper(io::Scheduler& scheduler, const AgentConfig::Restar
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
-    m_timer.setCallback(
-        [this]
-        {
-            tick();
-        });
+    const auto callback = [this]
+    {
+        tick();
+    };
+
+    m_timer.setCallback(callback);
 }
 
 std::string RestartKeeper::refusal() const
@@ -272,7 +274,8 @@ std::optional<RestartKeeper::Plan> RestartKeeper::parse(const std::string& state
         return std::nullopt;
     }
 
-    const auto limit = Time::parseIso((*o)["limit"].asString()), due = Time::parseIso((*o)["due"].asString());
+    const auto limit = Time::parseIso((*o)["limit"].asString());
+    const auto due = Time::parseIso((*o)["due"].asString());
     Plan p;
     p.id = (*o)["command"].asString();
 

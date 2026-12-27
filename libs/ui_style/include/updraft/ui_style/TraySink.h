@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TraySink.h                                                                          |
+// | Description: Delivers notifications through the system tray icon: native banners on macOS and    |
+// |              Windows, D-Bus on Linux.                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/Export.h"
+#include "updraft/ui_style/Notification.h"
+#include "updraft/ui_style/NotificationSink.h"
 
 #include <QSystemTrayIcon>
 

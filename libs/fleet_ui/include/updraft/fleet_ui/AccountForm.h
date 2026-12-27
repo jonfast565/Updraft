@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AccountForm.h                                                                       |
+// | Description: A new account, or another first password for one: who it is for, and then the       |
+// |              password, once, to hand over.                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/QtFleetClient.h"
 
@@ -8,8 +15,8 @@
 namespace updraft::fleet_ui
 {
 
-// A new account, or another first password for one: who it is for, and then the password, once, to hand over. The password is forgotten
-// with the sheet and is in no notice.
+// A new account, or another first password for one: who it is for, and then the password, once, to hand over. The
+// password is forgotten with the sheet and is in no notice.
 class UPDRAFT_FLEET_UI_EXPORT AccountForm : public QObject
 {
     Q_OBJECT
@@ -111,9 +118,16 @@ private:
     static QString said(const std::string& why);
     QtFleetClient* m_client;
     QStringList m_taken;
-    QString m_id, m_user, m_name, m_password, m_ends, m_refused;
-    int m_role = 0, m_turn = 0;
-    bool m_made = false, m_busy = false;
+    QString m_id;
+    QString m_user;
+    QString m_name;
+    QString m_password;
+    QString m_ends;
+    QString m_refused;
+    int m_role = 0;
+    int m_turn = 0;
+    bool m_made = false;
+    bool m_busy = false;
 };
 
 } // namespace updraft::fleet_ui

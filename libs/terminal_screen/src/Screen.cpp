@@ -1,3 +1,7 @@
+#include "updraft/terminal_screen/Cell.h"
+#include "updraft/terminal_screen/Colour.h"
+#include "updraft/terminal_screen/Key.h"
+#include "updraft/terminal_screen/Modifiers.h"
 #include "updraft/terminal_screen/Screen.h"
 
 #include "Guard.h"
@@ -44,7 +48,14 @@ bool shown(char32_t c)
     return !control && !format;
 }
 
-void append(std::string* out, char32_t c)
+bool blank(const VTermScreenCell& c)
+{
+    return c.chars[0] == 0 && VTERM_COLOR_IS_DEFAULT_BG(&c.bg) && !c.attrs.reverse;
+}
+
+} // namespace
+
+void Screen::append(std::string* out, char32_t c)
 {
     if (c < 0x80)
     {
@@ -72,7 +83,7 @@ void append(std::string* out, char32_t c)
 }
 
 // `s` must be valid UTF-8.
-std::u32string characters(std::string_view s)
+std::u32string Screen::characters(std::string_view s)
 {
     std::u32string out;
 
@@ -94,13 +105,6 @@ std::u32string characters(std::string_view s)
     return out;
 }
 
-bool blank(const VTermScreenCell& c)
-{
-    return c.chars[0] == 0 && VTERM_COLOR_IS_DEFAULT_BG(&c.bg) && !c.attrs.reverse;
-}
-
-} // namespace
-
 class Screen::Impl
 {
 public:
@@ -116,13 +120,12 @@ public:
         };
 
         vterm_set_utf8(vterm, 1);
-        vterm_output_set_callback(
-            vterm,
-            [](const char* s, std::size_t n, void* self)
-            {
-                static_cast<Impl*>(self)->answer({ s, n });
-            },
-            this);
+        const auto l1 = [](const char* s, std::size_t n, void* self)
+        {
+            static_cast<Impl*>(self)->answer({ s, n });
+        };
+
+        vterm_output_set_callback(vterm, l1, this);
         vterm_screen_set_callbacks(screen, &callbacks, this);
         vterm_screen_enable_altscreen(screen, 1);
         setColours();
@@ -131,7 +134,8 @@ public:
 
     ~Impl() { vterm_free(vterm); }
 
-    // The sixteen that programs call by number, made to be read on the terminal's dark background: libvterm's own blue is not.
+    // The sixteen that programs call by number, made to be read on the terminal's dark background: libvterm's own blue
+    // is not.
     void setColours()
     {
         static constexpr std::uint8_t table[16][3] =
@@ -283,8 +287,9 @@ public:
         return c;
     }
 
-    // libvterm keeps margins and the saved cursor over a resize even where the new size does not have them, and then reads
-    // and writes past its lines, or aborts. So the margins go first, as in other terminals, and both cursors move inside.
+    // libvterm keeps margins and the saved cursor over a resize even where the new size does not have them, and then
+    // reads and writes past its lines, or aborts. So the margins go first, as in other terminals, and both cursors move
+    // inside.
     void bringInside(int rows, int cols)
     {
         VTermPos now{ 0, 0 };
@@ -318,14 +323,16 @@ public:
 
     int rows() const
     {
-        int r = 0, c = 0;
+        int r = 0;
+        int c = 0;
         vterm_get_size(vterm, &r, &c);
         return r;
     }
 
     bool raw(std::int64_t line, int col, VTermScreenCell* c) const
     {
-        const std::int64_t i = line - forgotten, row = i - std::int64_t(history.size());
+        const std::int64_t i = line - forgotten;
+        const std::int64_t row = i - std::int64_t(history.size());
 
         if (i < 0 || col < 0)
         {
@@ -364,10 +371,12 @@ public:
     std::deque<Line> history;
     std::size_t cells = 0;
     std::int64_t forgotten = 0;
-    std::string out, title;
+    std::string out;
+    std::string title;
     Guard guard;
     VTermPos at{ 0, 0 };
-    bool cursorShown = true, alternate = false;
+    bool cursorShown = true;
+    bool alternate = false;
     int mouse = VTERM_PROP_MOUSE_NONE;
 };
 
@@ -407,14 +416,16 @@ void Screen::resize(int cols, int rows)
 
 int Screen::cols() const
 {
-    int r = 0, c = 0;
+    int r = 0;
+    int c = 0;
     vterm_get_size(m->vterm, &r, &c);
     return c;
 }
 
 int Screen::rows() const
 {
-    int r = 0, c = 0;
+    int r = 0;
+    int c = 0;
     vterm_get_size(m->vterm, &r, &c);
     return r;
 }

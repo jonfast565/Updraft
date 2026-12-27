@@ -310,7 +310,8 @@ ExternalResult AppImage::Placed::away() const
         return failed("unsafe folder: " + why);
     }
 
-    const std::string kept = area + "/removed", there = kept + "/" + nameOf(application);
+    const std::string kept = area + "/removed";
+    const std::string there = kept + "/" + nameOf(application);
 
     if (!Fs::existsAny(application))
     {

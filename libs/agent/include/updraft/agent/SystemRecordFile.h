@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SystemRecordFile.h                                                                  |
+// | Description: Where the agent writes down what it did about the operating system's settings, and  |
+// |              which system that is.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/model/SystemKeeper.h"

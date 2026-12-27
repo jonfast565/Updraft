@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AssignForm.h                                                                        |
+// | Description: Software of the catalogue for machines: which, for whom, and once or from now on.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CatalogStore.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -8,8 +14,8 @@
 namespace updraft::fleet_ui
 {
 
-// Software of the catalogue for machines: which, for whom, and once or from now on. How many machines that reaches is asked of the fleet server
-// while it is filled in, and stands on the button. Nobody is chosen to start with.
+// Software of the catalogue for machines: which, for whom, and once or from now on. How many machines that reaches is
+// asked of the fleet server while it is filled in, and stands on the button. Nobody is chosen to start with.
 class UPDRAFT_FLEET_UI_EXPORT AssignForm : public QObject
 {
     Q_OBJECT
@@ -81,6 +87,8 @@ signals:
     void finished(qint64 id);
 
 private:
+    static QString q(const std::string& s);
+
     fleet::MachineSelector target() const;
     void touched(); // what it is for may have changed: counts again
     void count();
@@ -88,15 +96,23 @@ private:
     ConsoleCore* m_core;
     CatalogStore* m_store;
     PickModel m_packages;
-    SelectorModel m_include, m_except;
+    SelectorModel m_include;
+    SelectorModel m_except;
     QTimer m_soon;
-    QString m_collection, m_refused, m_problem;
+    QString m_collection;
+    QString m_refused;
+    QString m_problem;
     QStringList m_reached;
     fleet::MachineSelector m_counted; // what the count is for
-    int m_undetermined = 0, m_turn = 0;
+    int m_undetermined = 0;
+    int m_turn = 0;
     Kind m_kind = Nobody;
-    bool m_open = false, m_known = false, m_sending = false, m_leavesOut = false, m_standing = false,
-         m_required = false;
+    bool m_open = false;
+    bool m_known = false;
+    bool m_sending = false;
+    bool m_leavesOut = false;
+    bool m_standing = false;
+    bool m_required = false;
 };
 
 } // namespace updraft::fleet_ui

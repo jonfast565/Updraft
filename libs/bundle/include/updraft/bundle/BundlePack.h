@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BundlePack.h                                                                        |
+// | Description: The archive of a collect command: <entry>/<file> in a tar with a list (bundle.json) |
+// |              in front.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/bundle/Export.h"
@@ -11,8 +18,9 @@
 namespace updraft::bundle
 {
 
-// The archive of a collect command: <entry>/<file> in a tar with a list (bundle.json) in front. Only the format: whoever uses it finds and
-// reads the files (BundleMaker on the agent, legacy::Collector on old systems) and compresses what is written.
+// The archive of a collect command: <entry>/<file> in a tar with a list (bundle.json) in front. Only the format:
+// whoever uses it finds and reads the files (BundleMaker on the agent, legacy::Collector on old systems) and compresses
+// what is written.
 class UPDRAFT_BUNDLE_EXPORT BundlePack
 {
 public:
@@ -21,7 +29,8 @@ public:
 
     struct File
     {
-        std::string name, data;
+        std::string name;
+        std::string data;
         std::int64_t size = 0;
     }; // `size`: of the whole file, when `data` is only its end
 

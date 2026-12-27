@@ -1,5 +1,7 @@
 #include "updraft/legacy/NtRights.h"
 
+#include "Ace.h"
+
 #include <optional>
 #include <vector>
 
@@ -21,22 +23,9 @@ constexpr std::uint32_t kGenericRead = 0x80000000;
 constexpr std::uint32_t kGenericAll = 0x10000000;
 constexpr std::size_t kHead = 20;
 constexpr std::size_t kListHead = 8;
-constexpr std::size_t kAceHead = 8;
 constexpr std::uint16_t kListThere = 0x0004;
 constexpr std::uint16_t kShut = 0x1000;
 constexpr std::uint16_t kInOnePiece = 0x8000;
-
-std::string little(std::uint32_t n, int bytes)
-{
-    std::string out;
-
-    for (int i = 0; i < bytes; ++i)
-    {
-        out += char(n >> (8 * i) & 0xff);
-    }
-
-    return out;
-}
 
 std::optional<std::uint32_t> number(Bytes b, std::size_t at, int bytes)
 {
@@ -55,26 +44,11 @@ std::optional<std::uint32_t> number(Bytes b, std::size_t at, int bytes)
     return n;
 }
 
-struct Ace
-{
-    static constexpr int kAllowed = 0;
-    static constexpr int kDenied = 1;
-    static constexpr int kOnlyBelow = 8; // it is for what is in a folder, not for this
-    int type = 0, flags = 0;
-    std::uint32_t mask = 0;
-    Bytes who;
-
-    static std::string allow(Bytes sid, std::uint32_t mask)
-    {
-        return little(kAllowed, 2) + little(std::uint32_t(kAceHead + sid.size()), 2) + little(mask, 4) +
-               std::string(sid);
-    }
-};
-
 // nullopt: it can't be read, or everybody may do everything.
 std::optional<std::vector<Ace>> listOf(Bytes d)
 {
-    const auto flags = number(d, 2, 2), at = number(d, 16, 4);
+    const auto flags = number(d, 2, 2);
+    const auto at = number(d, 16, 4);
 
     if (!flags || !at || !(*flags & kListThere) || !(*flags & kInOnePiece) || *at < kHead)
     {
@@ -93,22 +67,24 @@ std::optional<std::vector<Ace>> listOf(Bytes d)
     std::size_t next = std::size_t(*at) + kListHead;
     for (std::uint32_t i = 0; i < *count; ++i)
     {
-        const auto type = number(d, next, 1), flag = number(d, next + 1, 1), size = number(d, next + 2, 2),
-                   mask = number(d, next + 4, 4);
+        const auto type = number(d, next, 1);
+        const auto flag = number(d, next + 1, 1);
+        const auto size = number(d, next + 2, 2);
+        const auto mask = number(d, next + 4, 4);
 
-        if (!type || !flag || !size || !mask || *size <= kAceHead || d.size() - next < *size)
+        if (!type || !flag || !size || !mask || *size <= Ace::kAceHead || d.size() - next < *size)
         {
             return std::nullopt;
         }
 
-        all.push_back({ int(*type), int(*flag), *mask, d.substr(next + kAceHead, *size - kAceHead) });
+        all.push_back({ int(*type), int(*flag), *mask, d.substr(next + Ace::kAceHead, *size - Ace::kAceHead) });
         next += *size;
     }
 
     return all;
 }
 
-} // namespace
+}
 
 std::string NtRights::make(Readers who, bool shut)
 {
@@ -120,10 +96,11 @@ std::string NtRights::make(Readers who, bool shut)
     }
 
     const std::uint32_t count = who != Readers::Admins ? 3 : 2;
-    const std::string list =
-        little(2, 2) + little(std::uint32_t(kListHead + entries.size()), 2) + little(count, 2) + little(0, 2) + entries;
+    const std::string list = Ace::little(2, 2) + Ace::little(std::uint32_t(kListHead + entries.size()), 2) +
+                             Ace::little(count, 2) + Ace::little(0, 2) + entries;
     const auto flags = std::uint32_t(kInOnePiece | kListThere | (shut ? kShut : 0));
-    return little(1, 2) + little(flags, 2) + little(0, 4) + little(0, 4) + little(0, 4) + little(kHead, 4) + list;
+    return Ace::little(1, 2) + Ace::little(flags, 2) + Ace::little(0, 4) + Ace::little(0, 4) + Ace::little(0, 4) +
+           Ace::little(kHead, 4) + list;
 }
 
 bool NtRights::fits(Readers who, Bytes descriptor)

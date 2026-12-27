@@ -1,32 +1,44 @@
-// The Windows part of AccountSystem: the local accounts, and who is in Administrators, a group found by its SID because its name is translated.
+#include "NetList.h"
+#include "WindowsAccounts.h"
 #ifdef _WIN32
+#include "updraft/agent/AccountSystem.h"
+#include "updraft/base/Text.h"
+#endif
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
 #include <lm.h>
 #include <sddl.h>
-
-#include "updraft/agent/AccountSystem.h"
-#include "updraft/base/Text.h"
-
 #include <chrono>
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
+#endif
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+// The Windows part of AccountSystem: the local accounts, and who is in Administrators, a group found by its SID because
+// its name is translated.
+
+#endif
+#endif
 namespace updraft::agent
 {
 
+#ifdef _WIN32
 using Is = AccountReport::Is;
 using Op = fleet::AccountChange::Op;
 using Fixed = AccountReport::Fixed;
+#endif
 
 namespace
 {
 
+#ifdef _WIN32
 std::string narrow(const wchar_t* s)
 {
     return s ? base::Text::fromUtf16(std::u16string(reinterpret_cast<const char16_t*>(s))) : std::string();
@@ -37,35 +49,6 @@ std::wstring wide(const std::string& s)
     const std::u16string u = base::Text::toUtf16(s);
     return std::wstring(u.begin(), u.end());
 }
-
-// What a Net function gave, freed with it.
-template <class T>
-class NetList
-{
-public:
-    ~NetList()
-    {
-        if (m_data)
-        {
-            NetApiBufferFree(m_data);
-        }
-    }
-
-    NetList() = default;
-    NetList(const NetList&) = delete;
-    NetList& operator=(const NetList&) = delete;
-
-    LPBYTE* into() { return reinterpret_cast<LPBYTE*>(&m_data); }
-
-    const T* begin() const { return m_data; }
-
-    const T* end() const { return m_data ? m_data + count : nullptr; }
-
-    DWORD count = 0;
-
-private:
-    T* m_data = nullptr;
-};
 
 std::string problemOf(NET_API_STATUS s)
 {
@@ -90,9 +73,12 @@ std::string sidText(PSID sid)
 std::wstring administrators()
 {
     BYTE sid[SECURITY_MAX_SID_SIZE];
-    DWORD size = sizeof sid, name = 256, domain = 256;
-    wchar_t called[256], where[256];
+    DWORD size = sizeof sid;
+    DWORD name = 256;
+    DWORD domain = 256;
+    wchar_t called[256];
 
+    wchar_t where[256];
     SID_NAME_USE use;
     if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size) ||
         !LookupAccountSidW(nullptr, sid, called, &name, where, &domain, &use))
@@ -115,7 +101,8 @@ std::optional<std::vector<BYTE>> sidOf(const std::wstring& account)
 
     std::vector<BYTE> sid(SECURITY_MAX_SID_SIZE);
 
-    DWORD size = DWORD(sid.size()), domain = 256;
+    DWORD size = DWORD(sid.size());
+    DWORD domain = 256;
     wchar_t where[256];
     SID_NAME_USE use;
     // with the computer's name, so that an account of its domain is never meant
@@ -183,13 +170,11 @@ bool domainController()
     return (info.begin()->sv101_type & (SV_TYPE_DOMAIN_CTRL | SV_TYPE_DOMAIN_BAKCTRL)) != 0;
 }
 
-class WindowsAccounts : public AccountSystem
-{
-public:
-    AccountReport read() override;
-    std::string apply(const Change& c) override;
-};
+#endif
 
+}
+
+#ifdef _WIN32
 AccountReport WindowsAccounts::read()
 {
     AccountReport out;
@@ -281,13 +266,11 @@ std::string WindowsAccounts::apply(const Change& c)
     return problemOf(NetUserSetInfo(nullptr, name.c_str(), 1008, reinterpret_cast<LPBYTE>(&flags), nullptr));
 }
 
-} // namespace
-
 std::unique_ptr<AccountSystem> AccountSystem::host(const Cancelled&)
 {
     return std::make_unique<WindowsAccounts>();
 }
 
-} // namespace updraft::agent
-
 #endif
+
+} // namespace updraft::agent

@@ -1,4 +1,5 @@
 #include "updraft/uds/EnvSnippet.h"
+
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 
@@ -15,7 +16,9 @@ namespace
 
 constexpr std::string_view kModelPrefix = "# updraft-model: ";
 
-std::vector<std::string> strings(const Json& a)
+} // namespace
+
+std::vector<std::string> EnvSnippet::strings(const Json& a)
 {
     std::vector<std::string> out;
 
@@ -27,7 +30,7 @@ std::vector<std::string> strings(const Json& a)
     return out;
 }
 
-Json array(const std::vector<std::string>& v)
+Json EnvSnippet::array(const std::vector<std::string>& v)
 {
     Json::Array a;
 
@@ -39,14 +42,12 @@ Json array(const std::vector<std::string>& v)
     return Json(std::move(a));
 }
 
-std::string pathLine(const std::string& dir, bool first)
+std::string EnvSnippet::pathLine(const std::string& dir, bool first)
 {
     const std::string path = first ? "\"$__updraft_d:$PATH\"" : "\"$PATH:$__updraft_d\"";
     return "__updraft_d=" + Text::shellQuote(dir) + "; case \":$PATH:\" in *\":$__updraft_d:\"*) ;; *) PATH=" + path +
            " ;; esac\n";
 }
-
-} // namespace
 
 bool EnvSnippet::hasPath(const std::string& dir) const
 {

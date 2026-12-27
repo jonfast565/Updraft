@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ReportOutbox.h                                                                      |
+// | Description: The fleet-report outbox: records wait in a store until the report server takes      |
+// |              them.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/base/Json.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
 
 #include <cstdint>
 #include <functional>
@@ -32,7 +40,8 @@ public:
 
     struct Settings
     {
-        std::string url, userAgent;
+        std::string url;
+        std::string userAgent;
         bool commands = false; // take fleet commands from the same exchange
     };
 
@@ -82,7 +91,9 @@ private:
     Hooks m_hooks;
     int m_begun = 0;
     bool m_newConnections = false;
-    bool m_inFlight = false, m_again = false, m_retried = false;
+    bool m_inFlight = false;
+    bool m_again = false;
+    bool m_retried = false;
 };
 
 } // namespace updraft::agent

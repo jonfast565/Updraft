@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BlockDevices.h                                                                      |
+// | Description: Tells from /sys/block whether what is stored on a Linux block device is encrypted   |
+// |              with LUKS.                                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Whether what is stored on a Linux block device is encrypted with LUKS, from /sys/block: a device is when it is a LUKS
 // mapping, or when every device it is built on is (LVM on LUKS, RAID of LUKS members).

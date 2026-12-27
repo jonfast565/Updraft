@@ -1,7 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupLook.h                                                                         |
+// | Description: A setup window for a package, driven as a person would by what is on screen.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A setup window for a package, driven as a person would: by what is on screen, found by objectName.
-#include "QuickLook.h"
 #include "QtTestUtil.h"
+#include "QuickLook.h"
 
 #include "updraft/setup_ui/SetupWindow.h"
 

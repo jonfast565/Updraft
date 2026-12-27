@@ -1,8 +1,11 @@
 #include "updraft/boot_net/DnsmasqRunner.h"
 
+#include "updraft/boot_net/Problem.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/boot_net/DnsmasqConfig.h"
 
 #include <algorithm>
 #include <atomic>
@@ -51,22 +54,25 @@ public:
 
     void start()
     {
-        m_thread = std::thread(
-            [this]
-            {
-                loop();
-            });
+        const auto work = [this]
+        {
+            loop();
+        };
+
+        m_thread = std::thread(work);
     }
 
-    // Whether it stopped within `time` of its first start, and what it said last: a port that is taken shows there and not in --test.
+    // Whether it stopped within `time` of its first start, and what it said last: a port that is taken shows there and
+    // not in --test.
     std::string stoppedWithin(std::chrono::milliseconds time)
     {
         std::unique_lock lock(m_mutex);
-        m_stopped.wait_for(lock, time,
-                           [this]
-                           {
-                               return !m_firstStop.empty();
-                           });
+        const auto l1 = [this]
+        {
+            return !m_firstStop.empty();
+        };
+
+        m_stopped.wait_for(lock, time, l1);
         return m_firstStop;
     }
 
@@ -95,11 +101,12 @@ private:
 
             stops.push_back(Clock::now());
             noteStop(outcome);
-            std::erase_if(stops,
-                          [](Clock::time_point t)
-                          {
-                              return Clock::now() - t > std::chrono::minutes(5);
-                          });
+            const auto matches = [](Clock::time_point t)
+            {
+                return Clock::now() - t > std::chrono::minutes(5);
+            };
+
+            std::erase_if(stops, matches);
 
             if (stops.size() >= 5)
             {
@@ -157,9 +164,11 @@ private:
         return r.started ? "exit code " + std::to_string(r.exitCode) : r.error;
     }
 
-    std::string m_program, m_conf;
+    std::string m_program;
+    std::string m_conf;
     std::chrono::milliseconds m_pause;
-    std::function<void(std::string)> m_onLine, m_onGiveUp;
+    std::function<void(std::string)> m_onLine;
+    std::function<void(std::string)> m_onGiveUp;
     std::string m_lastLine; // of its log; the thread's own
     std::mutex m_mutex;
     std::condition_variable m_stopped;
@@ -280,22 +289,23 @@ Problem DnsmasqRunner::run()
         return { "dnsmasq", "dnsmasq refused its config: " + checked.output + checked.error };
     }
 
-    m_supervisor = std::make_unique<Supervisor>(
-        program, configPath(), m_o.pause,
-        [this](const std::string& line)
+    const auto l1 = [this](const std::string& line)
+    {
+        if (const auto lease = DnsmasqConfig::leaseFromLog(line); lease && m_events.lease)
         {
-            if (const auto lease = DnsmasqConfig::leaseFromLog(line); lease && m_events.lease)
-            {
-                m_events.lease(*lease);
-            }
-        },
-        [this](const std::string& why)
+            m_events.lease(*lease);
+        }
+    };
+
+    const auto l2 = [this](const std::string& why)
+    {
+        if (m_events.gaveUp)
         {
-            if (m_events.gaveUp)
-            {
-                m_events.gaveUp({ "dnsmasq", why });
-            }
-        });
+            m_events.gaveUp({ "dnsmasq", why });
+        }
+    };
+
+    m_supervisor = std::make_unique<Supervisor>(program, configPath(), m_o.pause, l1, l2);
     m_supervisor->start();
 
     if (const std::string why = m_supervisor->stoppedWithin(m_o.settle); !why.empty())

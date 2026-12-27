@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CommandDrafts.h                                                                     |
+// | Description: Commands that an AI client proposed, for a person to sign.                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -6,20 +12,23 @@
 #include <optional>
 #include <string>
 
-// Commands that an AI client proposed, for a person to sign. Nothing here ever reaches a machine: whoever signs makes a new command of one and
-// sends that. Its script can be read here only as long as the draft waits.
+// Commands that an AI client proposed, for a person to sign. Nothing here ever reaches a machine: whoever signs makes a
+// new command of one and sends that. Its script can be read here only as long as the draft waits.
 //
-//   GET  /admin/drafts                {"drafts":[{"id", "made", "until", "by", "reason", "payload"}]}   those that wait, the oldest first
-//   POST /admin/drafts                {"command":{...}, "reason", "valid_minutes"} -> {"id"}
-//   GET  /admin/drafts/<id>           {"state": "waiting", "sent", "declined" or "expired", "command": id of what was sent}   for whoever made it
-//   POST /admin/drafts/<id>/decline
+//   GET  /admin/drafts                {"drafts":[{"id", "made", "until", "by", "reason", "payload"}]}   those that
+//   wait, the oldest first POST /admin/drafts                {"command":{...}, "reason", "valid_minutes"} -> {"id"}
+//   GET  /admin/drafts/<id>           {"state": "waiting", "sent", "declined" or "expired", "command": id of what was
+//   sent}   for whoever made it POST /admin/drafts/<id>/decline
 //   POST /admin/drafts/<id>/sent      {"command": "<id>"}   said by the console that signed it
 class CommandDrafts
 {
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
-    static constexpr int kMaxWaiting = 100, kDays = 7, kKeptDays = 30, kMaxReason = 1000;
+    static constexpr int kMaxWaiting = 100;
+    static constexpr int kDays = 7;
+    static constexpr int kKeptDays = 30;
+    static constexpr int kMaxReason = 1000;
 
     explicit CommandDrafts(updraft::db::Database& db)
         : m_db(db)

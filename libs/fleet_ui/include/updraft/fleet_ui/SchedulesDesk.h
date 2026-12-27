@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SchedulesDesk.h                                                                     |
+// | Description: The scripts that run by themselves (GET /admin/schedules): when, where, how they    |
+// |              went, and pausing, resuming or stopping them on all of their machines or on those   |
+// |              that are ticked.                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/TaskSchedule.h"
 #include "updraft/fleet_ui/CommandsDesk.h"
@@ -9,8 +17,8 @@
 namespace updraft::fleet_ui
 {
 
-// The scripts that run by themselves (GET /admin/schedules): when, where, how they went, and pausing, resuming or stopping them on all of
-// their machines or on those that are ticked. It asks the server only while it is on screen.
+// The scripts that run by themselves (GET /admin/schedules): when, where, how they went, and pausing, resuming or
+// stopping them on all of their machines or on those that are ticked. It asks the server only while it is on screen.
 class UPDRAFT_FLEET_UI_EXPORT SchedulesDesk : public QObject
 {
     Q_OBJECT
@@ -142,6 +150,9 @@ private:
         bool known = false;
     };
 
+    static QString shortly(const QDateTime& t);
+    static QString shortly(const QString& iso);
+
     void watch();
     void poll();
     void fetchList(bool ended);
@@ -166,15 +177,28 @@ private:
     ConsoleCore* m_core;
     LiveTimer m_timer;
     OutputFeed m_feed;
-    RowsModel m_list, m_facts, m_runs, m_machines;
+    RowsModel m_list;
+    RowsModel m_facts;
+    RowsModel m_runs;
+    RowsModel m_machines;
     mutable QHash<QString, std::optional<Read>> m_times; // each is worked out once
-    Answer m_active, m_over;
-    QJsonArray m_runRows, m_machineRows;
+    Answer m_active;
+    Answer m_over;
+    QJsonArray m_runRows;
+    QJsonArray m_machineRows;
     QSet<QString> m_marked;
-    QString m_search, m_chosen, m_run, m_problem, m_detailProblem;
+    QString m_search;
+    QString m_chosen;
+    QString m_run;
+    QString m_problem;
+    QString m_detailProblem;
     QDateTime m_asOf;
-    bool m_onScreen = false, m_withEnded = false, m_detailKnown = false;
-    int m_tab = Runs, m_round = 0, m_detailRound = 0;
+    bool m_onScreen = false;
+    bool m_withEnded = false;
+    bool m_detailKnown = false;
+    int m_tab = Runs;
+    int m_round = 0;
+    int m_detailRound = 0;
 };
 
 } // namespace updraft::fleet_ui

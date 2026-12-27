@@ -1,5 +1,8 @@
 #include "updraft/uds/SystemRules.h"
 
+#include "updraft/uds/FirewallRule.h"
+#include "updraft/uds/TaskDef.h"
+
 #include "updraft/uds/Strings.h"
 
 #include "updraft/base/Process.h"
@@ -15,8 +18,16 @@ using base::Text;
 namespace
 {
 
+int digitsAt(const std::string& s, std::size_t at) // "HH:MM" parts; validTime has checked the shape
+{
+    int n = 0;
+    return Text::fixedDigits(s, at, 2, &n) ? n : 0;
+}
+
+} // namespace
+
 // QDir::toNativeSeparators: backslashes on a Windows host only (the commands run on the host that builds them).
-std::string nativePath(std::string p)
+std::string SystemRules::nativePath(std::string p)
 {
 #ifdef _WIN32
     for (char& c : p)
@@ -31,7 +42,7 @@ std::string nativePath(std::string p)
     return p;
 }
 
-std::string upperAscii(std::string s)
+std::string SystemRules::upperAscii(std::string s)
 {
     for (char& c : s)
     {
@@ -44,12 +55,12 @@ std::string upperAscii(std::string s)
     return s;
 }
 
-bool isBlank(const std::string& s)
+bool SystemRules::isBlank(const std::string& s)
 {
     return Text::trimmedUnicode(s).empty();
 }
 
-std::vector<std::string> argvOf(const TaskDef& t)
+std::vector<std::string> SystemRules::argvOf(const TaskDef& t)
 {
     std::vector<std::string> v{ t.command };
 
@@ -64,22 +75,15 @@ std::vector<std::string> argvOf(const TaskDef& t)
     return v;
 }
 
-bool installed(const char* tool)
+bool SystemRules::installed(const char* tool)
 {
     return !base::Process::findExecutable(tool).empty();
 }
 
-int digitsAt(const std::string& s, std::size_t at) // "HH:MM" parts; validTime has checked the shape
-{
-    int n = 0;
-    return Text::fixedDigits(s, at, 2, &n) ? n : 0;
-}
-
-} // namespace
-
 bool SystemRules::validTime(const std::string& t)
 {
-    int h = 0, m = 0;
+    int h = 0;
+    int m = 0;
     return t.size() == 5 && t[2] == ':' && Text::fixedDigits(t, 0, 2, &h) && Text::fixedDigits(t, 3, 2, &m) &&
            h <= 23 && m <= 59;
 }
@@ -174,7 +178,8 @@ std::string SystemRules::haikuJob(const std::string& name, const std::vector<std
         return {};
     }
 
-    // Haiku (beta 6) hands a job its own path again as the first argument. env takes that for the program to run, itself, and then runs ours.
+    // Haiku (beta 6) hands a job its own path again as the first argument. env takes that for the program to run,
+    // itself, and then runs ours.
     std::string line = " \"/bin/env\" \"HOME=/boot/home\""; // the one user's; a job gets none
 
     for (const std::string& word : argv)

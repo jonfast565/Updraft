@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachineList.h"
+
 #include "updraft/fleet_ui/FleetHealth.h"
 
 #include <algorithm>
@@ -138,7 +139,8 @@ void MachineList::toggle(const QString& id)
 
 void MachineList::extendTo(const QString& id)
 {
-    const int from = rowOf(m_anchor), to = rowOf(id);
+    const int from = rowOf(m_anchor);
+    const int to = rowOf(id);
 
     if (from < 0)
     {

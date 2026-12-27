@@ -9,24 +9,27 @@ namespace updraft::terminal_screen
 namespace
 {
 
-constexpr char kEscape = '\x1b', kCancel = '\x18', kSubstitute = '\x1a', kBell = '\x07';
+constexpr char kEscape = '\x1b';
+constexpr char kCancel = '\x18';
+constexpr char kSubstitute = '\x1a';
+constexpr char kBell = '\x07';
 
-bool controlCharacter(char c)
+} // namespace
+
+bool Guard::controlCharacter(char c)
 {
     return (unsigned char)(c) < 0x20 || c == '\x7f';
 }
 
-bool finalByte(char c)
+bool Guard::finalByte(char c)
 {
     return c >= 0x40 && c <= 0x7e;
 }
 
-bool digit(char c)
+bool Guard::digit(char c)
 {
     return c >= '0' && c <= '9';
 }
-
-} // namespace
 
 std::string Guard::pass(std::string_view output, int cols)
 {
@@ -175,7 +178,9 @@ void Guard::control(char c)
 bool Guard::bounded(std::string* parameters)
 {
     std::string out;
-    std::size_t i = 0, values = 1, digits = 0;
+    std::size_t i = 0;
+    std::size_t values = 1;
+    std::size_t digits = 0;
     const std::string& p = *parameters;
 
     for (; i < p.size() && p[i] >= '<' && p[i] <= '?'; ++i)
@@ -209,11 +214,12 @@ bool Guard::bounded(std::string* parameters)
 
     const std::string rest = p.substr(i);
 
-    if (rest.size() > 2 || std::any_of(rest.begin(), rest.end(),
-                                       [](char c)
-                                       {
-                                           return c < 0x20 || c > 0x2f;
-                                       }))
+    const auto matches = [](char c)
+    {
+        return c < 0x20 || c > 0x2f;
+    };
+
+    if (rest.size() > 2 || std::ranges::any_of(rest, matches))
     {
         return false;
     }
@@ -239,7 +245,7 @@ void Guard::finishControl(char final)
         return;
     }
 
-    if (!std::all_of(p.begin(), p.end(), digit))
+    if (!std::ranges::all_of(p, digit))
     {
         return;
     }

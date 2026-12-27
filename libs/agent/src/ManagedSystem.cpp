@@ -1,135 +1,17 @@
 #include "updraft/agent/ManagedSystem.h"
 
 #include "updraft/agent/LaunchdMachine.h"
-#include "updraft/manage/ProcessTable.h"
 #include "updraft/agent/SystemdMachine.h"
+#include "updraft/agent/SystemTools.h"
 #include "updraft/base/Text.h"
-
-#include <algorithm>
-#include <iterator>
-#include <thread>
-#include <utility>
+#include "updraft/manage/Limits.h"
+#include "updraft/manage/ProcessTable.h"
 
 namespace updraft::agent
 {
 
 using base::Process;
 using base::Text;
-
-namespace
-{
-
-// Lines out of pieces; one that never ends is dropped, not kept.
-class LineReader
-{
-public:
-    static constexpr std::size_t kLongest = 1024 * 1024;
-
-    explicit LineReader(const SystemTools::Line& line)
-        : m_line(line)
-    {}
-
-    void add(std::string_view piece)
-    {
-        for (std::size_t end; (end = piece.find('\n')) != std::string_view::npos; piece.remove_prefix(end + 1))
-        {
-            m_held.append(piece.substr(0, end));
-
-            if (!m_tooLong && !m_held.empty())
-            {
-                m_line(m_held);
-            }
-
-            m_held.clear();
-            m_tooLong = false;
-        }
-
-        if (m_held.size() + piece.size() > kLongest)
-        {
-            m_tooLong = true;
-        }
-
-        if (m_tooLong)
-        {
-            m_held.clear();
-        }
-        else
-        {
-            m_held.append(piece);
-        }
-    }
-
-private:
-    const SystemTools::Line& m_line;
-    std::string m_held;
-    bool m_tooLong = false;
-};
-
-Process::Options toolOptions()
-{
-    Process::Options o;
-    o.timeoutMs = 60 * 1000;
-    o.maxOutput = 32 * 1024 * 1024;
-    o.workingDir = "/";
-    o.processGroup = true;
-    base::Environment env; // nothing of the agent's own; plain English output
-    env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
-    env.insert("LC_ALL", "C");
-    env.insert("SYSTEMD_COLORS", "0");
-    env.insert("SYSTEMD_PAGER", "");
-    o.environment = env;
-    return o;
-}
-
-} // namespace
-
-SystemTools SystemTools::real(manage::Machine::Stopped stopped)
-{
-    SystemTools t;
-    t.run = [stopped](const std::string& program, const std::vector<std::string>& args)
-    {
-        Process::Options o = toolOptions();
-        o.cancelled = stopped;
-        return Process::run(program, args, o);
-    };
-
-    t.stream = [](const std::string& program, const std::vector<std::string>& args, const Line& line,
-                  const std::function<void()>& quiet, const std::function<bool()>& stop)
-    {
-        Process::Options o = toolOptions();
-        o.timeoutMs = 9 * 60 * 60 * 1000; // longer than any session: `stop` ends it
-        o.maxOutput = 0;
-        o.mergeStderr = false;
-        o.discardStderr = true;
-        o.cancelled = stop;
-        LineReader reader(line);
-        o.onOutput = [&](std::string_view piece)
-        {
-            if (stop())
-            {
-                return;
-            }
-
-            reader.add(piece);
-            quiet();
-        };
-
-        return Process::run(program, args, o);
-    };
-
-    t.pause = [stopped](std::chrono::milliseconds ms)
-    {
-        for (; ms.count() > 0 && !stopped(); ms -= std::chrono::milliseconds(50))
-        {
-            std::this_thread::sleep_for(std::min(ms, std::chrono::milliseconds(50)));
-        }
-    };
-
-    t.processes = &manage::ProcessTable::list;
-    t.end = &manage::ProcessTable::end;
-    t.self = std::uint64_t(Process::currentPid());
-    return t;
-}
 
 manage::Machine::Found<manage::Process> ManagedSystem::processes()
 {
@@ -302,11 +184,14 @@ manage::Machine::Make ManagedSystem::here()
 #endif
     };
 }
-#elif !defined(_WIN32)
+
+#endif
+#if !(defined(__linux__) || defined(__APPLE__)) && (!defined(_WIN32))
 manage::Machine::Make ManagedSystem::here()
 {
     return {};
 }
+
 #endif
 
 } // namespace updraft::agent

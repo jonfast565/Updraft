@@ -8,12 +8,13 @@ namespace updraft::fleet_ui
 ApproveDesk::ApproveDesk(QObject* parent)
     : QObject(parent)
 {
-    connect(&m_key, &packager_ui::KeyModel::changed, this,
-            [this]
-            {
-                m_problem.clear();
-                emit changed();
-            });
+    const auto onChanged = [this]
+    {
+        m_problem.clear();
+        emit changed();
+    };
+
+    connect(&m_key, &packager_ui::KeyModel::changed, this, onChanged);
 }
 
 void ApproveDesk::ask(const ApprovalQuestion& question, ApprovalQuestion::Answer answer)
@@ -70,7 +71,8 @@ void ApproveDesk::approve()
     const keys::KeyRef key = byServer() ? keys::KeyRef() : m_key.key();
 
     if (const QString why = byServer() || !m_key.ready() ? QString() : m_key.accepted(); !why.isEmpty())
-    { // it was to be remembered, and could not be
+    {
+        // it was to be remembered, and could not be
         m_problem = why;
         return emit changed();
     }
@@ -83,34 +85,6 @@ void ApproveDesk::approve()
 void ApproveDesk::close()
 {
     m_answer = {};
-}
-
-int SureDesk::ask(const SureQuestion& question, std::function<void()> yes)
-{
-    m_question = question;
-    m_yes = std::move(yes);
-    const int number = ++m_number;
-    emit asked();
-    return number;
-}
-
-void SureDesk::takeBack(int number)
-{
-    if (number != m_number || !m_yes)
-    {
-        return;
-    }
-
-    close();
-    emit takenBack();
-}
-
-void SureDesk::yes()
-{
-    if (const auto then = std::exchange(m_yes, {}))
-    {
-        then();
-    }
 }
 
 } // namespace updraft::fleet_ui

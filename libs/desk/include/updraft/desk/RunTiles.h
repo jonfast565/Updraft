@@ -1,22 +1,29 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RunTiles.h                                                                          |
+// | Description: Lossless pictures that a computer of 1990 can make with a few kilobytes of memory:  |
+// |              64x64 tiles, each on its own, without a compression library.                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/desk/Codec.h"
+#include "updraft/desk/Export.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <string>
-#include <vector>
 
 namespace updraft::desk
 {
 
-// Lossless pictures that a computer of 1990 can make with a few kilobytes of memory: 64x64 tiles, each on its own, without a
-// compression library. Data is one tile after the other, numbers in little-endian, tile numbers rising:
+// Lossless pictures that a computer of 1990 can make with a few kilobytes of memory: 64x64 tiles, each on its own,
+// without a compression library. Data is one tile after the other, numbers in little-endian, tile numbers rising:
 //
 //   u32 tile   u16 colours   colours x (red, green, blue)   steps
 //
-// `colours` is 1 to 256, and pixels are numbers of the list in 0, 1, 2, 4 or 8 bits, whatever the list needs; or 0, and pixels are red,
-// green, blue. A tile of one colour has no steps. Else they give its pixels in reading order, exactly as many as it has:
+// `colours` is 1 to 256, and pixels are numbers of the list in 0, 1, 2, 4 or 8 bits, whatever the list needs; or 0, and
+// pixels are red, green, blue. A tile of one colour has no steps. Else they give its pixels in reading order, exactly
+// as many as it has:
 //
 //   00nnnnnn   n+1 pixels follow, packed from the highest bit, the last byte filled with zeros
 //   01nnnnnn   one pixel follows (a whole byte, or three), n+2 times
@@ -50,17 +57,6 @@ private:
     std::array<std::uint8_t, kPixels> m_numbers{};
     std::array<std::int16_t, 1024> m_find{};
     std::size_t m_count = 0;
-};
-
-class UPDRAFT_DESK_EXPORT RunTilesDecoder final : public Decoder
-{
-public:
-    RunTilesDecoder();
-    ~RunTilesDecoder() override;
-    ImagePtr decode(const Packet& p, std::string* err) override;
-
-private:
-    std::shared_ptr<Picture> m_picture;
 };
 
 } // namespace updraft::desk

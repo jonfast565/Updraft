@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NearbyPass.h                                                                        |
+// | Description: How a machine shows another one at its site that both are of the same fleet: its    |
+// |              certificate, and its signature over what it asks for.                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/base/Time.h"
@@ -10,12 +17,13 @@
 namespace updraft::agent
 {
 
-// How a machine shows another one at its site that both are of the same fleet: its certificate, and its signature over what it asks for.
+// How a machine shows another one at its site that both are of the same fleet: its certificate, and its signature over
+// what it asks for.
 //
 //   Authorization: Updraft-Nearby <certificate, base64url>.<seconds since 1970>.<signature, base64url>
 //
-// The certificate counts when a fleet server of the trust file issued it. A header that somebody overheard is good for the same package for
-// a few minutes, and whoever overheard it saw that package go by.
+// The certificate counts when a fleet server of the trust file issued it. A header that somebody overheard is good for
+// the same package for a few minutes, and whoever overheard it saw that package go by.
 class UPDRAFT_AGENT_EXPORT NearbyPass
 {
 public:

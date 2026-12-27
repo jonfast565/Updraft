@@ -11,15 +11,12 @@ namespace updraft::sealed_script
 using base::Json;
 using certs::EnrolledMachine;
 
-namespace
+bool Recipients::has(const std::vector<std::string>& list, const std::string& x)
 {
-
-bool has(const std::vector<std::string>& list, const std::string& x)
-{
-    return std::find(list.begin(), list.end(), x) != list.end();
+    return std::ranges::find(list, x) != list.end();
 }
 
-bool targeted(const fleet::CommandTarget& t, const Json& m)
+bool Recipients::targeted(const fleet::CommandTarget& t, const Json& m)
 {
     if (t.all || has(t.machines, m["id"].asString()))
     {
@@ -27,31 +24,33 @@ bool targeted(const fleet::CommandTarget& t, const Json& m)
     }
 
     const auto& groups = m["host_groups"].array();
-    return std::any_of(groups.begin(), groups.end(),
-                       [&](const Json& g)
-                       {
-                           return has(t.groups, g.asString());
-                       });
+    const auto matches = [&](const Json& g)
+    {
+        return has(t.groups, g.asString());
+    };
+
+    return std::ranges::any_of(groups, matches);
 }
 
-std::string nameOf(const Json& m)
+std::string Recipients::nameOf(const Json& m)
 {
     const std::string name = MachineName::reported(m);
     return name.empty() ? MachineName::unnamed(m["id"].asString()) : name;
 }
 
 // What the server lists, and the machines that joined but have reported nothing yet.
-std::vector<Json> everyone(const Json& listed, const std::vector<EnrolledMachine>& enrolled)
+std::vector<Json> Recipients::everyone(const Json& listed, const std::vector<EnrolledMachine>& enrolled)
 {
     std::vector<Json> all(listed.array().begin(), listed.array().end());
 
     for (const EnrolledMachine& e : enrolled)
     {
-        const bool known = std::any_of(listed.array().begin(), listed.array().end(),
-                                       [&](const Json& m)
-                                       {
-                                           return m["id"].asString() == e.machine;
-                                       });
+        const auto matches = [&](const Json& m)
+        {
+            return m["id"].asString() == e.machine;
+        };
+
+        const bool known = std::any_of(listed.array().begin(), listed.array().end(), matches);
         if (!known && e.access == "open")
         {
             all.push_back(Json().set("id", e.machine));
@@ -60,8 +59,6 @@ std::vector<Json> everyone(const Json& listed, const std::vector<EnrolledMachine
 
     return all;
 }
-
-} // namespace
 
 Recipients Recipients::of(const Json& machines, const fleet::CommandTarget& target,
                           const std::vector<EnrolledMachine>& enrolled)
@@ -79,11 +76,12 @@ Recipients Recipients::of(const Json& machines, const fleet::CommandTarget& targ
         const std::string& id = m["id"].asString();
         std::erase(missing, id);
 
-        const auto it = std::find_if(enrolled.begin(), enrolled.end(),
-                                     [&](const EnrolledMachine& e)
-                                     {
-                                         return e.machine == id;
-                                     });
+        const auto hasMachine = [&](const EnrolledMachine& e)
+        {
+            return e.machine == id;
+        };
+
+        const auto it = std::ranges::find_if(enrolled, hasMachine);
         if (it == enrolled.end() || it->access != "open")
         {
             r.out.push_back(nameOf(m));

@@ -1,43 +1,13 @@
 #include "updraft/ipc/Protocol.h"
 
+#include "updraft/ipc/Incoming.h"
+#include "updraft/ipc/Reply.h"
+#include "updraft/ipc/Request.h"
+
 namespace updraft::ipc
 {
 
 using base::Json;
-
-Reply Reply::ok(Json r)
-{
-    Reply x;
-    x.result = std::move(r);
-    return x;
-}
-
-Reply Reply::fail(std::string e)
-{
-    Reply x;
-    x.error = e.empty() ? "failed" : std::move(e); // an empty error would read as success
-    return x;
-}
-
-bool LineSplitter::feed(std::string_view bytes, std::vector<std::string>* lines)
-{
-    m_buf.append(bytes);
-    std::size_t start = 0, nl;
-
-    while ((nl = m_buf.find('\n', start)) != std::string::npos)
-    {
-        if (nl - start > kMaxLine)
-        {
-            return false;
-        }
-
-        lines->push_back(m_buf.substr(start, nl - start));
-        start = nl + 1;
-    }
-
-    m_buf.erase(0, start);
-    return m_buf.size() <= kMaxLine;
-}
 
 std::string Protocol::request(std::int64_t id, std::string_view method, const Json& params)
 {

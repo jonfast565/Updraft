@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PackagerDesk.h                                                                      |
+// | Description: The packager without a window: a file of any kind goes in, what matters for it is   |
+// |              asked, and a package or a signed release comes out.                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager_ui/Maker.h"
 #include "updraft/packager_ui/OutputModel.h"
@@ -14,8 +21,8 @@ class QSettings;
 namespace updraft::packager_ui
 {
 
-// The packager without a window: a file of any kind goes in, what matters for it is asked, and a package or a signed release
-// comes out. PackagerPane.qml shows it, in the app's window or as a page of the console.
+// The packager without a window: a file of any kind goes in, what matters for it is asked, and a package or a signed
+// release comes out. PackagerPane.qml shows it, in the app's window or as a page of the console.
 class UPDRAFT_PACKAGER_UI_EXPORT PackagerDesk : public QObject
 {
     Q_OBJECT
@@ -142,16 +149,23 @@ signals:
 private:
     struct Question
     {
-        QString title, words, verb;
+        QString title;
+        QString words;
+        QString verb;
         bool replace = false;
     };
 
     struct MadeThing
     {
         QUrl at;
-        QString product, version;
+        QString product;
+        QString version;
         bool release = false;
     }; // as it was made, whatever is typed since
+
+    static QString qs(const std::string& s);
+    static QString repoSetting(const std::string& product);
+    static QString appSetting(const QString& app);
 
     void begin(Stage stage, const QString& step);
     void settle(); // the work is over, or was stopped
@@ -173,9 +187,14 @@ private:
     QSettings* m_settings = nullptr;
     std::string m_api;
     Stage m_stage = Waiting;
-    QString m_path, m_step, m_message, m_unsaved; // m_unsaved: why the key could not be kept
+    // m_unsaved: why the key could not be kept
+    QString m_path;
+    QString m_step;
+    QString m_message;
+    QString m_unsaved;
     double m_progress = -1;
-    bool m_stoppable = false, m_rollouts = false;
+    bool m_stoppable = false;
+    bool m_rollouts = false;
     ui_style::Tone m_tone = ui_style::Tone::Neutral;
     Question m_question;
     MadeThing m_made;

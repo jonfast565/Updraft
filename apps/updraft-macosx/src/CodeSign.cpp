@@ -15,13 +15,15 @@ namespace updraft::macosx
 namespace
 {
 
-constexpr const char *kCodesign = "/usr/bin/codesign", *kPkgutil = "/usr/sbin/pkgutil";
+constexpr const char* kCodesign = "/usr/bin/codesign";
+constexpr const char* kPkgutil = "/usr/sbin/pkgutil";
 constexpr int kPatience = 5 * 60; // every file of a large application is read
 
 bool atLeast(int major, int minor) // Darwin's version: 11 is Mac OS X 10.7
 {
     utsname u;
-    int a = 0, b = 0;
+    int a = 0;
+    int b = 0;
     return uname(&u) == 0 && std::sscanf(u.release, "%d.%d", &a, &b) == 2 && (a > major || (a == major && b >= minor));
 }
 
@@ -29,11 +31,12 @@ bool atLeast(int major, int minor) // Darwin's version: 11 is Mac OS X 10.7
 
 bool CodeSign::isTeam(const std::string& team)
 {
-    return team.size() == 10 && std::all_of(team.begin(), team.end(),
-                                            [](char c)
-                                            {
-                                                return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-                                            });
+    const auto matches = [](char c)
+    {
+        return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    };
+
+    return team.size() == 10 && std::all_of(team.begin(), team.end(), matches);
 }
 
 bool CodeSign::readsPackages()
@@ -49,7 +52,8 @@ bool CodeSign::readsApplications()
 std::string CodeSign::package(const std::string& file, const std::string& team)
 {
     MacOSXHost host;
-    const std::string folder = file.substr(0, file.rfind('/')), said = file + ".signer";
+    const std::string folder = file.substr(0, file.rfind('/'));
+    const std::string said = file + ".signer";
     const legacy::RunResult r = MacOSXHost::execute(
         { "/bin/sh", "-c", "/usr/sbin/pkgutil --check-signature \"$0\" > \"$1\" 2>/dev/null", file, said }, folder,
         kPatience);
@@ -69,8 +73,9 @@ std::string CodeSign::package(const std::string& file, const std::string& team)
 
     // The first certificate is the signer's: "1. Developer ID Installer: Name (TEAM)".
     // Only below that line: the package's own name stands above it.
-    const std::size_t chain = answer.find("Certificate Chain:"),
-                      at = chain == std::string::npos ? chain : answer.find("1. ", chain), end = answer.find('\n', at);
+    const std::size_t chain = answer.find("Certificate Chain:");
+    const std::size_t at = chain == std::string::npos ? chain : answer.find("1. ", chain);
+    const std::size_t end = answer.find('\n', at);
     const std::string name = at == std::string::npos ? std::string() : answer.substr(at + 3, end - at - 3);
     return name.starts_with("Developer ID Installer: ") && name.ends_with(" (" + team + ")")
                ? std::string()

@@ -1,6 +1,7 @@
 #include "updraft/publish/WayBack.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/model/Policy.h"
 #include "updraft/publish/PolicyEditor.h"
 
 #include <chrono>

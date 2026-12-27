@@ -1,16 +1,16 @@
 #include "updraft/manage/ProcessTable.h"
 
+#include "MacProcess.h"
+#include "Proc.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
-#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <functional>
 #include <set>
 #include <thread>
-
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -39,41 +39,6 @@ namespace updraft::manage
 
 using base::Text;
 
-namespace
-{
-
-class Proc
-{
-public:
-    // Files under /proc say that they are empty: read to the end, up to a limit.
-    static std::string read(const std::string& file)
-    {
-        return base::Fs::readFile(file, 1024 * 1024).value_or(std::string());
-    }
-
-    static std::uint64_t num(std::string_view s)
-    {
-        std::uint64_t n = 0;
-        return Text::toUInt64(s, &n) ? n : 0;
-    }
-
-    static std::uint32_t uid(const std::string& status)
-    {
-        const std::size_t at = status.find("\nUid:");
-
-        if (at == std::string::npos)
-        {
-            return 0;
-        }
-
-        const std::size_t from = status.find_first_of("0123456789", at),
-                          to = status.find_first_not_of("0123456789", from);
-        return from == std::string::npos ? 0 : std::uint32_t(num(std::string_view(status).substr(from, to - from)));
-    }
-};
-
-} // namespace
-
 std::string ProcessTable::commandLine(const std::string& nulSeparated)
 {
     std::string s = nulSeparated;
@@ -83,14 +48,15 @@ std::string ProcessTable::commandLine(const std::string& nulSeparated)
         s.pop_back();
     }
 
-    std::replace(s.begin(), s.end(), '\0', ' ');
+    std::ranges::replace(s, '\0', ' ');
     return s;
 }
 
 // "123 (a name) S 1 ...": the name may hold brackets and spaces itself, so it ends at the last bracket.
 std::optional<Process> ProcessTable::fromStat(const std::string& stat, std::uint64_t ticks, std::uint64_t page)
 {
-    const std::size_t open = stat.find(" ("), close = stat.rfind(") ");
+    const std::size_t open = stat.find(" (");
+    const std::size_t close = stat.rfind(") ");
 
     if (open == std::string::npos || close == std::string::npos || close < open || ticks == 0)
     {
@@ -123,8 +89,9 @@ std::vector<Process> ProcessTable::fromProc(const std::string& root, std::uint64
     for (std::filesystem::directory_iterator it(base::Fs::path(root + "/proc"), ec), end; !ec && it != end;
          it.increment(ec))
     {
-        const std::string dir = base::Fs::utf8(it->path()), number = base::Fs::utf8(it->path().filename());
+        const std::string dir = base::Fs::utf8(it->path());
 
+        const std::string number = base::Fs::utf8(it->path().filename());
         if (number.find_first_not_of("0123456789") != std::string::npos)
         {
             continue;
@@ -176,11 +143,12 @@ std::vector<Process> ProcessTable::ownOf(std::vector<Process> all, std::uint64_t
     };
 
     static const std::set<std::string, std::less<>> ours{ "updraft", "updraftd", "updraft.exe", "updraftd.exe" };
-    const auto me = std::find_if(all.begin(), all.end(),
-                                 [self](const Process& p)
-                                 {
-                                     return p.pid == self;
-                                 });
+    auto hasPid = [self](const Process& p)
+    {
+        return p.pid == self;
+    };
+
+    const auto me = std::ranges::find_if(all, std::move(hasPid));
 
     if (me == all.end() || me->user.empty())
     {
@@ -188,11 +156,12 @@ std::vector<Process> ProcessTable::ownOf(std::vector<Process> all, std::uint64_t
     }
 
     const std::string user = me->user;
-    std::erase_if(all,
-                  [&user](const Process& p)
-                  {
-                      return p.user != user;
-                  });
+    const auto matches = [&user](const Process& p)
+    {
+        return p.user != user;
+    };
+
+    std::erase_if(all, matches);
 
     for (Process& p : all)
     {
@@ -222,11 +191,12 @@ std::vector<Process> ProcessTable::own()
 std::string ProcessTable::endOwn(std::uint64_t pid, std::uint64_t started, bool force)
 {
     const auto all = own();
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [&](const Process& p)
-                                 {
-                                     return p.pid == pid && p.started == started;
-                                 });
+    const auto matches = [&](const Process& p)
+    {
+        return p.pid == pid && p.started == started;
+    };
+
+    const auto it = std::ranges::find_if(all, matches);
 
     if (it == all.end())
     {
@@ -243,11 +213,11 @@ std::string ProcessTable::endOwn(std::uint64_t pid, std::uint64_t started, bool 
 }
 
 #ifndef _WIN32
-
 std::string ProcessTable::user(std::uint32_t uid)
 {
     char room[4096];
-    passwd entry{}, *found = nullptr;
+    passwd entry{};
+    passwd* found = nullptr;
     return getpwuid_r(uid, &entry, room, sizeof room, &found) == 0 && found ? found->pw_name : std::to_string(uid);
 }
 
@@ -256,13 +226,14 @@ bool ProcessTable::forPerson()
 {
     return true;
 } // its one user
+
 #else
 bool ProcessTable::forPerson()
 {
     return getuid() != 0 && geteuid() == getuid();
 }
-#endif
 
+#endif
 std::string ProcessTable::ask(const Process&)
 {
     return "force";
@@ -307,9 +278,7 @@ std::string ProcessTable::end(std::uint64_t pid, std::uint64_t started, bool for
 }
 
 #endif
-
 #ifdef __linux__
-
 std::vector<Process> ProcessTable::list()
 {
     return fromProc("", std::uint64_t(sysconf(_SC_CLK_TCK)), std::uint64_t(sysconf(_SC_PAGESIZE)),
@@ -334,7 +303,8 @@ std::optional<Process> ProcessTable::one(std::uint64_t pid)
     return p;
 }
 
-// Through a handle where the kernel has them (5.3): it stands for the process it was opened for, whatever the number is used for later.
+// Through a handle where the kernel has them (5.3): it stands for the process it was opened for, whatever the number is
+// used for later.
 std::string ProcessTable::tell(const Process& p, bool force)
 {
     const int signal = force ? SIGKILL : SIGTERM;
@@ -358,81 +328,8 @@ std::string ProcessTable::tell(const Process& p, bool force)
     return said(kill(pid_t(p.pid), signal));
 }
 
-#elif defined(__APPLE__)
-
-namespace
-{
-
-class MacProcess
-{
-public:
-    static Process from(const kinfo_proc& k)
-    {
-        Process p;
-        p.pid = std::uint64_t(k.kp_proc.p_pid);
-        p.parent = std::uint64_t(k.kp_eproc.e_ppid);
-        p.started =
-            std::uint64_t(k.kp_proc.p_starttime.tv_sec) * 1000000U + std::uint64_t(k.kp_proc.p_starttime.tv_usec);
-        p.name = k.kp_proc.p_comm;
-
-        char path[PROC_PIDPATHINFO_MAXSIZE];
-        if (proc_pidpath(k.kp_proc.p_pid, path, sizeof path) > 0)
-        {
-            const std::string_view whole = path;
-            p.name = whole.substr(whole.rfind('/') + 1);
-        }
-
-        proc_taskinfo t{};
-        if (proc_pidinfo(k.kp_proc.p_pid, PROC_PIDTASKINFO, 0, &t, sizeof t) == int(sizeof t))
-        {
-            static const mach_timebase_info_data_t base = []
-            {
-                mach_timebase_info_data_t b;
-                mach_timebase_info(&b);
-                return b;
-            }();
-            p.cpuMs = std::uint64_t(double(t.pti_total_user + t.pti_total_system) * base.numer / base.denom / 1e6);
-            p.memory = t.pti_resident_size;
-        }
-
-        return p;
-    }
-
-    // How many arguments, the program's path, zeros, then the arguments; what comes after them is the environment, which stays out.
-    static std::string arguments(int pid)
-    {
-        int mib[3] = { CTL_KERN, KERN_PROCARGS2, pid };
-        std::string raw(256 * 1024, '\0');
-        std::size_t size = raw.size();
-
-        if (sysctl(mib, 3, raw.data(), &size, nullptr, 0) != 0 || size <= sizeof(int))
-        {
-            return {};
-        }
-
-        int count = 0;
-        std::copy_n(raw.data(), sizeof count, reinterpret_cast<char*>(&count));
-        raw.resize(size);
-        std::size_t from = raw.find('\0', sizeof count);
-
-        if (from != std::string::npos)
-        {
-            from = raw.find_first_not_of('\0', from);
-        }
-
-        std::size_t to = from;
-
-        for (int i = 0; i < count && to != std::string::npos; ++i)
-        {
-            to = raw.find('\0', i ? to + 1 : to);
-        }
-
-        return from == std::string::npos || to == std::string::npos ? std::string() : raw.substr(from, to - from);
-    }
-};
-
-} // namespace
-
+#endif
+#if !(defined(__linux__)) && (defined(__APPLE__))
 std::vector<Process> ProcessTable::list()
 {
     int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
@@ -497,8 +394,8 @@ std::string ProcessTable::tell(const Process& p, bool force)
     return errno == ESRCH ? "gone" : errno == EPERM ? "permission" : "failed";
 }
 
-#elif !defined(_WIN32)
-
+#endif
+#if !(defined(__linux__)) && !(defined(__APPLE__)) && (!defined(_WIN32))
 std::vector<Process> ProcessTable::list()
 {
     return {};

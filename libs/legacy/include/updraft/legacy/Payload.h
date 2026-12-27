@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Payload.h                                                                           |
+// | Description: What lies at the top of an unpacked archive or a disk image, and which one of it is |
+// |              installed: the one package, else the one application, else the one folder with an   |
+// |              application in it.                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
 
@@ -7,8 +15,9 @@
 namespace updraft::legacy
 {
 
-// What lies at the top of an unpacked archive or a disk image, and which one of it is installed: the one package, else the one
-// application, else the one folder with an application in it. Anything less clear is refused: nobody is there to be asked.
+// What lies at the top of an unpacked archive or a disk image, and which one of it is installed: the one package, else
+// the one application, else the one folder with an application in it. Anything less clear is refused: nobody is there
+// to be asked.
 struct UPDRAFT_LEGACY_EXPORT Payload
 {
     enum class Kind

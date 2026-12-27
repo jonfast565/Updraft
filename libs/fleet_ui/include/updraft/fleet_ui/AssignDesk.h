@@ -1,11 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AssignDesk.h                                                                        |
+// | Description: What people at machines asked for, and which software is put on which machines: a   |
+// |              list, and the chosen one in detail.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/AssignForm.h"
 
 namespace updraft::fleet_ui
 {
 
-// What people at machines asked for, and which software is put on which machines: a list, and the chosen one in detail. The fleet server approves
-// what follows, so whoever changes something here is an admin.
+// What people at machines asked for, and which software is put on which machines: a list, and the chosen one in detail.
+// The fleet server approves what follows, so whoever changes something here is an admin.
 class UPDRAFT_FLEET_UI_EXPORT AssignDesk : public QObject
 {
     Q_OBJECT
@@ -98,6 +105,10 @@ signals:
     void machineWanted(const QString& id);
 
 private:
+    static QString q(const std::string& s);
+    static QString day(const QJsonValue& at);
+    static bool matches(const QString& search, const QString& text);
+
     void ask(const QString& path, std::function<void(const QJsonObject&)> take);
     void send(const QByteArray& method, const QString& path, const base::Json& body, const QString& done);
     void show();
@@ -114,11 +125,16 @@ private:
     CatalogStore* m_store;
     AssignForm m_form;
     LiveTimer m_live;
-    RowsModel m_list, m_rows;
+    RowsModel m_list;
+    RowsModel m_rows;
     SureQuestion::Ask m_ask;
-    QJsonArray m_assigned, m_requests;
+    QJsonArray m_assigned;
+    QJsonArray m_requests;
     QJsonObject m_detail; // the chosen assignment with its machines
-    QString m_search, m_rowSearch, m_chosen, m_problem;
+    QString m_search;
+    QString m_rowSearch;
+    QString m_chosen;
+    QString m_problem;
     bool m_got = false;
 };
 

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CommandOutput.h                                                                     |
+// | Description: How one command went on each of its machines, and what the chosen one printed, for  |
+// |              as long as it is looked at.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/OutputFeed.h"
@@ -9,8 +16,8 @@ namespace updraft::fleet_ui
 
 class ConsoleCore;
 
-// How one command went on each of its machines, and what the chosen one printed, for as long as it is looked at. Of a schedule it shows the
-// latest runs instead, once there are any: the command itself prints nothing.
+// How one command went on each of its machines, and what the chosen one printed, for as long as it is looked at. Of a
+// schedule it shows the latest runs instead, once there are any: the command itself prints nothing.
 class UPDRAFT_FLEET_UI_EXPORT CommandOutput : public QObject
 {
     Q_OBJECT
@@ -84,9 +91,17 @@ private:
     LiveTimer m_timer;
     OutputFeed m_feed;
     RowsModel m_machines;
-    QString m_command, m_chosen, m_problem, m_runsProblem, m_removed;
-    QJsonArray m_results, m_runs;
-    bool m_known = false, m_scheduled = false, m_runsKnown = false, m_cut = false;
+    QString m_command;
+    QString m_chosen;
+    QString m_problem;
+    QString m_runsProblem;
+    QString m_removed;
+    QJsonArray m_results;
+    QJsonArray m_runs;
+    bool m_known = false;
+    bool m_scheduled = false;
+    bool m_runsKnown = false;
+    bool m_cut = false;
     int m_generation = 0;
 };
 

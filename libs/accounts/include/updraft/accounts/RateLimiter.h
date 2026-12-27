@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RateLimiter.h                                                                       |
+// | Description: Token buckets by name, in memory and bounded: names come from strangers.            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/Export.h"
 
@@ -34,7 +40,8 @@ public:
 private:
     struct Bucket
     {
-        double left = 0, burst = 0;
+        double left = 0;
+        double burst = 0;
         std::chrono::milliseconds at{ 0 };
     };
 

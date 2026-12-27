@@ -96,27 +96,30 @@ Reactor::Id QtReactor::watch(int fd, int events, FdCallback cb)
         }
     };
 
-    QObject::connect(w->read.get(), &QSocketNotifier::activated,
-                     [fire]
-                     {
-                         fire(Read);
-                     });
-    QObject::connect(w->write.get(), &QSocketNotifier::activated,
-                     [fire]
-                     {
-                         fire(Write);
-                     });
+    auto onActivated = [fire]
+    {
+        fire(Read);
+    };
+
+    QObject::connect(w->read.get(), &QSocketNotifier::activated, std::move(onActivated));
+    auto why = [fire]
+    {
+        fire(Write);
+    };
+
+    QObject::connect(w->write.get(), &QSocketNotifier::activated, std::move(why));
 #ifdef Q_OS_WIN
     w->failed.reset(new QTimer);
     w->failed->setInterval(100);
-    QObject::connect(w->failed.get(), &QTimer::timeout,
-                     [fire, fd]
-                     {
-                         if (Watch::connectFailed(fd))
-                         {
-                             fire(Read | Write); // the owner reads the error
-                         }
-                     });
+    auto onTimeout = [fire, fd]
+    {
+        if (Watch::connectFailed(fd))
+        {
+            fire(Read | Write); // the owner reads the error
+        }
+    };
+
+    QObject::connect(w->failed.get(), &QTimer::timeout, std::move(onTimeout));
 #endif
     w->set(events);
     m_watches.emplace(id, std::move(w));

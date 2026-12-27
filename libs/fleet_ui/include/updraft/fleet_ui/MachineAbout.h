@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineAbout.h                                                                      |
+// | Description: Tags and category values of one machine or several, and for one its note, while     |
+// |              they are being changed.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -7,7 +14,8 @@
 namespace updraft::fleet_ui
 {
 
-// Tags and category values of one machine or several, and for one its note, while they are being changed. Which machines was fixed when it began.
+// Tags and category values of one machine or several, and for one its note, while they are being changed. Which
+// machines was fixed when it began.
 class UPDRAFT_FLEET_UI_EXPORT MachineAbout : public QObject
 {
     Q_OBJECT
@@ -82,7 +90,8 @@ private:
     QJsonArray m_machines;
     QList<Tag> m_tags;
     QMap<QString, int> m_set; // category: the new value's place, 0 = not set
-    RowsModel m_rows, m_values;
+    RowsModel m_rows;
+    RowsModel m_values;
 };
 
 } // namespace updraft::fleet_ui

@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Contents.h                                                                          |
+// | Description: What the small clients' windows show and what can be done in them now.              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/legacy/Bars.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Programs.h"
-#include "updraft/legacy/Progress.h"
+#include "updraft/legacy/Running.h"
 #include "updraft/legacy/Shelf.h"
 #include "updraft/legacy/View.h"
 
@@ -13,8 +20,8 @@
 namespace updraft::legacy
 {
 
-// What the small clients' windows show and what can be done in them now. Each window is made of its own system's controls and
-// asks here what to put in them, so all of them say and allow the same.
+// What the small clients' windows show and what can be done in them now. Each window is made of its own system's
+// controls and asks here what to put in them, so all of them say and allow the same.
 class UPDRAFT_LEGACY_EXPORT Contents
 {
 public:
@@ -26,8 +33,8 @@ public:
         Computer,
         Programs
     }; // Programs last: not every system has it
-    // From Install on: about the selected product; from Get on: about the selected package of the shelf; End: the chosen program, by the window itself
-    // (endProgram); Help: about the subject that was chosen.
+    // From Install on: about the selected product; from Get on: about the selected package of the shelf; End: the
+    // chosen program, by the window itself (endProgram); Help: about the subject that was chosen.
     enum class Action
     {
         Check,
@@ -67,7 +74,9 @@ public:
     struct Detail
     {
         View::Tone tone = View::Tone::Neutral;
-        std::string title, text, notes;
+        std::string title;
+        std::string text;
+        std::string notes;
     };
 
     struct Task
@@ -144,11 +153,17 @@ public:
     bool can(Action action) const;                                  // nothing while it is busy
     Task task(Action action, const std::string& answer = {}) const; // `answer`: to its question
 
-    // AtTime, Channel, Ask and Help ask for a line of text, RollBack, Remove and End for a yes; the others start at once.
+    // AtTime, Channel, Ask and Help ask for a line of text, RollBack, Remove and End for a yes; the others start at
+    // once.
     struct Question
     {
-        std::string title, text, button, answer;
-        bool line = false, note = false, needed = false;
+        std::string title;
+        std::string text;
+        std::string button;
+        std::string answer;
+        bool line = false;
+        bool note = false;
+        bool needed = false;
     }; // note: up to kMaxNote; needed: not an empty one
 
     // `now` as the client's clock shows it.

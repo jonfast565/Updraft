@@ -1,14 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetPeople.h                                                                       |
+// | Description: The console window on a real server with an admin, an operator and a viewer, used   |
+// |              with clicks and keys.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The console's Qt Quick window against a real in-process fleet server with accounts: alice (admin), oscar (operator) and
-// vera (viewer), used with clicks and keys.
+// The console's Qt Quick window against a real in-process fleet server with accounts: alice (admin), oscar (operator)
+// and vera (viewer), used with clicks and keys.
 #include "../../accounts/AccountsServer.h"
+#include "QtKeys.h"
+#include "QtTestUtil.h"
 #include "QuickLook.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/secret_store/SecretStore.h"
+#include "updraft/secret_store/MemoryStore.h"
 
 #include <QTemporaryDir>
-#include "QtTestUtil.h"
 
 namespace updraft::test
 {
@@ -36,11 +44,12 @@ struct FleetPeople
         s.add("oscar", accounts::Role::Operator);
         s.add("vera", accounts::Role::Viewer);
         core.session()->setStore(&store);
-        core.session()->setBrowser(
-            [](const QUrl&)
-            {
-                return false;
-            });
+        const auto open = [](const QUrl&)
+        {
+            return false;
+        };
+
+        core.session()->setBrowser(open);
         made = std::make_unique<fleet_ui::FleetWindow>(&core);
         made->show();
         UPDRAFT_TRY(w()->isActive(), 5000);

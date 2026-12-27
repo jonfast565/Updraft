@@ -1,13 +1,15 @@
 #include "RulesCommand.h"
 
-#include "Fleet.h"
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
+#include "updraft/fleet/Diagnostic.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/RuleParser.h"
 #include "updraft/fleet/RuleSchema.h"
 #include "updraft/osv/VulnRule.h"
 
@@ -26,7 +28,9 @@ using updraft::osv::VulnRule;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 constexpr std::int64_t kMaxFile = 64 * 1024 * 1024;
 const char* const kUsageText =
     "usage: updraftctl fleet rules check FILE [--json]\n"
@@ -41,7 +45,9 @@ int fail(const std::string& why, int code = kFail)
     return code;
 }
 
-int usage(const std::string& why = {})
+}
+
+int RulesCommand::usage(const std::string& why)
 {
     if (!why.empty())
     {
@@ -50,8 +56,6 @@ int usage(const std::string& why = {})
 
     std::cerr << kUsageText;
     return kUsage;
-}
-
 }
 
 int RulesCommand::run(const std::vector<std::string>& args)
@@ -235,7 +239,8 @@ int RulesCommand::put(const std::vector<std::string>& args)
         return kFail;
     }
 
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = p.value("server");
+    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
     // as the server sent it: what is cleaned for a terminal would change the scripts of the rules that stay
     const auto now = FleetCommand::callRaw(server, token, "GET", "/admin/rules", {}, &why);
 
@@ -273,13 +278,14 @@ bool RulesCommand::readFile(const std::string& path, const std::vector<std::stri
         return false;
     }
 
-    // a distribution's folder holds tens of thousands of records: read only those that hold a name. "/" may be written "\/"
+    // a distribution's folder holds tens of thousands of records: read only those that hold a name. "/" may be written
+    // "\/"
     const auto names = [&](const std::string& p)
     {
         return p.find('/') != std::string::npos || Text::contains(*text, p) || Text::contains(*text, "\"*\"");
     };
 
-    if (std::none_of(packages.begin(), packages.end(), names))
+    if (std::ranges::none_of(packages, names))
     {
         return true;
     }
@@ -441,7 +447,9 @@ int RulesCommand::fromOsv(const std::vector<std::string>& args)
     }
 
     std::vector<Record> records;
-    std::string newest, text, notes;
+    std::string newest;
+    std::string text;
+    std::string notes;
 
     for (auto& [id, r] : found)
     {

@@ -1,10 +1,13 @@
 #include "updraft/fleet_ui/SavedKeysDesk.h"
 
 #include "updraft/base/Time.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/ApprovedBy.h"
+#include "updraft/fleet/Approver.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/fleet_ui/FleetDesk.h"
-#include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
+#include "updraft/keys/KnownFleet.h"
 
 #include <QFileDialog>
 
@@ -18,15 +21,12 @@ using keys::ApprovalKey;
 using keys::State;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString SavedKeysDesk::q(const std::string& s)
 {
     return QString::fromStdString(s);
 }
 
-QString age(const std::string& added)
+QString SavedKeysDesk::age(const std::string& added)
 {
     const auto then = base::Time::parseIso(added);
 
@@ -41,12 +41,10 @@ QString age(const std::string& added)
                        : SavedKeysDesk::tr("Saved %1 days ago").arg(days);
 }
 
-QString holderOf(const std::string& publicKey)
+QString SavedKeysDesk::holderOf(const std::string& publicKey)
 {
     const auto who = keys::KnownFleet::shared().holder(publicKey);
     return who ? q(who->name()) : QString();
-}
-
 }
 
 SavedKeysDesk::SavedKeysDesk(QObject* parent)
@@ -147,7 +145,8 @@ void SavedKeysDesk::say(const QString& text, Tone tone)
     emit changed();
 }
 
-// Without a certificate for it nothing that a new key approves counts, so taking another by mistake would stop every command.
+// Without a certificate for it nothing that a new key approves counts, so taking another by mistake would stop every
+// command.
 void SavedKeysDesk::add()
 {
     if (!m_whyNotAdd.isEmpty())
@@ -183,6 +182,11 @@ void SavedKeysDesk::add()
         return;
     }
 
+    auto l1 = [this, file, pub]
+    {
+        save(file, pub);
+    };
+
     m_ask(
     {
         tr("Replace the key?"),
@@ -191,10 +195,7 @@ void SavedKeysDesk::add()
             tr("The new one:\n%1").arg(FleetDesk::printed(pub)),
         tr("Replace")
     },
-          [this, file, pub]
-          {
-              save(file, pub);
-          });
+          std::move(l1));
 }
 
 void SavedKeysDesk::save(const QString& file, const std::string& publicKey)
@@ -255,6 +256,11 @@ void SavedKeysDesk::remove(const QString& key)
 
     say({});
     const QString who = holderOf(pub);
+    auto l1 = [this, pub]
+    {
+        drop(pub);
+    };
+
     m_ask(
     {
         tr("Remove the key?"),
@@ -262,10 +268,7 @@ void SavedKeysDesk::remove(const QString& key)
             QStringLiteral("\n\n") + (who.isEmpty() ? tr("No account yet") : who) + u'\n' + FleetDesk::printed(pub),
         tr("Remove")
     },
-          [this, pub]
-          {
-              drop(pub);
-          });
+          std::move(l1));
 }
 
 void SavedKeysDesk::drop(const std::string& publicKey)

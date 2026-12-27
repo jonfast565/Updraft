@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/CommandsDesk.h"
+
+#include "updraft/fleet_ui/ApproverText.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
 #include "updraft/fleet_ui/SearchWords.h"
@@ -122,7 +124,8 @@ void CommandsDesk::refresh()
         const QJsonObject c = v.toObject();
         const State s = state(c);
         const QDateTime sent = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
-        const QString text = m_core->scriptNames().describe(c), far = progress(c, m_core->resultsDesk()->targeted(c));
+        const QString text = m_core->scriptNames().describe(c);
+        const QString far = progress(c, m_core->resultsDesk()->targeted(c));
 
         if (!words.in(text + u' ' + s.text))
         {
@@ -172,24 +175,26 @@ void CommandsDesk::putFacts(const QJsonObject& c)
     QList<QVariantMap> facts;
     const auto fact = [&facts](const char* key, const QString& name, const QString& value)
     {
-        if (!value.isEmpty())
+        if (value.isEmpty())
         {
-            facts << QVariantMap
-            {
-                {
-                    "key",
-                    QLatin1String(key)
-                },
-                {
-                    "name",
-                    name
-                },
-                {
-                    "value",
-                    value
-                }
-            };
+            return;
         }
+
+        facts << QVariantMap
+        {
+            {
+                "key",
+                QLatin1String(key)
+            },
+            {
+                "name",
+                name
+            },
+            {
+                "value",
+                value
+            }
+        };
     };
 
     if (!c.isEmpty())
@@ -395,21 +400,22 @@ void CommandsDesk::stopAutomation()
         return;
     }
 
-    m_core->client()->request(
-        "POST", QStringLiteral("/admin/automation/stop"), QByteArrayLiteral("{}"),
-        [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    auto done = [this, self = QPointer(this)](int status, const QJsonObject& answer)
+    {
+        if (!self)
         {
-            if (!self)
-            {
-                return;
-            }
+            return;
+        }
 
-            m_core->showNotice(status == 200
-                                   ? tr("Automation is stopped. An admin turns it on again under Accounts, Approvals.")
-                                   : ServerReason::text(status, answer.value(u"message").toString()),
-                               status == 200 ? Tone::Success : Tone::Danger);
-            m_core->client()->refresh();
-        });
+        m_core->showNotice(status == 200
+                               ? tr("Automation is stopped. An admin turns it on again under Accounts, Approvals.")
+                               : ServerReason::text(status, answer.value(u"message").toString()),
+                           status == 200 ? Tone::Success : Tone::Danger);
+        m_core->client()->refresh();
+    };
+
+    m_core->client()->request("POST", QStringLiteral("/admin/automation/stop"), QByteArrayLiteral("{}"),
+                              std::move(done));
 }
 
 void CommandsDesk::askToRollBack()
@@ -422,8 +428,6 @@ void CommandsDesk::askToRollBack()
     const PushTarget t = m_core->targetOf(m_chosen);
     m_core->openPush(fleet::CommandAction::Rollback, command().value(u"product").toString(), {}, nullptr, {}, &t);
 }
-
-// ---- waiting for a second person ----------------------------------------------------------------------------------
 
 const fleet::CommandReview* CommandsDesk::pendingOne() const
 {
@@ -561,7 +565,7 @@ QString CommandsDesk::waitingNote() const
     return out.join(u' ');
 }
 
-// ---- drafts of AI clients: a person reads one, and approves a command of their own that does the same ----------------
+// drafts of AI clients: a person reads one, and approves a command of their own that does the same
 
 void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& d)
 {
@@ -691,11 +695,13 @@ void CommandsDesk::denyDraft()
         return;
     }
 
+    auto l1 = [this, id = m_chosenWaiting]
+    {
+        m_core->drafts()->deny(id);
+    };
+
     m_ask({ tr("Deny this draft?"), tr("It is taken off the server and no machine runs it."), tr("Deny") },
-          [this, id = m_chosenWaiting]
-          {
-              m_core->drafts()->deny(id);
-          });
+          std::move(l1));
 }
 
 void CommandsDesk::review()

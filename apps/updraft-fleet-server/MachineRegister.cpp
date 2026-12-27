@@ -3,7 +3,9 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/Certificate.h"
+#include "updraft/db/Transaction.h"
 #include "updraft/model/EnrolCode.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <algorithm>
 
@@ -21,19 +23,21 @@ namespace
 
 constexpr const char* kColumns =
     "machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger";
-constexpr std::size_t kMaxVouch = 8192, kMaxCertificate = 8192, kMaxLabel = 60;
-
-MachineRegister::Json note(const std::string& why, const std::string& code = {})
-{
-    auto o = updraft::base::Json().set("message", why).set("ok", false);
-    return code.empty() ? o : o.set("code", code);
-}
+constexpr std::size_t kMaxVouch = 8192;
+constexpr std::size_t kMaxCertificate = 8192;
+constexpr std::size_t kMaxLabel = 60;
 
 bool hash(const std::string& s)
 {
     return KeyFingerprint::valid(s);
 } // 64 hex digits as well
 
+}
+
+MachineRegister::Json MachineRegister::note(const std::string& why, const std::string& code)
+{
+    auto o = updraft::base::Json().set("message", why).set("ok", false);
+    return code.empty() ? o : o.set("code", code);
 }
 
 bool MachineRegister::createTables(updraft::db::Database& db)
@@ -107,8 +111,6 @@ bool MachineRegister::save(const Row& r) const
             r.code, r.check, r.chain, r.vouch, r.certificate, r.enrolled, r.asked, r.ledger.toJson().dump()
         });
 }
-
-// ---- who is this ---------------------------------------------------------------------------------------------------------------
 
 MachineRegister::Admission MachineRegister::admit(const updraft::http::Request& r, TimePoint now)
 {
@@ -214,8 +216,6 @@ bool MachineRegister::isOpen(const std::string& machine) const
     return q && q->text(0) == "open";
 }
 
-// ---- joining and renewing ------------------------------------------------------------------------------------------------------
-
 // One statement decides, so two machines never share the last use.
 bool MachineRegister::use(const std::string& code, TimePoint now) const
 {
@@ -283,7 +283,8 @@ MachineRegister::Answer MachineRegister::enrol(const Json& body, TimePoint now)
     }
 
     if (before && before->access != "again")
-    { // or whoever has any code could take another machine's place
+    {
+        // or whoever has any code could take another machine's place
         before->asked = Time::toIso(now);
         save(*before);
         return no(409, "known",
@@ -405,8 +406,6 @@ std::string MachineRegister::freshCertificate(const std::string& machine, TimePo
     return r->certificate;
 }
 
-// ---- for the console -----------------------------------------------------------------------------------------------------------
-
 MachineRegister::Json MachineRegister::shown(const updraft::db::Row& q)
 {
     Json o = Json()
@@ -429,7 +428,8 @@ std::optional<MachineRegister::Json> MachineRegister::entry(const std::string& m
 
 MachineRegister::Answer MachineRegister::list(TimePoint now) const
 {
-    Json codes = Json::Array{}, machines = Json::Array{};
+    Json codes = Json::Array{};
+    Json machines = Json::Array{};
     const auto c = m_db.query(
         "SELECT hash, label, who, machine, uses, used, until, old, made FROM enrol_codes ORDER BY made DESC, hash");
     const auto m = m_db.query(std::string("SELECT ") + kColumns + " FROM enrolled_machines ORDER BY machine");
@@ -473,8 +473,9 @@ MachineRegister::Answer MachineRegister::list(TimePoint now) const
 
 MachineRegister::Answer MachineRegister::addCode(const Json& body, const std::string& who, TimePoint now)
 {
-    const std::string &h = body["hash"].asString(), &label = body["label"].asString(),
-                      &machine = body["machine"].asString();
+    const std::string& h = body["hash"].asString();
+    const std::string& label = body["label"].asString();
+    const std::string& machine = body["machine"].asString();
     const auto uses = body["uses"].integer();
     const auto until = Time::parseIso(body["until"].asString());
 

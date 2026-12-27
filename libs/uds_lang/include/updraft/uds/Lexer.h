@@ -1,4 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Lexer.h                                                                             |
+// | Description: Line-level lexing of UDS script text (UTF-8 in and out; positions in UTF-16 units). |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/uds/Token.h"
 #include "updraft/uds_lang/Export.h"
 
 #include <string>
@@ -7,13 +14,6 @@
 
 namespace updraft::uds
 {
-
-struct UPDRAFT_UDS_LANG_EXPORT Token
-{
-    std::string text; // UTF-8; quotes removed, escapes ($\n ...) left for interpolation
-    bool startsQuoted = false;
-    int col = 1; // 1-based, within the logical line, in UTF-16 units (what editors and old diagnostics count)
-};
 
 // Line-level lexing of UDS script text (UTF-8 in and out; positions in UTF-16 units).
 class UPDRAFT_UDS_LANG_EXPORT Lexer
@@ -43,6 +43,9 @@ public:
     // QChar::isSpace on one UTF-16 unit (Unicode White_Space; surrogates never are).
     static bool isSpace(char16_t c);
     static std::u16string_view trimmed(std::u16string_view s);
+
+private:
+    static bool isQuote(char16_t c);
 };
 
 } // namespace updraft::uds

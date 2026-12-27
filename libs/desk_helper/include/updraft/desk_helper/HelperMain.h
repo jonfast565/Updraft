@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HelperMain.h                                                                        |
+// | Description: The program around a DeskHelper: `updraft-desk --socket NAME`, on a Mac `updraft    |
+// |              --unattended ...`.                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk_helper/DeskHelper.h"
 
@@ -7,8 +14,9 @@
 namespace updraft::desk_helper
 {
 
-// The program around a DeskHelper: `updraft-desk --socket NAME`, on a Mac `updraft --unattended ...`. The pass never stands on the command
-// line, where others could read it: it comes in the environment, or on a Mac in a file only this user may read.
+// The program around a DeskHelper: `updraft-desk --socket NAME`, on a Mac `updraft --unattended ...`. The pass never
+// stands on the command line, where others could read it: it comes in the environment, or on a Mac in a file only this
+// user may read.
 class UPDRAFT_DESK_HELPER_EXPORT HelperMain
 {
 public:

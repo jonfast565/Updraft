@@ -1,5 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RestartController.h                                                                 |
+// | Description: Restarts the agent has planned, for the person at the machine: a notification when  |
+// |              one is planned, a window that stays in view for the last warning, and a menu item   |
+// |              in between.                                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/RestartClient.h"
+#include "updraft/client/RestartPlan.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/ui/Export.h"
 #include "updraft/ui/RestartNotice.h"
@@ -17,8 +26,8 @@
 namespace updraft::ui
 {
 
-// Restarts the agent has planned, for the person at the machine: a notification when one is planned, a window that stays in
-// view for the last warning, and a menu item in between.
+// Restarts the agent has planned, for the person at the machine: a notification when one is planned, a window that
+// stays in view for the last warning, and a menu item in between.
 class UPDRAFT_UI_EXPORT RestartController : public QObject
 {
     Q_OBJECT

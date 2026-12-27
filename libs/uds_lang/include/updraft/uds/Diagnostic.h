@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Diagnostic.h                                                                        |
+// | Description: An error or warning of a script, with file, line, column and the chain of includes  |
+// |              that led there.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_lang/Export.h"
 

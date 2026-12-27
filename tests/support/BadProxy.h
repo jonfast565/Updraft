@@ -1,10 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BadProxy.h                                                                          |
+// | Description: A proxy between client and server that passes bytes on and spoils them as it is     |
+// |              told.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A stand-in for what sits between a client and a server: passes bytes on, and spoils them as it is told.
-#include "Sockets.h"
+#include "Net.h"
+
+#include <doctest/doctest.h>
 
 #include <atomic>
+#include <cmath>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -25,7 +36,10 @@ public:
         Dead             // answers nobody
     };
     std::atomic<Mode> mode{ Mode::Pass };
-    std::atomic<int> upgrades{ 0 }, streams{ 0 }, plain{ 0 }, lost{ 0 };
+    std::atomic<int> upgrades{ 0 };
+    std::atomic<int> streams{ 0 };
+    std::atomic<int> plain{ 0 };
+    std::atomic<int> lost{ 0 };
 
     explicit BadProxy(std::uint16_t to)
         : m_to(to)
@@ -40,11 +54,12 @@ public:
         REQUIRE(::listen(m_listen, 64) == 0);
         REQUIRE(::getsockname(m_listen, reinterpret_cast<sockaddr*>(&a), &n) == 0);
         m_port = ntohs(a.sin_port);
-        m_accept = std::thread(
-            [this]
-            {
-                accept();
-            });
+        const auto work = [this]
+        {
+            accept();
+        };
+
+        m_accept = std::thread(work);
     }
 
     ~BadProxy()
@@ -87,12 +102,13 @@ private:
             }
 
             Net::nonBlocking(c);
-            m_connections.emplace_back(
-                [this, c]
-                {
-                    serve(c);
-                    Net::close(c);
-                });
+            auto l1 = [this, c]
+            {
+                serve(c);
+                Net::close(c);
+            };
+
+            m_connections.emplace_back(std::move(l1));
         }
     }
 
@@ -229,7 +245,8 @@ private:
         }
     }
 
-    std::uint16_t m_to, m_port = 0;
+    std::uint16_t m_to;
+    std::uint16_t m_port = 0;
     Net::Fd m_listen = Net::invalid;
     std::atomic<bool> m_stop{ false };
     std::thread m_accept;

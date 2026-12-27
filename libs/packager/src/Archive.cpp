@@ -1,5 +1,7 @@
 #include "Archive.h"
 
+#include "Unpacker.h"
+#include "updraft/base/Environment.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
@@ -16,17 +18,8 @@ using base::Process;
 using base::Text;
 namespace fs = std::filesystem;
 
-namespace
-{
-
-struct Unpacker
-{
-    std::string program;
-    std::vector<std::string> args;
-};
-
 // macOS and Windows have a tar that reads all of these; a Linux system has unzip for the one its tar does not.
-Unpacker unpackerFor(const std::string& file, const std::string& folder)
+Unpacker Archive::unpackerFor(const std::string& file, const std::string& folder)
 {
 #if defined(_WIN32)
     return { base::Environment::system().value("SystemRoot") + "\\System32\\tar.exe", { "-xf", file, "-C", folder } };
@@ -47,8 +40,6 @@ Unpacker unpackerFor(const std::string& file, const std::string& folder)
 #endif
 }
 
-} // namespace
-
 bool Archive::isOne(const std::string& file)
 {
     static const std::vector<std::string> endings =
@@ -57,11 +48,12 @@ bool Archive::isOne(const std::string& file)
     };
 
     const std::string lower = Text::lower(file);
-    return std::ranges::any_of(endings,
-                               [&lower](const std::string& e)
-                               {
-                                   return lower.ends_with(e);
-                               });
+    const auto matches = [&lower](const std::string& e)
+    {
+        return lower.ends_with(e);
+    };
+
+    return std::ranges::any_of(endings, matches);
 }
 
 std::string Archive::unpack(const std::string& file, const std::string& folder, const std::function<bool()>& cancelled)

@@ -1,6 +1,13 @@
 #include "updraft/fleet_ui/RuleHighlighter.h"
+
 #include "updraft/base/Text.h"
+#include "updraft/fleet/ObjectDef.h"
+#include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/RuleSchema.h"
+#include "updraft/fleet/Unit.h"
+#include "updraft/fleet_ui/RuleSpan.h"
+#include "updraft/fleet_ui/RuleToken.h"
+#include "updraft/qt_convert/QtBytes.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -16,10 +23,7 @@ using fleet::FieldType;
 using fleet::RuleSchema;
 using fleet::Token;
 
-namespace
-{
-
-bool isUnitWord(const std::string& w)
+bool RuleHighlighter::isUnitWord(const std::string& w)
 {
     for (const fleet::Unit& u : RuleSchema::sizeUnits())
     {
@@ -41,15 +45,16 @@ bool isUnitWord(const std::string& w)
 }
 
 // Splits "product.acme.installed" into object / name / field spans, each coloured on its own.
-void pathSpans(const Token& t, QList<RuleSpan>* out)
+void RuleHighlighter::pathSpans(const Token& t, QList<RuleSpan>* out)
 {
     const std::vector<std::string> parts =
         base::Text::split(t.text, '.'); // word tokens are ASCII, so sizes are UTF-16 units too
-    const auto object = std::find_if(RuleSchema::objects().cbegin(), RuleSchema::objects().cend(),
-                                     [&](const fleet::ObjectDef& o)
-                                     {
-                                         return o.name == parts.front();
-                                     });
+    const auto hasName = [&](const fleet::ObjectDef& o)
+    {
+        return o.name == parts.front();
+    };
+
+    const auto object = std::find_if(RuleSchema::objects().cbegin(), RuleSchema::objects().cend(), hasName);
 
     if (object == RuleSchema::objects().cend())
     {
@@ -80,30 +85,27 @@ void pathSpans(const Token& t, QList<RuleSpan>* out)
     }
 }
 
-} // namespace
-
-// ---- highlighter -------------------------------------------------------------------------------------------------
-
 RuleHighlighter::RuleHighlighter(QTextDocument* doc)
     : QSyntaxHighlighter(doc)
 {
     // The document's own revision counter only moves while undo is on; this one always does.
-    // The highlighter reacts to a change before the document finishes announcing it, so the first pass can see old results;
-    // once the change is complete, parse again and repaint the whole (small) document.
-    connect(doc, &QTextDocument::contentsChanged, this,
-            [this]
-            {
-                m_stale = true;
+    // The highlighter reacts to a change before the document finishes announcing it, so the first pass can see old
+    // results; once the change is complete, parse again and repaint the whole (small) document.
+    const auto onContentsChanged = [this]
+    {
+        m_stale = true;
 
-                if (m_repainting)
-                {
-                    return;
-                }
+        if (m_repainting)
+        {
+            return;
+        }
 
-                m_repainting = true;
-                rehighlight();
-                m_repainting = false;
-            });
+        m_repainting = true;
+        rehighlight();
+        m_repainting = false;
+    };
+
+    connect(doc, &QTextDocument::contentsChanged, this, onContentsChanged);
 }
 
 QList<RuleSpan> RuleHighlighter::classify(const QString& text)
@@ -144,7 +146,7 @@ QList<RuleSpan> RuleHighlighter::classify(const QString& text)
             {
                 out.append({ t.offset, t.length, RuleToken::Operator });
             }
-            else if (std::find(keywords.begin(), keywords.end(), t.text) != keywords.end())
+            else if (std::ranges::find(keywords, t.text) != keywords.end())
             {
                 out.append({ t.offset, t.length, RuleToken::Keyword });
             }
@@ -187,8 +189,10 @@ QTextCharFormat RuleHighlighter::formatFor(RuleToken kind) const
 
     struct C
     {
-        const char *light, *dark;
-        bool bold, italic;
+        const char* light;
+        const char* dark;
+        bool bold;
+        bool italic;
     };
 
     static const QMap<RuleToken, C> table =
@@ -280,7 +284,8 @@ const std::vector<fleet::Diagnostic>& RuleHighlighter::diagnostics()
 void RuleHighlighter::highlightBlock(const QString& line)
 {
     analyze();
-    const int base = currentBlock().position(), end = base + int(line.size());
+    const int base = currentBlock().position();
+    const int end = base + int(line.size());
 
     for (const RuleSpan& s : m_spans)
     {
@@ -289,7 +294,8 @@ void RuleHighlighter::highlightBlock(const QString& line)
             continue;
         }
 
-        const int from = std::max(s.offset, base), to = std::min(s.offset + s.length, end);
+        const int from = std::max(s.offset, base);
+        const int to = std::min(s.offset + s.length, end);
         setFormat(from - base, to - from, formatFor(s.kind));
     }
 
@@ -298,10 +304,12 @@ void RuleHighlighter::highlightBlock(const QString& line)
     const QColor danger = ui_style::toneColor(ui_style::Tone::Danger, palette());
     for (const fleet::Diagnostic& d : m_errors)
     {
-        const int from = std::max(d.offset, base), to = std::min(d.offset + d.length, end);
+        const int from = std::max(d.offset, base);
+        const int to = std::min(d.offset + d.length, end);
 
         for (int i = from; i < to; ++i)
-        { // keep the token colour, add the wavy underline
+        {
+            // keep the token colour, add the wavy underline
             QTextCharFormat f = format(i - base);
             f.setUnderlineStyle(style);
             f.setUnderlineColor(danger);
@@ -309,7 +317,8 @@ void RuleHighlighter::highlightBlock(const QString& line)
         }
 
         if (from == to && d.offset >= base && d.offset <= end && line.size() > 0)
-        { // an error at the very end: mark the last character
+        {
+            // an error at the very end: mark the last character
             QTextCharFormat f = format(int(line.size()) - 1);
             f.setUnderlineStyle(style);
             f.setUnderlineColor(danger);

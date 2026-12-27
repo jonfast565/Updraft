@@ -2,12 +2,15 @@
 
 #include "UpdateFolder.h"
 
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/TrustEditor.h"
 #include "updraft/github/StaticLayout.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/Manifest.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/model/SoftwareIcon.h"
 #include "updraft/publish/ReleaseFolder.h"
 #include "updraft/publish/ReleaseJoin.h"
@@ -33,28 +36,29 @@ namespace
 {
 
 constexpr std::size_t kMaxManifest = 1 << 20;
-constexpr std::int64_t kLargestPart = 8 * 1024 * 1024, kHeadRoom = 64 * 1024;
+constexpr std::int64_t kLargestPart = 8 * 1024 * 1024;
+constexpr std::int64_t kHeadRoom = 64 * 1024;
 constexpr std::chrono::hours kSweepEvery{ 1 };
 namespace files = std::filesystem;
-
-Repository::Answer no(int status, const std::string& why)
-{
-    return { status, updraft::base::Json().set("message", why).set("ok", false) };
-}
 
 std::string size(std::int64_t bytes)
 {
     return Text::bytesIec(double(bytes));
 }
 
-bool older(const files::path& p, std::chrono::hours than)
+} // namespace
+
+Repository::Answer Repository::no(int status, const std::string& why)
+{
+    return { status, updraft::base::Json().set("message", why).set("ok", false) };
+}
+
+bool Repository::older(const files::path& p, std::chrono::hours than)
 {
     std::error_code ec;
     const auto at = files::last_write_time(p, ec);
     return !ec && files::file_time_type::clock::now() - at > than;
 }
-
-} // namespace
 
 bool Repository::Options::limitFrom(const std::string& gib, Options* o)
 {
@@ -85,11 +89,12 @@ void Repository::start(const Options& o, const std::string& updates, std::size_t
 
 bool Repository::Upload::wants(const std::string& sha256) const
 {
-    return std::ranges::any_of(files,
-                               [&](const auto& f)
-                               {
-                                   return f.second == sha256;
-                               });
+    const auto matches = [&](const auto& f)
+    {
+        return f.second == sha256;
+    };
+
+    return std::ranges::any_of(files, matches);
 }
 
 std::optional<Repository::Answer> Repository::handle(const std::string& method, const std::string& path,
@@ -151,8 +156,6 @@ std::optional<Repository::Answer> Repository::handle(const std::string& method, 
     return no(404, "not found");
 }
 
-// ---- what is there --------------------------------------------------------------------------------------------------
-
 std::int64_t Repository::bytesIn(const std::string& folder)
 {
     std::int64_t sum = 0;
@@ -188,18 +191,20 @@ bool Repository::names(const Json& policy, const std::string& product, const std
 
         if (j.isArray())
         {
-            return std::ranges::any_of(j.array(),
-                                       [&](const Json& one)
-                                       {
-                                           return self(self, one);
-                                       });
+            const auto matches = [&](const Json& one)
+            {
+                return self(self, one);
+            };
+
+            return std::ranges::any_of(j.array(), matches);
         }
 
-        return j.isObject() && std::ranges::any_of(j.object(),
-                                                   [&](const auto& member)
-                                                   {
-                                                       return member.first == version || self(self, member.second);
-                                                   });
+        const auto l1 = [&](const auto& member)
+        {
+            return member.first == version || self(self, member.second);
+        };
+
+        return j.isObject() && std::ranges::any_of(j.object(), l1);
     };
 
     return in(in, policy["products"][product]);
@@ -209,8 +214,8 @@ Repository::Json Repository::describe(const std::string& product, const std::str
                                       const updraft::Trust& trust, TimePoint now) const
 {
     const std::string folder = releaseOf(product, tag);
-    const auto json = Fs::readFile(folder + "/manifest.json", kMaxManifest),
-               signature = Fs::readFile(folder + "/manifest.json.sig", updraft::Signatures::kMaxBytes);
+    const auto json = Fs::readFile(folder + "/manifest.json", kMaxManifest);
+    const auto signature = Fs::readFile(folder + "/manifest.json.sig", updraft::Signatures::kMaxBytes);
     Json out = Json().set("product", product).set("tag", tag).set("bytes", bytesIn(folder));
     std::string why;
     const auto m = json && signature ? Manifest::fromJson(*json, &why) : std::nullopt;
@@ -324,8 +329,6 @@ Repository::Answer Repository::remove(const std::string& product, const std::str
     m_audit.changed("release-removed", product + " " + tag, Json().set("bytes", about["bytes"].asInt()), now);
     return { 200, Json().set("ok", true) };
 }
-
-// ---- an upload ------------------------------------------------------------------------------------------------------
 
 std::string Repository::prepare(const Json& body, TimePoint now, Upload* u,
                                 std::map<std::string, std::int64_t>* sizes) const
@@ -495,19 +498,20 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
         }
 
         const auto all = sizes;
-        std::erase_if(u.files,
-                      [&](const auto& f)
-                      {
-                          // its files are there and stay
-                          const bool has = Fs::existsAny(releaseOf(u.product, u.tag) + "/" + f.first);
+        const auto matches = [&](const auto& f)
+        {
+            // its files are there and stay
+            const bool has = Fs::existsAny(releaseOf(u.product, u.tag) + "/" + f.first);
 
-                          if (has)
-                          {
-                              sizes.erase(f.second);
-                          }
+            if (has)
+            {
+                sizes.erase(f.second);
+            }
 
-                          return has;
-                      });
+            return has;
+        };
+
+        std::erase_if(u.files, matches);
 
         for (const auto& f : u.files)
         {
@@ -530,12 +534,13 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
                        .first->second; // the release may have got files since this was begun
     mine.touched = now;
 
-    if (std::ranges::all_of(mine.files,
-                            [this](const auto& f)
-                            {
-                                const auto it = m_files.find(f.second);
-                                return it != m_files.end() && it->second.ready;
-                            }))
+    const auto l1 = [this](const auto& f)
+    {
+        const auto it = m_files.find(f.second);
+        return it != m_files.end() && it->second.ready;
+    };
+
+    if (std::ranges::all_of(mine.files, l1))
     {
         return place(id, now);
     }
@@ -610,7 +615,8 @@ void Repository::check(File* f, const std::string& path)
 Repository::Answer Repository::take(const std::string& id, const std::string& n, const std::string& at,
                                     std::string_view bytes, TimePoint now)
 {
-    std::int64_t number = 0, from = 0;
+    std::int64_t number = 0;
+    std::int64_t from = 0;
     const auto it = m_uploads.find(id);
 
     if (it == m_uploads.end())
@@ -723,11 +729,12 @@ void Repository::forget(const std::string& id)
 
     for (const auto& [name, sha256] : gone.files)
     {
-        if (std::ranges::any_of(m_uploads,
-                                [&](const auto& other)
-                                {
-                                    return other.second.wants(sha256);
-                                }))
+        const auto matches = [&](const auto& other)
+        {
+            return other.second.wants(sha256);
+        };
+
+        if (std::ranges::any_of(m_uploads, matches))
         {
             continue;
         }
@@ -781,8 +788,6 @@ Repository::Answer Repository::place(const std::string& id, TimePoint now)
     return ok ? Answer{ 200, done } : no(500, why + ". Send it once more.");
 }
 
-// ---- icons ----------------------------------------------------------------------------------------------------------
-
 Repository::Answer Repository::icons(const Json& body, TimePoint now)
 {
     Json out;
@@ -799,7 +804,8 @@ Repository::Answer Repository::icons(const Json& body, TimePoint now)
             return no(400, "The picture was not taken: " + why + ".");
         }
 
-        const std::string hash = Crypto::sha256Hex(*bytes), file = m_folder + "/" + SoftwareIcon::place(hash, plain);
+        const std::string hash = Crypto::sha256Hex(*bytes);
+        const std::string file = m_folder + "/" + SoftwareIcon::place(hash, plain);
 
         if (!Fs::existsAny(file) && bytesIn(m_folder) + std::int64_t(bytes->size()) > m_opt.limit)
         {

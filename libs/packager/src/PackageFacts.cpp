@@ -1,8 +1,10 @@
 #include "updraft/packager/PackageFacts.h"
 
 #include "updraft/base/Fs.h"
+#include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Xml.h"
+#include "updraft/base/XmlElement.h"
 #include "updraft/mac_apps/Tool.h"
 
 namespace updraft::packager
@@ -11,16 +13,11 @@ namespace updraft::packager
 using base::Fs;
 using base::XmlElement;
 
-namespace
-{
-
-std::string attribute(const XmlElement& e, const char* name)
+std::string PackageFacts::attribute(const XmlElement& e, const char* name)
 {
     const std::string* v = e.attribute(name);
     return v ? base::Text::trimmedUnicode(*v) : std::string();
 }
-
-} // namespace
 
 PackageFacts PackageFacts::read(const std::string& pkg)
 {

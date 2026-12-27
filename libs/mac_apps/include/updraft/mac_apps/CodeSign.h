@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CodeSign.h                                                                          |
+// | Description: Apple's own answer to who signed a package, a program or an application, and        |
+// |              whether it changed since.                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Process.h"
 #include "updraft/mac_apps/Export.h"
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace updraft::mac_apps
 {
@@ -19,7 +28,8 @@ public:
 
     struct Signer
     {
-        std::string team, name;
+        std::string team;
+        std::string name;
     };
 
     // Whose certificate from Apple signed it; nothing when nobody's did, or when it changed since.
@@ -33,6 +43,10 @@ public:
     static std::string teamIdFrom(const std::string& toolOutput);
 
 private:
+    static base::Process::Outcome ask(const char* tool, const std::vector<std::string>& args);
+    static bool isPackage(const std::string& path);
+    static std::string wrongTeam(const std::string& found, const std::string& wanted);
+
     static std::string packageByTeam(const std::string& file, const std::string& teamId);
     static std::string codesign(const std::string& path, const std::string& requirement, const std::string& unmet);
 };

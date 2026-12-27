@@ -1,7 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptBuild.h                                                                       |
+// | Description: Makes packages of a script that is open: one to install, or one that only shows the |
+// |              wizard.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ide_ui/Export.h"
-#include "updraft/uds/Compiler.h"
-#include "updraft/uds/Interpreter.h"
+#include "updraft/uds/CompileOptions.h"
+#include "updraft/uds/Diagnostic.h"
+#include "updraft/uds/Host.h"
+#include "updraft/uds/Program.h"
+#include "updraft/uds/RequirementStatus.h"
 
 #include <functional>
 #include <string>
@@ -16,9 +26,11 @@ class UPDRAFT_IDE_UI_EXPORT ScriptBuild
 public:
     struct Script
     {
-        std::string name, text; // what messages call it, and its text
-        std::string folder;     // where !include looks; "" = nowhere
-        std::string payload;    // the folder with the files to install; "" = not chosen
+        // what messages call it, and its text
+        std::string name;
+        std::string text;
+        std::string folder;  // where !include looks; "" = nowhere
+        std::string payload; // the folder with the files to install; "" = not chosen
     };
 
     struct Made
@@ -50,8 +62,8 @@ public:
     static Made package(const Script& s, const std::string& platform, const std::string& file, const Host& host);
     // What its file is called: "form-1.0.0-macos-arm64.upkg"; "" when the script has problems on that system.
     static std::string fileName(const Script& s, const std::string& platform);
-    // For this computer, without the files, the requirements and the activation: enough to walk through the wizard. Only the
-    // licence text and the wizard's pictures are taken from the payload.
+    // For this computer, without the files, the requirements and the activation: enough to walk through the wizard.
+    // Only the licence text and the wizard's pictures are taken from the payload.
     static Made preview(const Script& s, const std::string& file);
     static Checked checkHere(const Script& s); // this computer against the requirements; installs nothing
 

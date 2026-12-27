@@ -5,18 +5,14 @@
 namespace updraft::agent
 {
 
-namespace
-{
-
-ScriptRunner::Options optionsFor(std::size_t maxOutput, const std::function<void(ScriptChunk)>& onChunk)
+ScriptRunner::Options InstallLogStream::optionsFor(std::size_t maxOutput,
+                                                   const std::function<void(ScriptChunk)>& onChunk)
 {
     ScriptRunner::Options o;
     o.maxOutput = maxOutput;
     o.onChunk = onChunk;
     return o;
 }
-
-} // namespace
 
 InstallLogStream::InstallLogStream(Job job, std::size_t maxOutput, Sink sink)
     : m_job(std::move(job)),

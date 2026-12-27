@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CatalogDesk.h                                                                       |
+// | Description: The catalogue as the console shows it: its packages on a shelf, the chosen one in   |
+// |              detail, and what can be done with it.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/PackageForm.h"
 #include "updraft/fleet_ui/ProductList.h"
@@ -6,7 +13,8 @@
 namespace updraft::fleet_ui
 {
 
-// The catalogue as the console shows it: its packages on a shelf, the chosen one in detail, and what can be done with it.
+// The catalogue as the console shows it: its packages on a shelf, the chosen one in detail, and what can be done with
+// it.
 class UPDRAFT_FLEET_UI_EXPORT CatalogDesk : public QObject
 {
     Q_OBJECT
@@ -103,6 +111,8 @@ signals:
     void changed();
 
 private:
+    static QString q(const std::string& s);
+
     void refresh();
     Item one() const;
     std::string systemName() const; // what every package manager calls it, or empty

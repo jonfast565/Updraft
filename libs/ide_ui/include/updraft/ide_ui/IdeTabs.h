@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        IdeTabs.h                                                                           |
+// | Description: The installer scripts that are open.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/OpenDocuments.h"
 #include "updraft/ide_ui/IdeDesk.h"

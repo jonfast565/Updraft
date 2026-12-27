@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AcceptedSerials.h                                                                   |
+// | Description: The highest serial a machine accepted of one kind of document, for each account     |
+// |              that signed one.                                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/model/Export.h"
 #include "updraft/model/Trust.h"
@@ -12,8 +19,9 @@
 namespace updraft
 {
 
-// The highest serial a machine accepted of one kind of document, for each account that signed one. Only accounts that may still sign it
-// count: a stolen server could otherwise use up the serials, and what everybody else signs would be refused for ever after.
+// The highest serial a machine accepted of one kind of document, for each account that signed one. Only accounts that
+// may still sign it count: a stolen server could otherwise use up the serials, and what everybody else signs would be
+// refused for ever after.
 class UPDRAFT_MODEL_EXPORT AcceptedSerials
 {
 public:
@@ -40,20 +48,22 @@ public:
     {
         std::string name;
         std::int64_t serial = 0;
-        std::string sha256, signer;
+        std::string sha256;
+        std::string signer;
     };
 
     using Save = std::function<bool(std::string* why)>;
-    // Lets it in, for policies and catalogues of every client: "" once `save` kept that it was accepted, so that nothing older is ever again.
-    // Else why it is ignored, and this is as before. The same one with another signature is remembered by its new signer, too.
+    // Lets it in, for policies and catalogues of every client: "" once `save` kept that it was accepted, so that
+    // nothing older is ever again. Else why it is ignored, and this is as before. The same one with another signature
+    // is remembered by its new signer, too.
     std::string admit(const Offered& d, const Trust& trust, std::string_view machineId, const Save& save);
     // Whether the one accepted last still counts: its signer may still sign such a document.
     bool lastCounts(const Trust& trust, std::string_view machineId) const;
 
     const std::string& lastAccount() const { return m_last; }
 
-    // Whose word the last one is: its signer, unless somebody signed a newer one, whose signature may count for nothing now. Whoever hands out
-    // the files could otherwise bring out what a person signed long ago. "" = nobody's.
+    // Whose word the last one is: its signer, unless somebody signed a newer one, whose signature may count for nothing
+    // now. Whoever hands out the files could otherwise bring out what a person signed long ago. "" = nobody's.
     std::string newestBy() const;
 
     bool isLast(std::string_view sha256) const { return !m_by.empty() && m_by.at(m_last).sha256 == sha256; }
@@ -68,7 +78,8 @@ private:
     };
 
     bool counts(const std::string& account, const Trust& trust, std::string_view machineId) const;
-    std::string m_right, m_last;
+    std::string m_right;
+    std::string m_last;
     std::map<std::string, Entry> m_by;
 };
 

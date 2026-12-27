@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacProgram.h                                                                        |
+// | Description: Mac programs that are nothing but a header.                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
 #include <string>
@@ -36,7 +42,8 @@ public:
 
     static std::string fat(const std::vector<std::string>& programs)
     {
-        std::string head = number(0xcafebabe, 4, true) + number(programs.size(), 4, true), body;
+        std::string head = number(0xcafebabe, 4, true) + number(programs.size(), 4, true);
+        std::string body;
 
         const std::size_t start = 8 + 20 * programs.size();
         for (const std::string& p : programs)

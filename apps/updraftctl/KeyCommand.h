@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KeyCommand.h                                                                        |
+// | Description: updraftctl key import|show|remove|backup|restore|github: the signing keys saved on  |
+// |              this computer, which every other command and the console then use without being     |
+// |              given a file.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/keys/KeyRing.h"
 
@@ -7,15 +15,16 @@
 #include <string>
 #include <vector>
 
-// updraftctl key import|show|remove|backup|restore|github: the signing keys saved on this computer, which every other command and the console
-// then use without being given a file. Prints what is public about a key, never the key.
+// updraftctl key import|show|remove|backup|restore|github: the signing keys saved on this computer, which every other
+// command and the console then use without being given a file. Prints what is public about a key, never the key.
 class KeyCommand
 {
 public:
     struct World
     {
         updraft::keys::KeyRing& ring;
-        std::ostream &out, &err;
+        std::ostream& out;
+        std::ostream& err;
         std::function<std::optional<std::string>(const std::string& prompt, std::string* why)>
             ask; // a secret, typed unseen
     };

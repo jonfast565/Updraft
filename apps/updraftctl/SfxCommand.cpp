@@ -1,9 +1,9 @@
 #include "SfxCommand.h"
 
 #include "updraft/base/CommandLine.h"
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/CarriedProof.h"
 #include "updraft/package/Sfx.h"
@@ -17,16 +17,21 @@ using base::Fs;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 
-bool exists(const std::string& path)
+} // namespace
+
+bool SfxCommand::exists(const std::string& path)
 {
     std::error_code ec;
     return std::filesystem::exists(Fs::path(path), ec);
 }
 
-// Prefer the self-contained (static, silent-only) stub; fall back to the wizard stub, which needs the libraries beside it.
-std::string defaultStub()
+// Prefer the self-contained (static, silent-only) stub; fall back to the wizard stub, which needs the libraries beside
+// it.
+std::string SfxCommand::defaultStub()
 {
     const std::string dir = base::Process::executableDir();
 #ifdef _WIN32
@@ -39,7 +44,7 @@ std::string defaultStub()
 }
 
 // Signing has to happen last (the signature must cover the appended package) and must leave the package intact.
-int signInPlace(const std::string& cmd, const std::string& outFile, const std::string& pkgPath)
+int SfxCommand::signInPlace(const std::string& cmd, const std::string& outFile, const std::string& pkgPath)
 {
     const auto before = pkg::Sfx::find(outFile);
     std::vector<std::string> argv = base::Process::splitCommand(cmd);
@@ -80,7 +85,8 @@ int signInPlace(const std::string& cmd, const std::string& outFile, const std::s
 
     const std::string tmp = outFile + ".check";
     const bool copied = pkg::Sfx::copyPackage(outFile, tmp).ok();
-    const auto embedded = copied ? base::Sha256::file(tmp) : std::nullopt, original = base::Sha256::file(pkgPath);
+    const auto embedded = copied ? base::Sha256::file(tmp) : std::nullopt;
+    const auto original = base::Sha256::file(pkgPath);
     std::error_code ec;
     std::filesystem::remove(Fs::path(tmp), ec);
 
@@ -93,8 +99,6 @@ int signInPlace(const std::string& cmd, const std::string& outFile, const std::s
     std::cout << "signed " << outFile << "\n";
     return kOk;
 }
-
-} // namespace
 
 int SfxCommand::run(const std::vector<std::string>& args)
 {
@@ -136,7 +140,8 @@ int SfxCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string stub = p.value("stub").empty() ? defaultStub() : p.value("stub");
-    const std::string pkgPath = p.positional()[0], outFile = p.value("output");
+    const std::string pkgPath = p.positional()[0];
+    const std::string outFile = p.value("output");
     const std::string sigPath = p.isSet("signature") ? p.value("signature") : pkgPath + ".sig";
     std::string signature;
 

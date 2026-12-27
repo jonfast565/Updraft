@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        RuleTimes.h                                                                         |
+// | Description: When a schedule in words (DayRule) runs, worked out once.                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/fleet/DayRule.h"
@@ -11,9 +17,9 @@
 namespace updraft::fleet
 {
 
-// When a schedule in words (DayRule) runs, worked out once. What is accepted never depends on the time zone of whoever reads it: a machine
-// that is carried to another one has to be able to read its schedules again. So there is a day to spare at both ends, and TaskSchedule
-// leaves out what is too early or too late when it looks.
+// When a schedule in words (DayRule) runs, worked out once. What is accepted never depends on the time zone of whoever
+// reads it: a machine that is carried to another one has to be able to read its schedules again. So there is a day to
+// spare at both ends, and TaskSchedule leaves out what is too early or too late when it looks.
 class UPDRAFT_FLEET_EXPORT RuleTimes
 {
 public:
@@ -43,15 +49,19 @@ public:
     static Day dayOf(base::TimePoint t); // the date on this machine's wall
 
 private:
+    // small: old computers keep fifty of these schedules
     struct Part
-    {                                             // small: old computers keep fifty of these schedules
-        std::vector<std::uint16_t> days, minutes; // days since the start, minutes after midnight
+    {
+        // days since the start, minutes after midnight
+        std::vector<std::uint16_t> days;
+        std::vector<std::uint16_t> minutes;
         friend bool operator==(const Part&, const Part&) = default;
     };
 
     std::vector<int> minutesOn(int offset) const;
     std::string spacing() const;
-    std::string m_text, m_problem = "Say when it runs";
+    std::string m_text;
+    std::string m_problem = "Say when it runs";
     Day m_start{};
     bool m_counts = false;
     std::vector<Part> m_parts;

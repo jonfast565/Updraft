@@ -1,7 +1,10 @@
 #include "updraft/agent/BootFiles.h"
 
-#include "updraft/base/Crypto.h"
+#include "KindFiles.h"
+#include "updraft/agent/NetbootPlan.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/BootPlaceholders.h"
+#include "updraft/fleet/GuestTools.h"
 
 #include <algorithm>
 #include <map>
@@ -14,66 +17,6 @@ using fleet::BootProfile;
 
 namespace
 {
-
-struct StepName
-{
-    NetbootPlan::Step s;
-    const char* name;
-};
-
-const StepName kSteps[] =
-{
-    {
-        NetbootPlan::Step::Waiting,
-        "waiting"
-    },
-    {
-        NetbootPlan::Step::Booted,
-        "booted"
-    },
-    {
-        NetbootPlan::Step::Config,
-        "config"
-    },
-    {
-        NetbootPlan::Step::Done,
-        "done"
-    },
-    {
-        NetbootPlan::Step::TimedOut,
-        "timeout"
-    }
-};
-
-std::optional<NetbootPlan::Step> stepFromName(std::string_view name)
-{
-    for (const auto& e : kSteps)
-    {
-        if (name == e.name)
-        {
-            return e.s;
-        }
-    }
-
-    return std::nullopt;
-}
-
-bool validToken(std::string_view t)
-{
-    return t.size() == 32 && std::all_of(t.begin(), t.end(),
-                                         [](char c)
-                                         {
-                                             return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                                         });
-}
-
-// The answer file names of each installer kind.
-struct KindFiles
-{
-    BootProfile::Kind kind;
-    const char* config;
-    const char* extra;
-};
 
 const KindFiles kFiles[] =
 {
@@ -104,7 +47,19 @@ const KindFiles kFiles[] =
     }
 };
 
-std::string xmlEscape(const std::string& text)
+const KindFiles& filesOf(BootProfile::Kind k)
+{
+    auto hasKind = [k](const KindFiles& f)
+    {
+        return f.kind == k;
+    };
+
+    return *std::find_if(std::begin(kFiles), std::end(kFiles), std::move(hasKind));
+}
+
+}
+
+std::string BootFiles::xmlEscape(const std::string& text)
 {
     std::string out;
 
@@ -135,194 +90,15 @@ std::string xmlEscape(const std::string& text)
     return out;
 }
 
-std::string crlf(const std::string& text)
+std::string BootFiles::crlf(const std::string& text)
 {
     return base::Text::replaceAll(text, "\n", "\r\n");
 }
 
 // The share's host, for waiting until the network is up.
-std::string shareHost(const std::string& unc)
+std::string BootFiles::shareHost(const std::string& unc)
 {
     return unc.substr(2, unc.find('\\', 2) - 2);
-}
-
-const KindFiles& filesOf(BootProfile::Kind k)
-{
-    return *std::find_if(std::begin(kFiles), std::end(kFiles),
-                         [k](const KindFiles& f)
-                         {
-                             return f.kind == k;
-                         });
-}
-
-} // namespace
-
-NetbootPlan NetbootPlan::make(const std::string& commandId, base::TimePoint expires, const fleet::Netboot& netboot)
-{
-    NetbootPlan p;
-    p.commandId = commandId;
-    p.expires = expires;
-    p.netboot = netboot;
-
-    for (std::size_t i = 0; i < netboot.profiles.size(); ++i)
-    {
-        p.tokens.push_back(base::Crypto::toHex(base::Crypto::randomBytes(16)));
-        p.steps.push_back(Step::Waiting);
-    }
-
-    return p;
-}
-
-int NetbootPlan::indexOfMac(std::string_view mac) const
-{
-    for (std::size_t i = 0; i < netboot.profiles.size(); ++i)
-    {
-        if (netboot.profiles[i].mac == mac)
-        {
-            return int(i);
-        }
-    }
-
-    return -1;
-}
-
-int NetbootPlan::indexOfToken(std::string_view token) const
-{
-    if (!validToken(token))
-    {
-        return -1;
-    }
-
-    for (std::size_t i = 0; i < tokens.size(); ++i)
-    {
-        if (tokens[i] == token)
-        {
-            return int(i);
-        }
-    }
-
-    return -1;
-}
-
-bool NetbootPlan::installs(int index, base::TimePoint now) const
-{
-    if (index < 0 || std::size_t(index) >= steps.size() || !verified || now >= expires)
-    {
-        return false;
-    }
-
-    return steps[std::size_t(index)] != Step::Done && steps[std::size_t(index)] != Step::TimedOut;
-}
-
-// Windows and Proxmox restart from their own disk before they are done.
-bool NetbootPlan::bootsInstaller(int index, base::TimePoint now) const
-{
-    if (!installs(index, now))
-    {
-        return false;
-    }
-
-    const BootProfile& p = netboot.profiles[std::size_t(index)];
-    return !(p.windows() || p.proxmox()) || int(steps[std::size_t(index)]) < int(Step::Config);
-}
-
-bool NetbootPlan::finished() const
-{
-    return std::all_of(steps.begin(), steps.end(),
-                       [](Step s)
-                       {
-                           return s == Step::Done;
-                       });
-}
-
-std::vector<std::string> NetbootPlan::unfinished() const
-{
-    std::vector<std::string> out;
-
-    for (std::size_t i = 0; i < steps.size(); ++i)
-    {
-        if (steps[i] != Step::Done)
-        {
-            out.push_back(netboot.profiles[i].hostname);
-        }
-    }
-
-    return out;
-}
-
-std::string NetbootPlan::stepName(Step s)
-{
-    for (const auto& e : kSteps)
-    {
-        if (e.s == s)
-        {
-            return e.name;
-        }
-    }
-
-    return {};
-}
-
-Json NetbootPlan::toJson() const
-{
-    Json steps_ = Json::Array{}, tokens_ = Json::Array{};
-
-    for (const Step s : steps)
-    {
-        steps_.push(stepName(s));
-    }
-
-    for (const std::string& t : tokens)
-    {
-        tokens_.push(t);
-    }
-
-    Json o;
-    return o.set("command", commandId)
-        .set("expires", base::Time::toIso(expires))
-        .set("profiles", fleet::Netboot::toJson(netboot))
-        .set("tokens", std::move(tokens_))
-        .set("steps", std::move(steps_))
-        .set("seq", seq);
-}
-
-// The plan as saved by this agent; anything that does not read back is dropped rather than half-used.
-std::optional<NetbootPlan> NetbootPlan::fromJson(const Json& o)
-{
-    NetbootPlan p;
-    const auto expires = base::Time::parseIso(o["expires"].asString());
-
-    if (!o.isObject() || !expires || !fleet::Netboot::read(o["profiles"], &p.netboot, nullptr))
-    {
-        return std::nullopt;
-    }
-
-    p.commandId = o["command"].asString();
-    p.expires = *expires;
-    p.seq = o["seq"].integer().value_or(0);
-    const Json &tokens = o["tokens"], &steps = o["steps"];
-    const std::size_t n = p.netboot.profiles.size();
-
-    if (p.commandId.empty() || !tokens.isArray() || !steps.isArray() || tokens.size() != n || steps.size() != n)
-    {
-        return std::nullopt;
-    }
-
-    for (std::size_t i = 0; i < n; ++i)
-    {
-        const auto step = stepFromName(steps.array()[i].asString());
-        const std::string token = tokens.array()[i].asString();
-
-        if (!step || !validToken(token))
-        {
-            return std::nullopt;
-        }
-
-        p.tokens.push_back(token);
-        p.steps.push_back(*step);
-    }
-
-    return p;
 }
 
 std::string BootFiles::chainScript(const NetbootConfig& c)
@@ -368,7 +144,8 @@ std::string BootFiles::bootScript(const NetbootConfig& c, const NetbootPlan* pla
 
 std::string BootFiles::kernelArgs(const NetbootConfig& c, const BootProfile& p, const std::string& token)
 {
-    const std::string base = c.baseUrl(), config = base + "/c/" + token + '/';
+    const std::string base = c.baseUrl();
+    const std::string config = base + "/c/" + token + '/';
     std::string args;
 
     switch (p.kind)
@@ -401,7 +178,9 @@ const fleet::FileRef& BootFiles::wimbootFor(const NetbootConfig& c, const BootPr
 // wimboot places every initrd in WinPE's System32 under its -n name; BCD, boot.sdi and boot.wim are its own.
 std::string BootFiles::windowsBootScript(const NetbootConfig& c, const BootProfile& p, const std::string& token)
 {
-    const std::string base = c.baseUrl(), files = base + "/f/", config = base + "/c/" + token + '/';
+    const std::string base = c.baseUrl();
+    const std::string files = base + "/f/";
+    const std::string config = base + "/c/" + token + '/';
     std::string out = "#!ipxe\necho Updraft: installing " + p.hostname + " (windows)\n";
     out += "kernel " + files + wimbootFor(c, p).name + "\n";
     out += "initrd -n BCD " + files + p.bcd.name + "\n";
@@ -486,7 +265,8 @@ std::string BootFiles::windowsGuestTools(const NetbootConfig& c, const BootProfi
         return "rem no guest tools";
     }
 
-    const std::string zip = "%TEMP%\\updraft-tools.zip", dir = "%TEMP%\\updraft-tools";
+    const std::string zip = "%TEMP%\\updraft-tools.zip";
+    const std::string dir = "%TEMP%\\updraft-tools";
     std::string out = "curl.exe -fsS -o \"" + zip + "\" " + c.baseUrl() + "/f/" + p.tools.name + " && mkdir \"" + dir +
                       "\" & tar -xf \"" + zip + "\" -C \"" + dir + "\" && ";
 
@@ -678,10 +458,11 @@ std::string BootFiles::agentConfigFile(const NetbootConfig& c, const BootProfile
 std::string BootFiles::macFromHyphens(std::string_view hexhyp)
 {
     std::string mac = base::Text::lower(std::string(hexhyp));
-    std::replace(mac.begin(), mac.end(), '-', ':');
+    std::ranges::replace(mac, '-', ':');
     return fleet::Netboot::validMac(mac) ? mac : std::string();
 }
 
-// "dnsmasq-dhcp[81]: 2743 DHCPACK(bridge100) 10.20.0.150 52:54:00:12:34:56 web01" (the number and the name are optional)
+// "dnsmasq-dhcp[81]: 2743 DHCPACK(bridge100) 10.20.0.150 52:54:00:12:34:56 web01" (the number and the name are
+// optional)
 
 } // namespace updraft::agent

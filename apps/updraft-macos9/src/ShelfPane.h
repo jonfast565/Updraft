@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ShelfPane.h                                                                         |
+// | Description: The tab "Get Software": icons or a list, what narrows them down above it, and the   |
+// |              chosen package below.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "IconPainter.h"
 #include "IconPane.h"
@@ -49,7 +56,13 @@ private:
     std::string m_settings; // the file with the view
     Redraw m_redraw;
     IconPainter m_painter;
-    ControlHandle m_what, m_find, m_view, m_group, m_text, m_first, m_remove;
+    ControlHandle m_what;
+    ControlHandle m_find;
+    ControlHandle m_view;
+    ControlHandle m_group;
+    ControlHandle m_text;
+    ControlHandle m_first;
+    ControlHandle m_remove;
     IconPane m_icons;
     ListPane m_list;
     bool m_shown = false;

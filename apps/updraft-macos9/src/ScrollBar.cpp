@@ -47,7 +47,8 @@ bool ScrollBar::scrollTo(int to)
 void ScrollBar::follow(ControlHandle bar, short part)
 {
     auto* self = reinterpret_cast<ScrollBar*>(GetControlReference(bar));
-    const int page = std::max(1, self->m_shown - 1), at = self->m_drawn;
+    const int page = std::max(1, self->m_shown - 1);
+    const int at = self->m_drawn;
     const int to = part == kUpPart         ? at - 1
                    : part == kDownPart     ? at + 1
                    : part == kPageUpPart   ? at - page

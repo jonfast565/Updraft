@@ -1,6 +1,7 @@
 #include "updraft/manage/HostSession.h"
 
 #include "updraft/base/Time.h"
+#include "updraft/manage/Words.h"
 
 #include <algorithm>
 #include <chrono>
@@ -11,8 +12,8 @@ namespace updraft::manage
 
 using M = Messages;
 
-// Lines go out in messages of a fitting size. Those from before wait until the console took the earlier ones; live ones that find
-// no room are left out and counted, because a system does not stop writing its log for anybody.
+// Lines go out in messages of a fitting size. Those from before wait until the console took the earlier ones; live ones
+// that find no room are left out and counted, because a system does not stop writing its log for anybody.
 struct HostSession::Reading
 {
     HostSession& s;
@@ -48,11 +49,12 @@ struct HostSession::Reading
             std::unique_lock lock(s.m_lock);
             if (!live)
             {
-                s.m_wake.wait(lock,
-                              [this]
-                              {
-                                  return s.m_over || s.m_logTurn != turn || room();
-                              });
+                const auto rule = [this]
+                {
+                    return s.m_over || s.m_logTurn != turn || room();
+                };
+
+                s.m_wake.wait(lock, rule);
             }
 
             if (s.m_over || s.m_logTurn != turn)
@@ -97,8 +99,11 @@ struct HostSession::Searched
     static constexpr auto kEvery = std::chrono::milliseconds(250);
     HostSession& s;
     std::uint32_t id;
-    std::int64_t begin, length; // milliseconds
-    std::int64_t at = begin, told = begin;
+    // milliseconds
+    std::int64_t begin;
+    std::int64_t length;
+    std::int64_t at = begin;
+    std::int64_t told = begin;
     Clock::time_point next = Clock::now() + kEvery;
 
     void reached(std::int64_t ms)
@@ -190,11 +195,12 @@ bool HostSession::stale(int turn) const
 
 void HostSession::begin()
 {
-    m_machine = m_opt.machine(
-        [this]
-        {
-            return over();
-        });
+    const auto machine = [this]
+    {
+        return over();
+    };
+
+    m_machine = m_opt.machine(machine);
 
     if (!m_machine)
     {
@@ -215,16 +221,18 @@ void HostSession::begin()
         m_events.live();
     }
 
-    m_answers = std::thread(
-        [this]
-        {
-            answerAll();
-        });
-    m_logs = std::thread(
-        [this]
-        {
-            readLogs();
-        });
+    const auto work = [this]
+    {
+        answerAll();
+    };
+
+    m_answers = std::thread(work);
+    const auto listener = [this]
+    {
+        readLogs();
+    };
+
+    m_logs = std::thread(listener);
 }
 
 std::string HostSession::finish(const std::string& reason)
@@ -253,18 +261,17 @@ std::string HostSession::finish(const std::string& reason)
     });
 }
 
-// ---------- questions, one after the other ----------
-
 void HostSession::answerAll()
 {
     for (;;)
     {
         std::unique_lock lock(m_lock);
-        m_wake.wait(lock,
-                    [this]
-                    {
-                        return m_over || !m_questions.empty();
-                    });
+        const auto rule = [this]
+        {
+            return m_over || !m_questions.empty();
+        };
+
+        m_wake.wait(lock, rule);
 
         if (m_over)
         {
@@ -274,12 +281,12 @@ void HostSession::answerAll()
         const Question q = std::move(m_questions.front());
         m_questions.pop_front();
         lock.unlock();
-        std::visit(
-            [this](const auto& one)
-            {
-                answer(one);
-            },
-            q);
+        const auto l1 = [this](const auto& one)
+        {
+            answer(one);
+        };
+
+        std::visit(l1, q);
     }
 }
 
@@ -330,11 +337,12 @@ void HostSession::answer(const M::List& q)
             s = Limits::tidy(std::move(s));
         }
 
-        std::erase_if(found.items,
-                      [](const Service& s)
-                      {
-                          return s.name.empty();
-                      });
+        const auto matches = [](const Service& s)
+        {
+            return s.name.empty();
+        };
+
+        std::erase_if(found.items, matches);
         sendRows(M::Services
         {
             .id = q.id,
@@ -421,11 +429,12 @@ std::string HostSession::endProcess(const M::End& q, std::string* name)
     }
 
     const auto all = m_machine->processes();
-    const auto it = std::find_if(all.items.begin(), all.items.end(),
-                                 [&](const Process& p)
-                                 {
-                                     return p.pid == q.pid && p.started == q.started;
-                                 });
+    const auto matches = [&](const Process& p)
+    {
+        return p.pid == q.pid && p.started == q.started;
+    };
+
+    const auto it = std::ranges::find_if(all.items, matches);
 
     if (it == all.items.end())
     {
@@ -452,19 +461,18 @@ void HostSession::act(std::uint32_t id, const std::string& what, const std::stri
     });
 }
 
-// ---------- the log ----------
-
 void HostSession::readLogs()
 {
     int done = 0;
     for (;;)
     {
         std::unique_lock lock(m_lock);
-        m_wake.wait(lock,
-                    [&]
-                    {
-                        return m_over || (m_log && m_logTurn != done);
-                    });
+        const auto rule = [&]
+        {
+            return m_over || (m_log && m_logTurn != done);
+        };
+
+        m_wake.wait(lock, rule);
 
         if (m_over)
         {
@@ -545,8 +553,6 @@ void HostSession::setLog(std::optional<M::ReadLog> log)
     m_wake.notify_all();
 }
 
-// ---------- the link's thread ----------
-
 void HostSession::received(const std::string& plain)
 {
     const auto m = Wire::decode(plain);
@@ -576,12 +582,12 @@ void HostSession::received(const std::string& plain)
         return end("protocol");
     }
 
-    std::visit(
-        [this](const auto& x)
-        {
-            on(x);
-        },
-        *m);
+    const auto l1 = [this](const auto& x)
+    {
+        on(x);
+    };
+
+    std::visit(l1, *m);
 }
 
 void HostSession::on(const M::Ready&)

@@ -1,0 +1,71 @@
+#include "AdminTermsBench.h"
+
+#include "support/Test.h"
+#include "support/TestLoop.h"
+#include "updraft/agent/AdminTerms.h"
+
+using namespace updraft;
+using namespace updraft::agent;
+
+void AdminTermsBench::start()
+{
+    terms.reset();
+    keeper.reset();
+    const auto l1 = [this](const std::string& id, const AccountSystem::Outcome& o)
+    {
+        results[id] = o.outcome + ' ' + o.code;
+    };
+
+    const auto l2 = [](const std::string&) {};
+    const auto l3 = [this](const auto&)
+    {
+        return std::make_unique<Computer::System>(pc);
+    };
+
+    keeper = std::make_unique<AccountKeeper>(test::TestLoop::loop(), AccountKeeper::Host
+    {
+        l1,
+        l2
+    }, l3);
+    AdminTerms::Host h;
+    h.now = [this]
+    {
+        return now;
+    };
+
+    h.boot = [this]
+    {
+        return boot;
+    };
+
+    h.accounts = [this]() -> AccountKeeper&
+    {
+        return *keeper;
+    };
+
+    h.save = [this](const std::string& s)
+    {
+        saved = s;
+    };
+
+    h.changed = [] {};
+    h.record = [this](const std::string&, const std::string& text)
+    {
+        history.push_back(text);
+    };
+
+    terms = std::make_unique<AdminTerms>(test::TestLoop::loop(), std::move(h), saved);
+}
+
+std::string AdminTermsBench::give(const std::string& who, int forMinutes)
+{
+    std::string said;
+    const auto automatic = [&](const AdminTerms::Outcome& o)
+    {
+        said = o.outcome + ' ' + o.code;
+    };
+
+    terms->give({ who, forMinutes, "ahead", {}, "a printer" }, {}, automatic);
+    UPDRAFT_TRY(!said.empty(), 10000);
+    return said;
+}

@@ -31,11 +31,12 @@ Graphics::Graphics(int argc, char** argv, const QStringList& again)
 
 #ifdef Q_OS_LINUX
     // What only prints a line needs no screen, and over SSH there is none.
-    const bool prints = std::any_of(argv + 1, argv + argc,
-                                    [](const char* a)
-                                    {
-                                        return !qstrcmp(a, "--version") || !qstrcmp(a, "--help");
-                                    });
+    const auto matches = [](const char* a)
+    {
+        return !qstrcmp(a, "--version") || !qstrcmp(a, "--help");
+    };
+
+    const bool prints = std::any_of(argv + 1, argv + argc, matches);
     if (prints && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
     {
         qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -69,22 +70,21 @@ bool Graphics::software()
 
 void Graphics::watch(QQuickWindow* window)
 {
-    QObject::connect(
-        window, &QQuickWindow::sceneGraphError, window,
-        [](QQuickWindow::SceneGraphError, const QString& why)
+    const auto onSceneGraphError = [](QQuickWindow::SceneGraphError, const QString& why)
+    {
+        qWarning("graphics: %s", qPrintable(why));
+
+        if (failed || software())
         {
-            qWarning("graphics: %s", qPrintable(why));
+            return;
+        }
 
-            if (failed || software())
-            {
-                return;
-            }
+        failed = true;
+        program = QCoreApplication::applicationFilePath();
+        QCoreApplication::quit();
+    };
 
-            failed = true;
-            program = QCoreApplication::applicationFilePath();
-            QCoreApplication::quit();
-        },
-        Qt::QueuedConnection);
+    QObject::connect(window, &QQuickWindow::sceneGraphError, window, onSceneGraphError, Qt::QueuedConnection);
 }
 
 } // namespace updraft::quick_style

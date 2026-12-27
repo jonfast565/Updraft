@@ -1,9 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HyperVHost.h                                                                        |
+// | Description: Windows: creates and runs Hyper-V virtual machines with fixed PowerShell scripts.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Hyper-V on Windows, through its PowerShell module. The scripts are fixed; every value reaches them in an environment
 // variable (UPDRAFT_VM_...), never as script text. The agent's user must be in the Hyper-V Administrators group.
 
 #include "updraft/agent/Export.h"
+#include "updraft/agent/VmCreate.h"
+#include "updraft/agent/VmCreated.h"
 #include "updraft/agent/VmHost.h"
+#include "updraft/agent/VmOther.h"
+#include "updraft/agent/VmPower.h"
+#include "updraft/agent/VmSource.h"
 
 #include <functional>
 #include <string>
@@ -49,6 +60,10 @@ public:
     static bool validSwitch(std::string_view name);    // 1 to 64 printable characters, no wildcards
 
 private:
+    static std::string said(const base::Process::Outcome& o, std::string_view key);
+    static std::string nativePath(const std::string& path);
+    static std::string withColons(const std::string& mac);
+
     std::string simple(const char* script, const std::string& id, const std::string& what);
     Run m_run;
 };

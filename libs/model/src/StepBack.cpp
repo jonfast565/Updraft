@@ -1,24 +1,17 @@
 #include "updraft/model/StepBack.h"
 
 #include "updraft/base/Json.h"
-
-#include <algorithm>
-#include <utility>
+#include "updraft/model/PackagePolicy.h"
+#include "updraft/model/Signatures.h"
 
 namespace updraft
 {
 
 using base::Json;
 using base::Time;
-using base::Version;
 
 namespace
 {
-
-bool validVersion(const Json& v)
-{
-    return v.isString() && PackagePolicy::validVersion(v.asString()) && v.asString() != "latest";
-}
 
 std::optional<base::TimePoint> time(const Json& v)
 {
@@ -26,13 +19,12 @@ std::optional<base::TimePoint> time(const Json& v)
     return t && Time::toIso(*t) == v.asString() ? t : std::nullopt;
 }
 
-std::optional<bool> older(const std::string& a, const std::string& b)
-{
-    const auto x = Version::parse(a), y = Version::parse(b);
-    return x && y ? std::optional(*x < *y) : std::nullopt;
 }
 
-} // namespace
+bool StepBack::validVersion(const Json& v)
+{
+    return v.isString() && PackagePolicy::validVersion(v.asString()) && v.asString() != "latest";
+}
 
 std::string StepBack::dump() const
 {
@@ -85,7 +77,8 @@ std::optional<StepBack> StepBack::parse(std::string_view json, std::string* why)
 
     s.from = (*o)["from"].asString();
     s.to = (*o)["to"].asString();
-    const auto issued = time((*o)["issued"]), until = time((*o)["until"]);
+    const auto issued = time((*o)["issued"]);
+    const auto until = time((*o)["until"]);
 
     if (!issued || !until || *until <= *issued || *until > *issued + std::chrono::hours(24 * kMaxDays))
     {
@@ -123,86 +116,6 @@ std::optional<CarriedStepBack> StepBack::sign(StepBack what, std::string_view se
     }
 
     return std::nullopt;
-}
-
-GoingBack::GoingBack(const Trust& trust, const Policy& policy, std::string_view signer, std::string machineId,
-                     base::TimePoint now)
-    : m_trust(trust),
-      m_policy(policy),
-      m_machine(std::move(machineId)),
-      m_now(now)
-{
-    const Account* a = trust.file() ? trust.file()->find(signer) : nullptr;
-    m_byPerson = a && a->kind == Account::Kind::Person;
-}
-
-// The fleet server may put a machine into a host group: a person's pin for that group is no word about this machine.
-bool GoingBack::meantForIt(const ResolveContext& ctx, const std::string& to) const
-{
-    if (!ctx.ownGroups || *ctx.ownGroups == ctx.hostGroups)
-    {
-        return true;
-    }
-
-    ResolveContext own = ctx;
-    own.hostGroups = *ctx.ownGroups;
-    const Resolution r = m_policy.resolve(own);
-    return m_policy.packageTarget(own).version == to ||
-           (r.target && r.action != Resolution::Action::Blocked && r.target->toString() == to);
-}
-
-bool GoingBack::allowed(const ResolveContext& ctx, const std::string& had, const std::string& to,
-                        const Older& older) const
-{
-    if (m_byPerson && meantForIt(ctx, to))
-    {
-        return true;
-    }
-
-    return std::any_of(
-        m_policy.stepBacks.begin(), m_policy.stepBacks.end(),
-        [&](const CarriedStepBack& c)
-        {
-            const auto s = StepBack::parse(c.document, nullptr);
-
-            if (!s || s->product != ctx.product || s->to != to || m_now >= s->until)
-            {
-                return false;
-            }
-
-            if (s->from != had && older(s->from, had).value_or(true))
-            {
-                return false; // newer than it says; not known is no
-            }
-
-            return m_trust.verify(DocumentKind::StepBack, Right::kPolicy, c.document, c.signatures, m_machine, m_now)
-                .empty();
-        });
-}
-
-Resolution GoingBack::check(Resolution r, const ResolveContext& ctx, const std::optional<Version>& had) const
-{
-    using Action = Resolution::Action;
-
-    if (!had || !r.target || r.action == Action::None || r.action == Action::Blocked || !(*r.target < *had))
-    {
-        return r;
-    }
-
-    if (allowed(ctx, had->toString(), r.target->toString(), older))
-    {
-        return r;
-    }
-
-    r.action = Action::Blocked;
-    r.needsPerson = true;
-    r.reason = reason(had->toString(), r.target->toString());
-    return r;
-}
-
-std::string GoingBack::reason(const std::string& had, const std::string& to)
-{
-    return "going back from " + had + " to " + to + " needs a person's approval";
 }
 
 } // namespace updraft

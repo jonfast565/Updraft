@@ -2,7 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
 
 using updraft::HelpRequest;
 using updraft::HelpState;
@@ -23,11 +23,11 @@ const updraft::http::Headers kFresh
     }
 };
 
-Json no(const char* why)
-{
-    return Json().set("message", why).set("ok", false);
 }
 
+Json HelpDesk::no(const char* why)
+{
+    return Json().set("message", why).set("ok", false);
 }
 
 bool HelpDesk::handle(const ResponderPtr& s, const Request& r, const std::string& who)

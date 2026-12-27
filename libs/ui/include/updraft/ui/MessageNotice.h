@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MessageNotice.h                                                                     |
+// | Description: One message of a publisher, whole, with who signed it.                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/client/MessageClient.h"
+#include "updraft/client/ReceivedMessage.h"
 #include "updraft/ui/Export.h"
 #include "updraft/ui/Notice.h"
 

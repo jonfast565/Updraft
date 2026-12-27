@@ -3,6 +3,7 @@
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/RootChain.h"
 
 namespace updraft::keys
@@ -17,13 +18,13 @@ namespace
 
 constexpr std::size_t kMaxFile = 2 * TrustFile::kMaxBytes;
 
-std::unique_ptr<KnownFleet>& current()
+} // namespace
+
+std::unique_ptr<KnownFleet>& KnownFleet::current()
 {
     static std::unique_ptr<KnownFleet> fleet = std::make_unique<KnownFleet>(std::string());
     return fleet;
 }
-
-} // namespace
 
 KnownFleet::KnownFleet(std::string file)
     : m_file(std::move(file))

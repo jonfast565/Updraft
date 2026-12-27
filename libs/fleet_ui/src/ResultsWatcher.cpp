@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ResultsWatcher.h"
 
+#include "updraft/fleet_ui/ResultsSink.h"
+
 #include <QPointer>
 
 #include <algorithm>
@@ -39,15 +41,16 @@ ResultsWatcher::ResultsWatcher(QtFleetClient* client, ResultsSink* sink, QObject
     m_timer.setSingleShot(true);
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &ResultsWatcher::round);
-    connect(client, &QtFleetClient::keysChanged, this,
-            [this]
-            {
-                if (m_collector)
-                {
-                    m_collector->openAgain();
-                    round();
-                }
-            });
+    const auto onKeysChanged = [this]
+    {
+        if (m_collector)
+        {
+            m_collector->openAgain();
+            round();
+        }
+    };
+
+    connect(client, &QtFleetClient::keysChanged, this, onKeysChanged);
 }
 
 void ResultsWatcher::watch(const QStringList& commands)

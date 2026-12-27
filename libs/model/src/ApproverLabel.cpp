@@ -10,11 +10,8 @@ namespace updraft
 
 using base::Text;
 
-namespace
-{
-
 // Valid UTF-8 as code points.
-std::u32string codePoints(std::string_view utf8)
+std::u32string ApproverLabel::codePoints(std::string_view utf8)
 {
     const std::u16string units = Text::toUtf16(utf8);
     std::u32string out;
@@ -29,7 +26,7 @@ std::u32string codePoints(std::string_view utf8)
     return out;
 }
 
-std::string utf8Of(char32_t c)
+std::string ApproverLabel::utf8Of(char32_t c)
 {
     if (c < 0x10000)
     {
@@ -40,14 +37,13 @@ std::string utf8Of(char32_t c)
     return Text::fromUtf16(std::u16string_view(pair, 2));
 }
 
-} // namespace
-
 // Characters that show nothing, reorder what is around them, or pass for a space or a line break.
 bool ApproverLabel::misleading(char32_t c)
 {
     struct Range
     {
-        char32_t from, to;
+        char32_t from;
+        char32_t to;
     };
 
     static constexpr Range kRanges[] =
@@ -142,11 +138,12 @@ bool ApproverLabel::misleading(char32_t c)
         },
     };
 
-    return std::any_of(std::begin(kRanges), std::end(kRanges),
-                       [c](const Range& r)
-                       {
-                           return c >= r.from && c <= r.to;
-                       });
+    auto matches = [c](const Range& r)
+    {
+        return c >= r.from && c <= r.to;
+    };
+
+    return std::any_of(std::begin(kRanges), std::end(kRanges), std::move(matches));
 }
 
 bool ApproverLabel::valid(std::string_view label)
@@ -162,11 +159,12 @@ bool ApproverLabel::valid(std::string_view label)
     }
 
     const std::u32string points = codePoints(label);
-    return std::none_of(points.begin(), points.end(),
-                        [](char32_t c)
-                        {
-                            return misleading(c) || c == 0xFFFD;
-                        });
+    const auto matches = [](char32_t c)
+    {
+        return misleading(c) || c == 0xFFFD;
+    };
+
+    return std::none_of(points.begin(), points.end(), matches);
 }
 
 std::string ApproverLabel::folded(std::string_view label)

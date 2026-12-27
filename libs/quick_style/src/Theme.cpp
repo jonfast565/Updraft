@@ -1,5 +1,6 @@
-#include "updraft/base/BuildVersion.h"
 #include "updraft/quick_style/Theme.h"
+
+#include "updraft/base/BuildVersion.h"
 
 #include "updraft/quick_style/Look.h"
 #include "updraft/quick_style/Motion.h"
@@ -27,11 +28,12 @@ Theme::Theme(QObject* parent)
 Theme::Theme(const Theme* shared, const QColor& main, QObject* parent)
     : QObject(parent)
 {
-    connect(shared, &Theme::changed, this,
-            [this, shared, main]
-            {
-                mirror(*shared, main);
-            });
+    auto onChanged = [this, shared, main]
+    {
+        mirror(*shared, main);
+    };
+
+    connect(shared, &Theme::changed, this, std::move(onChanged));
     mirror(*shared, main);
 }
 
@@ -137,8 +139,8 @@ void Theme::force(std::optional<bool> dark)
 
 void Theme::follow()
 {
-    const bool dark = m_forced.value_or(QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark),
-               still = Motion::reduced();
+    const bool dark = m_forced.value_or(QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+    const bool still = Motion::reduced();
 
     if (dark == m_dark && still == m_still)
     {

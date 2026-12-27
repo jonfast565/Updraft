@@ -2,8 +2,8 @@
 
 #include "updraft/agent/AccountSystem.h"
 #include "updraft/agent/ManagedSystem.h"
+#include "updraft/agent/NetworkCard.h"
 #include "updraft/agent/PackageManager.h"
-#include "updraft/agent/WakeSender.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
@@ -34,13 +34,12 @@ Json SettingChoices::services()
         return all;
     }
 
-    for (const auto& s : make(
-                             []
-                             {
-                                 return false;
-                             })
-                             ->services()
-                             .items)
+    const auto name = []
+    {
+        return false;
+    };
+
+    for (const auto& s : make(name)->services().items)
     {
         all.push(s.name);
     }
@@ -52,12 +51,12 @@ Json SettingChoices::accounts()
 {
     Json all = Json::Array{};
 
-    for (const auto& a : AccountSystem::collect(
-                             []
-                             {
-                                 return false;
-                             })
-                             .accounts)
+    const auto cancelled = []
+    {
+        return false;
+    };
+
+    for (const auto& a : AccountSystem::collect(cancelled).accounts)
     {
         all.push(a.name);
     }

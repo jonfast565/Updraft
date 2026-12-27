@@ -1,13 +1,25 @@
 #include "McpTools.h"
-#include "McpEdits.h"
 
+#include "Fetch.h"
+#include "Install.h"
+#include "McpEdits.h"
+#include "McpToolsScript.h"
+#include "Message.h"
+#include "Packages.h"
+#include "Plain.h"
+#include "Rollback.h"
+#include "ToolEffect.h"
+#include "Uninstall.h"
+#include "updraft/accounts/EndpointTable.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
-#include "updraft/fleet/Command.h"
+#include "updraft/fleet/Fetch.h"
+#include "updraft/fleet/Packages.h"
+#include "updraft/fleet/Script.h"
+#include "Vm.h"
 
 #include <algorithm>
 
-using updraft::base::Json;
 using updraft::base::Text;
 using updraft::base::Url;
 using updraft::mcp::Tool;
@@ -25,33 +37,35 @@ Param path(const char* name, const char* about)
     return { name, Place::Path, S::text(about, 200).needed() };
 }
 
-Param query(const char* name, S schema, const char* as = "")
-{
-    return { name, Place::Query, std::move(schema), as };
-}
-
 Param body(const char* name, S schema)
 {
     return { name, Place::Body, std::move(schema) };
 }
 
-Param machine()
+}
+
+Param McpTools::query(const char* name, S schema, const char* as)
+{
+    return { name, Place::Query, std::move(schema), as };
+}
+
+Param McpTools::machine()
 {
     return path("machine", "The machine's id (from list_machines).");
 }
 
-Param command()
+Param McpTools::command()
 {
     return path("command", "The command's id (from list_commands).");
 }
 
-Param after()
+Param McpTools::after()
 {
     return query("after",
                  S::whole("Only what comes after this number: `next` of the last answer.", 0, INT64_C(1) << 53));
 }
 
-Param revision(const char* from)
+Param McpTools::revision(const char* from)
 {
     return body(
         "revision",
@@ -59,12 +73,12 @@ Param revision(const char* from)
             .needed());
 }
 
-S names(const char* about, std::size_t most = 1000)
+S McpTools::names(const char* about, std::size_t most)
 {
     return S::list(about, S::text("", 200), most);
 }
 
-S target()
+S McpTools::target()
 {
     const auto part = [](const char* about)
     {
@@ -82,19 +96,19 @@ S target()
     return t.needed();
 }
 
-S packageNames()
+S McpTools::packageNames()
 {
     return S::list("Which ones, where `op` takes names",
                    S::object("", { { "name", S::text("", 200).needed() }, { "version", S::text("", 100) } }), 64);
 }
 
-std::vector<Param> with(std::vector<Param> a, std::vector<Param> more)
+std::vector<Param> McpTools::with(std::vector<Param> a, std::vector<Param> more)
 {
     a.insert(a.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
     return a;
 }
 
-std::vector<Param> scriptParams()
+std::vector<Param> McpTools::scriptParams()
 {
     return
     {
@@ -119,7 +133,7 @@ std::vector<Param> scriptParams()
 }
 
 // Whom a draft is for, and why: the same for every kind.
-std::vector<Param> draft(std::vector<Param> own)
+std::vector<Param> McpTools::draft(std::vector<Param> own)
 {
     own.push_back(body("reason", S::text("Why: the person who decides reads this first", 1000).needed()));
     own.push_back(body("machines", names("Machine ids (from list_machines). This, `host_groups` or `all`", 100)));
@@ -132,7 +146,7 @@ std::vector<Param> draft(std::vector<Param> own)
 }
 
 // The same for what runs at once.
-std::vector<Param> now(std::vector<Param> own)
+std::vector<Param> McpTools::now(std::vector<Param> own)
 {
     own.push_back(body("reason", S::text("Why: people read it in the server's record", 1000).needed()));
     own.push_back(body("machines", names("Machine ids: only those get_automation lists", 20).needed()));
@@ -140,62 +154,8 @@ std::vector<Param> now(std::vector<Param> own)
     return own;
 }
 
-struct Script
-{
-    static constexpr const char* kName = "run-script";
-};
-
-struct Install
-{
-    static constexpr const char* kName = "install";
-};
-
-struct Rollback
-{
-    static constexpr const char* kName = "rollback";
-};
-
-struct Uninstall
-{
-    static constexpr const char* kName = "uninstall";
-};
-
-struct Packages
-{
-    static constexpr const char* kName = "packages";
-};
-
-struct Vm
-{
-    static constexpr const char* kName = "vm";
-};
-
-struct Message
-{
-    static constexpr const char* kName = "message";
-};
-
-struct Fetch
-{
-    static constexpr const char* kName = "fetch";
-};
-
-struct Plain
-{
-    static constexpr const char* kName = "";
-}; // the argument `what` says it
-
-enum class Kind
-{
-    Reads,
-    Changes,
-    Destroys,
-    Again
-}; // Again: a change that does nothing more the second time
-
-Entry entry(Kind kind, const char* name, const char* title, const char* about, std::string_view method,
-            std::string_view pattern, std::vector<Param> params = {}, const char* list = "",
-            McpTools::Run run = nullptr)
+Entry McpTools::entry(ToolEffect kind, const char* name, const char* title, const char* about, std::string_view method,
+                      std::string_view pattern, std::vector<Param> params, const char* list, McpTools::Run run)
 {
     Entry e
     {
@@ -212,9 +172,9 @@ Entry entry(Kind kind, const char* name, const char* title, const char* about, s
         run
     };
 
-    e.tool.reads = kind == Kind::Reads;
-    e.tool.destroys = kind == Kind::Destroys;
-    e.tool.repeatable = kind == Kind::Again;
+    e.tool.reads = kind == ToolEffect::Reads;
+    e.tool.destroys = kind == ToolEffect::Destroys;
+    e.tool.repeatable = kind == ToolEffect::Again;
 
     for (const Param& p : e.params)
     {
@@ -232,8 +192,6 @@ Entry entry(Kind kind, const char* name, const char* title, const char* about, s
                      S::list("Only these members of each entry, to keep the answer short.", S::text("", 60), 60));
     return e;
 }
-
-} // namespace
 
 McpTools::Outcome McpTools::Reply::outcome() const
 {
@@ -255,10 +213,10 @@ McpTools::Outcome McpTools::Reply::outcome() const
 
 std::vector<McpTools::Entry> McpTools::made()
 {
-    using K = Kind;
+    using K = ToolEffect;
     using E = McpEdits;
     std::vector<Entry> t;
-    // ---- machines
+
     t.push_back(entry(
         K::Reads, "list_machines", "Machines",
         "The machines of the fleet: name, system, presence, products, tags, problems. With `where`, those a condition in the rule language holds for (get_rule_language).",
@@ -323,7 +281,7 @@ std::vector<McpTools::Entry> McpTools::made()
     t.push_back(entry(K::Destroys, "remove_enrolment_code", "End a joining code",
                       "No machine can join with this code any more.", "DELETE", "/admin/enrolment/codes/*",
                       { path("code", "The code's id (from get_enrolment).") }));
-    // ---- the fleet as a whole
+
     t.push_back(entry(
         K::Reads, "get_fleet_summary", "Fleet summary",
         "How the products are spread: versions, failures and machines that are behind.", "GET", "/admin/fleet",
@@ -350,7 +308,7 @@ std::vector<McpTools::Entry> McpTools::made()
                   path("request", "Its number (from list_help_requests)."),
                   body("state", S::choice("What it is now", { "taken", "closed" }).needed())
               }));
-    // ---- compliance
+
     t.push_back(entry(
         K::Reads, "get_compliance", "Compliance",
         "Each rule with how many machines pass, fail, are excepted or unknown, and the failing ones with evidence.",
@@ -405,7 +363,7 @@ std::vector<McpTools::Entry> McpTools::made()
               }));
     t.push_back(entry(K::Destroys, "end_exception", "End an exception", "The rule counts for that machine again.",
                       "DELETE", "/admin/exceptions/*/*", { path("rule", "The rule's id."), machine() }));
-    // ---- alerts
+
     t.push_back(entry(K::Reads, "list_alerts", "Alerts",
                       "Alerts that are open now, the newest first, and what is silenced.", "GET", "/admin/alerts", {},
                       "alerts"));
@@ -455,7 +413,7 @@ std::vector<McpTools::Entry> McpTools::made()
             }))
         },
         "", E::setAlertLimits));
-    // ---- sorting
+
     t.push_back(entry(K::Reads, "list_categories", "Categories",
                       "What machines are sorted by (role, site, ...), with the values and how many machines have each.",
                       "GET", "/admin/machine-categories"));
@@ -502,7 +460,7 @@ std::vector<McpTools::Entry> McpTools::made()
                       "Removes a smart group that no assignment uses.", "PUT", "/admin/smart-groups",
                       { body("id", S::text("", 60).needed()), revision("list_smart_groups") }, "",
                       E::removeSmartGroup));
-    // ---- commands: read, and no
+
     t.push_back(entry(
         K::Reads, "list_commands", "Commands",
         "Commands that were approved and sent to machines, the newest first, with how they went. `automatic`: no person approved it.",
@@ -537,8 +495,10 @@ std::vector<McpTools::Entry> McpTools::made()
     t.push_back(entry(K::Destroys, "decline_pending_command", "Deny a waiting command",
                       "Takes away a command that waits for a second approval. It is not sent.", "POST",
                       "/admin/pending/*/decline", { path("command", "Its id (from list_pending_commands).") }));
-    // ---- drafts: a person looks at each, signs it with a key of their own and sends it
-    const std::string_view post = "POST", drafts = "/admin/drafts";
+    // drafts: a person looks at each, signs it with a key of their own and sends it
+
+    const std::string_view post = "POST";
+    const std::string_view drafts = "/admin/drafts";
     t.push_back(entry(
         K::Changes, "draft_script", "Draft a script",
         "Proposes a script for machines. A person reads it, approves it and sends it, or denies it. What it prints can be read only by that person; you see how it ended.",
@@ -551,7 +511,7 @@ std::vector<McpTools::Entry> McpTools::made()
                   S::open(
                       "To repeat it: {\"name\", \"kind\": \"daily\", \"at\": \"03:00\", \"window_minutes\", \"until\": a time in UTC}, or in words: {\"name\", \"kind\": \"rule\", \"rule\": \"the last business day at 18:00\" or \"every other Friday at 9am and 5pm\", \"from\": \"2027-01-01\" (what every other counts from), \"window_minutes\", \"until\"}. The answer says what is wrong with it."))
             })),
-        "", E::draftOf<Script>));
+        "", E::draftOf<McpToolsScript>));
     t.push_back(entry(
         K::Changes, "draft_install", "Draft an installation",
         "Proposes to install one version of a product on machines.", post, drafts,
@@ -623,7 +583,8 @@ std::vector<McpTools::Entry> McpTools::made()
         "GET", "/admin/drafts/*", { path("draft", "Its id.") }));
     t.push_back(entry(K::Reads, "list_drafts", "Drafts that wait",
                       "Commands that were proposed and that nobody has decided yet.", "GET", drafts, {}, "drafts"));
-    // ---- commands without a person: signed here by automation, on the machines it was granted for
+    // commands without a person: signed here by automation, on the machines it was granted for
+
     const std::string_view run = "/admin/automation/run";
     t.push_back(entry(
         K::Reads, "get_automation", "Automation",
@@ -632,7 +593,7 @@ std::vector<McpTools::Entry> McpTools::made()
     t.push_back(entry(
         K::Destroys, "run_script", "Run a script now",
         "Runs a script on machines at once, with nobody looking first. Only with the machines and actions that get_automation lists; for anything else use draft_script.",
-        post, run, now(scriptParams()), "", E::runOf<Script>));
+        post, run, now(scriptParams()), "", E::runOf<McpToolsScript>));
     t.push_back(entry(K::Destroys, "run_install", "Install now",
                       "Installs one version of a product on machines at once, with nobody looking first.", post, run,
                       now(
@@ -676,7 +637,8 @@ std::vector<McpTools::Entry> McpTools::made()
         K::Again, "stop_automation", "Stop automation",
         "Approves no more commands without a person, and takes back those that no machine has fetched yet. Only an admin turns it on again, in the console.",
         post, "/admin/automation/stop"));
-    // ---- versions, software and settings: the changes are signed by the server
+    // versions, software and settings: the changes are signed by the server
+
     t.push_back(entry(
         K::Reads, "get_policy", "Versions and rollouts",
         "The approved policy: which version each channel gets, rollouts, pins, recalls, schedules. `base` is needed to change it.",
@@ -801,7 +763,7 @@ std::vector<McpTools::Entry> McpTools::made()
     t.push_back(entry(K::Destroys, "order_settings_groups", "Order the groups of settings",
                       "Which group's settings win: the last one does.", "PUT", "/admin/machine-settings",
                       { body("order", names("All groups that have settings, in order", 1000).needed()) }));
-    // ---- who signs what
+
     t.push_back(entry(K::Reads, "get_trust", "Trust file",
                       "The approved file that says whose approval counts for what.", "GET", "/admin/trust"));
     t.push_back(entry(K::Reads, "get_server_approver", "The server's approvals",
@@ -821,11 +783,11 @@ const std::vector<McpTools::Entry>& McpTools::all()
 
 const std::vector<McpTools::Left>& McpTools::leftOut()
 {
-    static constexpr std::string_view own = "a person's own sign-in, not a tool's",
-                                      raise = "a leaked key must not turn itself into a lasting way in",
-                                      root = "needs the root, or a person's key",
-                                      live = "stays connected; live control is for people",
-                                      command = "only a person approves a command";
+    static constexpr std::string_view own = "a person's own sign-in, not a tool's";
+    static constexpr std::string_view raise = "a leaked key must not turn itself into a lasting way in";
+    static constexpr std::string_view root = "needs the root, or a person's key";
+    static constexpr std::string_view live = "stays connected; live control is for people";
+    static constexpr std::string_view command = "only a person approves a command";
     static const std::vector<Left> list =
     {
         {
@@ -1100,22 +1062,24 @@ const std::vector<McpTools::Left>& McpTools::leftOut()
 
 const McpTools::Entry* McpTools::find(std::string_view name)
 {
-    const auto it = std::find_if(all().begin(), all().end(),
-                                 [&](const Entry& e)
-                                 {
-                                     return e.tool.name == name;
-                                 });
+    const auto matches = [&](const Entry& e)
+    {
+        return e.tool.name == name;
+    };
+
+    const auto it = std::find_if(all().begin(), all().end(), matches);
     return it == all().end() ? nullptr : &*it;
 }
 
 const updraft::accounts::Endpoint* McpTools::endpoint(const Entry& e)
 {
     const auto& table = updraft::accounts::EndpointTable::all();
-    const auto it = std::find_if(table.begin(), table.end(),
-                                 [&](const auto& one)
-                                 {
-                                     return one.method == e.method && one.pattern == e.pattern;
-                                 });
+    const auto matches = [&](const auto& one)
+    {
+        return one.method == e.method && one.pattern == e.pattern;
+    };
+
+    const auto it = std::ranges::find_if(table, matches);
     return it == table.end() ? nullptr : &*it;
 }
 
@@ -1136,17 +1100,18 @@ McpTools::Request McpTools::plain(std::string_view method, std::string_view path
 // One segment and nothing else, so an argument can't lead to another endpoint.
 bool McpTools::pathPart(const std::string& s)
 {
-    return !s.empty() && s != "." && s != ".." &&
-           std::none_of(s.begin(), s.end(),
-                        [](unsigned char c)
-                        {
-                            return c == '/' || c < 0x20 || c == 0x7f;
-                        });
+    const auto matches = [](unsigned char c)
+    {
+        return c == '/' || c < 0x20 || c == 0x7f;
+    };
+
+    return !s.empty() && s != "." && s != ".." && std::ranges::none_of(s, matches);
 }
 
 std::optional<McpTools::Request> McpTools::request(const Entry& e, const Json& arguments, std::string* why)
 {
-    std::string path(e.pattern), query;
+    std::string path(e.pattern);
+    std::string query;
     std::size_t at = 0;
     Json sent = Json::Object{};
 

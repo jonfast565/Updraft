@@ -1,5 +1,6 @@
 #include "AlertsCommand.h"
-#include "Fleet.h"
+
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -14,23 +15,27 @@ using updraft::base::Json;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 const char* const kText =
     "usage: updraftctl fleet alerts --server URL [--token-file FILE] [--acknowledge NUMBER ... | --acknowledge-all] [--json]\n";
 
-int bad(const std::string& why)
+} // namespace
+
+int AlertsCommand::bad(const std::string& why)
 {
     std::cerr << "error: " << why << "\n" << kText;
     return kUsage;
 }
 
-int fail(const std::string& why)
+int AlertsCommand::fail(const std::string& why)
 {
     std::cerr << "error: " << why << "\n";
     return kFail;
 }
 
-void print(const Json& a)
+void AlertsCommand::print(const Json& a)
 {
     std::cout << a["id"].asInt() << "  " << a["name"].asString() << ": " << a["title"].asString() << "  since "
               << a["since"].asString();
@@ -52,8 +57,6 @@ void print(const Json& a)
 
     std::cout << "\n";
 }
-
-} // namespace
 
 int AlertsCommand::run(const std::vector<std::string>& args)
 {
@@ -107,7 +110,8 @@ int AlertsCommand::run(const std::vector<std::string>& args)
         ids.push(id);
     }
 
-    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token-file"));
+    const std::string server = p.value("server");
+    const std::string token = FleetCommand::tokenFor(server, p.value("token-file"));
     const auto all = p.isSet("acknowledge") ? std::optional(Json())
                                             : FleetCommand::call(server, token, "GET", "/admin/alerts", {}, &why);
 

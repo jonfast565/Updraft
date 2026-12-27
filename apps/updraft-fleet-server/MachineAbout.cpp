@@ -1,7 +1,8 @@
 #include "MachineAbout.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/db/Transaction.h"
+#include "updraft/fleet/AuditEntry.h"
 #include "updraft/fleet/MachineTags.h"
 
 #include <algorithm>
@@ -201,9 +202,9 @@ bool MachineAbout::apply(const Change& c, const MachineCategories& categories, E
     }
 
     for (const std::string& t : e->tags)
-    { // a category that has no values yet claims no tags
-        const auto* owner =
-            c.values || std::find(had.begin(), had.end(), t) != had.end() ? nullptr : categories.owner(t);
+    {
+        // a category that has no values yet claims no tags
+        const auto* owner = c.values || std::ranges::find(had, t) != had.end() ? nullptr : categories.owner(t);
         if (owner && !owner->values.empty())
         {
             *why = "\"" + t + "\" would be a value of " + owner->name + ", which is set as a category";

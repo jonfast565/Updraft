@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TerminalPane.h                                                                      |
+// | Description: A terminal without a window: the picture it draws, what keys and the mouse mean for |
+// |              it, what is selected, and which part of its history is shown.                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/terminal_screen/Screen.h"
@@ -20,8 +27,8 @@
 namespace updraft::fleet_ui
 {
 
-// A terminal without a window: the picture it draws, what keys and the mouse mean for it, what is selected, and which part of
-// its history is shown. The view around it only passes events on and draws when asked.
+// A terminal without a window: the picture it draws, what keys and the mouse mean for it, what is selected, and which
+// part of its history is shown. The view around it only passes events on and draws when asked.
 class UPDRAFT_FLEET_UI_EXPORT TerminalPane : public QObject
 {
     Q_OBJECT
@@ -91,6 +98,12 @@ private:
         auto operator<=>(const Place&) const = default;
     };
 
+    static QColor colour(const terminal_screen::Colour& c, const QColor& otherwise);
+    static terminal_screen::Modifiers modifiers(Qt::KeyboardModifiers m);
+    static bool clipboardKey(const QKeyEvent& e, int key);
+    static std::optional<terminal_screen::Key> special(int key);
+    static int buttonNumber(Qt::MouseButton b);
+
     static bool ours(const QKeyEvent& e); // a key for this window: copy, paste, scroll, give the keyboard back
     void doOurs(const QKeyEvent& e);
     void typeKey(const QKeyEvent& e);
@@ -105,11 +118,15 @@ private:
     std::unique_ptr<terminal_screen::Screen> m_screen;
     QString m_text;
     QFont m_font;
-    QSizeF m_cell, m_size{ 640, 400 };
+    QSizeF m_cell;
+    QSizeF m_size{ 640, 400 };
     qreal m_ascent = 0;
     int m_top = 0;
-    bool m_active = false, m_selecting = false;
-    std::optional<Place> m_from, m_to; // the selection, both ends inside
+    bool m_active = false;
+    bool m_selecting = false;
+    // the selection, both ends inside
+    std::optional<Place> m_from;
+    std::optional<Place> m_to;
     QPoint m_wheel;
     QString m_title;
     QTimer m_repaint;         // much output at once: one picture for all of it

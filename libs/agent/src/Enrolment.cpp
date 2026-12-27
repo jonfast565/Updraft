@@ -3,13 +3,19 @@
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Joining.h"
 #include "updraft/agent/MachineIdentity.h"
+#include "updraft/base/Arch.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Os.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/certs/Certificate.h"
-#include "updraft/model/TrustFile.h"
+#include "updraft/model/Account.h"
+#include "updraft/model/AccountCertificate.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/MachineKey.h"
+#include "updraft/model/Right.h"
+#include "updraft/model/TrustFile.h"
 
 #include <utility>
 
@@ -20,14 +26,9 @@ using base::Fs;
 using base::Json;
 using certs::Certificate;
 
-namespace
-{
-
-std::string machineOf(const AgentConfig& c)
+std::string Enrolment::machineOf(const AgentConfig& c)
 {
     return MachineKey::idFor(Certificate::trustIn(*Certificate::parse(c.rootCertificate, nullptr)).home(), c.machineId);
-}
-
 }
 
 std::string Enrolment::reportUrl(std::string server)
@@ -176,7 +177,8 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& r, std::string* why
         return fail("unsafe state directory: " + *why);
     }
 
-    MachineCopy::settle(&*config, true, [](const std::string&, const std::string&) {}, MachineCopy::hardware());
+    const auto body = [](const std::string&, const std::string&) {};
+    MachineCopy::settle(&*config, true, body, MachineCopy::hardware());
     return config;
 }
 

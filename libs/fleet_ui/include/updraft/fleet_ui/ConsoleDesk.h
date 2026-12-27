@@ -1,38 +1,46 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ConsoleDesk.h                                                                       |
+// | Description: What the console's window shows, without the window: where one is, who is signed    |
+// |              in, how the server is, one message at a time, and the pages.                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/ConfirmDesk.h"
+#include "updraft/fleet_ui/AccessKeysDesk.h"
 #include "updraft/fleet_ui/AccountsDesk.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/AlertsDesk.h"
+#include "updraft/fleet_ui/ApproveDesk.h"
 #include "updraft/fleet_ui/CertificateKeeper.h"
 #include "updraft/fleet_ui/ComplianceDesk.h"
+#include "updraft/fleet_ui/ConfirmDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FilesDesk.h"
+#include "updraft/fleet_ui/HelpBoard.h"
 #include "updraft/fleet_ui/JoiningDesk.h"
-#include "updraft/fleet_ui/MachineSettingsDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
-#include "updraft/fleet_ui/AccessKeysDesk.h"
+#include "updraft/fleet_ui/MachineSettingsDesk.h"
 #include "updraft/fleet_ui/MyAccountDesk.h"
 #include "updraft/fleet_ui/NewFleetDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
-#include "updraft/fleet_ui/SavedRoot.h"
 #include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
 #include "updraft/fleet_ui/RunReview.h"
+#include "updraft/fleet_ui/SavedRoot.h"
 #include "updraft/fleet_ui/ScriptsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
-#include "updraft/fleet_ui/HelpBoard.h"
 #include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/SettingsDesk.h"
-#include "updraft/fleet_ui/ApproveDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/fleet_ui/SoftwareDesk.h"
+#include "updraft/fleet_ui/SureDesk.h"
 #include "updraft/packager_ui/PackagerDesk.h"
 
 namespace updraft::fleet_ui
 {
 
-// What the console's window shows, without the window: where one is, who is signed in, how the server is, one message at a
-// time, and the pages.
+// What the console's window shows, without the window: where one is, who is signed in, how the server is, one message
+// at a time, and the pages.
 class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject
 {
     Q_OBJECT
@@ -319,7 +327,8 @@ private:
     bool m_inEditor = false;
     SessionWindows m_sessions;
     QTimer m_clock;
-    int m_place = Overview, m_machinesView = AllMachines;
+    int m_place = Overview;
+    int m_machinesView = AllMachines;
     bool m_adding = false;
     bool m_wasEnded = false;
     Message m_message;

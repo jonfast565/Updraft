@@ -1,9 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacroForm.h                                                                         |
+// | Description: A desktop macro as a form: its name, display and repeats, a list of steps, and the  |
+// |              fields of the chosen step.                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Macro.h"
+#include "updraft/fleet/MacroStep.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/RowsModel.h"
 
 #include <QObject>
+#include <QString>
 #include <QStringList>
 
 #include <functional>
@@ -13,8 +22,8 @@
 namespace updraft::fleet_ui
 {
 
-// A desktop macro as a form: its name, display and repeats, a list of steps, and the fields of the chosen step. Each field
-// is checked as it is edited, by the rules fleet::Macro reads a file with.
+// A desktop macro as a form: its name, display and repeats, a list of steps, and the fields of the chosen step. Each
+// field is checked as it is edited, by the rules fleet::Macro reads a file with.
 class UPDRAFT_FLEET_UI_EXPORT MacroForm : public QObject
 {
     Q_OBJECT
@@ -172,6 +181,10 @@ private:
         QHash<QString, QString> typed;
     }; // typed: the numbers as they were written, right or wrong
 
+    static QString capital(QString s);
+    static QString keyName(std::uint16_t usage);
+    static QString plain(double v);
+
     static const std::vector<Field>& fieldsOf(Kind kind);
     static QString numberProblem(fleet::Macro::Number rule, double scale = 1);
     static bool numbersHold(const Step& s);
@@ -191,9 +204,15 @@ private:
     QString judge(const std::optional<fleet::Macro::Fault>& held) const;
 
     Pick m_pick;
-    QString m_name, m_display = QStringLiteral("0"), m_repeat = QStringLiteral("1"), m_chosen, m_problem, m_whyNot;
+    QString m_name;
+    QString m_display = QStringLiteral("0");
+    QString m_repeat = QStringLiteral("1");
+    QString m_chosen;
+    QString m_problem;
+    QString m_whyNot;
     std::vector<Step> m_steps;
-    RowsModel m_rows, m_numbers;
+    RowsModel m_rows;
+    RowsModel m_numbers;
     int m_nextKey = 0;
 };
 

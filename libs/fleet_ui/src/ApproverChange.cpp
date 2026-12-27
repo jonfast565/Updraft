@@ -3,7 +3,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/certs/ReadOut.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/qt_convert/QtTime.h"
 
 #include <QLocale>
@@ -21,33 +21,32 @@ using fleet::ApprovalMode;
 namespace
 {
 
-QString q(const std::string& s)
-{
-    return QString::fromStdString(s);
-}
-
-const Renewal* find(const RenewalRound& round, const std::string& fingerprint)
-{
-    const auto it = std::find_if(round.requests.begin(), round.requests.end(),
-                                 [&](const Renewal& r)
-                                 {
-                                     return r.fingerprint() == fingerprint;
-                                 });
-    return it == round.requests.end() ? nullptr : &*it;
-}
-
-Renewal::State standing(const RenewalRound& round, const Renewal& request, const TrustFile& file)
-{
-    return Renewal::states(round.requests, file)[std::size_t(&request - round.requests.data())];
-}
-
 constexpr const char* kGone = "that request is no longer there";
 constexpr const char* kOther =
     "something changed since: the request no longer proves itself, or another key waits under the same name. Look at it again";
 
 }
 
-// ---- the changes
+QString ApproverChange::q(const std::string& s)
+{
+    return QString::fromStdString(s);
+}
+
+const Renewal* ApproverChange::find(const RenewalRound& round, const std::string& fingerprint)
+{
+    const auto hasFingerprint = [&](const Renewal& r)
+    {
+        return r.fingerprint() == fingerprint;
+    };
+
+    const auto it = std::ranges::find_if(round.requests, hasFingerprint);
+    return it == round.requests.end() ? nullptr : &*it;
+}
+
+Renewal::State ApproverChange::standing(const RenewalRound& round, const Renewal& request, const TrustFile& file)
+{
+    return Renewal::states(round.requests, file)[std::size_t(&request - round.requests.data())];
+}
 
 ApproverChange ApproverChange::renewAll(const ApprovalsDesk& desk)
 {
@@ -76,7 +75,8 @@ ApproverChange ApproverChange::renewAll(const ApprovalsDesk& desk)
 ApproverChange ApproverChange::grant(const Renewal& request, const std::string& instead, const TrustEditor::Entry& who,
                                      const Account* replaced)
 {
-    const QString id = q(request.account()), old = q(instead);
+    const QString id = q(request.account());
+    const QString old = q(instead);
     ApproverChange c;
 
     if (instead.empty())
@@ -153,8 +153,8 @@ ApproverChange ApproverChange::grant(const Renewal& request, const std::string& 
 // Without a proof, or with a rival, it takes the fingerprint as its owner reads it out.
 ApproverChange ApproverChange::renew(const Renewal& request, const Account& account, Renewal::State state, bool checked)
 {
-    const QString id = q(request.account()),
-                  key = QStringLiteral("key ending in %1").arg(q(certs::ReadOut::tail(request.fingerprint())));
+    const QString id = q(request.account());
+    const QString key = QStringLiteral("key ending in %1").arg(q(certs::ReadOut::tail(request.fingerprint())));
     const bool proven = checked && !certs::ReadOut::needed(state);
     const auto edit = [fingerprint = request.fingerprint(), kind = account.kind,
                        proven](bool shorter) -> ApprovalsDesk::Edit
@@ -325,8 +325,6 @@ ApproverChange ApproverChange::mode(ApprovalMode::Kind kind)
     };
 }
 
-// ---- the words
-
 QString ApproverChange::modeName(ApprovalMode::Kind kind)
 {
     switch (kind)
@@ -411,7 +409,8 @@ QString ApproverChange::stateOf(const Account& a, base::TimePoint now)
 
 QString ApproverChange::serverText(const QJsonObject& s)
 {
-    const QString account = s.value(u"account").toString(), problem = s.value(u"problem").toString();
+    const QString account = s.value(u"account").toString();
+    const QString problem = s.value(u"problem").toString();
 
     if (s.isEmpty())
     {
@@ -424,7 +423,8 @@ QString ApproverChange::serverText(const QJsonObject& s)
 
 QString ApproverChange::automationText(const QJsonObject& a)
 {
-    const QString account = a.value(u"account").toString(), problem = a.value(u"problem").toString();
+    const QString account = a.value(u"account").toString();
+    const QString problem = a.value(u"problem").toString();
 
     if (a.isEmpty())
     {

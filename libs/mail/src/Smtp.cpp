@@ -1,5 +1,8 @@
 #include "updraft/mail/Smtp.h"
 
+#include "EndEasy.h"
+#include "EndList.h"
+#include "EndMime.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/MailAddress.h"
 
@@ -13,21 +16,6 @@ namespace updraft::mail
 
 namespace
 {
-
-struct EndEasy
-{
-    void operator()(CURL* c) const { curl_easy_cleanup(c); }
-};
-
-struct EndList
-{
-    void operator()(curl_slist* l) const { curl_slist_free_all(l); }
-};
-
-struct EndMime
-{
-    void operator()(curl_mime* m) const { curl_mime_free(m); }
-};
 
 using List = std::unique_ptr<curl_slist, EndList>;
 
@@ -46,11 +34,6 @@ List listOf(const std::vector<std::string>& lines)
 int progress(void* asked, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
 {
     return (*static_cast<const std::function<bool()>*>(asked))() ? 1 : 0;
-}
-
-std::size_t ignore(char*, std::size_t size, std::size_t n, void*)
-{
-    return size * n;
 }
 
 std::string inWords(CURLcode code, const char* detail, long answer)
@@ -80,7 +63,12 @@ std::string inWords(CURLcode code, const char* detail, long answer)
            ": " + said;
 }
 
-} // namespace
+}
+
+std::size_t Smtp::ignore(char*, std::size_t size, std::size_t n, void*)
+{
+    return size * n;
+}
 
 bool Smtp::available()
 {
@@ -124,7 +112,7 @@ std::string Smtp::send(const Server& s, const Message& m, const std::function<bo
         return why;
     }
 
-    if (!MailAddress::valid(m.from) || m.to.empty() || !std::all_of(m.to.begin(), m.to.end(), &MailAddress::valid))
+    if (!MailAddress::valid(m.from) || m.to.empty() || !std::ranges::all_of(m.to, &MailAddress::valid))
     {
         return "An address is not valid";
     }
@@ -178,7 +166,8 @@ std::string Smtp::send(const Server& s, const Message& m, const std::function<bo
         curl_easy_setopt(e, CURLOPT_XFERINFODATA, &cancelled);
     }
 
-    const List to = listOf(m.to), headers = listOf(m.headers());
+    const List to = listOf(m.to);
+    const List headers = listOf(m.headers());
     curl_easy_setopt(e, CURLOPT_MAIL_FROM, m.from.c_str());
     curl_easy_setopt(e, CURLOPT_MAIL_RCPT, to.get());
     curl_easy_setopt(e, CURLOPT_HTTPHEADER, headers.get());

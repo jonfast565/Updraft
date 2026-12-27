@@ -3,6 +3,7 @@
 #include "Controls.h"
 #include "Ink.h"
 #include "MacFile.h"
+#include "Hfs.h"
 #include "MacSystem.h"
 #include "Question.h"
 #include "updraft/base/Crypto.h"
@@ -28,11 +29,18 @@ namespace
 {
 
 constexpr Rect kWindowAt = { 0, 0, 340, 540 };
-constexpr Rect kViewsAt = { 12, 14, 32, 254 }, kWhereAt = { 14, 14, 30, 526 }, kListAt = { 40, 14, 220, 526 },
-               kLabelAt = { 230, 14, 246, 214 }, kFieldAt = { 227, 218, 247, 374 }, kCheckAt = kFieldAt,
-               kSaidAt = { 254, 14, 300, 374 };
+constexpr Rect kViewsAt = { 12, 14, 32, 254 };
+constexpr Rect kWhereAt = { 14, 14, 30, 526 };
+constexpr Rect kListAt = { 40, 14, 220, 526 };
+constexpr Rect kLabelAt = { 230, 14, 246, 214 };
+constexpr Rect kFieldAt = { 227, 218, 247, 374 };
+constexpr Rect kCheckAt = kFieldAt;
+constexpr Rect kSaidAt = { 254, 14, 300, 374 };
 constexpr Rect kDetailAt = { 224, 0, 340, 540 };
-constexpr short kButtonsLeft = 386, kButtonsTop = 227, kButtonStep = 25, kButtonHeight = 20;
+constexpr short kButtonsLeft = 386;
+constexpr short kButtonsTop = 227;
+constexpr short kButtonStep = 25;
+constexpr short kButtonHeight = 20;
 constexpr Rect kFootAt[] =
 {
     {
@@ -60,12 +68,10 @@ constexpr Rect kFootAt[] =
         524
     }
 }; // join, discard, close, save
-constexpr char kReturn = 0x0d, kEnter = 0x03, kEscape = 0x1b, kTab = 0x09;
-
-std::string dots(const std::string& s)
-{
-    return base::Text::replaceAll(s, "...", "\xC9");
-}
+constexpr char kReturn = 0x0d;
+constexpr char kEnter = 0x03;
+constexpr char kEscape = 0x1b;
+constexpr char kTab = 0x09;
 
 WindowPtr newWindow(ControlHandle* root)
 {
@@ -83,6 +89,11 @@ WindowPtr newWindow(ControlHandle* root)
 }
 
 } // namespace
+
+std::string SettingsWindow::dots(const std::string& s)
+{
+    return base::Text::replaceAll(s, "...", "\xC9");
+}
 
 SettingsWindow::SettingsWindow(legacy::Cli& cli, legacy::Host& host, const std::string& folder)
     : m_cli(cli),
@@ -127,8 +138,6 @@ void SettingsWindow::run(legacy::Cli& cli, legacy::Host& host, const std::string
     w.loop(others);
 }
 
-// ---- what happens
-
 void SettingsWindow::loop(const Others& others)
 {
     constexpr long kBlink = 15;
@@ -151,7 +160,8 @@ void SettingsWindow::loop(const Others& others)
 
 void SettingsWindow::handle(EventRecord& e, const Others& others)
 {
-    constexpr unsigned long kSuspendOrResume = 1, kResume = 1;
+    constexpr unsigned long kSuspendOrResume = 1;
+    constexpr unsigned long kResume = 1;
     switch (e.what)
     {
     case mouseDown:
@@ -473,16 +483,13 @@ int SettingsWindow::popUp(const Rect& at, const std::vector<std::string>& names,
 bool SettingsWindow::confirm(const std::string& title, const std::string& text, const std::string& button) const
 {
     std::string none;
-    return Question::ask(
-        Contents::Action::Check, { title, text, button, {} },
-        []
-        {
-            return base::Time::now();
-        },
-        &none);
-}
+    const auto body = []
+    {
+        return base::Time::now();
+    };
 
-// ---- files
+    return Question::ask(Contents::Action::Check, { title, text, button, {} }, body, &none);
+}
 
 // The older dialog, which every system here has.
 bool SettingsWindow::pickFile(OSType type, std::string* path)
@@ -521,7 +528,8 @@ void SettingsWindow::folderOfProgram()
 
 void SettingsWindow::join()
 {
-    std::string path, why;
+    std::string path;
+    std::string why;
 
     if (!pickFile(0, &path))
     {
@@ -567,12 +575,36 @@ void SettingsWindow::save(const char* verb, const std::string& text)
     show();
 }
 
-// ---- what shows
-
 void SettingsWindow::show()
 {
-    static const std::vector<Contents::Column> kFirst = { { "Setting", 48 }, { "Value", 32 }, { "From", 20 } },
-                                               kInside = { { "Setting", 42 }, { "Value", 58 } };
+    static const std::vector<Contents::Column> kFirst =
+    {
+        {
+            "Setting",
+            48
+        },
+        {
+            "Value",
+            32
+        },
+        {
+            "From",
+            20
+        }
+    };
+
+    static const std::vector<Contents::Column> kInside =
+    {
+        {
+            "Setting",
+            42
+        },
+        {
+            "Value",
+            58
+        }
+    };
+
     const bool first = m_book.first();
     std::vector<Contents::Row> rows;
 
@@ -589,7 +621,8 @@ void SettingsWindow::show()
     Controls::text(m_where, m_title);
     SetControlVisibility(m_where, !first, false);
     m_field = m_book.field();
-    const bool check = m_field.control == Control::Check, line = m_field.control == Control::Text;
+    const bool check = m_field.control == Control::Check;
+    const bool line = m_field.control == Control::Text;
     Controls::text(m_label, m_field.label);
     SetControlValue(m_check, m_field.on);
     SetControlVisibility(m_check, check, false);
@@ -631,7 +664,8 @@ void SettingsWindow::showButtons()
         Controls::enable(to.control, to.can);
     };
 
-    const auto all = m_book.buttons(), foot = m_book.foot();
+    const auto all = m_book.buttons();
+    const auto foot = m_book.foot();
 
     for (std::size_t i = 0; i < std::size_t(Book::kMostButtons); ++i)
     {
@@ -664,19 +698,22 @@ void SettingsWindow::showButtons()
     set(m_foot[3], m_book.first() ? of(Do::Save) : of(Do::Done));
     Controls::text(m_said, m_book.about());
 
-    if (m_book.first())
-    { // lines may say something else now
-        std::vector<Contents::Row> rows;
+    if (!m_book.first())
+    {
+        return;
+    }
 
-        for (const Book::Line& l : m_book.lines())
-        {
-            rows.push_back({ l.name, l.value, l.from });
-        }
+    // lines may say something else now
+    std::vector<Contents::Row> rows;
 
-        if (int(rows.size()) == m_rows)
-        {
-            m_list.change(std::move(rows), m_book.chosen());
-        }
+    for (const Book::Line& l : m_book.lines())
+    {
+        rows.push_back({ l.name, l.value, l.from });
+    }
+
+    if (int(rows.size()) == m_rows)
+    {
+        m_list.change(std::move(rows), m_book.chosen());
     }
 }
 

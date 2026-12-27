@@ -1,100 +1,18 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Task.h                                                                              |
+// | Description: A lazily started coroutine that owns its frame.                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/io/TaskPromise.h"
+
 #include <coroutine>
-#include <exception>
 #include <functional>
-#include <optional>
 #include <utility>
 
 namespace updraft::io
 {
-
-template <typename T = void>
-class Task;
-
-namespace detail
-{
-
-// What every Task promise shares: who to resume when it ends, the exception it ended with, and for a top-level task
-// the callback start() was given.
-struct TaskPromiseBase
-{
-    std::coroutine_handle<> continuation;
-    std::exception_ptr error;
-    std::function<void()> whenDone;
-
-    struct FinalAwaiter
-    {
-        bool await_ready() const noexcept { return false; }
-
-        template <typename P>
-        std::coroutine_handle<> await_suspend(std::coroutine_handle<P> h) noexcept
-        {
-            auto& p = h.promise();
-
-            if (p.continuation)
-            {
-                return p.continuation; // symmetric transfer back to the awaiting task
-            }
-
-            if (p.whenDone)
-            {
-                auto done = std::move(p.whenDone); // the callback may destroy the Task, and with it this frame
-                done();
-            }
-
-            return std::noop_coroutine();
-        }
-
-        void await_resume() const noexcept {}
-    };
-
-    std::suspend_always initial_suspend() const noexcept { return {}; }
-
-    FinalAwaiter final_suspend() const noexcept { return {}; }
-
-    void unhandled_exception() noexcept { error = std::current_exception(); }
-};
-
-template <typename T>
-struct TaskPromise : TaskPromiseBase
-{
-    std::optional<T> value;
-    Task<T> get_return_object() noexcept;
-
-    template <typename U>
-    void return_value(U&& v)
-    {
-        value.emplace(std::forward<U>(v));
-    }
-
-    T take()
-    {
-        if (error)
-        {
-            std::rethrow_exception(error);
-        }
-
-        return std::move(*value);
-    }
-};
-
-template <>
-struct TaskPromise<void> : TaskPromiseBase
-{
-    Task<void> get_return_object() noexcept;
-
-    void return_void() const noexcept {}
-
-    void take() const
-    {
-        if (error)
-        {
-            std::rethrow_exception(error);
-        }
-    }
-};
-
-} // namespace detail
 
 // A lazily started coroutine that owns its frame. Awaiting it from another Task runs it and resumes the awaiter when
 // it ends (its value, or its exception rethrown); a top-level Task is started with start() and stays owned by
@@ -182,7 +100,9 @@ private:
     std::coroutine_handle<promise_type> m_h;
 };
 
-namespace detail
+} // namespace updraft::io
+
+namespace updraft::io::detail
 {
 
 template <typename T>
@@ -196,6 +116,4 @@ inline Task<void> TaskPromise<void>::get_return_object() noexcept
     return Task<void>(std::coroutine_handle<TaskPromise<void>>::from_promise(*this));
 }
 
-} // namespace detail
-
-} // namespace updraft::io
+} // namespace updraft::io::detail

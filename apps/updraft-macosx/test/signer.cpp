@@ -4,7 +4,8 @@
 #include <cstdio>
 #include <cstdlib>
 
-// signer FILE SUBJECT FOLDER [SECONDS]: what legacy::Authenticode says, with the lists of authorities in FOLDER, at that time.
+// signer FILE SUBJECT FOLDER [SECONDS]: what legacy::Authenticode says, with the lists of authorities in FOLDER, at
+// that time.
 int main(int argc, char** argv)
 {
     using namespace updraft;

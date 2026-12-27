@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        QmpClient.h                                                                         |
+// | Description: Sends one command to QEMU's control socket and reads the answer, limited in size    |
+// |              and time.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// QEMU's control socket (QMP): one command, one answer. What comes back is a guest's word as much as QEMU's, so an answer is limited in size and time.
+// QEMU's control socket (QMP): one command, one answer. What comes back is a guest's word as much as QEMU's, so an
+// answer is limited in size and time.
 
 #include "updraft/agent/Export.h"
 #include "updraft/base/Json.h"

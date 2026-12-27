@@ -1,10 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MacOSXHost.h                                                                        |
+// | Description: Mac OS X on PowerPC and Intel: packages through installer, applications from        |
+// |              StuffIt archives and disk images, shell scripts and AppleScripts.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacOSXComputer.h"
 #include "MacSystem.h"
 #include "SystemWeb.h"
 #include "Tls.h"
-#include "updraft/legacy/Progress.h"
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/ProgressFile.h"
+#include "updraft/legacy/RunRequest.h"
+#include "updraft/legacy/RunResult.h"
+#include "updraft/legacy/Step.h"
+#include "updraft/legacy/Stream.h"
 
 #include <memory>
 #include <string>
@@ -13,8 +24,8 @@
 namespace updraft::macosx
 {
 
-// Mac OS X on PowerPC and Intel: packages through installer, applications from StuffIt archives and disk images, shell scripts
-// and AppleScripts. Only calls that Mac OS X 10.4 has.
+// Mac OS X on PowerPC and Intel: packages through installer, applications from StuffIt archives and disk images, shell
+// scripts and AppleScripts. Only calls that Mac OS X 10.4 has.
 class MacOSXHost : public legacy::Host
 {
 public:

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineAbout.h                                                                      |
+// | Description: The tags and the note operators keep about machines (fleet::MachineTags), with who  |
+// |              changed them last and when.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -10,8 +17,9 @@
 #include <string>
 #include <vector>
 
-// The tags and the note operators keep about machines (fleet::MachineTags), with who changed them last and when. Tags that are the value of a
-// category are changed only as such (toValues), and a machine never gets two of one category, whoever asks.
+// The tags and the note operators keep about machines (fleet::MachineTags), with who changed them last and when. Tags
+// that are the value of a category are changed only as such (toValues), and a machine never gets two of one category,
+// whoever asks.
 class MachineAbout
 {
 public:
@@ -22,7 +30,9 @@ public:
     struct Entry
     {
         std::vector<std::string> tags; // sorted
-        std::string note, by, at;
+        std::string note;
+        std::string by;
+        std::string at;
 
         bool empty() const { return tags.empty() && note.empty(); }
     };
@@ -32,7 +42,8 @@ public:
     {
         std::optional<std::vector<std::string>> tags;
         std::optional<std::string> note;
-        std::vector<std::string> add, remove;
+        std::vector<std::string> add;
+        std::vector<std::string> remove;
         bool values = false; // it sets values of categories, and nothing else
         static std::optional<Change> parse(const Json& body, std::string* why);
         // {"role": "kiosk", "site": null}

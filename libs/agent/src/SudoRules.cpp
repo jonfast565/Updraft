@@ -18,16 +18,19 @@ using base::Text;
 namespace
 {
 
-constexpr std::size_t kMostText = 1024 * 1024, kMostRule = 1000;
+constexpr std::size_t kMostText = 1024 * 1024;
+constexpr std::size_t kMostRule = 1000;
 constexpr int kDeepest = 4;
 
-bool startsWord(const std::string& s, std::string_view word)
+} // namespace
+
+bool SudoRules::startsWord(const std::string& s, std::string_view word)
 {
     return s.starts_with(word) && s.size() > word.size() && (s[word.size()] == ' ' || s[word.size()] == '\t');
 }
 
 // A '#' starts a comment, unless a number follows: that is a user by number.
-std::string withoutComment(const std::string& s)
+std::string SudoRules::withoutComment(const std::string& s)
 {
     for (std::size_t at = s.find('#'); at != std::string::npos; at = s.find('#', at + 1))
     {
@@ -39,8 +42,6 @@ std::string withoutComment(const std::string& s)
 
     return s;
 }
-
-} // namespace
 
 SudoRules SudoRules::load(const std::string& root)
 {

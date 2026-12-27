@@ -138,7 +138,8 @@ bool StatePrep::prepareConfig(const std::string& config, const std::string& samp
 bool StatePrep::prepare(const std::string& stateDir, const std::string& configIn, const std::string& sampleIn,
                         std::vector<std::string>* done, std::string* err)
 {
-    const std::string dir = normalize(stateDir), config = configIn.empty() ? std::string() : normalize(configIn);
+    const std::string dir = normalize(stateDir);
+    const std::string config = configIn.empty() ? std::string() : normalize(configIn);
     const std::string sample = sampleIn.empty() ? std::string() : normalize(sampleIn);
     std::string why;
 

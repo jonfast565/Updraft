@@ -17,13 +17,16 @@ namespace
 constexpr std::size_t kMaxFile = 1 << 20;
 constexpr const char* kNotReached = "the agent did not reach the fleet server with them";
 
-SettingsKeeper kept(const std::string& file)
+}
+
+SettingsKeeper CentralSettings::kept(const std::string& file)
 {
     return SettingsKeeper::parse(Fs::readFile(file, kMaxFile).value_or(""));
 }
 
-// The GitHub token in it is for this agent alone. It goes on with a file it can't close: an agent that doesn't start updates nothing.
-void keepToken(const AgentConfig& c, const CentralSettings::Log& log)
+// The GitHub token in it is for this agent alone. It goes on with a file it can't close: an agent that doesn't start
+// updates nothing.
+void CentralSettings::keepToken(const AgentConfig& c, const CentralSettings::Log& log)
 {
     if (c.github.token.empty() || base::TrustedPath::isPrivate(c.file))
     {
@@ -41,11 +44,9 @@ void keepToken(const AgentConfig& c, const CentralSettings::Log& log)
     }
 }
 
-bool write(const std::string& file, const SettingsKeeper& k)
+bool CentralSettings::write(const std::string& file, const SettingsKeeper& k)
 {
     return Fs::writeFileAtomic(file, k.dump(), Fs::Access::Private);
-}
-
 }
 
 std::optional<AgentConfig> CentralSettings::load(const std::string& configFile, std::string* err, const Log& log,
@@ -101,7 +102,8 @@ std::optional<AgentConfig> CentralSettings::read(const std::string& configFile, 
     auto both = AgentConfig::fromJson(keeper.over(mine).dump(), &why);
 
     if (!both && keeper.undo(why))
-    { // agent.json was changed since, or this is another version of the agent
+    {
+        // agent.json was changed since, or this is another version of the agent
         log("error", "the fleet's new settings were undone: " + why);
         both = AgentConfig::fromJson(keeper.over(mine).dump(), &why);
     }
@@ -181,7 +183,7 @@ bool CentralSettings::take(const Json& files, const Trust& trust, const std::str
 bool CentralSettings::denied(const std::string& package) const
 {
     const auto all = m_keeper.denied();
-    return std::find(all.begin(), all.end(), package) != all.end();
+    return std::ranges::find(all, package) != all.end();
 }
 
 void CentralSettings::reached()

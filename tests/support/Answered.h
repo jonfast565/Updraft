@@ -1,6 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Answered.h                                                                          |
+// | Description: Runs a program and answers what it asks on its standard input.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Runs a program and answers what it asks on its standard input (base::Process gives a child none).
-#include "Files.h"
+#include "TempDir.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"

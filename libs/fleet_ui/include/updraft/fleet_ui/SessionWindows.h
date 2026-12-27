@@ -1,5 +1,12 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SessionWindows.h                                                                    |
+// | Description: The windows of the terminals and screens opened from the console: one a machine and |
+// |              kind.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/SessionDesk.h"
 
@@ -11,7 +18,8 @@
 namespace updraft::fleet_ui
 {
 
-// The windows of the terminals and screens opened from the console: one a machine and kind. Closing one ends its session.
+// The windows of the terminals and screens opened from the console: one a machine and kind. Closing one ends its
+// session.
 class UPDRAFT_FLEET_UI_EXPORT SessionWindows : public QObject
 {
     Q_OBJECT
@@ -39,7 +47,8 @@ private:
     Open make(fleet::CommandAction kind, const QString& machine, const QString& name);
 
     ConsoleCore* m_core;
-    QSettings *m_settings = nullptr, *m_places = nullptr;
+    QSettings* m_settings = nullptr;
+    QSettings* m_places = nullptr;
     std::map<Which, Open> m_open;
 };
 

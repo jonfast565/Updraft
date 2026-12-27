@@ -1,17 +1,25 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CatalogStore.h                                                                      |
+// | Description: The software catalogue where the fleet publishes it: read, and changed.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/Grant.h"
 #include "updraft/model/Policy.h"
 #include "updraft/pictures/IconFiles.h"
 #include "updraft/publish/CatalogChanges.h"
-#include "updraft/quick_style/Pictures.h"
+#include "updraft/quick_style/PictureShelf.h"
 
 namespace updraft::fleet_ui
 {
 
-// The software catalogue where the fleet publishes it: read, and changed. A fleet server that approves is asked for a change; anywhere else a
-// person's key approves the whole of it. A grant, which lets a package onto machines, always needs a person's key.
+// The software catalogue where the fleet publishes it: read, and changed. A fleet server that approves is asked for a
+// change; anywhere else a person's key approves the whole of it. A grant, which lets a package onto machines, always
+// needs a person's key.
 class UPDRAFT_FLEET_UI_EXPORT CatalogStore : public QObject
 {
     Q_OBJECT
@@ -71,6 +79,9 @@ signals:
 
 private:
     using File = publish::PolicyFile;
+
+    static QString q(const std::string& s);
+
     std::string place() const; // that what was read came from
     std::string token(const std::string& saved) const;
     void took(const base::Result<File>& catalog, const base::Result<File>& policy);
@@ -92,7 +103,10 @@ private:
     File m_policyFile;
     std::string m_from;
     QString m_problem;
-    bool m_got = false, m_loading = false, m_again = false, m_busy = false;
+    bool m_got = false;
+    bool m_loading = false;
+    bool m_again = false;
+    bool m_busy = false;
 };
 
 } // namespace updraft::fleet_ui

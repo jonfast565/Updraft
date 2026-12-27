@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptField.h                                                                       |
+// | Description: One `Field` of a `Page custom`, checked by the script's own rule at every change.   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup/SetupSession.h"
 #include "updraft/setup_ui/Export.h"
@@ -80,11 +86,15 @@ private:
     const setup::SetupSession& m_session;
     const uds::FieldIR m_ir;
     const Kind m_kind;
-    QString m_label, m_text;
+    QString m_label;
+    QString m_text;
     QStringList m_options;
     QString m_why;
     std::string m_normal;
-    bool m_edited = false, m_touched = false, m_shown = true, m_locked = false;
+    bool m_edited = false;
+    bool m_touched = false;
+    bool m_shown = true;
+    bool m_locked = false;
 };
 
 } // namespace updraft::setup_ui

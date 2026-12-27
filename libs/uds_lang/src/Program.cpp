@@ -1,55 +1,24 @@
 #include "updraft/uds/Program.h"
+
+#include "ProgramJson.h"
 #include "updraft/base/Text.h"
+#include "updraft/uds/ActivationIR.h"
+#include "updraft/uds/FieldIR.h"
+#include "updraft/uds/Function.h"
+#include "updraft/uds/Instr.h"
+#include "updraft/uds/PageIR.h"
+#include "updraft/uds/RequirementIR.h"
+#include "updraft/uds/SectionIR.h"
 #include "updraft/uds/Strings.h"
 
 #include <algorithm>
-#include <limits>
 
 namespace updraft::uds
 {
 
 using base::Json;
 
-namespace
-{
-
-// Reading follows the Qt reader it replaced: a missing or mistyped member is the type's empty value (or the default).
-std::string str(const Json& v)
-{
-    return v.asString();
-}
-
-std::vector<std::string> strs(const Json& v)
-{
-    std::vector<std::string> l;
-
-    for (const Json& x : v.array())
-    {
-        l.push_back(x.asString());
-    }
-
-    return l;
-}
-
-int num(const Json& v, int def = 0)
-{
-    const auto n = v.integer();
-    return n && *n >= std::numeric_limits<int>::min() && *n <= std::numeric_limits<int>::max() ? int(*n) : def;
-}
-
-Json strArray(const std::vector<std::string>& v)
-{
-    Json a = Json::Array{};
-
-    for (const std::string& s : v)
-    {
-        a.push(s);
-    }
-
-    return a;
-}
-
-Json codeJson(const std::vector<Instr>& c)
+Json Program::codeJson(const std::vector<Instr>& c)
 {
     Json a = Json::Array{};
 
@@ -61,7 +30,7 @@ Json codeJson(const std::vector<Instr>& c)
     return a;
 }
 
-bool readCode(const Json& a, std::vector<Instr>* out, int fnCount, int nSources, std::string* err)
+bool Program::readCode(const Json& a, std::vector<Instr>* out, int fnCount, int nSources, std::string* err)
 {
     const int n = int(a.size());
     for (const Json& v : a.array())
@@ -92,7 +61,7 @@ bool readCode(const Json& a, std::vector<Instr>* out, int fnCount, int nSources,
     return true;
 }
 
-Json fieldJson(const FieldIR& f)
+Json Program::fieldJson(const FieldIR& f)
 {
     Json fo = Json::Object{};
     fo.set("kind", f.kind)
@@ -100,7 +69,7 @@ Json fieldJson(const FieldIR& f)
         .set("label", f.label)
         .set("def", f.def)
         .set("pattern", f.pattern)
-        .set("options", strArray(f.options))
+        .set("options", ProgramJson::strArray(f.options))
         .set("required", f.required);
 
     if (!f.showIf.empty())
@@ -111,10 +80,10 @@ Json fieldJson(const FieldIR& f)
     return fo;
 }
 
-Json pageJson(const PageIR& p)
+Json Program::pageJson(const PageIR& p)
 {
     Json po = Json::Object{};
-    po.set("type", p.type).set("args", strArray(p.args));
+    po.set("type", p.type).set("args", ProgramJson::strArray(p.args));
 
     if (p.type != "custom")
     {
@@ -138,10 +107,10 @@ Json pageJson(const PageIR& p)
     return po;
 }
 
-Json requirementJson(const RequirementIR& r)
+Json Program::requirementJson(const RequirementIR& r)
 {
     Json o = Json::Object{};
-    o.set("kind", r.kind).set("args", strArray(r.args)).set("file", r.file).set("line", r.line);
+    o.set("kind", r.kind).set("args", ProgramJson::strArray(r.args)).set("file", r.file).set("line", r.line);
 
     if (!r.dir.empty())
     {
@@ -166,13 +135,13 @@ Json requirementJson(const RequirementIR& r)
     return o;
 }
 
-Json activationJson(const ActivationIR& a)
+Json Program::activationJson(const ActivationIR& a)
 {
     Json o = Json::Object{};
     o.set("url", a.url)
         .set("page", a.page)
         .set("key", a.keyVar)
-        .set("out", strArray(a.outVars))
+        .set("out", ProgramJson::strArray(a.outVars))
         .set("timeout", a.timeoutSec)
         .set("offline", a.offlineAllowed);
 
@@ -184,130 +153,56 @@ Json activationJson(const ActivationIR& a)
     return o;
 }
 
-PageIR pageFrom(const Json& po)
+PageIR Program::pageFrom(const Json& po)
 {
     PageIR pg
     {
-        str(po["type"]),
-        strs(po["args"]),
-        str(po["id"]),
-        str(po["title"]),
+        ProgramJson::str(po["type"]),
+        ProgramJson::strs(po["args"]),
+        ProgramJson::str(po["id"]),
+        ProgramJson::str(po["title"]),
         {},
-        str(po["validate"])
+        ProgramJson::str(po["validate"])
     };
 
     for (const Json& fo : po["fields"].array())
     {
         pg.fields.push_back(
         {
-            str(fo["kind"]), str(fo["var"]), str(fo["label"]), str(fo["def"]), str(fo["pattern"]), strs(fo["options"]),
-            fo["required"].asBool(), str(fo["if"])
+            ProgramJson::str(fo["kind"]), ProgramJson::str(fo["var"]), ProgramJson::str(fo["label"]),
+            ProgramJson::str(fo["def"]), ProgramJson::str(fo["pattern"]), ProgramJson::strs(fo["options"]),
+            fo["required"].asBool(), ProgramJson::str(fo["if"])
         });
     }
 
     return pg;
 }
 
-ActivationIR activationFrom(const Json& a)
+ActivationIR Program::activationFrom(const Json& a)
 {
     return
     {
-        str(a["url"]), str(a["page"]), str(a["key"]), strs(a["out"]), num(a["timeout"], 20), a["offline"].asBool(),
-        str(a["deactivate"])
+        ProgramJson::str(a["url"]), ProgramJson::str(a["page"]), ProgramJson::str(a["key"]),
+        ProgramJson::strs(a["out"]), ProgramJson::num(a["timeout"], 20), a["offline"].asBool(),
+        ProgramJson::str(a["deactivate"])
     };
 }
 
-RequirementIR requirementFrom(const Json& r)
+RequirementIR Program::requirementFrom(const Json& r)
 {
     return
     {
-        str(r["kind"]), strs(r["args"]), str(r["dir"]), str(r["installer"]), str(r["installer_args"]), str(r["detect"]),
-        num(r["file"], -1), num(r["line"])
+        ProgramJson::str(r["kind"]), ProgramJson::strs(r["args"]), ProgramJson::str(r["dir"]),
+        ProgramJson::str(r["installer"]), ProgramJson::str(r["installer_args"]), ProgramJson::str(r["detect"]),
+        ProgramJson::num(r["file"], -1), ProgramJson::num(r["line"])
     };
-}
-
-} // namespace
-
-Json Instr::toJson() const
-{
-    Json o = Json::Object{};
-    o.set("op", op);
-
-    if (!args.empty())
-    {
-        o.set("a", strArray(args));
-    }
-
-    if (!flags.empty())
-    {
-        Json f = Json::Object{};
-
-        for (const auto& [k, v] : flags)
-        {
-            f.set(k, strArray(v));
-        }
-
-        o.set("fl", f);
-    }
-
-    if (!data.isNull())
-    {
-        o.set("d", data);
-    }
-
-    if (target >= 0)
-    {
-        o.set("t", target);
-    }
-
-    o.set("l", line);
-
-    if (file != 0)
-    {
-        o.set("f", file);
-    }
-
-    if (nofail)
-    {
-        o.set("nf", true);
-    }
-
-    return o;
-}
-
-std::optional<Instr> Instr::fromJson(const Json& o, std::string* err)
-{
-    Instr i;
-    i.op = str(o["op"]);
-
-    if (i.op.empty())
-    {
-        if (err)
-        {
-            *err = "instruction without op";
-        }
-
-        return std::nullopt;
-    }
-
-    i.args = strs(o["a"]);
-
-    for (const auto& [k, v] : o["fl"].object())
-    {
-        i.flags[k] = strs(v);
-    }
-
-    i.data = o["d"];
-    i.target = o.contains("t") ? num(o["t"], -1) : -1;
-    i.line = num(o["l"]);
-    i.file = num(o["f"]);
-    i.nofail = o["nf"].asBool();
-    return i;
 }
 
 Json Program::toJson() const
 {
-    Json pg = Json::Array{}, sec = Json::Array{}, fn = Json::Array{};
+    Json pg = Json::Array{};
+    Json sec = Json::Array{};
+    Json fn = Json::Array{};
 
     for (const PageIR& p : pages)
     {
@@ -337,8 +232,8 @@ Json Program::toJson() const
         .set("version", version)
         .set("exec_level", execLevel)
         .set("install_dir", installDir)
-        .set("vars", strArray(vars))
-        .set("sources", strArray(sources))
+        .set("vars", ProgramJson::strArray(vars))
+        .set("sources", ProgramJson::strArray(sources))
         .set("pages", pg)
         .set("sections", sec)
         .set("functions", fn);
@@ -429,7 +324,7 @@ std::optional<Program> Program::parse(std::string_view udsc, std::string* err)
 
 std::optional<Program> Program::fromJson(const Json& o, std::string* err)
 {
-    if (const int f = num(o["format"]); f < 1 || f > kFormat)
+    if (const int f = ProgramJson::num(o["format"]); f < 1 || f > kFormat)
     {
         if (err)
         {
@@ -440,19 +335,19 @@ std::optional<Program> Program::fromJson(const Json& o, std::string* err)
     }
 
     Program p;
-    p.minFormat = num(o["format"]); // what it was written as: re-writing it must not lower the number
-    p.target = str(o["target"]);
-    p.product = str(o["product"]);
-    p.name = str(o["name"]);
-    p.version = str(o["version"]);
-    p.execLevel = str(o["exec_level"]);
-    p.installDir = str(o["install_dir"]);
-    p.vars = strs(o["vars"]);
-    p.sources = strs(o["sources"]);
-    p.wizardIcon = str(o["wizard"]["icon"]);
-    p.wizardImage = str(o["wizard"]["image"]);
-    p.wizardColor = str(o["wizard"]["color"]);
-    p.macBundleId = str(o["mac_bundle_id"]);
+    p.minFormat = ProgramJson::num(o["format"]); // what it was written as: re-writing it must not lower the number
+    p.target = ProgramJson::str(o["target"]);
+    p.product = ProgramJson::str(o["product"]);
+    p.name = ProgramJson::str(o["name"]);
+    p.version = ProgramJson::str(o["version"]);
+    p.execLevel = ProgramJson::str(o["exec_level"]);
+    p.installDir = ProgramJson::str(o["install_dir"]);
+    p.vars = ProgramJson::strs(o["vars"]);
+    p.sources = ProgramJson::strs(o["sources"]);
+    p.wizardIcon = ProgramJson::str(o["wizard"]["icon"]);
+    p.wizardImage = ProgramJson::str(o["wizard"]["image"]);
+    p.wizardColor = ProgramJson::str(o["wizard"]["color"]);
+    p.macBundleId = ProgramJson::str(o["mac_bundle_id"]);
     p.activation = activationFrom(o["activation"]);
 
     for (const Json& r : o["requires"].array())
@@ -477,7 +372,7 @@ std::optional<Program> Program::fromJson(const Json& o, std::string* err)
 
     for (const Json& v : fns.array())
     {
-        p.functions.push_back({ str(v["name"]), {} });
+        p.functions.push_back({ ProgramJson::str(v["name"]), {} });
     }
 
     for (std::size_t i = 0; i < fns.size(); ++i)
@@ -492,8 +387,8 @@ std::optional<Program> Program::fromJson(const Json& o, std::string* err)
     {
         SectionIR s
         {
-            str(so["name"]),
-            str(so["id"]),
+            ProgramJson::str(so["name"]),
+            ProgramJson::str(so["id"]),
             so["optional"].asBool(),
             so["required"].asBool(),
             {}
@@ -607,13 +502,12 @@ std::string Program::langText(const std::string& name, const std::string& langua
 
 std::string Program::expandLangText(const std::string& text, const std::string& language) const
 {
-    const auto r = Strings::interpolate(
-        text,
-        [&](const std::string& n) -> std::optional<std::string>
-        {
-            return langStrings.contains(n) ? langText(n, language) : "$" + n;
-        },
-        nullptr);
+    const auto lookup = [&](const std::string& n) -> std::optional<std::string>
+    {
+        return langStrings.contains(n) ? langText(n, language) : "$" + n;
+    };
+
+    const auto r = Strings::interpolate(text, lookup, nullptr);
     return r.value_or(text);
 }
 

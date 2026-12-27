@@ -22,11 +22,11 @@ namespace
 
 constexpr std::size_t kMaxReleaseBytes = 12 * 1024 * 1024;
 
-TrustDesk::Answer no(int status, const std::string& why)
-{
-    return { status, updraft::base::Json().set("message", why).set("ok", false) };
 }
 
+TrustDesk::Answer TrustDesk::no(int status, const std::string& why)
+{
+    return { status, updraft::base::Json().set("message", why).set("ok", false) };
 }
 
 bool TrustDesk::createTables() const
@@ -106,7 +106,7 @@ TrustDesk::Answer TrustDesk::round() const
     for (const Renewal& one : r.requests)
     {
         if (const Account* a = file ? file->find(one.account()) : nullptr;
-            a && std::find(concerned.begin(), concerned.end(), a) == concerned.end())
+            a && std::ranges::find(concerned, a) == concerned.end())
         {
             concerned.push_back(a);
         }
@@ -114,17 +114,18 @@ TrustDesk::Answer TrustDesk::round() const
 
     if (!concerned.empty())
     {
+        const auto wanted = [&](const std::string& json, const std::string& signature)
+        {
+            const auto matches = [&](const Account* a)
+            {
+                return TrustEditor::approvedBy(*a, { json, signature });
+            };
+
+            return std::ranges::any_of(concerned, matches);
+        };
+
         for (auto& m : updraft::publish::ReleaseFolder::manifests(
-                 m_updates,
-                 [&](const std::string& json, const std::string& signature)
-                 {
-                     return std::any_of(concerned.begin(), concerned.end(),
-                                        [&](const Account* a)
-                                        {
-                                            return TrustEditor::approvedBy(*a, { json, signature });
-                                        });
-                 },
-                 { RenewalRound::kMaxReleases, kMaxReleaseBytes }, &r.leftOut))
+                 m_updates, wanted, { RenewalRound::kMaxReleases, kMaxReleaseBytes }, &r.leftOut))
         {
             r.releases.push_back({ std::move(m.json), std::move(m.signature) });
         }

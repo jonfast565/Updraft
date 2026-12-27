@@ -1,5 +1,7 @@
 #include "updraft/uds/StateJournalSink.h"
 
+#include "updraft/uds/Journal.h"
+
 namespace updraft::uds
 {
 

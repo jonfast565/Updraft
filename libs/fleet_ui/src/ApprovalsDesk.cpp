@@ -21,14 +21,9 @@ using certs::TrustEditor;
 using keys::KnownFleet;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const std::string& s)
+QString ApprovalsDesk::q(const std::string& s)
 {
     return QString::fromStdString(s);
-}
-
 }
 
 ApprovalsDesk::ApprovalsDesk(QtFleetClient* client, QObject* parent)
@@ -36,57 +31,56 @@ ApprovalsDesk::ApprovalsDesk(QtFleetClient* client, QObject* parent)
       m_client(client)
 {}
 
-// ---- looking ---------------------------------------------------------------------------------------------------------------
-
 void ApprovalsDesk::load(Then then)
 {
     const QPointer<ApprovalsDesk> self(this);
-    m_client->request("GET", QStringLiteral("/admin/signer"), {},
-                      [self](int status, const QJsonObject& body)
-                      {
-                          if (!self || status != 200)
-                          {
-                              return;
-                          }
+    auto done = [self](int status, const QJsonObject& body)
+    {
+        if (!self || status != 200)
+        {
+            return;
+        }
 
-                          self->m_approver = body.value(u"signer").toObject();
-                          emit self->changed();
-                      });
-    m_client->request("GET", QStringLiteral("/admin/automation"), {},
-                      [self](int status, const QJsonObject& body)
-                      {
-                          if (!self || status != 200)
-                          {
-                              return;
-                          }
+        self->m_approver = body.value(u"signer").toObject();
+        emit self->changed();
+    };
 
-                          self->m_automation = body.value(u"automation").toObject();
-                          emit self->changed();
-                      });
-    m_client->request("GET", QStringLiteral("/admin/requests"), {},
-                      [self, then](int status, const QJsonObject& body)
-                      {
-                          if (!self)
-                          {
-                              return;
-                          }
+    m_client->request("GET", QStringLiteral("/admin/signer"), {}, std::move(done));
+    auto l1 = [self](int status, const QJsonObject& body)
+    {
+        if (!self || status != 200)
+        {
+            return;
+        }
 
-                          std::string why;
-                          self->m_round = status == 200 ? Round::parse(QtJson::fromQt(body), &why) : std::nullopt;
-                          self->m_file = self->m_round && !self->m_round->json.empty()
-                                             ? TrustFile::parse(self->m_round->json, &why)
-                                             : std::nullopt;
-                          self->m_problem = self->m_round ? q(why)
-                                            : status == 200
-                                                ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why))
-                                                : ServerReason::text(status, body.value(u"message").toString());
-                          emit self->changed();
+        self->m_automation = body.value(u"automation").toObject();
+        emit self->changed();
+    };
 
-                          if (then)
-                          {
-                              then(self->m_round.has_value());
-                          }
-                      });
+    m_client->request("GET", QStringLiteral("/admin/automation"), {}, std::move(l1));
+    auto l2 = [self, then](int status, const QJsonObject& body)
+    {
+        if (!self)
+        {
+            return;
+        }
+
+        std::string why;
+        self->m_round = status == 200 ? Round::parse(QtJson::fromQt(body), &why) : std::nullopt;
+        self->m_file =
+            self->m_round && !self->m_round->json.empty() ? TrustFile::parse(self->m_round->json, &why) : std::nullopt;
+        self->m_problem = self->m_round   ? q(why)
+                          : status == 200 ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why))
+                                          : ServerReason::text(status, body.value(u"message").toString());
+        emit self->changed();
+
+        if (then)
+        {
+            then(self->m_round.has_value());
+        }
+    };
+
+    m_client->request("GET", QStringLiteral("/admin/requests"), {}, std::move(l2));
 }
 
 void ApprovalsDesk::forget()
@@ -112,10 +106,8 @@ QList<Renewal::State> ApprovalsDesk::states() const
 int ApprovalsDesk::ready() const
 {
     const auto all = states();
-    return int(std::count(all.begin(), all.end(), Renewal::State::Ready));
+    return int(std::ranges::count(all, Renewal::State::Ready));
 }
-
-// ---- changing the trust file -------------------------------------------------------------------------------------------------
 
 Issuer::Validity ApprovalsDesk::validity(Account::Kind kind, bool shorter)
 {
@@ -150,21 +142,22 @@ void ApprovalsDesk::fail(const QString& why, const Then& then)
 // What waits is read again first: the list on the screen may be old.
 void ApprovalsDesk::change(const std::string& rootSecret, Edit edit, const QString& done, Then then)
 {
-    load(
-        [this, self = QPointer(this), rootSecret, edit = std::move(edit), done, then = std::move(then)](bool ok)
+    auto l1 = [this, self = QPointer(this), rootSecret, edit = std::move(edit), done, then = std::move(then)](bool ok)
+    {
+        if (!self)
         {
-            if (!self)
-            {
-                return;
-            }
+            return;
+        }
 
-            if (!ok)
-            {
-                return fail(m_problem, then);
-            }
+        if (!ok)
+        {
+            return fail(m_problem, then);
+        }
 
-            make(rootSecret, edit, done, then);
-        });
+        make(rootSecret, edit, done, then);
+    };
+
+    load(std::move(l1));
 }
 
 void ApprovalsDesk::make(const std::string& rootSecret, const Edit& edit, const QString& done, Then then)
@@ -229,85 +222,84 @@ void ApprovalsDesk::make(const std::string& rootSecret, const Edit& edit, const 
 void ApprovalsDesk::renewAll(const std::string& rootSecret, Then then)
 {
     const auto said = std::make_shared<Round::Done>();
-    change(
-        rootSecret,
-        [said](TrustEditor& editor, const Round& round) -> std::string
+    auto edit = [said](TrustEditor& editor, const Round& round) -> std::string
+    {
+        *said = round.renewAll(&editor, validity());
+
+        if (!said->renewed.empty())
         {
-            *said = round.renewAll(&editor, validity());
+            return {};
+        }
 
-            if (!said->renewed.empty())
-            {
-                return {};
-            }
+        return said->refused.empty() ? "every request needs a review first" : base::Text::join(said->refused, "; ");
+    };
 
-            return said->refused.empty() ? "every request needs a review first" : base::Text::join(said->refused, "; ");
-        },
-        {},
-        [this, self = QPointer(this), said, then = std::move(then)](bool ok)
+    auto l1 = [this, self = QPointer(this), said, then = std::move(then)](bool ok)
+    {
+        if (!self)
         {
-            if (!self)
+            return;
+        }
+
+        if (ok)
+        {
+            QString text = QStringLiteral("Renewed: %1.").arg(q(base::Text::join(said->renewed, ", ")));
+
+            if (!said->refused.empty())
             {
-                return;
+                text += QStringLiteral(" Not renewed: %1.").arg(q(base::Text::join(said->refused, "; ")));
             }
 
-            if (ok)
+            if (m_round && m_round->leftOut > 0)
             {
-                QString text = QStringLiteral("Renewed: %1.").arg(q(base::Text::join(said->renewed, ", ")));
-
-                if (!said->refused.empty())
-                {
-                    text += QStringLiteral(" Not renewed: %1.").arg(q(base::Text::join(said->refused, "; ")));
-                }
-
-                if (m_round && m_round->leftOut > 0)
-                {
-                    text +=
-                        QStringLiteral(
-                            " %1 releases were too many to look at: approve them again before the old certificates end.")
-                            .arg(m_round->leftOut);
-                }
-
-                emit this->said(text, said->refused.empty() ? Tone::Success : Tone::Warning);
+                text +=
+                    QStringLiteral(
+                        " %1 releases were too many to look at: approve them again before the old certificates end.")
+                        .arg(m_round->leftOut);
             }
 
-            if (then)
-            {
-                then(ok);
-            }
-        });
+            emit this->said(text, said->refused.empty() ? Tone::Success : Tone::Warning);
+        }
+
+        if (then)
+        {
+            then(ok);
+        }
+    };
+
+    change(rootSecret, std::move(edit), {}, std::move(l1));
 }
-
-// ---- asking the server --------------------------------------------------------------------------------------------------------
 
 void ApprovalsDesk::send(const QByteArray& method, const QString& path, const Json& body, const QString& done,
                          Then then)
 {
-    m_client->request(method, path, QByteArray::fromStdString(body.dump()),
-                      [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject& answer)
-                      {
-                          if (!self)
-                          {
-                              return;
-                          }
+    auto l1 = [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject& answer)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                          if (status != 200)
-                          {
-                              emit said(ServerReason::text(status, answer.value(u"message").toString()), Tone::Danger);
-                          }
-                          else if (!done.isEmpty())
-                          {
-                              emit said(done, Tone::Success);
-                          }
+        if (status != 200)
+        {
+            emit said(ServerReason::text(status, answer.value(u"message").toString()), Tone::Danger);
+        }
+        else if (!done.isEmpty())
+        {
+            emit said(done, Tone::Success);
+        }
 
-                          if (then)
-                          {
-                              then(status == 200);
-                          }
-                          else
-                          {
-                              load();
-                          }
-                      });
+        if (then)
+        {
+            then(status == 200);
+        }
+        else
+        {
+            load();
+        }
+    };
+
+    m_client->request(method, path, QByteArray::fromStdString(body.dump()), std::move(l1));
 }
 
 void ApprovalsDesk::withdraw(const std::string& fingerprint)

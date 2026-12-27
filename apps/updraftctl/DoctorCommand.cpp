@@ -1,10 +1,13 @@
 #include "DoctorCommand.h"
 
-#include "Fleet.h"
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 #include "updraft/base/Time.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/ApprovedBy.h"
+#include "updraft/fleet/Approver.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/keys/KnownFleet.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <algorithm>
 #include <iostream>
@@ -18,21 +21,25 @@ using updraft::fleet::KeyFingerprint;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2, kLookedAt = 10;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
+constexpr int kLookedAt = 10;
 
 const char* const kText =
     "usage: updraftctl fleet doctor MACHINE --server URL [--token-file FILE]   (its id, the start of it, or its label; exit code 1: something is wrong)\n";
 
-bool has(const Json& list, const std::string& text)
-{
-    return list.isArray() && std::any_of(list.array().begin(), list.array().end(),
-                                         [&](const Json& v)
-                                         {
-                                             return v.asString() == text;
-                                         });
-}
-
 } // namespace
+
+bool DoctorCommand::has(const Json& list, const std::string& text)
+{
+    const auto hasAsString = [&](const Json& v)
+    {
+        return v.asString() == text;
+    };
+
+    return list.isArray() && std::any_of(list.array().begin(), list.array().end(), hasAsString);
+}
 
 int DoctorCommand::run(const std::vector<std::string>& args)
 {
@@ -158,8 +165,8 @@ std::string DoctorCommand::ago(const std::string& iso)
 void DoctorCommand::presence()
 {
     const std::string& state = m_machine["presence"].asString();
-    const std::string last = "last reported " + ago(m_machine["last_seen"].asString()),
-                      every = "it checks every " + std::to_string(m_machine["interval_minutes"].asInt()) + " min";
+    const std::string last = "last reported " + ago(m_machine["last_seen"].asString());
+    const std::string every = "it checks every " + std::to_string(m_machine["interval_minutes"].asInt()) + " min";
 
     if (state == "Online")
     {
@@ -202,7 +209,8 @@ void DoctorCommand::trust()
             "Is trust.json beside the policy approved by your root, with a higher serial than before? updraftctl verify trust.json");
     }
 
-    const std::int64_t has = t["serial"].asInt(), newest = fleet.trust().serial();
+    const std::int64_t has = t["serial"].asInt();
+    const std::int64_t newest = fleet.trust().serial();
 
     if (has == 0)
     {
@@ -227,11 +235,12 @@ bool DoctorCommand::isFor(const Json& targets) const
     }
 
     const auto& groups = m_machine["host_groups"].array();
-    return std::any_of(groups.begin(), groups.end(),
-                       [&](const Json& g)
-                       {
-                           return has(targets["host_groups"], g.asString());
-                       });
+    const auto matches = [&](const Json& g)
+    {
+        return has(targets["host_groups"], g.asString());
+    };
+
+    return std::ranges::any_of(groups, matches);
 }
 
 void DoctorCommand::commands()
@@ -279,7 +288,8 @@ void DoctorCommand::commands()
 void DoctorCommand::answer(const Json& command)
 {
     std::string why;
-    const std::string id = command["id"].asString(), what = command["action"].asString() + " " + id;
+    const std::string id = command["id"].asString();
+    const std::string what = command["action"].asString() + " " + id;
     const auto r = get("/admin/commands/" + id + "/machines", &why);
 
     if (!r)
@@ -294,7 +304,8 @@ void DoctorCommand::answer(const Json& command)
             continue;
         }
 
-        const std::string &outcome = m["outcome"].asString(), &code = m["code"].asString();
+        const std::string& outcome = m["outcome"].asString();
+        const std::string& code = m["code"].asString();
 
         if (outcome == "applied")
         {
@@ -307,8 +318,8 @@ void DoctorCommand::answer(const Json& command)
                                    : "Its owner has to turn on " + owner + " in agent.json.");
     }
 
-    const auto sent = Time::parseIso(command["received"].asString()),
-               seen = Time::parseIso(m_machine["last_seen"].asString());
+    const auto sent = Time::parseIso(command["received"].asString());
+    const auto seen = Time::parseIso(m_machine["last_seen"].asString());
     if (command["expired"].asBool())
     {
         ++m_missed;

@@ -1,5 +1,7 @@
 #include "updraft/model/CatalogKeeper.h"
 
+#include "updraft/model/CheckedGrants.h"
+
 #include "updraft/base/Crypto.h"
 
 #include <utility>
@@ -28,7 +30,8 @@ std::string CatalogKeeper::take(std::string_view json, std::string_view sigFile,
                                 std::string* signer)
 {
     const std::string machine = m_machine();
-    std::string by, why = m_trust.verify(DocumentKind::Catalog, Right::kSoftware, json, sigFile, machine, now, &by);
+    std::string by;
+    std::string why = m_trust.verify(DocumentKind::Catalog, Right::kSoftware, json, sigFile, machine, now, &by);
 
     if (!why.empty())
     {

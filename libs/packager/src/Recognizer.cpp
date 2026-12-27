@@ -1,20 +1,21 @@
 #include "updraft/packager/Recognizer.h"
 
 #include "Archive.h"
-#include "updraft/packager/PackageFacts.h"
-
+#include "SetupMaker.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/Version.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
-#include "updraft/packager/AppPicture.h"
 #include "updraft/mac_apps/Tool.h"
 #include "updraft/package/Package.h"
+#include "updraft/packager/AppPicture.h"
 #include "updraft/packager/FileName.h"
 #include "updraft/packager/InstallerSniffer.h"
+#include "updraft/packager/PackageFacts.h"
 #include "updraft/packager/Platforms.h"
 
-#include <algorithm>
 #include <filesystem>
 #include <map>
 
@@ -37,77 +38,14 @@ constexpr int kDeepest = 3; // an archive in a disk image in an archive
 constexpr int kMostFiles = 100000;
 constexpr std::int64_t kLargest = std::int64_t(8) << 30; // what a package may hold
 
-std::string nameOf(const std::string& path)
-{
-    return Fs::utf8(Fs::path(path).filename());
 }
 
-std::string endingOf(const std::string& path)
+std::string Recognizer::endingOf(const std::string& path)
 {
     return Text::lower(Fs::utf8(Fs::path(path).extension()));
 }
 
-bool soundsLikeSetup(const std::string& file)
-{
-    const std::string lower = Text::lower(nameOf(file));
-    return Text::contains(lower, "setup") || Text::contains(lower, "install");
-}
-
-// Setup programs that are not called one. What wraps the product says its own name and version, not the product's.
-struct SetupMaker
-{
-    const char* what;
-    std::vector<std::string> quiet;
-    bool namesItself = false;
-
-    static std::optional<SetupMaker> of(const std::string& path, const Program& p)
-    {
-        const std::string says = Text::lower(p.name + " " + p.company);
-
-        if (Text::contains(Fs::readPrefix(path, 4096).value_or(""), ".wixburn"))
-        {
-            return SetupMaker
-            {
-                "WiX setup program",
-                { "/quiet", "/norestart" }
-            };
-        }
-
-        if (Text::contains(says, "installshield"))
-        {
-            return SetupMaker
-            {
-                "InstallShield setup program",
-                {},
-                true
-            };
-        }
-
-        const auto wraps = [&says](const char* s)
-        {
-            return Text::contains(says, s);
-        };
-
-        if (std::ranges::any_of(std::vector<const char*>{ "self-extract", "cabinet", "winzip", "wextract", "sfx" },
-                                wraps))
-        {
-            return SetupMaker
-            {
-                "Self-extracting program",
-                {},
-                true
-            };
-        }
-
-        return soundsLikeSetup(path) ? std::optional(SetupMaker
-        {
-            "Setup program",
-            {}
-        }) : std::nullopt;
-    }
-};
-
-std::string tooMuch(const std::string& folder)
+std::string Recognizer::tooMuch(const std::string& folder)
 {
     int files = 0;
     std::int64_t size = 0;
@@ -143,8 +81,6 @@ std::string tooMuch(const std::string& folder)
 
     return files == 0 ? "it is empty" : "";
 }
-
-} // namespace
 
 Finding Recognizer::named(Kind kind, const std::string& what, const std::string& path)
 {
@@ -213,7 +149,7 @@ std::optional<Finding> Recognizer::lookAt(const std::string& path, int depth, st
     }
 
     // What it does not say itself, the name may: first that of what was found, then those of what it was found in.
-    const FileName::Parts said = FileName::split(nameOf(path));
+    const FileName::Parts said = FileName::split(SetupMaker::nameOf(path));
 
     if (f->name.empty())
     {
@@ -297,7 +233,8 @@ std::optional<Finding> Recognizer::byEnding(const std::string& path, const std::
     {
         Kind kind;
         const char* what;
-        std::vector<std::string> systems, old;
+        std::vector<std::string> systems;
+        std::vector<std::string> old;
     };
 
     static const std::map<std::string, Known> table =
@@ -359,7 +296,7 @@ std::optional<Finding> Recognizer::byEnding(const std::string& path, const std::
         f.type = Type::Custom;
     }
 
-    const std::string arch = FileName::split(nameOf(path)).arch;
+    const std::string arch = FileName::split(SetupMaker::nameOf(path)).arch;
     if (k.kind == Kind::LinuxPackage && !arch.empty())
     {
         f.platforms = { "linux-" + arch };
@@ -576,7 +513,7 @@ std::vector<std::string> Recognizer::startersIn(const std::string& folder)
     }
 
     std::ranges::sort(found);
-    std::ranges::stable_partition(found, soundsLikeSetup);
+    std::ranges::stable_partition(found, SetupMaker::soundsLikeSetup);
     return found;
 }
 
@@ -701,7 +638,7 @@ std::optional<Finding> Recognizer::application(const std::string& path, std::str
     return std::nullopt;
 #else
     const auto into = std::make_shared<base::ScratchDir>();
-    const std::string copy = into->path() + "/" + nameOf(path);
+    const std::string copy = into->path() + "/" + SetupMaker::nameOf(path);
     base::Process::Options o;
     o.timeoutMs = 30 * 60 * 1000;
     o.cancelled = m_cancelled;

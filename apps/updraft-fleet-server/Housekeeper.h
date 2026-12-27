@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Housekeeper.h                                                                       |
+// | Description: The server's background thread: a sweep at start and then every kSweepEvery, in     |
+// |              batches with a pause between them, and once a minute the counts the record still    |
+// |              owes (refusals not listed, exports that failed).                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditExport.h"
 #include "AuditLog.h"
@@ -8,9 +16,9 @@
 #include <mutex>
 #include <thread>
 
-// The server's background thread: a sweep at start and then every kSweepEvery, in batches with a pause between them, and
-// once a minute the counts the record still owes (refusals not listed, exports that failed). It takes the database lock
-// for one batch at a time, so a request waits for one batch at most.
+// The server's background thread: a sweep at start and then every kSweepEvery, in batches with a pause between them,
+// and once a minute the counts the record still owes (refusals not listed, exports that failed). It takes the database
+// lock for one batch at a time, so a request waits for one batch at most.
 class Housekeeper
 {
 public:

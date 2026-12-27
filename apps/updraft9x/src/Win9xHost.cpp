@@ -1,13 +1,16 @@
 #include "Win9xHost.h"
 
-#include "BatchWrapper.h"
 #include "Authenticode.h"
+#include "BatchWrapper.h"
+#include "NtJob.h"
 #include "NtSigner.h"
 #include "NtSystem.h"
 #include "NtWeb.h"
 #include "SystemDll.h"
 #include "SystemProxy.h"
 #include "SystemRandom.h"
+#include "TimedBox.h"
+#include "Win.h"
 #include "Winsock.h"
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Charset.h"
@@ -26,133 +29,12 @@ using legacy::Files;
 using legacy::RunRequest;
 using legacy::RunResult;
 
-namespace
-{
-
-class Win
-{
-public:
-    static std::string error(const char* what)
-    {
-        return std::string(what) + " (Windows error " + std::to_string(GetLastError()) + ")";
-    }
-
-    // The 8.3 path of something that exists: COMMAND.COM cannot start a long one.
-    static std::string shortPath(const std::string& path) { return NtSystem::shortPath(path); }
-
-    static bool ascii(const std::string& s)
-    {
-        return std::all_of(s.begin(), s.end(),
-                           [](char c)
-                           {
-                               return c >= 0x20 && c < 0x7f;
-                           });
-    }
-
-    // One argument as the C runtime of the started program splits it: backslashes only matter before a quote.
-    static std::string quoted(const std::string& a)
-    {
-        if (!a.empty() && a.find_first_of(" \t\"") == std::string::npos)
-        {
-            return a;
-        }
-
-        std::string out = "\"";
-        std::size_t slashes = 0;
-
-        for (const char c : a)
-        {
-            if (c == '"')
-            {
-                out.append(slashes + 1, '\\');
-            }
-
-            slashes = c == '\\' ? slashes + 1 : 0;
-            out += c;
-        }
-
-        return out.append(slashes, '\\') + '"';
-    }
-
-    // A 32-bit program ends with a code that can be trusted; for a 16-bit or DOS one Windows makes one up.
-    static bool is32Bit(const std::string& file)
-    {
-        char head[64] = {}, mark[4] = {};
-        std::FILE* f = std::fopen(file.c_str(), "rb");
-
-        if (!f)
-        {
-            return false;
-        }
-
-        long at = 0;
-        const bool read = std::fread(head, 1, sizeof head, f) == sizeof head && std::memcmp(head, "MZ", 2) == 0 &&
-                          (std::memcpy(&at, head + 60, 4), at > 0) && std::fseek(f, at, SEEK_SET) == 0 &&
-                          std::fread(mark, 1, 4, f) == 4;
-        std::fclose(f);
-        return read && std::memcmp(mark, "PE\0\0", 4) == 0;
-    }
-};
-
-} // namespace
-
 std::string Win9xHost::machineName() const
 {
     char name[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD n = sizeof name;
     return GetComputerNameA(name, &n) ? std::string(name, n) : std::string();
 }
-
-namespace
-{
-
-// A message box that goes away by itself.
-class TimedBox
-{
-public:
-    static bool closed(const std::string& title, const std::string& text, int seconds)
-    {
-        s_late = false;
-        s_title = title;
-        const UINT_PTR timer =
-            SetTimer(nullptr, 0, UINT(seconds) * 1000, &TimedBox::late); // the box's own loop calls it
-
-        if (!timer)
-        {
-            return false; // nobody may be there, and it would stand for ever
-        }
-
-        const int said = MessageBoxA(nullptr, text.c_str(), title.c_str(),
-                                     MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST);
-        KillTimer(nullptr, timer);
-        return said == IDOK && !s_late;
-    }
-
-private:
-    static void CALLBACK late(HWND, UINT, UINT_PTR, DWORD)
-    {
-        const HWND box = FindWindowA(nullptr, s_title.c_str());
-        DWORD process = 0;
-
-        if (box)
-        {
-            GetWindowThreadProcessId(box, &process);
-        }
-
-        if (process != GetCurrentProcessId())
-        {
-            return;
-        }
-
-        s_late = true;
-        PostMessageA(box, WM_CLOSE, 0, 0);
-    }
-
-    static inline bool s_late = false;
-    static inline std::string s_title;
-};
-
-} // namespace
 
 bool Win9xHost::tell(const Notice& n)
 {
@@ -191,8 +73,8 @@ ComputerDetails Win9xHost::details() const
     return d;
 }
 
-// By clusters: GetDiskFreeSpaceEx is not on the first Windows 95. Before Windows 95 OSR 2 a drive has at most 2 GB, so the numbers fit; where
-// the newer call exists it is asked, because the older one stops at 2 GB there.
+// By clusters: GetDiskFreeSpaceEx is not on the first Windows 95. Before Windows 95 OSR 2 a drive has at most 2 GB, so
+// the numbers fit; where the newer call exists it is asked, because the older one stops at 2 GB there.
 std::vector<Win9xHost::Volume> Win9xHost::volumes() const
 {
     constexpr double kGib = 1024.0 * 1024 * 1024;
@@ -212,9 +94,15 @@ std::vector<Win9xHost::Volume> Win9xHost::volumes() const
             continue;
         }
 
-        DWORD sectors = 0, bytes = 0, unused = 0, clusters = 0;
-        ULARGE_INTEGER mine = {}, total = {}, left = {};
-        double all = 0, free = 0;
+        DWORD sectors = 0;
+        DWORD bytes = 0;
+        DWORD unused = 0;
+        DWORD clusters = 0;
+        ULARGE_INTEGER mine = {};
+        ULARGE_INTEGER total = {};
+        ULARGE_INTEGER left = {};
+        double all = 0;
+        double free = 0;
 
         if (newer && newer(root, &mine, &total, &left))
         {
@@ -379,13 +267,12 @@ std::string Win9xHost::systemVersion() const
 
 std::unique_ptr<legacy::Stream> Win9xHost::connect(const std::string& server, int port, std::string* why)
 {
-    return Winsock::connect(
-        server, port, kPatience,
-        [this]
-        {
-            return goesOn();
-        },
-        why);
+    const auto goOn = [this]
+    {
+        return goesOn();
+    };
+
+    return Winsock::connect(server, port, kPatience, goOn, why);
 }
 
 std::string Win9xHost::refusal(const InstallerSpec& spec, const std::string& extension) const
@@ -625,7 +512,8 @@ std::string Win9xHost::commandCom()
     char path[MAX_PATH];
 
     if (NtSystem::win31())
-    { // DOS says where it is
+    {
+        // DOS says where it is
         const DWORD n = GetEnvironmentVariableA("COMSPEC", path, sizeof path);
         return n > 0 && n < sizeof path ? std::string(path, n) : "C:\\COMMAND.COM";
     }
@@ -640,14 +528,16 @@ RunResult Win9xHost::runScript(const RunRequest& request)
         return RunResult{ RunResult::End::NotStarted, -1, std::move(why) };
     };
 
-    const std::string folder = Win::shortPath(request.folder), script = Win::shortPath(request.file);
+    const std::string folder = Win::shortPath(request.folder);
+    const std::string script = Win::shortPath(request.file);
 
     if (folder.empty() || script.empty())
     {
         return failed(Win::error("The script has no short name"));
     }
 
-    const std::string result = folder + "\\RESULT.TXT", wrapper = folder + "\\RUN.BAT";
+    const std::string result = folder + "\\RESULT.TXT";
+    const std::string wrapper = folder + "\\RUN.BAT";
     const std::string text = BatchWrapper::text(script, request.args, result);
 
     if (text.empty())

@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PretendScreen.h                                                                     |
+// | Description: The screen of an old computer that is only memory, with someone in front of it who  |
+// |              answers as the test says.                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The screen of an old computer that is only memory, with somebody in front of it who answers as the test says.
 #include "updraft/legacy/Screen.h"
 
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -163,19 +171,25 @@ public:
     }
 
     std::mutex lock;
-    std::string trouble, noControl;
+    std::string trouble;
+    std::string noControl;
     std::vector<std::string> asked;
     Answer answer = Answer::Allowed;
     Banner banner;
-    bool visible = false, endUsed = false, unreadable = false, manual = false;
-    std::uint64_t time = 1000, readTakes = 0;
+    bool visible = false;
+    bool endUsed = false;
+    bool unreadable = false;
+    bool manual = false;
+    std::uint64_t time = 1000;
+    std::uint64_t readTakes = 0;
     int reads = 0;
     std::vector<desk::InputEvent> input;
 
 private:
     Shape m_shape;
     int m_stride = 0;
-    std::vector<std::uint8_t> m_memory, m_rows;
+    std::vector<std::uint8_t> m_memory;
+    std::vector<std::uint8_t> m_rows;
 };
 
 } // namespace updraft::test

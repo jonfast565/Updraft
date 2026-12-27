@@ -1,5 +1,7 @@
 #include "updraft/legacy/Host.h"
 
+#include "updraft/legacy/Stream.h"
+
 namespace updraft::legacy
 {
 

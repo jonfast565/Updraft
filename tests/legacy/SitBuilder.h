@@ -1,112 +1,19 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SitBuilder.h                                                                        |
+// | Description: Builds StuffIt archives byte by byte, with folders and entries packed by any        |
+// |              method.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Archives in memory: the older StuffIt layout, written by the test, and a sink that keeps what is unpacked.
 #include "updraft/legacy/StuffIt.h"
 
-#include <algorithm>
 #include <cstdint>
-#include <map>
-#include <memory>
 #include <string>
-#include <vector>
 
+// Archives in memory: the older StuffIt layout, written by the test, and a sink that keeps what is unpacked.
 namespace updraft::test
 {
-
-class MemoryStream : public legacy::Stream
-{
-public:
-    explicit MemoryStream(std::string bytes)
-        : m_bytes(std::move(bytes))
-    {}
-
-    std::ptrdiff_t read(char* to, std::size_t max) override
-    {
-        const std::size_t n = std::min({ max, m_bytes.size() - m_at, std::size_t(1000) }); // never all at once
-        std::copy_n(m_bytes.data() + m_at, n, to);
-        m_at += n;
-        return std::ptrdiff_t(n);
-    }
-
-    bool write(const char*, std::size_t) override { return false; }
-
-    bool finish() override { return true; }
-
-private:
-    std::string m_bytes;
-    std::size_t m_at = 0;
-};
-
-class MemorySink : public legacy::StuffIt::Sink
-{
-public:
-    using Entry = legacy::StuffIt::Entry;
-    using Fork = legacy::StuffIt::Fork;
-
-    static std::string pathOf(const Entry& e)
-    {
-        std::string p;
-
-        for (const std::string& n : e.path)
-        {
-            p += (p.empty() ? "" : ":") + n;
-        }
-
-        return p;
-    }
-
-    std::string begin(const Entry& e) override
-    {
-        entries[pathOf(e)] = e;
-        return refuse;
-    }
-
-    std::unique_ptr<legacy::Stream> fork(const Entry& e, Fork which) override
-    {
-        return std::make_unique<Into>(forks[pathOf(e) + (which == Fork::Data ? "" : "/rsrc")], room);
-    }
-
-    std::string end(const Entry& e) override
-    {
-        ended.push_back(pathOf(e));
-        return {};
-    }
-
-    std::map<std::string, Entry> entries;
-    std::map<std::string, std::string> forks;
-    std::vector<std::string> ended;
-    std::string refuse;
-    std::size_t room = 1 << 26; // then the disk is full
-
-private:
-    class Into : public legacy::Stream
-    {
-    public:
-        Into(std::string& to, std::size_t& room)
-            : m_to(to),
-              m_room(room)
-        {}
-
-        std::ptrdiff_t read(char*, std::size_t) override { return -1; }
-
-        bool write(const char* from, std::size_t n) override
-        {
-            if (n > m_room)
-            {
-                return false;
-            }
-
-            m_room -= n;
-            m_to.append(from, n);
-            return true;
-        }
-
-        bool finish() override { return true; }
-
-    private:
-        std::string& m_to;
-        std::size_t& m_room;
-    };
-};
 
 class SitBuilder
 {

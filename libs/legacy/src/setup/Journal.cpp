@@ -52,7 +52,8 @@ bool Journal::record(Json::Array undo, std::string* why)
     }
 
     // under another name first: a record is whole or not there
-    const std::string to = path("u", m_records), half = m_folder + "/half";
+    const std::string to = path("u", m_records);
+    const std::string half = m_folder + "/half";
     m_ground.remove(half);
 
     if (!m_ground.write(half, Json(std::move(undo)).dump(), why))
@@ -107,7 +108,8 @@ std::string Journal::bytes(const std::string& hex)
 bool Journal::undoRegistry(const std::string& kind, const Json& item)
 {
     Registry* r = m_ground.computer.registry();
-    const std::string &key = item["p"].asString(), &name = item["n"].asString();
+    const std::string& key = item["p"].asString();
+    const std::string& name = item["n"].asString();
 
     if (!r)
     {
@@ -136,7 +138,9 @@ bool Journal::undoRegistry(const std::string& kind, const Json& item)
 std::string Journal::undo(const Json& item)
 {
     using Kind = Ground::Kind;
-    const std::string &k = item["k"].asString(), &p = item["p"].asString(), &b = item["b"].asString();
+    const std::string& k = item["k"].asString();
+    const std::string& p = item["p"].asString();
+    const std::string& b = item["b"].asString();
     bool ok = true;
 
     if (k == "file" && m_ground.there(b))

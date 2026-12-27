@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetTrust.h                                                                        |
+// | Description: Whose signatures count for this console: the root certificate a person chose for    |
+// |              this computer (keys::KnownFleet) and the newest trust file it approved.             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -8,8 +15,9 @@
 namespace updraft::fleet_ui
 {
 
-// Whose signatures count for this console: the root certificate a person chose for this computer (keys::KnownFleet) and the newest trust
-// file it approved. The file may come from the fleet server, because only the root's signature counts; the root never does.
+// Whose signatures count for this console: the root certificate a person chose for this computer (keys::KnownFleet) and
+// the newest trust file it approved. The file may come from the fleet server, because only the root's signature counts;
+// the root never does.
 class UPDRAFT_FLEET_UI_EXPORT FleetTrust : public QObject
 {
     Q_OBJECT

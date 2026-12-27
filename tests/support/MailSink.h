@@ -1,11 +1,22 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MailSink.h                                                                          |
+// | Description: A mail server on this computer that keeps what it is sent.                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// A mail server for the suites: it takes one connection after the other on this computer and keeps what it was sent. It offers no encryption
-// and no sign-in unless told to pretend, so that a client that insists on either can be seen to stop.
-#include "Sockets.h"
+// A mail server for the suites: it takes one connection after the other on this computer and keeps what it was sent. It
+// offers no encryption and no sign-in unless told to pretend, so that a client that insists on either can be seen to
+// stop.
+#include "Net.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 
+#include <doctest/doctest.h>
+
 #include <atomic>
+#include <chrono>
+#include <cmath>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -18,7 +29,8 @@ class MailSink
 public:
     struct Mail
     {
-        std::string from, data;
+        std::string from;
+        std::string data;
         std::vector<std::string> to;
 
         // What a person reads: the one text part, decoded. "?" when it isn't there.
@@ -65,11 +77,12 @@ public:
         REQUIRE(::getsockname(m_fd, reinterpret_cast<sockaddr*>(&a), &n) == 0);
         m_port = ntohs(a.sin_port);
         Net::nonBlocking(m_fd);
-        m_thread = std::thread(
-            [this]
-            {
-                run();
-            });
+        const auto work = [this]
+        {
+            run();
+        };
+
+        m_thread = std::thread(work);
     }
 
     ~MailSink()

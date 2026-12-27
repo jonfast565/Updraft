@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BackgroundJob.h                                                                     |
+// | Description: One piece of slow work at a time, off the window's thread.                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui_style/Export.h"
 
@@ -22,7 +28,8 @@ public:
 
     ~BackgroundJob() override;
 
-    // Runs `work` on another thread, then what it returned here, unless it was cancelled meanwhile. False while one is running.
+    // Runs `work` on another thread, then what it returned here, unless it was cancelled meanwhile. False while one is
+    // running.
     bool start(std::function<std::function<void()>()> work);
 
     void cancel()

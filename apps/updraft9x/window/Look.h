@@ -1,10 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Look.h                                                                              |
+// | Description: Dialogs are gray with sunken fields by themselves from Windows 95 on.               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
 
 namespace updraft::win9x
 {
 
-// Dialogs are gray with sunken fields by themselves from Windows 95 on. Before it they are white, and the program colors them.
+// Dialogs are gray with sunken fields by themselves from Windows 95 on. Before it they are white, and the program
+// colors them.
 class Look
 {
 public:

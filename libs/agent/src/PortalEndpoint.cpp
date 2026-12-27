@@ -1,6 +1,7 @@
 #include "updraft/agent/PortalEndpoint.h"
 
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/ConsoleUser.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/ipc/Client.h"
 
@@ -29,11 +30,12 @@ PortalEndpoint::PortalEndpoint(io::Reactor& reactor, AgentEngine& engine)
     };
 
     m_server.setAdmission(who, 4, 16);
-    m_server.setAuthorizer(
-        [who](const std::string&, const ipc::Peer& peer)
-        {
-            return who(peer);
-        });
+    auto authorizer = [who](const std::string&, const ipc::Peer& peer)
+    {
+        return who(peer);
+    };
+
+    m_server.setAuthorizer(std::move(authorizer));
 }
 
 bool PortalEndpoint::listen(const std::string& agentName, std::string* err)

@@ -1,6 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Collector.h                                                                         |
+// | Description: Asks the fleet server for everything a Report needs, a few requests at a time, and  |
+// |              keeps the machines' output in a TextStore.                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/results/Report.h"
+#include "updraft/results/Row.h"
+#include "updraft/results/Sources.h"
 #include "updraft/results/TextStore.h"
+#include "updraft/rollout/Plan.h"
 
 #include <deque>
 #include <functional>
@@ -13,8 +23,8 @@ namespace updraft::results
 // TextStore. One poll() is one round; the caller decides when to ask again. Output is fetched once, when a machine has
 // finished. A round that fails changes nothing: the last report stays and problem() says what went wrong, so a server
 // that restarts is simply asked again. Encrypted output is opened by the Get (sealed_script::PageReader), which says in
-// "sealed" how that went. A command that the server calls automatic, or whose output is clear text, is asked for as it was
-// signed, and Automatic decides.
+// "sealed" how that went. A command that the server calls automatic, or whose output is clear text, is asked for as it
+// was signed, and Automatic decides.
 class UPDRAFT_RESULTS_EXPORT Collector
 {
 public:
@@ -45,7 +55,8 @@ public:
     int rounds() const { return m_rounds; } // finished ones
 
     // After the outcomes of a round are known, after each machine's output, and at the end of the round.
-    std::function<void()> onChanged, onRound;
+    std::function<void()> onChanged;
+    std::function<void()> onRound;
 
     const Report& report() const { return m_report; }
 
@@ -64,6 +75,10 @@ private:
         Reply done;
     };
     struct Fetch;
+
+    static std::string keyOf(const Row& r);
+    static std::string escape(const std::string& s);
+
     void failed(int status);
     void ask(std::string path, Reply done, bool first = false); // first: before the ones waiting
     void next();
@@ -93,8 +108,12 @@ private:
     std::shared_ptr<TextStore> m_texts = std::make_shared<TextStore>();
     Report m_report;
     std::string m_problem;
-    bool m_busy = false, m_refused = false, m_failed = false, m_openAgain = false;
-    int m_rounds = 0, m_inFlight = 0;
+    bool m_busy = false;
+    bool m_refused = false;
+    bool m_failed = false;
+    bool m_openAgain = false;
+    int m_rounds = 0;
+    int m_inFlight = 0;
     std::deque<Task> m_tasks;
     std::function<void()> m_then; // what follows once every request of this step is answered
     Sources m_sources;
@@ -103,7 +122,8 @@ private:
     {
         Row::Text text;
         bool part;
-        std::string out, err;
+        std::string out;
+        std::string err;
     };
 
     std::map<std::size_t, Row::Text> m_wanted; // rows whose output is on its way, and what it will count as

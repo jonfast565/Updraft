@@ -15,16 +15,19 @@ using ui_style::Tone;
 namespace
 {
 
-const QString kRules = QStringLiteral("rules"), kAccounts = QStringLiteral("/admin/accounts"),
-              kSettings = QStringLiteral("/admin/settings");
-const QString kShared = QStringLiteral("shared_token"), kCompanyOnly = QStringLiteral("sso_only"),
-              kKeys = QStringLiteral("access_keys"), kFactor = QStringLiteral("require_2fa_");
+const QString kRules = QStringLiteral("rules");
+const QString kAccounts = QStringLiteral("/admin/accounts");
+const QString kSettings = QStringLiteral("/admin/settings");
+const QString kShared = QStringLiteral("shared_token");
+const QString kCompanyOnly = QStringLiteral("sso_only");
+const QString kKeys = QStringLiteral("access_keys");
+const QString kFactor = QStringLiteral("require_2fa_");
 
-QString message(const QJsonObject& body)
-{
-    return body.value(u"message").toString();
 }
 
+QString AccountsDesk::message(const QJsonObject& body)
+{
+    return body.value(u"message").toString();
 }
 
 AccountsDesk::AccountsDesk(ConsoleCore* core, QObject* parent)
@@ -39,12 +42,13 @@ AccountsDesk::AccountsDesk(ConsoleCore* core, QObject* parent)
       m_companyFacts({ "name", "value" }),
       m_chosen(kRules)
 {
-    connect(&m_form, &AccountForm::saved, this,
-            [this](const QString& user)
-            {
-                m_wanted = user;
-                load();
-            });
+    const auto onSaved = [this](const QString& user)
+    {
+        m_wanted = user;
+        load();
+    };
+
+    connect(&m_form, &AccountForm::saved, this, onSaved);
     connect(core->session(), &SessionController::changed, this, &AccountsDesk::changed);
 }
 
@@ -80,32 +84,33 @@ void AccountsDesk::empty()
 void AccountsDesk::load()
 {
     const int turn = ++m_turn;
-    m_core->client()->request("GET", kAccounts, {},
-                              [this, self = QPointer(this), turn](int status, const QJsonObject& body)
-                              {
-                                  if (!self || turn != m_turn)
-                                  {
-                                      return;
-                                  }
+    auto done = [this, self = QPointer(this), turn](int status, const QJsonObject& body)
+    {
+        if (!self || turn != m_turn)
+        {
+            return;
+        }
 
-                                  m_known = status == 200;
-                                  m_accounts = body.value(u"accounts").toArray();
-                                  m_problem = m_known ? QString() : ServerReason::text(status, message(body));
-                                  show();
-                              });
-    m_core->client()->request("GET", kSettings, {},
-                              [this, self = QPointer(this), turn](int status, const QJsonObject& body)
-                              {
-                                  if (!self || turn != m_turn)
-                                  {
-                                      return;
-                                  }
+        m_known = status == 200;
+        m_accounts = body.value(u"accounts").toArray();
+        m_problem = m_known ? QString() : ServerReason::text(status, message(body));
+        show();
+    };
 
-                                  m_settings = status == 200 ? body : QJsonObject();
-                                  m_policyProblem =
-                                      status == 200 ? QString() : ServerReason::text(status, message(body));
-                                  show();
-                              });
+    m_core->client()->request("GET", kAccounts, {}, std::move(done));
+    auto l1 = [this, self = QPointer(this), turn](int status, const QJsonObject& body)
+    {
+        if (!self || turn != m_turn)
+        {
+            return;
+        }
+
+        m_settings = status == 200 ? body : QJsonObject();
+        m_policyProblem = status == 200 ? QString() : ServerReason::text(status, message(body));
+        show();
+    };
+
+    m_core->client()->request("GET", kSettings, {}, std::move(l1));
     m_approvers.load();
 }
 
@@ -114,8 +119,6 @@ void AccountsDesk::setView(int view)
     m_view = view;
     emit changed();
 }
-
-// ---- the list
 
 QString AccountsDesk::stateOf(const QJsonObject& a)
 {
@@ -183,22 +186,26 @@ void AccountsDesk::putList()
     for (const QJsonValue& v : m_accounts)
     {
         const QJsonObject a = v.toObject();
-        const QString user = a.value(u"user").toString(), name = a.value(u"display_name").toString(),
-                      role = a.value(u"role").toString(), state = stateOf(a);
+        const QString user = a.value(u"user").toString();
+        const QString name = a.value(u"display_name").toString();
+        const QString role = a.value(u"role").toString();
+        const QString state = stateOf(a);
 
         if (user == m_wanted)
-        { // the list may still be the one before
+        {
+            // the list may still be the one before
             m_chosen = a.value(u"id").toString();
             m_wanted.clear();
         }
 
         const QString all = QStringList{ user, name, role, state }.join(u' ');
         const QStringList words = m_search.split(u' ', Qt::SkipEmptyParts);
-        if (!std::all_of(words.begin(), words.end(),
-                         [&](const QString& w)
-                         {
-                             return all.contains(w, Qt::CaseInsensitive);
-                         }))
+        const auto matches = [&](const QString& w)
+        {
+            return all.contains(w, Qt::CaseInsensitive);
+        };
+
+        if (!std::ranges::all_of(words, matches))
         {
             continue;
         }
@@ -276,8 +283,6 @@ void AccountsDesk::setChosen(const QString& key)
     emit changed();
 }
 
-// ---- one account
-
 bool AccountsDesk::own() const
 {
     return m_core->session()->person() && user().toStdString() == m_core->session()->session()->user;
@@ -285,11 +290,12 @@ bool AccountsDesk::own() const
 
 void AccountsDesk::look()
 {
-    const auto it = std::find_if(m_accounts.begin(), m_accounts.end(),
-                                 [this](const QJsonValue& v)
-                                 {
-                                     return v.toObject().value(u"id").toString() == m_chosen;
-                                 });
+    const auto matches = [this](const QJsonValue& v)
+    {
+        return v.toObject().value(u"id").toString() == m_chosen;
+    };
+
+    const auto it = std::ranges::find_if(m_accounts, matches);
     m_account = it == m_accounts.end() ? QJsonObject() : it->toObject();
 
     if (!person() && m_known)
@@ -317,24 +323,26 @@ void AccountsDesk::putFacts()
     QList<QVariantMap> rows;
     const auto add = [&](const QString& name, const QString& value)
     {
-        if (person() && !value.isEmpty())
+        if (!person() || value.isEmpty())
         {
-            rows << QVariantMap
-            {
-                {
-                    "key",
-                    name
-                },
-                {
-                    "name",
-                    name
-                },
-                {
-                    "value",
-                    value
-                }
-            };
+            return;
         }
+
+        rows << QVariantMap
+        {
+            {
+                "key",
+                name
+            },
+            {
+                "name",
+                name
+            },
+            {
+                "value",
+                value
+            }
+        };
     };
 
     const QString last = m_account.value(u"last_sign_in").toString();
@@ -426,8 +434,6 @@ QStringList AccountsDesk::companies() const
     return out;
 }
 
-// ---- changing it
-
 QString AccountsDesk::ending(bool known) const
 {
     const int n = m_sessions.count();
@@ -447,14 +453,15 @@ void AccountsDesk::apply()
         return;
     }
 
-    m_sessions.load(
-        [this, of = m_chosen](bool known)
+    auto err = [this, of = m_chosen](bool known)
+    {
+        if (of == m_chosen && whyNotApply().isEmpty())
         {
-            if (of == m_chosen && whyNotApply().isEmpty())
-            {
-                askToApply(known);
-            }
-        });
+            askToApply(known);
+        }
+    };
+
+    m_sessions.load(std::move(err));
 }
 
 void AccountsDesk::askToApply(bool known)
@@ -478,29 +485,33 @@ void AccountsDesk::askToApply(bool known)
 
     words << ending(known);
 
-    if (m_ask)
+    if (!m_ask)
     {
-        m_ask({ tr("Change %1").arg(user()), words.join(u' '), tr("Apply") },
-              [this, to = path(), changes]
-              {
-                  putBack();
-                  sendChanges(to, changes);
-              });
+        return;
     }
+
+    auto l1 = [this, to = path(), changes]
+    {
+        putBack();
+        sendChanges(to, changes);
+    };
+
+    m_ask({ tr("Change %1").arg(user()), words.join(u' '), tr("Apply") }, std::move(l1));
 }
 
 // The server takes one change at a time. The next is not sent when one is refused.
 void AccountsDesk::sendChanges(const QString& to, QList<QPair<QJsonObject, QString>> changes)
 {
     const auto [body, done] = changes.takeFirst();
-    send("PUT", to, body, done,
-         [this, to, changes](bool ok)
-         {
-             if (ok && !changes.isEmpty())
-             {
-                 sendChanges(to, changes);
-             }
-         });
+    auto then = [this, to, changes](bool ok)
+    {
+        if (ok && !changes.isEmpty())
+        {
+            sendChanges(to, changes);
+        }
+    };
+
+    send("PUT", to, body, done, std::move(then));
 }
 
 void AccountsDesk::create()
@@ -522,14 +533,15 @@ void AccountsDesk::resetPassword()
         return;
     }
 
-    m_sessions.load(
-        [this, of = m_chosen](bool known)
+    auto err = [this, of = m_chosen](bool known)
+    {
+        if (of == m_chosen)
         {
-            if (of == m_chosen)
-            {
-                m_form.begin(of, user(), ending(known));
-            }
-        });
+            m_form.begin(of, user(), ending(known));
+        }
+    };
+
+    m_sessions.load(std::move(err));
 }
 
 void AccountsDesk::resetFactor()
@@ -539,23 +551,25 @@ void AccountsDesk::resetFactor()
         return;
     }
 
-    m_sessions.load(
-        [this, of = m_chosen](bool known)
+    auto err = [this, of = m_chosen](bool known)
+    {
+        if (of != m_chosen)
         {
-            if (of != m_chosen)
-            {
-                return;
-            }
+            return;
+        }
 
-            const QString words =
-                tr("Turn off the second factor of “%1”? Until they set up a new one, they need only a password. Check that they asked for this.")
-                    .arg(user());
-            m_ask({ tr("Reset second factor"), words + u' ' + ending(known), tr("Turn off") },
-                  [this, to = path("/reset-two-factor")]
-                  {
-                      send("POST", to, {}, tr("The second factor is off."));
-                  });
-        });
+        const QString words =
+            tr("Turn off the second factor of “%1”? Until they set up a new one, they need only a password. Check that they asked for this.")
+                .arg(user());
+        auto l1 = [this, to = path("/reset-two-factor")]
+        {
+            send("POST", to, {}, tr("The second factor is off."));
+        };
+
+        m_ask({ tr("Reset second factor"), words + u' ' + ending(known), tr("Turn off") }, std::move(l1));
+    };
+
+    m_sessions.load(std::move(err));
 }
 
 void AccountsDesk::link(int company)
@@ -579,28 +593,26 @@ void AccountsDesk::link(int company)
 void AccountsDesk::send(const QByteArray& method, const QString& path, const QJsonObject& body, const QString& done,
                         Done then)
 {
-    m_core->client()->request(
-        method, path, QJsonDocument(body).toJson(QJsonDocument::Compact),
-        [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject& answer)
+    auto l1 = [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject& answer)
+    {
+        if (!self)
         {
-            if (!self)
-            {
-                return;
-            }
+            return;
+        }
 
-            m_core->showNotice(status == 200 ? done : ServerReason::text(status, message(answer)),
-                               status == 200 ? Tone::Success : Tone::Danger);
+        m_core->showNotice(status == 200 ? done : ServerReason::text(status, message(answer)),
+                           status == 200 ? Tone::Success : Tone::Danger);
 
-            if (then)
-            {
-                then(status == 200);
-            }
+        if (then)
+        {
+            then(status == 200);
+        }
 
-            load();
-        });
+        load();
+    };
+
+    m_core->client()->request(method, path, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(l1));
 }
-
-// ---- signing in
 
 QString AccountsDesk::company() const
 {
@@ -641,7 +653,8 @@ void AccountsDesk::showPolicy()
     };
 
     const QJsonObject o = m_settings.value(u"sso").toObject();
-    QList<QVariantMap> rows, facts;
+    QList<QVariantMap> rows;
+    QList<QVariantMap> facts;
 
     for (const auto& [key, text] : rules)
     {
@@ -657,32 +670,35 @@ void AccountsDesk::showPolicy()
                             : key == kCompanyOnly && o.isEmpty()
                                 ? tr("Company sign-in is set up in the server's config file.")
                                 : QString();
-        if (!m_settings.isEmpty())
+
+        if (m_settings.isEmpty())
         {
-            rows << QVariantMap
-            {
-                {
-                    "key",
-                    key
-                },
-                {
-                    "text",
-                    text
-                },
-                {
-                    "ticked",
-                    m_marked.value(key, now)
-                },
-                {
-                    "marked",
-                    m_marked.contains(key)
-                },
-                {
-                    "whyNot",
-                    why
-                }
-            };
+            continue;
         }
+
+        rows << QVariantMap
+        {
+            {
+                "key",
+                key
+            },
+            {
+                "text",
+                text
+            },
+            {
+                "ticked",
+                m_marked.value(key, now)
+            },
+            {
+                "marked",
+                m_marked.contains(key)
+            },
+            {
+                "whyNot",
+                why
+            }
+        };
     }
 
     const auto add = [&](const QString& name, const QString& value)
@@ -744,13 +760,14 @@ QString AccountsDesk::whyNotPolicy() const
 
 int AccountsDesk::without(const QString& role) const
 {
-    return int(std::count_if(m_accounts.begin(), m_accounts.end(),
-                             [&](const QJsonValue& v)
-                             {
-                                 const QJsonObject a = v.toObject();
-                                 return a.value(u"enabled").toBool() && a.value(u"has_password").toBool() &&
-                                        !a.value(u"two_factor").toBool() && a.value(u"role").toString() == role;
-                             }));
+    const auto matches = [&](const QJsonValue& v)
+    {
+        const QJsonObject a = v.toObject();
+        return a.value(u"enabled").toBool() && a.value(u"has_password").toBool() && !a.value(u"two_factor").toBool() &&
+               a.value(u"role").toString() == role;
+    };
+
+    return int(std::ranges::count_if(m_accounts, matches));
 }
 
 QString AccountsDesk::lost(const QString& rule, bool on) const
@@ -810,12 +827,13 @@ void AccountsDesk::applyPolicy()
         words << lost(key, m_marked.value(key));
     }
 
-    m_ask({ tr("Change how people sign in"), words.join(u'\n'), tr("Apply") },
-          [this, body]
-          {
-              m_marked.clear();
-              send("PUT", kSettings, body, tr("Saved."));
-          });
+    auto l1 = [this, body]
+    {
+        m_marked.clear();
+        send("PUT", kSettings, body, tr("Saved."));
+    };
+
+    m_ask({ tr("Change how people sign in"), words.join(u'\n'), tr("Apply") }, std::move(l1));
 }
 
 } // namespace updraft::fleet_ui

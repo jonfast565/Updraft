@@ -20,27 +20,31 @@ RequestLink::RequestLink(io::EventLoop& loop, io::HttpClient& http, Options o, E
       m_pumpAgain(loop),
       m_ack(loop)
 {
-    m_silence.setCallback(
-        [this]
-        {
-            silent();
-        });
-    m_again.setCallback(
-        [this]
-        {
-            ask();
-        });
-    m_pumpAgain.setCallback(
-        [this]
-        {
-            pump();
-        });
-    m_ack.setCallback(
-        [this]
-        {
-            m_ackDue = true;
-            pump();
-        });
+    const auto callback = [this]
+    {
+        silent();
+    };
+
+    m_silence.setCallback(callback);
+    const auto l1 = [this]
+    {
+        ask();
+    };
+
+    m_again.setCallback(l1);
+    const auto l2 = [this]
+    {
+        pump();
+    };
+
+    m_pumpAgain.setCallback(l2);
+    const auto l3 = [this]
+    {
+        m_ackDue = true;
+        pump();
+    };
+
+    m_ack.setCallback(l3);
     m_ack.setRepeating(true);
 }
 
@@ -56,7 +60,8 @@ void RequestLink::drop(Call* call)
     if (const auto c = std::exchange(*call, nullptr))
     {
         c->abort();
-        m_loop.post([c] {});
+        auto path = [c] {};
+        m_loop.post(std::move(path));
     }
 }
 
@@ -81,8 +86,6 @@ io::HttpRequest RequestLink::request(bool stream, const Parcel& p) const
     r.body = p.dump();
     return r;
 }
-
-// ---------- what is for this side
 
 void RequestLink::ask()
 {
@@ -250,8 +253,6 @@ void RequestLink::silent()
     ask();
 }
 
-// ---------- what this side says
-
 void RequestLink::send(std::string message)
 {
     m_out.push_back(std::move(message));
@@ -400,8 +401,6 @@ void RequestLink::pumped(int status, const std::string& body)
     pump();
 }
 
-// ---------- the end
-
 // The relay's own no. Anything else may be the network's, and is tried again.
 bool RequestLink::finalStatus(int status)
 {
@@ -417,14 +416,15 @@ milliseconds RequestLink::pause()
 
     if (Clock::now() - m_failing > kLost)
     {
-        m_loop.post(
-            [this, alive = std::weak_ptr<int>(m_alive)]
+        auto path = [this, alive = std::weak_ptr<int>(m_alive)]
+        {
+            if (!alive.expired())
             {
-                if (!alive.expired())
-                {
-                    over(0);
-                }
-            });
+                over(0);
+            }
+        };
+
+        m_loop.post(std::move(path));
     }
 
     return milliseconds(std::min(200 << std::min(m_failures++, 4), 1500));

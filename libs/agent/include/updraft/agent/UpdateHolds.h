@@ -1,10 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        UpdateHolds.h                                                                       |
+// | Description: The Windows updates that signed commands hold back, each until a last day.          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// The Windows updates a signed command holds back on this machine: single ones by KB number, or all of them for up to 35
-// days. Every hold has a last day; what is over, released or no longer allowed by the owner is lifted by the next upkeep.
-// Only what the agent set itself is ever undone.
+// The Windows updates a signed command holds back on this machine: single ones by KB number, or all of them for up to
+// 35 days. Every hold has a last day; what is over, released or no longer allowed by the owner is lifted by the next
+// upkeep. Only what the agent set itself is ever undone.
 
 #include "updraft/agent/Export.h"
 #include "updraft/base/Time.h"
+#include "updraft/fleet/PackageRef.h"
 #include "updraft/fleet/Packages.h"
 
 #include <map>

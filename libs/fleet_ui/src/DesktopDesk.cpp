@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/DesktopDesk.h"
+
+#include "updraft/desk/Codecs.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
 #include <QDateTime>
@@ -11,25 +13,20 @@ namespace updraft::fleet_ui
 
 using fleet::DesktopGrant;
 
-namespace
-{
-
-QString clean(const std::string& s)
+QString DesktopDesk::clean(const std::string& s)
 {
     return QString::fromStdString(fleet::ApproverLabel::revealed(s));
 }
 
-QString spaced(const QString& code)
+QString DesktopDesk::spaced(const QString& code)
 {
     return code.left(3) + QLatin1Char(' ') + code.mid(3);
 } // easier to read out
 
-QString steps(std::size_t n)
+QString DesktopDesk::steps(std::size_t n)
 {
     return n == 1 ? DesktopDesk::tr("one step") : DesktopDesk::tr("%1 steps").arg(n);
 }
-
-} // namespace
 
 DesktopDesk::DesktopDesk(ConsoleCore* core, const QString& machine, const QString& machineName, QSettings* settings,
                          QObject* parent)
@@ -105,8 +102,6 @@ QString DesktopDesk::liveHint(bool capturing) const
                      : tr("Click the picture to type on %1.").arg(m_name);
 }
 
-// ---------- the session
-
 fleet::BuiltCommand DesktopDesk::command(const fleet::SessionGrant& common, std::int64_t lastSerial)
 {
     DesktopGrant g;
@@ -123,21 +118,23 @@ desk::ViewerSession::Events DesktopDesk::events()
     desk::ViewerSession::Events e;
     e.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
-        later(turn,
-              [this, key, code, known]
-              {
-                  m_code = spaced(QString::fromStdString(code));
-                  onAnswered(key, code, known);
-              });
+        auto when = [this, key, code, known]
+        {
+            m_code = spaced(QString::fromStdString(code));
+            onAnswered(key, code, known);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.welcome = [this, turn](const desk::Messages::Welcome& w)
     {
-        later(turn,
-              [this, w]
-              {
-                  onWelcome(w);
-              });
+        auto when = [this, w]
+        {
+            onWelcome(w);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.picture = [this](const desk::ViewerSession::Shown& s)
@@ -147,57 +144,63 @@ desk::ViewerSession::Events DesktopDesk::events()
 
     e.pointerLook = [this, turn](const std::shared_ptr<const desk::Pointer::Look>& look)
     {
-        later(turn,
-              [this, look]
-              {
-                  m_pane.setPointerLook(look);
-              });
+        auto when = [this, look]
+        {
+            m_pane.setPointerLook(look);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.pointerAt = [this, turn](const desk::Messages::PointerAt& p)
     {
-        later(turn,
-              [this, p]
-              {
-                  m_pane.setPointerAt(p.visible, p.x, p.y);
-              });
+        auto when = [this, p]
+        {
+            m_pane.setPointerAt(p.visible, p.x, p.y);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.notice = [this, turn](const std::string& code)
     {
-        later(turn,
-              [this, code]
-              {
-                  onNotice(code);
-              });
+        auto when = [this, code]
+        {
+            onNotice(code);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.macro = [this, turn](const desk::Messages::MacroState& m)
     {
-        later(turn,
-              [this, m]
-              {
-                  onMacro(m);
-              });
+        auto when = [this, m]
+        {
+            onMacro(m);
+        };
+
+        later(turn, std::move(when));
     };
 
     e.held = [this, turn](desk::LocalInput s)
     {
-        later(turn,
-              [this, s]
-              {
-                  m_held = s;
-                  emit changed();
-              });
+        auto when = [this, s]
+        {
+            m_held = s;
+            emit changed();
+        };
+
+        later(turn, std::move(when));
     };
 
     e.ended = [this, turn](const std::string& reason)
     {
-        later(turn,
-              [this, reason]
-              {
-                  onEnded(QString::fromStdString(reason));
-              });
+        auto when = [this, reason]
+        {
+            onEnded(QString::fromStdString(reason));
+        };
+
+        later(turn, std::move(when));
     };
 
     return e;
@@ -343,13 +346,12 @@ void DesktopDesk::onPicture(const desk::ViewerSession::Shown& s)
         }
     }
 
-    QMetaObject::invokeMethod(
-        this,
-        [this]
-        {
-            showPicture();
-        },
-        Qt::QueuedConnection);
+    const auto l1 = [this]
+    {
+        showPicture();
+    };
+
+    QMetaObject::invokeMethod(this, l1, Qt::QueuedConnection);
 }
 
 void DesktopDesk::showPicture()
@@ -456,8 +458,6 @@ void DesktopDesk::input(const desk::InputEvent& e)
     }
 }
 
-// ---------- macros
-
 void DesktopDesk::say(const QString& note)
 {
     m_note = note;
@@ -537,11 +537,12 @@ void DesktopDesk::replacing(std::function<void()> then)
 
 void DesktopDesk::openMacro()
 {
-    replacing(
-        [this]
-        {
-            m_macro.open();
-        });
+    const auto then = [this]
+    {
+        m_macro.open();
+    };
+
+    replacing(then);
 }
 
 void DesktopDesk::record()
@@ -551,14 +552,17 @@ void DesktopDesk::record()
         return stopRecording();
     }
 
-    if (whyNotRecord().isEmpty())
+    if (!whyNotRecord().isEmpty())
     {
-        replacing(
-            [this]
-            {
-                startRecording();
-            });
+        return;
     }
+
+    const auto then = [this]
+    {
+        startRecording();
+    };
+
+    replacing(then);
 }
 
 void DesktopDesk::startRecording()
@@ -655,14 +659,15 @@ void DesktopDesk::send()
 
     const QString summary =
         tr("Plays “%1” on %2, without a session: %3.").arg(clean(m->name), m_name, m_macro.length());
-    requestHere(built, summary,
-                [this, self = QPointer(this)](bool, const QString& message)
-                {
-                    if (self)
-                    {
-                        say(message);
-                    }
-                });
+    auto done = [this, self = QPointer(this)](bool, const QString& message)
+    {
+        if (self)
+        {
+            say(message);
+        }
+    };
+
+    requestHere(built, summary, std::move(done));
 }
 
 QString DesktopDesk::reasonText(const QString& code)

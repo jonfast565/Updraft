@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FleetHealth.h                                                                       |
+// | Description: Which machines need a person, and how many keep every rule.                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 
@@ -14,7 +20,10 @@ class UPDRAFT_FLEET_UI_EXPORT FleetHealth
 public:
     struct Attention
     {
-        QString id, name, presence, reason;
+        QString id;
+        QString name;
+        QString presence;
+        QString reason;
         int severity = 0;
     };
 

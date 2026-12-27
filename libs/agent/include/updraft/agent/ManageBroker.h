@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ManageBroker.h                                                                      |
+// | Description: Services, processes and the log from signed manage commands, for the console whose  |
+// |              key the command names.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/TerminalBroker.h"
@@ -6,9 +13,9 @@
 namespace updraft::agent
 {
 
-// Services, processes and the log from signed manage commands, for the console whose key the command names. Off until the
-// owner's manage.enabled, and to look at only until manage.control. One at a time. Each thing done is in the history; what
-// was looked at is not: arguments and log lines may hold secrets.
+// Services, processes and the log from signed manage commands, for the console whose key the command names. Off until
+// the owner's manage.enabled, and to look at only until manage.control. One at a time. Each thing done is in the
+// history; what was looked at is not: arguments and log lines may hold secrets.
 class UPDRAFT_AGENT_EXPORT ManageBroker
 {
 public:
@@ -34,8 +41,8 @@ public:
     ManageBroker(const ManageBroker&) = delete;
     ManageBroker& operator=(const ManageBroker&) = delete;
 
-    // "" when the agent is joining the relay for it, else why not: manage-off, manage-control-off, cosign, relay-host, busy,
-    // unsupported or key.
+    // "" when the agent is joining the relay for it, else why not: manage-off, manage-control-off, cosign, relay-host,
+    // busy, unsupported or key.
     std::string start(const fleet::Command& c, const fleet::ApprovedBy& by);
 
     bool active() const { return m_session != nullptr; }
@@ -51,7 +58,8 @@ private:
     io::Scheduler& m_scheduler;
     Options m_opt;
     Host m_host;
-    std::string m_id, m_who;
+    std::string m_id;
+    std::string m_who;
     std::shared_ptr<int> m_turn = std::make_shared<int>(0);
     std::unique_ptr<manage::HostSession> m_session;
 };

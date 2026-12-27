@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AlertStore.h                                                                        |
+// | Description: What the alerts are made of in the database: the settings with their secrets, the   |
+// |              alerts, who is silenced until when, and which machines use the live channel.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
@@ -9,8 +16,8 @@
 #include <string>
 #include <vector>
 
-// What the alerts are made of in the database: the settings with their secrets, the alerts, who is silenced until when, and which machines
-// use the live channel. AlertDesk decides, this only keeps.
+// What the alerts are made of in the database: the settings with their secrets, the alerts, who is silenced until when,
+// and which machines use the live channel. AlertDesk decides, this only keeps.
 class AlertStore
 {
 public:
@@ -34,15 +41,20 @@ public:
         std::string since;  // it was noticed then; ISO, like all times here
         std::string raised; // "" = not long enough yet
         std::string evidence;
-        std::string acknowledged, acknowledgedBy;
+        std::string acknowledged;
+        std::string acknowledgedBy;
         std::string ended;
         bool failing = true; // as of the last verdict: false when that is unknown
-        Told mail = Told::Nothing, webhook = Told::Nothing;
+        Told mail = Told::Nothing;
+        Told webhook = Told::Nothing;
     };
 
     struct Silence
     {
-        std::string machine, tag, until, by;
+        std::string machine;
+        std::string tag;
+        std::string until;
+        std::string by;
     }; // one of the first two
 
     explicit AlertStore(updraft::db::Database& db)

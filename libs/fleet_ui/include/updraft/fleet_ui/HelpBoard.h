@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        HelpBoard.h                                                                         |
+// | Description: Who asked for help at a machine, on the Overview: what about, since when, and who   |
+// |              has taken it.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
@@ -9,7 +16,8 @@
 namespace updraft::fleet_ui
 {
 
-// Who asked for help at a machine, on the Overview: what about, since when, and who has taken it. An answer is an approved message.
+// Who asked for help at a machine, on the Overview: what about, since when, and who has taken it. An answer is an
+// approved message.
 class UPDRAFT_FLEET_UI_EXPORT HelpBoard : public QObject
 {
     Q_OBJECT
@@ -75,6 +83,9 @@ signals:
     void allowed(); // the form is open
 
 private:
+    static QString q(const std::string& s);
+    static QString moment(const base::Json& iso);
+
     const base::Json& one() const;
     void put(const base::Json& answer);
     void send(const QString& key, const char* state);
@@ -86,7 +97,8 @@ private:
     RowsModel m_rows;
     FleetSettings m_settings; // of the open one's machine: whether it takes a message
     LiveTimer m_timer;
-    QString m_open, m_problem;
+    QString m_open;
+    QString m_problem;
 };
 
 } // namespace updraft::fleet_ui

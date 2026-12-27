@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AskDialog.h                                                                         |
+// | Description: One question of legacy::Contents: a line of text that is checked while it is typed, |
+// |              or a yes.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Contents.h"
 
@@ -7,7 +14,8 @@
 namespace updraft::win9x
 {
 
-// One question of legacy::Contents: a line of text that is checked while it is typed, or a yes. Where nothing is typed, Enter cancels.
+// One question of legacy::Contents: a line of text that is checked while it is typed, or a yes. Where nothing is typed,
+// Enter cancels.
 class AskDialog
 {
 public:

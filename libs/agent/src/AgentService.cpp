@@ -1,5 +1,7 @@
 #include "updraft/agent/AgentService.h"
+
 #include "updraft/agent/ComputerProbe.h"
+#include "updraft/agent/ServiceIo.h"
 
 #include "updraft/ipc/ServerCheck.h"
 
@@ -12,28 +14,23 @@ namespace updraft::agent
 using base::Json;
 using ipc::Reply;
 
-namespace
-{
-
-std::string arg(const Json& p, const char* key)
+std::string AgentService::arg(const Json& p, const char* key)
 {
     return p[key].asString();
 }
 
 // {"<key>": value}
-Json single(const char* key, Json value)
+Json AgentService::single(const char* key, Json value)
 {
     Json j;
     j.set(key, std::move(value));
     return j;
 }
 
-int limit(const Json& p, int def)
+int AgentService::limit(const Json& p, int def)
 {
     return int(std::clamp<std::int64_t>(p["limit"].integer().value_or(def), 1, 1000));
 }
-
-} // namespace
 
 AgentService::AgentService(AgentConfig config, ServiceIo io)
     : m_reactor(io.reactor),
@@ -53,49 +50,50 @@ AgentService::AgentService(AgentConfig config, ServiceIo io)
                    return handle(m, p);
                })
 {
-    m_engine.addEventListener(
-        [this](const std::string& name, const Json& params)
+    const auto l1 = [this](const std::string& name, const Json& params)
+    {
+        if (m_portal)
         {
-            if (m_portal)
+            m_portal->engineEvent(name, params);
+        }
+
+        if (name == "restartChanged" && m_restart)
+        {
+            m_restart->announce();
+        }
+
+        if (name == "systemChanged")
+        {
+            if (m_settings)
             {
-                m_portal->engineEvent(name, params);
+                m_settings->announce();
             }
 
-            if (name == "restartChanged" && m_restart)
+            return;
+        }
+
+        if (name == "messagesChanged")
+        {
+            if (m_messages)
             {
-                m_restart->announce();
+                m_messages->announce();
             }
 
-            if (name == "systemChanged")
-            {
-                if (m_settings)
-                {
-                    m_settings->announce();
-                }
+            return;
+        }
 
-                return;
-            }
+        if (name != "deskChanged")
+        {
+            return m_server.broadcast(name, params);
+        }
 
-            if (name == "messagesChanged")
-            {
-                if (m_messages)
-                {
-                    m_messages->announce();
-                }
+        if (m_desk)
+        {
+            m_desk->announce();
+        }
+    };
 
-                return;
-            }
-
-            if (name != "deskChanged")
-            {
-                return m_server.broadcast(name, params);
-            }
-
-            if (m_desk)
-            {
-                m_desk->announce();
-            }
-        });
+    m_engine.addEventListener(l1);
     m_server.setAuthorizer(&AgentService::authorize);
     m_server.setAdmission({}, kPerUser, kAllUsers, true);
 }
@@ -197,13 +195,12 @@ bool AgentService::start(std::string* err)
 // Without its socket nobody could put a restart off or see it coming: the history says so.
 void AgentService::openRestart()
 {
-    auto restart = std::make_unique<RestartEndpoint>(
-        m_reactor, *m_engine.restarts(),
-        [this]
-        {
-            return m_engine.now();
-        },
-        m_engine.config().scope);
+    const auto l1 = [this]
+    {
+        return m_engine.now();
+    };
+
+    auto restart = std::make_unique<RestartEndpoint>(m_reactor, *m_engine.restarts(), l1, m_engine.config().scope);
     std::string why;
     if (restart->listen(m_engine.config().ipcName, &why))
     {
@@ -231,15 +228,16 @@ void AgentService::openMessages()
 
 void AgentService::openSettings()
 {
-    auto settings = std::make_unique<SettingsEndpoint>(m_reactor, m_engine.config(),
-                                                       [this]
-                                                       {
-                                                           return SettingsEndpoint::Now
-                                                           {
-                                                               m_engine.waitsWithSettings(),
-                                                               m_engine.systemStates()
-                                                           };
-                                                       });
+    const auto l1 = [this]
+    {
+        return SettingsEndpoint::Now
+        {
+            m_engine.waitsWithSettings(),
+            m_engine.systemStates()
+        };
+    };
+
+    auto settings = std::make_unique<SettingsEndpoint>(m_reactor, m_engine.config(), l1);
     std::string why;
     if (settings->listen(m_engine.config().ipcName, &why))
     {
@@ -283,11 +281,12 @@ void AgentService::openDesk()
     }
 
     m_deskProblem = why;
-    m_deskRetry.setCallback(
-        [this]
-        {
-            openDesk();
-        });
+    const auto callback = [this]
+    {
+        openDesk();
+    };
+
+    m_deskRetry.setCallback(callback);
     m_deskRetry.start(m_deskEvery);
 }
 
@@ -517,7 +516,8 @@ Reply AgentService::controlWork(AgentService& s, const Json& p, fleet::JobContro
 
 Reply AgentService::setChannel(AgentService& s, const Json& p)
 {
-    const std::string product = arg(p, "product"), channel = arg(p, "channel");
+    const std::string product = arg(p, "product");
+    const std::string channel = arg(p, "channel");
     auto rec = s.m_engine.db().product(product);
 
     if (!rec)

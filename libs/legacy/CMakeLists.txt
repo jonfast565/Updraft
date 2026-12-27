@@ -3,26 +3,26 @@
 # makes (Host::connect). Those parts are in apps/updraft9x, apps/updraft-macos9 and apps/updraft-macosx.
 updraft_add_library(legacy
   SOURCES src/Paths.cpp include/updraft/legacy/Paths.h src/Address.cpp include/updraft/legacy/Address.h
-          src/Proxy.cpp include/updraft/legacy/Proxy.h src/RandomPool.cpp include/updraft/legacy/RandomPool.h src/Download.cpp include/updraft/legacy/Download.h src/Files.cpp include/updraft/legacy/Files.h
-          src/Config.cpp include/updraft/legacy/Config.h src/State.cpp include/updraft/legacy/State.h
-          src/Commands.cpp include/updraft/legacy/Commands.h src/Collector.cpp include/updraft/legacy/Collector.h
+          src/Entry.cpp src/Proxy.cpp src/ProxySettings.cpp include/updraft/legacy/Proxy.h include/updraft/legacy/ProxySettings.h src/RandomPool.cpp include/updraft/legacy/RandomPool.h src/Download.cpp include/updraft/legacy/Download.h src/Blocks.cpp src/Files.cpp include/updraft/legacy/Files.h
+          src/Config.cpp src/Reader.cpp include/updraft/legacy/Config.h include/updraft/legacy/Product.h src/Attempt.cpp src/CommandsReader.cpp src/MemberReader.cpp src/MessagesReader.cpp src/ProductReader.cpp src/SelfServiceReader.cpp src/SoftwareReader.cpp src/State.cpp src/StateFile.cpp include/updraft/legacy/Attempt.h include/updraft/legacy/Later.h include/updraft/legacy/ProductState.h include/updraft/legacy/State.h include/updraft/legacy/StateFile.h
+          src/Commands.cpp include/updraft/legacy/Commands.h src/Collector.cpp src/StoredZstd.cpp include/updraft/legacy/Collector.h
           src/Desk.cpp include/updraft/legacy/Desk.h src/DeskLink.cpp include/updraft/legacy/DeskLink.h src/DeskSession.cpp include/updraft/legacy/DeskSession.h
           include/updraft/legacy/Screen.h src/ScreenTiles.cpp include/updraft/legacy/ScreenTiles.h src/WholeClicks.cpp include/updraft/legacy/WholeClicks.h
           src/Membership.cpp include/updraft/legacy/Membership.h src/CentralSettings.cpp include/updraft/legacy/CentralSettings.h
-          src/Release.cpp include/updraft/legacy/Release.h src/Catalogue.cpp include/updraft/legacy/Catalogue.h src/Engine.cpp src/EngineSoftware.cpp src/EngineSystem.cpp src/SystemSettings.cpp src/NtRights.cpp include/updraft/legacy/NtRights.h include/updraft/legacy/SystemSettings.h include/updraft/legacy/SystemAccess.h src/SoftwareIcons.cpp include/updraft/legacy/SoftwareIcons.h include/updraft/legacy/Engine.h
-          src/Computer.cpp include/updraft/legacy/Computer.h include/updraft/legacy/Setup.h src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h src/setup/Trail.cpp include/updraft/legacy/Trail.h
-          src/setup/Journal.cpp src/setup/Journal.h src/setup/PackageFile.cpp src/setup/PackageFile.h src/setup/Script.cpp src/setup/Script.h
+          src/Release.cpp include/updraft/legacy/Release.h src/Catalogue.cpp include/updraft/legacy/Catalogue.h src/Arguments.cpp src/Engine.cpp src/EngineSoftware.cpp src/EngineSystem.cpp src/FileSettings.cpp src/RegistrySettings.cpp src/ServiceSettings.cpp src/SystemSettings.cpp src/Ace.cpp src/NtRights.cpp include/updraft/legacy/NtRights.h include/updraft/legacy/FileSettings.h include/updraft/legacy/RegistrySettings.h include/updraft/legacy/ServiceSettings.h include/updraft/legacy/SystemSettings.h include/updraft/legacy/SystemAccess.h src/SoftwareIcons.cpp include/updraft/legacy/SoftwareIcons.h include/updraft/legacy/Engine.h include/updraft/legacy/ProductStatus.h include/updraft/legacy/SoftwareStatus.h
+          src/RegValue.cpp src/Registry.cpp include/updraft/legacy/Computer.h include/updraft/legacy/RegValue.h include/updraft/legacy/Registry.h include/updraft/legacy/Shortcut.h include/updraft/legacy/Setup.h src/setup/InstallLog.cpp src/setup/Leftovers.cpp src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h src/setup/Trail.cpp include/updraft/legacy/Trail.h
+          src/setup/Journal.cpp src/setup/Journal.h src/setup/PackageFile.cpp src/setup/PackageFile.h src/setup/Script.cpp src/setup/Installed.h src/setup/Script.h
           src/setup/ScriptFiles.cpp src/setup/ScriptSystem.cpp src/setup/ScriptRemoval.cpp
-          src/Charset.cpp include/updraft/legacy/Charset.h src/View.cpp include/updraft/legacy/View.h src/Shelf.cpp include/updraft/legacy/Shelf.h
-          src/Progress.cpp include/updraft/legacy/Progress.h
-          src/Programs.cpp include/updraft/legacy/Programs.h src/SelfService.cpp
+          src/Charset.cpp include/updraft/legacy/Charset.h src/IniReader.cpp src/View.cpp include/updraft/legacy/View.h src/Shelf.cpp include/updraft/legacy/Shelf.h
+          src/Bars.cpp src/Progress.cpp src/ProgressFile.cpp include/updraft/legacy/Bars.h include/updraft/legacy/Progress.h include/updraft/legacy/ProgressFile.h
+          src/Programs.cpp src/Running.cpp include/updraft/legacy/Program.h include/updraft/legacy/Programs.h include/updraft/legacy/Running.h src/SelfService.cpp
           src/OwnFile.cpp include/updraft/legacy/OwnFile.h src/SettingsBook.cpp include/updraft/legacy/SettingsBook.h
           src/Contents.cpp include/updraft/legacy/Contents.h
           src/MacBinary.cpp include/updraft/legacy/MacBinary.h
           src/Payload.cpp include/updraft/legacy/Payload.h
-          src/StuffIt.cpp include/updraft/legacy/StuffIt.h src/stuffit/Archive.cpp src/stuffit/Archive.h src/stuffit/Fork.cpp src/stuffit/Fork.h
-          src/stuffit/PrefixCode.cpp src/stuffit/PrefixCode.h src/stuffit/Methods.h src/stuffit/OldMethods.cpp src/stuffit/Method13.cpp
-          src/stuffit/Method13Tables.h src/stuffit/Arsenic.cpp
-          src/Cli.cpp include/updraft/legacy/Cli.h src/Host.cpp include/updraft/legacy/Host.h
+          src/StuffIt.cpp src/Unpacker.cpp include/updraft/legacy/StuffIt.h src/stuffit/Archive.cpp src/stuffit/ClassicArchive.cpp src/stuffit/StuffIt5Archive.cpp src/stuffit/Archive.h src/stuffit/PackedFile.h src/stuffit/ForkWriter.cpp src/stuffit/PackedFork.cpp src/stuffit/ForkWriter.h src/stuffit/PackedFork.h
+          src/stuffit/PrefixCode.cpp src/stuffit/PrefixCode.h src/stuffit/Arsenic.h src/stuffit/Huffman.h src/stuffit/Lzw.h src/stuffit/Method13.h src/stuffit/Rle90.h src/stuffit/Stored.h src/stuffit/Huffman.cpp src/stuffit/HuffmanTree.cpp src/stuffit/Lzw.cpp src/stuffit/LzwWords.cpp src/stuffit/Rle90.cpp src/stuffit/Stored.cpp src/stuffit/CodeReader.cpp src/stuffit/Method13.cpp
+          src/stuffit/Method13Tables.h src/stuffit/ArithmeticDecoder.cpp src/stuffit/Arsenic.cpp src/stuffit/BlockReader.cpp src/stuffit/Model.cpp src/stuffit/Runs.cpp src/stuffit/Unsorted.cpp
+          src/Cli.cpp include/updraft/legacy/Cli.h src/Host.cpp include/updraft/legacy/Host.h include/updraft/legacy/RunRequest.h include/updraft/legacy/RunResult.h include/updraft/legacy/Step.h include/updraft/legacy/Stream.h
   PUBLIC_LIBS Updraft::base Updraft::model Updraft::settings Updraft::fleet Updraft::bundle Updraft::desk Updraft::sealed
   PRIVATE_LIBS Updraft::live Updraft::sodium Updraft::uds_lang Updraft::uds_runtime Updraft::package)

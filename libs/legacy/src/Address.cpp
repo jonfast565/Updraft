@@ -103,7 +103,8 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
     }
 
     if (a.m_kind == Kind::Gopher && path.size() > 1)
-    { // gopher://server/1/updates: a letter for the kind of thing, then the selector
+    {
+        // gopher://server/1/updates: a letter for the kind of thing, then the selector
         if (path.size() > 2 && path[2] != '/')
         {
             return fail("source.url needs a 1 before a gopher folder: gopher://server/1/updates");
@@ -122,11 +123,12 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
         path = Url::percentDecode(path);
     }
 
-    if (path.size() > 500 || std::any_of(path.begin(), path.end(),
-                                         [](unsigned char c)
-                                         {
-                                             return c < 0x20 || c >= 0x7f;
-                                         }))
+    const auto matches = [](unsigned char c)
+    {
+        return c < 0x20 || c >= 0x7f;
+    };
+
+    if (path.size() > 500 || std::any_of(path.begin(), path.end(), matches))
     {
         return fail("source.url has a folder this client cannot ask for");
     }
@@ -170,11 +172,12 @@ std::optional<Address> Address::redirected(std::string_view location, std::strin
     a.m_port = url->port() > 0 ? url->port() : a.usualPort();
     a.m_path = url->path() + (url->hasQuery() ? "?" + url->query() : std::string());
 
-    if (std::any_of(a.m_path.begin(), a.m_path.end(),
-                    [](unsigned char c)
-                    {
-                        return c <= 0x20 || c >= 0x7f;
-                    }))
+    const auto matches = [](unsigned char c)
+    {
+        return c <= 0x20 || c >= 0x7f;
+    };
+
+    if (std::any_of(a.m_path.begin(), a.m_path.end(), matches))
     {
         return fail("that address cannot be used here");
     }

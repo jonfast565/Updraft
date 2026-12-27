@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        InFront.h                                                                           |
+// | Description: Updraft in front of all other programs while this lives, then the one that was.     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <Events.h>
 #include <Processes.h>

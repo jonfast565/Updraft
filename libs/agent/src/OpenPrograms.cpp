@@ -110,7 +110,9 @@ Programs programs()
 }
 #endif
 
-std::string comparable(std::string path)
+} // namespace
+
+std::string OpenPrograms::comparable(std::string path)
 {
 #ifdef _WIN32
     std::ranges::replace(path, '\\', '/');
@@ -119,8 +121,6 @@ std::string comparable(std::string path)
     return path;
 #endif
 }
-
-} // namespace
 
 std::vector<std::int64_t> OpenPrograms::in(const std::string& folder)
 {

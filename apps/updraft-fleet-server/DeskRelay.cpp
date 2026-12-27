@@ -1,6 +1,7 @@
 #include "DeskRelay.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/fleet/RelayTicket.h"
 
 using updraft::desk_relay::Relay;
 using updraft::desk_relay::RelayServer;
@@ -76,17 +77,15 @@ void DeskRelay::exchange(const std::string& session, const updraft::base::Json& 
         return done(m_relay ? 400 : 404, Json().set("ok", false));
     }
 
+    auto l1 = [done = std::move(done)](int status, const std::string& text)
+    {
+        done(status, status == 200 ? Json().set("parcel", text) : Json().set("ok", false));
+    };
+
     m_relay->exchange(
     {
-        session,
-        body["link"].asString(),
-        body["ticket"].asString(),
-        *parcel,
-        std::chrono::milliseconds(std::min<std::int64_t>(*hold, 20000)),
-        [done = std::move(done)](int status, const std::string& text)
-        {
-            done(status, status == 200 ? Json().set("parcel", text) : Json().set("ok", false));
-        }
+        session, body["link"].asString(), body["ticket"].asString(), *parcel,
+        std::chrono::milliseconds(std::min<std::int64_t>(*hold, 20000)), std::move(l1)
     });
 }
 
@@ -142,22 +141,23 @@ std::string DeskRelay::machineTicket(const std::string& session) const
 
 void DeskRelay::recheck(const std::function<bool(const Holder&)>& stillAllowed)
 {
-    std::erase_if(m_holders,
-                  [&](const auto& h)
-                  {
-                      if (!m_relay || !m_relay->has(h.first))
-                      {
-                          return true;
-                      }
+    const auto matches = [&](const auto& h)
+    {
+        if (!m_relay || !m_relay->has(h.first))
+        {
+            return true;
+        }
 
-                      if (stillAllowed(h.second))
-                      {
-                          return false;
-                      }
+        if (stillAllowed(h.second))
+        {
+            return false;
+        }
 
-                      m_relay->end(h.first);
-                      return true;
-                  });
+        m_relay->end(h.first);
+        return true;
+    };
+
+    std::erase_if(m_holders, matches);
 }
 
 updraft::base::Json DeskRelay::describe(std::uint16_t serverPort) const

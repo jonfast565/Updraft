@@ -7,10 +7,7 @@ namespace updraft::fleet
 
 using base::Json;
 
-namespace
-{
-
-bool refuse(std::string* why, const char* text)
+bool Wake::refuse(std::string* why, const char* text)
 {
     if (why)
     {
@@ -20,12 +17,10 @@ bool refuse(std::string* why, const char* text)
     return false;
 }
 
-int hexDigit(char c)
+int Wake::hexDigit(char c)
 {
     return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
-
-} // namespace
 
 bool Wake::validMac(std::string_view mac)
 {

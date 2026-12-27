@@ -1,9 +1,11 @@
 #include "updraft/fleet_ui/ResultsDesk.h"
+
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/SentCommand.h"
 
-#include <algorithm>
 #include <QJsonArray>
+
+#include <algorithm>
 
 namespace updraft::fleet_ui
 {
@@ -26,18 +28,17 @@ void ResultsDesk::open(const QStringList& commands, const QStringList& machines)
 
 void ResultsDesk::openRollout(const QString& id)
 {
-    if (m_show)
+    if (!m_show)
     {
-        m_show(
-        {
-            {},
-            {},
-            [this, id]
-            {
-                return m_plans ? m_plans(id) : std::nullopt;
-            }
-        });
+        return;
     }
+
+    auto l1 = [this, id]
+    {
+        return m_plans ? m_plans(id) : std::nullopt;
+    };
+
+    m_show({ {}, {}, std::move(l1) });
 }
 
 bool ResultsDesk::targets(const QJsonObject& command, const QJsonObject& machine)
@@ -79,11 +80,12 @@ QList<ResultsDesk::Shared> ResultsDesk::shared(const QStringList& machines) cons
     {
         const QJsonObject c = v.toObject();
 
-        if (chosen.isEmpty() || !std::all_of(chosen.begin(), chosen.end(),
-                                             [&c](const QJsonObject& m)
-                                             {
-                                                 return targets(c, m);
-                                             }))
+        const auto matches = [&c](const QJsonObject& m)
+        {
+            return targets(c, m);
+        };
+
+        if (chosen.isEmpty() || !std::ranges::all_of(chosen, matches))
         {
             continue;
         }
@@ -115,8 +117,9 @@ int ResultsDesk::targeted(const QJsonObject& command) const
 
 int ResultsDesk::count(const QJsonObject& targets) const
 {
-    const QJsonArray machines = m_client->machines(), groups = targets.value(u"host_groups").toArray(),
-                     named = targets.value(u"machines").toArray();
+    const QJsonArray machines = m_client->machines();
+    const QJsonArray groups = targets.value(u"host_groups").toArray();
+    const QJsonArray named = targets.value(u"machines").toArray();
 
     if (targets.value(u"all").toBool())
     {
@@ -221,13 +224,13 @@ void ResultsDesk::count(const QString& command)
             emit notificationRaised(notice(command, collector->report()));
         }
 
-        QMetaObject::invokeMethod(
-            this,
-            [this, command]
-            {
-                m_counting.remove(command);
-            },
-            Qt::QueuedConnection); // not from its own call
+        auto l1 = [this, command]
+        {
+            m_counting.remove(command);
+        };
+
+        QMetaObject::invokeMethod(this, std::move(l1),
+                                  Qt::QueuedConnection); // not from its own call
     };
 
     c->poll();

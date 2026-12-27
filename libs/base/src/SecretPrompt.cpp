@@ -1,10 +1,11 @@
 #include "updraft/base/SecretPrompt.h"
-#include "updraft/base/Text.h"
+
+#include "EchoOff.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Secret.h"
+#include "updraft/base/Text.h"
 
 #include <iostream>
-
 #ifdef _WIN32
 #include <io.h>
 #include <windows.h>
@@ -16,64 +17,7 @@
 namespace updraft::base
 {
 
-namespace
-{
-
-// The terminal's echo off for as long as this lives.
-class EchoOff
-{
-public:
-#ifdef _WIN32
-    EchoOff()
-        : m_in(GetStdHandle(STD_INPUT_HANDLE))
-    {
-        m_ok = GetConsoleMode(m_in, &m_old) &&
-               SetConsoleMode(m_in, (m_old & ~DWORD(ENABLE_ECHO_INPUT)) | ENABLE_LINE_INPUT);
-    }
-
-    ~EchoOff()
-    {
-        if (m_ok)
-        {
-            SetConsoleMode(m_in, m_old);
-        }
-    }
-
-private:
-    HANDLE m_in;
-    DWORD m_old = 0;
-#else
-    EchoOff()
-    {
-        if (tcgetattr(STDIN_FILENO, &m_old) != 0)
-        {
-            return;
-        }
-
-        termios quiet = m_old;
-        quiet.c_lflag &= ~tcflag_t(ECHO);
-        m_ok = tcsetattr(STDIN_FILENO, TCSAFLUSH, &quiet) == 0;
-    }
-
-    ~EchoOff()
-    {
-        if (m_ok)
-        {
-            tcsetattr(STDIN_FILENO, TCSAFLUSH, &m_old);
-        }
-    }
-
-private:
-    termios m_old{};
-#endif
-public:
-    bool ok() const { return m_ok; }
-
-private:
-    bool m_ok = false;
-};
-
-std::optional<std::string> line(std::string* why)
+std::optional<std::string> SecretPrompt::line(std::string* why)
 {
     std::string s;
 
@@ -90,8 +34,6 @@ std::optional<std::string> line(std::string* why)
 
     return s;
 }
-
-} // namespace
 
 bool SecretPrompt::interactive()
 {

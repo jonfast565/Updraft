@@ -1,6 +1,7 @@
 #include "MacFile.h"
 
-#include "MacSystem.h"
+#include "Hfs.h"
+#include "OpenFork.h"
 
 #include <algorithm>
 #include <cstring>
@@ -14,49 +15,7 @@ namespace
 constexpr long kRootParent = 1; // the parent of every volume's top folder
 constexpr long kRootFolder = 2;
 
-class OpenFork : public legacy::Stream
-{
-public:
-    OpenFork(short ref, short volume, bool writing)
-        : m_ref(ref),
-          m_volume(volume),
-          m_writing(writing)
-    {}
-
-    ~OpenFork() override
-    {
-        if (m_ref)
-        {
-            FSClose(m_ref);
-        }
-    }
-
-    std::ptrdiff_t read(char* to, std::size_t max) override
-    {
-        long n = long(max);
-        const OSErr e = FSRead(m_ref, &n, to);
-        return e == noErr || e == eofErr ? n : -1;
-    }
-
-    bool write(const char* from, std::size_t count) override
-    {
-        long n = long(count);
-        return FSWrite(m_ref, &n, from) == noErr && n == long(count);
-    }
-
-    bool finish() override
-    {
-        const bool closed = FSClose(m_ref) == noErr;
-        m_ref = 0;
-        return closed && (!m_writing || FlushVol(nullptr, m_volume) == noErr);
-    }
-
-private:
-    short m_ref, m_volume;
-    bool m_writing;
-};
-
-} // namespace
+}
 
 void MacFile::pstring(const std::string& s, Str255 out)
 {

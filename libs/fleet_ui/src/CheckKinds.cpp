@@ -1,17 +1,14 @@
 #include "updraft/fleet_ui/CheckKinds.h"
 
+#include "CheckKindsKind.h"
+
 namespace updraft::fleet_ui
 {
 
 namespace
 {
 
-struct Kind
-{
-    const char *id, *label, *hint;
-};
-
-constexpr Kind kKinds[] =
+constexpr CheckKindsKind kKinds[] =
 {
     {
         "exit-code",

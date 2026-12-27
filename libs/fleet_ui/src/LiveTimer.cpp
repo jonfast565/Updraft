@@ -12,20 +12,22 @@ LiveTimer::LiveTimer(QtFleetClient* client, QObject* parent)
     m_timer.setSingleShot(true);
     m_soon.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, &LiveTimer::tick);
-    connect(&m_soon, &QTimer::timeout, this,
-            [this]
-            {
-                --m_owed;
-                tick();
-            });
-    connect(client, &QtFleetClient::liveChanged, this,
-            [this]
-            {
-                if (m_on)
-                {
-                    arm();
-                }
-            });
+    const auto onTimeout = [this]
+    {
+        --m_owed;
+        tick();
+    };
+
+    connect(&m_soon, &QTimer::timeout, this, onTimeout);
+    const auto onLiveChanged = [this]
+    {
+        if (m_on)
+        {
+            arm();
+        }
+    };
+
+    connect(client, &QtFleetClient::liveChanged, this, onLiveChanged);
 }
 
 LiveTimer::~LiveTimer()
@@ -53,12 +55,12 @@ void LiveTimer::setTopics(const QStringList& topics)
         m_client->unwatch(m_watch);
     }
 
-    m_watch = topics.isEmpty() ? 0
-                               : m_client->watch(topics,
-                                                 [this]
-                                                 {
-                                                     hint();
-                                                 });
+    const auto events = [this]
+    {
+        hint();
+    };
+
+    m_watch = topics.isEmpty() ? 0 : m_client->watch(topics, events);
 }
 
 void LiveTimer::start()

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SortingForm.h                                                                       |
+// | Description: One thing that sorts: a category or a collection of software, a category of         |
+// |              machines with its values, or a smart group.                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CatalogStore.h"
 #include "updraft/fleet_ui/RowsModel.h"
@@ -5,8 +12,9 @@
 namespace updraft::fleet_ui
 {
 
-// One thing that sorts: a category or a collection of software, a category of machines with its values, or a smart group. Only the name is
-// asked for; the id is made from it once and stays, because rules, settings and packages go by it.
+// One thing that sorts: a category or a collection of software, a category of machines with its values, or a smart
+// group. Only the name is asked for; the id is made from it once and stays, because rules, settings and packages go by
+// it.
 class UPDRAFT_FLEET_UI_EXPORT SortingForm : public QObject
 {
     Q_OBJECT
@@ -106,6 +114,9 @@ signals:
 
 private:
     using Category = fleet::MachineCategories::Category;
+
+    static QString q(const std::string& s);
+
     void touched();
     void showValues();
     void fill();
@@ -120,7 +131,13 @@ private:
     PickModel m_packages;
     RowsModel m_rows;
     std::vector<fleet::MachineCategories::Value> m_values;
-    QString m_id, m_name, m_parent, m_summary, m_where, m_refused, m_before;
+    QString m_id;
+    QString m_name;
+    QString m_parent;
+    QString m_summary;
+    QString m_where;
+    QString m_refused;
+    QString m_before;
     Kind m_kind = Software;
     int m_turn = 0;
     QString state() const; // all of it, to see whether something is different

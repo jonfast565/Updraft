@@ -2,6 +2,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QFontMetricsF>
+#include <QMetaObject>
 #include <QPainter>
 #include <QQuickTextDocument>
 #include <QSet>
@@ -110,8 +111,9 @@ QTextCursor ScriptDocument::cursor() const
     }
 
     QTextCursor c(m_doc);
-    const int start = m_area->property("selectionStart").toInt(), end = m_area->property("selectionEnd").toInt(),
-              at = m_area->property("cursorPosition").toInt();
+    const int start = m_area->property("selectionStart").toInt();
+    const int end = m_area->property("selectionEnd").toInt();
+    const int at = m_area->property("cursorPosition").toInt();
     const int last = std::max(0, m_doc->characterCount() - 1); // none at all while another text comes in
     c.setPosition(std::clamp(at == end ? start : end, 0, last));
     c.setPosition(std::clamp(at, 0, last), QTextCursor::KeepAnchor);
@@ -157,8 +159,6 @@ void ScriptDocument::follow()
     suggest();
     emit moved();
 }
-
-// ---- the keyboard ---------------------------------------------------------------------------------------------------
 
 bool ScriptDocument::choosing(int key)
 {
@@ -260,8 +260,6 @@ void ScriptDocument::goToLine(int line)
     m_area->forceActiveFocus();
 }
 
-// ---- completion -----------------------------------------------------------------------------------------------------
-
 void ScriptDocument::offer(const QStringList& words, bool pickFirst)
 {
     if (words == m_words && pickFirst == m_pickFirst)
@@ -356,8 +354,6 @@ void ScriptDocument::take(const QString& word)
     c.insertText(word);
 }
 
-// ---- problems -------------------------------------------------------------------------------------------------------
-
 // From the column to the end of that word, quoted or not; without a column the line without its indent.
 void ScriptDocument::setProblems(const QList<Problem>& problems)
 {
@@ -373,7 +369,8 @@ void ScriptDocument::setProblems(const QList<Problem>& problems)
         }
 
         const QString text = block.text();
-        qsizetype from = 0, to = text.size();
+        qsizetype from = 0;
+        qsizetype to = text.size();
 
         while (from < to && text[from].isSpace())
         {
@@ -430,8 +427,6 @@ QString ScriptDocument::problemAt(int position) const
     return said.join(u'\n');
 }
 
-// ---- find and replace -----------------------------------------------------------------------------------------------
-
 QString ScriptDocument::chosen() const
 {
     const QString text = cursor().selectedText();
@@ -471,181 +466,6 @@ QString ScriptDocument::replaceOne(const QString& what, const QString& with, boo
 QString ScriptDocument::replaceAll(const QString& what, const QString& with, bool matchCase)
 {
     return tr("%1 replaced").arg(ScriptEditing::replaceAll(cursor(), what, with, matchCase));
-}
-
-// ---- the numbers ----------------------------------------------------------------------------------------------------
-
-LineNumbers::LineNumbers(QQuickItem* parent)
-    : QQuickPaintedItem(parent)
-{
-    connect(this, &LineNumbers::changed, this,
-            [this]
-            {
-                update();
-            });
-}
-
-void LineNumbers::setScript(ScriptDocument* s)
-{
-    if (s == m_script || !s)
-    {
-        return;
-    }
-
-    m_script = s;
-    connect(s, &ScriptDocument::moved, this,
-            [this]
-            {
-                update();
-            });
-    connect(s, &ScriptDocument::linesChanged, this,
-            [this]
-            {
-                update();
-            });
-    connect(s, &ScriptDocument::problemsChanged, this,
-            [this]
-            {
-                update();
-            });
-    emit changed();
-}
-
-int LineNumbers::firstAt(double y) const
-{
-    const QTextDocument* doc = m_script->document();
-    int low = 0, high = doc->blockCount() - 1;
-
-    while (low < high)
-    {
-        const int middle = (low + high) / 2;
-        if (doc->documentLayout()->blockBoundingRect(doc->findBlockByNumber(middle)).bottom() <= y)
-        {
-            low = middle + 1;
-        }
-        else
-        {
-            high = middle;
-        }
-    }
-
-    return low;
-}
-
-void LineNumbers::paint(QPainter* p)
-{
-    const QTextDocument* doc = m_script ? m_script->document() : nullptr;
-
-    if (!doc)
-    {
-        return;
-    }
-
-    p->setFont(m_font);
-    const int now = m_script->line() - 1;
-    QSet<int> wrong;
-
-    for (const auto& m : m_script->marks())
-    {
-        if (m.error)
-        {
-            wrong.insert(doc->findBlock(m.where.selectionStart()).blockNumber());
-        }
-    }
-
-    for (QTextBlock b = doc->findBlockByNumber(firstAt(m_offset)); b.isValid(); b = b.next())
-    {
-        const QRectF r = doc->documentLayout()->blockBoundingRect(b).translated(0, -m_offset);
-
-        if (r.top() > height())
-        {
-            break;
-        }
-
-        if (wrong.contains(b.blockNumber()))
-        {
-            p->fillRect(QRectF(0, r.top(), 3, r.height()), m_wrong);
-        }
-
-        p->setPen(b.blockNumber() == now ? m_strong : m_color);
-        p->drawText(QRectF(0, r.top(), width() - 8, r.height()), Qt::AlignRight | Qt::AlignTop,
-                    QString::number(b.blockNumber() + 1));
-    }
-}
-
-// ---- the waves ------------------------------------------------------------------------------------------------------
-
-ProblemMarks::ProblemMarks(QQuickItem* parent)
-    : QQuickPaintedItem(parent)
-{
-    connect(this, &ProblemMarks::changed, this,
-            [this]
-            {
-                update();
-            });
-}
-
-void ProblemMarks::setScript(ScriptDocument* s)
-{
-    if (s == m_script || !s)
-    {
-        return;
-    }
-
-    m_script = s;
-    connect(s, &ScriptDocument::problemsChanged, this,
-            [this]
-            {
-                update();
-            });
-    connect(s, &ScriptDocument::moved, this,
-            [this]
-            {
-                update();
-            });
-    emit changed();
-}
-
-void ProblemMarks::paint(QPainter* p)
-{
-    const QTextDocument* doc = m_script ? m_script->document() : nullptr;
-
-    if (!doc)
-    {
-        return;
-    }
-
-    for (const auto& m : m_script->marks())
-    {
-        const QTextBlock b = doc->findBlock(m.where.selectionStart());
-        const QTextLine line =
-            b.isValid() && b.layout() && b.layout()->lineCount() ? b.layout()->lineAt(0) : QTextLine();
-
-        if (!line.isValid())
-        {
-            continue;
-        }
-
-        const QRectF r = doc->documentLayout()->blockBoundingRect(b).translated(-m_offset);
-
-        if (r.bottom() < 0 || r.top() > height())
-        {
-            continue;
-        }
-
-        const double from = r.left() + line.cursorToX(m.where.selectionStart() - b.position());
-        const double to =
-            std::min(width(), r.left() + std::max(line.cursorToX(m.where.selectionEnd() - b.position()), 6.0));
-        QPolygonF wave;
-
-        for (double x = std::max(from, -4.0); x <= to; x += 2)
-        {
-            wave << QPointF(x, r.bottom() - 1 - (wave.size() % 2 ? 2 : 0));
-        }
-
-        p->setPen(QPen(m.error ? m_error : m_warning, 1));
-        p->drawPolyline(wave);
-    }
 }
 
 } // namespace updraft::code_edit

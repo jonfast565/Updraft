@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ProductPage.h                                                                       |
+// | Description: What the window says about the selected product or piece of work, and what can be   |
+// |              done with it.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
 #include "updraft/ui/ProductView.h"
@@ -11,8 +18,9 @@
 namespace updraft::ui
 {
 
-// What the window says about the selected product or piece of work, and what can be done with it. Whatever needs an answer
-// first is begun (begin), which fixes what it is about, and then confirmed: the selection may have moved on by then.
+// What the window says about the selected product or piece of work, and what can be done with it. Whatever needs an
+// answer first is begun (begin), which fixes what it is about, and then confirmed: the selection may have moved on by
+// then.
 class UPDRAFT_UI_EXPORT ProductPage : public QObject
 {
     Q_OBJECT
@@ -151,7 +159,9 @@ private:
     struct Question
     {
         Matter matter = Nothing;
-        QString title, words, verb;
+        QString title;
+        QString words;
+        QString verb;
         ProductView product;
         QJsonObject work;
     };
@@ -178,7 +188,9 @@ private:
     QStringList m_log; // the last install's, and whose it was
     QString m_logOf;
     int m_job = -1;
-    QTimer m_waiting, m_tick; // the time left keeps moving between two progress events
+    // the time left keeps moving between two progress events
+    QTimer m_waiting;
+    QTimer m_tick;
 };
 
 } // namespace updraft::ui

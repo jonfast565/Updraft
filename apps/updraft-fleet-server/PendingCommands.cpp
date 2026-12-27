@@ -1,8 +1,11 @@
 #include "PendingCommands.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/db/Transaction.h"
+#include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/CommandEnvelope.h"
-#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/Rights.h"
 
 #include <algorithm>
 
@@ -43,11 +46,12 @@ std::string PendingCommands::refusal(const CommandEnvelope& e, const updraft::fl
         return v.error;
     }
 
-    const bool own = std::any_of(v.approvers.begin(), v.approvers.end(),
-                                 [&](const updraft::Account* a)
-                                 {
-                                     return a->id == c.account;
-                                 });
+    const auto hasId = [&](const updraft::Account* a)
+    {
+        return a->id == c.account;
+    };
+
+    const bool own = std::ranges::any_of(v.approvers, hasId);
     if (!own)
     {
         return "the command names another account than the one that approved it";

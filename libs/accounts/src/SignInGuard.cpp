@@ -8,8 +8,41 @@ using namespace std::chrono_literals;
 namespace
 {
 
-constexpr RateLimiter::Rule kAddress{ 20, 45s }, kSite{ 60, 15s }, kAccount{ 30, 30s }, kNewcomer{ 3, 300s },
-    kNewcomers{ 100, 36s }, kDevice{ 10, 90s }, kCode{ 10, 360s };
+constexpr RateLimiter::Rule kAddress
+{
+    20,
+    45s
+};
+constexpr RateLimiter::Rule kSite
+{
+    60,
+    15s
+};
+constexpr RateLimiter::Rule kAccount
+{
+    30,
+    30s
+};
+constexpr RateLimiter::Rule kNewcomer
+{
+    3,
+    300s
+};
+constexpr RateLimiter::Rule kNewcomers
+{
+    100,
+    36s
+};
+constexpr RateLimiter::Rule kDevice
+{
+    10,
+    90s
+};
+constexpr RateLimiter::Rule kCode
+{
+    10,
+    360s
+};
 
 }
 

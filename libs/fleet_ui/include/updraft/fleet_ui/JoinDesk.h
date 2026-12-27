@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        JoinDesk.h                                                                          |
+// | Description: Which machines are in the fleet, and the codes they join with.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -5,6 +11,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QObject>
+#include <QString>
 #include <QStringList>
 
 #include <functional>
@@ -14,8 +21,8 @@
 namespace updraft::fleet_ui
 {
 
-// Which machines are in the fleet, and the codes they join with. What the server says of a machine's key is checked here with this
-// person's keys and the trust file (keys::MachineDesk); vouching is approved on this computer.
+// Which machines are in the fleet, and the codes they join with. What the server says of a machine's key is checked
+// here with this person's keys and the trust file (keys::MachineDesk); vouching is approved on this computer.
 class UPDRAFT_FLEET_UI_EXPORT JoinDesk : public QObject
 {
     Q_OBJECT
@@ -53,7 +60,8 @@ public:
 
     QUrl server() const { return m_client->server(); }
 
-    // Only for keys and names a person is sure of: it joined with their code, or the fingerprint was compared. The names are those shown.
+    // Only for keys and names a person is sure of: it joined with their code, or the fingerprint was compared. The
+    // names are those shown.
     void vouch(const QStringList& ids);
     void setAccess(const QStringList& ids, const QString& access); // "shut", "open", "again"
     // Makes a code, tells the server its hash, and gives the text to `done`; it is not kept.
@@ -103,6 +111,9 @@ signals:
     void said(const QString& text, updraft::ui_style::Tone tone);
 
 private:
+    static QString q(const std::string& s);
+    static keys::MachineDesk mine();
+
     void take(int status, const QJsonObject& body);
 
     struct Work

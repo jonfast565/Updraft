@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Picture.h                                                                           |
+// | Description: Pixels in memory: red, green, blue and opacity, row after row.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/pictures/Export.h"
 
@@ -48,7 +54,8 @@ private:
 
     Picture scaled(int width, int height) const;
 
-    int m_width = 0, m_height = 0;
+    int m_width = 0;
+    int m_height = 0;
     std::string m_pixels;
 };
 

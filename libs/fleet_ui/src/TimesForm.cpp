@@ -1,11 +1,16 @@
 #include "updraft/fleet_ui/TimesForm.h"
 
+#include "Span.h"
+#include "updraft/base/LocalDateTime.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/fleet/DayRule.h"
 #include "updraft/qt_convert/QtTime.h"
 
 #include <QDateTime>
 #include <QLocale>
+#include <QString>
+#include <QTime>
+#include <QVariantMap>
 
 #include <algorithm>
 #include <iterator>
@@ -18,12 +23,6 @@ using fleet::TaskSchedule;
 
 namespace
 {
-
-struct Span
-{
-    int minutes;
-    const char* text;
-};
 
 const Span kIntervals[] =
 {
@@ -64,6 +63,7 @@ const Span kIntervals[] =
         QT_TRANSLATE_NOOP("TimesForm", "Every 7 days")
     }
 };
+
 const Span kWaits[] =
 {
     {
@@ -83,17 +83,22 @@ const Span kWaits[] =
         QT_TRANSLATE_NOOP("TimesForm", "The whole day")
     }
 };
-constexpr int kHourly = 2, kTwoHours = 1, kLastsDays = 90, kNext = 6;
+
+constexpr int kHourly = 2;
+constexpr int kTwoHours = 1;
+constexpr int kLastsDays = 90;
+constexpr int kNext = 6;
 
 // The first that is at least that long.
 template <std::size_t N>
 int indexOf(const Span (&all)[N], int minutes)
 {
-    const auto it = std::find_if(std::begin(all), std::end(all),
-                                 [&](const Span& s)
-                                 {
-                                     return s.minutes >= minutes;
-                                 });
+    const auto matches = [&](const Span& s)
+    {
+        return s.minutes >= minutes;
+    };
+
+    const auto it = std::find_if(std::begin(all), std::end(all), matches);
     return it == std::end(all) ? int(N) - 1 : int(it - std::begin(all));
 }
 
@@ -110,22 +115,22 @@ QStringList textsOf(const Span (&all)[N])
     return out;
 }
 
-QDate dayOf(const QString& text)
-{
-    return text.size() == 10 ? QDate::fromString(text, Qt::ISODate) : QDate();
-}
-
-QTime timeOf(const QString& text)
-{
-    return text.size() == 5 ? QTime::fromString(text, QStringLiteral("HH:mm")) : QTime();
-}
-
 base::LocalDateTime local(const QDate& d, const QTime& t = QTime(0, 0))
 {
     return { d.year(), d.month(), d.day(), t.hour(), t.minute(), 0 };
 }
 
-} // namespace
+}
+
+QDate TimesForm::dayOf(const QString& text)
+{
+    return text.size() == 10 ? QDate::fromString(text, Qt::ISODate) : QDate();
+}
+
+QTime TimesForm::timeOf(const QString& text)
+{
+    return text.size() == 5 ? QTime::fromString(text, QStringLiteral("HH:mm")) : QTime();
+}
 
 void TimesForm::begin(const QString& name, const std::optional<TaskSchedule>& as)
 {
@@ -374,8 +379,6 @@ std::optional<TaskSchedule> TimesForm::made() const
     return s;
 }
 
-// ---- days in words --------------------------------------------------------------------------------------------------
-
 void TimesForm::setRule(const QString& rule)
 {
     put(&m_rule, rule);
@@ -413,7 +416,8 @@ QString TimesForm::fromProblem() const
         return {};
     }
 
-    const QDate from = dayOf(m_from), today = QDate::currentDate();
+    const QDate from = dayOf(m_from);
+    const QDate today = QDate::currentDate();
 
     if (!from.isValid())
     {

@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/ActivityDesk.h"
+
+#include "updraft/fleet/AuditPage.h"
 #include "updraft/fleet/Removed.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -18,19 +20,21 @@ ActivityDesk::ActivityDesk(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(kPollMs);
     m_timer.setTopics({ QStringLiteral("record") });
     connect(&m_timer, &LiveTimer::timeout, this, &ActivityDesk::fetch);
-    connect(core, &ConsoleCore::notice, this,
-            [this](const QString& text, Tone tone)
-            {
-                if (!text.isEmpty())
-                {
-                    add(text, tone);
-                }
-            });
-    connect(core, &ConsoleCore::logged, this,
-            [this](const QString& text, Tone tone)
-            {
-                add(text, tone);
-            });
+    const auto onNotice = [this](const QString& text, Tone tone)
+    {
+        if (!text.isEmpty())
+        {
+            add(text, tone);
+        }
+    };
+
+    connect(core, &ConsoleCore::notice, this, onNotice);
+    const auto onLogged = [this](const QString& text, Tone tone)
+    {
+        add(text, tone);
+    };
+
+    connect(core, &ConsoleCore::logged, this, onLogged);
 }
 
 void ActivityDesk::add(const QString& text, Tone tone, const QDateTime& when)
@@ -85,36 +89,38 @@ void ActivityDesk::show()
 
     for (const Entry& e : entries())
     {
-        if (fits(e))
+        if (!fits(e))
         {
-            rows << QVariantMap
-            {
-                {
-                    "key",
-                    e.key
-                },
-                {
-                    "when",
-                    e.when
-                },
-                {
-                    "text",
-                    e.text
-                },
-                {
-                    "result",
-                    e.result
-                },
-                {
-                    "tone",
-                    int(e.tone)
-                },
-                {
-                    "details",
-                    e.details
-                }
-            };
+            continue;
         }
+
+        rows << QVariantMap
+        {
+            {
+                "key",
+                e.key
+            },
+            {
+                "when",
+                e.when
+            },
+            {
+                "text",
+                e.text
+            },
+            {
+                "result",
+                e.result
+            },
+            {
+                "tone",
+                int(e.tone)
+            },
+            {
+                "details",
+                e.details
+            }
+        };
     }
 
     m_rows.put(rows);
@@ -230,8 +236,6 @@ QString ActivityDesk::note() const
     return out.join(u' ');
 }
 
-// ---- the server's record ------------------------------------------------------------------------------------------
-
 void ActivityDesk::setShown(bool on)
 {
     m_onScreen = on;
@@ -281,22 +285,23 @@ void ActivityDesk::fetch()
 
     m_inFlight = true;
     const QString from = m_after < 0 ? QString() : QStringLiteral("after=%1&").arg(m_after);
-    m_core->client()->poll(QStringLiteral("/admin/audit?%1limit=%2").arg(from).arg(kMaxRecord),
-                           [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
-                           {
-                               if (!self || generation != m_generation)
-                               {
-                                   return;
-                               }
+    auto done = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
+    {
+        if (!self || generation != m_generation)
+        {
+            return;
+        }
 
-                               m_inFlight = false;
-                               take(status, body);
+        m_inFlight = false;
+        take(status, body);
 
-                               if (m_view == Record)
-                               {
-                                   show();
-                               }
-                           });
+        if (m_view == Record)
+        {
+            show();
+        }
+    };
+
+    m_core->client()->poll(QStringLiteral("/admin/audit?%1limit=%2").arg(from).arg(kMaxRecord), std::move(done));
 }
 
 void ActivityDesk::take(int status, const QJsonObject& body)

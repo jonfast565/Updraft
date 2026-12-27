@@ -82,12 +82,14 @@ void Picture::set(int x, int y, std::uint8_t red, std::uint8_t green, std::uint8
     m_pixels[p + 3] = char(opacity);
 }
 
-// Each new pixel is the average of what it covers, counted by how opaque that is, so that nothing invisible colours an edge.
+// Each new pixel is the average of what it covers, counted by how opaque that is, so that nothing invisible colours an
+// edge.
 Picture Picture::scaled(int width, int height) const
 {
     Picture out(width, height);
 
-    const double dx = double(m_width) / width, dy = double(m_height) / height;
+    const double dx = double(m_width) / width;
+    const double dy = double(m_height) / height;
     for (int y = 0; y < height; ++y)
     {
         for (int x = 0; x < width; ++x)
@@ -158,7 +160,8 @@ Picture Picture::square(int side) const
 
     Picture out(side, side);
 
-    const int left = (side - small.m_width) / 2, top = (side - small.m_height) / 2;
+    const int left = (side - small.m_width) / 2;
+    const int top = (side - small.m_height) / 2;
     for (int y = 0; y < small.m_height; ++y)
     {
         for (int x = 0; x < small.m_width; ++x)

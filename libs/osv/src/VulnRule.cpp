@@ -1,10 +1,11 @@
 #include "updraft/osv/VulnRule.h"
 
+#include "Distribution.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
-#include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/Packages.h"
+#include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/RuleLanguage.h"
 
 #include <algorithm>
@@ -17,13 +18,6 @@ using Scheme = fleet::PackageVersion::Scheme;
 
 namespace
 {
-
-// The distributions whose packages an agent reports, and how their /etc/os-release names a release.
-struct Distribution
-{
-    const char *ecosystem, *before, *after;
-    Scheme scheme;
-};
 
 const Distribution kDistributions[] =
 {
@@ -79,13 +73,14 @@ const Distribution* distribution(const std::string& ecosystem)
     return nullptr;
 }
 
-std::optional<int> semantic(const std::string& a, const std::string& b)
-{
-    const auto va = base::Version::parse(a), vb = base::Version::parse(b);
-    return va && vb ? std::optional(base::Version::compare(*va, *vb)) : std::nullopt;
 }
 
-} // namespace
+std::optional<int> VulnRule::semantic(const std::string& a, const std::string& b)
+{
+    const auto va = base::Version::parse(a);
+    const auto vb = base::Version::parse(b);
+    return va && vb ? std::optional(base::Version::compare(*va, *vb)) : std::nullopt;
+}
 
 std::optional<std::string> VulnRule::systemOf(const std::string& ecosystem)
 {
@@ -110,7 +105,7 @@ std::optional<std::string> VulnRule::systemOf(const std::string& ecosystem)
                c == '-';
     };
 
-    if (release.empty() || release.size() > 60 || !std::all_of(release.begin(), release.end(), ok))
+    if (release.empty() || release.size() > 60 || !std::ranges::all_of(release, ok))
     {
         return std::nullopt;
     }
@@ -132,11 +127,12 @@ std::optional<Exposure::Order> VulnRule::orderFor(const Subject& s)
         return std::nullopt;
     }
 
-    return Exposure::Order(
-        [scheme = d->scheme](const std::string& a, const std::string& b)
-        {
-            return fleet::PackageVersion::compare(scheme, a, b);
-        });
+    auto l1 = [scheme = d->scheme](const std::string& a, const std::string& b)
+    {
+        return fleet::PackageVersion::compare(scheme, a, b);
+    };
+
+    return Exposure::Order(std::move(l1));
 }
 
 // The same every time, so a newer rule replaces the older one.

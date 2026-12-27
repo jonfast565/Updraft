@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineAccounts.h                                                                   |
+// | Description: The local accounts of a machine that reports them, the one that is chosen, and what |
+// |              can be done with it.                                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FleetSettings.h"
@@ -12,8 +19,8 @@
 namespace updraft::fleet_ui
 {
 
-// The local accounts of a machine that reports them, the one that is chosen, and what can be done with it. The machine decides in the end:
-// what it would refuse by its last report is refused here, with the same words.
+// The local accounts of a machine that reports them, the one that is chosen, and what can be done with it. The machine
+// decides in the end: what it would refuse by its last report is refused here, with the same words.
 class UPDRAFT_FLEET_UI_EXPORT MachineAccounts : public QObject
 {
     Q_OBJECT
@@ -66,7 +73,8 @@ private:
     FleetSettings m_settings;
     HowLong m_most{ HowLong::Ends::Always };
     std::vector<AdminTerm> m_terms;
-    QString m_machine, m_chosen;
+    QString m_machine;
+    QString m_chosen;
     std::optional<AccountReport> m_report;
     RowsModel m_rows;
 };

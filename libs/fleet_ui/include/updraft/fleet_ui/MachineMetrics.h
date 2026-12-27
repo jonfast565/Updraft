@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MachineMetrics.h                                                                    |
+// | Description: The figures of a machine the server keeps a history of (agents with                 |
+// |              report.telemetry).                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QStringList>
 

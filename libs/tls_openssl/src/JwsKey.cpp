@@ -21,12 +21,14 @@ using MdCtx = std::unique_ptr<EVP_MD_CTX, Handles::Deleter<EVP_MD_CTX_free>>;
 using EcSig = std::unique_ptr<ECDSA_SIG, Handles::Deleter<ECDSA_SIG_free>>;
 constexpr std::size_t kCoordinate = 32;
 
-const unsigned char* u(std::string_view s)
+} // namespace
+
+const unsigned char* JwsKey::u(std::string_view s)
 {
     return reinterpret_cast<const unsigned char*>(s.data());
 }
 
-std::nullopt_t refuse(std::string* why, const char* text)
+std::nullopt_t JwsKey::refuse(std::string* why, const char* text)
 {
     ERR_clear_error();
 
@@ -39,7 +41,7 @@ std::nullopt_t refuse(std::string* why, const char* text)
 }
 
 // r and s side by side (JWS) as the DER sequence OpenSSL reads; "" when it is not that.
-std::string derSignature(std::string_view raw)
+std::string JwsKey::derSignature(std::string_view raw)
 {
     if (raw.size() != 2 * kCoordinate)
     {
@@ -48,8 +50,8 @@ std::string derSignature(std::string_view raw)
 
     EcSig sig(ECDSA_SIG_new());
 
-    BIGNUM *r = BN_bin2bn(u(raw), int(kCoordinate), nullptr),
-           *s = BN_bin2bn(u(raw) + kCoordinate, int(kCoordinate), nullptr);
+    BIGNUM* r = BN_bin2bn(u(raw), int(kCoordinate), nullptr);
+    BIGNUM* s = BN_bin2bn(u(raw) + kCoordinate, int(kCoordinate), nullptr);
     if (!sig || !r || !s || ECDSA_SIG_set0(sig.get(), r, s) != 1)
     {
         BN_free(r);
@@ -63,8 +65,6 @@ std::string derSignature(std::string_view raw)
     OPENSSL_free(out);
     return der;
 }
-
-} // namespace
 
 struct JwsKey::Impl
 {
@@ -101,8 +101,8 @@ std::optional<JwsKey> JwsKey::rsa(std::string_view modulus, std::string_view exp
         return refuse(why, "an RSA key of an unusual size");
     }
 
-    Number n(BN_bin2bn(u(modulus), int(modulus.size()), nullptr)),
-        e(BN_bin2bn(u(exponent), int(exponent.size()), nullptr));
+    Number n(BN_bin2bn(u(modulus), int(modulus.size()), nullptr));
+    Number e(BN_bin2bn(u(exponent), int(exponent.size()), nullptr));
 
     if (!n || !e || BN_num_bits(n.get()) < 2048)
     {

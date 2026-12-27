@@ -16,25 +16,27 @@ AgentWindow::AgentWindow(QtAgentClient* agent, notify::Notifier* notifier, QObje
 {
     m_window->setIcon(ui_style::brandIcon());
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested())); // declared in the QML
-    connect(m_window.get(), &QWindow::visibleChanged, this,
-            [this](bool on)
-            {
-                DockPolicy::windowVisible(on); // a Dock icon while the window is open (macOS)
+    const auto onVisibleChanged = [this](bool on)
+    {
+        DockPolicy::windowVisible(on); // a Dock icon while the window is open (macOS)
 
-                if (!on)
-                {
-                    emit closed();
-                }
-            });
+        if (!on)
+        {
+            emit closed();
+        }
+    };
+
+    connect(m_window.get(), &QWindow::visibleChanged, this, onVisibleChanged);
     // someone who opens the window because an update is ready finds that one; in an open window nothing moves by itself
-    connect(agent, &QtAgentClient::approvalNeeded, this,
-            [this](const QJsonObject& r)
-            {
-                if (!m_window->isActive())
-                {
-                    m_desk.updates()->select(UpdatesModel::productKey(r.value(u"product").toString()));
-                }
-            });
+    const auto onApprovalNeeded = [this](const QJsonObject& r)
+    {
+        if (!m_window->isActive())
+        {
+            m_desk.updates()->select(UpdatesModel::productKey(r.value(u"product").toString()));
+        }
+    };
+
+    connect(agent, &QtAgentClient::approvalNeeded, this, onApprovalNeeded);
 }
 
 void AgentWindow::show()

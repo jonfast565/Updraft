@@ -1,6 +1,6 @@
 #include "TrustPlace.h"
 
-#include "Fleet.h"
+#include "FleetCommand.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/model/Catalog.h"
@@ -65,7 +65,8 @@ std::optional<RenewalRound> TrustPlace::read(std::string* why) const
     }
 
     RenewalRound r;
-    const std::string file = m_p.value("trust"), roots = RootChain::beside(file);
+    const std::string file = m_p.value("trust");
+    const std::string roots = RootChain::beside(file);
 
     if (!Fs::existsAny(file))
     {
@@ -91,13 +92,13 @@ std::optional<RenewalRound> TrustPlace::read(std::string* why) const
     }
 
     const std::string folder = Fs::utf8(Fs::path(Fs::absolutePath(file)).parent_path());
+    const auto wanted = [](const std::string&, const std::string&)
+    {
+        return true;
+    };
+
     for (auto& m : publish::ReleaseFolder::manifests(
-             folder,
-             [](const std::string&, const std::string&)
-             {
-                 return true;
-             },
-             { RenewalRound::kMaxReleases, RenewalRound::kMaxBytes }, &r.leftOut))
+             folder, wanted, { RenewalRound::kMaxReleases, RenewalRound::kMaxBytes }, &r.leftOut))
     {
         r.releases.push_back({ std::move(m.json), std::move(m.signature) });
     }

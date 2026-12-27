@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PickModel.h                                                                         |
+// | Description: Names to tick: those that are known, and any other a person types, each checked as  |
+// |              it is typed.                                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/RowsModel.h"
 
@@ -50,8 +57,10 @@ private:
     QStringList words(const QString& typed) const;
     void put();
     Check m_check;
-    std::function<QString(const QString&)> m_tidy, m_name;
-    QStringList m_known, m_on;
+    std::function<QString(const QString&)> m_tidy;
+    std::function<QString(const QString&)> m_name;
+    QStringList m_known;
+    QStringList m_on;
     RowsModel m_rows;
 };
 

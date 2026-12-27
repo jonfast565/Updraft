@@ -73,12 +73,12 @@ std::optional<int> BatchWrapper::exitCode(const std::string& resultFile)
 {
     const std::string digits = resultFile.substr(0, resultFile.find_first_of(" \r\n"));
 
-    if (digits.empty() || digits.size() > 3 ||
-        !std::all_of(digits.begin(), digits.end(),
-                     [](char c)
-                     {
-                         return c >= '0' && c <= '9';
-                     }))
+    const auto matches = [](char c)
+    {
+        return c >= '0' && c <= '9';
+    };
+
+    if (digits.empty() || digits.size() > 3 || !std::all_of(digits.begin(), digits.end(), matches))
     {
         return std::nullopt;
     }

@@ -1,6 +1,5 @@
 #include "updraft/model/HelpRequest.h"
 
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/AccountReport.h"
 
@@ -13,24 +12,20 @@ using base::Json;
 using base::Text;
 using base::Time;
 
-namespace
-{
-
-bool control(char c, bool lines)
+bool HelpRequest::control(char c, bool lines)
 {
     return (static_cast<unsigned char>(c) < 0x20 && !(lines && c == '\n')) || c == 0x7f;
 }
 
-bool plain(const std::string& s, std::size_t most, bool lines)
+bool HelpRequest::plain(const std::string& s, std::size_t most, bool lines)
 {
-    return std::none_of(s.begin(), s.end(),
-                        [lines](char c)
-                        {
-                            return control(c, lines);
-                        }) &&
-           Text::sanitizeUtf8(s) == s && Text::utf16Length(s) <= most;
-}
+    auto matches = [lines](char c)
+    {
+        return control(c, lines);
+    };
 
+    return std::none_of(s.begin(), s.end(), std::move(matches)) && Text::sanitizeUtf8(s) == s &&
+           Text::utf16Length(s) <= most;
 }
 
 const std::vector<HelpRequest::Subject>& HelpRequest::subjects()
@@ -86,24 +81,23 @@ std::string HelpRequest::subjectText(std::string_view code)
 
 bool HelpRequest::validId(std::string_view id)
 {
-    return id.size() >= 16 && id.size() <= 32 &&
-           std::all_of(id.begin(), id.end(),
-                       [](char c)
-                       {
-                           return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-                       });
+    const auto matches = [](char c)
+    {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    };
+
+    return id.size() >= 16 && id.size() <= 32 && std::all_of(id.begin(), id.end(), matches);
 }
 
 HelpRequest::Problem HelpRequest::problemLine(const std::string& at, const std::string& text)
 {
     std::string s = Text::sanitizeUtf8(text);
-    std::replace_if(
-        s.begin(), s.end(),
-        [](char c)
-        {
-            return control(c, false);
-        },
-        ' ');
+    const auto matches = [](char c)
+    {
+        return control(c, false);
+    };
+
+    std::replace_if(s.begin(), s.end(), matches, ' ');
     return { at, Text::leftUtf16(s, kProblemText) };
 }
 
@@ -140,12 +134,12 @@ std::string HelpRequest::problem() const
         return "note-missing";
     }
 
-    const bool lines =
-        std::all_of(problems.begin(), problems.end(),
-                    [](const Problem& p)
-                    {
-                        return Time::parseIso(p.at) && !p.text.empty() && plain(p.text, kProblemText, false);
-                    });
+    const auto matches = [](const Problem& p)
+    {
+        return Time::parseIso(p.at) && !p.text.empty() && plain(p.text, kProblemText, false);
+    };
+
+    const bool lines = std::all_of(problems.begin(), problems.end(), matches);
     return lines && problems.size() <= kProblems ? std::string() : "problems";
 }
 
@@ -215,60 +209,6 @@ std::optional<HelpRequest> HelpRequest::read(const Json& j)
     }
 
     return r.problem().empty() ? std::optional(std::move(r)) : std::nullopt;
-}
-
-// ---------- what became of it ----------
-
-const char* HelpState::name(State s)
-{
-    return s == State::Sent ? "sent" : s == State::Taken ? "taken" : "closed";
-}
-
-std::optional<HelpState::State> HelpState::stateOf(std::string_view text)
-{
-    for (const State s : { State::Sent, State::Taken, State::Closed })
-    {
-        if (text == name(s))
-        {
-            return s;
-        }
-    }
-
-    return std::nullopt;
-}
-
-Json HelpState::toJson() const
-{
-    return Json().set("id", id).set("state", name(state)).set("at", at);
-}
-
-std::optional<std::vector<HelpState>> HelpState::read(const Json& list)
-{
-    if (!list.isArray() || list.size() > kMost)
-    {
-        return std::nullopt;
-    }
-
-    std::vector<HelpState> out;
-
-    for (const Json& j : list.array())
-    {
-        const auto s = stateOf(j["state"].asString());
-
-        if (!s || !HelpRequest::validId(j["id"].asString()) || !Time::parseIso(j["at"].asString()))
-        {
-            return std::nullopt;
-        }
-
-        out.push_back({ j["id"].asString(), *s, j["at"].asString() });
-    }
-
-    return out;
-}
-
-std::string HelpState::seen(const Json& list)
-{
-    return list.size() == 0 ? std::string() : base::Crypto::sha256Hex(list.dump()).substr(0, 16);
 }
 
 } // namespace updraft

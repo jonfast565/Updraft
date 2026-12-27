@@ -34,7 +34,7 @@ void ProofLedger::offer(const std::string& run)
 // The counter first: what somebody recorded and sends again says nothing about copies.
 ProofLedger::Verdict ProofLedger::follow(const std::string& run, std::int64_t counter)
 {
-    if (std::find(m_recent.begin(), m_recent.end(), counter) != m_recent.end())
+    if (std::ranges::find(m_recent, counter) != m_recent.end())
     {
         return Verdict::Seen;
     }
@@ -44,7 +44,7 @@ ProofLedger::Verdict ProofLedger::follow(const std::string& run, std::int64_t co
         return Verdict::Behind;
     }
 
-    if (std::find(m_earlier.begin(), m_earlier.end(), run) != m_earlier.end())
+    if (std::ranges::find(m_earlier, run) != m_earlier.end())
     {
         return Verdict::Copied;
     }
@@ -81,7 +81,7 @@ ProofLedger::Verdict ProofLedger::take(const std::string& run, std::int64_t coun
 
     if (run != m_run)
     {
-        if (std::find(m_earlier.begin(), m_earlier.end(), run) != m_earlier.end())
+        if (std::ranges::find(m_earlier, run) != m_earlier.end())
         {
             return counter > m_since ? Verdict::Copied : Verdict::Seen; // a late one, or a copy
         }
@@ -96,7 +96,7 @@ ProofLedger::Verdict ProofLedger::take(const std::string& run, std::int64_t coun
         m_since = counter;
     }
 
-    const auto at = std::lower_bound(m_recent.begin(), m_recent.end(), counter);
+    const auto at = std::ranges::lower_bound(m_recent, counter);
 
     if (at != m_recent.end() && *at == counter)
     {
@@ -121,7 +121,8 @@ ProofLedger::Verdict ProofLedger::take(const std::string& run, std::int64_t coun
 
 Json ProofLedger::toJson() const
 {
-    Json recent = Json::Array{}, earlier = Json::Array{};
+    Json recent = Json::Array{};
+    Json earlier = Json::Array{};
 
     for (const std::int64_t n : m_recent)
     {
@@ -161,7 +162,7 @@ ProofLedger ProofLedger::fromJson(const Json& o)
         l.m_earlier.push_back(r.asString());
     }
 
-    std::sort(l.m_recent.begin(), l.m_recent.end());
+    std::ranges::sort(l.m_recent);
     l.m_most = l.m_recent.empty() ? 0 : l.m_recent.back();
     return l;
 }

@@ -1,7 +1,11 @@
 #include "updraft/uds/Journal.h"
-#include "updraft/uds/Files.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
+#include "updraft/uds/Files.h"
+#include "updraft/uds/JournalEntry.h"
+#include "updraft/uds/JournalSink.h"
+#include "updraft/uds/RollbackReport.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -102,7 +106,8 @@ RollbackReport Journal::rollback()
         const auto actions = base::Json::parse(e.undoJson);
 
         if (!actions || !actions->isArray())
-        { // a damaged row: say so rather than call it undone
+        {
+            // a damaged row: say so rather than call it undone
             allOk = false;
             rep.warnings.push_back("undo of " + e.op + " failed: its journal row cannot be read");
         }

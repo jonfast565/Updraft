@@ -1,5 +1,7 @@
 #include "updraft/io/PublicAddress.h"
 
+#include "Range.h"
+
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -7,8 +9,6 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #endif
-
-#include <algorithm>
 #include <vector>
 
 namespace updraft::io
@@ -17,37 +17,17 @@ namespace updraft::io
 namespace
 {
 
-struct Range
-{
-    std::vector<unsigned char> start;
-    int bits;
-
-    bool holds(std::span<const unsigned char> a) const
-    {
-        for (int i = 0; i < bits; ++i)
-        {
-            const auto at = std::size_t(i / 8);
-            const unsigned char want = at < start.size() ? start[at] : 0;
-            if (((want ^ a[at]) >> (7 - i % 8)) & 1)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-};
-
 bool any(const std::vector<Range>& ranges, std::span<const unsigned char> a)
 {
-    return std::any_of(ranges.begin(), ranges.end(),
-                       [a](const Range& r)
-                       {
-                           return r.holds(a);
-                       });
+    auto matches = [a](const Range& r)
+    {
+        return r.holds(a);
+    };
+
+    return std::ranges::any_of(ranges, std::move(matches));
 }
 
-} // namespace
+}
 
 // IANA's special-purpose registry, and multicast.
 bool PublicAddress::v4(std::span<const unsigned char> b)
@@ -119,11 +99,27 @@ bool PublicAddress::v4(std::span<const unsigned char> b)
     return !any(closed, b);
 }
 
-// Only what is handed out as global unicast (2000::/3), without the special ranges in it. Behind a NAT64 gateway the IPv4 address decides.
+// Only what is handed out as global unicast (2000::/3), without the special ranges in it. Behind a NAT64 gateway the
+// IPv4 address decides.
 bool PublicAddress::v6(std::span<const unsigned char> b)
 {
-    static const Range mapped{ { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff }, 96 },
-        nat64{ { 0x00, 0x64, 0xff, 0x9b }, 96 }, global{ { 0x20 }, 3 };
+    static const Range mapped
+    {
+        { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff },
+        96
+    };
+
+    static const Range nat64
+    {
+        { 0x00, 0x64, 0xff, 0x9b },
+        96
+    };
+
+    static const Range global
+    {
+        { 0x20 },
+        3
+    };
 
     static const std::vector<Range> closed =
     {

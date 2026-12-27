@@ -11,7 +11,9 @@ using Tab = updraft::legacy::Contents::Tab;
 namespace
 {
 
-constexpr CGFloat kDetail = 154, kAbout = 76; // how high the text below a list is: with notes, and without
+// how high the text below a list is: with notes, and without
+constexpr CGFloat kDetail = 154;
+constexpr CGFloat kAbout = 76;
 
 }
 
@@ -195,7 +197,10 @@ constexpr CGFloat kDetail = 154, kAbout = 76; // how high the text below a list 
     [self addSubview:m_tabs];
 
     const NSRect all = [m_tabs contentRect];
-    const CGFloat gap = 10, width = all.size.width - 2 * gap, detail = kDetail, about = kAbout;
+    const CGFloat gap = 10;
+    const CGFloat width = all.size.width - 2 * gap;
+    const CGFloat detail = kDetail;
+    const CGFloat about = kAbout;
     const NSRect inside = NSMakeRect(0, 0, all.size.width, all.size.height);
     for (int i = 0; i < Contents::kTabs; ++i)
     {
@@ -326,7 +331,8 @@ constexpr CGFloat kDetail = 154, kAbout = 76; // how high the text below a list 
 
 - (void)show:(const Contents::Detail&)detail box:(NSBox*)box icon:(NSImageView*)image text:(NSTextField*)text
 {
-    const bool stop = detail.tone == View::Tone::Danger, caution = detail.tone == View::Tone::Warning;
+    const bool stop = detail.tone == View::Tone::Danger;
+    const bool caution = detail.tone == View::Tone::Warning;
     const OSType icon = stop ? kAlertStopIcon : caution ? kAlertCautionIcon : kAlertNoteIcon;
     [box setTitlePosition:NSNoTitle]; // off and on, or a later Mac OS X cuts the title to the width of the one before
     [box setTitle:[MainView string:detail.title]];
@@ -369,7 +375,8 @@ constexpr CGFloat kDetail = 154, kAbout = 76; // how high the text below a list 
 {
     const Contents* contents = [m_controller contents];
     const updraft::legacy::Bars& bars = contents->bars();
-    const bool busy = contents->isBusy(), two = busy && bars.several();
+    const bool busy = contents->isBusy();
+    const bool two = busy && bars.several();
     [m_status setStringValue:[MainView string:contents->status()]];
     [m_status setFrameOrigin:NSMakePoint(17, two ? 39 : 25)];
     [m_progress setFrameOrigin:NSMakePoint(18, two ? 24 : 9)];

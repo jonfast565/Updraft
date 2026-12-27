@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PlanStore.h                                                                         |
+// | Description: The rollout plans on this computer, one <id>.json each (owner-only: a plan can hold |
+// |              a script).                                                                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/publish/Export.h"
 #include "updraft/rollout/Plan.h"
@@ -31,8 +38,8 @@ public:
 
     std::vector<Entry> list() const; // newest plan first, then the refused files
     std::optional<rollout::Plan> load(const std::string& id, std::string* why = nullptr) const;
-    // Writes the plan and raises its revision. Refused when the file changed since this copy was read (another window or
-    // updraftctl advanced it), and when the plan does not read back.
+    // Writes the plan and raises its revision. Refused when the file changed since this copy was read (another window
+    // or updraftctl advanced it), and when the plan does not read back.
     bool save(rollout::Plan* p, std::string* why = nullptr) const;
     bool remove(const std::string& id, std::string* why = nullptr) const;
 

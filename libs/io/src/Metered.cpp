@@ -1,14 +1,17 @@
 #include "updraft/io/Metered.h"
 
+#include "PathMonitor.h"
+
 #ifdef __APPLE__
 #include <Network/Network.h>
 #include <dispatch/dispatch.h>
-
 #include <atomic>
-#elif defined(_WIN32)
+#endif
+#if !(defined(__APPLE__)) && (defined(_WIN32))
 #include <windows.h>
 #include <netlistmgr.h>
-#elif defined(UPDRAFT_HAVE_SDBUS)
+#endif
+#if !(defined(__APPLE__)) && !(defined(_WIN32)) && (defined(UPDRAFT_HAVE_SDBUS))
 #include <systemd/sd-bus.h>
 #endif
 
@@ -47,68 +50,14 @@ Metered::State Metered::fromNetworkManager(unsigned v)
 }
 
 #ifdef __APPLE__
-namespace
-{
-
-// One path monitor for the process, on its own queue; the newest path's answer is kept.
-class PathMonitor
-{
-public:
-    PathMonitor()
-        : m_queue(dispatch_queue_create("updraft.metered", DISPATCH_QUEUE_SERIAL)),
-          m_monitor(nw_path_monitor_create()),
-          m_first(dispatch_semaphore_create(0))
-    {
-        nw_path_monitor_set_queue(m_monitor, m_queue);
-        nw_path_monitor_set_update_handler(m_monitor, ^(nw_path_t path) {
-          m_state = Metered::fromApplePath(nw_path_is_expensive(path), nw_path_is_constrained(path));
-
-          if (!m_signalled.exchange(true))
-          {
-              dispatch_semaphore_signal(m_first);
-          }
-        });
-        nw_path_monitor_start(m_monitor);
-    }
-
-    ~PathMonitor()
-    {
-        nw_path_monitor_cancel(m_monitor);
-        nw_release(m_monitor);
-        dispatch_release(m_first);
-        dispatch_release(m_queue);
-    }
-
-    PathMonitor(const PathMonitor&) = delete;
-    PathMonitor& operator=(const PathMonitor&) = delete;
-
-    Metered::State state()
-    {
-        if (!m_signalled)
-        {
-            dispatch_semaphore_wait(m_first, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)); // the first path
-        }
-
-        return m_state;
-    }
-
-private:
-    dispatch_queue_t m_queue;
-    nw_path_monitor_t m_monitor;
-    dispatch_semaphore_t m_first;
-    std::atomic<bool> m_signalled = false;
-    std::atomic<Metered::State> m_state = Metered::State::Unknown;
-};
-
-} // namespace
-
 Metered::State Metered::state()
 {
     static PathMonitor monitor;
     return monitor.state();
 }
 
-#elif defined(_WIN32)
+#endif
+#if !(defined(__APPLE__)) && (defined(_WIN32))
 // Untested: INetworkCostManager on a COM apartment of this call's own.
 Metered::State Metered::state()
 {
@@ -137,7 +86,8 @@ Metered::State Metered::state()
     return s;
 }
 
-#elif defined(UPDRAFT_HAVE_SDBUS)
+#endif
+#if !(defined(__APPLE__)) && !(defined(_WIN32)) && (defined(UPDRAFT_HAVE_SDBUS))
 // Untested: NetworkManager's own summary of the default connection, one property read on the system bus.
 Metered::State Metered::state()
 {
@@ -157,11 +107,13 @@ Metered::State Metered::state()
     return r < 0 ? State::Unknown : fromNetworkManager(v);
 }
 
-#else
+#endif
+#if !(defined(__APPLE__)) && !(defined(_WIN32)) && !(defined(UPDRAFT_HAVE_SDBUS))
 Metered::State Metered::state()
 {
     return State::Unknown;
 }
+
 #endif
 
 } // namespace updraft::io

@@ -3,10 +3,7 @@
 namespace updraft::legacy
 {
 
-namespace
-{
-
-std::uint32_t big(std::string_view s, std::size_t at, int bytes)
+std::uint32_t MacBinary::big(std::string_view s, std::size_t at, int bytes)
 {
     std::uint32_t v = 0;
 
@@ -18,12 +15,10 @@ std::uint32_t big(std::string_view s, std::size_t at, int bytes)
     return v;
 }
 
-std::int64_t padded(std::int64_t size)
+std::int64_t MacBinary::padded(std::int64_t size)
 {
     return (size + 127) / 128 * 128;
 }
-
-} // namespace
 
 std::uint16_t MacBinary::crc(std::string_view bytes) // CRC-16/XMODEM
 {
@@ -62,8 +57,8 @@ std::optional<MacBinary> MacBinary::parse(std::string_view h, std::int64_t fileS
     m.hasIcons = h[73] & 0x20;
     m.dataSize = big(h, 83, 4);
     m.resourceSize = big(h, 87, 4);
-    const std::int64_t dataAt = std::int64_t(kHeader) + padded(big(h, 120, 2)),
-                       resourceAt = dataAt + padded(m.dataSize);
+    const std::int64_t dataAt = std::int64_t(kHeader) + padded(big(h, 120, 2));
+    const std::int64_t resourceAt = dataAt + padded(m.dataSize);
 
     // the last part's padding may be missing
     if (dataAt + m.dataSize > fileSize || (m.resourceSize > 0 && resourceAt + m.resourceSize > fileSize) ||

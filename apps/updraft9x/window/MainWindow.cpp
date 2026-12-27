@@ -4,11 +4,11 @@
 #include "ListLook.h"
 #include "Look.h"
 #include "NtSystem.h"
+#include "resource.h"
 #include "SettingsDialog.h"
 #include "SystemDll.h"
-#include "resource.h"
-#include "updraft/base/Time.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
 #include "updraft/legacy/Cli.h"
 
 #include <algorithm>
@@ -25,8 +25,14 @@ namespace
 constexpr int kMostSaid = 80; // pixels: the list keeps its room
 constexpr const char* kClass = UPDRAFT_WINDOW_CLASS;
 static_assert(IDM_EXIT == UPDRAFT_WINDOW_EXIT);
-constexpr UINT kTimer = 1, kTimerStep = 150, kHourly = 2, kHour = 60 * 60 * 1000, kLook = 3, kLookAgain = 3000,
-               kLookSoon = 500, kTrayMessage = WM_APP + 1;
+constexpr UINT kTimer = 1;
+constexpr UINT kTimerStep = 150;
+constexpr UINT kHourly = 2;
+constexpr UINT kHour = 60 * 60 * 1000;
+constexpr UINT kLook = 3;
+constexpr UINT kLookAgain = 3000;
+constexpr UINT kLookSoon = 500;
+constexpr UINT kTrayMessage = WM_APP + 1;
 
 constexpr struct
 {
@@ -49,13 +55,6 @@ constexpr struct
     { IDM_REMOVE, Contents::Action::Remove }
 };
 
-std::string programFolder()
-{
-    char path[MAX_PATH];
-    const std::string s(path, GetModuleFileNameA(nullptr, path, sizeof path));
-    return s.substr(0, s.rfind('\\'));
-}
-
 LPCSTR iconOf(View::Tone tone)
 {
     if (tone == View::Tone::Danger)
@@ -73,6 +72,13 @@ LPCSTR iconOf(View::Tone tone)
 
 } // namespace
 
+std::string MainWindow::programFolder()
+{
+    char path[MAX_PATH];
+    const std::string s(path, GetModuleFileNameA(nullptr, path, sizeof path));
+    return s.substr(0, s.rfind('\\'));
+}
+
 HWND MainWindow::list() const
 {
     return m_tab == Tab::Software ? m_shelf.list() : item(IDC_LIST);
@@ -86,7 +92,8 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
     }
 
     if (const HWND open = FindWindowA(kClass, nullptr))
-    { // one is enough: bring it forward
+    {
+        // one is enough: bring it forward
         if (inTray)
         {
             return 0;
@@ -597,14 +604,16 @@ void MainWindow::openTab(int tab)
     setEnter();
 }
 
-// What is said has a box below the list, as high as it needs, with the notes of a product that has some and a picture where that means
-// something. With nothing to say there is no box, only the button if there is one. The rest is the list's.
+// What is said has a box below the list, as high as it needs, with the notes of a product that has some and a picture
+// where that means something. With nothing to say there is no box, only the button if there is one. The rest is the
+// list's.
 void MainWindow::arrange()
 {
     const Contents::Detail said = m_contents.detail(m_tab == Tab::Software ? Tab::Updates : m_tab);
-    const bool plain = said.tone == View::Tone::Neutral, updates = m_tab == Tab::Updates;
-    const bool box = updates || m_tab == Tab::Programs || (m_tab == Tab::Computer && (!plain || !said.text.empty())),
-               picture = box && (updates || !plain);
+    const bool plain = said.tone == View::Tone::Neutral;
+    const bool updates = m_tab == Tab::Updates;
+    const bool box = updates || m_tab == Tab::Programs || (m_tab == Tab::Computer && (!plain || !said.text.empty()));
+    const bool picture = box && (updates || !plain);
     show(IDC_DETAIL, box);
     show(IDC_TEXT, box);
     show(IDC_TONE, picture);
@@ -614,7 +623,8 @@ void MainWindow::arrange()
         return;
     }
 
-    const RECT all = m_home[IDC_DETAIL], act = m_home[IDC_ACT];
+    const RECT all = m_home[IDC_DETAIL];
+    const RECT act = m_home[IDC_ACT];
     RECT words = m_home[IDC_TEXT];
 
     if (!picture)
@@ -622,11 +632,12 @@ void MainWindow::arrange()
         words.left = m_home[IDC_TONE].left;
     }
 
-    const int gap = 6,
-              high = int(std::max(act.bottom - act.top, picture ? m_home[IDC_TONE].bottom - m_home[IDC_TONE].top : 0L)),
-              inside = std::max(high, std::min(needed(said.text, words.right - words.left), kMostSaid));
-    const int below = updates && m_contents.hasNotes() ? int(all.bottom - place(IDC_NOTES).top) + gap : 2 * gap,
-              top = int(all.bottom) - below - inside - int(words.top - all.top), down = top - int(all.top);
+    const int gap = 6;
+    const int high = int(std::max(act.bottom - act.top, picture ? m_home[IDC_TONE].bottom - m_home[IDC_TONE].top : 0L));
+    const int inside = std::max(high, std::min(needed(said.text, words.right - words.left), kMostSaid));
+    const int below = updates && m_contents.hasNotes() ? int(all.bottom - place(IDC_NOTES).top) + gap : 2 * gap;
+    const int top = int(all.bottom) - below - inside - int(words.top - all.top);
+    const int down = top - int(all.top);
     put(IDC_DETAIL, { all.left, top, all.right, all.bottom });
     put(IDC_TEXT, { words.left, words.top + down, words.right, words.top + down + inside });
 
@@ -635,7 +646,8 @@ void MainWindow::arrange()
         put(id, { m_home[id].left, m_home[id].top + down, m_home[id].right, m_home[id].bottom + down });
     }
 
-    const int aside = box ? 0 : int(all.right - act.right), lower = box ? down : int(all.bottom - act.bottom);
+    const int aside = box ? 0 : int(all.right - act.right);
+    const int lower = box ? down : int(all.bottom - act.bottom);
     put(IDC_ACT, { act.left + aside, act.top + lower, act.right + aside, act.bottom + lower });
 
     const bool button = m_tab == Tab::Computer && !m_contents.mainButton(m_tab).title.empty();
@@ -887,7 +899,8 @@ void MainWindow::showState()
         m_shelf.showChosen();
     }
 
-    const std::string status = m_contents.status(), place = m_contents.place();
+    const std::string status = m_contents.status();
+    const std::string place = m_contents.place();
     text(IDC_STATUS, status);
     text(IDC_PLACE, place);
     show(IDC_PLACE, !m_contents.isBusy()); // the bars lie there

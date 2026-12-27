@@ -1,5 +1,6 @@
 #include "updraft/uds/SystemFolders.h"
 
+#include "Known.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -12,13 +13,6 @@ using base::Text;
 
 namespace
 {
-
-// "*" is any one name. `whole`: everything below is the system's too.
-struct Known
-{
-    const char* path;
-    bool whole = false;
-};
 
 constexpr Known kKnown[] =
 {
@@ -282,7 +276,9 @@ constexpr Known kKnown[] =
     },
 };
 
-bool sameName(const std::string& known, const std::string& name)
+}
+
+bool SystemFolders::sameName(const std::string& known, const std::string& name)
 {
     if (known == "*:")
     {
@@ -291,8 +287,6 @@ bool sameName(const std::string& known, const std::string& name)
 
     return known == "*" || known == name;
 }
-
-} // namespace
 
 bool SystemFolders::isOne(std::string_view path)
 {
@@ -312,35 +306,36 @@ bool SystemFolders::isOne(std::string_view path)
         return true;
     }
 
-    return std::any_of(std::begin(kKnown), std::end(kKnown),
-                       [&](const Known& k)
-                       {
-                           std::vector<std::string> known;
+    const auto matches = [&](const Known& k)
+    {
+        std::vector<std::string> known;
 
-                           for (std::string& p : Text::split(k.path, '/'))
-                           {
-                               if (!p.empty())
-                               {
-                                   known.push_back(std::move(p));
-                               }
-                           }
+        for (std::string& p : Text::split(k.path, '/'))
+        {
+            if (!p.empty())
+            {
+                known.push_back(std::move(p));
+            }
+        }
 
-                           if (parts.size() > known.size() && !k.whole)
-                           {
-                               return false;
-                           }
+        if (parts.size() > known.size() && !k.whole)
+        {
+            return false;
+        }
 
-                           const std::size_t n = std::min(parts.size(), known.size());
-                           for (std::size_t i = 0; i < n; ++i)
-                           {
-                               if (!sameName(known[i], parts[i]))
-                               {
-                                   return false;
-                               }
-                           }
+        const std::size_t n = std::min(parts.size(), known.size());
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            if (!sameName(known[i], parts[i]))
+            {
+                return false;
+            }
+        }
 
-                           return true;
-                       });
+        return true;
+    };
+
+    return std::any_of(std::begin(kKnown), std::end(kKnown), matches);
 }
 
 } // namespace updraft::uds

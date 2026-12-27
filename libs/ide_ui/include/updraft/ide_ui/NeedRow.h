@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NeedRow.h                                                                           |
+// | Description: One thing a computer needs, as a line of the form: a system, a size, a runtime or a |
+// |              program.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ide_ui/Export.h"
 
@@ -7,7 +14,8 @@
 namespace updraft::ide_ui
 {
 
-// One thing a computer needs, as a line of the form: a system, a size, a runtime or a program. NeedsForm fills and judges it.
+// One thing a computer needs, as a line of the form: a system, a size, a runtime or a program. NeedsForm fills and
+// judges it.
 class UPDRAFT_IDE_UI_EXPORT NeedRow : public QObject
 {
     Q_OBJECT
@@ -28,8 +36,11 @@ class UPDRAFT_IDE_UI_EXPORT NeedRow : public QObject
 public:
     struct Kind
     {
-        QString id, title, example;
-        bool named = false, measured = true;
+        QString id;
+        QString title;
+        QString example;
+        bool named = false;
+        bool measured = true;
     };
 
     NeedRow(Kind kind, QObject* parent)
@@ -93,8 +104,14 @@ signals:
 private:
     Kind m_kind;
     int m_index = -1;
-    bool m_on = false, m_editable = true;
-    QString m_name, m_least, m_wasName, m_wasLeast, m_nameProblem, m_leastProblem;
+    bool m_on = false;
+    bool m_editable = true;
+    QString m_name;
+    QString m_least;
+    QString m_wasName;
+    QString m_wasLeast;
+    QString m_nameProblem;
+    QString m_leastProblem;
 };
 
 } // namespace updraft::ide_ui

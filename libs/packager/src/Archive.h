@@ -1,4 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Archive.h                                                                           |
+// | Description: Unpacks archives with the system's own tools and finds links that lead outside.     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "Unpacker.h"
 // Unpacks archives with the system's own tools.
 
 #include <functional>
@@ -20,6 +27,9 @@ public:
     static std::string contents(std::string folder);
     // A link that leads out of `folder`; "" when none does.
     static std::string strayLink(const std::string& folder);
+
+private:
+    static Unpacker unpackerFor(const std::string& file, const std::string& folder);
 };
 
 } // namespace updraft::packager

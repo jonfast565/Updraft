@@ -1,45 +1,25 @@
 #include "updraft/publish/ManifestBuilder.h"
 
-#include "updraft/base/Crypto.h"
+#include "Measured.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
+#include "updraft/model/DocumentKind.h"
+#include "updraft/model/Manifest.h"
+#include "updraft/model/Signature.h"
 #include "updraft/model/Signatures.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
+#include "updraft/publish/BuiltManifest.h"
+#include "updraft/publish/ExternalInput.h"
+#include "updraft/publish/ManifestInput.h"
 
 namespace updraft::publish
 {
 
 using base::Json;
 using Kind = base::Error::Kind;
-
-namespace
-{
-
-// A file's size and lower-case SHA-256, streamed.
-struct Measured
-{
-    std::int64_t size = 0;
-    std::string sha256;
-
-    static std::optional<Measured> of(const std::string& path)
-    {
-        Measured m;
-        const auto digest = base::Sha256::file(path, &m.size);
-
-        if (!digest)
-        {
-            return std::nullopt;
-        }
-
-        m.sha256 = base::Crypto::toHex(*digest);
-        return m;
-    }
-};
-
-} // namespace
 
 std::string ManifestBuilder::unreadable(const std::string& path)
 {

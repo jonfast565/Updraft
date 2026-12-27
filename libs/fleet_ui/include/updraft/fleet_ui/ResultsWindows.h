@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ResultsWindows.h                                                                    |
+// | Description: The Qt Quick windows with results (qml/ResultsMain.qml): takes over what            |
+// |              ResultsDesk opens.                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ResultsBoard.h"
 #include "updraft/fleet_ui/ResultsDesk.h"
 
 #include <QQuickWindow>
+#include <QSettings>
 
 #include <memory>
 #include <vector>
@@ -10,7 +18,8 @@
 namespace updraft::fleet_ui
 {
 
-// The Qt Quick windows with results (qml/ResultsMain.qml): takes over what ResultsDesk opens. One that is closed is gone.
+// The Qt Quick windows with results (qml/ResultsMain.qml): takes over what ResultsDesk opens. One that is closed is
+// gone.
 class UPDRAFT_FLEET_UI_EXPORT ResultsWindows : public QObject
 {
     Q_OBJECT

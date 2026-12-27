@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/MacroForm.h"
+
 #include "updraft/base/Fs.h"
+#include "updraft/fleet/Keys.h"
 
 #include <QFileDialog>
 #include <QLocale>
@@ -27,7 +29,9 @@ constexpr MouseButton kButtons[] =
 };
 constexpr double kPercent = 100; // positions are said in percent of the display
 
-QString capital(QString s)
+} // namespace
+
+QString MacroForm::capital(QString s)
 {
     if (!s.isEmpty())
     {
@@ -37,44 +41,150 @@ QString capital(QString s)
     return s;
 }
 
-QString keyName(std::uint16_t usage)
+QString MacroForm::keyName(std::uint16_t usage)
 {
     return capital(QString::fromStdString(Keys::name(usage)));
 }
 
-QString plain(double v)
+QString MacroForm::plain(double v)
 {
     return QString::number(std::round(v * 100) / 100, 'g', 12);
 }
-
-} // namespace
 
 const std::vector<MacroForm::Field>& MacroForm::fieldsOf(Kind kind)
 {
     using S = MacroStep;
 
-    static const std::vector<Field> none,
-        move
+    static const std::vector<Field> none;
+
+    static const std::vector<Field> move
+    {
         {
-            { "x", QT_TR_NOOP("Across"), "%", Number::Position, kPercent, &S::x, nullptr },
-            { "y", QT_TR_NOOP("Down"), "%", Number::Position, kPercent, &S::y, nullptr },
-            { "ms", QT_TR_NOOP("Takes"), "ms", Number::Duration, 1, nullptr, &S::ms }
+            "x",
+            QT_TR_NOOP("Across"),
+            "%",
+            Number::Position,
+            kPercent,
+            &S::x,
+            nullptr
         },
-        click{ { "count", QT_TR_NOOP("Clicks"), "", Number::Clicks, 1, nullptr, &S::count } },
-        wait{ { "ms", QT_TR_NOOP("For"), "ms", Number::Wait, 1, nullptr, &S::ms } },
-        scroll
         {
-            { "dx", QT_TR_NOOP("Right"), QT_TR_NOOP("lines"), Number::Lines, 1, nullptr, &S::dx },
-            { "dy", QT_TR_NOOP("Down"), QT_TR_NOOP("lines"), Number::Lines, 1, nullptr, &S::dy }
+            "y",
+            QT_TR_NOOP("Down"),
+            "%",
+            Number::Position,
+            kPercent,
+            &S::y,
+            nullptr
         },
-        drag
         {
-            { "x", QT_TR_NOOP("From across"), "%", Number::Position, kPercent, &S::x, nullptr },
-            { "y", QT_TR_NOOP("From down"), "%", Number::Position, kPercent, &S::y, nullptr },
-            { "toX", QT_TR_NOOP("To across"), "%", Number::Position, kPercent, &S::toX, nullptr },
-            { "toY", QT_TR_NOOP("To down"), "%", Number::Position, kPercent, &S::toY, nullptr },
-            { "ms", QT_TR_NOOP("Takes"), "ms", Number::Duration, 1, nullptr, &S::ms }
-        };
+            "ms",
+            QT_TR_NOOP("Takes"),
+            "ms",
+            Number::Duration,
+            1,
+            nullptr,
+            &S::ms
+        }
+    };
+
+    static const std::vector<Field> click
+    {
+        {
+            "count",
+            QT_TR_NOOP("Clicks"),
+            "",
+            Number::Clicks,
+            1,
+            nullptr,
+            &S::count
+        }
+    };
+
+    static const std::vector<Field> wait
+    {
+        {
+            "ms",
+            QT_TR_NOOP("For"),
+            "ms",
+            Number::Wait,
+            1,
+            nullptr,
+            &S::ms
+        }
+    };
+
+    static const std::vector<Field> scroll
+    {
+        {
+            "dx",
+            QT_TR_NOOP("Right"),
+            QT_TR_NOOP("lines"),
+            Number::Lines,
+            1,
+            nullptr,
+            &S::dx
+        },
+        {
+            "dy",
+            QT_TR_NOOP("Down"),
+            QT_TR_NOOP("lines"),
+            Number::Lines,
+            1,
+            nullptr,
+            &S::dy
+        }
+    };
+
+    static const std::vector<Field> drag
+    {
+        {
+            "x",
+            QT_TR_NOOP("From across"),
+            "%",
+            Number::Position,
+            kPercent,
+            &S::x,
+            nullptr
+        },
+        {
+            "y",
+            QT_TR_NOOP("From down"),
+            "%",
+            Number::Position,
+            kPercent,
+            &S::y,
+            nullptr
+        },
+        {
+            "toX",
+            QT_TR_NOOP("To across"),
+            "%",
+            Number::Position,
+            kPercent,
+            &S::toX,
+            nullptr
+        },
+        {
+            "toY",
+            QT_TR_NOOP("To down"),
+            "%",
+            Number::Position,
+            kPercent,
+            &S::toY,
+            nullptr
+        },
+        {
+            "ms",
+            QT_TR_NOOP("Takes"),
+            "ms",
+            Number::Duration,
+            1,
+            nullptr,
+            &S::ms
+        }
+    };
+
     switch (kind)
     {
     case Kind::Move:
@@ -143,8 +253,6 @@ QStringList MacroForm::modifiers()
 
     return out;
 }
-
-// ---------- the whole
 
 void MacroForm::load(const Macro& m)
 {
@@ -234,12 +342,13 @@ std::optional<double> MacroForm::number(const QString& text, Number rule, double
 bool MacroForm::numbersHold(const Step& s)
 {
     const auto& fields = fieldsOf(s.step.kind);
-    return std::all_of(fields.begin(), fields.end(),
-                       [&](const Field& f)
-                       {
-                           const auto t = s.typed.constFind(QLatin1String(f.name));
-                           return t == s.typed.constEnd() || number(*t, f.rule, f.scale);
-                       });
+    const auto matches = [&](const Field& f)
+    {
+        const auto t = s.typed.constFind(QLatin1String(f.name));
+        return t == s.typed.constEnd() || number(*t, f.rule, f.scale);
+    };
+
+    return std::ranges::all_of(fields, matches);
 }
 
 QString MacroForm::problemOf(const Step& s) const
@@ -308,11 +417,12 @@ void MacroForm::edited()
         plainSteps.push_back(s.step);
     }
 
-    const bool complete = std::all_of(m_steps.begin(), m_steps.end(),
-                                      [this](const Step& s)
-                                      {
-                                          return problemOf(s).isEmpty();
-                                      });
+    const auto matches = [this](const Step& s)
+    {
+        return problemOf(s).isEmpty();
+    };
+
+    const bool complete = std::ranges::all_of(m_steps, matches);
     const auto held = complete ? Macro::heldWrongly(plainSteps) : std::nullopt;
     QList<QVariantMap> rows;
 
@@ -358,15 +468,14 @@ void MacroForm::edited()
     emit changed();
 }
 
-// ---------- the chosen step
-
 int MacroForm::at() const
 {
-    const auto it = std::find_if(m_steps.begin(), m_steps.end(),
-                                 [this](const Step& s)
-                                 {
-                                     return s.key == m_chosen;
-                                 });
+    const auto hasKey = [this](const Step& s)
+    {
+        return s.key == m_chosen;
+    };
+
+    const auto it = std::ranges::find_if(m_steps, hasKey);
     return m_chosen.isEmpty() || it == m_steps.end() ? -1 : int(it - m_steps.begin());
 }
 
@@ -434,11 +543,12 @@ void MacroForm::setNumber(const QString& field, const QString& text)
     }
 
     const auto& fields = fieldsOf(s->step.kind);
-    const auto f = std::find_if(fields.begin(), fields.end(),
-                                [&](const Field& x)
-                                {
-                                    return field == QLatin1String(x.name);
-                                });
+    const auto matches = [&](const Field& x)
+    {
+        return field == QLatin1String(x.name);
+    };
+
+    const auto f = std::ranges::find_if(fields, matches);
 
     if (f == fields.end())
     {
@@ -501,7 +611,7 @@ void MacroForm::setText(const QString& text)
 int MacroForm::keyAt() const
 {
     const auto all = Keys::all();
-    const auto it = now() ? std::find(all.begin(), all.end(), now()->step.keys.key) : all.end();
+    const auto it = now() ? std::ranges::find(all, now()->step.keys.key) : all.end();
     return it == all.end() ? -1 : int(it - all.begin());
 }
 
@@ -532,7 +642,7 @@ QList<int> MacroForm::held() const
     const auto& m = now()->step.keys.modifiers;
     for (int i = 0; i < int(std::size(kModifiers)); ++i)
     {
-        if (std::find(m.begin(), m.end(), kModifiers[i]) != m.end())
+        if (std::ranges::find(m, kModifiers[i]) != m.end())
         {
             out << i;
         }
@@ -641,8 +751,6 @@ QString MacroForm::words(const MacroStep& s)
     return {};
 }
 
-// ---------- the list
-
 void MacroForm::add(int kind)
 {
     if (kind < Move || kind > Drag || !whyNotAdd().isEmpty())
@@ -697,7 +805,8 @@ void MacroForm::remove()
 
 void MacroForm::move(int by)
 {
-    const int from = at(), to = from + by;
+    const int from = at();
+    const int to = from + by;
 
     if (from < 0 || to < 0 || to >= int(m_steps.size()))
     {
@@ -709,8 +818,6 @@ void MacroForm::move(int by)
     m_steps.insert(m_steps.begin() + to, std::move(s));
     edited();
 }
-
-// ---------- files
 
 void MacroForm::open()
 {

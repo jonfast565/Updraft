@@ -5,7 +5,8 @@ namespace updraft::fleet_ui
 
 double SentCommand::failureRate(const QJsonObject& c, int* answers)
 {
-    const int ok = c.value(u"applied").toInt(), bad = c.value(u"failed").toInt();
+    const int ok = c.value(u"applied").toInt();
+    const int bad = c.value(u"failed").toInt();
 
     if (answers)
     {
@@ -24,7 +25,8 @@ bool SentCommand::tripped(const QJsonObject& c)
 
 QString SentCommand::describe(const QJsonObject& c)
 {
-    const QString action = c.value(u"action").toString(), product = c.value(u"product").toString();
+    const QString action = c.value(u"action").toString();
+    const QString product = c.value(u"product").toString();
 
     if (action == u"install")
     {

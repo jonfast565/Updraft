@@ -4,7 +4,9 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/CarriedProof.h"
+#include "updraft/model/Right.h"
 #include "updraft/model/RootChain.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/model/TrustFile.h"
 
 #include <algorithm>
@@ -55,11 +57,12 @@ bool ActivationServer::start(std::string* err)
     ho.port = m_opt.port;
     ho.tlsCert = m_opt.tlsCert;
     ho.tlsKey = m_opt.tlsKey;
-    m_server = std::make_unique<HttpServer>(ho,
-                                            [this](const ResponderPtr& s, const Request& r)
-                                            {
-                                                handle(s, r);
-                                            });
+    const auto l1 = [this](const ResponderPtr& s, const Request& r)
+    {
+        handle(s, r);
+    };
+
+    m_server = std::make_unique<HttpServer>(ho, l1);
 
     if (!m_server->start(err))
     {
@@ -67,11 +70,12 @@ bool ActivationServer::start(std::string* err)
         return false;
     }
 
-    m_timerThread = std::thread(
-        [this]
-        {
-            m_timers.run();
-        });
+    const auto work = [this]
+    {
+        m_timers.run();
+    };
+
+    m_timerThread = std::thread(work);
     return true;
 }
 
@@ -118,8 +122,6 @@ void ActivationServer::handle(const ResponderPtr& s, const Request& r)
     reply(s, 404, message(false, "not found"));
 }
 
-// ---------- the installers' endpoints ----------
-
 // True when the fault answered (or dropped) the request itself.
 bool ActivationServer::applyFault(Fault f, const ResponderPtr& s, const Request& r)
 {
@@ -139,16 +141,17 @@ bool ActivationServer::applyFault(Fault f, const ResponderPtr& s, const Request&
         m_timers.post(
             [this, s, r, ms = m_faultMs]
             {
-                m_timers.after(std::chrono::milliseconds(ms),
-                               [this, s, r]
-                               {
-                                   std::lock_guard lock(m_lock);
+                auto callback = [this, s, r]
+                {
+                    std::lock_guard lock(m_lock);
 
-                                   if (s->connected())
-                                   {
-                                       activate(s, r, false);
-                                   }
-                               });
+                    if (s->connected())
+                    {
+                        activate(s, r, false);
+                    }
+                };
+
+                m_timers.after(std::chrono::milliseconds(ms), std::move(callback));
             });
         return true;
     default:
@@ -183,8 +186,9 @@ void ActivationServer::activate(const ResponderPtr& s, const Request& r, bool wi
 
 void ActivationServer::grant(const ResponderPtr& s, const Json& req, Fault fault)
 {
-    const std::string nonce = req["nonce"].asString(), machine = req["machine_id"].asString(),
-                      product = req["product"].asString();
+    const std::string nonce = req["nonce"].asString();
+    const std::string machine = req["machine_id"].asString();
+    const std::string product = req["product"].asString();
     const auto answer = [&](bool approved, const std::string& text, const Json& values = {})
     {
         Json o = message(approved, text).set("nonce", nonce);
@@ -217,11 +221,12 @@ void ActivationServer::grant(const ResponderPtr& s, const Json& req, Fault fault
         return answer(false, "This license key expired on " + k.expires + ".");
     }
 
-    const bool known = std::any_of(k.activations.begin(), k.activations.end(),
-                                   [&](const Activation& a)
-                                   {
-                                       return a.machine == machine;
-                                   });
+    const auto hasMachine = [&](const Activation& a)
+    {
+        return a.machine == machine;
+    };
+
+    const bool known = std::ranges::any_of(k.activations, hasMachine);
 
     if (!known && int(k.activations.size()) >= k.seats)
     {
@@ -269,8 +274,8 @@ void ActivationServer::deactivate(const ResponderPtr& s, const Request& r)
     }
 
     const auto req = object(r.body);
-    const std::string nonce = req ? (*req)["nonce"].asString() : "",
-                      hash = req ? Text::lower((*req)["key_sha256"].asString()) : "";
+    const std::string nonce = req ? (*req)["nonce"].asString() : "";
+    const std::string hash = req ? Text::lower((*req)["key_sha256"].asString()) : "";
     const std::string machine = req ? (*req)["machine_id"].asString() : "";
 
     if (!req || hash.empty() || machine.empty() || nonce.empty())
@@ -285,11 +290,12 @@ void ActivationServer::deactivate(const ResponderPtr& s, const Request& r)
             continue;
         }
 
-        const auto removed = std::erase_if(k.activations,
-                                           [&](const Activation& a)
-                                           {
-                                               return a.machine == machine;
-                                           });
+        const auto hasMachine = [&](const Activation& a)
+        {
+            return a.machine == machine;
+        };
+
+        const auto removed = std::erase_if(k.activations, hasMachine);
 
         if (removed)
         {
@@ -302,8 +308,6 @@ void ActivationServer::deactivate(const ResponderPtr& s, const Request& r)
 
     reply(s, 200, message(false, "This license key is not valid.").set("nonce", nonce), true);
 }
-
-// ---------- admin / test API ----------
 
 void ActivationServer::admin(const ResponderPtr& s, const Request& r)
 {
@@ -491,7 +495,8 @@ void ActivationServer::addKey(const ResponderPtr& s, const Request& r)
 
 void ActivationServer::adminActivations(const ResponderPtr& s, const Request& r, const Parts& parts)
 {
-    const std::string &key = parts[2], &machine = parts[3];
+    const std::string& key = parts[2];
+    const std::string& machine = parts[3];
 
     if (r.method == "GET")
     {
@@ -526,16 +531,15 @@ void ActivationServer::adminActivations(const ResponderPtr& s, const Request& r,
         return reply(s, 404, message(false, "no such key"));
     }
 
-    const auto removed = std::erase_if(it->second.activations,
-                                       [&](const Activation& a)
-                                       {
-                                           return machine.empty() || a.machine == machine;
-                                       });
+    const auto matches = [&](const Activation& a)
+    {
+        return machine.empty() || a.machine == machine;
+    };
+
+    const auto removed = std::erase_if(it->second.activations, matches);
     save();
     reply(s, 200, Json().set("ok", true).set("removed", int(removed)));
 }
-
-// ---------- HTTP ----------
 
 void ActivationServer::reply(const ResponderPtr& s, int status, const Json& body, bool sign)
 {
@@ -548,8 +552,8 @@ void ActivationServer::reply(const ResponderPtr& s, int status, const Json& body
 std::string ActivationServer::proven(const std::string& text, const std::string& key) const
 {
     using updraft::base::Fs;
-    const auto json = Fs::readFile(m_opt.trustFile, updraft::TrustFile::kMaxBytes),
-               sig = Fs::readFile(m_opt.trustFile + ".sig", updraft::Signatures::kMaxBytes);
+    const auto json = Fs::readFile(m_opt.trustFile, updraft::TrustFile::kMaxBytes);
+    const auto sig = Fs::readFile(m_opt.trustFile + ".sig", updraft::Signatures::kMaxBytes);
     const auto roots = Fs::readFile(updraft::RootChain::beside(m_opt.trustFile), updraft::RootChain::kMaxBytes);
     return CarriedProof::make(DocumentKind::Activation, text, key,
                               { json.value_or(""), sig.value_or(""), roots.value_or("") });

@@ -10,16 +10,6 @@ namespace updraft::sealed
 namespace
 {
 
-const unsigned char* u(std::string_view s)
-{
-    return reinterpret_cast<const unsigned char*>(s.data());
-}
-
-unsigned char* u(std::string& s)
-{
-    return reinterpret_cast<unsigned char*>(s.data());
-}
-
 bool sodiumReady() // this library may have its own copy of libsodium (see Channel.cpp)
 {
     static const bool ok = sodium_init() >= 0;
@@ -29,6 +19,16 @@ bool sodiumReady() // this library may have its own copy of libsodium (see Chann
 constexpr std::string_view kPurpose = "updraft sealed box v1";
 
 } // namespace
+
+const unsigned char* SealedBox::u(std::string_view s)
+{
+    return reinterpret_cast<const unsigned char*>(s.data());
+}
+
+unsigned char* SealedBox::u(std::string& s)
+{
+    return reinterpret_cast<unsigned char*>(s.data());
+}
 
 SealedBox::Keys::~Keys()
 {

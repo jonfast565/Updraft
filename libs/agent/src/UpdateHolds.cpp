@@ -55,7 +55,7 @@ void UpdateHolds::hold(const Packages& p)
     m_until = p.until;
 
     const std::string start = startFor(p.until);
-    if (std::find(m_written.begin(), m_written.end(), start) == m_written.end())
+    if (std::ranges::find(m_written, start) == m_written.end())
     {
         m_written.push_back(start);
     }
@@ -123,11 +123,12 @@ void UpdateHolds::undo(const UpdateHolds& before)
 
 void UpdateHolds::settled()
 {
-    std::erase_if(m_kbs,
-                  [](const auto& e)
-                  {
-                      return e.second.empty();
-                  });
+    const auto matches = [](const auto& e)
+    {
+        return e.second.empty();
+    };
+
+    std::erase_if(m_kbs, matches);
 
     if (m_until.empty())
     {
@@ -248,7 +249,8 @@ std::string UpdateHolds::dump() const
         return {};
     }
 
-    Json kbs = Json::Object{}, written = Json::Array{};
+    Json kbs = Json::Object{};
+    Json written = Json::Array{};
 
     for (const auto& [kb, until] : m_kbs)
     {

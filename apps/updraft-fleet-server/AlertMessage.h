@@ -1,20 +1,30 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AlertMessage.h                                                                      |
+// | Description: One message about everything that is new for a receiver: so a failure of the        |
+// |              network is one mail, not one per machine.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AlertStore.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/JsonParseOptions.h"
 #include "updraft/mail/Message.h"
 
 #include <functional>
 #include <string>
 #include <vector>
 
-// One message about everything that is new for a receiver: so a failure of the network is one mail, not one per machine.
+// One message about everything that is new for a receiver: so a failure of the network is one mail, not one per
+// machine.
 class AlertMessage
 {
 public:
     struct Line
     {
         AlertStore::Alert alert;
-        std::string title, machine;
+        std::string title;
+        std::string machine;
     }; // as a person reads them
 
     AlertMessage(std::vector<Line> lines, std::size_t open)

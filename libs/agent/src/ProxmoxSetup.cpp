@@ -1,12 +1,14 @@
 #include "updraft/agent/ProxmoxSetup.h"
 
+#include "Role.h"
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/boot_net/Ipv4.h"
 #include "updraft/agent/ProxmoxApi.h"
 #include "updraft/agent/ProxmoxHost.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
+#include "updraft/boot_net/Ipv4.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -23,32 +25,29 @@ namespace
 {
 
 constexpr const char* kPlaceholder = "agent@pve!updraft=placeholder";
-
-// The rights docs/vms.md lists: VMs in the pool, disks on the storage, cards on the bridge, nothing else.
-struct Role
-{
-    const char *name, *rights;
-};
-
 constexpr Role kVms
 {
     "UpdraftVms",
     "VM.Allocate VM.Audit VM.Clone VM.Config.CPU VM.Config.Disk VM.Config.HWType VM.Config.Memory "
     "VM.Config.Network VM.Config.Options VM.PowerMgmt"
 };
+
 constexpr Role kStore
 {
     "UpdraftStore",
     "Datastore.AllocateSpace"
 };
+
 constexpr Role kNet
 {
     "UpdraftNet",
     "SDN.Use"
 };
 
+}
+
 // A guest's end of a card, as Proxmox names them; anything else on a bridge leads out of this machine.
-bool guestPort(const std::string& name)
+bool ProxmoxSetup::guestPort(const std::string& name)
 {
     const auto starts = [&](const char* p)
     {
@@ -58,7 +57,7 @@ bool guestPort(const std::string& name)
     return starts("tap") || starts("veth") || starts("fwpr") || starts("fwln");
 }
 
-std::string failure(const std::string& what, const base::Process::Outcome& o)
+std::string ProxmoxSetup::failure(const std::string& what, const base::Process::Outcome& o)
 {
     const std::string said = Text::trimmed(o.errorOutput.empty() ? o.output : o.errorOutput);
     return what + ": " +
@@ -67,18 +66,18 @@ std::string failure(const std::string& what, const base::Process::Outcome& o)
                              : Text::leftUtf16(Text::sanitizeUtf8(said), 300));
 }
 
-std::optional<std::string> small(const std::string& file)
+std::optional<std::string> ProxmoxSetup::small(const std::string& file)
 {
     return Fs::readFile(file, 1 << 20);
 }
 
-bool isBridgeName(const std::string& s)
+bool ProxmoxSetup::isBridgeName(const std::string& s)
 {
     return !s.empty() && s.size() <= 15 && !Text::contains(s, ":") && ProxmoxHost::validNetwork(s);
 }
 
 // The IPv4 name servers this server uses, for the machines behind it.
-Json nameServers(const std::string& file)
+Json ProxmoxSetup::nameServers(const std::string& file)
 {
     Json out = Json::Array{};
 
@@ -99,8 +98,6 @@ Json nameServers(const std::string& file)
     return out;
 }
 
-} // namespace
-
 std::optional<ProxmoxSetup::Subnet> ProxmoxSetup::subnetFrom(const std::string& address)
 {
     const std::size_t slash = address.find('/');
@@ -118,7 +115,10 @@ std::optional<ProxmoxSetup::Subnet> ProxmoxSetup::subnetFrom(const std::string& 
         return std::nullopt;
     }
 
-    const std::uint32_t a = *own, mask = ~std::uint32_t(0) << (32 - bits), net = a & mask, last = net | ~mask;
+    const std::uint32_t a = *own;
+    const std::uint32_t mask = ~std::uint32_t(0) << (32 - bits);
+    const std::uint32_t net = a & mask;
+    const std::uint32_t last = net | ~mask;
 
     const bool isPrivate = (a >> 24) == 10 || (a >> 20) == 0xac1 || (a >> 16) == 0xc0a8;
     if (!isPrivate || a == net || a == last)
@@ -406,7 +406,9 @@ std::string ProxmoxSetup::checkNetboot()
 
     struct Known
     {
-        const char *key, *file, *name;
+        const char* key;
+        const char* file;
+        const char* name;
     };
 
     for (const Known& k :
@@ -438,11 +440,12 @@ std::string ProxmoxSetup::checkNetboot()
          })
     {
         const std::string from = m_opt.loaders + "/" + k.file;
-        const bool have = std::any_of(m_loaders.begin(), m_loaders.end(),
-                                      [&](const Loader& l)
-                                      {
-                                          return l.key == k.key;
-                                      });
+        const auto hasKey = [&](const Loader& l)
+        {
+            return l.key == k.key;
+        };
+
+        const bool have = std::ranges::any_of(m_loaders, hasKey);
         const auto digest = have ? std::nullopt : base::Sha256::file(from);
         if (digest)
         {
@@ -502,11 +505,12 @@ bool ProxmoxSetup::lists(const std::vector<std::string>& args, const char* key, 
         return false;
     }
 
-    return std::any_of(list->array().begin(), list->array().end(),
-                       [&](const Json& e)
-                       {
-                           return e[key].asString() == value;
-                       });
+    const auto matches = [&](const Json& e)
+    {
+        return e[key].asString() == value;
+    };
+
+    return std::any_of(list->array().begin(), list->array().end(), matches);
 }
 
 std::string ProxmoxSetup::change(const std::string& program, const std::vector<std::string>& args, std::string* output)
@@ -631,7 +635,8 @@ std::string ProxmoxSetup::makeRights()
 
 std::string ProxmoxSetup::makeToken(std::string* token)
 {
-    std::string why, out;
+    std::string why;
+    std::string out;
 
     if (m_opt.newToken && lists({ "user", "list" }, "userid", kUser, &why) &&
         lists({ "user", "token", "list", kUser }, "tokenid", kTokenName, &why))
@@ -666,7 +671,9 @@ std::string ProxmoxSetup::makeToken(std::string* token)
 
 Json ProxmoxSetup::merged(const std::string& token) const
 {
-    Json out = m_config, vms = m_config["vms"], server;
+    Json out = m_config;
+    Json vms = m_config["vms"];
+    Json server;
     server.set("url", m_url)
         .set("node", m_node)
         .set("storage", m_opt.storage)
@@ -680,16 +687,18 @@ Json ProxmoxSetup::merged(const std::string& token) const
 
     Json on = vms["hypervisors"].isArray() ? vms["hypervisors"] : Json(Json::Array{});
 
-    if (std::none_of(on.array().begin(), on.array().end(),
-                     [](const Json& h)
-                     {
-                         return h.asString() == "proxmox";
-                     }))
+    const auto hasAsString = [](const Json& h)
+    {
+        return h.asString() == "proxmox";
+    };
+
+    if (std::none_of(on.array().begin(), on.array().end(), hasAsString))
     {
         on.push("proxmox");
     }
 
-    Json networks = vms["networks"], network = networks[m_opt.network];
+    Json networks = vms["networks"];
+    Json network = networks[m_opt.network];
     networks.set(m_opt.network, network.set("proxmox", m_opt.bridge));
     out.set("vms", vms.set("enabled", true).set("hypervisors", on).set("networks", networks).set("proxmox", server));
 
@@ -710,7 +719,8 @@ Json ProxmoxSetup::merged(const std::string& token) const
 
 Json ProxmoxSetup::netbootPart() const
 {
-    Json n = m_config["netboot"], ipxe = n["ipxe"];
+    Json n = m_config["netboot"];
+    Json ipxe = n["ipxe"];
 
     for (const Loader& l : m_loaders)
     {

@@ -1,13 +1,15 @@
-// The software portal's side of the engine: what the catalogue offers this computer, choosing it, removing it and asking for it. The agent has the
-// same in libs/agent/src/Software.cpp, and both follow SoftwareOffer.
+// The software portal's side of the engine: what the catalogue offers this computer, choosing it, removing it and
+// asking for it. The agent has the same in libs/agent/src/Software.cpp, and both follow SoftwareOffer.
 #include "updraft/legacy/Engine.h"
+#include "updraft/legacy/SoftwareStatus.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Setup.h"
 #include "updraft/legacy/SoftwareIcons.h"
+#include "updraft/model/AssignedRecord.h"
 #include "updraft/model/InstallPermit.h"
-#include "updraft/model/MachineSettings.h"
 #include "updraft/model/PolicyTarget.h"
+#include "updraft/model/SettingsKeeper.h"
 
 #include <algorithm>
 #include <chrono>
@@ -18,8 +20,6 @@ namespace updraft::legacy
 using base::Json;
 using base::Text;
 using base::Version;
-
-// ---------- the products from the catalogue ----------
 
 bool Engine::managed(const std::string& id) const
 {
@@ -49,11 +49,12 @@ void Engine::enlist(const std::string& id)
 
 void Engine::delist(const std::string& id)
 {
-    std::erase_if(m_config.products,
-                  [&](const Product& p)
-                  {
-                      return p.chosen && p.name == id;
-                  });
+    const auto matches = [&](const Product& p)
+    {
+        return p.chosen && p.name == id;
+    };
+
+    std::erase_if(m_config.products, matches);
     m_offers.erase(id);
 }
 
@@ -119,8 +120,6 @@ void Engine::dropFailedChoices()
         delist(id);
     }
 }
-
-// ---------- what the fleet puts here ----------
 
 AssignedSoftware::Items Engine::assigned() const
 {
@@ -222,8 +221,6 @@ void Engine::putAssigned(const std::string& id)
     dropFailedChoices();
 }
 
-// ---------- what a grant allows ----------
-
 // "" = this release may be installed. The settings' own products need a grant only for a vendor's installer.
 std::string Engine::grantRefusal(const Artifact& a, const Product& product, bool* settings, For what) const
 {
@@ -277,8 +274,6 @@ InstallPermit::Facts Engine::permitFacts(const Artifact& a, const Product& produ
 
     return f;
 }
-
-// ---------- what a person here may do ----------
 
 SoftwareOffer::Facts Engine::offerFacts(const std::string& id, std::string* version) const
 {
@@ -420,14 +415,16 @@ SoftwareStatus Engine::softwareOf(const std::string& id) const
 
         for (const Catalog::Category& c : m_catalogue->current()->categories)
         {
-            if (c.id == p->category)
+            if (c.id != p->category)
             {
-                s.category = c.name;
+                continue;
+            }
 
-                if (!c.parent.empty())
-                {
-                    s.top = c.parent;
-                }
+            s.category = c.name;
+
+            if (!c.parent.empty())
+            {
+                s.top = c.parent;
             }
         }
     }
@@ -490,8 +487,9 @@ bool Engine::get(const std::string& id, std::string* why)
 
 bool Engine::ask(const std::string& id, const std::string& note, std::string* why)
 {
-    const std::string text = Text::trimmed(Charset::toUtf8(note, m_host.charset())), no = softwareOf(id).request;
+    const std::string text = Text::trimmed(Charset::toUtf8(note, m_host.charset()));
 
+    const std::string no = softwareOf(id).request;
     const bool plain = SoftwareOffer::validNote(text);
     if (!plain || !no.empty())
     {
@@ -511,8 +509,6 @@ bool Engine::ask(const std::string& id, const std::string& note, std::string* wh
     next.report(r.dump());
     return save(std::move(next), why);
 }
-
-// ---------- removing ----------
 
 // What is known without the network: the package's own record, or what its manifest said when it was installed.
 std::string Engine::removalRefusal(const std::string& id, const ProductState& p) const
@@ -547,7 +543,8 @@ bool Engine::remove(const std::string& id, std::string* why)
 
 Commands::Outcome Engine::orderedAway(const fleet::Command& c)
 {
-    std::string version, why;
+    std::string version;
+    std::string why;
 
     const std::string no = SoftwareOffer(offerFacts(c.product, &version)).remove(false);
     if (!no.empty())
@@ -675,7 +672,8 @@ void Engine::tellRemoval(const Product& product, const Version& version, bool ok
     next->report(r.dump());
 }
 
-// The computer stopped while something was being removed. A package's own record says whether it is gone; a vendor's uninstaller leaves none.
+// The computer stopped while something was being removed. A package's own record says whether it is gone; a vendor's
+// uninstaller leaves none.
 void Engine::settleRemoval(const Product& product, const std::string& trouble)
 {
     std::string why;
@@ -690,8 +688,6 @@ void Engine::settleRemoval(const Product& product, const std::string& trouble)
     const std::string end = !package ? "it may be half removed" : trouble.empty() ? "it was put back" : trouble;
     notRemoved(product, "Removing it was interrupted: " + end, &why);
 }
-
-// ---------- reports ----------
 
 Json Engine::softwareReport() const
 {

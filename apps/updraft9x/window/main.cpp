@@ -1,5 +1,5 @@
-// Updraft.exe: the window. updraft9x.exe or updraftnt.exe beside it does the work. "Updraft.exe /tray", as from the StartUp folder,
-// shows only the icon beside the clock.
+// Updraft.exe: the window. updraft9x.exe or updraftnt.exe beside it does the work. "Updraft.exe /tray", as from the
+// StartUp folder, shows only the icon beside the clock.
 #include "MainWindow.h"
 #include "NoRandom.h"
 

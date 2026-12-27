@@ -1,10 +1,20 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ReleaseSource.h                                                                     |
+// | Description: Where an agent finds its signed policy and the releases it names.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Result.h"
 #include "updraft/github/Export.h"
+#include "updraft/github/FetchedFile.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/github/Release.h"
+#include "updraft/github/ReleaseAsset.h"
+#include "updraft/github/RepoRef.h"
 #include "updraft/github/StaticLayout.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/HttpRequest.h"
 
 #include <cstdint>
 #include <functional>
@@ -34,8 +44,8 @@ public:
     // A small asset (manifest.json and its .sig) into memory.
     virtual void fetchAsset(const ReleaseAsset& asset, Done<std::string> cb,
                             std::int64_t maxBytes = 4 * 1024 * 1024) = 0;
-    // A request for DownloadManager (also used to rebuild requests for resumed downloads from a stored URL). Credentials
-    // are only attached when the URL is the source's own origin.
+    // A request for DownloadManager (also used to rebuild requests for resumed downloads from a stored URL).
+    // Credentials are only attached when the URL is the source's own origin.
     virtual io::HttpRequest downloadRequest(const std::string& url) const = 0;
 
     io::HttpRequest downloadRequest(const ReleaseAsset& asset) const { return downloadRequest(asset.apiUrl); }

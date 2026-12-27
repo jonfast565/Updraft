@@ -5,7 +5,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
-#include "Test.h"
+#include "support/Test.h"
 
 #include <algorithm>
 
@@ -66,7 +66,8 @@ std::string changed(const std::string& script, const FormSource::Change& change)
     INFO(change.error);
     REQUIRE(change.ok());
     const std::string out = FormSource::apply(script, change.edits);
-    const auto before = linesOf(script), after = linesOf(out);
+    const auto before = linesOf(script);
+    const auto after = linesOf(out);
     std::size_t at = 0;
 
     auto e = change.edits.begin();

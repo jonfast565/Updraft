@@ -1,18 +1,27 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AgentConfig.h                                                                       |
+// | Description: The agent's configuration as read from the machine's own file.                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/live/Messages.h"
+#include "updraft/agent/Export.h"
 #include "updraft/agent/NearbyConfig.h"
 #include "updraft/agent/NetbootConfig.h"
-#include "updraft/agent/Export.h"
-#include "updraft/agent/Schedule.h"
+#include "updraft/agent/ProductConfig.h"
+#include "updraft/agent/ProxySpec.h"
 #include "updraft/base/AppPaths.h"
-#include "updraft/github/GitHubClient.h"
+#include "updraft/github/GitHubConfig.h"
+#include "updraft/github/RepoRef.h"
+#include "updraft/live/Transport.h"
+#include "updraft/live/Transports.h"
 #include "updraft/model/SystemItems.h"
 #include "updraft/model/UndoRule.h"
 #include "updraft/uds/SystemContext.h"
 
 #include <cstdint>
-#include <optional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,36 +31,10 @@ namespace updraft
 
 using Scope = base::AppPaths::Scope;
 
-}
+} // namespace updraft
 
 namespace updraft::agent
 {
-
-struct UPDRAFT_AGENT_EXPORT ProductConfig
-{
-    std::string name;
-    RepoRef repo; // GitHub repository holding the releases
-    std::string channel = "stable";
-    std::string installDir;      // overrides the script's InstallDir when set
-    std::string tagPrefix = "v"; // release tag = tagPrefix + version
-    std::vector<std::string>
-        healthCheck; // program + args run after an install; non-zero exit triggers an automatic rollback
-    int healthCheckTimeoutMs = 60000;
-    // The updater's own package. The agent does not install it itself: it hands the verified package to `updraft-swap`
-    // and exits. The helper installs it (journaled, not committed), restarts the agent, and commits once the new agent
-    // has stayed up for `selfConfirmMs`; with no confirmation within `selfSwapTimeoutMs` it rolls everything back.
-    // auto: install as soon as the policy says (default); ask: download and verify, then wait for the user to approve
-    // (the tray shows what is new); download-only: the same without notifying anyone. "" = the agent's install_mode.
-    std::string installMode;
-    // When this product may be installed (overrides the agent's install_schedule): the admin's own slot.
-    InstallSchedule installSchedule;
-    bool self = false;
-    // A package product: an OS package (os_packages) the signed policy's "packages" section versions, in place of a
-    // repository's releases. Only name, channel, health_check and install_schedule apply to it. The catalogue has to grant it.
-    std::string package;
-    int selfConfirmMs = 30000;
-    int selfSwapTimeoutMs = 180000;
-};
 
 struct UPDRAFT_AGENT_EXPORT AgentConfig
 {
@@ -84,36 +67,48 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
     {
         std::string url; // https (or http://localhost for tests), normalized; "" = no reports
         bool state =
-            true; // also send a snapshot of this machine (installed, downloaded and waiting, install time) when it changes
+            // also send a snapshot of this machine (installed, downloaded and waiting, install time) when it changes
+            true;
         bool telemetry =
-            false; // also send scalar facts (agent version/uptime, free disk, OS) for the fleet console's compliance rules
+            // also send scalar facts (agent version/uptime, free disk, OS) for the fleet console's compliance rules
+            false;
         bool posture =
-            false; // also send the machine's protection settings (disk encryption, firewall, ...); they show an attacker where to aim
+            // also send the machine's protection settings (disk encryption, firewall, ...); they show an attacker where
+            // to aim
+            false;
         bool disks =
-            false; // also send every local volume with its space, and the health of the disks (DiskReport); volumes have names
+            // also send every local volume with its space, and the health of the disks (DiskReport); volumes have names
+            false;
         bool accounts =
             false; // also send the local accounts: names, who administers, who is locked, last sign-ins (AccountReport)
         bool identify =
-            false; // reports say the label and the host name (otherwise the machine stays a hashed id); on when a machine joins a fleet
+            // reports say the label and the host name (otherwise the machine stays a hashed id); on when a machine
+            // joins a fleet
+            false;
         bool details =
-            false; // make, serial number, addresses, who is signed in (ComputerDetails); without a word of its own as identify
+            // make, serial number, addresses, who is signed in (ComputerDetails); without a word of its own as identify
+            false;
         bool commands =
             false;         // accept signed commands (check-now, pause, install, rollback) from the fleet server's reply
         bool live = false; // with commands: keep a line open to the server, which says when a command waits (WakeLine)
         std::vector<live::Transport> liveTransports = live::Transports::all(); // what the line may use, best first
         bool installLogs =
-            false; // stream each install's log (installer output, the agent's lines about it) to the server; it may name paths
+            // stream each install's log (installer output, the agent's lines about it) to the server; it may name paths
+            false;
         std::string
-            wakeNetwork; // report this machine's hardware addresses, and that it is on this network, so that it can be woken; "" = off
+            // report this machine's hardware addresses, and that it is on this network, so that it can be woken; "" =
+            // off
+            wakeNetwork;
         std::string label;     // admin-chosen display name, sent only with identify
         bool software = false; // which packages of the catalogue were chosen here, and which catalogue this machine has
         bool requests =
             false; // people here may ask for a package: its id, their note and the hashed machine, never who
     } report;
 
-    // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM. Which products may use
-    // one, from which hosts and with which licences is said by each package's grant (model/Catalog.h), signed by a person; without one
-    // none runs, unless without_grant is on. `enabled` is the machine's own no to all of them.
+    // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM.
+    // Which products may use one, from which hosts and with which licences is said by each package's grant
+    // (model/Catalog.h), signed by a person; without one none runs, unless without_grant is on. `enabled` is the
+    // machine's own no to all of them.
     struct ExternalInstallers
     {
         bool enabled = true;
@@ -135,9 +130,10 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         std::vector<std::string> services; // may be restarted; none unless an administrator lists them
         static constexpr std::size_t kMostServices = 32;
         bool help =
-            false; // ask whoever looks after this computer: the note goes to the fleet server, which shows it to people there
-        // Who may become an administrator of this computer without asking anybody, and for how many minutes at most. Works only with
-        // accounts.enabled, and only for accounts of this computer.
+            // ask whoever looks after this computer: the note goes to the fleet server, which shows it to people there
+            false;
+        // Who may become an administrator of this computer without asking anybody, and for how many minutes at most.
+        // Works only with accounts.enabled, and only for accounts of this computer.
         std::map<std::string, int> admin;
         static constexpr std::size_t kMostAdmins = 32;
 
@@ -146,8 +142,9 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
 
     SystemItems systemItems; // how the operating system is to be (SystemKeeper)
 
-    // Scripts sent in signed run-script commands. They run arbitrary code as this agent's user, so they are off until the
-    // machine's owner turns them on and names the interpreters; their output goes to the fleet server, which may hold host data.
+    // Scripts sent in signed run-script commands. They run arbitrary code as this agent's user, so they are off until
+    // the machine's owner turns them on and names the interpreters; their output goes to the fleet server, which may
+    // hold host data.
     struct Scripts
     {
         bool enabled = false;
@@ -156,8 +153,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         int maxOutputKib = 1024; // output past this is not sent (the result says truncated)
     } scripts;
 
-    // Files sent for in signed fetch commands (ISOs, disk images). Off until the owner turns it on and names the hosts; a
-    // command only names the file, its hash and size, never where it goes.
+    // Files sent for in signed fetch commands (ISOs, disk images). Off until the owner turns it on and names the hosts;
+    // a command only names the file, its hash and size, never where it goes.
     struct Downloads
     {
         bool enabled = false;
@@ -169,8 +166,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
     NetbootConfig netboot; // the boot server role (NetbootConfig.h): off by default
     NearbyConfig nearby;   // packages from and for the machines nearby: off by default
 
-    // OS packages (apt, dnf, zypper, brew, winget, pkgman), installed as this agent's user (root for the system package managers). Only those
-    // the catalogue has a grant for.
+    // OS packages (apt, dnf, zypper, brew, winget, pkgman), installed as this agent's user (root for the system package
+    // managers). Only those the catalogue has a grant for.
     struct OsPackages
     {
         bool enabled = true;
@@ -180,8 +177,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         int timeoutMinutes = 30;
     } osPackages;
 
-    // The operating system's own updates (macOS' softwareupdate, Windows Update, a Linux package manager's upgrade), when a
-    // signed command asks for them. It never restarts the machine; that is `restart`.
+    // The operating system's own updates (macOS' softwareupdate, Windows Update, a Linux package manager's upgrade),
+    // when a signed command asks for them. It never restarts the machine; that is `restart`.
     struct OsUpdates
     {
         bool enabled = false;
@@ -190,28 +187,34 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         int maxHoldDays = 35; // the longest one hold may last
     } osUpdates;
 
-    // The hypervisor's guest tools: with auto on, an agent in a VM whose tools are absent installs them. That is the owner's yes to these
-    // few packages: they need no grant.
+    // The hypervisor's guest tools: with auto on, an agent in a VM whose tools are absent installs them. That is the
+    // owner's yes to these few packages: they need no grant.
     struct GuestTools
     {
         bool autoInstall = false;
     } guestTools;
 
-    // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here (the
-    // system agent: only through those reached over the network, since the others run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
+    // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here
+    // (the system agent: only through those reached over the network, since the others run per user). Off until the
+    // owner turns it on; the agent only ever touches VMs it created.
     struct Vms
     {
         bool enabled = false;
         std::vector<std::string> hypervisors; // of fleet::Vms::hypervisors()
         std::string dir;                      // absolute; "" = <state_dir>/vms
         std::map<std::string, std::string>
-            templates; // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx path, a Proxmox VM number, the folder of a QEMU VM the agent made
+            // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx
+            // path, a Proxmox VM number, the folder of a QEMU VM the agent made
+            templates;
 
+        // a disk image to start new VMs from
         struct Image
-        {                             // a disk image to start new VMs from
-            std::string file, format; // absolute path; of DiskImage::knownFormat
-            std::string seed;         // a cloud-init file for the new VM's first start; "" = none
-            std::string proxmox;      // the image as a volume of the Proxmox server, <storage>:import/<file>
+        {
+            // absolute path; of DiskImage::knownFormat
+            std::string file;
+            std::string format;
+            std::string seed;    // a cloud-init file for the new VM's first start; "" = none
+            std::string proxmox; // the image as a volume of the Proxmox server, <storage>:import/<file>
         };
 
         std::map<std::string, Image> images; // owner names
@@ -231,17 +234,24 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         };
 
         std::map<std::string, Network> networks; // owner names
-        int maxVms = 8, maxMemoryMib = 8192, maxDiskGib = 128, maxCpus = 8;
-        // Snapshots of one VM: how many (0 = none may be taken, gone back to or deleted), and the space they may take. A
-        // VM's whole folder, snapshots included, must also stay within maxDiskGib when one is taken.
-        int maxSnapshots = 3, maxSnapshotGib = 32;
-        // Signed vm commands may copy any VM the agent can see, with all the data in it, and start the copy. The original is only read.
+        int maxVms = 8;
+        int maxMemoryMib = 8192;
+        int maxDiskGib = 128;
+        int maxCpus = 8;
+        // Snapshots of one VM: how many (0 = none may be taken, gone back to or deleted), and the space they may take.
+        // A VM's whole folder, snapshots included, must also stay within maxDiskGib when one is taken.
+        int maxSnapshots = 3;
+        int maxSnapshotGib = 32;
+        // Signed vm commands may copy any VM the agent can see, with all the data in it, and start the copy. The
+        // original is only read.
         bool copyAny = false;
         bool pictures = false; // signed collect commands may ask what a VM's screen shows
         std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
         std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
-        std::string virsh = "/usr/bin/virsh", qemuImg; // qemuImg: "" = DiskImage::defaultTool()
-        std::string powershell;                        // "" = Windows' own
+        // qemuImg: "" = DiskImage::defaultTool()
+        std::string virsh = "/usr/bin/virsh";
+        std::string qemuImg;
+        std::string powershell; // "" = Windows' own
         std::string tart = "/opt/homebrew/bin/tart";
         std::string qemu;       // the folder of the qemu-system programs; "" = QemuHost::defaultFolder()
         std::string vboxmanage; // "" = where VirtualBox's installer puts it
@@ -250,7 +260,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         struct Proxmox
         {
             std::string url; // https://<host>:8006
-            std::string node, storage;
+            std::string node;
+            std::string storage;
             std::string pool;   // new VMs go in here, so the token needs rights on nothing else; "" = none
             std::string caFile; // PEM: trust these certificates instead of the system's ("" = the system's)
             std::string token;  // user@realm!name=secret; a secret, never logged
@@ -268,12 +279,16 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         int maxMinutes = 60;  // the longest one session may last
         int maxFps = 60;
         bool unattended =
-            false; // a machine-wide agent: also at the sign-in screen, a locked screen and the system's own prompts, and nobody is asked
+            // a machine-wide agent: also at the sign-in screen, a locked screen and the system's own prompts, and
+            // nobody is asked
+            false;
         bool holdInput =
-            true; // while somebody controls it, the machine's own mouse and keyboard do nothing, where the system lets us
+            // while somebody controls it, the machine's own mouse and keyboard do nothing, where the system lets us
+            true;
     } desktop;
 
-    // A shell as the agent's own account, from signed terminal commands. Off until the owner turns it on, whatever else is on.
+    // A shell as the agent's own account, from signed terminal commands. Off until the owner turns it on, whatever else
+    // is on.
     struct Terminal
     {
         bool enabled = false;
@@ -294,7 +309,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         static int rank(std::string_view l) { return l == "error" ? 0 : l == "warn" || l == "warning" ? 1 : 2; }
     } log;
 
-    // This machine's services, processes and log for the console, from signed manage commands. Off until the owner turns it on.
+    // This machine's services, processes and log for the console, from signed manage commands. Off until the owner
+    // turns it on.
     struct Manage
     {
         bool enabled = false;
@@ -302,8 +318,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         int maxMinutes = 60;
     } manage;
 
-    // Restarting this machine for a signed restart command (machine-wide agents only). When, and how long the person at it may
-    // put it off, is the owner's alone; the command carries neither.
+    // Restarting this machine for a signed restart command (machine-wide agents only). When, and how long the person at
+    // it may put it off, is the owner's alone; the command carries neither.
     struct Restart
     {
         static constexpr int kMaxDeferHours = 7 * 24;
@@ -317,7 +333,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
     bool messagesEnabled = true;
     // Signed commands may lock and unlock local accounts here and say who administers. Off until the owner turns it on.
     bool accountsEnabled = false;
-    // Commands of an automation account (Account::Kind::Automation) run here. Off until the owner turns it on; what they may do has its own switches.
+    // Commands of an automation account (Account::Kind::Automation) run here. Off until the owner turns it on; what
+    // they may do has its own switches.
     bool automationEnabled = false;
 
     // The agent's own updates, from the package `updraft` a person granted (OwnUpdate).
@@ -329,7 +346,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
         int timeoutMs = 180000; // how long the helper waits for that before it puts the old version back
     } ownUpdate;
 
-    // Sending Wake-on-LAN packets to others on report.wake.network for signed wake commands. Off until the owner turns it on.
+    // Sending Wake-on-LAN packets to others on report.wake.network for signed wake commands. Off until the owner turns
+    // it on.
     bool wakeSend = false;
 
     // Files a signed collect command may ask for. It names an entry; which files that means is the owner's alone.
@@ -351,8 +369,9 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
     int jitterPercent = 10;
     int startupDelayMs = 3000;
     MaintenanceWindow maintenanceWindow; // automatic installs only start inside it (manual ones always run)
-    // The admin's install slot ("Sundays at 03:00"): used instead of the maintenance window. The publisher's schedule in the
-    // policy is a floor beneath it, and a time the user picks wins over it. See AgentEngine::installGate for the order.
+    // The admin's install slot ("Sundays at 03:00"): used instead of the maintenance window. The publisher's schedule
+    // in the policy is a floor beneath it, and a time the user picks wins over it. See AgentEngine::installGate for the
+    // order.
     InstallSchedule installSchedule;
     std::string installMode = "auto"; // auto | ask | download-only (per product: ProductConfig::installMode)
     bool deferOnMetered = true;       // no automatic downloads on metered connections

@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        NearbyFetch.h                                                                       |
+// | Description: Asks the owner's nearby machines for one package before the update source is used.  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/io/Timer.h"
 #include "updraft/transfer/DownloadManager.h"
+#include "updraft/transfer/DownloadProgress.h"
 
 #include <cstdint>
 #include <functional>
@@ -13,8 +20,8 @@ namespace updraft::agent
 
 // Asks the owner's nearby machines for one package before the update source is used. The size and hash come from the
 // signed manifest, so a peer can only waste time, and not much: one attempt each, five seconds of silence or a crawl
-// ends it. It is told with this machine's certificate which fleet asks (NearbyPass). No proxy, no redirects, and a .part file of its own, so what a peer sent is
-// never continued from the real source. Scheduler thread only.
+// ends it. It is told with this machine's certificate which fleet asks (NearbyPass). No proxy, no redirects, and a
+// .part file of its own, so what a peer sent is never continued from the real source. Scheduler thread only.
 class UPDRAFT_AGENT_EXPORT NearbyFetch
 {
 public:
@@ -39,7 +46,8 @@ public:
         std::function<void(const std::string& why)> gaveUp; // no peer had it; nothing is left behind
     };
 
-    // The Authorization header of a request for this path; "" = this machine can't show whose it is, and nobody is asked.
+    // The Authorization header of a request for this path; "" = this machine can't show whose it is, and nobody is
+    // asked.
     using Pass = std::function<std::string(const std::string& path)>;
 
     NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::vector<std::string> peers, Pass pass,
@@ -69,7 +77,8 @@ private:
     Package m_package;
     std::size_t m_next = 0; // the peer to ask after this one
     int m_id = 0;           // the running download, 0 = none
-    std::int64_t m_received = 0, m_atLastLook = 0;
+    std::int64_t m_received = 0;
+    std::int64_t m_atLastLook = 0;
     std::string m_why; // what each peer answered
 };
 

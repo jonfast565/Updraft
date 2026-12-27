@@ -37,7 +37,8 @@ QStringList AccountForm::roles()
 QString AccountForm::freshPassword()
 {
     static constexpr std::string_view kLetters = "abcdefghjkmnpqrstuvwxyz23456789";
-    constexpr int kGroups = 4, kEach = 5;
+    constexpr int kGroups = 4;
+    constexpr int kEach = 5;
     QString out;
 
     while (out.size() < kGroups * (kEach + 1) - 1)
@@ -210,39 +211,40 @@ void AccountForm::save()
 
     const QString path =
         fresh() ? QStringLiteral("/admin/accounts") : QStringLiteral("/admin/accounts/%1/password").arg(m_id);
-    m_client->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact),
-                      [this, self = QPointer(this), turn = m_turn,
-                       user = m_user.trimmed().toLower()](int status, const QJsonObject& answer)
-                      {
-                          if (!self)
-                          {
-                              return;
-                          }
+    auto done = [this, self = QPointer(this), turn = m_turn,
+                 user = m_user.trimmed().toLower()](int status, const QJsonObject& answer)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                          if (status == 200)
-                          {
-                              emit saved(user); // the list is read again even when the sheet is gone
-                          }
+        if (status == 200)
+        {
+            emit saved(user); // the list is read again even when the sheet is gone
+        }
 
-                          if (turn != m_turn)
-                          {
-                              return;
-                          }
+        if (turn != m_turn)
+        {
+            return;
+        }
 
-                          m_busy = false;
-                          m_made = status == 200;
+        m_busy = false;
+        m_made = status == 200;
 
-                          if (!m_made)
-                          {
-                              m_refused = ServerReason::text(status, answer.value(u"message").toString());
-                          }
-                          else
-                          {
-                              m_user = user;
-                          }
+        if (!m_made)
+        {
+            m_refused = ServerReason::text(status, answer.value(u"message").toString());
+        }
+        else
+        {
+            m_user = user;
+        }
 
-                          emit changed();
-                      });
+        emit changed();
+    };
+
+    m_client->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(done));
 }
 
 void AccountForm::close()

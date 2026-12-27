@@ -1,5 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        GuiTestNetwork.h                                                                    |
+// | Description: The network an agent under test gets on the Qt loop: Qt's own HTTP, or curl when    |
+// |              the environment asks for it.                                                        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#define UPDRAFT_GUI_TEST_NETWORK
 // The network stack an agent under test gets in a Qt suite, on the Qt loop as the tray app runs it: Qt's
 // QNetworkAccessManager, or curl on io::QtReactor with UPDRAFT_TEST_HTTP=curl. The std suites use
 // tests/support/TestNetwork.h.

@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ListLook.h                                                                          |
+// | Description: The lists with columns, drawn by the program (LVS_OWNERDRAWFIXED): the first list   |
+// |              controls mark only the first cell of the chosen row, and only later ones can be     |
+// |              told otherwise.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <functional>
 #include <string>
@@ -9,8 +17,8 @@
 namespace updraft::win9x
 {
 
-// The lists with columns, drawn by the program (LVS_OWNERDRAWFIXED): the first list controls mark only the first cell of the chosen row, and
-// only later ones can be told otherwise.
+// The lists with columns, drawn by the program (LVS_OWNERDRAWFIXED): the first list controls mark only the first cell
+// of the chosen row, and only later ones can be told otherwise.
 class ListLook
 {
 public:
@@ -23,7 +31,9 @@ public:
                               const std::function<bool(const std::string&)>& fits); // cut, with dots
 
 private:
-    static constexpr int kInset = 6, kPicture = 16; // as far in as the headings
+    // as far in as the headings
+    static constexpr int kInset = 6;
+    static constexpr int kPicture = 16;
     static int cell(const DRAWITEMSTRUCT& row, int column, RECT where);
 
     static bool report(HWND list)

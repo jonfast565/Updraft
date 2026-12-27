@@ -1,8 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ResultsRead.h                                                                       |
+// | Description: What the results views show of a report: which machines, in which groups, and the   |
+// |              text for each.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/results/Group.h"
 #include "updraft/results/ResultFile.h"
 #include "updraft/ui_style/Theme.h"
 
+#include <QString>
 #include <QStringList>
 
 #include <atomic>
@@ -21,9 +30,11 @@ public:
 
     struct Filter
     {
-        int state = -1, ring = -1; // -1: all
-        QStringList only;          // machine ids; empty = all
-        QString find;              // in names and in all output
+        // -1: all
+        int state = -1;
+        int ring = -1;
+        QStringList only; // machine ids; empty = all
+        QString find;     // in names and in all output
         results::IgnoreRules ignore;
     };
 
@@ -57,6 +68,8 @@ public:
                         const results::ResultFile::Options& o, bool* ok);
 
 private:
+    static QString q(const std::string& s);
+
     static std::vector<std::size_t> candidates(const results::Report& r, const Filter& f);
     static QString shown(const std::string& key, const results::TextStore& texts);
 };

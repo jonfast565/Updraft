@@ -1,5 +1,8 @@
 #include "updraft/accounts/EndpointTable.h"
 
+#include "updraft/accounts/Access.h"
+#include "updraft/accounts/Endpoint.h"
+
 #include <algorithm>
 
 namespace updraft::accounts
@@ -652,10 +655,11 @@ bool EndpointTable::matches(std::string_view pattern, std::string_view path)
 {
     while (!pattern.empty() && !path.empty())
     {
-        const std::size_t p = std::min(pattern.find('/', 1), pattern.size()),
-                          q = std::min(path.find('/', 1), path.size());
+        const std::size_t p = std::min(pattern.find('/', 1), pattern.size());
+        const std::size_t q = std::min(path.find('/', 1), path.size());
 
-        const std::string_view want = pattern.substr(0, p), got = path.substr(0, q);
+        const std::string_view want = pattern.substr(0, p);
+        const std::string_view got = path.substr(0, q);
         if (want == "/*" ? got.size() < 2 : want != got)
         {
             return false;

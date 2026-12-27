@@ -1,7 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingEditor.h                                                                     |
+// | Description: One setting being changed, whatever window shows it: which control fits, what is    |
+// |              typed so far, and what is wrong with it by the rules of the server and of the       |
+// |              agent.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/model/SettingsSchema.h"
 #include "updraft/settings/Export.h"
+#include "updraft/settings/SettingPart.h"
 #include "updraft/settings/SettingShape.h"
 
 #include <map>
@@ -11,8 +20,9 @@
 namespace updraft::settings
 {
 
-// One setting being changed, whatever window shows it: which control fits, what is typed so far, and what is wrong with it by the rules of
-// the server and of the agent. What the setting has beside the fields here is kept as it is, and named.
+// One setting being changed, whatever window shows it: which control fits, what is typed so far, and what is wrong with
+// it by the rules of the server and of the agent. What the setting has beside the fields here is kept as it is, and
+// named.
 class UPDRAFT_SETTINGS_EXPORT SettingEditor
 {
 public:
@@ -36,18 +46,23 @@ public:
 
     struct Field
     {
-        std::string key, label;
+        std::string key;
+        std::string label;
         SettingPart::Kind kind;
-        std::string text, problem, hint;
+        std::string text;
+        std::string problem;
+        std::string hint;
         std::vector<std::string> choices;
         int choice = 0;
-        bool set = false, file = false;
+        bool set = false;
+        bool file = false;
     };
 
     struct Row
     {
         int id;
-        std::string text, line;
+        std::string text;
+        std::string line;
         State state;
     };
 
@@ -135,8 +150,11 @@ private:
     std::vector<std::string> m_names;
     std::string m_text;
     Json m_file;
-    int m_at = 0, m_next = 1, m_option = -1;
-    bool m_set = false, m_secret = false;
+    int m_at = 0;
+    int m_next = 1;
+    int m_option = -1;
+    bool m_set = false;
+    bool m_secret = false;
     SettingShape::For m_whom = SettingShape::For::Agents;
 };
 

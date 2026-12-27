@@ -12,11 +12,12 @@ TaskRunner::TaskRunner(io::Scheduler& scheduler, std::string machine, Host host)
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
-    m_timer.setCallback(
-        [this]
-        {
-            look();
-        });
+    const auto callback = [this]
+    {
+        look();
+    };
+
+    m_timer.setCallback(callback);
 }
 
 // A damaged record is left as it is: the next task replaces it, and until then somebody can look at it.
@@ -96,7 +97,8 @@ void TaskRunner::look()
     }
 }
 
-// The slot is written down as used before anything starts: an agent that stops in the middle does not run it a second time.
+// The slot is written down as used before anything starts: an agent that stops in the middle does not run it a second
+// time.
 void TaskRunner::run(const ScheduledTask& task)
 {
     const base::TimePoint now = m_host.now();

@@ -2,6 +2,7 @@
 
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Fs.h"
+#include "updraft/rollout/PlanCodec.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -19,7 +20,8 @@ std::string PlanStore::defaultDir()
 
 std::vector<PlanStore::Entry> PlanStore::list() const
 {
-    std::vector<Entry> plans, refused;
+    std::vector<Entry> plans;
+    std::vector<Entry> refused;
 
     std::error_code ec;
     for (const auto& f : std::filesystem::directory_iterator(base::Fs::path(m_dir), ec))
@@ -42,16 +44,18 @@ std::vector<PlanStore::Entry> PlanStore::list() const
         (e.plan ? plans : refused).push_back(std::move(e));
     }
 
-    std::sort(plans.begin(), plans.end(),
-              [](const Entry& a, const Entry& b)
-              {
-                  return a.plan->created != b.plan->created ? a.plan->created > b.plan->created : a.file < b.file;
-              });
-    std::sort(refused.begin(), refused.end(),
-              [](const Entry& a, const Entry& b)
-              {
-                  return a.file < b.file;
-              });
+    const auto isBefore = [](const Entry& a, const Entry& b)
+    {
+        return a.plan->created != b.plan->created ? a.plan->created > b.plan->created : a.file < b.file;
+    };
+
+    std::ranges::sort(plans, isBefore);
+    const auto byFile = [](const Entry& a, const Entry& b)
+    {
+        return a.file < b.file;
+    };
+
+    std::ranges::sort(refused, byFile);
     plans.insert(plans.end(), refused.begin(), refused.end());
     return plans;
 }

@@ -11,7 +11,8 @@ namespace updraft::legacy
 namespace
 {
 
-constexpr const char *kFile = "catalog.jsn", *kSignature = "catalog.sig";
+constexpr const char* kFile = "catalog.jsn";
+constexpr const char* kSignature = "catalog.sig";
 
 }
 

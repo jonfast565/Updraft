@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        MainView.h                                                                          |
+// | Description: What is in the window: Mac OS X's own controls, filled from the controller's        |
+// |              legacy::Contents.                                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Contents.h"
 
@@ -14,8 +21,8 @@ typedef float CGFloat;
 @class Controller;
 @class ShelfView;
 
-// What is in the window: Mac OS X's own controls, filled from the controller's legacy::Contents. On top the logo, the name and
-// when it last checked; then the tabs; at the bottom the status and the buttons.
+// What is in the window: Mac OS X's own controls, filled from the controller's legacy::Contents. On top the logo, the
+// name and when it last checked; then the tabs; at the bottom the status and the buttons.
 @interface MainView : NSView
 {
     Controller* m_controller;                                  // owns this view, and does what the buttons ask
@@ -23,15 +30,22 @@ typedef float CGFloat;
     NSTableView* m_tables[updraft::legacy::Contents::kTabs];   // none for the software
     NSSearchField* m_search[updraft::legacy::Contents::kTabs]; // of the updates and the history; the shelf has its own
     ShelfView* m_shelf;
-    NSBox *m_detail, *m_abouts[updraft::legacy::Contents::kTabs]; // the second: of the tabs with a button of their own
+    // the second: of the tabs with a button of their own
+    NSBox* m_detail;
+    NSBox* m_abouts[updraft::legacy::Contents::kTabs];
     NSImageView* m_marks[updraft::legacy::Contents::kTabs];
     NSTextField* m_saids[updraft::legacy::Contents::kTabs];
     NSButton* m_acts[updraft::legacy::Contents::kTabs];
     NSImageView* m_icon;
-    NSTextField *m_text, *m_status, *m_place;
+    NSTextField* m_text;
+    NSTextField* m_status;
+    NSTextField* m_place;
     NSTextView* m_notes;
-    NSProgressIndicator *m_progress, *m_all;
-    NSButton *m_install, *m_check, *m_update;
+    NSProgressIndicator* m_progress;
+    NSProgressIndicator* m_all;
+    NSButton* m_install;
+    NSButton* m_check;
+    NSButton* m_update;
     std::vector<updraft::legacy::Contents::Row>* m_rows; // one list for each tab
 }
 + (NSString*)string:(const std::string&)text; // MacRoman, as updraft-client writes it

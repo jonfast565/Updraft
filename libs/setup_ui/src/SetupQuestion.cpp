@@ -13,14 +13,13 @@ std::string SetupQuestion::ask(const std::string& type, const std::string& text,
 {
     const auto pending = std::make_shared<std::promise<std::string>>();
     auto answer = pending->get_future();
-    QMetaObject::invokeMethod(
-        this,
-        [this, pending, t = QString::fromStdString(type), words = QString::fromStdString(text),
-         sd = QString::fromStdString(standard)]
-        {
-            show(t, words, sd, pending);
-        },
-        Qt::QueuedConnection);
+    auto l1 = [this, pending, t = QString::fromStdString(type), words = QString::fromStdString(text),
+               sd = QString::fromStdString(standard)]
+    {
+        show(t, words, sd, pending);
+    };
+
+    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
 
     // the window may go while this waits, before or after it has shown the question
     while (answer.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready)

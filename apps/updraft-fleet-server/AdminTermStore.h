@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AdminTermStore.h                                                                    |
+// | Description: Who is or was an administrator of a machine for a time ({"type":"admin_terms",      |
+// |              machine, "terms":[AdminTerm]}).                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AlertDesk.h"
 
@@ -11,8 +18,9 @@
 #include <string>
 #include <vector>
 
-// Who is or was an administrator of a machine for a time ({"type":"admin_terms", machine, "terms":[AdminTerm]}). A machine sends all it
-// remembers; what it has forgotten stays here until it is old. One that began and ended while the machine was offline is news like any other.
+// Who is or was an administrator of a machine for a time ({"type":"admin_terms", machine, "terms":[AdminTerm]}). A
+// machine sends all it remembers; what it has forgotten stays here until it is old. One that began and ended while the
+// machine was offline is news like any other.
 class AdminTermStore
 {
 public:

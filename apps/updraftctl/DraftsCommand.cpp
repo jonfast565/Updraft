@@ -2,18 +2,21 @@
 
 #include "Question.h"
 
-#include "SecondApproval.h"
-#include "Fleet.h"
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 #include "SealedCommand.h"
+#include "SecondApproval.h"
 #include "TrustOption.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/CommandDraft.h"
 #include "updraft/fleet/CommandReview.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/keys/ApprovalKey.h"
 
 #include <algorithm>
@@ -28,7 +31,9 @@ using namespace updraft::fleet;
 namespace
 {
 
-constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
 const char* const kPath = "/admin/drafts";
 const char* const kText =
     "usage: updraftctl fleet drafts [list] [--json]\n"
@@ -36,19 +41,19 @@ const char* const kText =
     "       updraftctl fleet drafts approve ID [--key FILE] [--two-people] [--leave-out]   (shows all of it, asks, then sends a command of yours that does the same)\n"
     "       updraftctl fleet drafts deny ID [--yes]\n";
 
-int bad(const std::string& why)
+} // namespace
+
+int DraftsCommand::bad(const std::string& why)
 {
     std::cerr << "error: " << why << "\n" << kText;
     return kUsage;
 }
 
-int fail(const std::string& why)
+int DraftsCommand::fail(const std::string& why)
 {
     std::cerr << "error: " << why << "\n";
     return kFail;
 }
-
-} // namespace
 
 DraftsCommand::DraftsCommand(const CommandLine& p)
     : m_p(p),
@@ -109,11 +114,12 @@ std::optional<DraftsCommand::Draft> DraftsCommand::find(const std::string& id, s
         return std::nullopt;
     }
 
-    const auto it = std::find_if(all->begin(), all->end(),
-                                 [&](const Draft& d)
-                                 {
-                                     return d.id == id;
-                                 });
+    const auto hasId = [&](const Draft& d)
+    {
+        return d.id == id;
+    };
+
+    const auto it = std::ranges::find_if(*all, hasId);
     if (it != all->end())
     {
         return std::move(*it);
@@ -243,7 +249,8 @@ int DraftsCommand::approve(const std::string& id) const
         return fail(why);
     }
 
-    const bool needsTwo = m_p.isSet("two-people"), script = d->command->action == CommandAction::RunScript;
+    const bool needsTwo = m_p.isSet("two-people");
+    const bool script = d->command->action == CommandAction::RunScript;
 
     if (why = SecondApproval::pushProblem(*trust, d->command->action, key.key, needsTwo, d->command->unusuallyLong());
         !why.empty())
@@ -253,15 +260,17 @@ int DraftsCommand::approve(const std::string& id) const
 
     print(*d);
 
-    // The server could show one draft and hand out another the next time, so nobody says yes before they have read this one.
+    // The server could show one draft and hand out another the next time, so nobody says yes before they have read this
+    // one.
     if (!Question::yes("Approve it, so that these machines run it?"))
     {
         std::cout << "not approved; it still waits\n";
         return kFail;
     }
 
-    const auto sent = call("GET", "/admin/commands", {}, &why),
-               pending = sent ? call("GET", "/admin/pending", {}, &why) : std::nullopt; // their serials are taken
+    // their serials are taken
+    const auto sent = call("GET", "/admin/commands", {}, &why);
+    const auto pending = sent ? call("GET", "/admin/pending", {}, &why) : std::nullopt;
 
     if (!pending)
     {

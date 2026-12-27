@@ -1,10 +1,12 @@
 #include "MoveFinder.h"
 
+#include "MoveFinderRow.h"
+#include "Probes.h"
+#include "Roll.h"
+
 #include <algorithm>
-#include <bitset>
 #include <cstring>
 #include <map>
-#include <unordered_map>
 
 namespace updraft::desk
 {
@@ -12,122 +14,19 @@ namespace updraft::desk
 namespace
 {
 
-constexpr int kRun = 48;                // pixels in a run: a few letters, as two of them are found all over a page
 constexpr std::size_t kMostTiles = 128; // looked at
 constexpr int kMostVotes = 8192;
 
-struct Row
-{
-    const std::uint8_t* at;
-
-    std::uint64_t operator[](int x) const
-    {
-        std::uint32_t c;
-        std::memcpy(&c, at + std::ptrdiff_t(x) * 4, 4);
-        return (c & 0xFFFFFF) + 1;
-    }
-
-    static Row of(const Image& i, int y) { return { i.pixels() + std::ptrdiff_t(y) * i.stride() }; }
-};
-
-struct Base
-{
-    static constexpr std::uint64_t kBase = 0x9E3779B97F4A7C15ull;
-
-    static constexpr std::uint64_t power(int n) { return n == 0 ? 1 : kBase * power(n - 1); }
-};
-
-struct Roll : Base
-{
-    static constexpr std::uint64_t kOut = power(kRun);
-    std::uint64_t h = 0;
-
-    void in(std::uint64_t c) { h = h * kBase + c; }
-
-    void shift(std::uint64_t in, std::uint64_t out) { h = h * kBase + in - out * kOut; }
-
-    static std::uint64_t of(const Row& r, int x)
-    {
-        Roll roll;
-
-        for (int i = 0; i < kRun; ++i)
-        {
-            roll.in(r[x + i]);
-        }
-
-        return roll.h;
-    }
-};
-
-// Runs worth looking for: those in which something is drawn. A plain area is found everywhere.
-class Probes
-{
-public:
-    void add(const Image& now, const Rect& t)
-    {
-        static constexpr int rows[] = { 32, 20, 44, 8, 56 }, columns[] = { 8, 16, 0 };
-        int found = 0;
-        for (const int y : rows)
-        {
-            for (const int x : columns)
-            {
-                const Row r = Row::of(now, t.y + y);
-
-                if (found == 2 || edges(r, t.x + x) < 8)
-                {
-                    continue;
-                }
-
-                put(Roll::of(r, t.x + x), { t.x + x, t.y + y });
-                ++found;
-                break;
-            }
-        }
-    }
-
-    bool empty() const { return m_places.empty(); }
-
-    const std::pair<int, int>* at(std::uint64_t h) const
-    {
-        if (!m_maybe[h >> 48])
-        {
-            return nullptr;
-        }
-
-        const auto it = m_places.find(h);
-        return it == m_places.end() ? nullptr : &it->second;
-    }
-
-private:
-    static int edges(const Row& r, int x)
-    {
-        int n = 0;
-
-        for (int i = 1; i < kRun; ++i)
-        {
-            n += r[x + i] != r[x + i - 1];
-        }
-
-        return n;
-    }
-
-    void put(std::uint64_t h, std::pair<int, int> at)
-    {
-        m_places.emplace(h, at);
-        m_maybe.set(h >> 48);
-    }
-
-    std::unordered_map<std::uint64_t, std::pair<int, int>> m_places;
-    std::bitset<65536> m_maybe;
-};
-
-} // namespace
+}
 
 std::vector<MoveFinder::Move> MoveFinder::find(const Image& now, const Picture& before, const TileGrid& g,
                                                const std::vector<std::uint32_t>& changed)
 {
     Probes probes;
-    int left = g.width, top = g.height, right = 0, bottom = 0;
+    int left = g.width;
+    int top = g.height;
+    int right = 0;
+    int bottom = 0;
 
     const std::size_t step = std::max<std::size_t>(1, changed.size() / kMostTiles);
     for (std::size_t i = 0; i < changed.size(); ++i)
@@ -144,7 +43,7 @@ std::vector<MoveFinder::Move> MoveFinder::find(const Image& now, const Picture& 
         }
     }
 
-    if (probes.empty() || right - left < kRun)
+    if (probes.empty() || right - left < Roll::kRun)
     {
         return {};
     }
@@ -154,7 +53,7 @@ std::vector<MoveFinder::Move> MoveFinder::find(const Image& now, const Picture& 
     int cast = 0;
     for (int y = top; y < bottom && cast < kMostVotes; ++y)
     {
-        const Row r = Row::of(before, y);
+        const MoveFinderRow r = MoveFinderRow::of(before, y);
         Roll roll;
         roll.h = Roll::of(r, left);
 
@@ -174,12 +73,12 @@ std::vector<MoveFinder::Move> MoveFinder::find(const Image& now, const Picture& 
                 }
             }
 
-            if (x + kRun >= right)
+            if (x + Roll::kRun >= right)
             {
                 break;
             }
 
-            roll.shift(r[x + kRun], r[x]);
+            roll.shift(r[x + Roll::kRun], r[x]);
         }
     }
 

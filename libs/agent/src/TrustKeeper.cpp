@@ -1,7 +1,10 @@
 #include "updraft/agent/TrustKeeper.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Sha256.h"
 #include "updraft/certs/Certificate.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/MachineKey.h"
 
 namespace updraft::agent
@@ -13,14 +16,16 @@ using base::Json;
 namespace
 {
 
-constexpr const char *kFile = "trust.file", *kSeen = "trust.seen", *kEtag = "trust.etag";
+constexpr const char* kFile = "trust.file";
+constexpr const char* kSeen = "trust.seen";
+constexpr const char* kEtag = "trust.etag";
 
-Trust rooted(const AgentConfig& c)
+}
+
+Trust TrustKeeper::rooted(const AgentConfig& c)
 {
     const auto root = certs::Certificate::parse(c.rootCertificate, nullptr);
     return root ? certs::Certificate::trustIn(*root) : Trust();
-}
-
 }
 
 TrustKeeper::TrustKeeper(StateDb& db, const AgentConfig& config, Log log)

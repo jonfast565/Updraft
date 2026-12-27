@@ -1,7 +1,17 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        UpdateFolder.h                                                                      |
+// | Description: Hands out a signed update folder (updraftctl release create --to dir:FOLDER),       |
+// |              installers and scripts included, so agents need no other server: at /updates/ of    |
+// |              this server, and for old systems, which cannot do today's HTTPS, over plain HTTP    |
+// |              and gopher on ports of their own.                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/gopher_server/GopherServer.h"
 #include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 
 #include <memory>
 #include <optional>
@@ -9,12 +19,12 @@
 #include <string_view>
 #include <vector>
 
-// Hands out a signed update folder (updraftctl release create --to dir:FOLDER), installers and scripts included, so agents need
-// no other server: at /updates/ of this server, and for old systems, which cannot do today's HTTPS, over plain HTTP and gopher
-// on ports of their own. Off unless --updates names the folder.
+// Hands out a signed update folder (updraftctl release create --to dir:FOLDER), installers and scripts included, so
+// agents need no other server: at /updates/ of this server, and for old systems, which cannot do today's HTTPS, over
+// plain HTTP and gopher on ports of their own. Off unless --updates names the folder.
 //
-// Anyone who can reach it may read it, without a token. What protects an update is the publisher's signature, which every agent
-// checks. Nothing is written, listed or run here; what fills the folder is Repository.
+// Anyone who can reach it may read it, without a token. What protects an update is the publisher's signature, which
+// every agent checks. Nothing is written, listed or run here; what fills the folder is Repository.
 class UpdateFolder
 {
 public:
@@ -50,11 +60,12 @@ public:
 
     std::uint16_t gopherPort() const { return m_gopher ? m_gopher->port() : 0; }
 
-    // The file at "/updates/...", nullopt for anything that is not an update's: policies and their signatures, and what lies in
-    // releases/<product>/<tag>/, and the icons of the catalogue. Never a key, a hidden file, or one outside the folder.
+    // The file at "/updates/...", nullopt for anything that is not an update's: policies and their signatures, and what
+    // lies in releases/<product>/<tag>/, and the icons of the catalogue. Never a key, a hidden file, or one outside the
+    // folder.
     std::optional<std::string> find(std::string_view place) const;
-    // The folder's trust file, its signature and the chain of roots, {"file", "signature"[, "roots"]}, for an agent that last saw Trust::seenAs(); null when
-    // there is nothing new. Agents check it.
+    // The folder's trust file, its signature and the chain of roots, {"file", "signature"[, "roots"]}, for an agent
+    // that last saw Trust::seenAs(); null when there is nothing new. Agents check it.
     updraft::base::Json trustAfter(std::string_view seen) const;
 
     std::string trustMark() const; // Trust::seenAs() of what is there now; "" without one
@@ -66,13 +77,17 @@ public:
 private:
     struct TrustFiles
     {
-        std::string json, sig, roots;
+        std::string json;
+        std::string sig;
+        std::string roots;
     };
 
     std::optional<TrustFiles> trustFiles() const;
     static bool isUpdate(const std::vector<std::string>& parts);
 
-    std::string m_root, m_bind; // the folder without links; "" = off
+    // the folder without links; "" = off
+    std::string m_root;
+    std::string m_bind;
     std::unique_ptr<updraft::http::HttpServer> m_http;
     std::unique_ptr<updraft::gopher::GopherServer> m_gopher;
 };

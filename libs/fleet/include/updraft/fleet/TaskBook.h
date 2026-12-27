@@ -1,7 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TaskBook.h                                                                          |
+// | Description: The scheduled scripts of one machine.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Export.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/ScheduledTask.h"
 
 #include <optional>
 #include <string>
@@ -11,29 +18,15 @@
 namespace updraft::fleet
 {
 
-// A script that a signed command left on this machine to run at its times.
-struct UPDRAFT_FLEET_EXPORT ScheduledTask
-{
-    std::string id;                    // of the command
-    std::vector<std::string> accounts; // who signed it, asked again before every run
-    bool needsTwo = false;
-    Script script;
-    TaskSchedule schedule;
-    base::TimePoint issued{};
-    std::optional<base::TimePoint> last; // the slot it ran for, written before it starts: no slot runs twice
-    bool paused = false;
-
-    std::optional<base::TimePoint> due(base::TimePoint now) const; // the slot to run now
-    bool over(base::TimePoint now) const;                          // it will never run again
-};
-
-// The scheduled scripts of one machine. It decides what is due; the agent runs it and keeps what dump() gives. Every client uses it.
+// The scheduled scripts of one machine. It decides what is due; the agent runs it and keeps what dump() gives. Every
+// client uses it.
 class UPDRAFT_FLEET_EXPORT TaskBook
 {
 public:
     static constexpr std::size_t kMost = 50;
 
-    // false: what was kept is damaged. Then nothing runs, rather than something nobody signed or a slot for the second time.
+    // false: what was kept is damaged. Then nothing runs, rather than something nobody signed or a slot for the second
+    // time.
     bool restore(std::string_view text);
     std::string dump() const; // "" = no tasks
 
@@ -49,10 +42,12 @@ public:
     std::vector<ScheduledTask> takeOver(base::TimePoint now);       // those that ended, taken out
     std::optional<base::TimePoint> next(base::TimePoint now) const; // when to look again
 
-    // What runs next, soonest first and the paused ones last, for whoever sits at the machine: names and times, nothing of the scripts.
+    // What runs next, soonest first and the paused ones last, for whoever sits at the machine: names and times, nothing
+    // of the scripts.
     struct Coming
     {
-        std::string id, name;
+        std::string id;
+        std::string name;
         std::optional<base::TimePoint> next;
     }; // no `next`: it is paused
 

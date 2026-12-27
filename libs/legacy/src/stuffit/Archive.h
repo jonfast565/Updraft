@@ -1,4 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Archive.h                                                                           |
+// | Description: The headers of an archive, one after the other.                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "PackedFile.h"
 #include "updraft/legacy/StuffIt.h"
 
 #include <cstdint>
@@ -11,26 +18,14 @@
 namespace updraft::legacy::stuffit
 {
 
-struct PackedFile
-{
-    struct Fork
-    {
-        int method = 0;
-        std::uint32_t size = 0;
-        std::uint16_t crc = 0;
-    };
-
-    StuffIt::Entry entry;
-    Fork resource, data; // in this order right after the header
-};
-
 // The headers of an archive, one after the other. Both layouts say where a folder starts and where it ends.
 class Archive
 {
 public:
     virtual ~Archive() = default;
     static std::unique_ptr<Archive> open(Stream& from, std::string* why); // from its first byte; null = not one
-    // nullopt at the end, and with *why when something is wrong. The packed bytes of a file have to be read before the next call.
+    // nullopt at the end, and with *why when something is wrong. The packed bytes of a file have to be read before the
+    // next call.
     std::optional<PackedFile> next(std::string* why);
 
 protected:
@@ -49,7 +44,9 @@ protected:
         } kind = Kind::File;
         PackedFile file;
         std::string name;
-        std::uint32_t at = 0, parent = 0; // only in StuffIt 5
+        // only in StuffIt 5
+        std::uint32_t at = 0;
+        std::uint32_t parent = 0;
     };
 
     virtual std::string read(Header* header) = 0;     // "" or why not

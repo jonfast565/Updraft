@@ -63,7 +63,8 @@ std::string ScreenTiles::key()
 // Two sums of 32 bits, for processors that have no more: two different tiles with the same are not to be expected.
 std::uint64_t ScreenTiles::sum(const std::uint8_t* rows, int stride, std::size_t bytes, int height)
 {
-    std::uint32_t a = 0x811C9DC5u, b = 0x9E3779B9u;
+    std::uint32_t a = 0x811C9DC5u;
+    std::uint32_t b = 0x9E3779B9u;
     const auto take = [&a, &b](std::uint32_t word)
     {
         a = (a ^ word) * 0x01000193u;
@@ -101,7 +102,8 @@ void ScreenTiles::numbers(const std::uint8_t* row, int width, std::uint8_t* out)
         return;
     }
 
-    const int each = 8 / bits, mask = (1 << bits) - 1;
+    const int each = 8 / bits;
+    const int mask = (1 << bits) - 1;
     for (int x = 0; x < width; ++x)
     {
         out[x] = std::uint8_t(row[x / each] >> (8 - bits - x % each * bits) & mask);
@@ -163,7 +165,9 @@ bool ScreenTiles::changes(std::size_t most, int milliseconds, std::string* out)
     const std::size_t tileBytes = std::size_t(kTile * bitsOf(m_shape.layout) / 8);
     do
     {
-        const int row = m_next / across(), y = row * kTile, height = std::min(kTile, m_shape.height - y);
+        const int row = m_next / across();
+        const int y = row * kTile;
+        const int height = std::min(kTile, m_shape.height - y);
         int stride = 0;
         const std::uint8_t* rows = m_screen.rows(y, height, &stride);
 

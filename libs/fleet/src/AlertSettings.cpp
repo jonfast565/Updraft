@@ -1,8 +1,9 @@
 #include "updraft/fleet/AlertSettings.h"
 
+#include "Members.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
-#include "updraft/fleet/AuditRecord.h"
+#include "updraft/fleet/AuditEntry.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/model/MailAddress.h"
 
@@ -15,122 +16,12 @@ namespace updraft::fleet
 using base::Json;
 using base::Text;
 
-namespace
-{
-
-bool plainText(const std::string& s, std::size_t most)
+bool AlertSettings::plainText(const std::string& s, std::size_t most)
 {
     return s.size() <= most && AuditEntry::isPlain(s);
 }
 
-// Reads the members of one object and remembers the first that is not as it should be, or is not known.
-class Members
-{
-public:
-    Members(const Json& j, std::string name, std::string* why)
-        : m_j(j),
-          m_name(std::move(name)),
-          m_why(why)
-    {
-        if (!j.isObject())
-        {
-            fail("must be an object");
-        }
-    }
-
-    Members& flag(const char* key, bool* out)
-    {
-        if (const Json* v = take(key))
-        {
-            if (v->isBool())
-            {
-                *out = v->asBool();
-            }
-            else
-            {
-                fail(std::string(key) + " must be true or false");
-            }
-        }
-
-        return *this;
-    }
-
-    Members& text(const char* key, std::string* out)
-    {
-        if (const Json* v = take(key))
-        {
-            if (v->isString())
-            {
-                *out = v->asString();
-            }
-            else
-            {
-                fail(std::string(key) + " must be text");
-            }
-        }
-
-        return *this;
-    }
-
-    Members& number(const char* key, int* out)
-    {
-        const Json* v = take(key);
-
-        if (!v)
-        {
-            return *this;
-        }
-
-        const double n = v->isNumber() ? v->asNumber() : -1;
-        if (n >= 0 && n <= 1e6 && n == double(int(n)))
-        {
-            *out = int(n);
-        }
-        else
-        {
-            fail(std::string(key) + " must be a whole number");
-        }
-
-        return *this;
-    }
-
-    const Json* take(const char* key)
-    {
-        m_known.insert(key);
-        const Json& v = m_j[key];
-        return m_j.isObject() && !v.isNull() ? &v : nullptr;
-    }
-
-    void fail(const std::string& what)
-    {
-        if (m_why->empty())
-        {
-            *m_why = (m_name.empty() ? "" : m_name + ": ") + what;
-        }
-    }
-
-    void end()
-    {
-        if (m_j.isObject())
-        {
-            for (const auto& [key, v] : m_j.object())
-            {
-                if (!m_known.contains(key))
-                {
-                    fail("unknown key '" + Text::leftUtf16(key, 40) + "'");
-                }
-            }
-        }
-    }
-
-private:
-    const Json& m_j;
-    std::string m_name;
-    std::string* m_why;
-    std::set<std::string> m_known;
-};
-
-void readRules(const Json& list, AlertSettings* out, std::string* why)
+void AlertSettings::readRules(const Json& list, AlertSettings* out, std::string* why)
 {
     if (!list.isArray() || list.size() > AlertSettings::kMaxRules)
     {
@@ -159,8 +50,6 @@ void readRules(const Json& list, AlertSettings* out, std::string* why)
     }
 }
 
-} // namespace
-
 std::string AlertSettings::minutesProblem(int minutes, int least)
 {
     if (minutes >= least && minutes <= kMaxMinutes)
@@ -183,13 +72,15 @@ std::optional<int> AlertSettings::minuteOfDay(std::string_view t)
         return std::nullopt;
     }
 
-    const int h = (t[0] - '0') * 10 + t[1] - '0', m = (t[3] - '0') * 10 + t[4] - '0';
+    const int h = (t[0] - '0') * 10 + t[1] - '0';
+    const int m = (t[3] - '0') * 10 + t[4] - '0';
     return h < 24 && m < 60 ? std::optional(h * 60 + m) : std::nullopt;
 }
 
 bool AlertSettings::quietAt(int now) const
 {
-    const auto a = minuteOfDay(quiet.from), b = minuteOfDay(quiet.to);
+    const auto a = minuteOfDay(quiet.from);
+    const auto b = minuteOfDay(quiet.to);
 
     if (!quiet.on || !a || !b || *a == *b)
     {
@@ -335,7 +226,8 @@ std::string AlertSettings::problem() const
 
 Json AlertSettings::toJson(bool secrets) const
 {
-    Json rs = Json::Array{}, to = Json::Array{};
+    Json rs = Json::Array{};
+    Json to = Json::Array{};
 
     for (const Rule& r : rules)
     {

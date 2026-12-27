@@ -1,8 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TestHttpServer.h                                                                    |
+// | Description: A small HTTP server whose handler writes each reply itself, to pace, cut short or   |
+// |              stall it.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A small HTTP/1.1 server for the fakes (FakeGitHub, StaticHost): one request per connection, read and checked by
 // http::RequestParser, answered by a handler that writes the reply itself, so a fake can pace a body, stop half way
 // or go silent. It runs an io::EventLoop on its own thread; the handler and Connection calls run there.
-#include "updraft/httpserver/HttpServer.h"
+#include "updraft/httpserver/Request.h"
 #include "updraft/io/EventLoop.h"
 
 #include <chrono>
@@ -57,8 +64,11 @@ public:
         TestHttpServer& m_server;
         int m_fd;
         io::Reactor::Id m_watch = 0;
-        std::string m_in, m_out;
-        bool m_dispatched = false, m_continued = false, m_closing = false;
+        std::string m_in;
+        std::string m_out;
+        bool m_dispatched = false;
+        bool m_continued = false;
+        bool m_closing = false;
     };
 
     using Handler = std::function<void(const std::shared_ptr<Connection>&, const Request&)>;
@@ -83,6 +93,8 @@ public:
     static std::string statusLine(int status); // "HTTP/1.1 200 OK\r\n"
 
 private:
+    static std::string lower(std::string s);
+
     void onAccept();
     void drop(int fd);
 

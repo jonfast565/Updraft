@@ -12,21 +12,16 @@
 using updraft::base::Fs;
 using updraft::base::Json;
 
-namespace
-{
-
-std::string env(const char* name)
+std::string FleetProfile::env(const char* name)
 {
     const char* v = std::getenv(name);
     return v ? v : "";
 }
 
-bool usable(const std::string& server)
+bool FleetProfile::usable(const std::string& server)
 {
     const auto u = updraft::base::Url::parse(server);
     return u && (u->scheme() == "https" || u->scheme() == "http");
-}
-
 }
 
 std::string FleetProfile::file()
@@ -70,7 +65,8 @@ void FleetProfile::fill(updraft::base::CommandLine* p)
         return;
     }
 
-    const std::string given = env("UPDRAFT_FLEET_SERVER"), s = given.empty() ? server(file()) : given;
+    const std::string given = env("UPDRAFT_FLEET_SERVER");
+    const std::string s = given.empty() ? server(file()) : given;
 
     if (s.empty())
     {

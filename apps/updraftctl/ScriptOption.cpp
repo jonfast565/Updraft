@@ -5,6 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet/ScriptLint.h"
+#include "updraft/fleet/ScriptWarning.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -41,7 +42,8 @@ bool ScriptOption::read(const base::CommandLine& p, Script* s, std::string* why)
 
     for (const std::string& spec : p.values("check"))
     {
-        const std::size_t a = spec.find(':'), b = a == std::string::npos ? a : spec.find(':', a + 1);
+        const std::size_t a = spec.find(':');
+        const std::size_t b = a == std::string::npos ? a : spec.find(':', a + 1);
         const auto kind = b == std::string::npos ? std::nullopt : Script::kindFromName(spec.substr(a + 1, b - a - 1));
 
         if (!kind)

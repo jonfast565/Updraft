@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Retention.h                                                                         |
+// | Description: Removes what is older than the owner's limits, one small batch per step(), so the   |
+// |              caller can let requests in between.                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "RemovedData.h"
 #include "RetentionPolicy.h"
@@ -12,16 +19,23 @@
 //
 // Never removed, however old: rules, the latest snapshot and facts of each machine, its newest report and newest
 // successful report per product, a command that has not expired, the command with the highest serial (the next push
-// counts on from it), and the newest entry of the server's record. Work that never reported its end counts as given up once
-// its command has expired and nothing was heard of it for the whole age; the cap never takes its output. A command stays as long as output of it is stored, so "keep output forever"
-// holds for the command it belongs to.
+// counts on from it), and the newest entry of the server's record. Work that never reported its end counts as given up
+// once its command has expired and nothing was heard of it for the whole age; the cap never takes its output. A command
+// stays as long as output of it is stored, so "keep output forever" holds for the command it belongs to.
 class Retention
 {
 public:
     struct Counts
     {
-        std::int64_t outputs = 0, outputBytes = 0, commands = 0, results = 0, installs = 0, reports = 0, audit = 0,
-                     changes = 0, help = 0;
+        std::int64_t outputs = 0;
+        std::int64_t outputBytes = 0;
+        std::int64_t commands = 0;
+        std::int64_t results = 0;
+        std::int64_t installs = 0;
+        std::int64_t reports = 0;
+        std::int64_t audit = 0;
+        std::int64_t changes = 0;
+        std::int64_t help = 0;
         std::int64_t overCapBytes = 0; // still over the cap: what is left belongs to jobs that have not ended
 
         bool any() const { return outputs + commands + results + installs + reports + audit + changes + help > 0; }
@@ -46,8 +60,8 @@ public:
     static void prepareStorage(updraft::db::Database& db);
     bool createTables(std::string* err) const;
 
-    // One batch; true while there is more to do. After false, counts() and error() describe the whole sweep and the next
-    // step() starts another.
+    // One batch; true while there is more to do. After false, counts() and error() describe the whole sweep and the
+    // next step() starts another.
     bool step(updraft::base::TimePoint now);
 
     const Counts& counts() const { return m_counts; }
@@ -59,7 +73,8 @@ public:
 private:
     struct Log
     {
-        std::string id, machine;
+        std::string id;
+        std::string machine;
         std::int64_t bytes = 0;
         std::string last;
         bool ended = true;
@@ -95,10 +110,15 @@ private:
     std::size_t m_phase = 0;
     bool m_running = false;
     updraft::base::TimePoint m_now{};
-    std::string m_stamp, m_error;
+    std::string m_stamp;
+    std::string m_error;
     Counts m_counts;
-    std::vector<Log> m_logs;                      // finished logs chosen for removal, the next one last
-    std::string m_logId, m_logMachine;            // where the walk over command_output is
-    std::string m_resultCommand, m_resultMachine; // where the walk over command_results is
-    std::int64_t m_reportId = 0;                  // ...and over reports
+    std::vector<Log> m_logs; // finished logs chosen for removal, the next one last
+    // where the walk over command_output is
+    std::string m_logId;
+    std::string m_logMachine;
+    // where the walk over command_results is
+    std::string m_resultCommand;
+    std::string m_resultMachine;
+    std::int64_t m_reportId = 0; // ...and over reports
 };

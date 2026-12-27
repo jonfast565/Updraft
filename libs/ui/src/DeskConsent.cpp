@@ -75,17 +75,18 @@ DeskConsent::DeskConsent(const Ask& ask, int answerSeconds, QObject* parent)
 {
     make("DeskConsentView", "notice");
     window()->setProperty("_q_showWithoutActivating", false); // it waits for an answer
-    connect(&m_timer, &QTimer::timeout, this,
-            [this]
-            {
-                --m_left;
-                emit counted();
+    const auto onTimeout = [this]
+    {
+        --m_left;
+        emit counted();
 
-                if (m_left <= 0)
-                {
-                    deny();
-                }
-            });
+        if (m_left <= 0)
+        {
+            deny();
+        }
+    };
+
+    connect(&m_timer, &QTimer::timeout, this, onTimeout);
     m_timer.start(1000);
 }
 

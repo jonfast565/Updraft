@@ -1,8 +1,11 @@
 #include "MacInput.h"
 
-#include "Mixed.h"
 #include "MacSystem.h"
+#include "Mixed.h"
+#include "Modifier.h"
+#include "Queue.h"
 #include "updraft/desk/KeyMap.h"
+#include "updraft/desk/Rect.h"
 #include "updraft/legacy/Charset.h"
 
 #include <Events.h>
@@ -20,21 +23,23 @@ using desk::InputEvent;
 namespace
 {
 
-// The system's variables, by their places in Inside Macintosh. The timer reads and writes them, so nothing of them is kept in a register.
+// The system's variables, by their places in Inside Macintosh. The timer reads and writes them, so nothing of them is
+// kept in a register.
 template <typename T>
 volatile T& global(unsigned long at)
 {
     return *reinterpret_cast<volatile T*>(at);
 }
 
-constexpr unsigned long kKeyMap = 0x0174, kButtonState = 0x0172, kNewestMouse = 0x0828, kRawMouse = 0x082C,
-                        kMouse = 0x0830, kMouseNew = 0x08CE, kMouseCoupled = 0x08CF, kMenuBarHeight = 0x0BAA,
-                        kTicks = 0x016A;
-
-struct Modifier
-{
-    int key, bit;
-};
+constexpr unsigned long kKeyMap = 0x0174;
+constexpr unsigned long kButtonState = 0x0172;
+constexpr unsigned long kNewestMouse = 0x0828;
+constexpr unsigned long kRawMouse = 0x082C;
+constexpr unsigned long kMouse = 0x0830;
+constexpr unsigned long kMouseNew = 0x08CE;
+constexpr unsigned long kMouseCoupled = 0x08CF;
+constexpr unsigned long kMenuBarHeight = 0x0BAA;
+constexpr unsigned long kTicks = 0x016A;
 
 enum : int
 {
@@ -68,25 +73,7 @@ int leftOne(int key) // the keys on the right are told apart by few programs, an
 
 TMTask s_task;
 
-// PostEvent that gives back the event in the system's queue, to say where and with which keys it was. 68K programs have no function for it, only the trap.
-class Queue
-{
-public:
-    static EvQElPtr add(short what, long message)
-    {
-#ifdef __m68k__
-        register long event asm("a0") = what;
-        register long result asm("d0") = message;
-        asm volatile(".short 0xA12F" : "+a"(event), "+d"(result) : : "d1", "d2", "a1", "cc", "memory");
-        return short(result) == noErr ? reinterpret_cast<EvQElPtr>(event) : nullptr;
-#else
-        EvQElPtr event = nullptr;
-        return PPostEvent(what, message, &event) == noErr ? event : nullptr;
-#endif
-    }
-};
-
-} // namespace
+}
 
 void MacInput::start()
 {
@@ -124,7 +111,8 @@ void MacInput::stop()
     RmvTime(reinterpret_cast<QElemPtr>(&s_task));
 
     while (s_out != s_in)
-    { // what is held is let go, and what was only to come is not begun
+    {
+        // what is held is let go, and what was only to come is not begun
         const Step s = s_steps[s_out % kSteps];
         s_out = s_out + 1;
 
@@ -296,7 +284,9 @@ const void* MacInput::layout()
 
     static const Handle keys = []
     {
-        constexpr short kRoman = 0, kLayoutOfScript = 32; // Apple's smRoman and smScriptKeys
+        // Apple's smRoman and smScriptKeys
+        constexpr short kRoman = 0;
+        constexpr short kLayoutOfScript = 32;
         Handle h = GetResource('KCHR', short(GetScriptVariable(kRoman, kLayoutOfScript)));
 
         if (!h)
@@ -376,10 +366,12 @@ void MacInput::play()
     }
 
     Step s = s_steps[s_out % kSteps];
-    // The system's queue holds twenty and forgets the oldest. And a program that is busy sees a press later: until then the button stays down,
-    // or a menu would be opened by a click.
+    // The system's queue holds twenty and forgets the oldest. And a program that is busy sees a press later: until then
+    // the button stays down, or a menu would be opened by a click.
     constexpr int kRoom = 8;
-    constexpr unsigned long kLong = 32, kShort = 3, kBusy = 180;
+    constexpr unsigned long kLong = 32;
+    constexpr unsigned long kShort = 3;
+    constexpr unsigned long kBusy = 180;
     const unsigned long held = s.at.v < global<short>(kMenuBarHeight) ? kLong : kShort;
 
     if ((s.what == Do::Key || s.what == Do::Down) && queued() > kRoom)
@@ -396,7 +388,8 @@ void MacInput::play()
     s_out = s_out + 1;
 
     if (s.what == Do::Move)
-    { // a movement with the button up may be shortened
+    {
+        // a movement with the button up may be shortened
         while (!s_down && s_out != s_in && s_steps[s_out % kSteps].what == Do::Move)
         {
             s = s_steps[s_out % kSteps];
@@ -430,10 +423,13 @@ void MacInput::play()
     s_clicked = now;
 }
 
-// Some menus in windows stay open all the same. A click where there is nothing closes them; anywhere else it would only come to the menu bar's corner.
+// Some menus in windows stay open all the same. A click where there is nothing closes them; anywhere else it would only
+// come to the menu bar's corner.
 void MacInput::freeFromMenu()
 {
-    constexpr unsigned long kPatience = 150, kLater = 900; // ticks: 2.5 and 15 seconds
+    // ticks: 2.5 and 15 seconds
+    constexpr unsigned long kPatience = 150;
+    constexpr unsigned long kLater = 900;
     const unsigned long now = global<unsigned long>(kTicks);
 
     if (!s_clicked || s_down || s_in != s_out || now - s_clicked < kPatience || now - s_alive < kPatience)
@@ -502,8 +498,9 @@ void MacInput::mark(int key, bool down) // for those who look at the keyboard it
 
 int MacInput::queued(short what)
 {
-    int n = 0, all = 0;
+    int n = 0;
 
+    int all = 0;
     for (auto q = reinterpret_cast<const EvQEl*>(LMGetEventQueue().qHead); q && all < 20;
          q = reinterpret_cast<const EvQEl*>(q->qLink), ++all)
     {

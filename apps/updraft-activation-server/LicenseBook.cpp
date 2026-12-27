@@ -1,5 +1,8 @@
 #include "LicenseBook.h"
 
+#include "Activation.h"
+#include "LicenseKey.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
@@ -20,7 +23,9 @@ int LicenseBook::intOr(const Json& v, int def)
 
 bool LicenseBook::isDate(const std::string& text)
 {
-    int y = 0, m = 0, d = 0;
+    int y = 0;
+    int m = 0;
+    int d = 0;
 
     if (text.size() != 10 || text[4] != '-' || text[7] != '-')
     {

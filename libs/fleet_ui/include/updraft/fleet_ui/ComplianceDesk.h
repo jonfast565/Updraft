@@ -1,17 +1,24 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ComplianceDesk.h                                                                    |
+// | Description: The compliance rules: which one is chosen, the machines that fail it or are allowed |
+// |              to, how it went by day, and what can be done about it.                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/ExceptionForm.h"
 #include "updraft/fleet_ui/RowsModel.h"
 #include "updraft/fleet_ui/RuleForm.h"
-#include "updraft/fleet_ui/ApprovalQuestion.h"
+#include "updraft/fleet_ui/SureQuestion.h"
 
 #include <QSet>
 
 namespace updraft::fleet_ui
 {
 
-// The compliance rules: which one is chosen, the machines that fail it or are allowed to, how it went by day, and what can
-// be done about it. An action on machines is for those ticked, or for all that are listed when none is.
+// The compliance rules: which one is chosen, the machines that fail it or are allowed to, how it went by day, and what
+// can be done about it. An action on machines is for those ticked, or for all that are listed when none is.
 class UPDRAFT_FLEET_UI_EXPORT ComplianceDesk : public QObject
 {
     Q_OBJECT
@@ -171,15 +178,21 @@ private:
     ConsoleCore* m_core;
     Ask m_ask;
     std::function<QString(File)> m_askPath;
-    RowsModel m_list, m_failing, m_excepted, m_days;
+    RowsModel m_list;
+    RowsModel m_failing;
+    RowsModel m_excepted;
+    RowsModel m_days;
     RuleForm m_form;
     ExceptionForm m_exception;
     QJsonArray m_results;
     QVariantList m_points;
-    QString m_search, m_chosen;
-    QSet<QString> m_tickedFailing, m_tickedExcepted;
+    QString m_search;
+    QString m_chosen;
+    QSet<QString> m_tickedFailing;
+    QSet<QString> m_tickedExcepted;
     int m_view = Failing;
-    bool m_got = false, m_gotDays = false;
+    bool m_got = false;
+    bool m_gotDays = false;
 };
 
 } // namespace updraft::fleet_ui

@@ -1,48 +1,21 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ProxyRules.h                                                                        |
+// | Description: Decides which proxy, if any, an address goes through, and reads Windows' proxy and  |
+// |              bypass lists.                                                                       |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Export.h"
-#include "updraft/io/Http.h"
+#include "updraft/io/ProxyChoice.h"
+#include "updraft/io/ProxySettings.h"
 
-#include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <utility>
 
 namespace updraft::io
 {
-
-// Which way one request goes: straight to the host, through a proxy, or as the HTTP client decides by itself (curl:
-// the http_proxy / https_proxy / all_proxy / no_proxy environment variables).
-struct UPDRAFT_IO_EXPORT ProxyChoice
-{
-    enum class Kind
-    {
-        Direct,
-        Via,
-        Environment
-    } kind = Kind::Environment;
-    Proxy proxy; // for Via
-
-    static ProxyChoice direct() { return { Kind::Direct, {} }; }
-
-    static ProxyChoice via(Proxy p) { return { Kind::Via, std::move(p) }; }
-
-    static ProxyChoice environment() { return {}; }
-
-    bool operator==(const ProxyChoice&) const = default;
-};
-
-// A platform's static proxy settings, read by io::SystemProxy (macOS: the network preferences; Windows: the Internet
-// settings), and the rules Qt applies to them. Kept free of OS calls so the rules are tested everywhere.
-struct UPDRAFT_IO_EXPORT ProxySettings
-{
-    std::optional<Proxy> http, https, socks;
-    std::vector<std::string> exceptions; // host wildcards ("*.local") and subnets ("169.254/16", "fe80::/10")
-    bool excludeSimpleHosts = false;     // names without a dot (macOS option; Windows "<local>")
-    std::string pacUrl;                  // a proxy auto-configuration script, used before the static proxies
-    bool autoDetect = false;             // Windows: WPAD
-
-    bool operator==(const ProxySettings&) const = default;
-};
 
 class UPDRAFT_IO_EXPORT ProxyRules
 {
@@ -61,6 +34,10 @@ public:
     static bool wildcardMatch(std::string_view pattern, std::string_view text); // * and ?, ASCII case-insensitive
     static bool inSubnet(std::string_view host, std::string_view subnet);       // false unless both parse
     static std::string hostOf(std::string_view url);                            // lower case, no brackets
+
+private:
+    static std::optional<std::pair<std::string, Proxy>> parseWindowsEntry(std::string_view entry);
+    static std::vector<std::string_view> splitList(std::string_view s);
 };
 
 } // namespace updraft::io

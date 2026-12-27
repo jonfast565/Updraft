@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Assignments.h                                                                       |
+// | Description: Which software of the catalogue is put on which machines, and what became of the    |
+// |              requests of people there.                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
 #include "MachineStore.h"
@@ -16,28 +23,33 @@
 
 // Which software of the catalogue is put on which machines, and what became of the requests of people there.
 //
-//   GET    /admin/assignments                  -> {"assignments": [{id, packages, collection?, target, standing, required, by, at, machines, has, missing,
-//                                                 unknown, asks?}], "declined": n}     asks: so many machines newly match that somebody has to say yes
+//   GET    /admin/assignments                  -> {"assignments": [{id, packages, collection?, target, standing,
+//   required, by, at, machines, has, missing,
+//                                                 unknown, asks?}], "declined": n}     asks: so many machines newly
+//                                                 match that somebody has to say yes
 //   POST   /admin/assignments/preview          {"target"} -> {"machines": ["<id>"], "undetermined": n}
-//   POST   /admin/assignments                  {"packages": [...] | "collection": "<id>", "target", "standing", "required", "reach"} -> {"id"}
-//                                              reach: how many machines the person was told; more than that is refused (409)
-//   GET    /admin/assignments/<id>             -> as above, and "rows": [{machine, package, state: has | missing | unknown, why}]
-//   POST   /admin/assignments/<id>/confirm     {"reach"}: yes, those too
+//   POST   /admin/assignments                  {"packages": [...] | "collection": "<id>", "target", "standing",
+//   "required", "reach"} -> {"id"}
+//                                              reach: how many machines the person was told; more than that is refused
+//                                              (409)
+//   GET    /admin/assignments/<id>             -> as above, and "rows": [{machine, package, state: has | missing |
+//   unknown, why}] POST   /admin/assignments/<id>/confirm     {"reach"}: yes, those too
 //   POST   /admin/assignments/<id>/retry       what gave up tries again
 //   DELETE /admin/assignments/<id>             it ends: what is installed stays
 //   POST   /admin/software-requests/<id>       {"approve": true | false}
 //
-// An assignment is sent once to the machines that match now, or stands: then machines that match later get it too, and it can be required. The
-// machine hears of it in the part `software` of its signed settings (AssignedSoftware, SettingsDesk); no command is signed for it. So only an admin
-// makes one (accounts::Access::Approving), and what decides about a standing one (tags, smart groups) is theirs as well
-// (steering()). Used under the server's lock.
+// An assignment is sent once to the machines that match now, or stands: then machines that match later get it too, and
+// it can be required. The machine hears of it in the part `software` of its signed settings (AssignedSoftware,
+// SettingsDesk); no command is signed for it. So only an admin makes one (accounts::Access::Approving), and what
+// decides about a standing one (tags, smart groups) is theirs as well (steering()). Used under the server's lock.
 class Assignments
 {
 public:
     using Json = updraft::base::Json;
     using TimePoint = updraft::base::TimePoint;
     using Answer = ServerApprover::Answer;
-    static constexpr std::size_t kMax = 500, kMostRows = 2000;
+    static constexpr std::size_t kMax = 500;
+    static constexpr std::size_t kMostRows = 2000;
     static constexpr std::size_t kFewMachines =
         3; // a standing one takes in so many a day without asking, or a fifth of the fleet
     static constexpr int kKeptDays =
@@ -64,7 +76,8 @@ public:
 
     struct Steering
     {
-        std::set<std::string> tags, smart;
+        std::set<std::string> tags;
+        std::set<std::string> smart;
     };
 
     static Steering steering(updraft::db::Database& db, const updraft::fleet::SmartGroups& groups);
@@ -79,20 +92,25 @@ private:
         std::string collection;
         std::vector<std::string> packages;
         Selector target;
-        bool standing = false, required = false;
-        std::string by, at;
+        bool standing = false;
+        bool required = false;
+        std::string by;
+        std::string at;
         std::int64_t asks = 0;
     };
 
     struct Row
     {
-        std::string machine, since;
+        std::string machine;
+        std::string since;
         std::int64_t number = 0;
-        bool automatic = false, done = false;
+        bool automatic = false;
+        bool done = false;
     };
 
+    // as the machines reported last
     struct Fleet
-    { // as the machines reported last
+    {
         std::vector<Selector::Subject> machines;
         std::map<std::string, Json> reports; // by machine: the entry of MachineStore::machines()
     };
@@ -109,6 +127,11 @@ private:
         std::set<std::string> no;
         std::int64_t unknown = 0;
     };
+
+    static Assignments::Answer refuse(int status, const std::string& why);
+    static updraft::base::Json words(const std::vector<std::string>& all);
+    static std::vector<std::string> strings(const updraft::base::Json& list);
+    static std::vector<std::string> strings(const std::string& text);
 
     static std::vector<One> load(updraft::db::Database& db);
     std::optional<One> find(std::int64_t id) const;

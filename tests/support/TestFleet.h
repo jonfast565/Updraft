@@ -1,12 +1,28 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TestFleet.h                                                                         |
+// | Description: A throwaway fleet: a root, accounts with real certificates, and the signed trust    |
+// |              file.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "Compare.h"
+#include "Current.h"
+#include "Main.h"
+#include "Rows.h"
+#include "Skip.h"
+#include "Suite.h"
+#include "Teardowns.h"
 #include "Test.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Environment.h"
 #include "updraft/base/Fs.h"
-#include "updraft/base/Process.h"
 #include "updraft/base/Time.h"
 #include "updraft/certs/Issuer.h"
 #include "updraft/model/CarriedProof.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/model/Trust.h"
+#include "Wait.h"
 
 #include <map>
 #include <string>
@@ -15,7 +31,8 @@
 namespace updraft::test
 {
 
-// A throwaway fleet: a root, accounts with real certificates, and the signed trust file. `TestFleet f; f.person("alex", {"release"});`
+// A throwaway fleet: a root, accounts with real certificates, and the signed trust file. `TestFleet f; f.person("alex",
+// {"release"});`
 class TestFleet
 {
 public:
@@ -125,7 +142,8 @@ public:
         return file.accounts.front();
     }
 
-    // The next root: the old one hands over, and the accounts get their certificates from the new one. Raise the serial to publish it.
+    // The next root: the old one hands over, and the accounts get their certificates from the new one. Raise the serial
+    // to publish it.
     void changeRoot()
     {
         std::string why;
@@ -133,8 +151,8 @@ public:
         const auto c = certs::Issuer::makeRoot("Test fleet " + std::to_string(root.size() + 1), next.secretKey,
                                                { start, start + 3650 * kDay }, &why);
         REQUIRE_MESSAGE(c, why);
-        const auto from = certs::Issuer::with(root.back(), rootPair.secretKey, &why),
-                   to = certs::Issuer::with(*c, next.secretKey, &why);
+        const auto from = certs::Issuer::with(root.back(), rootPair.secretKey, &why);
+        const auto to = certs::Issuer::with(*c, next.secretKey, &why);
         why = from->handOver(*to, &chain);
         REQUIRE_MESSAGE(why.empty(), why);
 

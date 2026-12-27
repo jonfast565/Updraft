@@ -12,20 +12,17 @@ namespace updraft::ui
 using base::Json;
 using ui_style::Tone;
 
-namespace
-{
-
-QString q(const Json& j)
+QString HealthDesk::q(const Json& j)
 {
     return QString::fromStdString(j.asString());
 }
 
-QString number(double v)
+QString HealthDesk::number(double v)
 {
     return QLocale().toString(v, 'f', v < 10 && v != int(v) ? 1 : 0);
 }
 
-QVariantMap need(const QString& title, const QString& text, Tone tone)
+QVariantMap HealthDesk::need(const QString& title, const QString& text, Tone tone)
 {
     return
     {
@@ -35,8 +32,6 @@ QVariantMap need(const QString& title, const QString& text, Tone tone)
     };
 }
 
-}
-
 HealthDesk::HealthDesk(PortalLink* link, QObject* parent)
     : QObject(parent),
       m_link(link)
@@ -44,14 +39,15 @@ HealthDesk::HealthDesk(PortalLink* link, QObject* parent)
     m_again.setInterval(30000);
     connect(&m_again, &QTimer::timeout, this, &HealthDesk::ask);
     connect(link, &PortalLink::changed, this, &HealthDesk::connected);
-    connect(link, &PortalLink::happened, this,
-            [this](const QString& event)
-            {
-                if (event == u"healthChanged" && m_shown)
-                {
-                    ask();
-                }
-            });
+    const auto onHappened = [this](const QString& event)
+    {
+        if (event == u"healthChanged" && m_shown)
+        {
+            ask();
+        }
+    };
+
+    connect(link, &PortalLink::happened, this, onHappened);
 }
 
 void HealthDesk::connected()
@@ -71,17 +67,18 @@ void HealthDesk::connected()
         return;
     }
 
-    m_link->client().call("selfService", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              m_offered = r.error.empty() && r.result["health"].asBool();
-                              emit changed();
+    const auto body = [this](const ipc::Reply& r)
+    {
+        m_offered = r.error.empty() && r.result["health"].asBool();
+        emit changed();
 
-                              if (m_shown)
-                              {
-                                  ask();
-                              }
-                          });
+        if (m_shown)
+        {
+            ask();
+        }
+    };
+
+    m_link->client().call("selfService", {}, body);
 }
 
 void HealthDesk::setShown(bool on)
@@ -111,18 +108,19 @@ void HealthDesk::ask()
         return;
     }
 
-    m_link->client().call("health", {},
-                          [this](const ipc::Reply& r)
-                          {
-                              m_asking = false;
+    const auto body = [this](const ipc::Reply& r)
+    {
+        m_asking = false;
 
-                              if (r.error.empty())
-                              {
-                                  m_health = r.result;
-                              }
+        if (r.error.empty())
+        {
+            m_health = r.result;
+        }
 
-                              emit changed();
-                          });
+        emit changed();
+    };
+
+    m_link->client().call("health", {}, body);
 }
 
 QVariantList HealthDesk::needs() const
@@ -206,7 +204,8 @@ QVariantList HealthDesk::volumes() const
 
     for (const Json& v : m_health["disks"]["volumes"].array())
     {
-        const double total = v["total_gb"].asNumber(), used = v["used_gb"].asNumber();
+        const double total = v["total_gb"].asNumber();
+        const double used = v["used_gb"].asNumber();
 
         if (total <= 0)
         {

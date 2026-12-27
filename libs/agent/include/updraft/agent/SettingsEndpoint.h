@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SettingsEndpoint.h                                                                  |
+// | Description: The local socket the window reads this agent's settings from: for whoever sits at   |
+// |              the screen, whatever else the owner switched off, since it is where they would      |
+// |              switch it on again.                                                                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
@@ -10,8 +18,9 @@
 namespace updraft::agent
 {
 
-// The local socket the window reads this agent's settings from: for whoever sits at the screen, whatever else the owner switched off, since
-// it is where they would switch it on again. It never changes anything (OwnFile does, with an administrator's rights), and tells no secret.
+// The local socket the window reads this agent's settings from: for whoever sits at the screen, whatever else the owner
+// switched off, since it is where they would switch it on again. It never changes anything (OwnFile does, with an
+// administrator's rights), and tells no secret.
 class UPDRAFT_AGENT_EXPORT SettingsEndpoint
 {
 public:

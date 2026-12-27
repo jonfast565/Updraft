@@ -76,11 +76,8 @@ $disks = @(Get-VMHardDiskDrive -VM (Get-VM -Id $env:UPDRAFT_VM_ID) | ForEach-Obj
 const char* const HyperVHost::kList = R"($ErrorActionPreference = 'Stop'
 Get-VM | ForEach-Object { 'vm ' + $_.Id + ' ' + $_.State + ' ' + $_.Name })";
 
-namespace
-{
-
 // "<key> <rest>" from the script's own output lines.
-std::string said(const base::Process::Outcome& o, std::string_view key)
+std::string HyperVHost::said(const base::Process::Outcome& o, std::string_view key)
 {
     for (const std::string& line : Text::split(o.output, '\n'))
     {
@@ -94,7 +91,7 @@ std::string said(const base::Process::Outcome& o, std::string_view key)
 }
 
 // Hyper-V's cmdlets want Windows' own separators.
-std::string nativePath(const std::string& path)
+std::string HyperVHost::nativePath(const std::string& path)
 {
 #ifdef _WIN32
     return Text::replaceAll(path, "/", "\\");
@@ -104,7 +101,7 @@ std::string nativePath(const std::string& path)
 }
 
 // 00155D001234 -> 00:15:5d:00:12:34
-std::string withColons(const std::string& mac)
+std::string HyperVHost::withColons(const std::string& mac)
 {
     if (mac.size() != 12)
     {
@@ -120,8 +117,6 @@ std::string withColons(const std::string& mac)
 
     return out;
 }
-
-} // namespace
 
 std::string HyperVHost::defaultPowerShell()
 {
@@ -156,18 +151,19 @@ HyperVHost::Run HyperVHost::powerShell(const std::string& program)
 
 bool HyperVHost::validSwitch(std::string_view name)
 {
-    return !name.empty() && name.size() <= 64 &&
-           std::all_of(name.begin(), name.end(),
-                       [](char c)
-                       {
-                           return static_cast<unsigned char>(c) >= 0x20 && c != 0x7f &&
-                                  std::string_view("*?[]`").find(c) == std::string_view::npos;
-                       });
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) >= 0x20 && c != 0x7f &&
+               std::string_view("*?[]`").find(c) == std::string_view::npos;
+    };
+
+    return !name.empty() && name.size() <= 64 && std::ranges::all_of(name, matches);
 }
 
 VmCreated HyperVHost::create(const VmCreate& c)
 {
-    const std::string &name = c.entry.name, folder = VmFolder::path(c.dir, name);
+    const std::string& name = c.entry.name;
+    const std::string folder = VmFolder::path(c.dir, name);
 
     if (Fs::existsAny(folder))
     {
@@ -197,7 +193,8 @@ VmCreated HyperVHost::create(const VmCreate& c)
     const std::string id = said(o, "id");
 
     if (id.empty())
-    { // no VM: the folder was made above, for it alone
+    {
+        // no VM: the folder was made above, for it alone
         Fs::removeTree(folder);
 
         if (o.ok() && Text::trimmed(o.output) == "exists")
@@ -259,8 +256,8 @@ std::string HyperVHost::remove(const std::string& id)
         return failure("Hyper-V Remove-VM", o);
     }
 
-    const std::string folder = said(o, "folder"),
-                      above = folder.empty() ? folder : Fs::utf8(Fs::path(folder).parent_path());
+    const std::string folder = said(o, "folder");
+    const std::string above = folder.empty() ? folder : Fs::utf8(Fs::path(folder).parent_path());
     return VmFolder::remove(VmFolder::owns(folder, id) ? folder : above, id);
 }
 
@@ -297,7 +294,8 @@ std::optional<std::vector<VmOther>> HyperVHost::others(std::string* why)
     for (const std::string& raw : Text::split(o.output, '\n'))
     {
         const std::string line = Text::trimmed(raw);
-        const std::size_t a = line.find(' ', 3), b = a == std::string::npos ? a : line.find(' ', a + 1);
+        const std::size_t a = line.find(' ', 3);
+        const std::size_t b = a == std::string::npos ? a : line.find(' ', a + 1);
 
         if (!line.starts_with("vm ") || b == std::string::npos)
         {

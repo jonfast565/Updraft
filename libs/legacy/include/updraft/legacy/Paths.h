@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Paths.h                                                                             |
+// | Description: Paths as each old system writes them. std::filesystem is not used: Windows 95 and   |
+// |              Mac OS 9 cannot run it.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
 
@@ -44,7 +51,8 @@ public:
     static bool validName(std::string_view name);
     static std::string extension(std::string_view name); // lower case with its dot, "" when there is none
 
-    // A full path whose last part may have * and ? in it: files to collect. Plain ASCII, except where files have UTF-8 names.
+    // A full path whose last part may have * and ? in it: files to collect. Plain ASCII, except where files have UTF-8
+    // names.
     bool pattern(std::string_view path) const;
     bool matches(std::string_view pattern,
                  std::string_view name) const;         // without a difference of case, as these systems do it

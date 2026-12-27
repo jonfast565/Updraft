@@ -1,7 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        InstallGate.h                                                                       |
+// | Description: When a release may install by itself, for the agent and the clients for old         |
+// |              systems.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/model/Export.h"
 #include "updraft/base/Time.h"
+#include "updraft/model/Export.h"
 #include "updraft/model/InstallSchedule.h"
+#include "updraft/model/MaintenanceWindow.h"
 
 #include <optional>
 #include <string>

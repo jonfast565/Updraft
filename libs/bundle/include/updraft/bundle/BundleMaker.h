@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        BundleMaker.h                                                                       |
+// | Description: Packs the files of the named entries: <entry>/<file> in a tar with a list           |
+// |              (bundle.json) in front, compressed and signed by the machine and sealed to those    |
+// |              who signed the command.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/bundle/BundlePack.h"
 #include "updraft/bundle/Export.h"
@@ -13,8 +21,9 @@
 namespace updraft::bundle
 {
 
-// Packs the files of the named entries: <entry>/<file> in a tar with a list (bundle.json) in front, compressed and signed by the machine
-// and sealed to those who signed the command. Folder names of the machine are left out: they can hold a person's name.
+// Packs the files of the named entries: <entry>/<file> in a tar with a list (bundle.json) in front, compressed and
+// signed by the machine and sealed to those who signed the command. Folder names of the machine are left out: they can
+// hold a person's name.
 class UPDRAFT_BUNDLE_EXPORT BundleMaker
 {
 public:
@@ -23,7 +32,9 @@ public:
     struct UPDRAFT_BUNDLE_EXPORT Options
     {
         std::map<std::string, std::vector<std::string>> entries; // the owner's: name -> patterns
-        std::string command, machine;     // written into the list, so that a swapped bundle shows
+        // written into the list, so that a swapped bundle shows
+        std::string command;
+        std::string machine;
         std::string never;                // a folder nothing is taken from (the agent's own state)
         std::vector<std::string> readers; // the keys of those who signed the command
         SealedOutput::Sign sign;          // with the machine's key
@@ -47,6 +58,9 @@ public:
 
 private:
     using Entry = BundlePack::Entry;
+
+    static std::string fileName(const std::string& path);
+
     static Entry made(const std::string& name, const std::map<std::string, std::string>& files, std::int64_t* room);
     static Entry gather(const std::string& name, const Options& o, std::int64_t tail, std::int64_t* room);
     static std::string archive(const std::vector<Entry>& entries, const Options& o);

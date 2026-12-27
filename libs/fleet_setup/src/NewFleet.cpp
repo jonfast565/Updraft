@@ -10,8 +10,9 @@
 #include "updraft/base/TrustedPath.h"
 #include "updraft/base/Url.h"
 #include "updraft/certs/Renewal.h"
-#include "updraft/fleet/Approvers.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/keys/KeyRef.h"
 
 namespace updraft::fleet_setup
 {
@@ -37,13 +38,13 @@ const char* const kProgram =
     "updraftfleetd";
 #endif
 
-Issuer::Validity from(std::chrono::seconds lasts)
+}
+
+Issuer::Validity NewFleet::from(std::chrono::seconds lasts)
 {
     const auto start = std::chrono::floor<std::chrono::seconds>(base::Time::now()) -
                        std::chrono::minutes(5); // a machine's clock may be a little behind
     return { start, start + lasts };
-}
-
 }
 
 // Beside this program, in a build folder beside its own, or where the system looks for programs.
@@ -92,8 +93,6 @@ NewFleet::~NewFleet()
     base::Secret::wipe(m_root.secretKey);
     base::Secret::wipe(m_person.secretKey);
 }
-
-// ---- what can be known before ------------------------------------------------------------------------------------------
 
 std::string NewFleet::whyNot() const
 {
@@ -227,8 +226,6 @@ std::string NewFleet::pemProblem(const std::string& file, bool key)
     return fits ? std::string() : key ? "There is no private key in it (PEM)." : "There is no certificate in it (PEM).";
 }
 
-// ---- making it ---------------------------------------------------------------------------------------------------------
-
 std::string NewFleet::serve(const Wanted& w)
 {
     if (const std::string why = whyNot(); !why.empty())
@@ -267,7 +264,8 @@ std::string NewFleet::serve(const Wanted& w)
 
 std::string NewFleet::make(const Wanted& w)
 {
-    std::string why, request;
+    std::string why;
+    std::string request;
     m_user = AccountRules::userName(w.user);
     m_root = Crypto::generateKeyPair();
     m_person = Crypto::generateKeyPair();
@@ -343,7 +341,8 @@ std::string NewFleet::writeConfig(const Wanted& w) const
     return written ? std::string() : why;
 }
 
-// The server program checks its settings, makes the account and its own key, and answers with the request for that key's certificate.
+// The server program checks its settings, makes the account and its own key, and answers with the request for that
+// key's certificate.
 std::string NewFleet::askServer(const Wanted& w, std::string* request) const
 {
     const std::string hash = base::PasswordHash::make(AccountRules::normalPassword(w.password), m_place.cost);
@@ -395,8 +394,8 @@ std::string NewFleet::askServer(const Wanted& w, std::string* request) const
 std::string NewFleet::trustThem(const Wanted& w, const std::string& request)
 {
     std::string why;
-    const auto server = Renewal::parse(request, &why),
-               person = Renewal::parse(Renewal::make(m_user, m_person.secretKey, {}), &why);
+    const auto server = Renewal::parse(request, &why);
+    const auto person = Renewal::parse(Renewal::make(m_user, m_person.secretKey, {}), &why);
     auto root = Issuer::with(*m_certificate, m_root.secretKey, &why);
     auto editor = root ? TrustEditor::open(std::move(*root), {}, {}, &why) : std::nullopt;
 
@@ -440,8 +439,6 @@ std::string NewFleet::trustThem(const Wanted& w, const std::string& request)
                          Fs::writeFileAtomic(file, m_trust.json, Fs::Access::KeepOrShared, &why);
     return written ? std::string() : why;
 }
-
-// ---- and keeping it ----------------------------------------------------------------------------------------------------
 
 std::string NewFleet::adopt()
 {

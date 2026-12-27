@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Version.h                                                                           |
+// | Description: Semantic Version 2.0.0.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -58,41 +64,13 @@ public:
     friend bool operator>=(const Version& a, const Version& b) { return compare(a, b) >= 0; }
 
 private:
+    static int cmpUnsigned(unsigned long long a, unsigned long long b);
+
     int m_major = 0;
     int m_minor = 0;
     int m_patch = 0;
     std::vector<std::string> m_pre;
     std::string m_build;
-};
-
-// Space- or comma-separated comparators, all of which must hold (AND): ">=1.0.0 <2.0.0", "=1.4.2", "*" (any).
-// An empty string means any.
-class UPDRAFT_BASE_EXPORT VersionRange
-{
-public:
-    static std::optional<VersionRange> parse(std::string_view text);
-    bool contains(const Version& v) const;
-
-    const std::string& toString() const { return m_text; }
-
-private:
-    enum class Op
-    {
-        Eq,
-        Lt,
-        Le,
-        Gt,
-        Ge
-    };
-
-    struct Comparator
-    {
-        Op op;
-        Version v;
-    };
-
-    std::vector<Comparator> m_comparators;
-    std::string m_text;
 };
 
 } // namespace updraft::base

@@ -48,18 +48,22 @@ bool EmbeddedAgent::begin(bool ownFile, const std::string& undone, std::string* 
 
     m_name = cfg->ipcName;
     m_good = cfg->own;
-    m_service->engine().addEventListener(
-        [this](const std::string& name, const base::Json& params)
+    const auto l1 = [this](const std::string& name, const base::Json& params)
+    {
+        if (name != "reloadPending")
         {
-            if (name == "reloadPending")
-            {
-                m_reactor.post(
-                    [this, own = params["own"].asBool()]
-                    {
-                        again(own);
-                    });
-            }
-        });
+            return;
+        }
+
+        auto path = [this, own = params["own"].asBool()]
+        {
+            again(own);
+        };
+
+        m_reactor.post(std::move(path));
+    };
+
+    m_service->engine().addEventListener(l1);
     return true;
 }
 

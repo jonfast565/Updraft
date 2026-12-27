@@ -1,6 +1,6 @@
 #include "updraft/agent/MessageKeeper.h"
 
-#include "updraft/fleet/Command.h"
+#include "updraft/fleet/CommandCodec.h"
 
 #include <algorithm>
 
@@ -16,11 +16,12 @@ MessageKeeper::MessageKeeper(io::Scheduler& scheduler, Host host)
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
-    m_timer.setCallback(
-        [this]
-        {
-            look();
-        });
+    const auto callback = [this]
+    {
+        look();
+    };
+
+    m_timer.setCallback(callback);
 }
 
 std::string MessageKeeper::add(const std::string& id, const std::string& by, const fleet::UserMessage& message,
@@ -39,11 +40,12 @@ std::string MessageKeeper::add(const std::string& id, const std::string& by, con
 
 bool MessageKeeper::shown(const std::string& id)
 {
-    if (std::erase_if(m_waiting,
-                      [&](const Waiting& w)
-                      {
-                          return w.id == id;
-                      }) == 0)
+    const auto hasId = [&](const Waiting& w)
+    {
+        return w.id == id;
+    };
+
+    if (std::erase_if(m_waiting, hasId) == 0)
     {
         return false;
     }
@@ -66,11 +68,12 @@ void MessageKeeper::look()
         }
     }
 
-    std::erase_if(m_waiting,
-                  [now](const Waiting& w)
-                  {
-                      return w.expires <= now;
-                  });
+    auto matches = [now](const Waiting& w)
+    {
+        return w.expires <= now;
+    };
+
+    std::erase_if(m_waiting, std::move(matches));
 
     if (!late.empty())
     {
@@ -148,7 +151,8 @@ std::vector<MessageKeeper::Waiting> MessageKeeper::parse(const std::string& stat
     const auto all = Json::parse(state);
     for (const Json& o : all ? all->array() : Json::Array{})
     {
-        const auto sent = Time::parseIso(o["sent"].asString()), expires = Time::parseIso(o["expires"].asString());
+        const auto sent = Time::parseIso(o["sent"].asString());
+        const auto expires = Time::parseIso(o["expires"].asString());
 
         Waiting w
         {

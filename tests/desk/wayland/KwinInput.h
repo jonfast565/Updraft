@@ -1,8 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        KwinInput.h                                                                         |
+// | Description: KWin without a graphics device shares no screen, so its portal cannot start a       |
+// |              session.                                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "linux/Bus.h"
 #include "linux/EisInput.h"
 
 #include "updraft/desk/Desktop.h"
+#include "updraft/desk/HeldInput.h"
 #include "updraft/desk/KeyMap.h"
 
 #include <cstdlib>
