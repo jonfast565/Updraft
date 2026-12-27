@@ -12,21 +12,23 @@
 
 ## Statements
 7. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`.
-8. Guard clauses first, at most two levels of nesting, functions of at most 40 lines.
-9. No `else` after `return`, `break` or `continue` (*tool*).
-10. No `?:` inside another `?:`: use guard clauses or a table.
-11. One variable per declaration (*tool*).
-12. A condition with four or more parts gets a name: `const bool isLate = ...`.
-13. A lambda of more than 10 lines is a member function.
-14. `std::ranges::sort(x)`, not `std::sort(x.begin(), x.end())` (*tool*), where every compiler that builds the file has it.
+8. An empty line before every statement with braces (`if`, `for`, `while`, `do`, `switch`, `try`), unless it is the first in its
+   block, and one between it and declarations that follow (*tool*). A comment stays with its statement.
+9. Guard clauses first, at most two levels of nesting, functions of at most 40 lines.
+10. No `else` after `return`, `break` or `continue` (*tool*).
+11. No `?:` inside another `?:`: use guard clauses or a table.
+12. One variable per declaration (*tool*).
+13. A condition with four or more parts gets a name: `const bool isLate = ...`.
+14. A lambda of more than 10 lines is a member function.
+15. `std::ranges::sort(x)`, not `std::sort(x.begin(), x.end())` (*tool*), where every compiler that builds the file has it.
 
 ## Names
-15. A name says what it is. One letter is only for a loop's counter and in a lambda of one line.
-16. What is true or false reads as a question: `isOpen`, `hasKey`, `canUndo`.
-17. A fixed number has a name: `kMaxLogBytes`. Data in tests may stay as it is.
+16. A name says what it is. One letter is only for a loop's counter and in a lambda of one line.
+17. What is true or false reads as a question: `isOpen`, `hasKey`, `canUndo`.
+18. A fixed number has a name: `kMaxLogBytes`. Data in tests may stay as it is.
 
 ## New code only
-18. At most four parameters; beyond that, a struct with named fields.
-19. An enum instead of `true` or `false` where the call would not say what it means: `remove(Force::Yes)`.
+19. At most four parameters; beyond that, a struct with named fields.
+20. An enum instead of `true` or `false` where the call would not say what it means: `remove(Force::Yes)`.
 
 Not touched: `libs/legacy/cross/zlib`, `libs/legacy/cross/m68k`, `tests/parity/uds/reference`.
