@@ -55,7 +55,7 @@ class TstLegacySystem {
         Machine m;
         std::string why;
         // Not a TempDir: that has Updraft's name, and what has it stays as it is.
-        const std::string place = std::filesystem::canonical(std::filesystem::temp_directory_path()).string() + "/tst-system-" + Crypto::toHex(Crypto::randomBytes(8));
+        const std::string place = "/" + std::filesystem::canonical(std::filesystem::temp_directory_path()).relative_path().generic_string() + "/tst-system-" + Crypto::toHex(Crypto::randomBytes(8));
         std::string root() const { return place; }
         std::string path(const char *name) const { return root() + "/" + name; }
         static std::string read(const std::string &p) { return Fs::readFile(p, 1 << 22).value_or("-"); }

@@ -19,6 +19,7 @@
 #include "Files.h"
 #include "RootText.h"
 #include "Test.h"
+#include "Utility.h"
 
 #include <chrono>
 #include <set>
@@ -72,8 +73,8 @@ public:
     explicit Running(const std::string &more = "")
     {
         REQUIRE(Fs::makeDirs(state));
-        REQUIRE(Fs::writeFileAtomic(file, json(R"({"scope":"user","root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"file","url":""},"products":[])" + more + "}").set("source", Json().set("kind", "https").set("url", "file://" + dir.path() + "/none"))
-            .set("state_dir", state).set("ipc_name", dir.path() + "/a").set("proxy", "none").dump(2), Fs::Access::Private));
+        REQUIRE(Fs::writeFileAtomic(file, json(R"({"scope":"user","root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"file","url":""},"products":[])" + more + "}").set("source", Json().set("kind", "https").set("url", (dir.path().front() == '/' ? "file://" : "file:///") + dir.path() + "/none"))
+            .set("state_dir", state).set("ipc_name", pipe).set("proxy", "none").dump(2), Fs::Access::Private));
         thread = std::thread([this] {
             Process::Options o;
             o.timeoutMs = 60000;
@@ -85,13 +86,13 @@ public:
     ~Running() { over = true; thread.join(); }
 
     // Asks until the answer is as wanted: the agent starts again in between.
-    bool answers(const std::function<bool(const Json &)> &good, const std::string &method = "settings", const std::string &socket = "/a-settings")
+    bool answers(const std::function<bool(const Json &)> &good, const std::string &method = "settings", const std::string &socket = "-settings")
     {
         const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
         while (std::chrono::steady_clock::now() < end) {
             ipc::Client c;
             std::string why;
-            if (c.connect(dir.path() + socket, 1000, &why)) {
+            if (c.connect(pipe + socket, 1000, &why)) {
                 const auto r = c.call(method);
                 last = r.result;
                 if (!r.failed() && good(r.result)) return true;
@@ -108,6 +109,11 @@ public:
     }
 
     test::TempDir dir;
+#ifdef _WIN32
+    std::string pipe = "updraft-tst-settings-" + std::to_string(test::Sys::pid());   // a name, not a file
+#else
+    std::string pipe = dir.path() + "/a";
+#endif
     std::string file = dir.path() + "/agent.json", state = dir.path() + "/state";
     std::atomic<bool> over{false};
     std::thread thread;
@@ -184,7 +190,7 @@ public:
         REQUIRE_MESSAGE(done.exitCode == 0, done.output);
         REQUIRE(a.change(e).exitCode == OwnFile::Stale);
         REQUIRE(a.answers([](const Json &v) { const auto r = SettingRows::fromJson(v["settings"]); return !v["waiting"].asBool() && r->find("scripts.enabled")->value == Json(true) && r->find("github_token")->value == LocalSettings::kept(); }));
-        REQUIRE(a.answers([](const Json &v) { return Text::contains(v.dump(), "settings changed on this computer: Scripts: Allowed, Where updates come from: GitHub token"); }, "history", "/a"));
+        REQUIRE(a.answers([](const Json &v) { return Text::contains(v.dump(), "settings changed on this computer: Scripts: Allowed, Where updates come from: GitHub token"); }, "history", ""));
         REQUIRE(!Text::contains(a.last.dump(), "very-secret"));
     }
 

@@ -122,7 +122,7 @@ public:
         std::string said;
         const auto ctl = [&](std::vector<std::string> args) {
             const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
-            said = r.output + r.errorOutput;
+            said = Text::replaceAll(r.output + r.errorOutput, "\r\n", "\n");
             return r.exitCode;
         };
         const std::vector<std::string> root{"--root", at("root.pem"), "--root-key", at("root.key"), "--trust", at("trust.json")};

@@ -438,7 +438,7 @@ network in one. `UPDRAFT_QEMU_TESTS=1 tst_qemu` does it again.
 
 libvirt (11.3, QEMU 10, user session, in a Debian container without KVM) made, started, suspended, resumed, stopped, cloned and deleted real VMs, took and
 deleted snapshots of them off and running, went back to both, and pictured their screens;
-no guest was installed in one. Hyper-V is checked against a stand-in only: **no VM was made with it yet**. On Windows its scripts are also
+no guest was installed in one. Hyper-V is checked against a stand-in only: **no VM was made with it yet**. On a Windows host nothing makes boot disks and seed disks yet. On Windows its scripts are also
 read by PowerShell's own parser. `UPDRAFT_LIBVIRT_TESTS=1 tst_vm_hosts` does all that with a real VM where libvirt's session works.
 
 Fusion (on Apple silicon) took snapshots of an empty VM off and running, went back to both, deleted one and pictured its screen:

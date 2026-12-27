@@ -300,6 +300,9 @@ public:
 
     void procIsRead()
     {
+#ifdef _WIN32
+        UPDRAFT_SKIP("/proc is Linux's");
+#endif
         test::TempDir dir;
         const auto put = [&](const std::string &file, const std::string &text) {
             const std::string path = dir.filePath("proc/" + file);

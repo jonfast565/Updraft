@@ -43,7 +43,7 @@ public:
     bool fits(Readers who, const std::string &r) const override { return who == Readers::AsItIs || (who == Readers::Admins) == (r == "admins"); }
     std::string rightsFor(Readers who, const std::string &r) const override { return who == Readers::Admins ? "admins" : who == Readers::Everyone || r.empty() ? "all" : r; }
     bool restricts(const std::string &) const override { return knowsRights; }
-    bool put(const std::string &from, const std::string &to) const override { owners[to] = owners[from]; return std::rename(from.c_str(), to.c_str()) == 0; }
+    bool put(const std::string &from, const std::string &to) const override { owners[to] = owners[from]; std::error_code ec; std::filesystem::rename(from, to, ec); return !ec; }
     legacy::Registry *registry() const override { return nt ? &values : nullptr; }
     bool services() const override { return nt; }
     Service service(const std::string &n) const override { return all[n]; }

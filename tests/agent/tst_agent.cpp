@@ -808,7 +808,7 @@ public:
         REQUIRE(f.init());
         AgentConfig cfg = f.config();
         TestService svc(cfg);
-        svc.setPeerLookup([&](std::intptr_t) { return stranger; });
+        svc.setPeerLookup([&](std::intptr_t h) { Peer p = stranger; p.user = Peer::of(h).user; return p; });
         std::string err;
         REQUIRE_MESSAGE(svc.start(&err), err.c_str());
         updraft::test::IpcSession client(updraft::test::TestLoop::loop());

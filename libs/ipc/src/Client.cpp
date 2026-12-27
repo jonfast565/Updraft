@@ -29,7 +29,7 @@ int remaining(Clock::time_point end)
 } // namespace
 
 #ifdef _WIN32
-// Untested: a byte-mode pipe client; reads poll PeekNamedPipe, since the calls here block anyway.
+// A byte-mode pipe client; reads poll PeekNamedPipe, since the calls here block anyway.
 class Client::Channel {
 public:
     explicit Channel(HANDLE h) : m_h(h) {}

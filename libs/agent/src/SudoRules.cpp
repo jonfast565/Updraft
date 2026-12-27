@@ -69,8 +69,8 @@ void SudoRules::line(const std::string &root, std::string_view text, int depth)
         if (!path.starts_with('/') || path.find_first_of("%\"\\ ") != std::string::npos) { m_allUnclear = true; continue; }
         if (!folder) { file(root, path, depth + 1); continue; }
         std::error_code ec;
-        for (const auto &e : std::filesystem::directory_iterator(root + path, ec)) {
-            const std::string name = e.path().filename().string();
+        for (const auto &e : std::filesystem::directory_iterator(Fs::path(root + path), ec)) {
+            const std::string name = Fs::utf8(e.path().filename());
             if (name.find('.') == std::string::npos && !name.ends_with('~')) file(root, path + "/" + name, depth + 1);   // sudo skips the others too
         }
         if (ec && ec != std::errc::no_such_file_or_directory) m_allUnclear = true;

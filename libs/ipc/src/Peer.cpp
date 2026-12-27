@@ -20,7 +20,7 @@ namespace updraft::ipc {
 
 #ifdef _WIN32
 namespace {
-// Untested: one TOKEN_INFORMATION_CLASS of a token, or an empty buffer.
+// One TOKEN_INFORMATION_CLASS of a token, or an empty buffer.
 std::vector<char> tokenInfo(HANDLE token, TOKEN_INFORMATION_CLASS c)
 {
     DWORD len = 0;
@@ -94,7 +94,7 @@ bool Peer::stillWrites(std::intptr_t handle, const Peer &peer)
     return !user.empty() && sidText(reinterpret_cast<const TOKEN_USER *>(user.data())->User.Sid) == peer.user;
 }
 
-// Untested: the pipe's client process -> its token -> user SID and enabled groups.
+// The pipe's client process -> its token -> user SID and enabled groups.
 Peer Peer::of(std::intptr_t handle)
 {
     Peer p;

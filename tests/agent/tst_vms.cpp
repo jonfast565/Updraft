@@ -423,6 +423,9 @@ public:
         REQUIRE((made.disk == rig.dir.path() + "/lab01-disk.vmdk" && made.bootDisk.empty() && made.image.empty()));
         REQUIRE(!base::Fs::existsAny(made.disk));
         REQUIRE(base::Text::contains(rig.output["c1"], "20 GiB, from debian-13"));
+#ifdef _WIN32
+        return;   // nothing there makes a seed disk (BootDisk)
+#endif
         // What cloud-init set up gets a seed disk with its own name when it is copied, and so does a copy of the copy.
         e.name = "lab05";
         e.image = "seeded";

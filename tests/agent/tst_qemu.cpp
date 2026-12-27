@@ -319,10 +319,12 @@ public:
     }
 };
 
+#ifndef _WIN32   // no VMs with QEMU alone there: QmpClient has no socket
 UPDRAFT_CASE(TstQemu, makesStartsAndDeletes)
 UPDRAFT_CASE(TstQemu, doubtStopsIt)
 UPDRAFT_CASE(TstQemu, copies)
 UPDRAFT_CASE(TstQemu, failuresLeaveNothing)
+#endif
 UPDRAFT_CASE(TstQemu, commandLines)
 UPDRAFT_CASE(TstQemu, talksToTheSocket)
 UPDRAFT_CASE(TstQemu, aRealQemu)

@@ -119,7 +119,7 @@ void Server::broadcast(const std::string &event, const base::Json &params)
 }
 
 #ifdef _WIN32
-// ---------- Windows (untested): non-blocking pipe instances, polled on the reactor ----------
+// ---------- Windows: non-blocking pipe instances, polled on the reactor ----------
 
 namespace {
 constexpr auto kPoll = std::chrono::milliseconds(20);
@@ -219,6 +219,7 @@ void Server::readFrom(ConnId id)
             if (!std::exchange(c->proven, true) && !Peer::stillWrites(c->handle, c->peer)) return drop(id);
             got.append(buf, n);
             if (got.size() > kMaxLine) return onInput(id, got);   // what is left signals again
+            continue;   // only a read that failed says why
         }
         const DWORD e = GetLastError();
         if (!got.empty()) onInput(id, got);

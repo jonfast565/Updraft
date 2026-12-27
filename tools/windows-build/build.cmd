@@ -51,6 +51,8 @@ rem but not its plugins), and run without a desktop
 if defined QT_ROOT_DIR set "PATH=%QT_ROOT_DIR%\bin;%PATH%"
 if defined QT_ROOT_DIR set "QT_PLUGIN_PATH=%QT_ROOT_DIR%\plugins"
 set QT_QPA_PLATFORM=offscreen
+rem without a desktop Qt looks for fonts beside itself, and has none
+set QT_QPA_FONTDIR=C:\Windows\Fonts
 ctest --preset ci -j4 -E native --timeout 600
 set RESULT=%errorlevel%
 echo ctest: %RESULT%
