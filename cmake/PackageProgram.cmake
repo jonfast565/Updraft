@@ -22,7 +22,7 @@ if(QT)
     file(GLOB found "${PLUGINS}/${kind}/*.so")
     foreach(plugin IN LISTS found)
       get_filename_component(name "${plugin}" NAME)
-      if(NOT name MATCHES "gtk3|eglfs|linuxfb|vnc|minimalegl|vkkhr")   # for systems without a desktop, or that ask for one more library
+      if(NOT name MATCHES "virtualkeyboard|qpdf|gtk3|eglfs|linuxfb|vnc|minimalegl|vkkhr")   # under the GPL, unused, for systems without a desktop, or that ask for one more library
         list(APPEND plugins "${plugin}")
         file(COPY "${plugin}" DESTINATION "${OUT}/plugins/${kind}")
       endif()
@@ -126,4 +126,5 @@ if(CARRY)
   get_filename_component(name "${CARRY}" NAME)
   file(COPY "${CARRY}/" DESTINATION "${OUT}/${name}")
 endif()
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/../installer/licences" DESTINATION "${OUT}/bin")   # of what is in lib/; the package takes all of bin/
 file(WRITE "${OUT}/version" "${VERSION}\n")

@@ -8,6 +8,7 @@ set(_libraries ${UPDRAFT_AGENT_LIBRARIES})
 
 install(TARGETS ${_programs} RUNTIME DESTINATION ${_dir}/bin COMPONENT linux-agent)
 install(TARGETS ${_libraries} LIBRARY DESTINATION ${_dir}/lib COMPONENT linux-agent NAMELINK_SKIP)
+install(FILES "${PROJECT_SOURCE_DIR}/installer/licences/THIRD-PARTY.txt" DESTINATION share/doc/updraft-agent RENAME copyright COMPONENT linux-agent)
 install(CODE "
   foreach(link IN ITEMS sbin/updraftd sbin/updraft-boot-helper bin/updraftctl)
     get_filename_component(folder \"\${link}\" DIRECTORY)

@@ -221,6 +221,7 @@ add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
   add_test(NAME msvc_lint COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/msvc_lint.py ${PROJECT_SOURCE_DIR})
+  add_test(NAME release_check COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/release_check_test.py)
   add_test(NAME words_lint COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/words_lint.py ${PROJECT_SOURCE_DIR})
   add_test(NAME make_ne COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/legacy/make_ne_test.py)
 endif()

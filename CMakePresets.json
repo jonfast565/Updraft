@@ -19,6 +19,12 @@
       }
     },
     {
+      "name": "mac-release",
+      "inherits": "mac-debug",
+      "displayName": "macOS Release (tools/release)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
       "name": "mac-asan",
       "inherits": "mac-debug",
       "displayName": "macOS Debug with AddressSanitizer + UBSan",
@@ -53,6 +59,7 @@
   ],
   "buildPresets": [
     { "name": "mac-debug", "configurePreset": "mac-debug" },
+    { "name": "mac-release", "configurePreset": "mac-release" },
     { "name": "mac-asan", "configurePreset": "mac-asan" },
     { "name": "mac-tsan", "configurePreset": "mac-tsan" },
     { "name": "ci", "configurePreset": "ci" }

@@ -20,7 +20,7 @@
 set(UPDRAFT_VERSION "${PROJECT_VERSION}")
 
 # The platform the packages are for, from the target architecture: windows-arm64 or windows-x64.
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$" OR VCPKG_TARGET_TRIPLET MATCHES "^arm64")
+if(VCPKG_TARGET_TRIPLET MATCHES "^arm64" OR (NOT VCPKG_TARGET_TRIPLET AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$"))   # x64 is also built on an Arm computer
   set(UPDRAFT_WINDOWS_PLATFORM windows-arm64)
   set(_wix_arch arm64)
 else()
@@ -70,7 +70,8 @@ function(updraft_windows_installers key)
   set(_steps
     COMMAND ${CMAKE_COMMAND} -E rm -rf "${_stage}"
     COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --prefix "${_stage}" --config $<CONFIG> --component Unspecified
-    COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --prefix "${_stage}" --config $<CONFIG> --component ${A_COMPONENT})
+    COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --prefix "${_stage}" --config $<CONFIG> --component ${A_COMPONENT}
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/installer/licences" "${_stage}/bin/licences")
   if(A_SAMPLE)
     list(APPEND _steps
       COMMAND ${CMAKE_COMMAND} -E make_directory "${_stage}/etc"

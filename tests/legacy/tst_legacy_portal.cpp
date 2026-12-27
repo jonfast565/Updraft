@@ -172,7 +172,8 @@ public:
         const auto offered = [&](const std::function<void(Catalog::Package &)> &change, Grant g = TestCatalogue::vendor()) {
             c.u.withdraw("fix");
             c.u.offer("fix", std::move(g), change);
-            return c.installAnswer() + (c.fix().id.empty() ? " hidden" : "");
+            const std::string answer = c.installAnswer();                 // it starts the engine that fix() asks
+            return answer + (c.fix().id.empty() ? " hidden" : "");
         };
         UPDRAFT_COMPARE(offered({}), std::string());
         UPDRAFT_COMPARE(offered([](Catalog::Package &p) { p.audience = {"lab"}; }), std::string(" hidden"));

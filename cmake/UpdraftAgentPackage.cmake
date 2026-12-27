@@ -64,6 +64,7 @@ set(_dir "${CMAKE_BINARY_DIR}/agent-package")
 set(_stage "${_dir}/payload")
 install(TARGETS ${UPDRAFT_AGENT_PROGRAMS} RUNTIME DESTINATION bin COMPONENT agent-package EXCLUDE_FROM_ALL)
 install(TARGETS ${UPDRAFT_AGENT_LIBRARIES} LIBRARY DESTINATION lib COMPONENT agent-package EXCLUDE_FROM_ALL NAMELINK_SKIP)
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/installer/licences" DESTINATION bin COMPONENT agent-package EXCLUDE_FROM_ALL)
 set(UPDRAFT_VERSION "${PROJECT_VERSION}")
 configure_file("${PROJECT_SOURCE_DIR}/installer/updraft-agent.uds.in" "${_dir}/updraft.uds" @ONLY)
 # A Mac has no libraries of others that an agent could count on, so they come along. On Linux the distribution has them: the .deb asks for them.

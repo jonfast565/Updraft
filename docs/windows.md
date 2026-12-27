@@ -149,7 +149,7 @@ which stays in the VM's folder. Only this Mac can reach it (`127.0.0.1:2299`).
 brew install qemu                                                  # and UTM, whose firmware it uses
 tools/windows-build/vm.sh new Win11_arm64.iso virtio-win-0.1.271.iso
 tools/windows-build/vm.sh tools
-tools/windows-build/vm.sh build                                    # build and tests; what it made comes to build/windows/
+tools/windows-build/vm.sh build                                    # build and tests; what it made comes to build/windows/. For a release: releases.md
 ```
 
 - **`new`** lets Windows Setup run by itself, with `autounattend.xml`. The first sign-in runs `first-logon.cmd`: the network driver, and an SSH server that takes keys only.

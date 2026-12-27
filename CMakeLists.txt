@@ -102,6 +102,11 @@ if(MSVC)
 else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Debian's static libraries are compiled for programs: they rely on calls among themselves going straight there. In a shared library
+  # that exports them the calls take the jump table instead, which may change registers they count on: zstd then crashes on x64.
+  add_link_options("LINKER:--exclude-libs,libzstd.a:libpugixml.a")
+endif()
 if(HAIKU)
   add_compile_definitions(_DEFAULT_SOURCE)   # its headers hide the BSD functions from strict C++
   link_libraries(network bsd)                # sockets are not in its C library

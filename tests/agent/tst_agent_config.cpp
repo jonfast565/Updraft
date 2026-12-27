@@ -243,7 +243,11 @@ public:
         }
         ::updraft::test::File f(std::string(UPDRAFT_SOURCE_DIR "/tests/agent/data/agent_config.golden"));
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
-        const auto want = sections(f.readAll());
+        // A platform named in a file reads as the default on a machine that is one.
+        std::string golden = f.readAll();
+        const std::string named = " platform=" + base::Platform::currentPlatformId() + "\n";
+        for (std::size_t at; (at = golden.find(named)) != std::string::npos;) golden.replace(at, named.size(), " platform=<default>\n");
+        const auto want = sections(golden);
         const auto got = sections(all());
         UPDRAFT_COMPARE(got.size(), want.size());
         std::string diff;
