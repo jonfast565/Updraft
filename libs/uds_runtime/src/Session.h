@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <set>
 #include <tuple>
 // Internal: pieces shared by install and uninstall runs (DRY).

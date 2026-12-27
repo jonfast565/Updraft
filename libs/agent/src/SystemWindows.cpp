@@ -2,6 +2,7 @@
 #ifdef _WIN32
 
 #include <winsock2.h>
+#include <ws2ipdef.h>   // before iphlpapi.h: the tables for IPv6 are only there with it
 #include <windows.h>
 #include <iphlpapi.h>
 #include <lm.h>

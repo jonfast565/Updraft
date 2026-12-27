@@ -2,6 +2,7 @@
 #include "updraft/uds/Files.h"
 #include "Prerequisites.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <tuple>

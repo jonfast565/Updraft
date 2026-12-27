@@ -3,6 +3,8 @@
 #include <QColorDialog>
 #include <QRegularExpression>
 
+#include <algorithm>
+
 namespace updraft::quick_style {
 
 Look::Look(QObject *parent) : QObject(parent), m_texts(standards()) {}

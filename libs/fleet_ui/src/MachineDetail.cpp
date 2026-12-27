@@ -9,6 +9,8 @@
 
 #include <QLocale>
 
+#include <algorithm>
+
 namespace updraft::fleet_ui {
 
 using ui_style::Tone;

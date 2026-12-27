@@ -28,7 +28,7 @@ call C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
 echo vcpkg: %errorlevel%
 
 :qt
-if exist C:\Qt\%QT%\msvc2022_arm64\bin\qtpaths.bat goto done
+if exist C:\Qt\%QT%\msvc2022_arm64\bin\qtpaths.exe goto done
 curl.exe -fsSL -o %B%\aqt.exe https://github.com/miurahr/aqtinstall/releases/latest/download/aqt_x64.exe || exit /b 1
 %B%\aqt.exe install-qt -O C:\Qt windows desktop %QT% win64_msvc2022_64 -m qtwebsockets qthttpserver || exit /b 1
 %B%\aqt.exe install-qt -O C:\Qt windows_arm64 desktop %QT% win64_msvc2022_arm64 -m qtwebsockets qthttpserver || %B%\aqt.exe install-qt -O C:\Qt windows desktop %QT% win64_msvc2022_arm64 -m qtwebsockets qthttpserver || exit /b 1
@@ -40,6 +40,6 @@ echo set QT_ROOT_DIR=C:\Qt\%QT%\msvc2022_arm64
 echo set QT_HOST_PATH=C:\Qt\%QT%\msvc2022_64
 echo set WINDEPLOYQT=C:\updraft-build\windeployqt.cmd
 ) > %B%\qt.cmd
-echo @C:\Qt\%QT%\msvc2022_64\bin\windeployqt.exe --qtpaths C:\Qt\%QT%\msvc2022_arm64\bin\qtpaths.bat %%*> %B%\windeployqt.cmd
+echo @C:\Qt\%QT%\msvc2022_arm64\bin\windeployqt.exe %%*> %B%\windeployqt.cmd
 echo The tools are there.
 exit /b 0

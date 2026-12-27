@@ -52,13 +52,13 @@ stop() {
 
 screen() { ask "screendump $VM/screen.ppm" >/dev/null; sleep 1; sips -s format png "$VM/screen.ppm" --out "$1" >/dev/null; }
 
-# This checkout to C:\src: what git knows and what is new. Files keep their times, so only what changed is built again.
+# This checkout to C:\src: what git knows and what is new. Only what changed is built again (take.ps1).
 send() {
   cd "$ROOT"
   on '(if exist C:\src.new rmdir /s /q C:\src.new) & mkdir C:\src.new'
   git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
     | COPYFILE_DISABLE=1 tar --no-xattrs -cf - -T - | on 'tar -xf - -C C:\src.new'
-  on 'robocopy C:\src.new C:\src /MIR /XD C:\src\build /NFL /NDL /NJH /NP /R:1 /W:1 >nul & rmdir /s /q C:\src.new'
+  on 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\src.new\tools\windows-build\take.ps1 && rmdir /s /q C:\src.new'
 }
 
 fetch() { mkdir -p "$ROOT/build/windows"; on 'tar -cf - -C C:\out .' | tar -xf - -C "$ROOT/build/windows"; }

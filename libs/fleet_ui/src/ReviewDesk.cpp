@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ReviewDesk.h"
 
+#include <algorithm>
+
 namespace updraft::fleet_ui {
 
 using fleet::CommandReview;

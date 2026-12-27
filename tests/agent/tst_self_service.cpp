@@ -11,6 +11,11 @@
 #include <atomic>
 #include <mutex>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <sddl.h>
+#endif
+
 using updraft::base::Json;
 using updraft::test::Wait;
 using updraft::HelpRequest;
@@ -280,7 +285,24 @@ public:
         CHECK_EQ(k.handle("help", {}, peer("501"))->result["requests"].size(), 1);
     }
 
+#ifdef _WIN32
+    static std::string me()
+    {
+        ipc::Peer p;
+        HANDLE token = nullptr;
+        alignas(TOKEN_USER) char user[256];
+        DWORD size = 0;
+        LPSTR sid = nullptr;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+        p.known = GetTokenInformation(token, TokenUser, user, sizeof user, &size) && ConvertSidToStringSidA(reinterpret_cast<TOKEN_USER *>(user)->User.Sid, &sid);
+        CloseHandle(token);
+        if (sid) p.user = sid;
+        LocalFree(sid);
+        return ipc::Peer::localAccount(p);
+    }
+#else
     static std::string me() { ipc::Peer p; p.known = true; p.uid = std::int64_t(::geteuid()); return ipc::Peer::localAccount(p); }
+#endif
 
     // Allowed beforehand: at once, for no longer than allowed, with a reason; and it ends although everything was switched off meanwhile.
     void administratorForATimeThroughTheSocket()

@@ -5,6 +5,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <unistd.h>

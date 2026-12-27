@@ -5,6 +5,8 @@
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 
+#include <algorithm>
+
 namespace updraft::fleet_ui {
 
 using ui_style::Tone;
