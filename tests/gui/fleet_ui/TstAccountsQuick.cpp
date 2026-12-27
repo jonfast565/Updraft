@@ -715,7 +715,7 @@ public:
         UPDRAFT_TRY_COMPARE(world.accounts()->state(), int(AccountsDesk::Shown), 10000);
         world.tabTo("accountSearch");
         world.press(Qt::Key_Down);
-        REQUIRE(world.focused().startsWith("row-"));
+        UPDRAFT_TRY(world.focused().startsWith("row-"), 5000); // the list has the focus until its rows are laid out
 
         while (world.accounts()->name() != "vera")
         {
