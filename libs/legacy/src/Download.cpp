@@ -3,6 +3,7 @@
 #include "updraft/base/Text.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace updraft::legacy

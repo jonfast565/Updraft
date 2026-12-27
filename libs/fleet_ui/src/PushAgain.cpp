@@ -17,6 +17,8 @@
 
 #include <QJsonDocument>
 
+#include <algorithm>
+
 namespace updraft::fleet_ui
 {
 

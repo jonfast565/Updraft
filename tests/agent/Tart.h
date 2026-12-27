@@ -8,6 +8,7 @@
 #include "support/TempDir.h"
 #include "updraft/agent/TartHost.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <string>

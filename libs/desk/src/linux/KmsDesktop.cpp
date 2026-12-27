@@ -8,9 +8,11 @@
 #include "UinputDevice.h"
 #include "updraft/desk/Picture.h"
 
+#include <algorithm>
 #include <cmath>
 #include <mutex>
 #include <thread>
+#include <tuple>
 
 namespace updraft::desk
 {

@@ -14,6 +14,9 @@
 #include <QJsonDocument>
 #include <QPointer>
 
+#include <algorithm>
+#include <tuple>
+
 namespace updraft::fleet_ui
 {
 

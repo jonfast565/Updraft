@@ -18,6 +18,7 @@
 #include <iostream>
 #include <mutex>
 #include <thread>
+#include <exception>
 #ifndef _WIN32
 #include <sys/resource.h>
 #endif

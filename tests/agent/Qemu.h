@@ -10,6 +10,7 @@
 #include "updraft/agent/VmFolder.h"
 #include "updraft/base/Json.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>

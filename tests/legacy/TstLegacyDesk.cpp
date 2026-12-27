@@ -17,6 +17,7 @@
 #include "updraft/legacy/WholeClicks.h"
 #include "updraft/live/Parcel.h"
 
+#include <algorithm>
 #include <set>
 #include <variant>
 #ifdef _WIN32

@@ -10,6 +10,7 @@
 #include "updraft/settings/SettingsEdit.h"
 #include "updraft/settings/SettingWords.h"
 
+#include <algorithm>
 #include <set>
 
 using namespace updraft;

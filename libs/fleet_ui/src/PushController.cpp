@@ -10,6 +10,8 @@
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/qt_convert/QtBytes.h"
 
+#include <algorithm>
+
 namespace updraft::fleet_ui
 {
 

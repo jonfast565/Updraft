@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <windows.h>
 #include <string>
+#include <type_traits>
 
 namespace updraft::win9x
 {

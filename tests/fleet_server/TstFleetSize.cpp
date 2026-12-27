@@ -6,6 +6,7 @@
 #include "Fleet.h"
 #include "Store.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 

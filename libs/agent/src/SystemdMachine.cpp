@@ -8,6 +8,7 @@
 #include "updraft/manage/Limits.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <set>
 

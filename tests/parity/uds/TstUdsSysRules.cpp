@@ -20,6 +20,7 @@
 #include <QtCore>
 #include <QList>
 #include <QObject>
+#include <algorithm>
 
 namespace reference
 {

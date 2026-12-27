@@ -9,6 +9,8 @@
 #include <QByteArray>
 #include <QRandomGenerator>
 
+#include <algorithm>
+
 namespace
 {
 

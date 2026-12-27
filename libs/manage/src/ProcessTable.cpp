@@ -6,6 +6,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <functional>

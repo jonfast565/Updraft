@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 
+#include <cctype>
 #include <cstddef>
 
 namespace updraft::results

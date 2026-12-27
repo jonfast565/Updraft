@@ -5,6 +5,7 @@
 #include "updraft/results/IgnoreRules.h"
 #include "updraft/results/PushKind.h"
 
+#include <algorithm>
 #include <map>
 
 namespace updraft::results

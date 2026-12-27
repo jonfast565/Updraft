@@ -3,6 +3,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet/RelayTicket.h"
 
+#include <algorithm>
+
 using updraft::desk_relay::Relay;
 using updraft::desk_relay::RelayServer;
 using updraft::fleet::Command;

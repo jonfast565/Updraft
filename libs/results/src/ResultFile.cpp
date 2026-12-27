@@ -7,6 +7,7 @@
 #include "updraft/results/PlainText.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <numeric>
 #include <set>

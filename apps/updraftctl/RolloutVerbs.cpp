@@ -21,6 +21,7 @@
 #include "updraft/rollout/Members.h"
 #include "updraft/rollout/PlanCodec.h"
 
+#include <cstdlib>
 #include <iostream>
 
 using namespace updraft;

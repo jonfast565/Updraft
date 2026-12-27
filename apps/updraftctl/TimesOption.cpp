@@ -3,6 +3,7 @@
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <array>
 
 using namespace updraft;

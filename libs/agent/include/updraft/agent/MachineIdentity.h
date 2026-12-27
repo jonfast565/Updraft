@@ -15,6 +15,7 @@
 #include "updraft/model/MachineProof.h"
 #include "updraft/model/SealedLetter.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>

@@ -8,6 +8,7 @@
 #include <QPixmap>
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 namespace updraft::fleet_ui

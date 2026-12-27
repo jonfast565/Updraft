@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 
 using updraft::ComputerDetails;
 using updraft::DiskReport;

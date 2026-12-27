@@ -6,6 +6,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <system_error>
 #ifdef __HAIKU__

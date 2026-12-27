@@ -13,6 +13,7 @@
 #include "updraft/uds_lang/Export.h"
 
 #include <string>
+#include <string_view>
 
 namespace updraft::uds
 {

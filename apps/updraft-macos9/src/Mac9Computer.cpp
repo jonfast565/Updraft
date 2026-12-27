@@ -12,6 +12,7 @@
 
 #include <Events.h>
 #include <Resources.h>
+#include <iterator>
 
 namespace updraft::macos9
 {

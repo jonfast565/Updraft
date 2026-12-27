@@ -12,6 +12,7 @@
 #include "updraft/fleet/Keys.h"
 #include "updraft/tls_openssl/OpenSsl.h"
 
+#include <algorithm>
 #include <cstring>
 #include <thread>
 #ifdef _WIN32

@@ -17,6 +17,8 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
+#include <cstdio>
+#include <cstdint>
 
 // A made-up person's keyboard and mouse: devices of the kernel's own (/dev/uinput), and the nodes under which everybody
 // else reads them.

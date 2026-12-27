@@ -14,6 +14,7 @@
 #include <ApplicationServices/ApplicationServices.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <ScreenCaptureKit/ScreenCaptureKit.h>
+#include <cmath>
 
 namespace updraft::desk
 {

@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <iterator>
 
 namespace fs = std::filesystem;
 

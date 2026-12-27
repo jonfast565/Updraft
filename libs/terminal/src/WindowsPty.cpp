@@ -8,6 +8,7 @@
 #include <thread>
 #include <windows.h>
 #include <utility>
+#include <algorithm>
 
 namespace updraft::terminal
 {

@@ -14,6 +14,8 @@
 #include <QUrl>
 #include <QWindow>
 
+#include <algorithm>
+
 // In Qt's library: naming it keeps the library linked. Windows' linker drops one that nothing is called from.
 void qml_register_types_QtQuick_Templates();
 

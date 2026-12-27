@@ -16,6 +16,7 @@
 #include "updraft/packager/PackageFacts.h"
 #include "updraft/packager/Platforms.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 

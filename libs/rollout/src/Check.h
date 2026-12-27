@@ -10,6 +10,7 @@
 #include "updraft/rollout/Ring.h"
 #include "updraft/rollout/VersionChange.h"
 
+#include <algorithm>
 #include <cctype>
 #include <set>
 

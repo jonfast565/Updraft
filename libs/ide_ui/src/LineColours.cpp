@@ -7,6 +7,7 @@
 #include "updraft/uds/ScriptWords.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace updraft::ide_ui
 {

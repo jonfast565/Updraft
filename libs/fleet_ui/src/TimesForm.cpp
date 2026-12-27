@@ -13,6 +13,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <cstdlib>
 #include <iterator>
 
 namespace updraft::fleet_ui

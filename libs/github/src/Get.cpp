@@ -2,6 +2,8 @@
 
 #include "updraft/base/Redirect.h"
 
+#include <cstdlib>
+
 namespace updraft
 {
 

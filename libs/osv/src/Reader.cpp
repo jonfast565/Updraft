@@ -2,6 +2,8 @@
 
 #include "updraft/osv/Record.h"
 
+#include <algorithm>
+
 namespace updraft::osv
 {
 

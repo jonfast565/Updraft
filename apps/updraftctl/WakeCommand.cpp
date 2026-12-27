@@ -8,6 +8,7 @@
 #include "updraft/base/Url.h"
 #include "updraft/fleet/WakePlan.h"
 
+#include <algorithm>
 #include <iostream>
 
 using updraft::base::CommandLine;

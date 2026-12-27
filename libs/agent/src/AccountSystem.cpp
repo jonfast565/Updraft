@@ -5,6 +5,8 @@
 #include "updraft/agent/MacAccounts.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
+
 #ifndef _WIN32
 #include <unistd.h>
 #endif

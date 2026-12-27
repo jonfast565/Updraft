@@ -9,6 +9,7 @@
 #include <shobjidl.h>
 #include <filesystem>
 #include <memory>
+#include <type_traits>
 
 bool ServiceWin::begin(std::function<void()> stop, std::string* err)
 {

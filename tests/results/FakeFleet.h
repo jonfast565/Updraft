@@ -10,7 +10,9 @@
 #include "updraft/base/Url.h"
 #include "updraft/results/Collector.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <deque>
 #include <map>
 #include <string>

@@ -1,5 +1,6 @@
 #include "updraft/agent/WindowsSource.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 

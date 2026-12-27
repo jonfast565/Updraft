@@ -6,6 +6,8 @@
 #include <QRegularExpression>
 #include <QSet>
 
+#include <utility>
+
 namespace updraft::code_edit
 {
 

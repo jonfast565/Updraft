@@ -3,6 +3,8 @@
 #include <cmath>
 
 #import <AppKit/AppKit.h>
+#include <algorithm>
+#include <cstring>
 
 namespace updraft::desk
 {

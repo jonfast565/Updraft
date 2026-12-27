@@ -3,6 +3,8 @@
 #include "updraft/model/Catalog.h"
 #include "updraft/model/Grant.h"
 
+#include <algorithm>
+
 namespace updraft::certs
 {
 

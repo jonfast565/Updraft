@@ -5,6 +5,7 @@
 #include "updraft/base/Text.h"
 #include "Zone.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>

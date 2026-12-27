@@ -15,6 +15,7 @@
 #include <LowMem.h>
 #include <Menus.h>
 #include <StandardFile.h>
+#include <algorithm>
 
 namespace updraft::macos9
 {

@@ -9,6 +9,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/uds/TraceEvent.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>

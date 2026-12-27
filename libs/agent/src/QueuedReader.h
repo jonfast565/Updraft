@@ -8,6 +8,8 @@
 #include "updraft/agent/QueuedFetch.h"
 #include "updraft/base/Json.h"
 
+#include <algorithm>
+
 namespace updraft::agent
 {
 

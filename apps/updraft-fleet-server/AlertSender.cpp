@@ -6,6 +6,8 @@
 #include "updraft/mail/Smtp.h"
 #include "Webhook.h"
 
+#include <algorithm>
+
 using namespace updraft;
 
 AlertSender::~AlertSender()

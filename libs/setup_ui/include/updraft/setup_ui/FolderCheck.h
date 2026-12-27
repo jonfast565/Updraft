@@ -9,6 +9,8 @@
 
 #include <QString>
 
+#include <string>
+
 namespace updraft::setup_ui
 {
 

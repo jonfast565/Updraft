@@ -11,6 +11,7 @@
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 

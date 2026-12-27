@@ -9,6 +9,7 @@
 
 #include <QPointer>
 
+#include <algorithm>
 #include <map>
 
 namespace updraft::fleet_ui

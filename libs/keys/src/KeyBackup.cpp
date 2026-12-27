@@ -9,6 +9,7 @@
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/sealed/SealedBox.h"
 
+#include <algorithm>
 #include <cctype>
 
 namespace updraft::keys

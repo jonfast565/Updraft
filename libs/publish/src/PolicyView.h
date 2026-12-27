@@ -10,6 +10,8 @@
 #include "updraft/model/ProductPolicy.h"
 #include "updraft/rollout/VersionChange.h"
 
+#include <algorithm>
+
 namespace updraft::publish
 {
 

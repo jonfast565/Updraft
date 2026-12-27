@@ -8,6 +8,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <filesystem>

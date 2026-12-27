@@ -33,6 +33,7 @@
 #include "updraft/fleet/ScriptToken.h"
 #include "updraft/fleet/ScriptWarning.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <set>

@@ -12,6 +12,8 @@
 #include <QSettings>
 #include <QStyleHints>
 
+#include <utility>
+
 namespace updraft::quick_style
 {
 

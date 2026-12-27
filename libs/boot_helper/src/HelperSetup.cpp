@@ -10,6 +10,7 @@
 #include "updraft/boot_net/Ipv4.h"
 #include "updraft/boot_net/MachO.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>

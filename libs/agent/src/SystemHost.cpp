@@ -4,6 +4,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/uds/Files.h"
 
+#include <algorithm>
+
 namespace updraft::agent
 {
 

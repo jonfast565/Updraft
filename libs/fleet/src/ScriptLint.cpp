@@ -4,6 +4,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/ScriptWarning.h"
 
+#include <cctype>
+
 namespace updraft::fleet
 {
 

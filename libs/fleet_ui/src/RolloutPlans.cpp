@@ -22,6 +22,7 @@
 
 #include <QPointer>
 
+#include <algorithm>
 #include <filesystem>
 
 namespace updraft::fleet_ui

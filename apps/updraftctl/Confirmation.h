@@ -9,6 +9,7 @@
 #pragma once
 #include "updraft/fleet/Vms.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 

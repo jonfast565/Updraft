@@ -465,6 +465,8 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake
 
 **Mac OS X**: `apps/updraft-macosx/build.sh`. The 64-bit Intel part needs only Xcode; Xcode 27's own SDK warns that such old systems are no longer supported, so name an older one with
 `SDK=`. The part for PowerPC and 32-bit Intel needs a GCC for them and Apple's 10.4 or 10.5 SDK, which comes with Xcode 2.5 to 3.2 (`cmake/toolchains/macosx-old.cmake`).
+Neither is on the build Mac. The SDK is in `xcode_3.2.6_and_ios_sdk_4.3.dmg`, for which Apple wants a developer's sign-in. The compiler has to be built: GCC 14 with the assembler and linker of `iains/darwin-xtools`. Its authors
+speak of 10.5 and later only, so 10.4 may need patches.
 
 ## Tests
 

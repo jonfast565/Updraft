@@ -24,6 +24,7 @@
 #include "updraft/packager/FileName.h"
 #include "updraft/packager/Packager.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <set>
 #include <string>

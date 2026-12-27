@@ -9,6 +9,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/ScriptLanguages.h"
 
+#include <cctype>
 #include <map>
 
 namespace updraft::fleet

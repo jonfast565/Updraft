@@ -10,6 +10,7 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
+#include <type_traits>
 
 namespace updraft::secret_store
 {

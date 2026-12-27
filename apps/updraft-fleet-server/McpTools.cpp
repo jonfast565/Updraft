@@ -19,6 +19,7 @@
 #include "Vm.h"
 
 #include <algorithm>
+#include <iterator>
 
 using updraft::base::Text;
 using updraft::base::Url;

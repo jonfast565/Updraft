@@ -5,6 +5,7 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include <algorithm>
 #include <string>
 #include <string_view>
 

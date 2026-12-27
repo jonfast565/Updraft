@@ -3,6 +3,8 @@
 #include "updraft/agent/SystemRecordFile.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
+
 namespace updraft::agent
 {
 

@@ -8,6 +8,7 @@
 #ifdef _WIN32
 #include <process.h>
 #endif
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 

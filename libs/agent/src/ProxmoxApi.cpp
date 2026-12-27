@@ -6,6 +6,8 @@
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
+#include <algorithm>
+
 namespace updraft::agent
 {
 

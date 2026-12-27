@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <climits>
+#include <cstdio>
 
 using updraft::base::Fs;
 using updraft::base::Json;

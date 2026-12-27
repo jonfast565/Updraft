@@ -7,6 +7,7 @@
 #pragma once
 #include "updraft/agent/VirtualBoxHost.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <string>

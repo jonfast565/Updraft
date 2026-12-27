@@ -8,6 +8,7 @@
 #pragma once
 #include <QString>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 

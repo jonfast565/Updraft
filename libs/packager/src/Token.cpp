@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <map>
 #include <string_view>
 #include <vector>

@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>

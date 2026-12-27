@@ -6,6 +6,8 @@
 #include <QPointer>
 #include <QSysInfo>
 
+#include <type_traits>
+
 namespace updraft::fleet_ui
 {
 

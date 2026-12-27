@@ -32,6 +32,7 @@
 #include <iterator>
 #include <mutex>
 #include <set>
+#include <type_traits>
 
 namespace updraft::http
 {

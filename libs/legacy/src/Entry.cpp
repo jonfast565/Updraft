@@ -4,6 +4,7 @@
 #include "updraft/legacy/Proxy.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdlib>
 

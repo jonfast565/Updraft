@@ -3,6 +3,7 @@
 #include "Request.h"
 #include "updraft/base/CommandLine.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 

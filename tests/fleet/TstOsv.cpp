@@ -16,6 +16,8 @@
 #include "updraft/fleet/Verdict.h"
 #include "updraft/osv/VulnRule.h"
 
+#include <tuple>
+
 using namespace updraft;
 using base::Json;
 using fleet::PackageVersion;

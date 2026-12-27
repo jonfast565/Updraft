@@ -3,6 +3,8 @@
 #include <QMetaObject>
 #include <QTimerEvent>
 
+#include <algorithm>
+
 namespace updraft::io
 {
 

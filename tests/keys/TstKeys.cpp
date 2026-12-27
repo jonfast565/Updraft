@@ -19,6 +19,8 @@
 #include "updraft/keys/RecoveryCode.h"
 #include "updraft/model/KeyFingerprint.h"
 
+#include <algorithm>
+#include <cctype>
 #include <sstream>
 
 using namespace updraft;

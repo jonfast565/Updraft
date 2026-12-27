@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/agent/ProxmoxHost.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <string>

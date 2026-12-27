@@ -17,6 +17,7 @@
 #include "updraft/base/Text.h"
 
 #include <mutex>
+#include <tuple>
 
 using namespace updraft;
 using base::Json;

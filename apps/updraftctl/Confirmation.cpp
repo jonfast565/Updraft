@@ -3,6 +3,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Vms.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>

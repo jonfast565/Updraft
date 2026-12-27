@@ -16,6 +16,7 @@
 #include "updraft/agent/WindowsFirewall.h"
 #include "updraft/agent/SystemParts.h"
 #include "updraft/base/Text.h"
+#include <algorithm>
 
 namespace updraft::agent
 {

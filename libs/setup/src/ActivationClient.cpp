@@ -13,6 +13,7 @@
 #include "updraft/model/Right.h"
 #include "updraft/uds/SystemRules.h"
 
+#include <algorithm>
 #include <charconv>
 
 namespace updraft::setup

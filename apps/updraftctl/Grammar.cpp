@@ -5,6 +5,7 @@
 #include "updraft/uds/OpSpec.h"
 #include "updraft/uds/OpTable.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 

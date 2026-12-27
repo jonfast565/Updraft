@@ -10,6 +10,8 @@
 #include "updraft/code_edit/ScriptLanguage.h"
 #include "updraft/fleet/ScriptLexState.h"
 
+#include <algorithm>
+
 namespace updraft::ide_ui
 {
 

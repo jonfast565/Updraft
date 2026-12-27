@@ -2,6 +2,7 @@
 
 #include "updraft/agent/MacPreferences.h"
 
+#include <algorithm>
 #include <array>
 
 namespace updraft::agent

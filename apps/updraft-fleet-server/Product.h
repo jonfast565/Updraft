@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/base/Json.h"
 
+#include <algorithm>
 #include <array>
 
 struct Product

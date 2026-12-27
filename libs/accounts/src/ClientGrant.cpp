@@ -1,5 +1,7 @@
 #include "updraft/accounts/ClientGrant.h"
 
+#include <algorithm>
+
 namespace updraft::accounts
 {
 

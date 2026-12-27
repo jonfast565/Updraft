@@ -9,6 +9,7 @@
 #include "support/TestLoop.h"
 #include "updraft/ipc/AsyncClient.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 

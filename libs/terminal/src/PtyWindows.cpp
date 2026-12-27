@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <windows.h>
+#include <algorithm>
 
 namespace updraft::terminal
 {

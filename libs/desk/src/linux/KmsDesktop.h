@@ -14,6 +14,7 @@
 #include "UinputDevice.h"
 #include "updraft/desk/Picture.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <mutex>

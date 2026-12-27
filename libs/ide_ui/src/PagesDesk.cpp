@@ -2,6 +2,8 @@
 
 #include "updraft/setup_ui/ScriptField.h"
 
+#include <algorithm>
+
 namespace updraft::ide_ui
 {
 

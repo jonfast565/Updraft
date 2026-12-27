@@ -3,6 +3,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/github/ReleaseSource.h"
 
+#include <algorithm>
 #include <limits>
 
 namespace updraft::agent

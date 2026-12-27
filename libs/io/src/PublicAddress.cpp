@@ -9,6 +9,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #endif
+#include <algorithm>
 #include <vector>
 
 namespace updraft::io

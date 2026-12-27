@@ -34,6 +34,7 @@
 #include "updraft/desk/Wire.h"
 #include "updraft/fleet/Keys.h"
 
+#include <algorithm>
 #include <cstring>
 #include <future>
 #include <set>

@@ -5,6 +5,8 @@
 #include "updraft/boot_helper/HelperPlaces.h"
 #include "updraft/ipc/Client.h"
 
+#include <algorithm>
+
 namespace updraft::boot_helper
 {
 

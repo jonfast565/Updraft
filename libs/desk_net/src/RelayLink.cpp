@@ -8,6 +8,7 @@
 #include "updraft/live/Transports.h"
 #include "updraft/ws_client/Client.h"
 
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <thread>

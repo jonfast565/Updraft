@@ -8,6 +8,7 @@
 #include "updraft/model/AssignedSoftware.h"
 
 #include <algorithm>
+#include <iterator>
 
 using updraft::AssignedSoftware;
 using updraft::Catalog;

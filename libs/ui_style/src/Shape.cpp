@@ -11,6 +11,7 @@
 #include <QRadialGradient>
 #include <QTransform>
 
+#include <algorithm>
 #include <cmath>
 
 namespace updraft::ui_style

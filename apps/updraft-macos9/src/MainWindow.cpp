@@ -8,6 +8,7 @@
 
 #include <Icons.h>
 #include <Menus.h>
+#include <algorithm>
 
 namespace updraft::macos9
 {

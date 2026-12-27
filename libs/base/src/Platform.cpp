@@ -8,6 +8,7 @@
 #include "updraft/base/Text.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>

@@ -4,6 +4,8 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/JsonParseOptions.h"
 
+#include <algorithm>
+
 namespace updraft::nativepkg
 {
 

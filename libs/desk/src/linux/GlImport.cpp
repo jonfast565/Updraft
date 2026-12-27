@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <type_traits>
 
 namespace updraft::desk
 {

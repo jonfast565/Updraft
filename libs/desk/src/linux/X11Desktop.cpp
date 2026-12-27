@@ -36,6 +36,7 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <cstdlib>
 
 namespace updraft::desk
 {

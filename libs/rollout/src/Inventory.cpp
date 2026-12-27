@@ -2,6 +2,7 @@
 
 #include "updraft/model/Rollout.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace updraft::rollout

@@ -7,6 +7,8 @@
 #include "updraft/base/Url.h"
 #include "updraft/github/GitHubApi.h"
 
+#include <cstdlib>
+
 namespace updraft
 {
 

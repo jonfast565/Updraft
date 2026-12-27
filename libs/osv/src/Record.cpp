@@ -3,6 +3,8 @@
 #include "Reader.h"
 #include "updraft/base/Time.h"
 
+#include <algorithm>
+
 namespace updraft::osv
 {
 

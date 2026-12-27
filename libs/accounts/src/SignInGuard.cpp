@@ -1,5 +1,7 @@
 #include "updraft/accounts/SignInGuard.h"
 
+#include <algorithm>
+
 namespace updraft::accounts
 {
 

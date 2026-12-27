@@ -5,6 +5,8 @@
 #include "updraft/base/Url.h"
 #include "Word.h"
 
+#include <algorithm>
+
 using updraft::accounts::KeyScope;
 using updraft::accounts::KeyScopes;
 using updraft::base::Crypto;

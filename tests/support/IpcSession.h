@@ -9,6 +9,7 @@
 #include "updraft/ipc/AsyncClient.h"
 #include "Wait.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>

@@ -10,6 +10,8 @@
 #include <QList>
 #include <utility>
 #include <QtQml/qqmlregistration.h>
+#include <algorithm>
+#include <tuple>
 
 namespace updraft::fleet_ui
 {

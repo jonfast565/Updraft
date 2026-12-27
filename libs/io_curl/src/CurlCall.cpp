@@ -5,6 +5,7 @@
 
 #include <curl/curl.h>
 #include <chrono>
+#include <cstdlib>
 
 namespace updraft::io
 {

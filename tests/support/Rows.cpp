@@ -2,6 +2,7 @@
 
 #include "RowState.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace updraft::test

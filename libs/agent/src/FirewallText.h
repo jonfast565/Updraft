@@ -7,6 +7,8 @@
 #pragma once
 #include "updraft/agent/Listener.h"
 
+#include <algorithm>
+
 namespace updraft::agent
 {
 

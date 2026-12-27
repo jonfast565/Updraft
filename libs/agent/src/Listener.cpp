@@ -3,6 +3,7 @@
 #include "UfwRule.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 

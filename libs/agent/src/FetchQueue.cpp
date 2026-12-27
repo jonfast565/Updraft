@@ -4,6 +4,9 @@
 #include "updraft/agent/QueuedFetch.h"
 #include "updraft/base/Json.h"
 
+#include <algorithm>
+#include <iterator>
+
 namespace updraft::agent
 {
 

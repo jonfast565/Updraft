@@ -10,6 +10,7 @@
 #include "FileInfo.h"
 #include "Path.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>

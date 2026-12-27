@@ -3,6 +3,8 @@
 #include "StepName.h"
 #include "updraft/base/Crypto.h"
 
+#include <algorithm>
+
 namespace updraft::agent
 {
 

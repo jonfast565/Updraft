@@ -5,6 +5,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/model/Signatures.h"
 
+#include <algorithm>
+
 namespace updraft::certs
 {
 

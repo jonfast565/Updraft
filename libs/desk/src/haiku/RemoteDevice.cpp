@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <thread>
 #include <chrono>
+#include <cstdlib>
 
 namespace updraft::desk
 {

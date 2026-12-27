@@ -14,6 +14,7 @@
 #else
 #include <arpa/inet.h>
 #endif
+#include <algorithm>
 #include <utility>
 
 namespace updraft::io

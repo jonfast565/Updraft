@@ -7,6 +7,7 @@
 #include "updraft/io/Task.h"
 #include "updraft/io/Timer.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 

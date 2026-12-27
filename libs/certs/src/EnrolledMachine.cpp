@@ -5,6 +5,8 @@
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/MachineKey.h"
 
+#include <algorithm>
+
 namespace updraft::certs
 {
 

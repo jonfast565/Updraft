@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstddef>
+#include <algorithm>
 
 namespace updraft::http
 {

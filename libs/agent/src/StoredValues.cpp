@@ -4,6 +4,7 @@
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 

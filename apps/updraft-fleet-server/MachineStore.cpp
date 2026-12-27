@@ -22,6 +22,7 @@
 #include "updraft/model/ComputerDetails.h"
 #include "updraft/model/KeyFingerprint.h"
 
+#include <algorithm>
 #include <set>
 
 using namespace updraft::fleet;

@@ -4,6 +4,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/packager/Program.h"
 
+#include <algorithm>
+
 namespace updraft::packager
 {
 

@@ -5,6 +5,8 @@
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineName.h"
 
+#include <algorithm>
+
 namespace updraft::certs
 {
 

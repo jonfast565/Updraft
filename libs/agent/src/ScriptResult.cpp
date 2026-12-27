@@ -1,5 +1,7 @@
 #include "updraft/agent/ScriptResult.h"
 
+#include <algorithm>
+
 namespace updraft::agent
 {
 

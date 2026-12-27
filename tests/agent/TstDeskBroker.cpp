@@ -13,6 +13,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/model/SettingsSchema.h"
 
+#include <tuple>
+
 using namespace updraft;
 using namespace updraft::agent;
 using base::Json;

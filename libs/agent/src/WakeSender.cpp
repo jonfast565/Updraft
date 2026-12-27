@@ -3,6 +3,7 @@
 #include "Broadcaster.h"
 #include "updraft/agent/NetworkCard.h"
 
+#include <algorithm>
 #include <numeric>
 #ifdef _WIN32
 #include <winsock2.h>

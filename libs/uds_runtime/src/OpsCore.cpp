@@ -4,6 +4,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/uds/Files.h"
 
+#include <algorithm>
 #include <chrono>
 #include <thread>
 

@@ -21,6 +21,7 @@
 #include <mutex>
 #include <thread>
 #include <map>
+#include <cstdlib>
 
 namespace updraft::desk
 {

@@ -16,6 +16,7 @@
 #include <QTest>
 #include <QVariant>
 
+#include <algorithm>
 #include <mutex>
 
 using namespace updraft;

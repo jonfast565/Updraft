@@ -14,6 +14,7 @@
 #include "updraft/results/ResultFile.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 
