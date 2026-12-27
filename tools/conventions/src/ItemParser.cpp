@@ -243,7 +243,9 @@ void ItemParser::classify(Item &item, std::size_t begin, std::size_t end) const
     if (isAny(head, {"using", "namespace", "typedef"})) {
         const bool alias = head == "typedef" || (head == "using" && m_tokens[at + 2].is("="));
         item.kind = alias ? ItemKind::Loose : ItemKind::Using;
-        item.name = std::string(head == "typedef" ? m_tokens[end - 2].text : m_tokens[at + 1].text);
+        // using base::Json; is about Json
+        const bool isLast = head == "typedef" || (head == "using" && !alias);
+        item.name = std::string(m_tokens[isLast ? end - 2 : at + 1].text);
         return;
     }
     if (isType(item, at, end)) {
@@ -252,6 +254,13 @@ void ItemParser::classify(Item &item, std::size_t begin, std::size_t end) const
     std::size_t paren = 0;
     for (std::size_t i = at; i < end && !m_tokens[i].is("=") && !m_tokens[i].is("{"); ++i) {
         item.isStatic = item.isStatic || m_tokens[i].is("static");
+        if (m_tokens[i].is("<") && !m_tokens[i - 1].is("operator")) {
+            i = skipTemplate(i) - 1;
+            continue;
+        }
+        if (m_tokens[i].is("operator")) {
+            break;
+        }
         if (!m_tokens[i].is("(")) {
             continue;
         }
@@ -279,12 +288,30 @@ void ItemParser::classify(Item &item, std::size_t begin, std::size_t end) const
         return;
     }
     for (std::size_t i = at; i < end; ++i) {
-        if (isAny(m_tokens[i].text, {"=", "{", ";", "["})) {
+        if (m_tokens[i].is("<")) {
+            i = skipTemplate(i) - 1;
+        } else if (isAny(m_tokens[i].text, {"=", "{", ";", "[", ","})) {
             item.name = i > at ? std::string(m_tokens[i - 1].text) : std::string();
+            nameOthers(item, i, end);
             for (std::size_t back = i - 1; back > at + 1 && m_tokens[back - 1].is("::"); back -= 2) {
                 item.owner.insert(item.owner.begin(), std::string(m_tokens[back - 2].text));
             }
             return;
+        }
+    }
+}
+
+// b and c of "int a = 1, b[2], *c;"
+void ItemParser::nameOthers(Item &item, std::size_t begin, std::size_t end) const
+{
+    for (std::size_t i = begin; i < end; ++i) {
+        if (isAny(m_tokens[i].text, {"(", "[", "{"})) {
+            i = closing(i);
+        } else if (m_tokens[i].is(",")) {
+            while (i + 1 < end && !m_tokens[i + 1].isWord()) {
+                ++i;
+            }
+            item.also.emplace_back(m_tokens[i + 1].text);
         }
     }
 }
@@ -298,6 +325,7 @@ bool ItemParser::isType(Item &item, std::size_t begin, std::size_t end) const
     if (!isAny(word(at), {"class", "struct", "union", "enum"})) {
         return false;
     }
+    item.isEnum = m_tokens[at].is("enum");
     ++at;
     if (isAny(word(at), {"class", "struct"})) {
         ++at;
@@ -429,7 +457,7 @@ std::size_t ItemParser::endOfItem(std::size_t begin) const
         if (token.is(";")) {
             return i + 1;
         }
-        isValue = isValue || (token.is("=") && !m_tokens[i - 1].is("operator"));
+        isValue = isValue || (i > head && token.is("=") && !m_tokens[i - 1].is("operator"));
         if (!token.is("}") || isValue) {
             continue;
         }

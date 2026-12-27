@@ -18,7 +18,9 @@ endif()
 
 add_library(conventions_core STATIC
   src/TokenKind.h src/Token.h src/TokenReader.cpp src/TokenReader.h src/ItemKind.h src/Item.h src/ItemParser.cpp src/ItemParser.h
-  src/SourceFile.cpp src/SourceFile.h src/Project.cpp src/Project.h src/Survey.cpp src/Survey.h src/Settings.cpp src/Settings.h src/Formatter.cpp src/Formatter.h src/Braces.cpp src/Braces.h)
+  src/SourceFile.cpp src/SourceFile.h src/Project.cpp src/Project.h src/Survey.cpp src/Survey.h src/Settings.cpp src/Settings.h src/Formatter.cpp src/Formatter.h src/Braces.cpp src/Braces.h
+  src/Words.cpp src/Words.h src/ClassBody.cpp src/ClassBody.h src/Draft.h src/Splitter.cpp src/Splitter.h src/CodeWriter.cpp src/CodeWriter.h
+  src/Includes.cpp src/Includes.h src/IncludeFixer.cpp src/IncludeFixer.h src/SourceLists.cpp src/SourceLists.h)
 target_include_directories(conventions_core SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 target_include_directories(conventions_core PUBLIC src)
 target_compile_options(conventions_core PUBLIC -fno-rtti -Wall -Wextra)
