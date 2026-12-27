@@ -3,7 +3,7 @@ What others wrote that is in Updraft. Not every package has all of it.
 Qt and the GNU libraries are under the GNU Lesser General Public License. Where they come with Updraft they are files of their own, unchanged,
 beside its programs. You may replace them with your own builds of a compatible version, and take Updraft's programs apart to find out why such a
 build doesn't work. Which version it is, each file says; its source is at the address below.
-On Windows, libidn2, libunistring and libiconv are not files of their own but part of Updraft's programs.
+The programs for Windows have none of the GNU libraries in them.
 Qt is Copyright (C) The Qt Company Ltd. and other contributors, and holds works of others in turn: https://doc.qt.io/qt-6/licenses-used-in-qt.html
 
 - Qt 6 (Core, Gui, Network, OpenGL, Qml, Quick, Svg, Wayland, Widgets and their plugins)

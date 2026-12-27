@@ -1,4 +1,8 @@
 # Standard C++20 only: no Qt, no third-party types in headers (libsodium, pugixml, utf8proc, PCRE2 and libidn2 stay private). Everything above it may depend on this library.
+set(_updraft_idn Updraft::idn2)
+if(WIN32)
+  set(_updraft_idn "")   # there the system does it (WindowsIcu)
+endif()
 updraft_add_library(base STATIC_TWIN
   SOURCES src/Text.cpp src/CaseMap.cpp src/TextCase.cpp include/updraft/base/Text.h src/Regex.cpp src/Wildcard.cpp include/updraft/base/Regex.h include/updraft/base/Checked.h src/Grammar.cpp src/Version.cpp src/VersionRange.cpp include/updraft/base/Version.h include/updraft/base/VersionRange.h
           src/BuildVersion.cpp include/updraft/base/BuildVersion.h
@@ -7,7 +11,7 @@ updraft_add_library(base STATIC_TWIN
           src/CTime.cpp src/LocalDateTime.cpp src/LocalTime.cpp src/Zone.cpp include/updraft/base/LocalDateTime.h include/updraft/base/LocalTime.h
           src/Crypto.cpp src/Sha256.cpp include/updraft/base/Crypto.h include/updraft/base/Sha256.h
           src/Xml.cpp src/XmlElement.cpp include/updraft/base/Xml.h include/updraft/base/XmlElement.h src/Plist.cpp include/updraft/base/Plist.h
-          src/Chars.cpp src/Reference.cpp src/Url.cpp include/updraft/base/Url.h src/Idn.cpp include/updraft/base/Idn.h src/Redirect.cpp include/updraft/base/Redirect.h
+          src/Chars.cpp src/Reference.cpp src/Url.cpp include/updraft/base/Url.h src/HostNameLetters.cpp src/Idn.cpp src/WindowsIcu.cpp include/updraft/base/Idn.h src/Redirect.cpp include/updraft/base/Redirect.h
           src/MappedFile.cpp include/updraft/base/MappedFile.h
           src/TrustedPath.cpp include/updraft/base/TrustedPath.h
           src/AppPaths.cpp include/updraft/base/AppPaths.h
@@ -22,5 +26,5 @@ updraft_add_library(base STATIC_TWIN
           src/Base32.cpp src/Base64Url.cpp src/BitDigits.cpp src/BitReader.cpp include/updraft/base/Base32.h include/updraft/base/Base64Url.h src/PasswordHash.cpp src/Secret.cpp include/updraft/base/PasswordHash.h include/updraft/base/Secret.h
           src/Totp.cpp include/updraft/base/Totp.h src/SecretPrompt.cpp include/updraft/base/SecretPrompt.h
           src/Origin.cpp include/updraft/base/Origin.h src/FormFields.cpp include/updraft/base/FormFields.h
-  PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc Updraft::pcre2 Updraft::idn2 $<$<PLATFORM_ID:Windows>:advapi32> $<$<PLATFORM_ID:Windows>:shell32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")
+  PRIVATE_LIBS Updraft::sodium Updraft::pugixml Updraft::utf8proc Updraft::pcre2 ${_updraft_idn} $<$<PLATFORM_ID:Windows>:advapi32> $<$<PLATFORM_ID:Windows>:shell32> "$<$<PLATFORM_ID:Darwin>:-framework IOKit;-framework CoreFoundation>")
 set_source_files_properties(src/BuildVersion.cpp PROPERTIES COMPILE_DEFINITIONS UPDRAFT_BUILD_VERSION_TEXT="${PROJECT_VERSION}")   # only this file is compiled again for a new one

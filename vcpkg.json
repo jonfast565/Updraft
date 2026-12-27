@@ -1,11 +1,14 @@
 {
   "name": "updraft",
-  "version-string": "0.27.1",
+  "version-string": "0.27.2",
   "description": "Non-Qt dependencies only. Qt itself comes from the Qt installer / install-qt-action.",
   "dependencies": [
     "curl",
     "doctest",
-    "libidn2",
+    {
+      "name": "libidn2",
+      "platform": "!windows"
+    },
     "libpng",
     "libsodium",
     "libvterm",

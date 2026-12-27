@@ -157,7 +157,7 @@ cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset m
 Without Qt (or with `-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`) the configure builds the backend only: the daemon, `updraftctl`,
 the servers, the swap helper, the static setup stub and the std test suites. The GUI, the Qt adapters (`io_qt`,
 `qt_convert`, `db_qt`, `httpserver_qt`) and the suites in `tests/gui` and `tests/parity` are left out.
-CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3, OpenSSL 3, curl, pugixml (XML and property lists, linked statically), utf8proc (Unicode case mapping), PCRE2 (script field patterns), libidn2 (international host names), libpng (icons of the software catalogue), libvterm (the console's terminal, from the overlay port in `cmake/ports`) and Boost.Beast (HTTP request parsing, header-only) (`ci` preset).
+CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3, OpenSSL 3, curl, pugixml (XML and property lists, linked statically), utf8proc (Unicode case mapping), PCRE2 (script field patterns), libidn2 (international host names; not on Windows, which does that itself), libpng (icons of the software catalogue), libvterm (the console's terminal, from the overlay port in `cmake/ports`) and Boost.Beast (HTTP request parsing, header-only) (`ci` preset).
 
 ## Key rules
 - Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.

@@ -51,7 +51,8 @@ GitHub's own machines are not used.
 - **Qt:** only parts under the LGPL. Virtual Keyboard, HTTP Server, Quick 3D, Charts and others are GPL or commercial, and Qt's own tools can put them into a package unasked. The list is `QT_MAY` in `check.py`.
 - The licences of others are in it: `installer/licences`, which `tools/release/licences.py` writes. Run that again when a library is added.
 
-Qt comes as files of its own, never linked in: the LGPL wants people to be able to replace it.
+What is under the LGPL comes as files of its own, never linked in: people have to be able to replace it. That is Qt, and libidn2 with libunistring and libintl.
+Windows programs have their libraries linked in, so they do without libidn2: Windows' own ICU turns host names into ASCII (`WindowsIcu`).
 
 ## Notes by Claude
 
@@ -67,5 +68,4 @@ A GitHub release is for people. Agents install only what a person approved: take
 - **Macs:** the apps have no Developer ID, so macOS warns the first time. `UPDRAFT_CODESIGN_IDENTITY` names a certificate; notarizing isn't built.
   They need the macOS version that this Mac's Homebrew builds for. The table of downloads says which.
 - **Windows:** the installers have no code signature, so SmartScreen warns. There are no `.msi` files: WiX's licence is the owner's to accept.
-- **Windows, licences:** libidn2, libunistring and libiconv (LGPL) are linked into our programs there. Before a release goes to others, they have to become DLLs, or what is needed to link again has to come along.
 - Mac OS X 10.4 to 10.8 isn't built: it needs Apple's old SDK.

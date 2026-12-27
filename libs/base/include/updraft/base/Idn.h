@@ -1,6 +1,6 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        Idn.h                                                                               |
-// | Description: Internationalised host names (IDNA 2008, through libidn2).                          |
+// | Description: Internationalised host names (IDNA 2008, through libidn2 or the ICU of Windows).    |
 // | Author:      Jonathan Fast                                                                       |
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
@@ -14,7 +14,7 @@
 namespace updraft::base
 {
 
-// Internationalised host names (IDNA 2008, through libidn2).
+// Internationalised host names (IDNA 2008, through libidn2 or the ICU of Windows).
 class UPDRAFT_BASE_EXPORT Idn
 {
 public:
