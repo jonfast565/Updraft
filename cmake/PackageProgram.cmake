@@ -2,7 +2,9 @@
 #       [-DIDENTITY=<certificate>] -P PackageProgram.cmake
 # Programs with the libraries they need, as files without links: OUT/bin, OUT/lib and OUT/version. What every system has stays out. QT also takes
 # the plugins that a window needs, CARRY another folder made like this one (the fleet server in the console).
-cmake_policy(SET CMP0207 NEW)
+if(POLICY CMP0207)   # CMake 4.3
+  cmake_policy(SET CMP0207 NEW)
+endif()
 function(run)
   execute_process(COMMAND ${ARGN} RESULT_VARIABLE failed OUTPUT_VARIABLE said ERROR_VARIABLE said)
   if(failed)
@@ -87,10 +89,19 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
       string(STRIP "${line}" link)
       get_filename_component(name "${link}" NAME)
       if(NOT link MATCHES "^(/usr/lib/|/System/)")
-        list(APPEND changes -change "${link}" "@loader_path/../lib/${name}")
+        list(APPEND changes -change "${link}" "@rpath/${name}")
       endif()
     endforeach()
-    run(/usr/bin/install_name_tool ${changes} "${code}")
+    if(code MATCHES "/lib/")
+      get_filename_component(name "${code}" NAME)
+      list(APPEND changes -id "@rpath/${name}")
+    endif()
+    if(changes)
+      run(/usr/bin/install_name_tool ${changes} "${code}")
+    endif()
+    if(changes MATCHES "@rpath/")   # beside itself, too: the copy of updraft-swap that updates the agent has its libraries there
+      run(/usr/bin/install_name_tool -add_rpath "@loader_path/../lib" -add_rpath "@loader_path" "${code}")
+    endif()
     run(/usr/bin/codesign --force --sign "${IDENTITY}" "${code}")
   endforeach()
 else()

@@ -99,7 +99,9 @@ std::string BootDisk::makeImage(const std::string &dir, const std::string &path,
     for (const auto &entry : fs::directory_iterator(Fs::path(dir), ec)) copy.push_back(Fs::utf8(entry.path()));
     copy.push_back("::/");
     for (const auto &step : std::vector<std::vector<std::string>>{{"truncate", "-s", "16M", path}, {"mkfs.vfat", "-n", label, path}, copy}) {
-        const auto r = base::Process::run(step[0], {step.begin() + 1, step.end()}, o);
+        std::string tool = base::Process::findExecutable(step[0]);
+        if (tool.empty()) tool = "/usr/sbin/" + step[0];              // where Debian has mkfs.vfat, and a user's PATH doesn't go
+        const auto r = base::Process::run(tool, {step.begin() + 1, step.end()}, o);
         if (!r.ok()) return step[0] + " could not make the boot disk: " + r.output + r.error;
     }
     return {};

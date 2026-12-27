@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/ServerReason.h"
 
+#include <QJsonDocument>
 #include <QLocale>
 
 namespace updraft::fleet_ui {

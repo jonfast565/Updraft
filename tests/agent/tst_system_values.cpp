@@ -43,6 +43,8 @@ struct Fake {
     std::string read(const std::string &path) const { return Fs::readFile(dir.path() + path, 1 << 20).value_or("(none)"); }
     bool was(const std::string &what) const { return std::find(told.begin(), told.end(), what) != told.end(); }
 
+    std::string none = "The domain/default pair of (%1, %2) does not exist";    // what `defaults` says of a value that isn't there
+
 private:
     Outcome run(const std::string &program, const std::vector<std::string> &args)
     {
@@ -71,7 +73,7 @@ private:
             return printed("");
         }
         const auto it = prefs.find(at);
-        if (it == prefs.end()) return printed("The domain/default pair of (" + a[1] + ", " + a[2] + ") does not exist\n", 1);
+        if (it == prefs.end()) return printed(Text::replaceAll(Text::replaceAll(none, "%1", a[1]), "%2", a[2]) + "\n", 1);
         return printed(a[0] == "read-type" ? "Type is " + it->second.first + "\n" : it->second.second + "\n");
     }
 };
@@ -305,6 +307,22 @@ public:
         MacUpdates updates(m.host());
         thereAndBack(updates, item(Kind::Updates));
         REQUIRE(m.prefs.size() == 1);
+        {   // macOS 27 takes this one out again: that is nobody's change
+            const Json before = updates.look(item(Kind::Updates)).now;
+            m.prefs["com.apple.SoftwareUpdate AutomaticCheckEnabled"] = {"boolean", "0"};
+            REQUIRE((updates.apply(item(Kind::Updates), updates.look(item(Kind::Updates)).now).ok && is(updates, item(Kind::Updates)) == "in-place"));
+            const Json ours = updates.look(item(Kind::Updates)).now;
+            m.prefs.erase("com.apple.SoftwareUpdate AutomaticCheckEnabled");
+            UPDRAFT_COMPARE(is(updates, item(Kind::Updates)), std::string("in-place"));
+            REQUIRE((updates.same(updates.look(item(Kind::Updates)).now, ours) && !updates.same(before, ours)));
+            REQUIRE(updates.restore(item(Kind::Updates), before).ok);
+        }
+        for (const char *words : {"Error: Could not find key '%2' in domain 'com.apple.SoftwareUpdate'.", "Error: Domain 'com.apple.SoftwareUpdate' not found."}) {   // macOS 27
+            m.none = words;
+            thereAndBack(updates, item(Kind::Updates));
+        }
+        m.none = "Error: Could not read '%1': Permission denied";
+        UPDRAFT_COMPARE(is(updates, item(Kind::Updates)), std::string("unknown failed"));
         m.tools["defaults read-type /Library/Preferences/com.apple.SoftwareUpdate AutomaticDownload"] = Outcome{};
         UPDRAFT_COMPARE(is(updates, item(Kind::Updates)), std::string("unknown failed"));
     }

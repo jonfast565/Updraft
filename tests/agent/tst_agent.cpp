@@ -676,6 +676,29 @@ public:
         UPDRAFT_COMPARE(w.f.installed(b.db()), std::string("2.0.0"));
     }
 
+    // As on a Mac where its libraries were missing: the agent must stay up, not end for a helper that never starts.
+    void anUpdateHelperThatDoesNotRunEndsNothing()
+    {
+        SelfWorld w;
+        REQUIRE(selfWorld(w, 30000));
+        const std::string broken = w.cfg.stateDir + "-helper";
+        REQUIRE(base::Fs::writeFileAtomic(broken, "not a program"));
+        for (const std::string &helper : {std::string(CMAKE_COMMAND_PATH "-is-not-there"), broken}) {
+            w.cfg.swapHelper = helper;
+            std::string err;
+            std::vector<std::string> restarts;
+            TestEngine a(w.cfg);
+            a.setRestartHook([&](const std::string &p) { restarts.push_back(p); });
+            REQUIRE(a.start(&err));
+            w.f.setPolicy(2, "2.0.0");
+            REQUIRE(runUntilIdle(a));
+            REQUIRE(restarts.empty());
+            UPDRAFT_COMPARE(w.f.installed(a.db()), std::string("1.0.0"));
+            REQUIRE(a.db().jobsInState("handedoff").empty());
+            REQUIRE(!::updraft::test::FileInfo::exists(w.swapDir));
+        }
+    }
+
     void selfUpdateThatIsNeverConfirmedIsRolledBackByTheHelper()
     {
         SelfWorld w;
@@ -1705,6 +1728,7 @@ UPDRAFT_CASE(TstAgent, healthCheckThatCannotStartRollsBack)
 UPDRAFT_CASE(TstAgent, deltaUpdateDownloadsOnlyTheDifference)
 UPDRAFT_CASE(TstAgent, deltaIsSkippedWhenTheBasePackageIsNotCached)
 UPDRAFT_CASE(TstAgent, selfUpdateIsHandedOffAndConfirmedByTheNewAgent)
+UPDRAFT_CASE(TstAgent, anUpdateHelperThatDoesNotRunEndsNothing)
 UPDRAFT_CASE(TstAgent, selfUpdateThatIsNeverConfirmedIsRolledBackByTheHelper)
 #ifndef _WIN32
 UPDRAFT_CASE(TstAgent, helperThatDiedIsResumedByTheNextAgent)

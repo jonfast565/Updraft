@@ -114,12 +114,18 @@ std::string IniText::with(const std::string &text, const std::string &group, con
 
 // ---- preferences of a Mac ---------------------------------------------------------------------------------------------------------------
 
+// "There is no such value" in the words of macOS up to 26, and of 27. Everything else is a failure, and what is there stays unknown.
+bool MacPreferences::saysNone(const std::string &said)
+{
+    return Text::contains(said, "does not exist") || Text::contains(said, "Could not find key '") || (Text::contains(said, "Error: Domain '") && Text::contains(said, "' not found"));
+}
+
 MacPreferences::Value MacPreferences::get(const std::string &file, const std::string &key) const
 {
     const std::string path = "/Library/Preferences/" + file;
     const auto kind = m_host.exec()(kDefaults, {"read-type", path, key});
     if (!kind.started || kind.timedOut || kind.cancelled) return {false, {}};
-    if (!kind.ok()) return {Text::contains(kind.output, "does not exist"), {}};
+    if (!kind.ok()) return {saysNone(kind.output), {}};
     const auto value = m_host.ask(kDefaults, {"read", path, key});
     if (!value) return {false, {}};
     const std::string type = Text::trimmed(Text::replaceAll(kind.output, "Type is ", ""));

@@ -87,7 +87,7 @@ void SchedulesDesk::takeList(bool ended, int status, const QJsonObject &body)
 {
     m_problem = problemOf(status, body);
     if (status == 0 || status >= 500) return rebuild();
-    (ended ? m_over : m_active) = {body.value(u"schedules").toArray(), status == 200};
+    (ended ? m_over : m_active) = Answer{body.value(u"schedules").toArray(), status == 200};
     m_asOf = QDateTime::currentDateTimeUtc();
     rebuild();
 }

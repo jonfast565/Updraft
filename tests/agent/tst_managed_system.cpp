@@ -235,6 +235,53 @@ public:
         REQUIRE(!f.wasAsked("launchctl kill"));
     }
 
+    // launchd as it is: a service with KeepAlive comes back after a signal, one that is disabled can't be loaded, one that isn't loaded can't be started.
+    struct Launchd {
+        test::TempDir dir;
+        bool loaded = true, disabled = false, up = true;
+        int pid = 500;
+        std::vector<std::string> told;
+        SystemTools tools()
+        {
+            SystemTools t;
+            t.run = [this](const std::string &p, const std::vector<std::string> &a) { return p == "/usr/bin/plutil" ? label(a.back()) : launchctl(a); };
+            t.pause = [](std::chrono::milliseconds) {};
+            t.processes = [] { return std::vector<manage::Process>(); };
+            return t;
+        }
+        static Outcome label(const std::string &file) { return said(file.ends_with("/a.plist") ? "org.example.other\n" : "org.example.up\n"); }
+        Outcome launchctl(const std::vector<std::string> &a)
+        {
+            const std::string &what = a[0];
+            if (what == "print" && a[1] == "system") return said("\tservices = {\n" + (loaded ? "\t\t " + std::to_string(up ? pid : 0) + " - \torg.example.up\n" : std::string()) + "\t}\n");
+            if (what == "print-disabled") return said(std::string("\t\t\"org.example.up\" => ") + (disabled ? "disabled\n" : "enabled\n"));
+            if (what == "print") return said("", loaded ? 0 : 113);
+            told.push_back(Text::join(a, " "));
+            if (what == "enable" || what == "disable") disabled = what == "disable";
+            else if (what == "bootstrap") { if (loaded || disabled) return said("Bootstrap failed: 5: Input/output error", 5); loaded = up = true; ++pid; }
+            else if (!loaded) return said("Could not find service", 113);
+            else if (what == "bootout") { loaded = up = false; return said("", 36); }
+            else if (what == "kill" || a[1] == "-k") ++pid;
+            return said("");
+        }
+    };
+
+    void aServiceLaunchdKeepsAliveStaysOff()
+    {
+        Launchd d;
+        for (const char *f : {"a.plist", "z.plist", "notes.txt"}) REQUIRE(base::Fs::writeFileAtomic(d.dir.filePath(f), "x"));
+        LaunchdMachine m(d.tools());
+        m.daemons = d.dir.path();
+        const auto act = [&](ServiceOp op) { return m.act(op, "org.example.up"); };
+        UPDRAFT_COMPARE(act(ServiceOp::Stop), std::string("comes-back"));                  // it is still to start: said, not hidden
+        REQUIRE((act(ServiceOp::Disable).empty() && act(ServiceOp::Stop).empty() && !d.up));
+        UPDRAFT_COMPARE(act(ServiceOp::Start), std::string("failed"));                     // launchd starts nothing that is disabled
+        d.told.clear();
+        REQUIRE((act(ServiceOp::Enable).empty() && d.up));
+        REQUIRE(d.told == std::vector<std::string>{"enable system/org.example.up", "bootstrap system " + d.dir.path() + "/z.plist"});
+        REQUIRE((act(ServiceOp::Start).empty() && act(ServiceOp::Restart).empty()));
+    }
+
     void aMacsLogIsReadInSlices()
     {
         const auto line = [](const char *time, const char *type, const char *text) { return std::string(R"({"timestamp":"2026-12-25 )") + time + R"(.956007-0500","messageType":")" + type + R"(","eventMessage":")" + text + R"(","processImagePath":"\/usr\/libexec\/logd","subsystem":"com.example"})" + "\n"; };
@@ -300,7 +347,7 @@ public:
         UPDRAFT_COMPARE(other, std::string("gone"));
         UPDRAFT_COMPARE(own, std::string());
         REQUIRE(ended.crashed);
-        UPDRAFT_COMPARE(manage::ProcessTable::end(1, 0, true), std::string("gone"));
+        REQUIRE(!manage::ProcessTable::end(1, 0, true).empty());   // refused: on Linux it started at 0, elsewhere no process did
         UPDRAFT_COMPARE(manage::ProcessTable::end(mine->pid, mine->started, true), std::string("gone"));
 #endif
     }
@@ -327,6 +374,7 @@ UPDRAFT_CASE(TstManagedSystem, theJournalIsReadFromItsEnd)
 UPDRAFT_CASE(TstManagedSystem, moreThanCanBeShownIsCutAtTheOldEnd)
 UPDRAFT_CASE(TstManagedSystem, whatIsNoTextIsStillRead)
 UPDRAFT_CASE(TstManagedSystem, launchdsServicesAreListed)
+UPDRAFT_CASE(TstManagedSystem, aServiceLaunchdKeepsAliveStaysOff)
 UPDRAFT_CASE(TstManagedSystem, aMacsLogIsReadInSlices)
 UPDRAFT_CASE(TstManagedSystem, aSearchEndedByHandKeepsWhatItFound)
 UPDRAFT_CASE(TstManagedSystem, procIsRead)

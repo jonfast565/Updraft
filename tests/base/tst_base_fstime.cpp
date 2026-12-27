@@ -89,6 +89,8 @@ public:
         UPDRAFT_COMPARE(int(std::filesystem::status(f).permissions() & std::filesystem::perms::all), 0600);   // not widened by the umask
 #endif
         UPDRAFT_COMPARE(*Fs::readFile(f, 100), std::string("new"));
+        std::string why;
+        REQUIRE((!Fs::readFile(Fs::utf8(Fs::path(f).parent_path()), 100, &why) && !why.empty()));   // a folder is no empty file
         std::string err;
         REQUIRE((!Fs::readFile(f, 2, &err) && !err.empty()));
         REQUIRE(!Fs::readFile(base + "/missing", 10));

@@ -19,7 +19,7 @@ function(updraft_add_qml name)
     RESOURCE_PREFIX /qt/qml
     OUTPUT_DIRECTORY "${root}/${path}"
     IMPORT_PATH "${root}"
-    DEPENDENCIES ${Q_USES}
+    DEPENDENCIES QtQuick ${Q_USES}   # its C++ types have colours and items
     NO_PLUGIN)
   foreach(need IN LISTS Q_NEEDS)
     add_dependencies(${target} updraft_${need})

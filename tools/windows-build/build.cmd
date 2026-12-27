@@ -1,7 +1,8 @@
 @echo off
 setlocal enabledelayedexpansion
-rem One build of the source watch.cmd copied to C:\src: the ci preset with the Windows backends,
-rem the agent's zip (updraftd, updraftctl and their DLLs, and the tray app when Qt is there) on O:\, then everything
+mkdir C:\out 2>nul
+rem One build of the source that vm.sh copied to C:\src: the ci preset with the Windows backends,
+rem the agent's zip (updraftd, updraftctl and their DLLs, and the tray app when Qt is there) on C:\out\, then everything
 rem else and the test suites. C:\updraft-build\qt.cmd, written when Qt was installed, sets QT_ROOT_DIR, QT_HOST_PATH and
 rem WINDEPLOYQT (an .exe or a .cmd wrapper, hence call).
 echo %date% %time% build
@@ -28,13 +29,13 @@ if defined QT_ROOT_DIR (
   copy /y build\ci\bin\updraft.exe %Z%\ >nul
   cmake -DBIN=%Z% -DAPP=updraft.exe -P cmake\DeployQt.cmake -- cmd /c "%WINDEPLOYQT%" --release --no-translations --no-compiler-runtime || exit /b 6
 )
-del /q O:\updraft-agent-windows-arm64.zip 2>nul
-tar -a -c -f O:\updraft-agent-windows-arm64.zip -C %Z% *
+del /q C:\out\updraft-agent-windows-arm64.zip 2>nul
+tar -a -c -f C:\out\updraft-agent-windows-arm64.zip -C %Z% *
 echo %date% %time% packaged
 cmake --build --preset ci -- -k 0
 echo build: %errorlevel%
 rem the installers for the agent, the console and the server, when Qt is there: the .exe files always, the .msi files when
-rem C:\updraft-build\wix\wix.exe is (see bootstrap.cmd); both copied to O:\
+rem C:\updraft-build\wix\wix.exe is (see bootstrap.cmd); both copied to C:\out\
 if defined QT_ROOT_DIR (
   set "DOTNET_ROOT=C:\updraft-build\dotnet"
   cmake --preset ci -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" >nul
@@ -42,8 +43,8 @@ if defined QT_ROOT_DIR (
   echo installers: !errorlevel!
   if exist C:\updraft-build\wix\wix.exe cmake --build --preset ci --target updraft_agent_msi updraft_fleet_msi updraft_fleet_server_msi
   if exist C:\updraft-build\wix\wix.exe echo msi: !errorlevel!
-  copy /y build\ci\Updraft*Setup-*.exe O:\ >nul 2>&1
-  copy /y build\ci\Updraft*.msi O:\ >nul 2>&1
+  copy /y build\ci\Updraft*Setup-*.exe C:\out\ >nul 2>&1
+  copy /y build\ci\Updraft*.msi C:\out\ >nul 2>&1
 )
 rem the Qt suites and the programs they start find Qt's DLLs and plugins (build\ci\bin has a copy of Qt's DLLs
 rem but not its plugins), and run without a desktop
@@ -51,5 +52,6 @@ if defined QT_ROOT_DIR set "PATH=%QT_ROOT_DIR%\bin;%PATH%"
 if defined QT_ROOT_DIR set "QT_PLUGIN_PATH=%QT_ROOT_DIR%\plugins"
 set QT_QPA_PLATFORM=offscreen
 ctest --preset ci -j4 -E native --timeout 600
-echo ctest: %errorlevel%
-exit /b 0
+set RESULT=%errorlevel%
+echo ctest: %RESULT%
+exit /b %RESULT%

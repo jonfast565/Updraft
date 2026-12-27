@@ -22,6 +22,21 @@ function(updraft_own_libraries target out)
   set(${out} ${found} PARENT_SCOPE)
 endfunction()
 
+# The folders those libraries are built in, as one argument of a command: a plain list would fall apart where a variable carries the command.
+function(updraft_library_folders out)
+  set(folders "")
+  foreach(target IN LISTS ARGN)
+    set(own "")
+    updraft_own_libraries(${target} own)
+    foreach(library IN LISTS own)
+      list(APPEND folders "$<TARGET_FILE_DIR:${library}>")
+    endforeach()
+  endforeach()
+  list(REMOVE_DUPLICATES folders)
+  list(JOIN folders "$<SEMICOLON>" folders)
+  set(${out} "${folders}" PARENT_SCOPE)
+endfunction()
+
 set(UPDRAFT_AGENT_PROGRAMS updraftd updraftctl updraft-swap)
 if(TARGET updraft-desk AND NOT APPLE)   # on a Mac the app does this
   list(APPEND UPDRAFT_AGENT_PROGRAMS updraft-desk)
@@ -51,9 +66,22 @@ install(TARGETS ${UPDRAFT_AGENT_PROGRAMS} RUNTIME DESTINATION bin COMPONENT agen
 install(TARGETS ${UPDRAFT_AGENT_LIBRARIES} LIBRARY DESTINATION lib COMPONENT agent-package EXCLUDE_FROM_ALL NAMELINK_SKIP)
 set(UPDRAFT_VERSION "${PROJECT_VERSION}")
 configure_file("${PROJECT_SOURCE_DIR}/installer/updraft-agent.uds.in" "${_dir}/updraft.uds" @ONLY)
+# A Mac has no libraries of others that an agent could count on, so they come along. On Linux the distribution has them: the .deb asks for them.
+if(APPLE)
+  updraft_library_folders(_folders ${UPDRAFT_AGENT_PROGRAMS})
+  set(_programs "")
+  foreach(program IN LISTS UPDRAFT_AGENT_PROGRAMS)
+    list(APPEND _programs "$<TARGET_FILE:${program}>")
+  endforeach()
+  list(JOIN _programs "$<SEMICOLON>" _programs)
+  set(_staged COMMAND ${CMAKE_COMMAND} "-DPROGRAMS=${_programs}" "-DOUT=${_stage}" "-DVERSION=${PROJECT_VERSION}" "-DLIBRARIES=${_folders}"
+                                       "-DIDENTITY=${UPDRAFT_CODESIGN_IDENTITY}" -P "${PROJECT_SOURCE_DIR}/cmake/PackageProgram.cmake")
+else()
+  set(_staged COMMAND ${CMAKE_COMMAND} -E rm -rf "${_stage}"
+              COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --prefix "${_stage}" --config $<CONFIG> --component agent-package --strip)
+endif()
 add_custom_target(updraft_agent_package
-  COMMAND ${CMAKE_COMMAND} -E rm -rf "${_stage}"
-  COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --prefix "${_stage}" --config $<CONFIG> --component agent-package --strip
+  ${_staged}
   COMMAND updraftctl package "${_dir}/updraft.uds" --payload "${_stage}" --platform ${_platform} -o "${CMAKE_BINARY_DIR}/updraft-${PROJECT_VERSION}-${_platform}.upkg"
   DEPENDS ${UPDRAFT_AGENT_PROGRAMS}
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"

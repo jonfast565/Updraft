@@ -3,6 +3,8 @@
 #include "ScriptWorld.h"
 #include "updraft/fleet_ui/SchedulesDesk.h"
 
+#include <QJsonDocument>
+
 using namespace updraft;
 using namespace updraft::fleet_ui;
 using base::Json;
