@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the cross-compiler for programs that run from Windows 3.1 and NT 3.1 on (docs/old-systems.md) under build/windows-toolchain.
+# Builds the cross-compiler for programs that run from Windows 3.1 and NT 3.1 on (docs/old-systems.md) under build/windows-toolchain
+# of the main checkout, where all its worktrees find it.
 #
 # Homebrew's and the distributions' MinGW cannot be used: their C++ library needs the universal C runtime and calls that
 # Windows 95 does not have. This one targets CRTDLL.DLL, which all of them have, and a 386, and has threads off: libstdc++'s own locks need
@@ -10,7 +11,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-WORK="${WIN9X_TOOLCHAIN_DIR:-$ROOT/build/windows-toolchain}"
+SHARED="$(cd "$ROOT" && dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+WORK="${WIN9X_TOOLCHAIN_DIR:-$SHARED/build/windows-toolchain}"
 PREFIX="$WORK/prefix"
 TARGET=i686-w64-mingw32
 JOBS="${JOBS:-$(( $(getconf _NPROCESSORS_ONLN) * 5 / 8 ))}"

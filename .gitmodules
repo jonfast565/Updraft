@@ -1,0 +1,6 @@
+[submodule "third_party/Retro68"]
+	path = third_party/Retro68
+	url = https://github.com/autc04/Retro68.git
+	shallow = true
+	update = none
+	ignore = dirty

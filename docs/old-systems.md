@@ -452,13 +452,13 @@ only newer ones have is looked up while the program runs. Each thing only NT has
 
 `updinput.exe` for Windows 3.1 has 16 bits, for which there is no compiler here: the assembler makes its code and `tools/win9x/make_ne.py` the program around it. The build checks the result.
 
-**Mac OS 9**: [Retro68](https://github.com/autc04/Retro68) (commit 195f85470, without 68K and Carbon) **with `tools/macos9/patches/retro68-weak-variables.patch`**. Without
-it the linker puts some variables on top of others: the first build quit on its own because the C library wrote to its "quit" flag. The build refuses a program with that fault.
+**Mac OS 9**: `tools/macos9/build-toolchain.sh` once per computer: it builds [Retro68](https://github.com/autc04/Retro68), the submodule `third_party/Retro68`, for 68K and PowerPC **with `tools/macos9/patches/retro68-weak-variables.patch`**,
+into `build/macos9-toolchain` of the main checkout, where every worktree finds it. Then `cmake -S apps/updraft-macos9 -B build/macos9 -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos9.cmake`. Without the patch the linker puts some variables on top of others: the first build quit on its own because the C library wrote to its "quit" flag. The build refuses a program with that fault.
 
-**68K Macs**: the same Retro68, built with `--no-ppc --no-carbon --multiversal`, and its `retro68.toolchain.cmake` in place of the PowerPC one:
+**68K Macs**: the same compiler build, with the other toolchain file:
 
 ```
-cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/toolchain/m68k-apple-macos/cmake/retro68.toolchain.cmake
+cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos68k.cmake
 ```
 
 `-DUPDRAFT_APPEARANCE=OFF` gives the PowerPC build the drawn controls, too.

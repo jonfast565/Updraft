@@ -1,8 +1,9 @@
 # Updraft for System 6 to Mac OS 9: one windowed application, built once for PowerPC and once for 68K (docs/old-systems.md). A project of its own, because it needs its
 # own compiler, Retro68:
-#   cmake -S apps/updraft-macos9 -B build/macos9 -DCMAKE_TOOLCHAIN_FILE=<Retro68>/powerpc-apple-macos/cmake/retroppc.toolchain.cmake
+#   tools/macos9/build-toolchain.sh
+#   cmake -S apps/updraft-macos9 -B build/macos9 -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos9.cmake
 #   cmake --build build/macos9
-#   cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/m68k-apple-macos/cmake/retro68.toolchain.cmake
+#   cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos68k.cmake
 cmake_minimum_required(VERSION 3.24)
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/UpdraftVersion.cmake")
 project(UpdraftMacOS9 VERSION ${UPDRAFT_RELEASE} LANGUAGES C CXX)
