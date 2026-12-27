@@ -26,9 +26,10 @@ public:
     // Clicks its middle, as a person would; false when it is not there or off.
     static bool click(QQuickWindow *w, const QString &name)
     {
-        QQuickItem *i = item(w, name);
-        if (!i || !i->isEnabled()) return false;
+        if (!enabled(w, name)) return false;
         Wait::wait(60);   // what just appeared is laid out with the next frame
+        QQuickItem *i = item(w, name);   // only now: a list that was read again has made its rows anew
+        if (!i || !i->isEnabled()) return false;
         const QPoint middle = i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint();
         if (!QRect({}, w->size()).contains(middle)) return false;   // cut off
         QTest::mouseClick(w, Qt::LeftButton, {}, middle);
