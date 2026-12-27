@@ -5,6 +5,7 @@
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/ui_style/Notification.h"
 #include "updraft/ui_style/Notifier.h"
+#include "updraft/ui_style/OpenedAgain.h"
 
 #include <QApplication>
 #include <QSettings>
@@ -54,4 +55,10 @@ void Presence::serve(fleet_ui::ConsoleCore* core, fleet_ui::FleetWindow* window)
     };
 
     m_tray.serve(core, std::move(configPath));
+    const auto showWindow = [window]
+    {
+        window->show();
+    };
+
+    ui_style::OpenedAgain::tell(window, showWindow);
 }

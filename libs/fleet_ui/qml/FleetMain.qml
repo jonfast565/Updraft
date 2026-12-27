@@ -15,7 +15,6 @@ T.ApplicationWindow {
     minimumHeight: 480
     color: Theme.page
     font.pixelSize: Theme.body
-    menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
     readonly property bool onMachines: desk.place === ConsoleDesk.Machines
     readonly property bool onTable: onMachines && desk.machinesView === ConsoleDesk.AllMachines
     readonly property bool onJoining: onMachines && desk.configured && desk.machinesView === ConsoleDesk.JoiningMachines
@@ -39,11 +38,10 @@ T.ApplicationWindow {
         table.find();
     }
 
-    Component { id: bar; FleetMenus { desk: win.desk; onQuitAsked: win.quitAsked(); onFindAsked: win.find(); onColorsAsked: colors.open() } }
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: win.desk.refresh() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: win.find() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
-    Shortcut { sequences: [StandardKey.Quit]; enabled: Qt.platform.os !== "osx"; onActivated: win.quitAsked() }
+    Shortcut { sequences: [StandardKey.Quit]; onActivated: win.quitAsked() }
     Instantiator {
         model: 9
         Shortcut { required property int index; sequence: "Ctrl+" + (index + 1); onActivated: win.desk.place = index }

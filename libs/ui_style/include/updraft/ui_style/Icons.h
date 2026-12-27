@@ -60,7 +60,7 @@ UPDRAFT_UI_STYLE_EXPORT QPixmap brandMark(int px, qreal dpr = 1.0);
 UPDRAFT_UI_STYLE_EXPORT QIcon brandIcon();
 
 // The fleet console's mark: the same tile in teal, with three linked machines under the arrow instead of air currents,
-// so the console is told apart from the agent in the Dock, the tray and the task switcher.
+// so the console is told apart from the agent in the tray and the task switcher.
 UPDRAFT_UI_STYLE_EXPORT QPixmap fleetMark(int px, qreal dpr = 1.0);
 UPDRAFT_UI_STYLE_EXPORT QIcon fleetIcon();
 

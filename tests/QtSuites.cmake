@@ -133,6 +133,7 @@ target_compile_definitions(tst_source_qt PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:u
 add_dependencies(tst_source_qt updraftctl)
 if(APPLE)
   updraft_add_qt_test(tst_native_tray SOURCES gui/native/TstNativeTray.mm LIBS Updraft::ui_style Qt6::Widgets "-framework AppKit")
+  updraft_add_qt_test(tst_opened_again SOURCES gui/opened_again/TstOpenedAgain.mm LIBS Updraft::ui_style Qt6::Core "-framework AppKit")
 endif()
 updraft_add_qt_test(tst_notify SOURCES gui/notify/TstNotify.cpp LIBS Updraft::ui_style)
 updraft_add_test(tst_fleet_qt QT QT_APP SOURCES parity/agent/TstFleet.cpp LIBS Updraft::agent Updraft::db_qt Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)

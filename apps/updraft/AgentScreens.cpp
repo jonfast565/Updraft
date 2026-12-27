@@ -1,6 +1,7 @@
 #include "AgentScreens.h"
 
 #include "updraft/quick_style/Theme.h"
+#include "updraft/ui_style/OpenedAgain.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -100,6 +101,12 @@ void AgentScreens::openFromTray()
     QObject::connect(&m_tray, &ui::TrayController::notificationSettingsRequested, &m_window,
                      &ui::AgentWindow::showNotifications);
     QObject::connect(&m_instance, &ui::SingleInstance::showRequested, &m_window, &ui::AgentWindow::show);
+    const auto showWindow = [this]
+    {
+        m_window.show();
+    };
+
+    ui_style::OpenedAgain::tell(&m_window, showWindow);
 }
 
 void AgentScreens::open(void (ui::TrayController::*request)(), ui::AgentDesk::Place place)

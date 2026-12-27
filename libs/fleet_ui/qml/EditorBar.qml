@@ -2,21 +2,18 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
 
-// Over the script: how it is written, and the menus where there is no menu bar.
+// Over the script: how it is written, and its menus: on a Mac, too, where the console has no menu bar.
 Item {
     id: bar
     required property ScriptEditorDesk desk
     required property EditorActions acts
-    property bool menus: false
     readonly property ScriptSource source: desk.source
     implicitHeight: Theme.control + 12
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
     Row {
-        x: bar.menus ? 6 : Theme.pad
+        x: 6
         y: 6
-        spacing: bar.menus ? 0 : 8
         Row {
-            visible: bar.menus
             rightPadding: 8
             UButton { id: file; objectName: "fileMenu"; kind: "quiet"; menu: true; text: qsTr("File"); onClicked: fileMenu.popup(file, 0, file.height) }
             UButton { id: edit; objectName: "editMenu"; kind: "quiet"; menu: true; text: qsTr("Edit"); onClicked: editMenu.popup(edit, 0, edit.height) }

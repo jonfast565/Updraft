@@ -11,7 +11,6 @@ T.ApplicationWindow {
     required property ConsoleDesk fleet
     readonly property ScriptEditorDesk desk: docs.desk
     property EditorView view: null                     // of the script in front
-    property bool menus: Qt.platform.os !== "osx"      // in the window
     title: (desk.source.modified ? qsTr("%1 (edited) – Script editor") : qsTr("%1 – Script editor")).arg(docs.title)
     width: 1240
     height: Math.max(minimumHeight, Math.min(860, Screen.desktopAvailableHeight - 40))
@@ -19,7 +18,6 @@ T.ApplicationWindow {
     minimumHeight: 560
     color: Theme.page
     font.pixelSize: Theme.body
-    menuBar: menus ? null : bar.createObject(win) as T.MenuBar
     onClosing: close => { if (!docs.mayClose()) close.accepted = false; }
     onActiveChanged: if (active) desk.look()
     Component.onCompleted: front()
@@ -27,7 +25,6 @@ T.ApplicationWindow {
         view = views.itemAt(docs.current) as EditorView;
         if (view) view.forceActiveFocus();
     }
-    Component { id: bar; EditorMenus { acts: menuActs } }
     Connections {
         target: win.docs
         function onCloseNow(): void { win.close(); }
@@ -42,7 +39,7 @@ T.ApplicationWindow {
         Repeater {
             id: views
             model: win.docs
-            EditorView { width: stack.width; height: stack.height; visible: desk === win.desk; acts: menuActs; menus: win.menus }
+            EditorView { width: stack.width; height: stack.height; visible: desk === win.desk; acts: menuActs }
         }
     }
     RunSheet { desk: win.fleet.review; here: win.fleet.inEditor }

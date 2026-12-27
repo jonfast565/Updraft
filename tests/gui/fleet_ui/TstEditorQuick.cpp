@@ -411,8 +411,6 @@ public:
         world.look(in, "editor-1-script");
         QObject* finder = QuickLook::item(in, "script");
         REQUIRE(finder);
-        in->setProperty("menus", true); // as it is where there is no menu bar
-        QuickLook::settle();
         REQUIRE(QuickLook::click(in, "editMenu"));
         UPDRAFT_TRY(QuickLook::item(in, "menuFind"), 5000);
         REQUIRE(QuickLook::click(in, "menuFind"));
@@ -446,12 +444,9 @@ public:
     {
         ScriptWorld world;
         EditorTabs docs(&world.core, world.dir.filePath("keys"));
-        const auto in = quick_style::Engine::shared().window("Updraft.Fleet", "EditorMain",
-                                                             {
-                                                                 { "docs", QVariant::fromValue(&docs) },
-                                                                 { "fleet", QVariant::fromValue(world.desk()) },
-                                                                 { "menus", true }
-                                                             }); // as on Windows and Linux
+        const auto in = quick_style::Engine::shared().window(
+            "Updraft.Fleet", "EditorMain",
+            { { "docs", QVariant::fromValue(&docs) }, { "fleet", QVariant::fromValue(world.desk()) } });
         in->show();
         in->requestActivate();
         UPDRAFT_TRY(in->isActive(), 5000);

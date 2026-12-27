@@ -17,7 +17,7 @@ you leave the field, unless it is invalid. Escape takes it back.
   first word, the arrow keys pick another; Return stays a new line.
 - **Problems** are looked for shortly after you stop typing, for Windows, macOS and Linux at once. Click one to go there. Whether the files a script
   names exist is only seen by a build.
-- Find and replace, go to line and comment out are in the menu **⋯** (on a Mac also in the menu bar): Ctrl+F, Ctrl+Alt+F, Ctrl+L, Ctrl+/. Ctrl and the
+- Find and replace, go to line and comment out are in the menu **⋯** (in the app on a Mac also in the menu bar): Ctrl+F, Ctrl+Alt+F, Ctrl+L, Ctrl+/. Ctrl and the
   wheel, plus or minus zoom.
 - **Open** lists the last eight scripts. Each script opens in a tab with its own forms, problems, undo and build; Ctrl+N makes a new one, Ctrl+W closes
   it, Ctrl+Tab goes to the next (on a Mac ⌃Tab, the others with ⌘). A square on the tab marks unsaved changes, which are asked about before the tab or

@@ -10,7 +10,6 @@ FocusScope {
     required property ScriptEditorDesk desk
     required property string title                     // of its tab
     required property EditorActions acts
-    property bool menus: false
     readonly property alias pad: script
     readonly property alias search: finder
     function askLine(): void { sheets.askLine(); }
@@ -25,7 +24,7 @@ FocusScope {
             focus: true
             T.SplitView.fillHeight: true
             T.SplitView.minimumHeight: 200
-            EditorBar { id: over; width: parent.width; desk: view.desk; acts: view.acts; menus: view.menus }
+            EditorBar { id: over; width: parent.width; desk: view.desk; acts: view.acts }
             ToneNote { id: origin; objectName: "editorOrigin"; anchors { left: parent.left; right: parent.right; top: over.bottom; margins: visible ? 6 : 0; leftMargin: Theme.pad; rightMargin: Theme.pad } text: view.desk.source.origin; tone: 2 }
             ScriptPad { id: script; focus: true; anchors { left: parent.left; right: parent.right; top: origin.bottom; topMargin: origin.visible ? 6 : 0; bottom: finder.top } }
             FindBar { id: finder; width: parent.width; anchors.bottom: said.top; pad: script }
