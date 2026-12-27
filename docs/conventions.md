@@ -21,7 +21,8 @@ Every header begins with a box (*tool*): file, description, author, day of the l
 the first sentence of the comment above the class; where there is none, write one there, or into the box.
 
 ## Statements
-10. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`;
+10. Always braces, each on a line of its own (Allman), one statement per line, 120 columns, comments included (*tool*). A comment
+   about a block is its first line, never behind the brace. No banners such as `// -----`;
    the box on top of a header is the one exception.
 11. Empty lines separate steps, like paragraphs (*tool*): one before and one after every statement with braces, none at the start or
    end of a block, never two in a row. Variables that only this statement uses stand right above it, without an empty line between.
@@ -32,19 +33,22 @@ the first sentence of the comment above the class; where there is none, write on
    const auto all = read();
    auto count = 0;
 
-   for (const auto &one : all) {
+   for (const auto &one : all)
+   {
        count += one.size();
    }
 
    // A comment fits in without another empty line.
    const auto limit = settings.limit();
-   if (count > limit) {
+   if (count > limit)
+   {
        return refuse();
    }
 
    return accept(count);
    ```
-12. Guard clauses first, at most two levels of nesting, functions of at most 40 lines.
+12. Guard clauses first, at most two levels of nesting, functions of at most 40 lines, those
+   with only a brace not counted.
 13. A variable is declared where it is needed first, with its value.
 14. No `else` after `return`, `break` or `continue` (*tool*).
 15. No `?:` inside another `?:`: use guard clauses or a table.

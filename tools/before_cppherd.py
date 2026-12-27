@@ -47,7 +47,7 @@ edit('tests/CMakeLists.txt',lambda s:s.replace('target_include_directories(updra
 # credential store goes along: that file is a part of every suite.
 p=f'{root}/tests/support/Runner.cpp'; s=open(p).read()
 if 'DOCTEST_CONFIG_IMPLEMENT' in s:
-    b=s.index('// No suite, and no program a suite starts'); b=s.rindex('namespace {',0,b); e=s.index('} // namespace\n',b)+len('} // namespace\n')
+    b=s.index('// No suite, and no program a suite starts'); b=s.rindex('namespace\n{',0,b); e=s.index('} // namespace\n',b)+len('} // namespace\n')
     guard=s[b:e]; s=s[:b]+s[e:].lstrip('\n'); s=s.replace('#define DOCTEST_CONFIG_IMPLEMENT\n','')
     open(p,'w').write(s)
     open(f'{root}/tests/support/Doctest.cpp','w').write("// doctest itself. Every suite needs this file, and so gets what is in it.\n#define DOCTEST_CONFIG_IMPLEMENT\n#include <doctest/doctest.h>\n\n#include <cstdlib>\n\n"+guard)
@@ -72,12 +72,12 @@ def once(p,has,f):
     if has in open(f'{root}/{p}').read(): edit(p,f)
 once('apps/updraftctl/Publish.cpp','std::string fileName(',without('fileName','std::string fileName('))
 def xml(s):
-    b=s.index('namespace {\n\nbool same('); e=s.index('} // namespace\n',b)+len('} // namespace\n'); return s[:b]+s[e:].lstrip('\n')
+    b=s.index('namespace\n{\n\nbool same('); e=s.index('} // namespace\n',b)+len('} // namespace\n'); return s[:b]+s[e:].lstrip('\n')
 once('tests/base/tst_base_xml.cpp','bool same(',xml)
 rig=[f for f in os.listdir(f'{root}/tests/desk') if f.endswith('.h') and ' = Scope::Control' in open(f'{root}/tests/desk/{f}').read()]
 for f in rig: edit(f'tests/desk/{f}',lambda s:s.replace(' = Scope::Control',' = desk::Scope::Control'))
 def trusted(s):
-    b=s.index('namespace {\n\nbool systemSid('); e=s.index('} // namespace\n',b)+len('} // namespace\n'); return s[:b]+s[e:].lstrip('\n')
+    b=s.index('namespace\n{\n\nbool systemSid('); e=s.index('} // namespace\n',b)+len('} // namespace\n'); return s[:b]+s[e:].lstrip('\n')
 once('libs/base/src/TrustedPath.cpp','bool othersMay(',trusted)
 
 # Which test network a suite gets is said by the build, not by the order of its includes.
@@ -89,3 +89,13 @@ edit('tests/CMakeLists.txt',lambda s:s.replace('  target_compile_definitions(${n
 # Snap, the class, and snap, the program, would be one file on a disk that takes A for a.
 if os.path.exists(f'{root}/apps/updraft-macosx/test/snap.mm'): os.rename(f'{root}/apps/updraft-macosx/test/snap.mm',f'{root}/apps/updraft-macosx/test/SnapMain.mm')
 edit('apps/updraft-macosx/CMakeLists.txt',lambda s:s.replace('test/snap.mm','test/SnapMain.mm'))
+
+# Two short notes that end up above their class: a first sentence that says what it is for.
+def note(old,new):
+    for d,_,fs in os.walk(f'{root}/libs/agent'):
+        for f in fs:
+            p=f'{d}/{f}'; s=open(p).read()
+            if old in s: open(p,'w').write(s.replace(old,new,1)); return
+    raise SystemExit(old)
+note('// HKEY_LOCAL_MACHINE, the 64-bit view','// Windows: reads numbers and short texts from HKEY_LOCAL_MACHINE in the 64-bit registry view.')
+note('// Haiku has one user, and','// The account system of computers where local accounts are not managed: everything is answered with unsupported. Haiku has one user, and')
