@@ -336,13 +336,15 @@ void Server::acceptPending()
         return;
     }
 
-    if (ConnectNamedPipe(HANDLE(m_listener), nullptr) || GetLastError() != ERROR_PIPE_CONNECTED)
-    {
-        if (GetLastError() == ERROR_NO_DATA)
-        {
-            DisconnectNamedPipe(HANDLE(m_listener)); // came and went
-        }
+    const DWORD state = ConnectNamedPipe(HANDLE(m_listener), nullptr) ? ERROR_PIPE_LISTENING : GetLastError();
 
+    if (state == ERROR_NO_DATA)
+    {
+        DisconnectNamedPipe(HANDLE(m_listener)); // came and went
+    }
+
+    if (state != ERROR_PIPE_CONNECTED)
+    {
         return;
     }
 

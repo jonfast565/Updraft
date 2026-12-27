@@ -232,6 +232,7 @@ private:
     void noteRefused(const Request& request, const std::string& why);
     void recheckDesktops();
     bool openStores(std::string* err);
+    bool noTable(std::string* err) const; // says why; always false
     bool openDatabase(std::string* err);
     void makeCare();
     void makeAlerts();

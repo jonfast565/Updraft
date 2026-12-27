@@ -601,6 +601,12 @@ int Verbs::buildAndSend(const PushContent& content, PushWay* way) const
 
     const auto waiting =
         way->needsTwo ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt; // their serials are taken too
+
+    if (way->needsTwo && !waiting)
+    {
+        return fail(why);
+    }
+
     std::int64_t last = std::max(highestSerial(*existing, way->account),
                                  waiting ? SecondApproval::highestWaitingSerial(*waiting, way->account) : 0);
     auto built = build(content, *way, last);

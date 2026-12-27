@@ -213,6 +213,16 @@ bool FleetServer::startApprovers(std::string* err)
     return m_automation->start(m_opt.automation, m_opt.approver, m_opt.updates.folder, Time::now(), err);
 }
 
+bool FleetServer::noTable(std::string* err) const
+{
+    if (err)
+    {
+        *err = "the database refused a table: " + m_db->lastError();
+    }
+
+    return false;
+}
+
 bool FleetServer::startDesks(std::string* err)
 {
     m_repository = std::make_unique<Repository>(m_trust, *m_audit);
@@ -222,8 +232,7 @@ bool FleetServer::startDesks(std::string* err)
 
     if (!m_trustDesk->createTables())
     {
-        *err = "the database refused a table";
-        return false;
+        return noTable(err);
     }
 
     m_register = std::make_unique<MachineRegister>(*m_db, *m_approver, *m_audit);
@@ -237,8 +246,7 @@ bool FleetServer::startDesks(std::string* err)
 
     if (!SettingsDesk::createTables(*m_db) || !MachineSorting::createTables(*m_db) || !Assignments::createTables(*m_db))
     {
-        *err = "the database refused a table";
-        return false;
+        return noTable(err);
     }
 
     m_assignments = std::make_unique<Assignments>(*m_db, *m_machines, *m_audit, m_opt.updates.folder);
@@ -399,8 +407,18 @@ bool FleetServer::openStores(std::string* err)
 
     const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) &&
                     m_pending->createTables(err) && m_drafts->createTables(err) && m_audit->createTables(err) &&
-                    m_retention->createTables(err) && TrustWatch::createTables(*m_db) && m_alerts->open(Time::now());
-    return ok && startAccounts(err);
+                    m_retention->createTables(err);
+    if (!ok)
+    {
+        return false;
+    }
+
+    if (!TrustWatch::createTables(*m_db) || !m_alerts->open(Time::now()))
+    {
+        return noTable(err);
+    }
+
+    return startAccounts(err);
 }
 
 bool FleetServer::openDatabase(std::string* err)

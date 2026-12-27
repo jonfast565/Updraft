@@ -355,6 +355,19 @@ public:
         UPDRAFT_COMPARE(others["vms.others.fusion"].asString(), "Windows 11/" + std::string(106, 'x'));
         UPDRAFT_COMPARE(others["vms.others.fusion.2"].asString(), std::string("last"));
         REQUIRE((!others.contains("vms.others.utm") && !others.contains("vms.others.fusion.3")));
+
+        // a first name as long as a fact may be starts at the first part
+        in.otherVms =
+        {
+            {
+                "fusion",
+                { std::string(120, 'z'), "last" }
+            }
+        };
+
+        const base::Json longFirst = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(longFirst["vms.others.fusion"].asString(), std::string(120, 'z'));
+        UPDRAFT_COMPARE(longFirst["vms.others.fusion.2"].asString(), std::string("last"));
         cfg.vms.copyAny = false;
         REQUIRE(!base::Text::contains(facts.dump(), "/v/base"));
         REQUIRE(!base::Text::contains(facts.dump(), "/v/lab01")); // never the path or the hypervisor's id

@@ -74,7 +74,14 @@ std::string mergeDefaultAssociations(const std::string& file, const std::string&
     std::map<std::string, std::pair<std::string, std::string>, Utf16Less> entries; // .ext -> (ProgId, ApplicationName)
     std::string why;
 
-    const auto text = base::Fs::readFile(file, 16 << 20);
+    const auto text = base::Fs::readFile(file, 16 << 20, &why);
+
+    if (!text && base::Fs::existsAny(file))
+    {
+        *error = file + " can't be read (" + why + "); it is not replaced";
+        return {};
+    }
+
     base::XmlElement old;
 
     if (text && !base::Xml::read(*text, &old, &why))

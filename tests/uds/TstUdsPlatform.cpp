@@ -671,6 +671,14 @@ public:
                                "DefaultAssociationsConfiguration", &value));
         }
 
+        // a file that is there but can't be read keeps what is in it
+        const std::string unread = root + "/pol-unread";
+        const std::string kept = unread + "/programdata/acme/DefaultAssociations.xml";
+        std::filesystem::create_directories(kept); // a folder in its place: no account can read it as a file
+        const RunResult blocked = Interpreter::run(program, options(unread));
+        REQUIRE(!blocked.ok);
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(blocked.error, "it is not replaced"), (blocked.error).c_str());
+
         // an IT department's own policy is never replaced
         const std::string sb3 = root + "/pol-foreign";
         REQUIRE(openRegistry(sb3 + "/sys", &err)

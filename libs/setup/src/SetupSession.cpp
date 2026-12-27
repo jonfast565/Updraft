@@ -1088,6 +1088,13 @@ void SetupSession::writeRecord(const RunOptions& options, RunResult& result)
         recordSeq = journal->begin("InstallRecord", { rec }, undoOfRecord(rec, &*journal, &result));
     }
 
+    if (journal && recordSeq == 0 && !m_commitOnSuccess)
+    {
+        result.warnings.push_back("the installation record in " + rec +
+                                  " was left as it is: the way back to it could not be written down");
+        return;
+    }
+
     const std::string program = recordedProgram();
     const std::string log = InstallLogEntry::toJson(result.installLog).dump();
 

@@ -1161,7 +1161,7 @@ std::optional<HostSession::DuePicture> HostSession::takeDue(Clock::time_point no
         // an idle screen: a key frame that was asked for, or a sharper copy of the last picture
         due.frame.image = m_last;
         due.frame.captured = now;
-        --m_touchUps;
+        m_touchUps = std::max(0, m_touchUps - 1); // none is left when a key frame was asked for
     }
     else
     {

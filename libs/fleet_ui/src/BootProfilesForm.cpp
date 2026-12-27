@@ -569,8 +569,9 @@ void BootProfilesForm::putFiles()
 
 void BootProfilesForm::take(const QString& file, const QString& name)
 {
+    const QString hash = knownHash(name); // looked up first: afterwards the old file's would count as this one's
     set(file + QStringLiteral(".name"), name);
-    set(file + QStringLiteral(".sha256"), knownHash(name)); // without one: it was another file's
+    set(file + QStringLiteral(".sha256"), hash);
 }
 
 QString BootProfilesForm::knownHash(const QString& name) const

@@ -10,7 +10,6 @@
 namespace updraft::fleet_ui
 {
 
-// A name nobody has to think of: snap-20270131-0930.
 QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject& facts, const QString& vm)
 {
     QList<Snapshot> out;

@@ -985,6 +985,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& entry, OutputChunker& out)
 
     if (const auto wrong = writeBootDisk(entry, copy && seeded, &order))
     {
+        base::Fs::remove(order.bootDisk); // half written, perhaps
         return *wrong;
     }
 

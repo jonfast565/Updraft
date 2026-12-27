@@ -49,7 +49,7 @@ QString SentCommand::describe(const QJsonObject& command)
 
     if (known == words().constEnd())
     {
-        return QStringLiteral("Resume");
+        return QStringLiteral("Unknown command: %1").arg(action); // of a newer version
     }
 
     if (known->field.isEmpty())
@@ -132,6 +132,10 @@ const QHash<QString, SentCommand::Words>& SentCommand::words()
         {
             "pause",
             { "Pause", {} }
+        },
+        {
+            "resume",
+            { "Resume", {} }
         }
     };
 

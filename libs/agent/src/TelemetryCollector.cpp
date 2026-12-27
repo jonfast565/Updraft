@@ -225,7 +225,7 @@ std::vector<std::string> TelemetryCollector::nameTexts(const std::vector<std::st
             continue;
         }
 
-        if (texts.back().size() + name.size() + 1 > kMaxText)
+        if (!texts.back().empty() && texts.back().size() + name.size() + 1 > kMaxText)
         {
             texts.emplace_back();
         }

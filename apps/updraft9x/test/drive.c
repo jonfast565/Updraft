@@ -233,10 +233,18 @@ static BOOL doWrite(struct Drive* drive, const char* with)
 {
     char kind[64];
     const char* text = strchr(with, ',');
+    const size_t length = text ? (size_t)(text - with) : strlen(with);
     HWND other;
     HWND edit;
     (void)drive;
-    sprintf(kind, "%.*s", (int)(text ? text - with : (long)strlen(with)), with);
+
+    if (length >= sizeof kind)
+    {
+        return FALSE;
+    }
+
+    memcpy(kind, with, length);
+    kind[length] = '\0';
     other = FindWindowA(kind, NULL);
     edit = other && text ? FindWindowExA(other, NULL, "Edit", NULL) : NULL;
 
@@ -261,7 +269,14 @@ static BOOL doText(struct Drive* drive, const char* with)
 static BOOL doPick(struct Drive* drive, const char* with)
 {
     HWND to = GetDlgItem(drive->window, atoi(with));
-    SendMessageA(to, CB_SETCURSEL, atoi(strchr(with, ',') + 1), 0);
+    const char* row = strchr(with, ',');
+
+    if (!row)
+    {
+        return FALSE;
+    }
+
+    SendMessageA(to, CB_SETCURSEL, atoi(row + 1), 0);
     SendMessageA(drive->window, WM_COMMAND, MAKEWPARAM(atoi(with), CBN_SELCHANGE), (LPARAM)to);
     Sleep(500);
     return TRUE;

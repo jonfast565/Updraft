@@ -2518,8 +2518,8 @@ void AgentEngine::phasePreflight(Job& job)
 
 AgentEngine::Gate AgentEngine::preflightGate(const Job& job) const
 {
-    if (!job.spec.automatic || job.spec.approved || job.spec.kind == "rollback" ||
-        productConfig(job.spec.product)->self)
+    const ProductConfig* product = productConfig(job.spec.product);
+    if (!job.spec.automatic || job.spec.approved || job.spec.kind == "rollback" || (product && product->self))
     {
         return {};
     }
@@ -2572,6 +2572,12 @@ void AgentEngine::phaseInstall(Job& j)
     if (j.artifact.external())
     {
         phaseExternal(j);
+        return;
+    }
+
+    if (!pc)
+    {
+        failJob("install", j.spec.product + " is no longer one of this machine's products");
         return;
     }
 
@@ -2859,6 +2865,7 @@ void AgentEngine::phaseExternal(Job& job)
     progress(job, "install", 0, "Running the " + InstallerSpec::typeName(job.artifact.installer->type) + " installer");
     ExternalWork work;
     work.id = job.id;
+    work.product = job.spec.product;
     work.spec = *job.artifact.installer;
     work.file = job.pkgPath;
     work.sha = job.artifact.sha256;
@@ -2882,9 +2889,9 @@ void AgentEngine::phaseExternal(Job& job)
     auto install = [this, work = std::move(work)]
     {
         const ExternalResult external = runExternal(work);
-        auto report = [this, id = work.id, external]
+        auto report = [this, id = work.id, product = work.product, external]
         {
-            onExternalDone(id, external);
+            onExternalDone(id, product, external);
         };
 
         m_scheduler->post(std::move(report));
@@ -2935,7 +2942,7 @@ ExternalResult AgentEngine::runExternal(const ExternalWork& work)
     return external;
 }
 
-void AgentEngine::onExternalDone(int id, const ExternalResult& external)
+void AgentEngine::onExternalDone(int id, const std::string& product, const ExternalResult& external)
 {
     if (!external.inUse.empty())
     {
@@ -2951,7 +2958,7 @@ void AgentEngine::onExternalDone(int id, const ExternalResult& external)
 
     if (external.uninstalled)
     {
-        forgetVendorInstall(m_job ? m_job->spec.product : std::string());
+        forgetVendorInstall(product);
     }
 
     if (external.rebootRequired && m_job && m_job->id == id)

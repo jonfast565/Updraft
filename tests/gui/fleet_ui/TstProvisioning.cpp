@@ -216,6 +216,12 @@ public:
         netboot->take("kernel", "linux");
         UPDRAFT_COMPARE(netboot->files()->rows()[0].value("shaProblem").toString(), QString());
         REQUIRE(!netboot->files()->rows()[0].value("sha").toString().isEmpty());
+        // a file nobody has a hash for doesn't get the one of the file it takes the place of
+        netboot->choose(netboot->records()->rows()[0].value("key").toString());
+        REQUIRE(!netboot->files()->rows()[0].value("sha").toString().isEmpty());
+        netboot->take("kernel", "another");
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("name").toString(), QString("another"));
+        UPDRAFT_COMPARE(netboot->files()->rows()[0].value("sha").toString(), QString());
     }
 
     void profilesArriveAsFilledIn()

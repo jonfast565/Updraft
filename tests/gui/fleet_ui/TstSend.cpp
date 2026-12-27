@@ -142,6 +142,13 @@ public:
         UPDRAFT_TRY_COMPARE(world.client.commands().size(), 1, 10000);
         UPDRAFT_COMPARE(SentCommand::describe(world.client.commands()[0].toObject()),
                         QString("Message: Printer moved"));
+        const auto named = [](const QString& action)
+        {
+            return SentCommand::describe({ { "action", action } });
+        };
+
+        UPDRAFT_COMPARE(named("resume"), QString("Resume"));
+        UPDRAFT_COMPARE(named("newer"), QString("Unknown command: newer")); // never taken for another
         world.desk.begin({ CommandAction::Message, {}, {}, std::nullopt, {} });
         UPDRAFT_COMPARE(form->title() + form->text(), QString()); // the next one starts empty
     }

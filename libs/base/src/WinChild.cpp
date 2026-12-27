@@ -104,11 +104,6 @@ bool WinChild::spawn(const std::string& program, const std::vector<std::string>&
     si.hStdError = errorEnd(ends);
     std::vector<std::string> argv{ WinProgram::native(program) };
 
-    if (argv.front().empty())
-    {
-        SetLastError(ERROR_FILE_NOT_FOUND);
-    }
-
     argv.insert(argv.end(), args.begin(), args.end());
     const std::string line = Process::windowsCommandLine(argv);
     std::wstring wideLine = Fs::path(line).wstring();
@@ -119,6 +114,8 @@ bool WinChild::spawn(const std::string& program, const std::vector<std::string>&
     const BOOL ok =
         !argv.front().empty() && CreateProcessW(nullptr, wideLine.data(), nullptr, nullptr, TRUE, flags, env.windows(),
                                                 wideDir.empty() ? nullptr : wideDir.c_str(), &si, &m_pi);
+    // asked for at once: closing the pipes may change it
+    const DWORD error = argv.front().empty() ? ERROR_FILE_NOT_FOUND : GetLastError();
 
     if (ok && m_options.processGroup)
     {
@@ -129,7 +126,7 @@ bool WinChild::spawn(const std::string& program, const std::vector<std::string>&
 
     if (!ok)
     {
-        m_out.error = "cannot start " + program + " (error " + std::to_string(GetLastError()) + ")";
+        m_out.error = "cannot start " + program + " (error " + std::to_string(error) + ")";
         return false;
     }
 

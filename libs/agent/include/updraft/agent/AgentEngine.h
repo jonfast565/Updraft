@@ -633,6 +633,7 @@ private:
     struct ExternalWork
     {
         int id;
+        std::string product;
         InstallerSpec spec;
         std::string file;
         std::string sha;
@@ -650,7 +651,7 @@ private:
     void postOperation(int id, int index, int count, const std::string& text);
     void postStep(int id, std::int64_t done, std::int64_t total, const std::string& item);
     ExternalResult runExternal(const ExternalWork& work);
-    void onExternalDone(int id, const ExternalResult& external);
+    void onExternalDone(int id, const std::string& product, const ExternalResult& external);
     void postToJob(int id, std::function<void(Job&)> f);
     void phaseExternal(Job& job);
     ExternalInstaller::Applications applicationsFor(const std::string& product) const;
