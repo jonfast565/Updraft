@@ -9,7 +9,7 @@
 4. `main.cpp` only starts a class that has the logic.
 5. A file has at most 500 lines. A class that needs more does several jobs: give each its own class.
 6. Every class has the same order: public, protected, private, and in each of them types, constants, constructors, destructor,
-   functions, data (*tool*, where the order of the data doesn't change).
+   functions, data. The order of the data stays as it is.
 7. A header shows what a class does, the `.cpp` how (*tool*). Only a function of at most five lines has its body in the header, and
    templates.
 8. A member has its default value where it is declared: `int m_count = 0;`.
@@ -45,7 +45,8 @@
 16. One variable per declaration (*tool*).
 17. A condition with four or more parts gets a name: `const bool isLate = ...`.
 18. A lambda of more than 10 lines is a member function.
-19. `std::ranges::sort(x)`, not `std::sort(x.begin(), x.end())` (*tool*), where every compiler that builds the file has it.
+19. `std::ranges::sort(x)`, not `std::sort(x.begin(), x.end())` (*tool*), where every compiler that builds the file has it:
+    `noRanges` in `.cppherd.json` lists the code that old compilers build, too.
 20. A comment says why, not what the code says already.
 
 ## Names
