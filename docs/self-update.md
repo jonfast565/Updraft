@@ -68,13 +68,13 @@ It says **Updraft Fleet 1.4.0 is available** on the overview when the approved p
 | The packager and the IDE as apps of their own | not covered. The console has both |
 | Old systems | they replace client and window together, with a `self` product: [old-systems.md](old-systems.md) |
 
-**Tried** on Macs (Apple silicon), under `launchd`:
+**Tried.** Macs are Apple silicon, under `launchd`:
 - An agent of one person: agent, window and console from 0.2.0 to 0.3.0, with the console open at first. An agent that didn't start was put back; changed packages of window and console were refused and not tried again.
 - An agent that runs as root, the usual one, on a fresh macOS 27.3 without Homebrew: agent, console in `/Applications` and window in `/opt/updraft`, twice in a row. That was a virtual machine with System Integrity Protection off.
   There macOS kept no program from changing an app, so it doesn't show whether it would elsewhere. The agent of one person ran with it on.
+- **Linux** (Debian 13, arm64, `systemd`): the agent from its `.deb`, window, console and server from their packages, all from 0.27.0 to 0.28.0. The server's database was copied first.
 - A server set up with the console's own code, but not from its window: updated with its database, and one that ended at once gave way.
 
 **Not tried:**
 - An agent that runs as root on a Mac with System Integrity Protection on. macOS may keep it from replacing an app.
 - Windows: the parts without a window were only compiled, not run; the window's restart after an update wasn't even compiled there.
-- Linux: the parts without a window were only compiled. The packages of window, console and server were never built there; their scripts run in the tests.

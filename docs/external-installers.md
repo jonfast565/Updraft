@@ -108,7 +108,7 @@ restart. The publisher is accepting on behalf of the fleet: only do it for licen
 With `report.state` on, the agent flags products installed by a vendor installer (`delivery: "vendor"`, nothing else about the installer), and the Software page shows "Vendor installer" (or "on N" machines) under the product.
 
 ## Not covered
-- **`.dmg` as root into `/Applications`** was not tried: the tests install into folders of their own. macOS may ask for its "App Management" permission before a background agent may replace
+- **`.dmg` as root into `/Applications`** was tried in a virtual machine with System Integrity Protection off, where macOS kept nobody from it. Elsewhere it may ask for its "App Management" permission before a background agent may replace
   an application that another program installed.
 - **Qt's online installer needs a Qt Account sign-in**, which cannot be unattended: publish it as attended. Use a Qt installer you are allowed to redistribute or pin an offline one;
   whether Qt publishes one for open-source use, and its redistribution terms, should be checked with Qt before relying on this.

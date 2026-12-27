@@ -43,6 +43,9 @@ if(APPLE)
   add_dependencies(updraft_fleet_package updraft-fleet-server)
   list(APPEND _packages updraft_window_package updraft_fleet_package)
 else()
+  # A distribution keeps Qt's plugins where it likes; Qt's own tool knows.
+  get_target_property(_qtpaths Qt6::qtpaths IMPORTED_LOCATION)
+  execute_process(COMMAND "${_qtpaths}" --query QT_INSTALL_PLUGINS OUTPUT_VARIABLE _plugins OUTPUT_STRIP_TRAILING_WHITESPACE)
   # <name>: installer/<name>.uds.in; the programs with what they need, as the server above.
   function(updraft_linux_package target name)
     cmake_parse_arguments(A "QT" "CARRY" "PROGRAMS;BEFORE" ${ARGN})
@@ -54,7 +57,7 @@ else()
     updraft_library_folders(folders ${A_PROGRAMS})
     set(qt "")
     if(A_QT)
-      set(qt "-DQT=${_qt}")
+      set(qt "-DQT=${_qt}" "-DPLUGINS=${_plugins}")
     endif()
     configure_file("${PROJECT_SOURCE_DIR}/installer/${name}-linux.uds.in" "${dir}.uds" @ONLY)
     add_custom_target(${target} ${A_BEFORE}

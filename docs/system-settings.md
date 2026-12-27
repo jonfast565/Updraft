@@ -68,7 +68,9 @@ rule all-kept "Everything is as set": kept.differing == 0
 - **A Mac preference's value** can be seen for a moment by whoever is signed in there, in the list of running programs.
 - When the agent's record of the values from before is damaged, it changes nothing of the operating system and says "Not known", until somebody deletes `system.json` in its state folder. Those values are gone then.
 - In a folder that others can change, the clients for old systems keep no file. The top of a disk is the exception: on Windows 2000 everybody may change it.
-- **Not tried yet:** Windows 11 and a real Mac. The code is written and tested with stand-ins. Two things may turn out as "not possible": whether macOS follows the values of `com.apple.SoftwareUpdate` when the agent writes them, and whether Windows Home follows the update policy.
+- **macOS 27 always looks for updates** and takes `AutomaticCheckEnabled` out of `com.apple.SoftwareUpdate` again. The other values decide what it installs by itself: tried on macOS 27.3, where its own update framework says what the agent wrote.
+- **A Mac's service that is to be stopped** is taken out of `launchd`, which would start one with `KeepAlive` again. Starting it loads its file from `/Library/LaunchDaemons`.
+- **Not tried yet:** Windows 11. The code is written and tested with stand-ins. Windows Home may not follow the update policy.
 - It doesn't delete files or values, and has nothing for single users, Wi-Fi, certificates, printers or disk encryption.
 
 ## Systems

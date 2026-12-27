@@ -1,7 +1,8 @@
-# cmake -DPROGRAMS=<file;file> -DOUT=<folder> -DVERSION=<version> [-DLIBRARIES=<folder;folder>] [-DQT=<Qt's folder>] [-DCARRY=<folder>]
+# cmake -DPROGRAMS=<file;file> -DOUT=<folder> -DVERSION=<version> [-DLIBRARIES=<folder;folder>] [-DQT=<Qt's folder> -DPLUGINS=<its plugins>] [-DCARRY=<folder>]
 #       [-DIDENTITY=<certificate>] -P PackageProgram.cmake
 # Programs with the libraries they need, as files without links: OUT/bin, OUT/lib and OUT/version. What every system has stays out. QT also takes
 # the plugins that a window needs, CARRY another folder made like this one (the fleet server in the console).
+cmake_policy(VERSION 3.21)
 if(POLICY CMP0207)   # CMake 4.3
   cmake_policy(SET CMP0207 NEW)
 endif()
@@ -18,7 +19,7 @@ file(MAKE_DIRECTORY "${OUT}/bin" "${OUT}/lib")
 set(plugins "")
 if(QT)
   foreach(kind IN ITEMS platforms platformthemes platforminputcontexts imageformats iconengines xcbglintegrations tls networkinformation wayland-decoration-client wayland-graphics-integration-client wayland-shell-integration)
-    file(GLOB found "${QT}/plugins/${kind}/*.so")
+    file(GLOB found "${PLUGINS}/${kind}/*.so")
     foreach(plugin IN LISTS found)
       get_filename_component(name "${plugin}" NAME)
       if(NOT name MATCHES "gtk3|eglfs|linuxfb|vnc|minimalegl|vkkhr")   # for systems without a desktop, or that ask for one more library
@@ -33,7 +34,7 @@ endif()
 # On Linux the C library, the graphics drivers and what belongs to the desktop are the system's own: a copy would not fit them.
 file(GET_RUNTIME_DEPENDENCIES EXECUTABLES ${PROGRAMS} MODULES ${plugins} DIRECTORIES ${LIBRARIES} "${QT}/lib"
   RESOLVED_DEPENDENCIES_VAR needs UNRESOLVED_DEPENDENCIES_VAR missing CONFLICTING_DEPENDENCIES_PREFIX twice
-  PRE_EXCLUDE_REGEXES "^/usr/lib/" "^/System/" "^ld-linux" "^lib(c|m|dl|rt|pthread|resolv|gcc_s|stdc\\+\\+)\\.so" "^lib(GL|GLX|EGL|OpenGL|GLdispatch|drm|gbm|vulkan|wayland-.*|X11.*|xcb.*|xkbcommon.*|fontconfig|freetype|dbus-1|glib-2\\.0|gthread-2\\.0|systemd|pam.*|ssl|crypto|z|curl)\\.so")
+  PRE_EXCLUDE_REGEXES "^/usr/lib/" "^/System/" "^ld-linux" "^lib(c|m|dl|rt|pthread|resolv|gcc_s|stdc\\+\\+)\\.so" "^lib(GL|GLX|EGL|OpenGL|GLdispatch|drm|gbm|vulkan|wayland-.*|X11.*|xcb|xcb-(dri.|glx|present|sync|shm|randr|xfixes|render|shape|xkb)|xkbcommon.*|fontconfig|freetype|dbus-1|glib-2\\.0|gthread-2\\.0|systemd|pam.*|ssl|crypto|z|curl)\\.so")
 if(missing)
   message(FATAL_ERROR "PackageProgram: not found: ${missing}")
 endif()
