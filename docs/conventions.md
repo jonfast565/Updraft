@@ -8,11 +8,16 @@
 3. A helper is a static member of the class that uses it, not a free function (*tool*).
 4. `main.cpp` only starts a class that has the logic.
 5. A file has at most 500 lines. A class that needs more does several jobs: give each its own class.
-6. Every class has the same order: public, protected, private, and its data last (*tool*, where the order of the data doesn't change).
+6. Every class has the same order: public, protected, private, and in each of them types, constants, constructors, destructor,
+   functions, data (*tool*, where the order of the data doesn't change).
+7. A header shows what a class does, the `.cpp` how (*tool*). Only a function of at most five lines has its body in the header, and
+   templates.
+8. A member has its default value where it is declared: `int m_count = 0;`.
+9. As few `#if` as possible: what one system needs is inside one function, not around everybody who calls it.
 
 ## Statements
-7. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`.
-8. Empty lines separate steps, like paragraphs (*tool*): one before and one after every statement with braces, none at the start or
+10. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`.
+11. Empty lines separate steps, like paragraphs (*tool*): one before and one after every statement with braces, none at the start or
    end of a block, never two in a row. Variables that only this statement uses stand right above it, without an empty line between.
    Elsewhere the author decides, and uses them sparingly. So a comment can go right above a statement or its variable at any time,
    without another empty line, and still begins a paragraph.
@@ -33,21 +38,26 @@
 
    return accept(count);
    ```
-9. Guard clauses first, at most two levels of nesting, functions of at most 40 lines.
-10. No `else` after `return`, `break` or `continue` (*tool*).
-11. No `?:` inside another `?:`: use guard clauses or a table.
-12. One variable per declaration (*tool*).
-13. A condition with four or more parts gets a name: `const bool isLate = ...`.
-14. A lambda of more than 10 lines is a member function.
-15. `std::ranges::sort(x)`, not `std::sort(x.begin(), x.end())` (*tool*), where every compiler that builds the file has it.
+12. Guard clauses first, at most two levels of nesting, functions of at most 40 lines.
+13. A variable is declared where it is needed first, with its value.
+14. No `else` after `return`, `break` or `continue` (*tool*).
+15. No `?:` inside another `?:`: use guard clauses or a table.
+16. One variable per declaration (*tool*).
+17. A condition with four or more parts gets a name: `const bool isLate = ...`.
+18. A lambda of more than 10 lines is a member function.
+19. `std::ranges::sort(x)`, not `std::sort(x.begin(), x.end())` (*tool*), where every compiler that builds the file has it.
+20. A comment says why, not what the code says already.
 
 ## Names
-16. A name says what it is. One letter is only for a loop's counter and in a lambda of one line.
-17. What is true or false reads as a question: `isOpen`, `hasKey`, `canUndo`.
-18. A fixed number has a name: `kMaxLogBytes`. Data in tests may stay as it is.
+21. A name says what it is. The further it is seen, the more it says: one letter only where every use is
+    within about five lines.
+22. What is true or false reads as a question: `isOpen`, `hasKey`, `canUndo`.
+23. A fixed number has a name: `kMaxLogBytes`. Data in tests may stay as it is.
 
 ## New code only
-19. At most four parameters; beyond that, a struct with named fields.
-20. An enum instead of `true` or `false` where the call would not say what it means: `remove(Force::Yes)`.
+24. At most four parameters; beyond that, a struct with named fields.
+25. An enum instead of `true` or `false` where the call would not say what it means: `remove(Force::Yes)`. A setter says it:
+    `setVisible(true)`.
+26. A function returns its result instead of filling in a pointer such as `std::string *why`.
 
 Not touched: `libs/legacy/cross/zlib`, `libs/legacy/cross/m68k`, `tests/parity/uds/reference`.

@@ -372,8 +372,10 @@ bool IncludeFixer::addMissing(const std::string &path, File &file)
     }
     // result.value("signers").toArray() never says the name of what it gives.
     static const std::map<std::string, std::string> answers = {{"toArray", "<QJsonArray>"}, {"toObject", "<QJsonObject>"}};
+    const bool hasJson = std::any_of(file.words.begin(), file.words.end(),
+                                     [](const std::string &word) { return word.starts_with("QJson"); });
     for (const auto &[call, header] : answers) {
-        if (file.draft->isRebuilt && file.words.count(call) && before.count(header) && !now.count(header)) {
+        if (file.draft->isRebuilt && hasJson && file.words.count(call) && !now.count(header)) {
             want(file, {header, "", {}});
         }
     }

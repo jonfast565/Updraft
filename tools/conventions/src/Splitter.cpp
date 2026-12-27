@@ -1,5 +1,6 @@
 #include "Splitter.h"
 
+#include "BodyMover.h"
 #include "ClassBody.h"
 #include "TokenReader.h"
 #include "Words.h"
@@ -270,6 +271,7 @@ void Splitter::splitSource(const SourceFile &file)
     shareHelpers(plan);
     spellOut(plan);
     reportUnused(plan);
+    moveBodies(plan);
     placeRest(plan);
     emit(plan);
 }
@@ -796,6 +798,81 @@ bool Splitter::placeNested(Plan &plan) const
         }
     }
     return any;
+}
+
+// A type that gets a header of its own leaves its longer functions in the source file beside it.
+void Splitter::moveBodies(Plan &plan) const
+{
+    for (std::size_t i = 0; i < plan.items.size(); ++i) {
+        Item &type = plan.items[i];
+        const bool isPlain = isOwnType(type) && !type.isTemplate && !type.isEnum && !type.isObjC && type.text.find('{') != std::string::npos;
+        if (!isPlain || plan.places[i].size() != 1 || !plan.places[i].begin()->ends_with(".h")) {
+            continue;
+        }
+        if (!(type.aliases + type.shared + type.helpers).empty()) {
+            type.text = ClassBody(type.text).with(type.aliases, type.shared, type.helpers);
+            type.aliases = type.shared = type.helpers = "";
+        }
+        const BodyMover mover(type.text, type.name, typesOf(type));
+        const std::string text = mover.header(); // a copy: the mover reads the old text
+        std::vector<Item> functions;
+        for (const std::string &body : mover.bodies()) {
+            Item function;
+            function.kind = ItemKind::Function;
+            function.name = type.name;
+            function.owner = {type.name};
+            function.namespaces = type.namespaces;
+            function.conditions = type.conditions;
+            function.begin = type.begin;
+            function.line = type.line;
+            function.text = body;
+            function.words = Words::used(body);
+            functions.push_back(function);
+        }
+        if (functions.empty()) {
+            continue;
+        }
+        type.text = text;
+        const std::string source = inFolder(*plan.file, type.name) + extension(*plan.file);
+        const std::vector<std::set<std::string>> places(functions.size(), {source});
+        plan.items.insert(plan.items.begin() + std::ptrdiff_t(i) + 1, functions.begin(), functions.end());
+        plan.places.insert(plan.places.begin() + std::ptrdiff_t(i) + 1, places.begin(), places.end());
+        i += functions.size();
+    }
+}
+
+// The names of types that it has itself or from the classes it comes from
+std::set<std::string> Splitter::typesOf(const Item &type) const
+{
+    std::set<std::string> names;
+    const std::vector<Token> tokens = TokenReader::read(type.text);
+    std::size_t head = 0;
+    for (std::size_t i = 0; i < tokens.size() && !tokens[i].is("{"); ++i) {
+        head = i;
+    }
+    const auto collect = [&](const std::string &text) {
+        const std::vector<Token> all = TokenReader::read(text);
+        int depth = 0;
+        for (std::size_t i = 0; i + 1 < all.size(); ++i) {
+            depth += all[i].is("{") ? 1 : all[i].is("}") ? -1 : 0;
+            const bool isType = depth == 1 && (all[i].is("struct") || all[i].is("class") || all[i].is("enum") || all[i].is("using"));
+            const std::size_t name = isType && (all[i + 1].is("class") || all[i + 1].is("struct")) ? i + 2 : i + 1;
+            if (isType && name + 1 < all.size() && all[name].isWord() && !all[name + 1].is("::")) {
+                names.emplace(all[name].text);
+            }
+        }
+    };
+    collect(type.text);
+    for (std::size_t i = 0; i <= head && head > 0; ++i) {
+        for (const SourceFile &file : m_project.files()) {
+            for (const Item &item : file.items()) {
+                if (tokens[i].isWord() && isOwnType(item) && item.name == tokens[i].text && item.name != type.name) {
+                    collect(item.text);
+                }
+            }
+        }
+    }
+    return names;
 }
 
 void Splitter::emit(const Plan &plan)

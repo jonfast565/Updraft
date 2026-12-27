@@ -51,6 +51,8 @@ private:
     void shareOnce(Plan &plan);
     void keepAliasInside(Plan &plan, std::size_t at);
     void shareHelper(Plan &plan, std::size_t at);
+    void moveBodies(Plan &plan) const;
+    std::set<std::string> typesOf(const Item &type) const;
     void emit(const Plan &plan);
     bool uses(const Item &user, const Item &helper) const;
     bool hasMember(const Item &user, const std::string &name) const;
