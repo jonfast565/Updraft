@@ -339,7 +339,7 @@ public:
         write("99.1.0", true);
         UPDRAFT_TRY_COMPARE(world.desk()->overview()->news(), QString("Updraft Fleet 99.1.0 is available."), 10000);
         world.desk()->setPlace(ConsoleDesk::Overview);
-        REQUIRE(QuickLook::item(world.w(), "newerConsole"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "newerConsole"), 5000); // the overview shows once the machines are known
         world.look("overview-newer-console");
         write(OverviewModel::ownVersion().toStdString(), true);
         UPDRAFT_TRY_COMPARE(world.desk()->overview()->news(), QString(), 10000);
