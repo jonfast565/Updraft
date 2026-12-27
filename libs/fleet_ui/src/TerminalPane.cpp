@@ -11,7 +11,8 @@
 #include <cmath>
 #include <utility>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 using terminal_screen::Cell;
 using terminal_screen::Colour;
@@ -19,24 +20,35 @@ using terminal_screen::Key;
 using terminal_screen::Modifiers;
 using terminal_screen::Screen;
 
-namespace {
+namespace
+{
 
 constexpr int kMargin = 6;
-constexpr qint64 kPictureMs = 16;   // at most one picture of new output in this time
-const QColor kBackground(0x17, 0x1a, 0x1f), kForeground(0xd6, 0xdc, 0xe3), kSelection(0x2f, 0x4f, 0x7a);
-
-QColor colour(const Colour &c, const QColor &otherwise) { return c.isDefault ? otherwise : QColor(c.red, c.green, c.blue); }
+constexpr qint64 kPictureMs = 16; // at most one picture of new output in this time
+const QColor kBackground(0x17, 0x1a, 0x1f);
+const QColor kForeground(0xd6, 0xdc, 0xe3);
+const QColor kSelection(0x2f, 0x4f, 0x7a);
 
 #ifdef Q_OS_MACOS
-constexpr Qt::KeyboardModifier kCtrl = Qt::MetaModifier;      // Qt calls the Command key Control on a Mac
+constexpr Qt::KeyboardModifier kCtrl = Qt::MetaModifier; // Qt calls the Command key Control on a Mac
 #else
 constexpr Qt::KeyboardModifier kCtrl = Qt::ControlModifier;
 #endif
 
-Modifiers modifiers(Qt::KeyboardModifiers m) { return {m.testFlag(Qt::ShiftModifier), m.testFlag(Qt::AltModifier), m.testFlag(kCtrl)}; }
+} // namespace
+
+QColor TerminalPane::colour(const Colour& c, const QColor& otherwise)
+{
+    return c.isDefault ? otherwise : QColor(c.red, c.green, c.blue);
+}
+
+Modifiers TerminalPane::modifiers(Qt::KeyboardModifiers m)
+{
+    return { m.testFlag(Qt::ShiftModifier), m.testFlag(Qt::AltModifier), m.testFlag(kCtrl) };
+}
 
 // The clipboard's own combination on this system.
-bool clipboardKey(const QKeyEvent &e, int key)
+bool TerminalPane::clipboardKey(const QKeyEvent& e, int key)
 {
 #ifdef Q_OS_MACOS
     constexpr Qt::KeyboardModifiers want = Qt::ControlModifier;
@@ -46,30 +58,107 @@ bool clipboardKey(const QKeyEvent &e, int key)
     return e.key() == key && (e.modifiers() & ~Qt::KeypadModifier) == want;
 }
 
-std::optional<Key> special(int key)
+std::optional<Key> TerminalPane::special(int key)
 {
-    static const QHash<int, Key> keys{{Qt::Key_Return, Key::Enter}, {Qt::Key_Enter, Key::Enter}, {Qt::Key_Tab, Key::Tab}, {Qt::Key_Backtab, Key::Tab},
-        {Qt::Key_Backspace, Key::Backspace}, {Qt::Key_Escape, Key::Escape}, {Qt::Key_Up, Key::Up}, {Qt::Key_Down, Key::Down}, {Qt::Key_Left, Key::Left},
-        {Qt::Key_Right, Key::Right}, {Qt::Key_Insert, Key::Insert}, {Qt::Key_Delete, Key::Delete}, {Qt::Key_Home, Key::Home}, {Qt::Key_End, Key::End},
-        {Qt::Key_PageUp, Key::PageUp}, {Qt::Key_PageDown, Key::PageDown}};
-    if (key >= Qt::Key_F1 && key <= Qt::Key_F12) return Key(int(Key::F1) + key - Qt::Key_F1);
+    static const QHash<int, Key> keys
+    {
+        {
+            Qt::Key_Return,
+            Key::Enter
+        },
+        {
+            Qt::Key_Enter,
+            Key::Enter
+        },
+        {
+            Qt::Key_Tab,
+            Key::Tab
+        },
+        {
+            Qt::Key_Backtab,
+            Key::Tab
+        },
+        {
+            Qt::Key_Backspace,
+            Key::Backspace
+        },
+        {
+            Qt::Key_Escape,
+            Key::Escape
+        },
+        {
+            Qt::Key_Up,
+            Key::Up
+        },
+        {
+            Qt::Key_Down,
+            Key::Down
+        },
+        {
+            Qt::Key_Left,
+            Key::Left
+        },
+        {
+            Qt::Key_Right,
+            Key::Right
+        },
+        {
+            Qt::Key_Insert,
+            Key::Insert
+        },
+        {
+            Qt::Key_Delete,
+            Key::Delete
+        },
+        {
+            Qt::Key_Home,
+            Key::Home
+        },
+        {
+            Qt::Key_End,
+            Key::End
+        },
+        {
+            Qt::Key_PageUp,
+            Key::PageUp
+        },
+        {
+            Qt::Key_PageDown,
+            Key::PageDown
+        }
+    };
+
+    if (key >= Qt::Key_F1 && key <= Qt::Key_F12)
+    {
+        return Key(int(Key::F1) + key - Qt::Key_F1);
+    }
+
     const auto it = keys.find(key);
     return it == keys.end() ? std::nullopt : std::optional<Key>(*it);
 }
 
-} // namespace
-
-TerminalPane::TerminalPane(QObject *parent) : QObject(parent), m_screen(std::make_unique<Screen>())
+TerminalPane::TerminalPane(QObject* parent)
+    : QObject(parent),
+      m_screen(std::make_unique<Screen>())
 {
-    QFont &f = m_font;
+    QFont& f = m_font;
     f = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    if (!QFontInfo(f).fixedPitch()) f.setFamilies({QStringLiteral("Menlo"), QStringLiteral("Consolas"), QStringLiteral("DejaVu Sans Mono"), QStringLiteral("monospace")});
+
+    if (!QFontInfo(f).fixedPitch())
+    {
+        f.setFamilies(
+        {
+            QStringLiteral("Menlo"), QStringLiteral("Consolas"), QStringLiteral("DejaVu Sans Mono"),
+            QStringLiteral("monospace")
+        });
+    }
+
     f.setStyleHint(QFont::Monospace);
     f.setPointSizeF(std::max(f.pointSizeF(), 11.0));
     f.setKerning(false);
     const QFontMetricsF m(f);
     // whole pixels a cell, so that a run of text and the cells below it stay in line
-    m_cell = {std::ceil(m.horizontalAdvance(QLatin1Char('M'))), std::ceil(m.height())};
+    m_cell = { std::ceil(m.horizontalAdvance(QLatin1Char('M'))), std::ceil(m.height()) };
     m_ascent = std::ceil(m.ascent());
     f.setLetterSpacing(QFont::AbsoluteSpacing, m_cell.width() - m.horizontalAdvance(QLatin1Char('M')));
     m_repaint.setSingleShot(true);
@@ -78,20 +167,49 @@ TerminalPane::TerminalPane(QObject *parent) : QObject(parent), m_screen(std::mak
 }
 
 #ifdef Q_OS_MACOS
-QString TerminalPane::copyKeys() { return QStringLiteral("⌘C"); }
-QString TerminalPane::pasteKeys() { return QStringLiteral("⌘V"); }
-QString TerminalPane::releaseKeys() { return QStringLiteral("⌃⌥⇧Esc"); }
+QString TerminalPane::copyKeys()
+{
+    return QStringLiteral("⌘C");
+}
+
+QString TerminalPane::pasteKeys()
+{
+    return QStringLiteral("⌘V");
+}
+
+QString TerminalPane::releaseKeys()
+{
+    return QStringLiteral("⌃⌥⇧Esc");
+}
 #else
-QString TerminalPane::copyKeys() { return QStringLiteral("Ctrl+Shift+C"); }
-QString TerminalPane::pasteKeys() { return QStringLiteral("Ctrl+Shift+V"); }
-QString TerminalPane::releaseKeys() { return QStringLiteral("Ctrl+Alt+Shift+Esc"); }
+QString TerminalPane::copyKeys()
+{
+    return QStringLiteral("Ctrl+Shift+C");
+}
+
+QString TerminalPane::pasteKeys()
+{
+    return QStringLiteral("Ctrl+Shift+V");
+}
+
+QString TerminalPane::releaseKeys()
+{
+    return QStringLiteral("Ctrl+Alt+Shift+Esc");
+}
 #endif
 
-QSizeF TerminalPane::sizeFor(int cols, int rows) const { return {m_cell.width() * cols + 2 * kMargin, m_cell.height() * rows + 2 * kMargin}; }
+QSizeF TerminalPane::sizeFor(int cols, int rows) const
+{
+    return { m_cell.width() * cols + 2 * kMargin, m_cell.height() * rows + 2 * kMargin };
+}
 
 QSize TerminalPane::grid() const
 {
-    return {std::clamp(int((m_size.width() - 2 * kMargin) / m_cell.width()), 10, Screen::kMaxCols), std::clamp(int((m_size.height() - 2 * kMargin) / m_cell.height()), 3, Screen::kMaxRows)};
+    return
+    {
+        std::clamp(int((m_size.width() - 2 * kMargin) / m_cell.width()), 10, Screen::kMaxCols),
+        std::clamp(int((m_size.height() - 2 * kMargin) / m_cell.height()), 3, Screen::kMaxRows)
+    };
 }
 
 void TerminalPane::reset()
@@ -105,7 +223,7 @@ void TerminalPane::reset()
     emit changed();
 }
 
-void TerminalPane::setText(const QString &text)
+void TerminalPane::setText(const QString& text)
 {
     m_text = text;
     emit changed();
@@ -121,7 +239,12 @@ void TerminalPane::setSize(QSizeF size)
 {
     m_size = size;
     const QSize g = grid();
-    if (g == QSize(m_screen->cols(), m_screen->rows())) return;
+
+    if (g == QSize(m_screen->cols(), m_screen->rows()))
+    {
+        return;
+    }
+
     const bool atEnd = m_top >= maxTop();
     m_screen->resize(g.width(), g.height());
     m_from.reset();
@@ -131,33 +254,70 @@ void TerminalPane::setSize(QSizeF size)
     emit resized(g.width(), g.height());
 }
 
-int TerminalPane::maxTop() const { return int(m_screen->screenLine() - m_screen->firstLine()); }
+int TerminalPane::maxTop() const
+{
+    return int(m_screen->screenLine() - m_screen->firstLine());
+}
 
 void TerminalPane::setTop(int top)
 {
     top = std::clamp(top, 0, maxTop());
-    if (top == m_top) return;
+
+    if (top == m_top)
+    {
+        return;
+    }
+
     m_top = top;
     emit scrolled();
     emit changed();
 }
 
-void TerminalPane::write(const std::string &output)
+void TerminalPane::write(const std::string& output)
 {
     const bool atEnd = m_top >= maxTop();
     const int before = maxTop();
     const std::int64_t line = m_screen->firstLine() + m_top;
     m_screen->write(output);
-    const int top = atEnd ? maxTop() : int(std::max<std::int64_t>(0, line - m_screen->firstLine()));   // what is being read stays where it is
-    if (std::exchange(m_top, top) != top || maxTop() != before) emit scrolled();
-    if (m_from && std::min(*m_from, *m_to).line < m_screen->firstLine()) m_from.reset();
-    if (const std::string replies = m_screen->takeReplies(); !replies.empty() && m_active) emit typed(QByteArray::fromStdString(replies));
-    if (const QString t = QString::fromStdString(m_screen->title()); t != m_title) emit titleChanged(m_title = t);
-    if (m_repaint.isActive()) return;
+
+    const int top =
+        atEnd ? maxTop()
+              : int(std::max<std::int64_t>(0, line - m_screen->firstLine())); // what is being read stays where it is
+    if (std::exchange(m_top, top) != top || maxTop() != before)
+    {
+        emit scrolled();
+    }
+
+    if (m_from && std::min(*m_from, *m_to).line < m_screen->firstLine())
+    {
+        m_from.reset();
+    }
+
+    if (const std::string replies = m_screen->takeReplies(); !replies.empty() && m_active)
+    {
+        emit typed(QByteArray::fromStdString(replies));
+    }
+
+    if (const QString t = QString::fromStdString(m_screen->title()); t != m_title)
+    {
+        emit titleChanged(m_title = t);
+    }
+
+    if (m_repaint.isActive())
+    {
+        return;
+    }
+
     // The answer to a key is drawn at once; only output that keeps coming waits for the next picture.
     const qint64 since = m_pictured.isValid() ? m_pictured.elapsed() : kPictureMs;
-    if (since >= kPictureMs) showOutput();
-    else m_repaint.start(int(kPictureMs - since));
+    if (since >= kPictureMs)
+    {
+        showOutput();
+    }
+    else
+    {
+        m_repaint.start(int(kPictureMs - since));
+    }
 }
 
 void TerminalPane::showOutput()
@@ -169,47 +329,78 @@ void TerminalPane::showOutput()
 QString TerminalPane::screenText() const
 {
     QStringList lines;
-    for (auto l = m_screen->screenLine(); l < m_screen->endLine(); ++l) lines << QString::fromStdString(m_screen->text(l));
+
+    for (auto l = m_screen->screenLine(); l < m_screen->endLine(); ++l)
+    {
+        lines << QString::fromStdString(m_screen->text(l));
+    }
+
     return lines.join(QLatin1Char('\n'));
 }
 
-// ---------- drawing
-
-void TerminalPane::paint(QPainter &p, bool focused, const QColor &ring)
+void TerminalPane::paint(QPainter& p, bool focused, const QColor& ring)
 {
     const QRectF all({}, m_size);
     p.fillRect(all, kBackground);
-    if (!m_text.isEmpty()) {
+
+    if (!m_text.isEmpty())
+    {
         p.setFont(QGuiApplication::font());
         p.setPen(kForeground);
         p.drawText(all.adjusted(24, 24, -24, -24), Qt::AlignCenter | Qt::TextWordWrap, m_text);
         return;
     }
+
     const std::int64_t top = m_screen->firstLine() + m_top;
-    for (int row = 0; row < m_screen->rows(); ++row) drawLine(p, top + row, kMargin + row * m_cell.height());
+    for (int row = 0; row < m_screen->rows(); ++row)
+    {
+        drawLine(p, top + row, kMargin + row * m_cell.height());
+    }
+
     drawCursor(p, focused);
-    if (!focused || !m_active) return;
-    p.setPen(QPen(ring, 2));   // the keyboard is there now
+
+    if (!focused || !m_active)
+    {
+        return;
+    }
+
+    p.setPen(QPen(ring, 2)); // the keyboard is there now
     p.setBrush(Qt::NoBrush);
     p.drawRect(all.adjusted(1, 1, -1, -1));
 }
 
-// Cells that look alike are drawn together. Anything but plain letters is drawn by itself, so that no character moves or
-// reorders its neighbours.
-void TerminalPane::drawLine(QPainter &p, std::int64_t line, qreal y) const
+// Cells that look alike are drawn together. Anything but plain letters is drawn by itself, so that no character moves
+// or reorders its neighbours.
+void TerminalPane::drawLine(QPainter& p, std::int64_t line, qreal y) const
 {
-    struct Look {
-        QColor fore, back;
-        bool bold = false, italic = false, underline = false, strike = false;
-        bool operator==(const Look &) const = default;
+    struct Look
+    {
+        QColor fore;
+        QColor back;
+        bool bold = false;
+        bool italic = false;
+        bool underline = false;
+        bool strike = false;
+        bool operator==(const Look&) const = default;
     };
+
     QString run;
     Look now;
     int start = 0;
-    const auto flush = [&](int end) {
+    const auto flush = [&](int end)
+    {
         const QRectF box(kMargin + start * m_cell.width(), y, (end - start) * m_cell.width(), m_cell.height());
-        if (now.back != kBackground) p.fillRect(box, now.back);
-        if (run.trimmed().isEmpty() && !now.underline && !now.strike) return;
+
+        if (now.back != kBackground)
+        {
+            p.fillRect(box, now.back);
+        }
+
+        if (run.trimmed().isEmpty() && !now.underline && !now.strike)
+        {
+            return;
+        }
+
         QFont f = m_font;
         f.setBold(now.bold);
         f.setItalic(now.italic);
@@ -219,235 +410,487 @@ void TerminalPane::drawLine(QPainter &p, std::int64_t line, qreal y) const
         p.setPen(now.fore);
         p.drawText(QPointF(box.x(), y + m_ascent), run);
     };
-    for (int col = 0; col < m_screen->cols();) {
+
+    for (int col = 0; col < m_screen->cols();)
+    {
         const Cell c = m_screen->cell(line, col);
-        Look look{colour(c.foreground, kForeground), colour(c.background, kBackground), c.bold, c.italic, c.underline, c.strike};
-        if (c.reverse) std::swap(look.fore, look.back);
-        if (selected(line, col)) look.back = kSelection;
-        if (c.hidden) look.fore = look.back;
+
+        Look look
+        {
+            colour(c.foreground, kForeground),
+            colour(c.background, kBackground),
+            c.bold,
+            c.italic,
+            c.underline,
+            c.strike
+        };
+
+        if (c.reverse)
+        {
+            std::swap(look.fore, look.back);
+        }
+
+        if (selected(line, col))
+        {
+            look.back = kSelection;
+        }
+
+        if (c.hidden)
+        {
+            look.fore = look.back;
+        }
+
         const bool plain = c.width == 1 && (c.text.empty() || (c.text.size() == 1 && c.text[0] < 0x7f));
-        if (!run.isEmpty() && (!plain || !(look == now))) {
+
+        if (!run.isEmpty() && (!plain || !(look == now)))
+        {
             flush(col);
             run.clear();
         }
-        if (run.isEmpty()) { now = look; start = col; }
+
+        if (run.isEmpty())
+        {
+            now = look;
+            start = col;
+        }
+
         run += c.text.empty() ? QStringLiteral(" ") : QString::fromUcs4(c.text.data(), qsizetype(c.text.size()));
         col += c.width;
-        if (plain) continue;
+
+        if (plain)
+        {
+            continue;
+        }
+
         flush(col);
         run.clear();
     }
-    if (!run.isEmpty()) flush(m_screen->cols());
+
+    if (!run.isEmpty())
+    {
+        flush(m_screen->cols());
+    }
 }
 
 QRectF TerminalPane::cursorRect() const
 {
     const std::int64_t row = m_screen->cursorLine() - m_screen->firstLine() - m_top;
-    return {kMargin + m_screen->cursorCol() * m_cell.width(), kMargin + qreal(row) * m_cell.height(), m_cell.width(), m_cell.height()};
+    return
+    {
+        kMargin + m_screen->cursorCol() * m_cell.width(), kMargin + qreal(row) * m_cell.height(), m_cell.width(),
+        m_cell.height()
+    };
 }
 
-void TerminalPane::drawCursor(QPainter &p, bool focused) const
+void TerminalPane::drawCursor(QPainter& p, bool focused) const
 {
     const std::int64_t row = m_screen->cursorLine() - m_screen->firstLine() - m_top;
-    if (!m_screen->cursorVisible() || !m_active || row < 0 || row >= m_screen->rows()) return;
+    if (!m_screen->cursorVisible() || !m_active || row < 0 || row >= m_screen->rows())
+    {
+        return;
+    }
+
     const Cell c = m_screen->cell(m_screen->cursorLine(), m_screen->cursorCol());
     QRectF box = cursorRect();
     box.setWidth(c.width * m_cell.width());
     p.setPen(kForeground);
-    if (!focused) { p.setBrush(Qt::NoBrush); p.drawRect(box.adjusted(0.5, 0.5, -0.5, -0.5)); return; }
+
+    if (!focused)
+    {
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(box.adjusted(0.5, 0.5, -0.5, -0.5));
+        return;
+    }
+
     p.fillRect(box, kForeground);
-    if (c.text.empty() || c.hidden) return;
+
+    if (c.text.empty() || c.hidden)
+    {
+        return;
+    }
+
     p.setFont(m_font);
     p.setPen(kBackground);
     p.drawText(QPointF(box.x(), box.y() + m_ascent), QString::fromUcs4(c.text.data(), qsizetype(c.text.size())));
 }
 
-// ---------- the keyboard
-
-bool TerminalPane::ours(const QKeyEvent &e)
+bool TerminalPane::ours(const QKeyEvent& e)
 {
     const Qt::KeyboardModifiers m = e.modifiers() & ~Qt::KeypadModifier;
+
     const Qt::KeyboardModifiers all = kCtrl | Qt::AltModifier | Qt::ShiftModifier;
-    if (e.key() == Qt::Key_Escape && (m & all) == all) return true;
-    if (clipboardKey(e, Qt::Key_C) || clipboardKey(e, Qt::Key_V) || clipboardKey(e, Qt::Key_A)) return true;
+    if (e.key() == Qt::Key_Escape && (m & all) == all)
+    {
+        return true;
+    }
+
+    if (clipboardKey(e, Qt::Key_C) || clipboardKey(e, Qt::Key_V) || clipboardKey(e, Qt::Key_A))
+    {
+        return true;
+    }
+
     const bool scrolls = e.key() == Qt::Key_PageUp || e.key() == Qt::Key_PageDown || e.key() == Qt::Key_Insert;
     return m == Qt::ShiftModifier && scrolls;
 }
 
-void TerminalPane::doOurs(const QKeyEvent &e)
+void TerminalPane::doOurs(const QKeyEvent& e)
 {
-    switch (e.key()) {
-    case Qt::Key_Escape: emit keyboardReleased(); return;
-    case Qt::Key_C: copy(); return;
-    case Qt::Key_A: selectAll(); return;
-    case Qt::Key_PageUp: setTop(m_top - m_screen->rows()); return;
-    case Qt::Key_PageDown: setTop(m_top + m_screen->rows()); return;
-    default: break;
+    switch (e.key())
+    {
+    case Qt::Key_Escape:
+        emit keyboardReleased();
+        return;
+    case Qt::Key_C:
+        copy();
+        return;
+    case Qt::Key_A:
+        selectAll();
+        return;
+    case Qt::Key_PageUp:
+        setTop(m_top - m_screen->rows());
+        return;
+    case Qt::Key_PageDown:
+        setTop(m_top + m_screen->rows());
+        return;
+    default:
+        break;
     }
-    if (const QString text = QGuiApplication::clipboard()->text(); m_active && !text.isEmpty()) emit pasteRequested(text);
+
+    if (const QString text = QGuiApplication::clipboard()->text(); m_active && !text.isEmpty())
+    {
+        emit pasteRequested(text);
+    }
 }
 
 // Every key is taken before the console's own shortcuts see it, but for the Command ones on a Mac.
-bool TerminalPane::takes(const QKeyEvent &e) const
+bool TerminalPane::takes(const QKeyEvent& e) const
 {
-    if (ours(e)) return true;
+    if (ours(e))
+    {
+        return true;
+    }
+
 #ifdef Q_OS_MACOS
-    if (e.modifiers().testFlag(Qt::ControlModifier)) return false;
+    if (e.modifiers().testFlag(Qt::ControlModifier))
+    {
+        return false;
+    }
 #endif
+
     return m_active;
 }
 
-bool TerminalPane::key(const QKeyEvent &e)
+bool TerminalPane::key(const QKeyEvent& e)
 {
-    if (!takes(e)) return false;
-    if (ours(e)) doOurs(e);
-    else typeKey(e);
+    if (!takes(e))
+    {
+        return false;
+    }
+
+    if (ours(e))
+    {
+        doOurs(e);
+    }
+    else
+    {
+        typeKey(e);
+    }
+
     return true;
 }
 
-void TerminalPane::typeKey(const QKeyEvent &e)
+void TerminalPane::typeKey(const QKeyEvent& e)
 {
     const Modifiers m = modifiers(e.modifiers());
-    if (const auto s = special(e.key())) {
+
+    if (const auto s = special(e.key()))
+    {
         Modifiers with = m;
         with.shift = m.shift || e.key() == Qt::Key_Backtab;
         return send(m_screen->key(*s, with));
     }
+
     const QString text = e.text();
     // AltGr is Ctrl and Alt on Windows: what makes a character is only that character
     const bool character = !text.isEmpty() && text.at(0).isPrint();
 #ifdef Q_OS_MACOS
-    const bool alt = false;            // Option makes characters
+    const bool alt = false; // Option makes characters
 #else
     const bool alt = m.alt && !m.ctrl;
 #endif
-    if (character && (!m.ctrl || m.alt)) return send(Screen::typed(text.toStdString(), {false, alt, false}));
-    if (!m.ctrl) return;
-    if (text.size() == 1 && text.at(0).unicode() < 0x20 && text.at(0).unicode() > 0) return send(text.toStdString());
-    if (e.key() >= 0x20 && e.key() < 0x7f) send(Screen::typed(std::string(1, char(e.key())), {false, false, true}));
+
+    if (character && (!m.ctrl || m.alt))
+    {
+        return send(Screen::typed(text.toStdString(), { false, alt, false }));
+    }
+
+    if (!m.ctrl)
+    {
+        return;
+    }
+
+    if (text.size() == 1 && text.at(0).unicode() < 0x20 && text.at(0).unicode() > 0)
+    {
+        return send(text.toStdString());
+    }
+
+    if (e.key() >= 0x20 && e.key() < 0x7f)
+    {
+        send(Screen::typed(std::string(1, char(e.key())), { false, false, true }));
+    }
 }
 
-void TerminalPane::send(const std::string &bytes)
+void TerminalPane::send(const std::string& bytes)
 {
-    if (!m_active || bytes.empty()) return;
-    if (std::exchange(m_from, std::nullopt)) emit changed();
+    if (!m_active || bytes.empty())
+    {
+        return;
+    }
+
+    if (std::exchange(m_from, std::nullopt))
+    {
+        emit changed();
+    }
+
     setTop(maxTop());
     emit typed(QByteArray::fromStdString(bytes));
 }
 
-void TerminalPane::paste(const QString &text) { send(m_screen->pasted(text.toStdString())); }
-
-void TerminalPane::inputMethod(const QInputMethodEvent &e)
+void TerminalPane::paste(const QString& text)
 {
-    if (!e.commitString().isEmpty()) send(Screen::typed(e.commitString().toStdString()));
+    send(m_screen->pasted(text.toStdString()));
 }
 
-// ---------- the mouse: the program's where it asked for it, else to select; with Shift always to select
+void TerminalPane::inputMethod(const QInputMethodEvent& e)
+{
+    if (!e.commitString().isEmpty())
+    {
+        send(Screen::typed(e.commitString().toStdString()));
+    }
+}
+
+// the mouse: the program's where it asked for it, else to select; with Shift always to select
 
 TerminalPane::Place TerminalPane::placeAt(QPointF at) const
 {
     const int row = std::clamp(int((at.y() - kMargin) / m_cell.height()), 0, m_screen->rows() - 1);
     const int col = std::clamp(int((at.x() - kMargin) / m_cell.width()), 0, m_screen->cols() - 1);
-    return {m_screen->firstLine() + m_top + row, col};
+    return { m_screen->firstLine() + m_top + row, col };
 }
 
-bool TerminalPane::reportsMouse(Qt::KeyboardModifiers m) const { return m_active && m_screen->wantsMouse() && !m.testFlag(Qt::ShiftModifier); }
+bool TerminalPane::reportsMouse(Qt::KeyboardModifiers m) const
+{
+    return m_active && m_screen->wantsMouse() && !m.testFlag(Qt::ShiftModifier);
+}
 
-void TerminalPane::report(const QPointF &at, int button, bool down, Qt::KeyboardModifiers m)
+void TerminalPane::report(const QPointF& at, int button, bool down, Qt::KeyboardModifiers m)
 {
     const Place p = placeAt(at);
-    if (const std::string s = m_screen->mouse(int(p.line - m_screen->screenLine()), p.col, button, down, modifiers(m)); !s.empty()) emit typed(QByteArray::fromStdString(s));
+    if (const std::string s = m_screen->mouse(int(p.line - m_screen->screenLine()), p.col, button, down, modifiers(m));
+        !s.empty())
+    {
+        emit typed(QByteArray::fromStdString(s));
+    }
 }
 
-static int buttonNumber(Qt::MouseButton b) { return b == Qt::LeftButton ? 1 : b == Qt::MiddleButton ? 2 : b == Qt::RightButton ? 3 : 0; }
-
-void TerminalPane::press(const QMouseEvent &e)
+int TerminalPane::buttonNumber(Qt::MouseButton b)
 {
-    if (reportsMouse(e.modifiers())) return report(e.position(), buttonNumber(e.button()), true, e.modifiers());
-    if (e.button() != Qt::LeftButton || !m_text.isEmpty()) return;
+    return b == Qt::LeftButton ? 1 : b == Qt::MiddleButton ? 2 : b == Qt::RightButton ? 3 : 0;
+}
+
+void TerminalPane::press(const QMouseEvent& e)
+{
+    if (reportsMouse(e.modifiers()))
+    {
+        return report(e.position(), buttonNumber(e.button()), true, e.modifiers());
+    }
+
+    if (e.button() != Qt::LeftButton || !m_text.isEmpty())
+    {
+        return;
+    }
+
     m_from.reset();
     m_to = placeAt(e.position());
     m_selecting = true;
     emit changed();
 }
 
-void TerminalPane::move(const QMouseEvent &e)
+void TerminalPane::move(const QMouseEvent& e)
 {
-    if (!m_selecting) {
-        if (reportsMouse(e.modifiers())) report(e.position(), 0, false, e.modifiers());
+    if (!m_selecting)
+    {
+        if (reportsMouse(e.modifiers()))
+        {
+            report(e.position(), 0, false, e.modifiers());
+        }
+
         return;
     }
+
     const Place p = placeAt(e.position());
-    if (!m_from && p == *m_to) return;
-    if (!m_from) m_from = m_to;
+
+    if (!m_from && p == *m_to)
+    {
+        return;
+    }
+
+    if (!m_from)
+    {
+        m_from = m_to;
+    }
+
     m_to = p;
     emit changed();
 }
 
-void TerminalPane::release(const QMouseEvent &e)
+void TerminalPane::release(const QMouseEvent& e)
 {
-    if (std::exchange(m_selecting, false)) return;
-    if (reportsMouse(e.modifiers())) report(e.position(), buttonNumber(e.button()), false, e.modifiers());
+    if (std::exchange(m_selecting, false))
+    {
+        return;
+    }
+
+    if (reportsMouse(e.modifiers()))
+    {
+        report(e.position(), buttonNumber(e.button()), false, e.modifiers());
+    }
 }
 
-void TerminalPane::doubleClick(const QMouseEvent &e)
+void TerminalPane::doubleClick(const QMouseEvent& e)
 {
-    if (reportsMouse(e.modifiers())) return press(e);
+    if (reportsMouse(e.modifiers()))
+    {
+        return press(e);
+    }
+
     const Place p = placeAt(e.position());
-    const auto word = [&](int col) {
+    const auto word = [&](int col)
+    {
         const Cell c = m_screen->cell(p.line, col);
-        return !c.text.empty() && c.text != U" " && std::u32string(U"\"'`()[]{}<>|;,").find(c.text[0]) == std::u32string::npos;
+        return !c.text.empty() && c.text != U" " &&
+               std::u32string(U"\"'`()[]{}<>|;,").find(c.text[0]) == std::u32string::npos;
     };
-    if (!word(p.col)) return;
+
+    if (!word(p.col))
+    {
+        return;
+    }
+
     m_from = m_to = p;
-    while (m_from->col > 0 && word(m_from->col - 1)) --m_from->col;
-    while (m_to->col + 1 < m_screen->cols() && word(m_to->col + 1)) ++m_to->col;
+
+    while (m_from->col > 0 && word(m_from->col - 1))
+    {
+        --m_from->col;
+    }
+
+    while (m_to->col + 1 < m_screen->cols() && word(m_to->col + 1))
+    {
+        ++m_to->col;
+    }
+
     emit changed();
 }
 
-// The program's, where it asked for the mouse or shows a page of its own; else through the history. A notch is 120, and three lines.
-bool TerminalPane::wheel(const QWheelEvent &e)
+// The program's, where it asked for the mouse or shows a page of its own; else through the history. A notch is 120, and
+// three lines.
+bool TerminalPane::wheel(const QWheelEvent& e)
 {
-    const bool program = m_active && (m_screen->wantsMouse() || m_screen->alternate()) && !e.modifiers().testFlag(Qt::ShiftModifier);
+    const bool program =
+        m_active && (m_screen->wantsMouse() || m_screen->alternate()) && !e.modifiers().testFlag(Qt::ShiftModifier);
     m_wheel += e.angleDelta();
     const int lines = m_wheel.y() / 40;
     m_wheel.ry() -= lines * 40;
-    if (!program) { setTop(m_top - lines); return true; }
-    for (int i = 0; i < std::min(std::abs(lines), 30); ++i) {
-        if (m_screen->wantsMouse()) report(e.position(), lines > 0 ? 4 : 5, true, e.modifiers());
-        else send(m_screen->key(lines > 0 ? Key::Up : Key::Down));
+
+    if (!program)
+    {
+        setTop(m_top - lines);
+        return true;
     }
+
+    for (int i = 0; i < std::min(std::abs(lines), 30); ++i)
+    {
+        if (m_screen->wantsMouse())
+        {
+            report(e.position(), lines > 0 ? 4 : 5, true, e.modifiers());
+        }
+        else
+        {
+            send(m_screen->key(lines > 0 ? Key::Up : Key::Down));
+        }
+    }
+
     return true;
 }
 
 void TerminalPane::selectAll()
 {
-    m_from = Place{m_screen->firstLine(), 0};
-    m_to = Place{m_screen->endLine() - 1, m_screen->cols() - 1};
+    m_from = Place
+    {
+        m_screen->firstLine(),
+        0
+    };
+
+    m_to = Place
+    {
+        m_screen->endLine() - 1,
+        m_screen->cols() - 1
+    };
+
     emit changed();
 }
 
 bool TerminalPane::selected(std::int64_t line, int col) const
 {
-    if (!m_from) return false;
-    const Place p{line, col};
+    if (!m_from)
+    {
+        return false;
+    }
+
+    const Place p
+    {
+        line,
+        col
+    };
+
     return p >= std::min(*m_from, *m_to) && p <= std::max(*m_from, *m_to);
 }
+
 QString TerminalPane::selectedText() const
 {
-    if (!m_from) return {};
-    const Place a = std::min(*m_from, *m_to), b = std::max(*m_from, *m_to);
-    std::string text;
-    for (std::int64_t l = a.line; l <= b.line; ++l) {
-        text += m_screen->text(l, l == a.line ? a.col : 0, l == b.line ? b.col + 1 : Screen::kMaxCols);
-        if (l != b.line) text += '\n';
+    if (!m_from)
+    {
+        return {};
     }
-    while (!text.empty() && text.back() == '\n') text.pop_back();
+
+    const Place a = std::min(*m_from, *m_to);
+    const Place b = std::max(*m_from, *m_to);
+    std::string text;
+
+    for (std::int64_t l = a.line; l <= b.line; ++l)
+    {
+        text += m_screen->text(l, l == a.line ? a.col : 0, l == b.line ? b.col + 1 : Screen::kMaxCols);
+
+        if (l != b.line)
+        {
+            text += '\n';
+        }
+    }
+
+    while (!text.empty() && text.back() == '\n')
+    {
+        text.pop_back();
+    }
+
     return QString::fromStdString(text);
 }
+
 void TerminalPane::copy() const
 {
-    if (const QString t = selectedText(); !t.isEmpty()) QGuiApplication::clipboard()->setText(t);
+    if (const QString t = selectedText(); !t.isEmpty())
+    {
+        QGuiApplication::clipboard()->setText(t);
+    }
 }
 
 } // namespace updraft::fleet_ui

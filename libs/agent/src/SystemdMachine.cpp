@@ -1,193 +1,459 @@
 #include "updraft/agent/SystemdMachine.h"
 
+#include "updraft/agent/ServiceSpec.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
+#include "updraft/manage/Limits.h"
 
 #include <algorithm>
 #include <chrono>
 #include <set>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 using base::Json;
 using base::Text;
 using manage::LogFilter;
 using manage::LogLevel;
 
-namespace {
+namespace
+{
 
-constexpr const char *kSystemctl = "systemctl", *kJournalctl = "journalctl";
-constexpr const char *kProperties = "--property=Id,Description,LoadState,ActiveState,SubState,UnitFileState,MainPID,RefuseManualStop,InvocationID";
+constexpr const char* kSystemctl = "systemctl";
+constexpr const char* kJournalctl = "journalctl";
+constexpr const char* kProperties =
+    "--property=Id,Description,LoadState,ActiveState,SubState,UnitFileState,MainPID,RefuseManualStop,InvocationID";
 
-std::int64_t number(std::string_view s, std::int64_t otherwise = 0)
+} // namespace
+
+std::int64_t SystemdMachine::number(std::string_view s, std::int64_t otherwise)
 {
     std::int64_t n = 0;
     return Text::toInt64(s, &n) ? n : otherwise;
 }
 
-} // namespace
-
 bool SystemdMachine::validName(std::string_view unit)
 {
     constexpr std::string_view kEnd = ".service";
-    if (unit.size() <= kEnd.size() || unit.size() > 255 || unit.front() == '-' || !unit.ends_with(kEnd) || unit.ends_with("@.service")) return false;
-    return std::all_of(unit.begin(), unit.end(), [](unsigned char c) { return std::isalnum(c) || std::string_view(":-_.\\@").find(char(c)) != std::string_view::npos; });
+    if (unit.size() <= kEnd.size() || unit.size() > 255 || unit.front() == '-' || !unit.ends_with(kEnd) ||
+        unit.ends_with("@.service"))
+    {
+        return false;
+    }
+
+    const auto matches = [](unsigned char c)
+    {
+        return std::isalnum(c) || std::string_view(":-_.\\@").find(char(c)) != std::string_view::npos;
+    };
+
+    return std::ranges::all_of(unit, matches);
 }
 
 bool SystemdMachine::systemd()
 {
-    if (!m_systemd) m_systemd = m_tools.run(kSystemctl, {"show", "--property=Version"}).ok();
+    if (!m_systemd)
+    {
+        m_systemd = m_tools.run(kSystemctl, { "show", "--property=Version" }).ok();
+    }
+
     return *m_systemd;
 }
 
-SystemdMachine::Seen SystemdMachine::seen(const Properties &p) const
+SystemdMachine::Seen SystemdMachine::seen(const Properties& p) const
 {
-    const auto of = [&p](const char *key) { const auto it = p.find(key); return it == p.end() ? std::string() : it->second; };
-    static const std::map<std::string, ServiceState> kStates{{"active", ServiceState::Running}, {"inactive", ServiceState::Stopped}, {"failed", ServiceState::Failed},
-        {"activating", ServiceState::Busy}, {"deactivating", ServiceState::Busy}, {"reloading", ServiceState::Busy}, {"refreshing", ServiceState::Busy}};
-    static const std::map<std::string, AtStart> kStarts{{"enabled", AtStart::On}, {"enabled-runtime", AtStart::On}, {"disabled", AtStart::Off}};
+    const auto of = [&p](const char* key)
+    {
+        const auto it = p.find(key);
+        return it == p.end() ? std::string() : it->second;
+    };
+
+    static const std::map<std::string, ServiceState> kStates
+    {
+        {
+            "active",
+            ServiceState::Running
+        },
+        {
+            "inactive",
+            ServiceState::Stopped
+        },
+        {
+            "failed",
+            ServiceState::Failed
+        },
+        {
+            "activating",
+            ServiceState::Busy
+        },
+        {
+            "deactivating",
+            ServiceState::Busy
+        },
+        {
+            "reloading",
+            ServiceState::Busy
+        },
+        {
+            "refreshing",
+            ServiceState::Busy
+        }
+    };
+
+    static const std::map<std::string, AtStart> kStarts
+    {
+        {
+            "enabled",
+            AtStart::On
+        },
+        {
+            "enabled-runtime",
+            AtStart::On
+        },
+        {
+            "disabled",
+            AtStart::Off
+        }
+    };
+
     Seen s;
+
     const std::string load = of("LoadState");
-    if (load != "loaded" && load != "masked") return s;
+    if (load != "loaded" && load != "masked")
+    {
+        return s;
+    }
+
     s.run = of("InvocationID");
     s.service.name = of("Id");
     s.service.title = of("Description");
     s.service.pid = std::uint64_t(number(of("MainPID")));
-    if (const auto it = kStates.find(of("ActiveState")); it != kStates.end()) s.service.state = it->second;
-    if (s.service.state == ServiceState::Running && of("SubState") == "exited") s.service.state = ServiceState::Finished;
+
+    if (const auto it = kStates.find(of("ActiveState")); it != kStates.end())
+    {
+        s.service.state = it->second;
+    }
+
+    if (s.service.state == ServiceState::Running && of("SubState") == "exited")
+    {
+        s.service.state = ServiceState::Finished;
+    }
+
     const auto start = kStarts.find(of("UnitFileState"));
     s.service.atStart = start == kStarts.end() ? AtStart::Fixed : start->second;
+
     // systemd lets these be stopped, but without them the log, devices or signing in end for the whole machine.
-    static const std::set<std::string, std::less<>> kNeeded{"dbus.service", "dbus-broker.service", "systemd-journald.service", "systemd-logind.service", "systemd-udevd.service"};
-    if (of("RefuseManualStop") == "yes" || kNeeded.contains(s.service.name)) s.service.fixed = "system-service";
-    if (s.service.name == "updraftd.service" || (m_tools.self && s.service.pid == m_tools.self)) s.service.fixed = "own-service";
+    static const std::set<std::string, std::less<>> kNeeded
+    {
+        "dbus.service", "dbus-broker.service", "systemd-journald.service", "systemd-logind.service",
+        "systemd-udevd.service"
+    };
+
+    if (of("RefuseManualStop") == "yes" || kNeeded.contains(s.service.name))
+    {
+        s.service.fixed = "system-service";
+    }
+
+    if (s.service.name == "updraftd.service" || (m_tools.self && s.service.pid == m_tools.self))
+    {
+        s.service.fixed = "own-service";
+    }
+
     return s;
 }
 
 // Blocks of NAME=value, one for each unit, an empty line between them.
-std::vector<SystemdMachine::Seen> SystemdMachine::show(const std::vector<std::string> &names)
+std::vector<SystemdMachine::Seen> SystemdMachine::show(const std::vector<std::string>& names)
 {
-    std::vector<std::string> args{"show", kProperties, "--"};
+    std::vector<std::string> args{ "show", kProperties, "--" };
     args.insert(args.end(), names.begin(), names.end());
     const auto o = m_tools.run(kSystemctl, args);
     std::vector<Seen> out;
     Properties p;
-    const auto close = [&] {
-        if (Seen s = seen(p); !s.service.name.empty()) out.push_back(std::move(s));
+    const auto close = [&]
+    {
+        if (Seen s = seen(p); !s.service.name.empty())
+        {
+            out.push_back(std::move(s));
+        }
+
         p.clear();
     };
-    for (const std::string &line : Text::split(o.output, '\n')) {
+
+    for (const std::string& line : Text::split(o.output, '\n'))
+    {
         const std::size_t eq = line.find('=');
-        if (line.empty()) close();
-        else if (eq != std::string::npos) p[line.substr(0, eq)] = line.substr(eq + 1);
+        if (line.empty())
+        {
+            close();
+        }
+        else if (eq != std::string::npos)
+        {
+            p[line.substr(0, eq)] = line.substr(eq + 1);
+        }
     }
+
     close();
     return out;
 }
 
 manage::Machine::Found<manage::Service> SystemdMachine::services()
 {
-    if (!systemd()) return {"unsupported", {}};
+    if (!systemd())
+    {
+        return { "unsupported", {} };
+    }
+
     std::set<std::string> names;
-    const auto gather = [&](std::vector<std::string> args) {
-        args.insert(args.end(), {"--type=service", "--no-legend", "--no-pager", "--plain"});
+    const auto gather = [&](std::vector<std::string> args)
+    {
+        args.insert(args.end(), { "--type=service", "--no-legend", "--no-pager", "--plain" });
         const auto o = m_tools.run(kSystemctl, args);
-        for (const std::string &line : Text::split(o.output, '\n'))
-            if (const std::string name = line.substr(0, line.find(' ')); validName(name)) names.insert(name);
+
+        for (const std::string& line : Text::split(o.output, '\n'))
+        {
+            if (const std::string name = line.substr(0, line.find(' ')); validName(name))
+            {
+                names.insert(name);
+            }
+        }
+
         return o;
     };
-    const auto files = gather({"list-unit-files"});
-    if (const std::string why = reason(files); !why.empty()) return {why, {}};
-    gather({"list-units", "--all"});
-    std::map<std::string, Service> found;   // by their own names: an alias is the same service
+
+    const auto files = gather({ "list-unit-files" });
+    if (const std::string why = reason(files); !why.empty())
+    {
+        return { why, {} };
+    }
+
+    gather({ "list-units", "--all" });
+    std::map<std::string, Service> found; // by their own names: an alias is the same service
+
     const std::vector<std::string> all(names.begin(), names.end());
     constexpr std::size_t kAtOnce = 200;
     for (std::size_t i = 0; i < all.size(); i += kAtOnce)
-        for (Seen &s : show({all.begin() + std::ptrdiff_t(i), all.begin() + std::ptrdiff_t(std::min(all.size(), i + kAtOnce))})) found[s.service.name] = std::move(s.service);
+    {
+        for (Seen& s :
+             show({ all.begin() + std::ptrdiff_t(i), all.begin() + std::ptrdiff_t(std::min(all.size(), i + kAtOnce)) }))
+        {
+            found[s.service.name] = std::move(s.service);
+        }
+    }
+
     Found<Service> out;
-    for (auto &[name, s] : found) out.items.push_back(std::move(s));
+
+    for (auto& [name, s] : found)
+    {
+        out.items.push_back(std::move(s));
+    }
+
     return out;
 }
 
-SystemdMachine::Seen SystemdMachine::look(const std::string &name)
+SystemdMachine::Seen SystemdMachine::look(const std::string& name)
 {
-    if (!validName(name)) return {};
-    auto all = show({name});
+    if (!validName(name))
+    {
+        return {};
+    }
+
+    auto all = show({ name });
     return all.size() == 1 ? std::move(all.front()) : Seen{};
 }
 
-base::Process::Outcome SystemdMachine::tell(ServiceOp op, const std::string &id)
+base::Process::Outcome SystemdMachine::tell(ServiceOp op, const std::string& id)
 {
-    static constexpr const char *kVerbs[] = {"start", "stop", "restart", "enable", "disable"};
-    return m_tools.run(kSystemctl, {kVerbs[std::size_t(op)], "--no-block", "--no-ask-password", "--", id});
+    static constexpr const char* kVerbs[] = { "start", "stop", "restart", "enable", "disable" };
+    return m_tools.run(kSystemctl, { kVerbs[std::size_t(op)], "--no-block", "--no-ask-password", "--", id });
 }
-
-// ---------- the journal ----------
 
 manage::Machine::Found<std::string> SystemdMachine::sources()
 {
     std::set<std::string> all;
     std::string why;
-    for (const char *field : {"SYSLOG_IDENTIFIER", "_SYSTEMD_UNIT"}) {
-        const auto o = m_tools.run(kJournalctl, {"-q", "--no-pager", "-F", field});
-        if (!o.started) return {"unsupported", {}};
-        if (!o.ok()) why = reason(o);
-        else for (std::string &s : Text::split(o.output, '\n')) if (!s.empty()) all.insert(std::move(s));
+
+    for (const char* field : { "SYSLOG_IDENTIFIER", "_SYSTEMD_UNIT" })
+    {
+        const auto o = m_tools.run(kJournalctl, { "-q", "--no-pager", "-F", field });
+
+        if (!o.started)
+        {
+            return { "unsupported", {} };
+        }
+
+        if (!o.ok())
+        {
+            why = reason(o);
+        }
+        else
+        {
+            for (std::string& s : Text::split(o.output, '\n'))
+            {
+                if (!s.empty())
+                {
+                    all.insert(std::move(s));
+                }
+            }
+        }
     }
-    if (!all.empty()) why.clear();
-    return {why, {all.begin(), all.end()}};
+
+    if (!all.empty())
+    {
+        why.clear();
+    }
+
+    return { why, { all.begin(), all.end() } };
 }
 
 std::optional<SystemdMachine::Entry> SystemdMachine::entry(std::string_view json)
 {
     const auto j = Json::parse(json);
-    if (!j || !j->isObject()) return std::nullopt;
-    const Json &message = (*j)["MESSAGE"];
+
+    if (!j || !j->isObject())
+    {
+        return std::nullopt;
+    }
+
+    const Json& message = (*j)["MESSAGE"];
     Entry e;
-    if (message.isString()) e.line.text = message.asString();
-    else if (message.isArray()) for (const Json &b : message.array()) e.line.text += char(b.integer().value_or('?'));   // bytes that are no text
-    else return std::nullopt;                                                                                           // too long for the journal to show
+
+    if (message.isString())
+    {
+        e.line.text = message.asString();
+    }
+    else if (message.isArray())
+    {
+        for (const Json& b : message.array())
+        {
+            e.line.text += char(b.integer().value_or('?')); // bytes that are no text
+        }
+    }
+    else
+    {
+        return std::nullopt; // too long for the journal to show
+    }
+
     const std::int64_t level = number((*j)["PRIORITY"].asString(), 6);
-    e.line.level = level <= 3 ? LogLevel::Error : level == 4 ? LogLevel::Warning : level <= 6 ? LogLevel::Info : LogLevel::Debug;
+    e.line.level = level <= 3   ? LogLevel::Error
+                   : level == 4 ? LogLevel::Warning
+                   : level <= 6 ? LogLevel::Info
+                                : LogLevel::Debug;
     e.line.ms = number((*j)["__REALTIME_TIMESTAMP"].asString()) / 1000;
     e.line.source = (*j)["SYSLOG_IDENTIFIER"].asString();
-    if (e.line.source.empty()) e.line.source = (*j)["_COMM"].asString();
+
+    if (e.line.source.empty())
+    {
+        e.line.source = (*j)["_COMM"].asString();
+    }
+
     e.unit = (*j)["_SYSTEMD_UNIT"].asString();
     e.cursor = (*j)["__CURSOR"].asString();
     return e;
 }
 
 // The past is read from its end, so that a large journal answers at once; what comes after goes on where that began.
-std::string SystemdMachine::log(const LogFilter &filter, const Sink &sink)
+std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
 {
-    static constexpr const char *kLevels[] = {"3", "4", "6", "7"};
-    const std::vector<std::string> common{"-q", "--no-pager", "-o", "json", "--output-fields=MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_COMM,_SYSTEMD_UNIT", "-p", kLevels[std::size_t(filter.level)]};
+    static constexpr const char* kLevels[] = { "3", "4", "6", "7" };
+    const std::vector<std::string> common
+    {
+        "-q", "--no-pager", "-o", "json", "--output-fields=MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_COMM,_SYSTEMD_UNIT",
+        "-p", kLevels[std::size_t(filter.level)]
+    };
+
     const auto now = std::chrono::duration_cast<std::chrono::seconds>(base::Time::now().time_since_epoch()).count();
-    const auto with = [&common](std::vector<std::string> more) { more.insert(more.begin(), common.begin(), common.end()); return more; };
-    Past past{filter.most};
+    const auto with = [&common](std::vector<std::string> more)
+    {
+        more.insert(more.begin(), common.begin(), common.end());
+        return more;
+    };
+
+    Past past
+    {
+        filter.most
+    };
+
     std::string newest;
     const auto until = std::chrono::steady_clock::now() + kPastTime;
-    const auto enough = [&] { return sink.stopped() || sink.enough() || past.cut || std::chrono::steady_clock::now() > until; };
-    const auto o = m_tools.stream(kJournalctl, with({"-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60)}), [&](std::string_view line) {
+    const auto enough = [&]
+    {
+        return sink.stopped() || sink.enough() || past.cut || std::chrono::steady_clock::now() > until;
+    };
+
+    const auto l1 = [&](std::string_view line)
+    {
         const auto e = past.cut ? std::nullopt : entry(line);
-        if (!e) return;
-        if (newest.empty()) newest = e->cursor;
+
+        if (!e)
+        {
+            return;
+        }
+
+        if (newest.empty())
+        {
+            newest = e->cursor;
+        }
+
         sink.reached(e->line.ms);
-        if (!filter.matches(e->line, e->unit)) return;
-        if (past.lines.size() >= past.most) past.cut = true;
-        else past.lines.push_front(manage::Limits::tidy(e->line));
-    }, [] {}, enough);
-    if (!o.started) return "unsupported";
-    if (sink.stopped()) return {};
-    if (!o.ok() && !o.cancelled) return reason(o);
+
+        if (!filter.matches(e->line, e->unit))
+        {
+            return;
+        }
+
+        if (past.lines.size() >= past.most)
+        {
+            past.cut = true;
+        }
+        else
+        {
+            past.lines.push_front(manage::Limits::tidy(e->line));
+        }
+    };
+
+    const auto l2 = [] {};
+    const auto o = m_tools.stream(kJournalctl,
+                                  with({ "-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60) }),
+                                  l1, l2, enough);
+
+    if (!o.started)
+    {
+        return "unsupported";
+    }
+
+    if (sink.stopped())
+    {
+        return {};
+    }
+
+    if (!o.ok() && !o.cancelled)
+    {
+        return reason(o);
+    }
+
     past.early = o.cancelled;
     past.tellTo(sink);
-    if (!filter.follow || sink.stopped()) return {};
-    const auto live = m_tools.stream(kJournalctl, with({"-f", "--no-tail", newest.empty() ? "--since=@" + std::to_string(now) : "--after-cursor=" + newest}), [&](std::string_view line) {
-        if (auto e = entry(line); e && filter.matches(e->line, e->unit)) sink.line(std::move(e->line));
-    }, sink.flush, sink.stopped);
+
+    if (!filter.follow || sink.stopped())
+    {
+        return {};
+    }
+
+    const auto l3 = [&](std::string_view line)
+    {
+        if (auto e = entry(line); e && filter.matches(e->line, e->unit))
+        {
+            sink.line(std::move(e->line));
+        }
+    };
+
+    const auto live = m_tools.stream(
+        kJournalctl,
+        with({ "-f", "--no-tail", newest.empty() ? "--since=@" + std::to_string(now) : "--after-cursor=" + newest }),
+        l3, sink.flush, sink.stopped);
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }
 

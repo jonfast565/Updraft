@@ -1,18 +1,26 @@
 #include "MachineStore.h"
-#include "ComplianceHistory.h"
+
 #include "AccountStore.h"
 #include "AdminTermStore.h"
+#include "ComplianceHistory.h"
 #include "DiskStore.h"
-#include "SystemStore.h"
-#include "SoftwareStore.h"
-#include "WakeStore.h"
 #include "FleetFields.h"
+#include "SoftwareStore.h"
+#include "SystemStore.h"
+#include "WakeStore.h"
 
-#include "updraft/fleet/Approvers.h"
 #include "updraft/base/Text.h"
-#include "updraft/model/ComputerDetails.h"
+#include "updraft/db/Transaction.h"
+#include "updraft/fleet/ApprovedBy.h"
+#include "updraft/fleet/Approver.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/Presence.h"
+#include "updraft/fleet/PresenceClassifier.h"
+#include "updraft/fleet/Rights.h"
+#include "updraft/fleet/RuleEngine.h"
+#include "updraft/fleet/RuleParser.h"
+#include "updraft/model/ComputerDetails.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <set>
 
@@ -23,193 +31,399 @@ using updraft::base::TimePoint;
 using Json = MachineStore::Json;
 
 // Facts are scalars only (a string up to 120 characters, a number or a bool), so one agent cannot bloat the store.
-bool MachineStore::validFacts(const Json &facts, Facts *clean)
+bool MachineStore::validFacts(const Json& facts, Facts* clean)
 {
-    if (!facts.isObject()) return true;   // as the Qt server read it: anything else is no facts
-    if (facts.size() > std::size_t(kMaxFacts)) return false;
-    for (const auto &[key, v] : facts.object()) {
-        if (!FleetFields::name(Text::replaceAll(key, "+", "_"), 80)) return false;   // a package's name may have a plus: libstdc++6
-        if (!(v.isBool() || v.isNumber() || (v.isString() && FleetFields::plainText(v.asString(), 120)))) return false;
-        if (MachineTags::isFact(key)) continue;   // tags are the operators' word: a machine cannot give itself one
+    if (!facts.isObject())
+    {
+        return true; // as the Qt server read it: anything else is no facts
+    }
+
+    if (facts.size() > std::size_t(kMaxFacts))
+    {
+        return false;
+    }
+
+    for (const auto& [key, v] : facts.object())
+    {
+        if (!FleetFields::name(Text::replaceAll(key, "+", "_"), 80))
+        {
+            return false; // a package's name may have a plus: libstdc++6
+        }
+
+        if (!(v.isBool() || v.isNumber() || (v.isString() && FleetFields::plainText(v.asString(), 120))))
+        {
+            return false;
+        }
+
+        if (MachineTags::isFact(key))
+        {
+            continue; // tags are the operators' word: a machine cannot give itself one
+        }
+
         (*clean)[key] = v;
     }
+
     return true;
 }
 
-bool MachineStore::validGroups(const Json &groups, std::vector<std::string> *out)
+bool MachineStore::validGroups(const Json& groups, std::vector<std::string>* out)
 {
-    if (!groups.isArray()) return true;
-    if (groups.size() > 20) return false;
-    for (const Json &g : groups.array()) {
-        if (!FleetFields::name(g.asString(), 40)) return false;
+    if (!groups.isArray())
+    {
+        return true;
+    }
+
+    if (groups.size() > 20)
+    {
+        return false;
+    }
+
+    for (const Json& g : groups.array())
+    {
+        if (!FleetFields::name(g.asString(), 40))
+        {
+            return false;
+        }
+
         out->push_back(g.asString());
     }
+
     return true;
 }
 
-Json MachineStore::objectOf(const Facts &facts)
+Json MachineStore::objectOf(const Facts& facts)
 {
-    Json o{Json::Object{}};
-    for (const auto &[k, v] : facts) o.set(k, v);
+    Json o
+    {
+        Json::Object{}
+    };
+
+    for (const auto& [k, v] : facts)
+    {
+        o.set(k, v);
+    }
+
     return o;
 }
 
-bool MachineStore::createTables(std::string *err) const
+bool MachineStore::createTables(std::string* err) const
 {
     const bool ok =
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS machine_telemetry (
             machine TEXT PRIMARY KEY, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT, label TEXT,
             hostname TEXT, interval_min INTEGER, facts TEXT NOT NULL))") &&
-        m_db.execute("CREATE TABLE IF NOT EXISTS machine_names (machine TEXT PRIMARY KEY, label TEXT NOT NULL, hostname TEXT NOT NULL)") &&
-        m_db.execute("CREATE TABLE IF NOT EXISTS machine_details (machine TEXT PRIMARY KEY, details TEXT NOT NULL, seen_from TEXT NOT NULL, seen_at TEXT NOT NULL)") &&
-        m_db.execute("CREATE TABLE IF NOT EXISTS machine_trust (machine TEXT PRIMARY KEY, received TEXT NOT NULL, keys TEXT NOT NULL)") &&
+        m_db.execute(
+            "CREATE TABLE IF NOT EXISTS machine_names (machine TEXT PRIMARY KEY, label TEXT NOT NULL, hostname TEXT NOT NULL)") &&
+        m_db.execute(
+            "CREATE TABLE IF NOT EXISTS machine_details (machine TEXT PRIMARY KEY, details TEXT NOT NULL, seen_from TEXT NOT NULL, seen_at TEXT NOT NULL)") &&
+        m_db.execute(
+            "CREATE TABLE IF NOT EXISTS machine_trust (machine TEXT PRIMARY KEY, received TEXT NOT NULL, keys TEXT NOT NULL)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
-        m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)") &&
-        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && DiskStore(m_db).createTables() && SystemStore(m_db).createTables() && AccountStore(m_db).createTables() && SoftwareStore(m_db).createTables() && ExceptionStore(m_db).createTables() && ComplianceHistory(m_db).createTables();
-    if (!ok && err) *err = m_db.lastError();
+        m_db.execute(
+            "CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)") &&
+        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && DiskStore(m_db).createTables() &&
+        SystemStore(m_db).createTables() && AccountStore(m_db).createTables() && SoftwareStore(m_db).createTables() &&
+        ExceptionStore(m_db).createTables() && ComplianceHistory(m_db).createTables();
+
+    if (!ok && err)
+    {
+        *err = m_db.lastError();
+    }
+
     return ok;
 }
 
-bool MachineStore::storeTelemetry(const Json &o, const std::string &now) const
+bool MachineStore::storeTelemetry(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &label = o["label"].asString(), &hostname = o["hostname"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& label = o["label"].asString();
+    const std::string& hostname = o["hostname"].asString();
     Facts facts;
     std::vector<std::string> groups;
-    if (!FleetFields::machineId(machine) || !validFacts(o["facts"], &facts) || !validGroups(o["host_groups"], &groups)) return false;
-    if (!FleetFields::plainText(label, 60) || !FleetFields::plainText(hostname, 100)) return false;
-    const auto interval = o["check_interval_minutes"].integer().value_or(kDefaultIntervalMinutes);
-    if (interval < 1 || interval > 60 * 24 * 7) return false;
 
-    if (!m_db.execute("INSERT INTO machine_telemetry(machine, received, platform, agent, host_groups, label, hostname, interval_min, facts) VALUES (?,?,?,?,?,?,?,?,?) "
-                      "ON CONFLICT(machine) DO UPDATE SET received = excluded.received, platform = excluded.platform, agent = excluded.agent, host_groups = excluded.host_groups, "
-                      "label = excluded.label, hostname = excluded.hostname, interval_min = excluded.interval_min, facts = excluded.facts",
-                      {machine, now, FleetFields::left(o["platform"].asString(), 40), FleetFields::left(o["agent"].asString(), 40), Text::join(groups, ","), label, hostname,
-                       std::int64_t(interval), objectOf(facts).dump()}))
+    if (!FleetFields::machineId(machine) || !validFacts(o["facts"], &facts) || !validGroups(o["host_groups"], &groups))
+    {
         return false;
+    }
+
+    if (!FleetFields::plainText(label, 60) || !FleetFields::plainText(hostname, 100))
+    {
+        return false;
+    }
+
+    const auto interval = o["check_interval_minutes"].integer().value_or(kDefaultIntervalMinutes);
+
+    if (interval < 1 || interval > 60 * 24 * 7)
+    {
+        return false;
+    }
+
+    if (!m_db.execute(
+            "INSERT INTO machine_telemetry(machine, received, platform, agent, host_groups, label, hostname, interval_min, facts) VALUES (?,?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(machine) DO UPDATE SET received = excluded.received, platform = excluded.platform, agent = excluded.agent, host_groups = excluded.host_groups, "
+            "label = excluded.label, hostname = excluded.hostname, interval_min = excluded.interval_min, facts = excluded.facts",
+            {
+                machine, now, FleetFields::left(o["platform"].asString(), 40),
+                FleetFields::left(o["agent"].asString(), 40), Text::join(groups, ","), label, hostname,
+                std::int64_t(interval), objectOf(facts).dump()
+            }))
+    {
+        return false;
+    }
+
     storeHistory(machine, facts, now);
     return true;
 }
 
-bool MachineStore::validName(const Json &report) { return FleetFields::plainText(report["label"].asString(), 60) && FleetFields::plainText(report["hostname"].asString(), 100); }
+bool MachineStore::validName(const Json& report)
+{
+    return FleetFields::plainText(report["label"].asString(), 60) &&
+           FleetFields::plainText(report["hostname"].asString(), 100);
+}
 
 // What it is called comes with what is installed. A machine that says no name any more has none.
-bool MachineStore::storeName(const Json &report) const
+bool MachineStore::storeName(const Json& report) const
 {
-    const std::string &machine = report["machine"].asString(), &label = report["label"].asString(), &hostname = report["hostname"].asString();
-    if (label.empty() && hostname.empty()) return m_db.execute("DELETE FROM machine_names WHERE machine = ?", {machine});
-    return m_db.execute("INSERT INTO machine_names(machine, label, hostname) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET label = excluded.label, hostname = excluded.hostname", {machine, label, hostname});
+    const std::string& machine = report["machine"].asString();
+    const std::string& label = report["label"].asString();
+    const std::string& hostname = report["hostname"].asString();
+
+    if (label.empty() && hostname.empty())
+    {
+        return m_db.execute("DELETE FROM machine_names WHERE machine = ?", { machine });
+    }
+
+    return m_db.execute(
+        "INSERT INTO machine_names(machine, label, hostname) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET label = excluded.label, hostname = excluded.hostname",
+        { machine, label, hostname });
 }
 
-bool MachineStore::validDetails(const Json &report) { return report["computer"].isNull() || updraft::ComputerDetails::read(report["computer"]); }
-
-bool MachineStore::storeDetails(const Json &report, const std::string &now) const
+bool MachineStore::validDetails(const Json& report)
 {
-    const std::string &machine = report["machine"].asString();
-    if (report["computer"].isNull()) return m_db.execute("DELETE FROM machine_details WHERE machine = ?", {machine});
-    return m_db.execute("INSERT INTO machine_details(machine, details, seen_from, seen_at) VALUES (?,?,'',?) ON CONFLICT(machine) DO UPDATE SET details = excluded.details", {machine, report["computer"].dump(), now});
+    return report["computer"].isNull() || updraft::ComputerDetails::read(report["computer"]);
 }
 
-void MachineStore::seenFrom(const std::string &machine, const std::string &address, const std::string &now) const
+bool MachineStore::storeDetails(const Json& report, const std::string& now) const
 {
-    m_db.execute("UPDATE machine_details SET seen_from = ?, seen_at = ? WHERE machine = ?", {address, now, machine});
+    const std::string& machine = report["machine"].asString();
+
+    if (report["computer"].isNull())
+    {
+        return m_db.execute("DELETE FROM machine_details WHERE machine = ?", { machine });
+    }
+
+    return m_db.execute(
+        "INSERT INTO machine_details(machine, details, seen_from, seen_at) VALUES (?,?,'',?) ON CONFLICT(machine) DO UPDATE SET details = excluded.details",
+        { machine, report["computer"].dump(), now });
+}
+
+void MachineStore::seenFrom(const std::string& machine, const std::string& address, const std::string& now) const
+{
+    m_db.execute("UPDATE machine_details SET seen_from = ?, seen_at = ? WHERE machine = ?", { address, now, machine });
 }
 
 // Its texts are facts too, so that rules and smart groups can ask for them.
-void MachineStore::addDetails(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addDetails(std::map<std::string, Row>& rows, const std::string& only) const
 {
     const auto all = rowsOf("SELECT machine, details, seen_from, seen_at FROM machine_details", only);
-    for (const updraft::db::Row &q : all ? *all : updraft::db::Rows{}) {
+    for (const updraft::db::Row& q : all ? *all : updraft::db::Rows{})
+    {
         const auto row = rows.find(q.text(0));
         const auto details = Json::parse(q.text(1));
-        if (row == rows.end() || !details || !details->isObject()) continue;
-        for (const auto &[key, value] : details->object()) if (value.isString()) row->second.facts["computer." + key] = value;
+
+        if (row == rows.end() || !details || !details->isObject())
+        {
+            continue;
+        }
+
+        for (const auto& [key, value] : details->object())
+        {
+            if (value.isString())
+            {
+                row->second.facts["computer." + key] = value;
+            }
+        }
+
         row->second.computer = *details;
-        if (!q.text(2).empty()) row->second.computer.set("seen_from", q.text(2)).set("seen_at", q.text(3));
+
+        if (!q.text(2).empty())
+        {
+            row->second.computer.set("seen_from", q.text(2)).set("seen_at", q.text(3));
+        }
     }
 }
 
-void MachineStore::addNames(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addNames(std::map<std::string, Row>& rows, const std::string& only) const
 {
     const auto names = rowsOf("SELECT machine, label, hostname FROM machine_names", only);
-    for (const updraft::db::Row &q : names ? *names : updraft::db::Rows{}) {
+    for (const updraft::db::Row& q : names ? *names : updraft::db::Rows{})
+    {
         const auto row = rows.find(q.text(0));
-        if (row == rows.end()) continue;
+
+        if (row == rows.end())
+        {
+            continue;
+        }
+
         row->second.label = q.text(1);
         row->second.hostname = q.text(2);
     }
 }
 
-bool MachineStore::storeTrust(const Json &o, const std::string &now) const
+bool MachineStore::storeTrust(const Json& o, const std::string& now) const
 {
-    const std::string &machine = o["machine"].asString(), &problem = o["problem"].asString();
+    const std::string& machine = o["machine"].asString();
+    const std::string& problem = o["problem"].asString();
     const auto serial = o["serial"].integer();
-    if (!FleetFields::machineId(machine) || !serial || *serial < 0 || !updraft::KeyFingerprint::valid(o["root"].asString())) return false;
-    if (!problem.empty() && problem != "refused" && problem != "damaged") return false;
+
+    if (!FleetFields::machineId(machine) || !serial || *serial < 0 ||
+        !updraft::KeyFingerprint::valid(o["root"].asString()))
+    {
+        return false;
+    }
+
+    if (!problem.empty() && problem != "refused" && problem != "damaged")
+    {
+        return false;
+    }
+
     Json t = Json().set("root", o["root"]).set("serial", *serial).set("received", now);
-    if (!problem.empty()) t.set("problem", problem);
-    if (const auto policy = o["policy"].integer(); policy && *policy >= 0) t.set("policy", *policy);
-    return m_db.execute("INSERT INTO machine_trust(machine, received, keys) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, keys = excluded.keys", {machine, now, t.dump()});
+
+    if (!problem.empty())
+    {
+        t.set("problem", problem);
+    }
+
+    if (const auto policy = o["policy"].integer(); policy && *policy >= 0)
+    {
+        t.set("policy", *policy);
+    }
+
+    return m_db.execute(
+        "INSERT INTO machine_trust(machine, received, keys) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, keys = excluded.keys",
+        { machine, now, t.dump() });
 }
 
-void MachineStore::addTrust(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addTrust(std::map<std::string, Row>& rows, const std::string& only) const
 {
     const auto trust = rowsOf("SELECT machine, keys FROM machine_trust", only);
-    for (const updraft::db::Row &q : trust ? *trust : updraft::db::Rows{})
-        if (const auto row = rows.find(q.text(0)); row != rows.end()) row->second.trust = Json::parse(q.text(1)).value_or(Json());
+    for (const updraft::db::Row& q : trust ? *trust : updraft::db::Rows{})
+    {
+        if (const auto row = rows.find(q.text(0)); row != rows.end())
+        {
+            row->second.trust = Json::parse(q.text(1)).value_or(Json());
+        }
+    }
 }
 
 // What rules can ask of them are facts; the lists themselves are for the machine's page.
-void MachineStore::addDisks(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addDisks(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    for (auto &[id, disks] : DiskStore(m_db).all(only)) {
+    for (auto& [id, disks] : DiskStore(m_db).all(only))
+    {
         const auto row = rows.find(id);
-        if (row == rows.end()) continue;
-        for (const auto &[key, value] : disks.facts()) row->second.facts[key] = value;
+
+        if (row == rows.end())
+        {
+            continue;
+        }
+
+        for (const auto& [key, value] : disks.facts())
+        {
+            row->second.facts[key] = value;
+        }
+
         row->second.disks = disks.toJson();
     }
 }
 
-void MachineStore::addSystem(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addSystem(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    for (const auto &[id, report] : SystemStore(m_db).all(only)) {
+    for (const auto& [id, report] : SystemStore(m_db).all(only))
+    {
         const auto row = rows.find(id);
-        if (row == rows.end()) continue;
-        for (const auto &[key, value] : report.facts()) row->second.facts[key] = value;
+
+        if (row == rows.end())
+        {
+            continue;
+        }
+
+        for (const auto& [key, value] : report.facts())
+        {
+            row->second.facts[key] = value;
+        }
+
         row->second.system = updraft::SystemReport::toJson(report.states);
     }
 }
 
-void MachineStore::addAccounts(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addAccounts(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    for (auto &[id, accounts] : AccountStore(m_db).all(only)) {
+    for (auto& [id, accounts] : AccountStore(m_db).all(only))
+    {
         const auto row = rows.find(id);
-        if (row == rows.end()) continue;
-        for (const auto &[key, value] : accounts.facts()) row->second.facts[key] = value;
+
+        if (row == rows.end())
+        {
+            continue;
+        }
+
+        for (const auto& [key, value] : accounts.facts())
+        {
+            row->second.facts[key] = value;
+        }
+
         row->second.accounts = accounts.toJson();
     }
-    for (const auto &[id, terms] : AdminTermStore(m_db).all(only)) {
+
+    for (const auto& [id, terms] : AdminTermStore(m_db).all(only))
+    {
         const auto row = rows.find(id);
-        if (row == rows.end()) continue;
+
+        if (row == rows.end())
+        {
+            continue;
+        }
+
         row->second.adminTerms = Json(Json::Array{});
-        for (const updraft::AdminTerm &t : terms) row->second.adminTerms.push(t.toJson());
+
+        for (const updraft::AdminTerm& t : terms)
+        {
+            row->second.adminTerms.push(t.toJson());
+        }
     }
 }
 
-void MachineStore::addSoftware(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addSoftware(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    for (auto &[id, software] : SoftwareStore(m_db).all(only))
-        if (const auto row = rows.find(id); row != rows.end()) row->second.software = std::move(software);
+    for (auto& [id, software] : SoftwareStore(m_db).all(only))
+    {
+        if (const auto row = rows.find(id); row != rows.end())
+        {
+            row->second.software = std::move(software);
+        }
+    }
 }
 
 // Tags become facts here, after everything a machine reported, so that conditions and rules can ask for them.
-void MachineStore::addAbout(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addAbout(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    for (auto &[id, about] : MachineAbout(m_db).all(only)) {
+    for (auto& [id, about] : MachineAbout(m_db).all(only))
+    {
         const auto row = rows.find(id);
-        if (row == rows.end()) continue;
-        for (const std::string &t : about.tags) row->second.facts[MachineTags::fact(t)] = true;
+
+        if (row == rows.end())
+        {
+            continue;
+        }
+
+        for (const std::string& t : about.tags)
+        {
+            row->second.facts[MachineTags::fact(t)] = true;
+        }
+
         row->second.about = about;
     }
 }
@@ -217,124 +431,277 @@ void MachineStore::addAbout(std::map<std::string, Row> &rows, const std::string 
 std::set<std::string> MachineStore::known() const
 {
     std::set<std::string> out;
-    const auto rows = m_db.query("SELECT machine FROM machine_telemetry UNION SELECT machine FROM machine_state");   // what makes a row in loadRows()
-    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) out.insert(q.text(0));
+
+    const auto rows = m_db.query(
+        // what makes a row in loadRows()
+        "SELECT machine FROM machine_telemetry UNION SELECT machine FROM machine_state");
+    for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
+    {
+        out.insert(q.text(0));
+    }
+
     return out;
 }
 
 std::vector<MachineStore::Contact> MachineStore::contacts() const
 {
     std::map<std::string, Contact> all;
-    const auto each = [this](const char *sql, const auto &f) { const auto rows = m_db.query(sql); for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) f(q); };
-    const auto named = [](Contact &c, const std::string &label, const std::string &hostname) { if (const std::string &n = label.empty() ? hostname : label; !n.empty()) c.name = n; };
-    each("SELECT machine, received, interval_min, label, hostname FROM machine_telemetry", [&](const updraft::db::Row &q) {
-        Contact &c = all[q.text(0)];
+    const auto each = [this](const char* sql, const auto& f)
+    {
+        const auto rows = m_db.query(sql);
+        for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
+        {
+            f(q);
+        }
+    };
+
+    const auto named = [](Contact& c, const std::string& label, const std::string& hostname)
+    {
+        if (const std::string& n = label.empty() ? hostname : label; !n.empty())
+        {
+            c.name = n;
+        }
+    };
+
+    const auto from = [&](const updraft::db::Row& q)
+    {
+        Contact& c = all[q.text(0)];
         c.lastSeen = q.text(1);
         c.intervalMinutes = int(q.integer(2));
         named(c, q.text(3), q.text(4));
-    });
-    each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine", [&](const updraft::db::Row &q) { Contact &c = all[q.text(0)]; c.lastSeen = std::max(c.lastSeen, q.text(1)); });
-    each("SELECT machine, label, hostname FROM machine_names", [&](const updraft::db::Row &q) { if (const auto it = all.find(q.text(0)); it != all.end()) named(it->second, q.text(1), q.text(2)); });
-    for (const auto &[id, about] : MachineAbout(m_db).all({})) if (const auto it = all.find(id); it != all.end()) it->second.tags = {about.tags.begin(), about.tags.end()};
+    };
+
+    each("SELECT machine, received, interval_min, label, hostname FROM machine_telemetry", from);
+    const auto l1 = [&](const updraft::db::Row& q)
+    {
+        Contact& c = all[q.text(0)];
+        c.lastSeen = std::max(c.lastSeen, q.text(1));
+    };
+
+    each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine", l1);
+    const auto l2 = [&](const updraft::db::Row& q)
+    {
+        if (const auto it = all.find(q.text(0)); it != all.end())
+        {
+            named(it->second, q.text(1), q.text(2));
+        }
+    };
+
+    each("SELECT machine, label, hostname FROM machine_names", l2);
+
+    for (const auto& [id, about] : MachineAbout(m_db).all({}))
+    {
+        if (const auto it = all.find(id); it != all.end())
+        {
+            it->second.tags = { about.tags.begin(), about.tags.end() };
+        }
+    }
+
     std::vector<Contact> out;
-    for (auto &[id, c] : all) {
+
+    for (auto& [id, c] : all)
+    {
         c.id = id;
-        if (c.name.empty()) c.name = id.substr(0, 12);
+
+        if (c.name.empty())
+        {
+            c.name = id.substr(0, 12);
+        }
+
         out.push_back(std::move(c));
     }
+
     return out;
 }
 
-std::map<std::string, std::vector<Finding>> MachineStore::findings(const std::string &only, TimePoint now) const
+std::map<std::string, std::vector<Finding>> MachineStore::findings(const std::string& only, TimePoint now) const
 {
     const auto rules = loadRules();
     const auto exceptions = ExceptionStore(m_db).inForce(now);
     std::map<std::string, std::vector<Finding>> out;
-    for (const Row &r : loadRows(only)) {
+
+    for (const Row& r : loadRows(only))
+    {
         auto found = RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups);
-        for (Finding &f : found) if (const auto e = exceptions.find({f.ruleId, r.id}); e != exceptions.end()) e->second.apply(&f);
+
+        for (Finding& f : found)
+        {
+            if (const auto e = exceptions.find({ f.ruleId, r.id }); e != exceptions.end())
+            {
+                e->second.apply(&f);
+            }
+        }
+
         out[r.id] = std::move(found);
     }
+
     return out;
 }
 
-updraft::FleetAdvice MachineStore::advice(const std::string &machine, TimePoint now) const
+updraft::FleetAdvice MachineStore::advice(const std::string& machine, TimePoint now) const
 {
     updraft::FleetAdvice out;
     auto rules = loadRules();
-    std::erase_if(rules, [](const ComplianceRule &r) { return !r.notice; });
-    if (rules.empty()) return out;                                  // nothing is asked of the database for each report of a fleet that shows none
+    const auto matches = [](const ComplianceRule& r)
+    {
+        return !r.notice;
+    };
+
+    std::erase_if(rules, matches);
+
+    if (rules.empty())
+    {
+        return out; // nothing is asked of the database for each report of a fleet that shows none
+    }
+
     const auto exceptions = ExceptionStore(m_db).inForce(now);
-    for (const Row &row : loadRows(machine))
-        for (const ComplianceRule &r : rules)
-            if (out.items.size() < updraft::FleetAdvice::kMost && !exceptions.contains({r.id, machine}) &&
-                RuleEngine::evaluate(r, objectOf(row.facts), row.groups).verdict == Verdict::Fail) out.items.push_back({updraft::FleetAdvice::line(r.title), *r.notice});
+    for (const Row& row : loadRows(machine))
+    {
+        for (const ComplianceRule& r : rules)
+        {
+            if (out.items.size() < updraft::FleetAdvice::kMost && !exceptions.contains({ r.id, machine }) &&
+                RuleEngine::evaluate(r, objectOf(row.facts), row.groups).verdict == Verdict::Fail)
+            {
+                out.items.push_back({ updraft::FleetAdvice::line(r.title), *r.notice });
+            }
+        }
+    }
+
     return out;
 }
 
-void MachineStore::storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const
+void MachineStore::storeHistory(const std::string& machine, const Facts& facts, const std::string& now) const
 {
     std::set<std::string> known;
-    if (const auto rows = m_db.query("SELECT DISTINCT metric FROM telemetry_history WHERE machine = ?", {machine}))
-        for (const updraft::db::Row &q : *rows) known.insert(q.text(0));
-    for (const auto &[metric, v] : facts) {
-        if (!v.isNumber() || (!known.contains(metric) && known.size() >= kMostMetrics)) continue;
+
+    if (const auto rows = m_db.query("SELECT DISTINCT metric FROM telemetry_history WHERE machine = ?", { machine }))
+    {
+        for (const updraft::db::Row& q : *rows)
+        {
+            known.insert(q.text(0));
+        }
+    }
+
+    for (const auto& [metric, v] : facts)
+    {
+        if (!v.isNumber() || (!known.contains(metric) && known.size() >= kMostMetrics))
+        {
+            continue;
+        }
+
         known.insert(metric);
-        m_db.execute("INSERT INTO telemetry_history(machine, metric, ts, value) VALUES (?,?,?,?)", {machine, metric, now, v.asNumber()});
+        m_db.execute("INSERT INTO telemetry_history(machine, metric, ts, value) VALUES (?,?,?,?)",
+                     { machine, metric, now, v.asNumber() });
         m_db.execute("DELETE FROM telemetry_history WHERE machine = ? AND metric = ? AND id NOT IN "
                      "(SELECT id FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id DESC LIMIT ?)",
-                     {machine, metric, machine, metric, std::int64_t(kHistoryPerMetric)});
+                     { machine, metric, machine, metric, std::int64_t(kHistoryPerMetric) });
     }
 }
 
-void MachineStore::addTelemetry(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addTelemetry(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    const auto t = rowsOf("SELECT machine, received, platform, agent, host_groups, label, hostname, interval_min, facts FROM machine_telemetry", only);
-    for (const updraft::db::Row &q : t ? *t : updraft::db::Rows{}) {
-        Row &r = rows[q.text(0)];
+    const auto t = rowsOf(
+        "SELECT machine, received, platform, agent, host_groups, label, hostname, interval_min, facts FROM machine_telemetry",
+        only);
+    for (const updraft::db::Row& q : t ? *t : updraft::db::Rows{})
+    {
+        Row& r = rows[q.text(0)];
         r.id = q.text(0);
         r.lastSeen = q.text(1);
         r.platform = q.text(2);
         r.agent = q.text(3);
-        if (!q.text(4).empty()) r.groups = Text::split(q.text(4), ',');
+
+        if (!q.text(4).empty())
+        {
+            r.groups = Text::split(q.text(4), ',');
+        }
+
         r.label = q.text(5);
         r.hostname = q.text(6);
         r.intervalMinutes = int(q.integer(7));
+
         if (const auto f = Json::parse(q.text(8)))
-            for (const auto &[k, v] : f->object()) r.facts[k] = v;
+        {
+            for (const auto& [k, v] : f->object())
+            {
+                r.facts[k] = v;
+            }
+        }
     }
 }
 
-void MachineStore::addSnapshots(std::map<std::string, Row> &rows, const std::string &only) const
+void MachineStore::addSnapshots(std::map<std::string, Row>& rows, const std::string& only) const
 {
-    const auto st = rowsOf("SELECT machine, received, platform, agent, host_groups, product, installed, channel, install_mode, ready, delivery FROM machine_state", only, " ORDER BY product");
-    for (const updraft::db::Row &s : st ? *st : updraft::db::Rows{}) {
-        Row &r = rows[s.text(0)];
+    const auto st = rowsOf(
+        "SELECT machine, received, platform, agent, host_groups, product, installed, channel, install_mode, ready, delivery FROM machine_state",
+        only, " ORDER BY product");
+    for (const updraft::db::Row& s : st ? *st : updraft::db::Rows{})
+    {
+        Row& r = rows[s.text(0)];
         r.id = s.text(0);
-        if (s.text(1) > r.lastSeen) r.lastSeen = s.text(1);
-        if (r.platform.empty()) r.platform = s.text(2);
-        if (r.agent.empty()) r.agent = s.text(3);
-        if (r.groups.empty() && !s.text(4).empty()) r.groups = Text::split(s.text(4), ',');
-        const std::string p = s.text(5), ready = s.text(9), delivery = s.text(10);
-        if (p.empty()) continue;   // it has none
+
+        if (s.text(1) > r.lastSeen)
+        {
+            r.lastSeen = s.text(1);
+        }
+
+        if (r.platform.empty())
+        {
+            r.platform = s.text(2);
+        }
+
+        if (r.agent.empty())
+        {
+            r.agent = s.text(3);
+        }
+
+        if (r.groups.empty() && !s.text(4).empty())
+        {
+            r.groups = Text::split(s.text(4), ',');
+        }
+
+        const std::string p = s.text(5);
+        const std::string ready = s.text(9);
+        const std::string delivery = s.text(10);
+
+        if (p.empty())
+        {
+            continue; // it has none
+        }
+
         Json po;
         po.set("channel", s.text(7));
-        if (!delivery.empty()) po.set("delivery", delivery);
+
+        if (!delivery.empty())
+        {
+            po.set("delivery", delivery);
+        }
+
         po.set("install_mode", s.text(8)).set("installed", s.text(6)).set("product", p);
-        if (!ready.empty()) po.set("ready", ready);
+
+        if (!ready.empty())
+        {
+            po.set("ready", ready);
+        }
+
         r.products.push(std::move(po));
         r.facts["product." + p + ".installed"] = s.text(6);
         r.facts["product." + p + ".channel"] = s.text(7);
-        if (!ready.empty()) r.facts["product." + p + ".ready"] = ready;
+
+        if (!ready.empty())
+        {
+            r.facts["product." + p + ".ready"] = ready;
+        }
     }
 }
 
-std::optional<updraft::db::Rows> MachineStore::rowsOf(const std::string &select, const std::string &only, const char *order) const
+std::optional<updraft::db::Rows> MachineStore::rowsOf(const std::string& select, const std::string& only,
+                                                      const char* order) const
 {
-    return only.empty() ? m_db.query(select + order) : m_db.query(select + " WHERE machine = ?" + order, {only});
+    return only.empty() ? m_db.query(select + order) : m_db.query(select + " WHERE machine = ?" + order, { only });
 }
 
-std::vector<MachineStore::Row> MachineStore::loadRows(const std::string &only) const
+std::vector<MachineStore::Row> MachineStore::loadRows(const std::string& only) const
 {
     std::map<std::string, Row> rows;
     addTelemetry(rows, only);
@@ -348,66 +715,174 @@ std::vector<MachineStore::Row> MachineStore::loadRows(const std::string &only) c
     addSoftware(rows, only);
     addAbout(rows, only);
     std::vector<Row> out;
-    for (auto &[id, r] : rows) {
-        if (!r.agent.empty()) r.facts["agent.version"] = r.agent;
-        if (!r.platform.empty()) r.facts["platform"] = r.platform;
+
+    for (auto& [id, r] : rows)
+    {
+        if (!r.agent.empty())
+        {
+            r.facts["agent.version"] = r.agent;
+        }
+
+        if (!r.platform.empty())
+        {
+            r.facts["platform"] = r.platform;
+        }
+
         out.push_back(std::move(r));
     }
+
     return out;
 }
 
 std::vector<ComplianceRule> MachineStore::loadRules() const
 {
     std::vector<ComplianceRule> out;
+
     if (const auto rows = m_db.query("SELECT json FROM rules ORDER BY position"))
-        for (const updraft::db::Row &q : *rows)
+    {
+        for (const updraft::db::Row& q : *rows)
+        {
             if (const auto j = Json::parse(q.text(0)))
-                if (const auto r = RuleParser::fromJson(*j)) out.push_back(*r);
+            {
+                if (const auto r = RuleParser::fromJson(*j))
+                {
+                    out.push_back(*r);
+                }
+            }
+        }
+    }
+
     return out;
 }
 
-Json MachineStore::findingsJson(const std::string &machine, std::vector<Finding> findings, const ExceptionStore::Map &exceptions, Json *counts)
+Json MachineStore::findingsJson(const std::string& machine, std::vector<Finding> findings,
+                                const ExceptionStore::Map& exceptions, Json* counts)
 {
-    int pass = 0, fail = 0, unknown = 0, excepted = 0;
-    Json fa{Json::Array{}};
-    for (Finding &f : findings) {
-        const auto e = exceptions.find({f.ruleId, machine});
-        if (e != exceptions.end()) e->second.apply(&f);
+    int pass = 0;
+    int fail = 0;
+    int unknown = 0;
+    int excepted = 0;
+
+    Json fa
+    {
+        Json::Array{}
+    };
+
+    for (Finding& f : findings)
+    {
+        const auto e = exceptions.find({ f.ruleId, machine });
+
+        if (e != exceptions.end())
+        {
+            e->second.apply(&f);
+        }
+
         pass += f.verdict == Verdict::Pass;
         fail += f.verdict == Verdict::Fail;
         unknown += f.verdict == Verdict::Unknown;
         excepted += f.verdict == Verdict::Excepted;
-        if (f.verdict == Verdict::NotApplicable) continue;
+
+        if (f.verdict == Verdict::NotApplicable)
+        {
+            continue;
+        }
+
         Json o;
-        if (f.verdict == Verdict::Excepted) o.set("reason", e->second.reason).set("until", e->second.until);
+
+        if (f.verdict == Verdict::Excepted)
+        {
+            o.set("reason", e->second.reason).set("until", e->second.until);
+        }
+
         o.set("evidence", f.evidence).set("rule", f.ruleId).set("verdict", RuleEngine::verdictLabel(f.verdict));
         fa.push(std::move(o));
     }
-    counts->set("excepted", excepted).set("fail", fail).set("pass", pass).set("rate", RuleEngine::passRate(findings)).set("unknown", unknown);
+
+    counts->set("excepted", excepted)
+        .set("fail", fail)
+        .set("pass", pass)
+        .set("rate", RuleEngine::passRate(findings))
+        .set("unknown", unknown);
     return fa;
 }
 
-Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<ComplianceRule> &rules, const ExceptionStore::Map &exceptions, bool detail)
+Json MachineStore::toJson(const Row& r, TimePoint now, const std::vector<ComplianceRule>& rules,
+                          const ExceptionStore::Map& exceptions, bool detail)
 {
     const Presence presence = PresenceClassifier::classify(Time::parseIso(r.lastSeen), now, r.intervalMinutes);
     Json counts;
-    const Json findings = findingsJson(r.id, RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups), exceptions, &counts);
+    const Json findings =
+        findingsJson(r.id, RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups), exceptions, &counts);
     Json o;
     o.set("agent", r.agent).set("compliance", counts);
-    if (detail) o.set("facts", objectOf(r.facts)).set("findings", findings);
-    if (detail && !r.disks.isNull()) o.set("disks", r.disks);
-    if (detail && !r.system.isNull()) o.set("system", r.system);
-    if (detail && !r.accounts.isNull()) o.set("accounts", r.accounts);
-    if (detail && !r.adminTerms.isNull()) o.set("admin_terms", r.adminTerms);
+
+    if (detail)
+    {
+        o.set("facts", objectOf(r.facts)).set("findings", findings);
+    }
+
+    if (detail && !r.disks.isNull())
+    {
+        o.set("disks", r.disks);
+    }
+
+    if (detail && !r.system.isNull())
+    {
+        o.set("system", r.system);
+    }
+
+    if (detail && !r.accounts.isNull())
+    {
+        o.set("accounts", r.accounts);
+    }
+
+    if (detail && !r.adminTerms.isNull())
+    {
+        o.set("admin_terms", r.adminTerms);
+    }
+
     o.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
-    if (!r.hostname.empty()) o.set("hostname", r.hostname);
+
+    if (!r.hostname.empty())
+    {
+        o.set("hostname", r.hostname);
+    }
+
     o.set("id", r.id).set("interval_minutes", r.intervalMinutes);
-    if (!r.computer.isNull()) o.set("computer", r.computer);
-    if (!r.trust.isNull()) o.set("trust", r.trust);
-    if (!r.software.isNull()) o.set("software", r.software);
-    if (!r.label.empty()) o.set("label", r.label);
-    o.set("last_seen", r.lastSeen).set("platform", r.platform).set("presence", PresenceClassifier::label(presence)).set("products", r.products);
-    if (!r.about.empty()) o.set("tags", Json::Array(r.about.tags.begin(), r.about.tags.end())).set("note", r.about.note).set("about_by", r.about.by).set("about_at", r.about.at);
+
+    if (!r.computer.isNull())
+    {
+        o.set("computer", r.computer);
+    }
+
+    if (!r.trust.isNull())
+    {
+        o.set("trust", r.trust);
+    }
+
+    if (!r.software.isNull())
+    {
+        o.set("software", r.software);
+    }
+
+    if (!r.label.empty())
+    {
+        o.set("label", r.label);
+    }
+
+    o.set("last_seen", r.lastSeen)
+        .set("platform", r.platform)
+        .set("presence", PresenceClassifier::label(presence))
+        .set("products", r.products);
+
+    if (!r.about.empty())
+    {
+        o.set("tags", Json::Array(r.about.tags.begin(), r.about.tags.end()))
+            .set("note", r.about.note)
+            .set("about_by", r.about.by)
+            .set("about_at", r.about.at);
+    }
+
     return o;
 }
 
@@ -415,55 +890,108 @@ Json MachineStore::machines(TimePoint now, bool facts) const
 {
     const auto rules = loadRules();
     const auto exceptions = ExceptionStore(m_db).inForce(now);
-    Json out{Json::Array{}};
-    for (const Row &r : loadRows()) {
+
+    Json out
+    {
+        Json::Array{}
+    };
+
+    for (const Row& r : loadRows())
+    {
         Json one = toJson(r, now, rules, exceptions, false);
-        if (facts) one.set("facts", objectOf(r.facts));
-        if (facts && !r.accounts.isNull()) one.set("accounts", r.accounts);
+
+        if (facts)
+        {
+            one.set("facts", objectOf(r.facts));
+        }
+
+        if (facts && !r.accounts.isNull())
+        {
+            one.set("accounts", r.accounts);
+        }
+
         out.push(std::move(one));
     }
+
     Json result;
     result.set("machines", std::move(out));
     return result;
 }
 
-Json MachineStore::matching(const Json &expr, TimePoint now) const
+Json MachineStore::matching(const Json& expr, TimePoint now) const
 {
     const auto rules = loadRules();
     const auto exceptions = ExceptionStore(m_db).inForce(now);
-    Json out{Json::Array{}};
+
+    Json out
+    {
+        Json::Array{}
+    };
+
     std::int64_t undetermined = 0;
-    for (const Row &r : loadRows()) {
+
+    for (const Row& r : loadRows())
+    {
         const Finding f = RuleEngine::evaluateExpr(expr, objectOf(r.facts));
         undetermined += f.verdict == Verdict::Unknown;
-        if (f.verdict == Verdict::Pass) out.push(toJson(r, now, rules, exceptions, false).set("evidence", f.evidence));
+
+        if (f.verdict == Verdict::Pass)
+        {
+            out.push(toJson(r, now, rules, exceptions, false).set("evidence", f.evidence));
+        }
     }
+
     return Json().set("machines", std::move(out)).set("undetermined", undetermined);
 }
 
-Json MachineStore::machine(const std::string &id, TimePoint now) const
+Json MachineStore::machine(const std::string& id, TimePoint now) const
 {
     const auto rules = loadRules();
-    if (id.empty()) return {};
-    for (const Row &r : loadRows(id)) return toJson(r, now, rules, ExceptionStore(m_db).inForce(now), true);
+
+    if (id.empty())
+    {
+        return {};
+    }
+
+    for (const Row& r : loadRows(id))
+    {
+        return toJson(r, now, rules, ExceptionStore(m_db).inForce(now), true);
+    }
+
     return {};
 }
 
-std::vector<std::string> MachineStore::products(const std::string &id) const
+std::vector<std::string> MachineStore::products(const std::string& id) const
 {
     std::vector<std::string> all;
-    for (const updraft::db::Row &r : m_db.query("SELECT product FROM machine_state WHERE machine = ? AND product <> ''", {id}).value_or(updraft::db::Rows{})) all.push_back(r.text(0));
+
+    for (const updraft::db::Row& r :
+         m_db.query("SELECT product FROM machine_state WHERE machine = ? AND product <> ''", { id })
+             .value_or(updraft::db::Rows{}))
+    {
+        all.push_back(r.text(0));
+    }
+
     return all;
 }
 
-Json MachineStore::history(const std::string &id, const std::string &metric) const
+Json MachineStore::history(const std::string& id, const std::string& metric) const
 {
-    Json points{Json::Array{}};
-    if (const auto rows = m_db.query("SELECT ts, value FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id", {id, metric}))
-        for (const updraft::db::Row &q : *rows) {
+    Json points
+    {
+        Json::Array{}
+    };
+
+    if (const auto rows = m_db.query(
+            "SELECT ts, value FROM telemetry_history WHERE machine = ? AND metric = ? ORDER BY id", { id, metric }))
+    {
+        for (const updraft::db::Row& q : *rows)
+        {
             Json p;
             points.push(std::move(p.set("ts", q.text(0)).set("value", q.real(1))));
         }
+    }
+
     Json result;
     result.set("metric", metric).set("points", std::move(points));
     return result;
@@ -471,37 +999,79 @@ Json MachineStore::history(const std::string &id, const std::string &metric) con
 
 Json MachineStore::rules() const
 {
-    Json out{Json::Array{}};
-    for (const ComplianceRule &r : loadRules()) out.push(RuleParser::toJson(r));
+    Json out
+    {
+        Json::Array{}
+    };
+
+    for (const ComplianceRule& r : loadRules())
+    {
+        out.push(RuleParser::toJson(r));
+    }
+
     Json result;
     result.set("rules", std::move(out));
     return result;
 }
 
-bool MachineStore::setRules(const Json &rules, std::string *why) const
+bool MachineStore::setRules(const Json& rules, std::string* why) const
 {
-    if (rules.size() > std::size_t(kMaxRules)) { if (why) *why = "at most " + std::to_string(kMaxRules) + " rules"; return false; }
+    if (rules.size() > std::size_t(kMaxRules))
+    {
+        if (why)
+        {
+            *why = "at most " + std::to_string(kMaxRules) + " rules";
+        }
+
+        return false;
+    }
+
     std::vector<ComplianceRule> parsed;
+
     std::set<std::string> seen;
-    for (const Json &v : rules.array()) {
+    for (const Json& v : rules.array())
+    {
         std::string reason;
         const auto r = RuleParser::fromJson(v, &reason);
-        if (!r || seen.count(r->id)) { if (why) *why = r ? "duplicate rule id " + r->id : reason; return false; }
+
+        if (!r || seen.count(r->id))
+        {
+            if (why)
+            {
+                *why = r ? "duplicate rule id " + r->id : reason;
+            }
+
+            return false;
+        }
+
         seen.insert(r->id);
         parsed.push_back(*r);
     }
+
     const auto before = loadRules();
     updraft::db::Transaction tx(m_db);
-    if (!tx.started() || !ExceptionStore(m_db).dropChanged(before, parsed) || !m_db.execute("DELETE FROM rules")) return false;
+
+    if (!tx.started() || !ExceptionStore(m_db).dropChanged(before, parsed) || !m_db.execute("DELETE FROM rules"))
+    {
+        return false;
+    }
+
     std::int64_t pos = 0;
-    for (const ComplianceRule &r : parsed)
-        if (!m_db.execute("INSERT INTO rules(id, position, json) VALUES (?,?,?)", {r.id, pos++, RuleParser::toJson(r).dump()})) return false;
+    for (const ComplianceRule& r : parsed)
+    {
+        if (!m_db.execute("INSERT INTO rules(id, position, json) VALUES (?,?,?)",
+                          { r.id, pos++, RuleParser::toJson(r).dump() }))
+        {
+            return false;
+        }
+    }
+
     return tx.commit();
 }
 
-bool MachineStore::hasRule(const std::string &id) const
+bool MachineStore::hasRule(const std::string& id) const
 {
-    const auto rows = m_db.query("SELECT 1 FROM rules WHERE id = ?", {id});
+    const auto rows = m_db.query("SELECT 1 FROM rules WHERE id = ?", { id });
     return rows && !rows->empty();
 }
 
@@ -511,27 +1081,72 @@ Json MachineStore::compliance(TimePoint now) const
     const auto rules = loadRules();
     const auto rows = loadRows();
     std::vector<Json> facts;
-    for (const Row &r : rows) facts.push_back(objectOf(r.facts));
-    Json out{Json::Array{}};
-    for (const ComplianceRule &rule : rules) {
-        int pass = 0, fail = 0, unknown = 0;
-        Json failing{Json::Array{}}, allowed{Json::Array{}};
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            const Row &r = rows[i];
+
+    for (const Row& r : rows)
+    {
+        facts.push_back(objectOf(r.facts));
+    }
+
+    Json out
+    {
+        Json::Array{}
+    };
+
+    for (const ComplianceRule& rule : rules)
+    {
+        int pass = 0;
+        int fail = 0;
+        int unknown = 0;
+
+        Json failing
+        {
+            Json::Array{}
+        };
+
+        Json allowed
+        {
+            Json::Array{}
+        };
+
+        for (std::size_t i = 0; i < rows.size(); ++i)
+        {
+            const Row& r = rows[i];
             const Finding f = RuleEngine::evaluate(rule, facts[i], r.groups);
             pass += f.verdict == Verdict::Pass;
             unknown += f.verdict == Verdict::Unknown;
-            if (f.verdict != Verdict::Fail) continue;
+
+            if (f.verdict != Verdict::Fail)
+            {
+                continue;
+            }
+
             Json m = Json().set("evidence", f.evidence).set("label", r.label).set("machine", r.id);
-            const auto e = exceptions.find({rule.id, r.id});
+            const auto e = exceptions.find({ rule.id, r.id });
             fail += e == exceptions.end();
-            if (e == exceptions.end()) failing.push(std::move(m));
-            else allowed.push(std::move(m.set("by", e->second.by).set("reason", e->second.reason).set("until", e->second.until)));
+
+            if (e == exceptions.end())
+            {
+                failing.push(std::move(m));
+            }
+            else
+            {
+                allowed.push(
+                    std::move(m.set("by", e->second.by).set("reason", e->second.reason).set("until", e->second.until)));
+            }
         }
+
         Json o;
-        o.set("excepted", std::int64_t(allowed.size())).set("excepted_machines", std::move(allowed)).set("fail", fail).set("failing", std::move(failing)).set("id", rule.id).set("pass", pass).set("title", rule.title).set("unknown", unknown);
+        o.set("excepted", std::int64_t(allowed.size()))
+            .set("excepted_machines", std::move(allowed))
+            .set("fail", fail)
+            .set("failing", std::move(failing))
+            .set("id", rule.id)
+            .set("pass", pass)
+            .set("title", rule.title)
+            .set("unknown", unknown);
         out.push(std::move(o));
     }
+
     Json result;
     result.set("machines", std::int64_t(rows.size())).set("rules", std::move(out));
     return result;

@@ -1,40 +1,74 @@
 #include "updraft/fleet_ui/SoftwareDesk.h"
 
+#include "updraft/qt_convert/QtBytes.h"
 #include "updraft/qt_convert/QtText.h"
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 using software_ui::SoftwareShelf;
 
-SoftwareDesk::SoftwareDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_catalog(core), m_sorting(core, m_catalog.store()), m_assigned(core, m_catalog.store()), m_shelf(m_catalog.store()->pictures()), m_versions({"version", "machines", "share", "note"})
+SoftwareDesk::SoftwareDesk(ConsoleCore* core, QObject* parent)
+    : QObject(parent),
+      m_core(core),
+      m_catalog(core),
+      m_sorting(core, m_catalog.store()),
+      m_assigned(core, m_catalog.store()),
+      m_shelf(m_catalog.store()->pictures()),
+      m_versions({ "version", "machines", "share", "note" })
 {
     connect(core->client(), &QtFleetClient::machinesChanged, this, &SoftwareDesk::refresh);
     connect(core->client(), &QtFleetClient::connectionChanged, this, &SoftwareDesk::show);
     connect(core->session(), &SessionController::changed, this, &SoftwareDesk::changed);
-    connect(&m_catalog, &CatalogDesk::changed, this, &SoftwareDesk::show);             // names and pictures come from it
+    connect(&m_catalog, &CatalogDesk::changed, this, &SoftwareDesk::show); // names and pictures come from it
     connect(&m_shelf, &SoftwareShelf::currentChanged, this, &SoftwareDesk::show);
-    connect(&m_sorting, &SortingDesk::packageWanted, this, [this](const QString &id) {
+    const auto onPackageWanted = [this](const QString& id)
+    {
         m_catalog.shelf()->clearFilters();
         m_catalog.shelf()->select(id);
         setView(Catalogue);
-    });
-    connect(m_catalog.form(), &PackageForm::finished, this, [this] { setView(Catalogue); });
-    connect(m_assigned.form(), &AssignForm::finished, this, [this] { setView(Assigned); });
+    };
+
+    connect(&m_sorting, &SortingDesk::packageWanted, this, onPackageWanted);
+    const auto onFinished = [this]
+    {
+        setView(Catalogue);
+    };
+
+    connect(m_catalog.form(), &PackageForm::finished, this, onFinished);
+    const auto goOn = [this]
+    {
+        setView(Assigned);
+    };
+
+    connect(m_assigned.form(), &AssignForm::finished, this, goOn);
 }
 
-void SoftwareDesk::keepIn(QSettings *settings)
+void SoftwareDesk::keepIn(QSettings* settings)
 {
     m_shelf.keepIn(settings);
     m_catalog.shelf()->keepIn(settings);
-    const auto same = [](SoftwareShelf *from, SoftwareShelf *to) { connect(from, &SoftwareShelf::viewChanged, to, [from, to] { to->setIcons(from->icons()); }); };   // one choice for both views
+    const auto same = [](SoftwareShelf* from, SoftwareShelf* to)
+    {
+        auto onViewChanged = [from, to]
+        {
+            to->setIcons(from->icons());
+        };
+
+        connect(from, &SoftwareShelf::viewChanged, to, std::move(onViewChanged));
+    }; // one choice for both views
+
     same(&m_shelf, m_catalog.shelf());
     same(m_catalog.shelf(), &m_shelf);
 }
 
 void SoftwareDesk::setView(int view)
 {
-    if (view == m_view || view < Catalogue || view > Assigned) return;
+    if (view == m_view || view < Catalogue || view > Assigned)
+    {
+        return;
+    }
+
     m_view = view;
     emit viewChanged();
     emit changed();
@@ -59,33 +93,65 @@ void SoftwareDesk::empty()
 
 ProductList::Product SoftwareDesk::product() const
 {
-    for (const auto &p : m_products) if (p.name == chosen()) return p;
+    for (const auto& p : m_products)
+    {
+        if (p.name == chosen())
+        {
+            return p;
+        }
+    }
+
     return {};
 }
 
 CatalogDesk::Item SoftwareDesk::one() const
 {
-    const auto *i = m_shelf.item(chosen());
+    const auto* i = m_shelf.item(chosen());
     return i ? *i : CatalogDesk::Item();
 }
 
-QString SoftwareDesk::lineOf(const ProductList::Product &p)
+QString SoftwareDesk::lineOf(const ProductList::Product& p)
 {
     const QString machines = p.machines == 1 ? tr("1 machine") : tr("%1 machines").arg(p.machines);
-    if (p.behind > 0) return tr("%1, %2 behind %3").arg(machines).arg(p.behind).arg(p.newest);
-    return p.newest.isEmpty() ? tr("%1, all on the same version").arg(machines) : p.machines == 1 ? tr("%1, on %2").arg(machines, p.newest) : tr("%1, all on %2").arg(machines, p.newest);
+
+    if (p.behind > 0)
+    {
+        return tr("%1, %2 behind %3").arg(machines).arg(p.behind).arg(p.newest);
+    }
+
+    return p.newest.isEmpty() ? tr("%1, all on the same version").arg(machines)
+           : p.machines == 1  ? tr("%1, on %2").arg(machines, p.newest)
+                              : tr("%1, all on %2").arg(machines, p.newest);
 }
 
 // What the machines have, by the names and pictures of the catalogue; the version is the newest that one of them has.
 void SoftwareDesk::show()
 {
     QList<SoftwareShelf::Group> categories;
-    for (const auto &c : m_catalog.store()->catalog().categories) categories << SoftwareShelf::Group{QString::fromStdString(c.id), QString::fromStdString(c.name), QString::fromStdString(c.parent), {}};
+
+    for (const auto& c : m_catalog.store()->catalog().categories)
+    {
+        categories << SoftwareShelf::Group
+        {
+            QString::fromStdString(c.id),
+            QString::fromStdString(c.name),
+            QString::fromStdString(c.parent),
+            {}
+        };
+    }
+
     m_shelf.groups(categories, {});
-    if (!m_got) m_shelf.waiting(problem().isEmpty() ? SoftwareShelf::Loading : SoftwareShelf::Failed);
-    else {
+
+    if (!m_got)
+    {
+        m_shelf.waiting(problem().isEmpty() ? SoftwareShelf::Loading : SoftwareShelf::Failed);
+    }
+    else
+    {
         QList<CatalogDesk::Item> all;
-        for (const auto &p : m_products) {
+
+        for (const auto& p : m_products)
+        {
             CatalogDesk::Item i = m_catalog.item(p.name, nullptr);
             const bool behind = p.behind > 0;
             i.installed = true;
@@ -96,14 +162,41 @@ void SoftwareDesk::show()
             i.rank = int(i.standing);
             all << i;
         }
+
         m_shelf.put(all);
     }
+
     QList<QVariantMap> versions;
+
     const auto p = product();
-    for (const auto &v : p.versions) {
+    for (const auto& v : p.versions)
+    {
         const QString text = v.version.isEmpty() ? tr("Unknown") : v.version;
-        versions << QVariantMap{{"key", text}, {"version", text}, {"machines", v.machines}, {"share", double(v.machines) / p.machines}, {"note", v.version == p.newest && !p.newest.isEmpty() ? tr("newest reported") : QString()}};
+        versions << QVariantMap
+        {
+            {
+                "key",
+                text
+            },
+            {
+                "version",
+                text
+            },
+            {
+                "machines",
+                v.machines
+            },
+            {
+                "share",
+                double(v.machines) / p.machines
+            },
+            {
+                "note",
+                v.version == p.newest && !p.newest.isEmpty() ? tr("newest reported") : QString()
+            }
+        };
     }
+
     m_versions.put(versions);
     emit changed();
 }
@@ -111,8 +204,14 @@ void SoftwareDesk::show()
 QString SoftwareDesk::vendor() const
 {
     const auto p = product();
-    if (p.vendorMachines == 0) return {};
-    return p.vendorMachines == p.machines ? tr("Installed by the vendor's own installer.") : tr("Installed by the vendor's own installer on %1.").arg(p.vendorMachines);
+
+    if (p.vendorMachines == 0)
+    {
+        return {};
+    }
+
+    return p.vendorMachines == p.machines ? tr("Installed by the vendor's own installer.")
+                                          : tr("Installed by the vendor's own installer on %1.").arg(p.vendorMachines);
 }
 
 QString SoftwareDesk::sendText() const
@@ -121,15 +220,28 @@ QString SoftwareDesk::sendText() const
     return p.behind > 0 && !p.newest.isEmpty() ? tr("Send to %1 behind…").arg(p.behind) : tr("Send update…");
 }
 
-QString SoftwareDesk::whyNot() const { return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator"); }
+QString SoftwareDesk::whyNot() const
+{
+    return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator");
+}
 
 void SoftwareDesk::push()
 {
     const auto p = product();
-    if (!p.name.isEmpty()) m_core->openPush(fleet::CommandAction::Install, p.name, p.newest.isEmpty() ? QStringList() : p.late, nullptr, p.behind > 0 ? p.newest : QString());
+    if (!p.name.isEmpty())
+    {
+        m_core->openPush(fleet::CommandAction::Install, p.name, p.newest.isEmpty() ? QStringList() : p.late, nullptr,
+                         p.behind > 0 ? p.newest : QString());
+    }
 }
 
-void SoftwareDesk::offer() { if (!chosen().isEmpty() && !offered()) m_catalog.offer(chosen()); }
+void SoftwareDesk::offer()
+{
+    if (!chosen().isEmpty() && !offered())
+    {
+        m_catalog.offer(chosen());
+    }
+}
 
 void SoftwareDesk::close()
 {

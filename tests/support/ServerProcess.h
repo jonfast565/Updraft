@@ -1,12 +1,16 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ServerProcess.h                                                                     |
+// | Description: Runs the fleet server program from a thread in place of the system service that     |
+// |              setup installs.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// Runs a fleet server for a test in place of launchd or systemd, and ends it with the test.
 #include "updraft/base/Process.h"
 #include "updraft/fleet_setup/ServerService.h"
-#include "updraft/secret_store/SecretStore.h"
 
 #include <atomic>
 #include <thread>
-
 #ifndef _WIN32
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -14,38 +18,63 @@
 #include <unistd.h>
 #endif
 
-namespace updraft::test {
+// Runs a fleet server for a test in place of launchd or systemd, and ends it with the test.
+namespace updraft::test
+{
 
-class ServerProcess : public fleet_setup::ServerService {
+class ServerProcess : public fleet_setup::ServerService
+{
 public:
     ~ServerProcess() override { stop(); }
+
     std::string problem() const override { return why; }
-    std::string start(const Spec &s) override
+
+    std::string start(const Spec& s) override
     {
-        if (!refuses.empty()) return refuses;
+        if (!refuses.empty())
+        {
+            return refuses;
+        }
+
         m_stop = false;
-        m_thread = std::thread([this, s] {
+        auto work = [this, s]
+        {
             base::Process::Options o;
             o.timeoutMs = 120000;
             o.discardOutput = true;
-            o.cancelled = [this] { return m_stop.load(); };
-            base::Process::run(s.program, {"--config", s.config}, o);
-        });
+            o.cancelled = [this]
+            {
+                return m_stop.load();
+            };
+
+            base::Process::run(s.program, { "--config", s.config }, o);
+        };
+
+        m_thread = std::thread(std::move(work));
         return {};
     }
-    std::string replace(const Spec &s) override
+
+    std::string replace(const Spec& s) override
     {
         stop();
         return start(s);
     }
+
     void stop() override
     {
         m_stop = true;
         ++stops;
-        if (m_thread.joinable()) m_thread.join();
+
+        if (m_thread.joinable())
+        {
+            m_thread.join();
+        }
     }
+
     bool running() const { return m_thread.joinable(); }
-    std::string why, refuses;
+
+    std::string why;
+    std::string refuses;
     int stops = 0;
 
     static int freePort()
@@ -55,22 +84,15 @@ public:
         a.sin_family = AF_INET;
         a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         socklen_t n = sizeof a;
-        const bool ok = ::bind(s, reinterpret_cast<sockaddr *>(&a), n) == 0 && ::getsockname(s, reinterpret_cast<sockaddr *>(&a), &n) == 0;
+        const bool ok = ::bind(s, reinterpret_cast<sockaddr*>(&a), n) == 0 &&
+                        ::getsockname(s, reinterpret_cast<sockaddr*>(&a), &n) == 0;
         ::close(s);
         return ok ? ntohs(a.sin_port) : 0;
     }
 
 private:
-    std::atomic<bool> m_stop{false};
+    std::atomic<bool> m_stop{ false };
     std::thread m_thread;
-};
-
-// A key store that says it lasts, as the system's does.
-class LastingStore : public secret_store::MemoryStore {
-public:
-    bool persistent() const override { return true; }
-    bool keep(const std::string &name, const std::string &secret, const std::string &label) override { return !full && MemoryStore::keep(name, secret, label); }
-    bool full = false;
 };
 
 } // namespace updraft::test

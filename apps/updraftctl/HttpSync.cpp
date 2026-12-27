@@ -6,47 +6,105 @@
 
 using namespace updraft;
 
-HttpSync::Hop HttpSync::once(io::HttpClient &client, io::EventLoop &loop, const io::HttpRequest &request, const Options &options)
+HttpSync::Hop HttpSync::once(io::HttpClient& client, io::EventLoop& loop, const io::HttpRequest& request,
+                             const Options& options)
 {
     Hop hop;
     bool stopped = false;
     io::HttpClient::Handlers h;
-    h.onResponse = [&](const io::HttpResponse &r) {
+    h.onResponse = [&](const io::HttpResponse& r)
+    {
         hop.head = r;
         hop.reply.status = r.status;
-        if (options.onHead && !isRedirect(r.status)) options.onHead(r);
+
+        if (options.onHead && !isRedirect(r.status))
+        {
+            options.onHead(r);
+        }
+
         return true;
     };
-    h.onData = [&](std::string_view chunk) {
-        if (isRedirect(hop.head.status)) return true;   // a redirect's body is not the answer
-        if (!options.onChunk) { hop.reply.body.append(chunk); return true; }
+
+    h.onData = [&](std::string_view chunk)
+    {
+        if (isRedirect(hop.head.status))
+        {
+            return true; // a redirect's body is not the answer
+        }
+
+        if (!options.onChunk)
+        {
+            hop.reply.body.append(chunk);
+            return true;
+        }
+
         stopped = !options.onChunk(chunk);
         return !stopped;
     };
-    h.onDone = [&](const base::Error *e) {
-        if (e && !stopped) hop.reply.error = e->message;
+
+    h.onDone = [&](const base::Error* e)
+    {
+        if (e && !stopped)
+        {
+            hop.reply.error = e->message;
+        }
+
         loop.stop();
     };
+
     const auto call = client.send(request, std::move(h));
     loop.run();
-    if (stopped) hop.reply.error = "stopped";
+
+    if (stopped)
+    {
+        hop.reply.error = "stopped";
+    }
+
     return hop;
 }
 
-HttpSync::Reply HttpSync::run(io::HttpRequest request, const Options &options)
+HttpSync::Reply HttpSync::run(io::HttpRequest request, const Options& options)
 {
     io::EventLoop loop;
     io::CurlHttpClient client(loop);
     const std::string origin = request.url;
-    for (int hops = 0;; ++hops) {
+    for (int hops = 0;; ++hops)
+    {
         Hop hop = once(client, loop, request, options);
         const std::string location = hop.head.header("Location");
+
         if (!options.followRedirects || !isRedirect(hop.reply.status) || location.empty() || !hop.reply.error.empty())
+        {
             return hop.reply;
-        if (hops >= base::Redirect::kMaxHops) return Reply{hop.reply.status, {}, "too many redirects"};
+        }
+
+        if (hops >= base::Redirect::kMaxHops)
+        {
+            return Reply
+            {
+                hop.reply.status,
+                {},
+                "too many redirects"
+            };
+        }
+
         const auto d = base::Redirect::check(origin, hop.head.url, location);
-        if (!d.allowed) return Reply{hop.reply.status, {}, d.reason};
+
+        if (!d.allowed)
+        {
+            return Reply
+            {
+                hop.reply.status,
+                {},
+                d.reason
+            };
+        }
+
         request.url = d.target;
-        if (d.stripAuth) request.setHeader("Authorization", "");
+
+        if (d.stripAuth)
+        {
+            request.setHeader("Authorization", "");
+        }
     }
 }

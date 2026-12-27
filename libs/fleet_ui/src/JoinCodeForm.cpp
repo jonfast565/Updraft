@@ -8,15 +8,22 @@
 #include <QGuiApplication>
 #include <QPointer>
 
-namespace updraft::fleet_ui {
-
-JoinCodeForm::JoinCodeForm(JoinDesk *desk, QObject *parent) : QObject(parent), m_desk(desk)
+namespace updraft::fleet_ui
 {
-    m_askFile = [](const QString &suggestion) { return QFileDialog::getSaveFileName(nullptr, tr("Save settings file"), suggestion); };
+
+JoinCodeForm::JoinCodeForm(JoinDesk* desk, QObject* parent)
+    : QObject(parent),
+      m_desk(desk)
+{
+    m_askFile = [](const QString& suggestion)
+    {
+        return QFileDialog::getSaveFileName(nullptr, tr("Save settings file"), suggestion);
+    };
+
     connect(desk, &JoinDesk::changed, this, &JoinCodeForm::changed);
 }
 
-QString JoinCodeForm::rangeProblem(const QString &text, int most)
+QString JoinCodeForm::rangeProblem(const QString& text, int most)
 {
     bool ok = false;
     const int n = text.trimmed().toInt(&ok);
@@ -26,29 +33,58 @@ QString JoinCodeForm::rangeProblem(const QString &text, int most)
 // Said before anything is filled in: without them a code could not be made.
 QString JoinCodeForm::fixedIn() const
 {
-    if (!keys::KnownFleet::shared().root()) return QStringLiteral("fleet");
+    if (!keys::KnownFleet::shared().root())
+    {
+        return QStringLiteral("fleet");
+    }
+
     return keys::KeyRing::shared().approver() ? QString() : QStringLiteral("keys");
 }
 
 QString JoinCodeForm::missing() const
 {
     const QString where = fixedIn();
-    return where == u"fleet" ? tr("Choose the fleet's root certificate first.") : where == u"keys" ? tr("Choose your approval key first.") : QString();
+    return where == u"fleet"  ? tr("Choose the fleet's root certificate first.")
+           : where == u"keys" ? tr("Choose your approval key first.")
+                              : QString();
 }
 
 QString JoinCodeForm::whyNot() const
 {
-    if (!missing().isEmpty()) return missing();
-    if (m_busy) return tr("Making the code");
-    for (const QString &why : {nameProblem(), usesProblem(), daysProblem()}) if (!why.isEmpty()) return why;
+    if (!missing().isEmpty())
+    {
+        return missing();
+    }
+
+    if (m_busy)
+    {
+        return tr("Making the code");
+    }
+
+    for (const QString& why : { nameProblem(), usesProblem(), daysProblem() })
+    {
+        if (!why.isEmpty())
+        {
+            return why;
+        }
+    }
+
     return m_old ? whyNotOld() : QString();
 }
 
-QString JoinCodeForm::whyNotSave() const { return keys::KnownFleet::shared().root() ? QString() : tr("This computer does not know the fleet's root certificate yet."); }
-
-void JoinCodeForm::put(QString *field, const QString &text)
+QString JoinCodeForm::whyNotSave() const
 {
-    if (*field == text) return;
+    return keys::KnownFleet::shared().root() ? QString()
+                                             : tr("This computer does not know the fleet's root certificate yet.");
+}
+
+void JoinCodeForm::put(QString* field, const QString& text)
+{
+    if (*field == text)
+    {
+        return;
+    }
+
     *field = text;
     m_refused.clear();
     emit changed();
@@ -56,7 +92,11 @@ void JoinCodeForm::put(QString *field, const QString &text)
 
 void JoinCodeForm::setOld(bool old)
 {
-    if (old == m_old || (old && !whyNotOld().isEmpty())) return;
+    if (old == m_old || (old && !whyNotOld().isEmpty()))
+    {
+        return;
+    }
+
     m_old = old;
     m_refused.clear();
     emit changed();
@@ -74,7 +114,12 @@ void JoinCodeForm::begin()
 void JoinCodeForm::close()
 {
     ++m_turn;
-    for (QString *s : {&m_name, &m_code, &m_note, &m_refused}) s->clear();
+
+    for (QString* s : { &m_name, &m_code, &m_note, &m_refused })
+    {
+        s->clear();
+    }
+
     m_old = m_busy = m_noteBad = false;
     emit changed();
     emit finished();
@@ -82,7 +127,11 @@ void JoinCodeForm::close()
 
 void JoinCodeForm::make()
 {
-    if (!m_code.isEmpty() || !whyNot().isEmpty()) return;
+    if (!m_code.isEmpty() || !whyNot().isEmpty())
+    {
+        return;
+    }
+
     keys::MachineDesk::CodeFor what;
     what.uses = uses().trimmed().toInt();
     what.days = m_days.trimmed().toInt();
@@ -91,35 +140,55 @@ void JoinCodeForm::make()
     m_busy = true;
     m_refused.clear();
     emit changed();
-    m_desk->newCode(what, [self = QPointer(this), turn = m_turn](const QString &code, const QString &why) {
-        if (!self || turn != self->m_turn) return;
+    auto done = [self = QPointer(this), turn = m_turn](const QString& code, const QString& why)
+    {
+        if (!self || turn != self->m_turn)
+        {
+            return;
+        }
+
         self->m_busy = false;
         self->m_code = code;
         self->m_refused = why;
         emit self->changed();
-    });
+    };
+
+    m_desk->newCode(what, std::move(done));
 }
 
-void JoinCodeForm::say(const QString &note, bool bad)
+void JoinCodeForm::say(const QString& note, bool bad)
 {
     m_note = note;
     m_noteBad = bad;
     emit changed();
 }
 
-void JoinCodeForm::copy(const QString &text)
+void JoinCodeForm::copy(const QString& text)
 {
-    if (text.isEmpty()) return;
+    if (text.isEmpty())
+    {
+        return;
+    }
+
     QGuiApplication::clipboard()->setText(text);
     say(tr("Copied."), false);
 }
 
 void JoinCodeForm::saveFile()
 {
-    if (m_code.isEmpty() || !whyNotSave().isEmpty()) return;
+    if (m_code.isEmpty() || !whyNotSave().isEmpty())
+    {
+        return;
+    }
+
     const int turn = m_turn;
     const QString path = m_askFile(m_old ? QStringLiteral("config.jsn") : QStringLiteral("agent.json"));
-    if (path.isEmpty() || turn != m_turn) return;
+
+    if (path.isEmpty() || turn != m_turn)
+    {
+        return;
+    }
+
     const QString why = JoinDesk::saveSettings(path, m_desk->settingsFile(m_code, m_old));
     say(why.isEmpty() ? tr("Saved. Whoever has this file can join.") : why, !why.isEmpty());
 }

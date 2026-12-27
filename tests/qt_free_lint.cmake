@@ -25,7 +25,7 @@ foreach(lib IN LISTS QT_FREE)
 endforeach()
 # The std test suites and helpers: everything under tests/ but tests/gui (windows, Qt adapters) and tests/parity (std code
 # checked against its former Qt twin). Comments may still describe the Qt behaviour a helper keeps.
-set(test_pattern "#include <Q|#include \"Q|#include \"Gui|#include \"updraft/[a-z_]+/Qt[A-Z]|#include \"updraft/qt_convert/|Q_OBJECT|UPDRAFT_QT_TEST")
+set(test_pattern "#include <Q|#include \"Q(t|uick)|#include \"Gui|#include \"updraft/[a-z_]+/Qt[A-Z]|#include \"updraft/qt_convert/|Q_OBJECT|UPDRAFT_QT_TEST")
 file(GLOB_RECURSE test_files "${SRC}/tests/*.h" "${SRC}/tests/*.cpp" "${SRC}/tests/*.mm")
 foreach(f IN LISTS test_files)
   if(f MATCHES "^${SRC}/tests/(gui|parity)/")

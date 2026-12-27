@@ -3,17 +3,31 @@
 #include "updraft/package/Package.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/Program.h"
+#include "updraft/uds/RunOptions.h"
 #include "updraft/uds/SystemContext.h"
 
 using namespace updraft;
 
-std::optional<PackageScript> PackageScript::read(const std::string &pkgPath, const std::string &workDir, std::string *why)
+std::optional<PackageScript> PackageScript::read(const std::string& pkgPath, const std::string& workDir,
+                                                 std::string* why)
 {
     const auto c = pkg::Package::extract(pkgPath, workDir);
-    if (!c) { *why = pkgPath + ": " + c.error().message; return std::nullopt; }
+
+    if (!c)
+    {
+        *why = pkgPath + ": " + c.error().message;
+        return std::nullopt;
+    }
+
     std::string perr;
     const auto prog = uds::Program::parse(c->installScript, &perr);
-    if (!prog) { *why = pkgPath + ": install script: " + perr; return std::nullopt; }
+
+    if (!prog)
+    {
+        *why = pkgPath + ": install script: " + perr;
+        return std::nullopt;
+    }
+
     PackageScript s;
     s.product = prog->product;
     s.name = prog->name;
@@ -27,7 +41,7 @@ std::optional<PackageScript> PackageScript::read(const std::string &pkgPath, con
     return s;
 }
 
-std::string PackageScript::linuxRootInstallDir(std::string *why) const
+std::string PackageScript::linuxRootInstallDir(std::string* why) const
 {
     uds::SystemContext c;
     c.home = std::string("/root");

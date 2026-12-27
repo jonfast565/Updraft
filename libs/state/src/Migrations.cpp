@@ -1,10 +1,12 @@
 #include "Migrations.h"
 
-namespace updraft::migrations {
-
-const std::vector<std::vector<std::string>> &all()
+namespace updraft::migrations
 {
-    static const std::vector<std::vector<std::string>> m = {
+
+const std::vector<std::vector<std::string>>& all()
+{
+    static const std::vector<std::vector<std::string>> m =
+    {
         // v1: base schema
         {
             R"(CREATE TABLE products (
@@ -98,6 +100,7 @@ const std::vector<std::vector<std::string>> &all()
                 body TEXT NOT NULL))",
         },
     };
+
     return m;
 }
 

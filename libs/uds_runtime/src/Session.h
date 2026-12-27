@@ -1,68 +1,115 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Session.h                                                                           |
+// | Description: Template Method: both run kinds share setup (host, journal, backup check, machine   |
+// |              init), a kind-specific body that drives the machine, and the common wrap-up in      |
+// |              finish().                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "Flow.h"
+#include "Machine.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/uds/MemoryJournalSink.h"
+#include "updraft/uds/RunResult.h"
+
 #include <algorithm>
 #include <set>
 #include <tuple>
+
 // Internal: pieces shared by install and uninstall runs (DRY).
-#include "Machine.h"
-#include "updraft/base/Crypto.h"
-
-namespace updraft::uds::internal {
-
-inline bool backupDirOk(const RunOptions &o, std::string *err)
+namespace updraft::uds::internal
 {
-    if (o.journalSink && o.journalSink->durable() && o.backupDir.empty()) {
+
+inline bool backupDirOk(const RunOptions& o, std::string* err)
+{
+    if (o.journalSink && o.journalSink->durable() && o.backupDir.empty())
+    {
         *err = "a persistent journal needs an explicit backupDir (use Journal::backupDirFor)";
         return false;
     }
+
     return true;
 }
 
 // <temp>/updraft-backup-<12 random hex digits>, unless the caller named one.
-inline std::string defaultBackupDir(const RunOptions &o)
+inline std::string defaultBackupDir(const RunOptions& o)
 {
-    if (!o.backupDir.empty()) return o.backupDir;
+    if (!o.backupDir.empty())
+    {
+        return o.backupDir;
+    }
+
     return o.system.temp + "/updraft-backup-" + base::Crypto::toHex(base::Crypto::randomBytes(6));
 }
 
 // What the install log and the install record call a section: its id, else its name.
-inline std::string sectionKey(const SectionIR &s) { return s.id.empty() ? s.name : s.id; }
+inline std::string sectionKey(const SectionIR& s)
+{
+    return s.id.empty() ? s.name : s.id;
+}
 
 // A section named in a selection: by id or name, Unicode case-insensitively.
-inline bool sectionNamed(const std::string &sel, const SectionIR &s)
+inline bool sectionNamed(const std::string& sel, const SectionIR& s)
 {
     return base::Text::equalsIgnoreCase(sel, s.id) || base::Text::equalsIgnoreCase(sel, s.name);
 }
 
-inline bool sectionNamedIn(const std::vector<std::string> &list, const SectionIR &s)
+inline bool sectionNamedIn(const std::vector<std::string>& list, const SectionIR& s)
 {
-    return std::any_of(list.begin(), list.end(), [&](const std::string &sel) { return sectionNamed(sel, s); });
+    const auto matches = [&](const std::string& sel)
+    {
+        return sectionNamed(sel, s);
+    };
+
+    return std::any_of(list.begin(), list.end(), matches);
 }
 
-inline bool sectionSelected(const SectionIR &s, const RunOptions &o)
+inline bool sectionSelected(const SectionIR& s, const RunOptions& o)
 {
-    if (s.required) return true;
-    if (!o.selectionGiven) return !s.optional;
+    if (s.required)
+    {
+        return true;
+    }
+
+    if (!o.selectionGiven)
+    {
+        return !s.optional;
+    }
+
     return sectionNamedIn(o.selectedSections, s);
 }
 
 // Drops repeats: the first of each stays, in order.
-inline void removeDuplicates(std::vector<std::string> &l)
+inline void removeDuplicates(std::vector<std::string>& l)
 {
     std::set<std::string> seen;
-    std::erase_if(l, [&](const std::string &s) { return !seen.insert(s).second; });
+    const auto matches = [&](const std::string& s)
+    {
+        return !seen.insert(s).second;
+    };
+
+    std::erase_if(l, matches);
 }
 
-inline void dedupe(InstallLog *log)
+inline void dedupe(InstallLog* log)
 {
     std::set<std::tuple<std::string, std::string, std::string>> seen;
     InstallLog out;
-    for (const InstallLogEntry &e : *log)
-        if (seen.insert({e.kind, e.target, e.meta}).second) out.push_back(e);
+
+    for (const InstallLogEntry& e : *log)
+    {
+        if (seen.insert({ e.kind, e.target, e.meta }).second)
+        {
+            out.push_back(e);
+        }
+    }
+
     *log = std::move(out);
 }
 
 // Common wrap-up for both run kinds: maps the flow to a RunResult, rolls back, commits.
-inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOptions &opt, const std::string &failCallback)
+inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOptions& opt, const std::string& failCallback)
 {
     RunResult r;
     r.opsExecuted = m.opCounter;
@@ -71,19 +118,37 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
     r.errorFile = m.errorFile;
     r.errorLine = m.errorLine;
     std::vector<std::string> warnings = m.warnings;
-    if (const auto &used = m.env.inUse; used.size() == 1) warnings.push_back(used.front() + " is in use; the old copy will be removed after a restart");
-    else if (!used.empty()) warnings.push_back(std::to_string(used.size()) + " files are in use; their old copies will be removed after a restart");
+
+    if (const auto& used = m.env.inUse; used.size() == 1)
+    {
+        warnings.push_back(used.front() + " is in use; the old copy will be removed after a restart");
+    }
+    else if (!used.empty())
+    {
+        warnings.push_back(std::to_string(used.size()) +
+                           " files are in use; their old copies will be removed after a restart");
+    }
+
     std::string error = m.error;
-    if (flow == Flow::Crash) {
+
+    if (flow == Flow::Crash)
+    {
         r.warnings = warnings;
         r.crashed = true;
         r.error = "injected crash";
         return r;
     }
-    if (flow == Flow::Next || flow == Flow::Return || flow == Flow::Quit) {
+
+    if (flow == Flow::Next || flow == Flow::Return || flow == Flow::Quit)
+    {
         r.ok = true;
         r.quit = flow == Flow::Quit;
-        if (opt.commitOnSuccess) journal.commit();
+
+        if (opt.commitOnSuccess)
+        {
+            journal.commit();
+        }
+
         dedupe(&m.log);
         r.installLog = m.log;
         std::vector<std::string> followUps = m.env.followUps;
@@ -93,29 +158,43 @@ inline RunResult finish(Machine &m, Journal &journal, Flow flow, const RunOption
         r.error = error;
         return r;
     }
+
     r.cancelled = flow == Flow::Cancel;
-    if (opt.autoRollback) {
+
+    if (opt.autoRollback)
+    {
         r.rollback = journal.rollback();
         r.rolledBack = r.rollback.ok;
-        if (!failCallback.empty()) {
+
+        if (!failCallback.empty())
+        {
             const Flow f = m.runCallback(failCallback);
-            if (f == Flow::Fail) warnings.push_back(failCallback + " failed: " + m.error);
+            if (f == Flow::Fail)
+            {
+                warnings.push_back(failCallback + " failed: " + m.error);
+            }
         }
-        if (r.rollback.ok) journal.commit();
+
+        if (r.rollback.ok)
+        {
+            journal.commit();
+        }
+
         warnings.insert(warnings.end(), m.warnings.begin(), m.warnings.end());
         removeDuplicates(warnings);
     }
+
     r.warnings = warnings;
     r.error = flow == Flow::Cancel ? std::string("cancelled") : error;
     return r;
 }
 
-
 // Template Method: both run kinds share setup (host, journal, backup check, machine init), a kind-specific body
 // that drives the machine, and the common wrap-up in finish().
-class Session {
+class Session
+{
 public:
-    Session(const Program &program, const RunOptions &opt, const std::string &mode)
+    Session(const Program& program, const RunOptions& opt, const std::string& mode)
         : host(opt.host ? *opt.host : m_defaultHost),
           journal(opt.journalSink ? *opt.journalSink : m_memSink, defaultBackupDir(opt)),
           machine(program, opt, host, journal)
@@ -124,38 +203,38 @@ public:
     }
 
     // Returns false (with *err) when the run must not start.
-    bool prepare(const RunOptions &opt, std::string *err) { return backupDirOk(opt, err) && machine.resolveInstDir(err) && machine.applyPresets(err); }
+    bool prepare(const RunOptions& opt, std::string* err)
+    {
+        return backupDirOk(opt, err) && machine.resolveInstDir(err) && machine.applyPresets(err);
+    }
 
 private:
-    Host m_defaultHost;            // declared first: the members below borrow these
+    Host m_defaultHost; // declared first: the members below borrow these
     MemoryJournalSink m_memSink;
 
 public:
-    Host &host;
+    Host& host;
     Journal journal;
     Machine machine;
 };
 
 // Runs `body` on a prepared session and wraps up. `body` returns the final Flow.
 template <typename Body>
-RunResult runSession(const Program &program, const RunOptions &opt, const std::string &mode, const std::string &failCallback, Body body)
+RunResult runSession(const Program& program, const RunOptions& opt, const std::string& mode,
+                     const std::string& failCallback, Body body)
 {
     Session s(program, opt, mode);
+
     std::string err;
-    if (!s.prepare(opt, &err)) {
+    if (!s.prepare(opt, &err))
+    {
         RunResult r;
         r.error = err;
         return r;
     }
+
     const Flow flow = body(s);
     return finish(s.machine, s.journal, flow, opt, failCallback);
 }
-
-// Callback sequencing helper: the first non-Next flow wins, later steps are skipped.
-struct FlowChain {
-    Flow flow = Flow::Next;
-    bool ok() const { return flow == Flow::Next; }
-    void step(Flow f) { if (flow == Flow::Next) flow = f; }
-};
 
 } // namespace updraft::uds::internal

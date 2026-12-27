@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        LiveTimer.h                                                                         |
+// | Description: When a view asks the server again.                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/QtFleetClient.h"
 
@@ -6,23 +12,31 @@
 #include <QStringList>
 #include <QTimer>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 // When a view asks the server again. While the live channel is up: as soon as the server says that one of the view's
-// topics changed, and once in a while in case a hint was lost. Without it: at the interval, like a QTimer. A view may drop
-// a tick while its last answer is still on its way, so each hint brings a second one a moment later.
-class UPDRAFT_FLEET_UI_EXPORT LiveTimer : public QObject {
+// topics changed, and once in a while in case a hint was lost. Without it: at the interval, like a QTimer. A view may
+// drop a tick while its last answer is still on its way, so each hint brings a second one a moment later.
+class UPDRAFT_FLEET_UI_EXPORT LiveTimer : public QObject
+{
     Q_OBJECT
 public:
-    explicit LiveTimer(QtFleetClient *client, QObject *parent = nullptr);
+    explicit LiveTimer(QtFleetClient* client, QObject* parent = nullptr);
     ~LiveTimer() override;
+
     void setInterval(int ms) { m_interval = ms; }
-    void setSingleShot(bool on) { m_single = on; }   // it must be started again after each tick
-    void setTopics(const QStringList &topics);
+
+    void setSingleShot(bool on) { m_single = on; } // it must be started again after each tick
+
+    void setTopics(const QStringList& topics);
     void start();
     void stop();
+
     bool isActive() const { return m_on; }
-    // For a view whose answers are dear: between these two no hint makes it ask, and after an answer that took long it waits longer.
+
+    // For a view whose answers are dear: between these two no hint makes it ask, and after an answer that took long it
+    // waits longer.
     void asked();
     void answered();
 
@@ -41,12 +55,18 @@ private:
 
     QPointer<QtFleetClient> m_client;
     QStringList m_topics;
-    QTimer m_timer, m_soon;
-    QElapsedTimer m_last, m_asked;                   // m_asked: valid while an answer is on its way
+    QTimer m_timer;
+    QTimer m_soon;
+    // m_asked: valid while an answer is on its way
+    QElapsedTimer m_last;
+    QElapsedTimer m_asked;
     qint64 m_took = 0;
     quint64 m_watch = 0;
-    int m_interval = 3000, m_owed = 0;               // m_owed: ticks that hints still bring
-    bool m_single = false, m_on = false;
+    // m_owed: ticks that hints still bring
+    int m_interval = 3000;
+    int m_owed = 0;
+    bool m_single = false;
+    bool m_on = false;
 };
 
 } // namespace updraft::fleet_ui

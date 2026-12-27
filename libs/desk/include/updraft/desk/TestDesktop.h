@@ -1,6 +1,15 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TestDesktop.h                                                                       |
+// | Description: A made-up desktop for tests and measurements: it draws a moving pattern and writes  |
+// |              down the input it is given.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Desktop.h"
+#include "updraft/desk/HeldInput.h"
 #include "updraft/desk/LocalHold.h"
+#include "updraft/desk/Picture.h"
 
 #include <atomic>
 #include <mutex>
@@ -8,62 +17,94 @@
 #include <thread>
 #include <vector>
 
-namespace updraft::desk {
+namespace updraft::desk
+{
 
 // A made-up desktop for tests and measurements: it draws a moving pattern and writes down the input it is given. It
 // touches no real screen, mouse or keyboard.
-class UPDRAFT_DESK_EXPORT TestDesktop final : public Desktop {
+class UPDRAFT_DESK_EXPORT TestDesktop final : public Desktop
+{
 public:
     // What happens on it. The pattern moves everywhere at once; the others are what people do.
-    enum class Scene { Pattern, Still, Typing, Scrolling, Windows };
-    struct Options {
-        int width = 1920, height = 1080, displays = 1;
-        int fps = 60;
-        bool moving = true;        // false: one picture, then an idle screen
-        Scene scene = Scene::Pattern;
-        bool pointer = false;      // it has a mouse pointer, which goes where input puts it (not with the pattern)
+    enum class Scene
+    {
+        Pattern,
+        Still,
+        Typing,
+        Scrolling,
+        Windows
     };
-    struct Injected { InputEvent event; Clock::time_point at; };
+
+    struct Options
+    {
+        int width = 1920;
+        int height = 1080;
+        int displays = 1;
+        int fps = 60;
+        bool moving = true; // false: one picture, then an idle screen
+        Scene scene = Scene::Pattern;
+        bool pointer = false; // it has a mouse pointer, which goes where input puts it (not with the pattern)
+    };
+
+    struct Injected
+    {
+        InputEvent event;
+        Clock::time_point at;
+    };
 
     TestDesktop();
     explicit TestDesktop(Options o);
     ~TestDesktop() override;
 
     std::string backend() const override { return "test"; }
+
     Permissions permissions() override;
+
     SessionState sessionState() override { return m_session; }
-    bool open(Scope scope, std::string *err) override;
+
+    bool open(Scope scope, std::string* err) override;
     void close() override;
     std::vector<Display> displays() override;
-    bool startCapture(int display, int maxFps, FrameSink sink, std::string *err) override;
+    bool startCapture(int display, int maxFps, FrameSink sink, std::string* err) override;
     void stopCapture() override;
     bool pointerApart(PointerSink sink) override;
-    bool inject(const InputEvent &e, std::string *err) override;
+    bool inject(const InputEvent& e, std::string* err) override;
     void releaseAll() override;
+
     Clock::time_point lastLocalInput() override { return m_localInput; }
+
     LocalInput holdLocal(bool on) override;
     void onEnded(EndedFn f) override;
 
     // for tests
     void setPermissions(Permissions p);
+
     void setSession(SessionState s) { m_session = s; }
-    void movePointer(double x, double y, bool visible = true);   // as the person there does it
-    bool useLocally();                                          // the person moved their own mouse; false: it went nowhere
-    bool pressLocally(std::uint16_t usage, bool down);          // the same, of their keyboard
+
+    void movePointer(double x, double y, bool visible = true); // as the person there does it
+    bool useLocally();                                 // the person moved their own mouse; false: it went nowhere
+    bool pressLocally(std::uint16_t usage, bool down); // the same, of their keyboard
+
     void cannotHold() { m_canHold = false; }
+
     void refuseInput(bool refuse) { m_refuse = refuse; }
-    void refuseReleases(bool refuse) { m_keepsKeys = refuse; }  // as Windows does while UAC's prompt is up
-    void endFromSystem(const std::string &reason);              // as a portal closing its session does
+
+    void refuseReleases(bool refuse) { m_keepsKeys = refuse; } // as Windows does while UAC's prompt is up
+
+    void endFromSystem(const std::string& reason); // as a portal closing its session does
     std::vector<Injected> injected() const;
     bool holdsNothing() const;
+
     bool capturing() const { return m_capturing; }
+
     bool isOpen() const { return m_open; }
+
     static std::shared_ptr<Picture> pattern(int width, int height, int frame, int display);
-    static std::vector<Rect> changed(int width, int height, int frame);   // between frame - 1 and frame
+    static std::vector<Rect> changed(int width, int height, int frame); // between frame - 1 and frame
 
 private:
     void draw(int display, int fps, FrameSink sink);
-    void perform(int fps, const FrameSink &sink);               // a scene, with the pointer
+    void perform(int fps, const FrameSink& sink); // a scene, with the pointer
     Options m_opt;
     mutable std::mutex m_lock;
     Permissions m_permissions;
@@ -71,12 +112,25 @@ private:
     HeldInput m_held;
     LocalHold m_hold;
     EndedFn m_ended;
-    PointerSink m_pointerSink;     // set: the pointer is not in the pictures
-    Pointer m_pointer{true, 0.5, 0.5, nullptr};
+    PointerSink m_pointerSink; // set: the pointer is not in the pictures
+    Pointer m_pointer
+    {
+        true,
+        0.5,
+        0.5,
+        nullptr
+    };
     std::thread m_thread;
-    std::atomic<bool> m_capturing{false}, m_open{false}, m_refuse{false}, m_keepsKeys{false}, m_canHold{true};
-    std::atomic<SessionState> m_session{SessionState::Active};
-    std::atomic<Clock::time_point> m_localInput{Clock::time_point{}};
+    std::atomic<bool> m_capturing{ false };
+    std::atomic<bool> m_open{ false };
+    std::atomic<bool> m_refuse{ false };
+    std::atomic<bool> m_keepsKeys{ false };
+    std::atomic<bool> m_canHold{ true };
+    std::atomic<SessionState> m_session{ SessionState::Active };
+    std::atomic<Clock::time_point> m_localInput
+    {
+        Clock::time_point{}
+    };
 };
 
 } // namespace updraft::desk

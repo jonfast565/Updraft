@@ -1,11 +1,12 @@
-// Stands in for a service of Updraft in tst_own_parts: runs for as many milliseconds as the file "lasts" beside it says.
+// Stands in for a service of Updraft in tst_own_parts: runs for as many milliseconds as the file "lasts" beside it
+// says.
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <string>
 #include <thread>
 
-int main(int, char **argv)
+int main(int, char** argv)
 {
     const std::string self = argv[0];
     int ms = 0;

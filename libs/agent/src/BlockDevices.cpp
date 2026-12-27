@@ -7,97 +7,194 @@
 #include <filesystem>
 #include <system_error>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 namespace fs = std::filesystem;
 using base::Fs;
 
-namespace {
-constexpr int kMaxDepth = 12;   // far deeper than any real stack
+namespace
+{
+
+constexpr int kMaxDepth = 12; // far deeper than any real stack
 const std::string kBlock = "/sys/block";
+
 } // namespace
 
-std::vector<std::string> BlockDevices::list(const std::string &dir) const
+std::vector<std::string> BlockDevices::list(const std::string& dir) const
 {
     std::vector<std::string> out;
+
     std::error_code ec;
-    for (fs::directory_iterator it(Fs::path(m_root + dir), ec), end; !ec && it != end; it.increment(ec)) out.push_back(Fs::utf8(it->path().filename()));
-    std::sort(out.begin(), out.end());
+    for (fs::directory_iterator it(Fs::path(m_root + dir), ec), end; !ec && it != end; it.increment(ec))
+    {
+        out.push_back(Fs::utf8(it->path().filename()));
+    }
+
+    std::ranges::sort(out);
     return out;
 }
 
-std::string BlockDevices::line(const std::string &file) const
+std::string BlockDevices::line(const std::string& file) const
 {
     const auto text = Fs::readFile(m_root + file, 4096);
     return text ? base::Text::trimmed(*text) : std::string();
 }
 
-std::string BlockDevices::dirOf(const std::string &name, std::string *disk) const
+std::string BlockDevices::dirOf(const std::string& name, std::string* disk) const
 {
-    if (name.empty() || name.find('/') != std::string::npos || name.starts_with(".")) return {};
-    if (Fs::existsAny(m_root + kBlock + "/" + name)) return kBlock + "/" + name;
-    for (const std::string &d : list(kBlock)) {
+    if (name.empty() || name.find('/') != std::string::npos || name.starts_with("."))
+    {
+        return {};
+    }
+
+    if (Fs::existsAny(m_root + kBlock + "/" + name))
+    {
+        return kBlock + "/" + name;
+    }
+
+    for (const std::string& d : list(kBlock))
+    {
         const std::string part = kBlock + "/" + d + "/" + name;
-        if (!Fs::existsAny(m_root + part + "/partition")) continue;
-        if (disk) *disk = d;
+
+        if (!Fs::existsAny(m_root + part + "/partition"))
+        {
+            continue;
+        }
+
+        if (disk)
+        {
+            *disk = d;
+        }
+
         return part;
     }
+
     return {};
 }
 
-std::string BlockDevices::byNumber(const std::string &majorMinor) const
+std::string BlockDevices::byNumber(const std::string& majorMinor) const
 {
-    for (const std::string &d : list(kBlock)) {
+    for (const std::string& d : list(kBlock))
+    {
         const std::string dir = kBlock + "/" + d;
-        if (line(dir + "/dev") == majorMinor) return d;
-        for (const std::string &p : list(dir))
-            if (p.starts_with(d) && line(dir + "/" + p + "/dev") == majorMinor) return p;
+
+        if (line(dir + "/dev") == majorMinor)
+        {
+            return d;
+        }
+
+        for (const std::string& p : list(dir))
+        {
+            if (p.starts_with(d) && line(dir + "/" + p + "/dev") == majorMinor)
+            {
+                return p;
+            }
+        }
     }
+
     return {};
 }
 
-std::string BlockDevices::byPath(const std::string &source) const
+std::string BlockDevices::byPath(const std::string& source) const
 {
-    const std::string mapper = "/dev/mapper/", dev = "/dev/";
-    if (!source.starts_with(mapper)) return source.starts_with(dev) && !dirOf(source.substr(dev.size())).empty() ? source.substr(dev.size()) : std::string();
-    for (const std::string &d : list(kBlock)) if (line(kBlock + "/" + d + "/dm/name") == source.substr(mapper.size())) return d;
+    const std::string mapper = "/dev/mapper/";
+
+    const std::string dev = "/dev/";
+    if (!source.starts_with(mapper))
+    {
+        return source.starts_with(dev) && !dirOf(source.substr(dev.size())).empty() ? source.substr(dev.size())
+                                                                                    : std::string();
+    }
+
+    for (const std::string& d : list(kBlock))
+    {
+        if (line(kBlock + "/" + d + "/dm/name") == source.substr(mapper.size()))
+        {
+            return d;
+        }
+    }
+
     return {};
 }
 
-std::vector<std::string> BlockDevices::btrfsMembers(const std::string &name) const
+std::vector<std::string> BlockDevices::btrfsMembers(const std::string& name) const
 {
-    for (const std::string &volume : list("/sys/fs/btrfs")) {
+    for (const std::string& volume : list("/sys/fs/btrfs"))
+    {
         const std::vector<std::string> members = list("/sys/fs/btrfs/" + volume + "/devices");
-        if (std::find(members.begin(), members.end(), name) != members.end()) return members;
+        if (std::ranges::find(members, name) != members.end())
+        {
+            return members;
+        }
     }
+
     return {};
 }
 
-BlockDevices::Luks BlockDevices::all(const std::vector<std::string> &names, int depth) const
+BlockDevices::Luks BlockDevices::all(const std::vector<std::string>& names, int depth) const
 {
     Luks result = names.empty() ? Luks::Unknown : Luks::Yes;
-    for (const std::string &n : names) {
+
+    for (const std::string& n : names)
+    {
         const Luks one = luks(n, depth);
-        if (one == Luks::No) return Luks::No;
-        if (one == Luks::Unknown) result = Luks::Unknown;
+
+        if (one == Luks::No)
+        {
+            return Luks::No;
+        }
+
+        if (one == Luks::Unknown)
+        {
+            result = Luks::Unknown;
+        }
     }
+
     return result;
 }
 
 // A mapping that is not LUKS, or an array, is what lies under it. A virtual device (loop, ram, a network disk) says
 // nothing about where its data really is.
-BlockDevices::Luks BlockDevices::luks(const std::string &name, int depth) const
+BlockDevices::Luks BlockDevices::luks(const std::string& name, int depth) const
 {
     std::string disk;
     const std::string dir = dirOf(name, &disk);
-    if (dir.empty() || depth > kMaxDepth) return Luks::Unknown;
+
+    if (dir.empty() || depth > kMaxDepth)
+    {
+        return Luks::Unknown;
+    }
+
     const std::string uuid = line(dir + "/dm/uuid");
-    if (uuid.starts_with("CRYPT-LUKS")) return Luks::Yes;
-    if (uuid.starts_with("CRYPT-") && !uuid.starts_with("CRYPT-VERITY")) return Luks::Unknown;
-    if (const std::vector<std::string> below = list(dir + "/slaves"); !below.empty()) return all(below, depth + 1);
-    if (!disk.empty()) return luks(disk, depth + 1);
-    static const char *const kDisks[] = {"sd", "nvme", "vd", "hd", "xvd", "mmcblk"};
-    return std::any_of(std::begin(kDisks), std::end(kDisks), [&](const char *p) { return name.starts_with(p); }) ? Luks::No : Luks::Unknown;
+
+    if (uuid.starts_with("CRYPT-LUKS"))
+    {
+        return Luks::Yes;
+    }
+
+    if (uuid.starts_with("CRYPT-") && !uuid.starts_with("CRYPT-VERITY"))
+    {
+        return Luks::Unknown;
+    }
+
+    if (const std::vector<std::string> below = list(dir + "/slaves"); !below.empty())
+    {
+        return all(below, depth + 1);
+    }
+
+    if (!disk.empty())
+    {
+        return luks(disk, depth + 1);
+    }
+
+    static const char* const kDisks[] = { "sd", "nvme", "vd", "hd", "xvd", "mmcblk" };
+    const auto matches = [&](const char* p)
+    {
+        return name.starts_with(p);
+    };
+
+    return std::any_of(std::begin(kDisks), std::end(kDisks), matches) ? Luks::No : Luks::Unknown;
 }
 
 } // namespace updraft::agent

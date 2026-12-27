@@ -891,7 +891,7 @@ Two flags, both off by default:
 - **Start Menu, file associations and default apps** are tested against the sandbox (registry records, `.lnk`/`.desktop` files,
   `mimeapps.list`, a LaunchServices stand-in) on this Mac. The native Windows code (`IShellLink`, `SHChangeNotify`, the
   Default apps page, the `DefaultAssociationsConfiguration` policy) and the Windows and Linux native tests
-  (`tests/native/tst_native_win.cpp`, `tst_native_linux.cpp`) have **never been compiled or run**. The macOS native test
+  (`tests/native/TstNativeWin.cpp`, `TstNativeLinux.cpp`) have **never been compiled or run**. The macOS native test
   (`tst_native_mac`) skips unless `UPDRAFT_NATIVE_TESTS=1`, because it changes this Mac's default app for a made-up
   `.updrafttest` type (and restores it). Run by hand on macOS 27, it showed that macOS asks the user to confirm each change of
   default app, so it needs someone at the Mac to click.

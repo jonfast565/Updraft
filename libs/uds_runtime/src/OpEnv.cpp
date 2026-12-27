@@ -1,4 +1,6 @@
-#include "updraft/uds/OpApi.h"
+#include "updraft/uds/OpEnv.h"
+
+#include "updraft/uds/OpOutcome.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -8,76 +10,117 @@
 
 #include <algorithm>
 
-namespace updraft::uds {
+namespace updraft::uds
+{
 
 using base::Fs;
 
-bool OpEnv::isBusy(const std::string &p) const
+bool OpEnv::isBusy(const std::string& p) const
 {
     const std::string c = Fs::cleanPath(p);
-    for (const std::string &b : opt.fault.busyPaths)
-        if (Fs::cleanPath(b) == c) return true;
+    for (const std::string& b : opt.fault.busyPaths)
+    {
+        if (Fs::cleanPath(b) == c)
+        {
+            return true;
+        }
+    }
+
     return false;
 }
 
-std::string OpEnv::payloadDir() const { return opt.payloadDir; }
-
-bool OpEnv::insideInstDir(const std::string &p) const
+std::string OpEnv::payloadDir() const
 {
-    const auto plain = [this](const std::string &s) {
+    return opt.payloadDir;
+}
+
+bool OpEnv::insideInstDir(const std::string& p) const
+{
+    const auto plain = [this](const std::string& s)
+    {
         const std::string c = Fs::cleanPath(Strings::normalizePath(s));
         return os == "windows" ? base::Text::lower(c) : c;
     };
-    const std::string inst = plain(var("INSTDIR")), path = plain(p);
+
+    const std::string inst = plain(var("INSTDIR"));
+    const std::string path = plain(p);
     return !inst.empty() && (path == inst || path.starts_with(inst + '/'));
 }
 
-std::string OpEnv::asideName(const std::string &p)
+std::string OpEnv::asideName(const std::string& p)
 {
-    for (int n = 1;; ++n) {
+    for (int n = 1;; ++n)
+    {
         const std::string cand = p + ".updraft-old-" + std::to_string(n);
-        if (!Files::exists(cand)) return cand;
+        if (!Files::exists(cand))
+        {
+            return cand;
+        }
     }
 }
 
-void OpEnv::deferCleanup(const std::string &aside)
+void OpEnv::deferCleanup(const std::string& aside)
 {
     const std::string original = aside.substr(0, aside.rfind(".updraft-old-"));
-    if (!isBusy(aside) && !isBusy(original) && Files::removeFileOrLink(aside)) return;
+    if (!isBusy(aside) && !isBusy(original) && Files::removeFileOrLink(aside))
+    {
+        return;
+    }
+
     logInstall("pending_delete", aside);
     Files::deleteAtReboot(aside);
     setVar("REBOOT_REQUIRED", "1");
     inUse.push_back(aside);
 }
 
-std::string OpEnv::path(const std::string &p) const
+std::string OpEnv::path(const std::string& p) const
 {
     std::string n = Strings::normalizePath(p);
+
     const std::u16string u = base::Text::toUtf16(n);
     // absolute as QFileInfo judged it ('/' or a ":" resource path), or a drive letter
     const bool absolute = n.starts_with('/') || n.starts_with(':') || (u.size() > 1 && u[1] == u':');
-    if (!absolute) n = (outDir().empty() ? var("INSTDIR") : outDir()) + '/' + n;
+    if (!absolute)
+    {
+        n = (outDir().empty() ? var("INSTDIR") : outDir()) + '/' + n;
+    }
+
     return Fs::cleanPath(n);
 }
 
 void OpEnv::done()
 {
     journal.markDone(lastSeq);
-    for (const std::string &d : pendingDirs) logInstall("dir", d);
+
+    for (const std::string& d : pendingDirs)
+    {
+        logInstall("dir", d);
+    }
+
     pendingDirs.clear();
 }
 
-bool OpEnv::record(const std::string &op, const std::vector<std::string> &args, const Undo::List &undo, bool irreversible)
+bool OpEnv::record(const std::string& op, const std::vector<std::string>& args, const Undo::List& undo,
+                   bool irreversible)
 {
     pendingDirs.clear();
     lastSeq = journal.begin(op, args, undo, irreversible);
-    if (lastSeq == 0) {
+
+    if (lastSeq == 0)
+    {
         journalError = "cannot write the install journal";
         return false;
     }
+
     const int thisRow = rows++;
-    const bool crashHere = (opt.fault.crashAtRow >= 0 && opt.fault.crashAtRow == thisRow) || (opt.fault.crashAtOp == opIndex && opt.fault.crashBeforeExecute);
-    if (crashHere) crashed = true;
+    const bool crashHere = (opt.fault.crashAtRow >= 0 && opt.fault.crashAtRow == thisRow) ||
+                           (opt.fault.crashAtOp == opIndex && opt.fault.crashBeforeExecute);
+
+    if (crashHere)
+    {
+        crashed = true;
+    }
+
     return !crashHere;
 }
 
@@ -90,41 +133,79 @@ OpOutcome OpEnv::abortOutcome() const
     return o;
 }
 
-bool OpEnv::protectFile(const std::string &path, Undo::List *undo, std::string *err)
+bool OpEnv::protectFile(const std::string& path, Undo::List* undo, std::string* err)
 {
-    const auto fail = [&](const char *why) {
-        if (err) *err = path + why;
+    const auto fail = [&](const char* why)
+    {
+        if (err)
+        {
+            *err = path + why;
+        }
+
         return false;
     };
-    if (Files::isLink(path)) return fail(" is a symlink; refusing to overwrite");
-    if (Files::isDir(path)) return fail(" is a directory");
-    if (!Files::exists(path)) {
+
+    if (Files::isLink(path))
+    {
+        return fail(" is a symlink; refusing to overwrite");
+    }
+
+    if (Files::isDir(path))
+    {
+        return fail(" is a directory");
+    }
+
+    if (!Files::exists(path))
+    {
         undo->push_back(Undo::removeFile(path));
         return true;
     }
+
     const std::string backup = journal.newBackupPath(Files::fileName(path));
-    if (!Files::copyFileDurable(path, backup, err)) return false;
+
+    if (!Files::copyFileDurable(path, backup, err))
+    {
+        return false;
+    }
+
     undo->push_back(Undo::restoreFile(path, backup, Files::modeOf(path)));
     return true;
 }
 
-bool OpEnv::beginWrite(const std::string &op, const std::vector<std::string> &args, const std::string &path, bool *existed, OpOutcome *out)
+bool OpEnv::beginWrite(const std::string& op, const std::vector<std::string>& args, const std::string& path,
+                       bool* existed, OpOutcome* out)
 {
     Undo::List undo;
     std::vector<std::string> created;
     std::string err;
     addDirUndo(Files::folderOf(path), &undo, &created);
     *existed = Files::existsAny(path);
-    if (!protectFile(path, &undo, &err)) { *out = OpOutcome::fail(err); return false; }
-    if (!record(op, args, undo)) { *out = abortOutcome(); return false; }
+
+    if (!protectFile(path, &undo, &err))
+    {
+        *out = OpOutcome::fail(err);
+        return false;
+    }
+
+    if (!record(op, args, undo))
+    {
+        *out = abortOutcome();
+        return false;
+    }
+
     pendingDirs = created;
     return true;
 }
 
-void OpEnv::addDirUndo(const std::string &dir, Undo::List *undo, std::vector<std::string> *created) const
+void OpEnv::addDirUndo(const std::string& dir, Undo::List* undo, std::vector<std::string>* created) const
 {
-    for (const std::string &d : Files::missingDirs(dir)) {
-        if (std::find(created->begin(), created->end(), d) != created->end()) continue;
+    for (const std::string& d : Files::missingDirs(dir))
+    {
+        if (std::find(created->begin(), created->end(), d) != created->end())
+        {
+            continue;
+        }
+
         created->push_back(d);
         undo->push_back(Undo::removeDir(d));
     }

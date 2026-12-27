@@ -1,0 +1,178 @@
+#include "Printer.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/base/Version.h"
+#include "updraft/fleet/Condition.h"
+#include "updraft/fleet/FieldDef.h"
+#include "updraft/fleet/FieldType.h"
+#include "updraft/fleet/RuleParser.h"
+#include "updraft/fleet/RuleSchema.h"
+#include "updraft/fleet/Unit.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace updraft::fleet
+{
+
+std::string Printer::quantity(double base, const FieldDef& f)
+{
+    const std::vector<Unit>& units = f.type == FieldType::Size ? RuleSchema::sizeUnits() : RuleSchema::durationUnits();
+    const double baseFactor = RuleSchema::findUnit(f.type, f.baseUnit)->factor;
+    for (const bool wholeOnly : { true, false }) // prefer "90 s" to "1.5 m"
+    {
+        for (auto it = units.crbegin(); it != units.crend(); ++it)
+        {
+            const double q = base * baseFactor / it->factor;
+            const double step = wholeOnly ? 1 : 1000;
+            if (q >= 1 && std::abs(q * step - std::round(q * step)) < 1e-6 * step)
+            {
+                return plain(q) + " " + it->name;
+            }
+        }
+    }
+
+    return plain(base) + " " + f.baseUnit;
+}
+
+std::optional<std::string> Printer::value(FieldType t, const FieldDef& field, const base::Json& v)
+{
+    switch (t)
+    {
+    case FieldType::Package:
+    case FieldType::Text:
+        if (!v.isString())
+        {
+            return std::nullopt;
+        }
+
+        return quoted(v.asString());
+    case FieldType::Choice:
+        if (!v.isString() || std::find(field.choices.begin(), field.choices.end(), v.asString()) == field.choices.end())
+        {
+            return std::nullopt;
+        }
+
+        return quoted(v.asString());
+    case FieldType::Bool:
+        if (!v.isBool())
+        {
+            return std::nullopt;
+        }
+
+        return std::string(v.asBool() ? "true" : "false");
+    case FieldType::Version:
+        if (!v.isString() || !base::Version::parse(v.asString()))
+        {
+            return std::nullopt;
+        }
+
+        return v.asString();
+    case FieldType::Number:
+        if (!v.isNumber())
+        {
+            return std::nullopt;
+        }
+
+        return plain(v.asNumber());
+    case FieldType::Size:
+    case FieldType::Duration:
+        if (!v.isNumber())
+        {
+            return std::nullopt;
+        }
+
+        return quantity(v.asNumber(), field);
+    }
+
+    return std::nullopt;
+}
+
+std::optional<std::string> Printer::condition(const Condition& c)
+{
+    const std::string path = RuleSchema::pathFor(c.fact);
+
+    if (path.empty())
+    {
+        return std::nullopt;
+    }
+
+    const auto field = RuleSchema::resolve(path);
+
+    if (!field)
+    {
+        return std::nullopt;
+    }
+
+    if (c.op == RuleOp::Present)
+    {
+        return path + " exists";
+    }
+
+    if (c.op == RuleOp::Absent)
+    {
+        return path + " missing";
+    }
+
+    const FieldType t = field->field->type;
+    const std::string op = RuleSchema::opText(t, c.op);
+
+    if (op.empty())
+    {
+        return std::nullopt;
+    }
+
+    const auto v = value(t, *field->field, c.value);
+
+    if (!v)
+    {
+        return std::nullopt;
+    }
+
+    return path + " " + op + " " + *v;
+}
+
+std::optional<std::string> Printer::node(const base::Json& n, int parentPrec)
+{
+    const auto joinKids = [&](const char* key, const char* word, int prec) -> std::optional<std::string>
+    {
+        std::vector<std::string> parts;
+
+        for (const base::Json& k : n[key].array())
+        {
+            const auto s = node(k, prec + 1);
+
+            if (!s)
+            {
+                return std::nullopt;
+            }
+
+            parts.push_back(*s);
+        }
+
+        const std::string text = base::Text::join(parts, std::string(" ") + word + " ");
+        return prec < parentPrec ? "(" + text + ")" : text;
+    };
+
+    if (n.contains("any"))
+    {
+        return joinKids("any", "or", 0);
+    }
+
+    if (n.contains("all"))
+    {
+        return joinKids("all", "and", 1);
+    }
+
+    if (n.contains("not"))
+    {
+        const auto inner = node(n["not"], 2);
+        return inner ? std::optional<std::string>("not " + *inner) : std::nullopt;
+    }
+
+    const auto c = RuleParser::conditionFromJson(n);
+    return c ? condition(*c) : std::nullopt;
+}
+
+} // namespace updraft::fleet

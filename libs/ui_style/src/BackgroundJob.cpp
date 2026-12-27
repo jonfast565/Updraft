@@ -2,45 +2,91 @@
 
 #include <QMetaObject>
 
-namespace updraft::ui_style {
+namespace updraft::ui_style
+{
 
 BackgroundJob::~BackgroundJob()
 {
     cancel();
-    if (m_thread.joinable()) m_thread.join();
+
+    if (m_thread.joinable())
+    {
+        m_thread.join();
+    }
 }
 
 bool BackgroundJob::start(std::function<std::function<void()>()> work)
 {
-    if (m_running) return false;
-    if (m_thread.joinable()) m_thread.join();
+    if (m_running)
+    {
+        return false;
+    }
+
+    if (m_thread.joinable())
+    {
+        m_thread.join();
+    }
+
     m_running = true;
     m_state = State::Free;
-    m_thread = std::thread([this, work = std::move(work)] {
+    auto listener = [this, work = std::move(work)]
+    {
         std::function<void()> then = work();
-        QMetaObject::invokeMethod(this, [this, then = std::move(then)] { done(then); }, Qt::QueuedConnection);
-    });
+        auto l1 = [this, then = std::move(then)]
+        {
+            done(then);
+        };
+
+        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+    };
+
+    m_thread = std::thread(std::move(listener));
     return true;
 }
 
-void BackgroundJob::done(const std::function<void()> &then)
+void BackgroundJob::done(const std::function<void()>& then)
 {
     m_running = false;
-    if (!cancelled() && then) then();
+
+    if (!cancelled() && then)
+    {
+        then();
+    }
+
     emit finished();
 }
 
 bool BackgroundJob::commit()
 {
     State was = State::Free;
-    if (!m_state.compare_exchange_strong(was, State::Committed)) return was == State::Committed;
-    QMetaObject::invokeMethod(this, [this] { if (m_running) emit committed(); }, Qt::QueuedConnection);
+    if (!m_state.compare_exchange_strong(was, State::Committed))
+    {
+        return was == State::Committed;
+    }
+
+    const auto l1 = [this]
+    {
+        if (m_running)
+        {
+            emit committed();
+        }
+    };
+
+    QMetaObject::invokeMethod(this, l1, Qt::QueuedConnection);
     return true;
 }
 
-void BackgroundJob::say(const QString &what)
+void BackgroundJob::say(const QString& what)
 {
-    QMetaObject::invokeMethod(this, [this, what] { if (m_running) emit step(what); }, Qt::QueuedConnection);
+    auto l1 = [this, what]
+    {
+        if (m_running)
+        {
+            emit step(what);
+        }
+    };
+
+    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
 }
 
 } // namespace updraft::ui_style

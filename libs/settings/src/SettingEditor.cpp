@@ -7,207 +7,442 @@
 
 #include <algorithm>
 
-namespace updraft::settings {
+namespace updraft::settings
+{
 
 using base::Json;
 using base::Text;
 using Type = SettingsSchema::Type;
 
-SettingEditor::SettingEditor(const Entry &entry, const Json &now, SettingShape::For whom) : m_entry(&entry), m_shape(entry.type == Type::Object ? SettingShape::of(entry.path, whom) : nullptr), m_whom(whom)
+SettingEditor::SettingEditor(const Entry& entry, const Json& now, SettingShape::For whom)
+    : m_entry(&entry),
+      m_shape(entry.type == Type::Object ? SettingShape::of(entry.path, whom) : nullptr),
+      m_whom(whom)
 {
-    const auto *local = LocalSettings::find(entry.path);
+    const auto* local = LocalSettings::find(entry.path);
     m_secret = local && local->secret;
     m_set = m_secret && !now.isNull();
-    if (m_secret) return;
+
+    if (m_secret)
+    {
+        return;
+    }
+
     m_text = entry.type == Type::Number && now.integer() ? std::to_string(*now.integer()) : now.asString();
-    if (entry.type == Type::Flag && now.isBool()) m_option = now.asBool() ? 0 : 1;
-    if (entry.type == Type::Choice) {
+
+    if (entry.type == Type::Flag && now.isBool())
+    {
+        m_option = now.asBool() ? 0 : 1;
+    }
+
+    if (entry.type == Type::Choice)
+    {
         const auto all = options();
         const auto it = std::find(all.begin(), all.end(), now.asString());
         m_option = it == all.end() ? -1 : int(it - all.begin());
     }
-    if (entry.type == Type::Texts) for (const Json &one : now.array()) if (one.isString()) m_names.push_back(one.asString());
-    if (!m_shape) return;
-    if (m_shape->layout == SettingShape::One) m_items.push_back({m_next++, {}, now.isNull() ? m_shape->fresh : now, {}, now});
-    if (m_shape->layout == SettingShape::List) for (const Json &one : now.array()) m_items.push_back({m_next++, {}, one, {}, one});
-    if (m_shape->layout == SettingShape::Named) for (const auto &[name, one] : now.object()) m_items.push_back({m_next++, name, one, {}, one});
+
+    if (entry.type == Type::Texts)
+    {
+        for (const Json& one : now.array())
+        {
+            if (one.isString())
+            {
+                m_names.push_back(one.asString());
+            }
+        }
+    }
+
+    if (!m_shape)
+    {
+        return;
+    }
+
+    if (m_shape->layout == SettingShape::One)
+    {
+        m_items.push_back({ m_next++, {}, now.isNull() ? m_shape->fresh : now, {}, now });
+    }
+
+    if (m_shape->layout == SettingShape::List)
+    {
+        for (const Json& one : now.array())
+        {
+            m_items.push_back({ m_next++, {}, one, {}, one });
+        }
+    }
+
+    if (m_shape->layout == SettingShape::Named)
+    {
+        for (const auto& [name, one] : now.object())
+        {
+            m_items.push_back({ m_next++, name, one, {}, one });
+        }
+    }
+
     m_at = m_items.empty() ? 0 : m_items.front().id;
 }
 
 SettingEditor::Kind SettingEditor::kind() const
 {
-    if (!m_entry) return Kind::Options;
-    switch (m_entry->type) {
-    case Type::Flag:
-    case Type::Choice: return Kind::Options;
-    case Type::Number:
-    case Type::Text: return m_secret ? Kind::Secret : Kind::Text;
-    case Type::Texts: return Kind::Names;
-    case Type::Object: break;
+    if (!m_entry)
+    {
+        return Kind::Options;
     }
+
+    switch (m_entry->type)
+    {
+    case Type::Flag:
+    case Type::Choice:
+        return Kind::Options;
+    case Type::Number:
+    case Type::Text:
+        return m_secret ? Kind::Secret : Kind::Text;
+    case Type::Texts:
+        return Kind::Names;
+    case Type::Object:
+        break;
+    }
+
     return m_secret ? Kind::File : Kind::Parts;
 }
 
 std::string SettingEditor::hint() const
 {
-    if (!m_entry) return {};
+    if (!m_entry)
+    {
+        return {};
+    }
+
     const std::string more = SettingCheck::hint(m_entry->path, m_whom);
-    return m_entry->type == Type::Number && more.empty() ? std::to_string(m_entry->least) + " to " + std::to_string(m_entry->most) + "." : more;
+    return m_entry->type == Type::Number && more.empty()
+               ? std::to_string(m_entry->least) + " to " + std::to_string(m_entry->most) + "."
+               : more;
 }
 
 std::vector<std::string> SettingEditor::options() const
 {
-    if (!m_entry) return {};
-    if (m_entry->type == Type::Flag) return {"On", "Off"};
+    if (!m_entry)
+    {
+        return {};
+    }
+
+    if (m_entry->type == Type::Flag)
+    {
+        return { "On", "Off" };
+    }
+
     return m_entry->type == Type::Choice ? SettingCheck::choices(*m_entry, m_whom) : std::vector<std::string>();
 }
 
 std::vector<std::string> SettingEditor::optionWords() const
 {
     std::vector<std::string> words = options();
-    for (std::string &w : words) w = SettingWords::choice(m_entry->path, w);
+
+    for (std::string& w : words)
+    {
+        w = SettingWords::choice(m_entry->path, w);
+    }
+
     return words;
 }
 
 void SettingEditor::setOption(int option)
 {
-    if (option >= 0 && option < int(options().size())) m_option = option;
+    if (option >= 0 && option < int(options().size()))
+    {
+        m_option = option;
+    }
 }
 
-std::string SettingEditor::numberProblem(const std::string &text) const
+std::string SettingEditor::numberProblem(const std::string& text) const
 {
     std::int64_t n = 0;
-    return Text::toInt64(text, &n) && n >= m_entry->least && n <= m_entry->most ? std::string() : "A number from " + std::to_string(m_entry->least) + " to " + std::to_string(m_entry->most) + ".";
+    return Text::toInt64(text, &n) && n >= m_entry->least && n <= m_entry->most
+               ? std::string()
+               : "A number from " + std::to_string(m_entry->least) + " to " + std::to_string(m_entry->most) + ".";
 }
 
 std::string SettingEditor::problem() const
 {
     const std::string one = Text::trimmed(m_text);
-    if (!m_entry || (kind() != Kind::Text && kind() != Kind::Secret) || one.empty()) return {};
-    if (m_entry->type == Type::Number) return numberProblem(one);
-    if (!SettingsSchema::valueProblem(*m_entry, Json(one)).empty()) return "One line of at most " + std::to_string(m_entry->most) + " characters.";
+
+    if (!m_entry || (kind() != Kind::Text && kind() != Kind::Secret) || one.empty())
+    {
+        return {};
+    }
+
+    if (m_entry->type == Type::Number)
+    {
+        return numberProblem(one);
+    }
+
+    if (!SettingsSchema::valueProblem(*m_entry, Json(one)).empty())
+    {
+        return "One line of at most " + std::to_string(m_entry->most) + " characters.";
+    }
+
     return SettingCheck::text(m_entry->path, one, m_whom);
 }
 
 std::string SettingEditor::take(std::string_view file)
 {
     const auto o = Json::parse(file);
-    if (!o || !o->isObject() || o->size() == 0) return "That is no settings file of Updraft.";
+
+    if (!o || !o->isObject() || o->size() == 0)
+    {
+        return "That is no settings file of Updraft.";
+    }
+
     m_file = *o;
     return {};
 }
 
-// ---- entries and their fields
-
-const SettingEditor::Item *SettingEditor::current() const
+const SettingEditor::Item* SettingEditor::current() const
 {
-    const auto it = std::find_if(m_items.begin(), m_items.end(), [this](const Item &i) { return i.id == m_at; });
+    const auto hasId = [this](const Item& i)
+    {
+        return i.id == m_at;
+    };
+
+    const auto it = std::find_if(m_items.begin(), m_items.end(), hasId);
     return it == m_items.end() ? nullptr : &*it;
 }
 
-std::string SettingEditor::typed(const Item &i, const SettingPart &p)
+std::string SettingEditor::typed(const Item& i, const SettingPart& p)
 {
     const auto it = i.typed.find(p.key);
     return it == i.typed.end() ? p.read(i.value) : it->second;
 }
 
-std::string SettingEditor::title(const Item &i) const
+std::string SettingEditor::title(const Item& i) const
 {
     const std::string name = m_shape->layout == SettingShape::Named ? i.name : i.value["name"].asString();
     return name.empty() ? "New" : name;
 }
 
-std::string SettingEditor::nameProblem(const Item &i) const
+std::string SettingEditor::nameProblem(const Item& i) const
 {
-    if (!m_shape || m_shape->layout != SettingShape::Named || i.name.empty()) return {};
-    if (const std::string why = m_shape->nameProblem(i.name); !why.empty()) return why;
-    return std::count_if(m_items.begin(), m_items.end(), [&](const Item &o) { return o.name == i.name; }) > 1 ? "That name is there already." : "";
+    if (!m_shape || m_shape->layout != SettingShape::Named || i.name.empty())
+    {
+        return {};
+    }
+
+    if (const std::string why = m_shape->nameProblem(i.name); !why.empty())
+    {
+        return why;
+    }
+
+    const auto hasName = [&](const Item& o)
+    {
+        return o.name == i.name;
+    };
+
+    return std::count_if(m_items.begin(), m_items.end(), hasName) > 1 ? "That name is there already." : "";
 }
 
-std::string SettingEditor::itemProblem(const Item &i, bool missing) const
+std::string SettingEditor::itemProblem(const Item& i, bool missing) const
 {
-    if (const std::string why = nameProblem(i); !why.empty()) return "Name: " + why;
-    if (missing && m_shape->layout == SettingShape::Named && i.name.empty()) return "Fill in: Name";
-    for (const SettingPart &p : m_shape->parts) {
-        if (!has(i, p)) continue;
-        const std::string now = typed(i, p);
-        if (const std::string why = p.problem(now); !why.empty()) return p.label + ": " + why;
-        if (missing && p.needed && Text::trimmed(now).empty() && !p.isSet(i.value)) return "Fill in: " + p.label;
+    if (const std::string why = nameProblem(i); !why.empty())
+    {
+        return "Name: " + why;
     }
+
+    if (missing && m_shape->layout == SettingShape::Named && i.name.empty())
+    {
+        return "Fill in: Name";
+    }
+
+    for (const SettingPart& p : m_shape->parts)
+    {
+        if (!has(i, p))
+        {
+            continue;
+        }
+
+        const std::string now = typed(i, p);
+
+        if (const std::string why = p.problem(now); !why.empty())
+        {
+            return p.label + ": " + why;
+        }
+
+        if (missing && p.needed && Text::trimmed(now).empty() && !p.isSet(i.value))
+        {
+            return "Fill in: " + p.label;
+        }
+    }
+
     return {};
 }
 
 std::vector<SettingEditor::Row> SettingEditor::rows() const
 {
     std::vector<Row> out;
-    for (const Item &i : m_items) {
-        const std::string wrong = itemProblem(i, false), open = itemProblem(i, true);
-        out.push_back({i.id, title(i), !open.empty() ? open : m_shape->words(i.value), !wrong.empty() ? State::Wrong : open.empty() ? State::Good : State::Open});
+
+    for (const Item& i : m_items)
+    {
+        const std::string wrong = itemProblem(i, false);
+        const std::string open = itemProblem(i, true);
+        out.push_back(
+        {
+            i.id, title(i), !open.empty() ? open : m_shape->words(i.value),
+            !wrong.empty() ? State::Wrong
+            : open.empty() ? State::Good
+                           : State::Open
+        });
     }
+
     return out;
 }
 
 std::vector<SettingEditor::Field> SettingEditor::fields() const
 {
     std::vector<Field> out;
-    const Item *now = current();
-    if (!now) return out;
-    if (m_shape->layout == SettingShape::Named) out.push_back({kName, "Name", SettingPart::Text, now->name, nameProblem(*now), {}, {}});
-    for (const SettingPart &p : m_shape->parts) {
-        if (!has(*now, p)) continue;
+    const Item* now = current();
+
+    if (!now)
+    {
+        return out;
+    }
+
+    if (m_shape->layout == SettingShape::Named)
+    {
+        out.push_back({ kName, "Name", SettingPart::Text, now->name, nameProblem(*now), {}, {} });
+    }
+
+    for (const SettingPart& p : m_shape->parts)
+    {
+        if (!has(*now, p))
+        {
+            continue;
+        }
+
         const std::string text = typed(*now, p);
         std::int64_t choice = 0;
-        if (p.kind == SettingPart::Choice) Text::toInt64(text, &choice);
-        out.push_back({p.key.empty() ? kValue : p.key, p.label, p.kind, text, p.problem(text), p.hint, p.choices, int(choice), p.kind == SettingPart::Secret && p.isSet(now->value), p.file});
+
+        if (p.kind == SettingPart::Choice)
+        {
+            Text::toInt64(text, &choice);
+        }
+
+        out.push_back(
+        {
+            p.key.empty() ? kValue : p.key, p.label, p.kind, text, p.problem(text), p.hint, p.choices, int(choice),
+            p.kind == SettingPart::Secret && p.isSet(now->value), p.file
+        });
     }
+
     return out;
 }
 
-bool SettingEditor::setPart(const std::string &key, const std::string &text)
+bool SettingEditor::setPart(const std::string& key, const std::string& text)
 {
-    Item *i = current();
-    if (!i) return false;
-    if (key == kName) {
+    Item* i = current();
+
+    if (!i)
+    {
+        return false;
+    }
+
+    if (key == kName)
+    {
         const std::string name = Text::trimmed(text);
         const bool other = name != i->name;
         i->name = name;
         return other;
     }
+
     const std::string of = key == kValue ? "" : key;
-    const auto p = std::find_if(m_shape->parts.begin(), m_shape->parts.end(), [&](const SettingPart &one) { return one.key == of && has(*i, one); });
-    if (p == m_shape->parts.end() || typed(*i, *p) == text) return false;
-    if (p->pick) i->typed.clear();                                            // other fields from here on
-    else i->typed[of] = text;
-    if (p->kind == SettingPart::Secret && Text::trimmed(text).empty()) SettingsSchema::set(&i->value, of, SettingsSchema::at(i->was, of));   // typed and deleted: as it was
-    else p->write(&i->value, text);
+    const auto matches = [&](const SettingPart& one)
+    {
+        return one.key == of && has(*i, one);
+    };
+
+    const auto p = std::find_if(m_shape->parts.begin(), m_shape->parts.end(), matches);
+
+    if (p == m_shape->parts.end() || typed(*i, *p) == text)
+    {
+        return false;
+    }
+
+    if (p->pick)
+    {
+        i->typed.clear(); // other fields from here on
+    }
+    else
+    {
+        i->typed[of] = text;
+    }
+
+    if (p->kind == SettingPart::Secret && Text::trimmed(text).empty())
+    {
+        SettingsSchema::set(&i->value, of, SettingsSchema::at(i->was, of)); // typed and deleted: as it was
+    }
+    else
+    {
+        p->write(&i->value, text);
+    }
+
     return true;
 }
 
-bool SettingEditor::setDay(const std::string &key, const std::string &day, bool on)
+bool SettingEditor::setDay(const std::string& key, const std::string& day, bool on)
 {
     const auto all = fields();
-    const auto f = std::find_if(all.begin(), all.end(), [&](const Field &one) { return one.key == key; });
-    if (f == all.end()) return false;
+    const auto hasKey = [&](const Field& one)
+    {
+        return one.key == key;
+    };
+
+    const auto f = std::find_if(all.begin(), all.end(), hasKey);
+
+    if (f == all.end())
+    {
+        return false;
+    }
+
     const auto now = Text::split(f->text, ' ');
     std::vector<std::string> next;
-    for (const char *d : {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}) if (d == day ? on : std::find(now.begin(), now.end(), d) != now.end()) next.emplace_back(d);
+
+    for (const char* d : { "mon", "tue", "wed", "thu", "fri", "sat", "sun" })
+    {
+        if (d == day ? on : std::find(now.begin(), now.end(), d) != now.end())
+        {
+            next.emplace_back(d);
+        }
+    }
+
     return setPart(key, Text::join(next, " "));
 }
 
-std::string SettingEditor::whyNotAdd() const { return listed() && m_shape->most > 0 && int(m_items.size()) >= m_shape->most ? "At most " + std::to_string(m_shape->most) + "." : std::string(); }
+std::string SettingEditor::whyNotAdd() const
+{
+    return listed() && m_shape->most > 0 && int(m_items.size()) >= m_shape->most
+               ? "At most " + std::to_string(m_shape->most) + "."
+               : std::string();
+}
 
 bool SettingEditor::add()
 {
-    if (!listed() || !whyNotAdd().empty()) return false;
-    m_items.push_back({m_next, {}, m_shape->fresh, {}, {}});
+    if (!listed() || !whyNotAdd().empty())
+    {
+        return false;
+    }
+
+    m_items.push_back({ m_next, {}, m_shape->fresh, {}, {} });
     m_at = m_next++;
     return true;
 }
 
 bool SettingEditor::remove()
 {
-    const Item *now = current();
-    if (!listed() || !now) return false;
+    const Item* now = current();
+
+    if (!listed() || !now)
+    {
+        return false;
+    }
+
     const auto row = std::size_t(now - m_items.data());
     m_items.erase(m_items.begin() + std::ptrdiff_t(row));
     m_at = m_items.empty() ? 0 : m_items[std::min(row, m_items.size() - 1)].id;
@@ -216,64 +451,155 @@ bool SettingEditor::remove()
 
 std::string SettingEditor::kept() const
 {
-    const Item *now = current();
-    if (!now || !now->value.isObject()) return {};
+    const Item* now = current();
+
+    if (!now || !now->value.isObject())
+    {
+        return {};
+    }
+
     std::vector<std::string> more;
-    for (const auto &[key, value] : now->value.object())
-        if (std::none_of(m_shape->parts.begin(), m_shape->parts.end(), [&](const SettingPart &p) { return p.key == key || p.key.starts_with(key + '.'); })) more.push_back(key);
+
+    for (const auto& [key, value] : now->value.object())
+    {
+        const auto matches = [&](const SettingPart& p)
+        {
+            return p.key == key || p.key.starts_with(key + '.');
+        };
+
+        if (std::none_of(m_shape->parts.begin(), m_shape->parts.end(), matches))
+        {
+            more.push_back(key);
+        }
+    }
+
     return Text::join(more, ", ");
 }
 
-// ---- the value
-
 Json SettingEditor::items() const
 {
-    if (!m_shape || (!listed() && m_items.empty())) return {};
-    if (m_shape->layout == SettingShape::One) return m_items.front().value;
-    if (m_shape->layout == SettingShape::List) {
+    if (!m_shape || (!listed() && m_items.empty()))
+    {
+        return {};
+    }
+
+    if (m_shape->layout == SettingShape::One)
+    {
+        return m_items.front().value;
+    }
+
+    if (m_shape->layout == SettingShape::List)
+    {
         Json all = Json::Array{};
-        for (const Item &i : m_items) all.push(i.value);
+
+        for (const Item& i : m_items)
+        {
+            all.push(i.value);
+        }
+
         return all;
     }
+
     Json::Object all;
-    for (const Item &i : m_items) all[i.name] = i.value;
+
+    for (const Item& i : m_items)
+    {
+        all[i.name] = i.value;
+    }
+
     return Json(std::move(all));
 }
 
 Json SettingEditor::built() const
 {
-    if (!m_entry) return {};
+    if (!m_entry)
+    {
+        return {};
+    }
+
     const std::string one = Text::trimmed(m_text);
     std::int64_t n = 0;
-    switch (m_entry->type) {
-    case Type::Flag: return m_option < 0 ? Json() : Json(m_option == 0);
-    case Type::Choice: return m_option < 0 ? Json() : Json(options()[std::size_t(m_option)]);
-    case Type::Number: return Text::toInt64(one, &n) ? Json(n) : Json();
-    case Type::Text: return one.empty() ? Json() : Json(one);
-    case Type::Texts: {
+    switch (m_entry->type)
+    {
+    case Type::Flag:
+        return m_option < 0 ? Json() : Json(m_option == 0);
+    case Type::Choice:
+        return m_option < 0 ? Json() : Json(options()[std::size_t(m_option)]);
+    case Type::Number:
+        return Text::toInt64(one, &n) ? Json(n) : Json();
+    case Type::Text:
+        return one.empty() ? Json() : Json(one);
+    case Type::Texts:
+    {
         Json all = Json::Array{};
-        for (const std::string &name : m_names) all.push(name);
+
+        for (const std::string& name : m_names)
+        {
+            all.push(name);
+        }
+
         return all;
     }
-    case Type::Object: break;
+    case Type::Object:
+        break;
     }
+
     return m_secret ? m_file : items();
 }
 
 std::string SettingEditor::whyNot() const
 {
-    if (!m_entry) return "Choose a setting.";
+    if (!m_entry)
+    {
+        return "Choose a setting.";
+    }
+
     const Kind k = kind();
-    if (k == Kind::Options && m_option < 0) return "Choose one.";
-    if ((k == Kind::Text || k == Kind::Secret) && Text::trimmed(m_text).empty()) return "Fill it in.";
-    if (k == Kind::File && m_file.isNull()) return "Choose a file.";
-    if (const std::string why = problem(); !why.empty()) return why;
-    if (m_shape) for (const Item &i : m_items) if (const std::string why = itemProblem(i, true); !why.empty()) return listed() ? title(i) + ". " + why : why;
+
+    if (k == Kind::Options && m_option < 0)
+    {
+        return "Choose one.";
+    }
+
+    if ((k == Kind::Text || k == Kind::Secret) && Text::trimmed(m_text).empty())
+    {
+        return "Fill it in.";
+    }
+
+    if (k == Kind::File && m_file.isNull())
+    {
+        return "Choose a file.";
+    }
+
+    if (const std::string why = problem(); !why.empty())
+    {
+        return why;
+    }
+
+    if (m_shape)
+    {
+        for (const Item& i : m_items)
+        {
+            if (const std::string why = itemProblem(i, true); !why.empty())
+            {
+                return listed() ? title(i) + ". " + why : why;
+            }
+        }
+    }
+
     const Json v = built();
-    if (!SettingsSchema::valueProblem(*m_entry, v).empty()) return "It would not be taken like this.";
+
+    if (!SettingsSchema::valueProblem(*m_entry, v).empty())
+    {
+        return "It would not be taken like this.";
+    }
+
     return SettingCheck::value(m_entry->path, v, m_whom);
 }
 
-Json SettingEditor::value() const { return whyNot().empty() ? built() : Json(); }
+Json SettingEditor::value() const
+{
+    return whyNot().empty() ? built() : Json();
+}
 
 } // namespace updraft::settings

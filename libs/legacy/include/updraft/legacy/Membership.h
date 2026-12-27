@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Membership.h                                                                        |
+// | Description: This computer as a member of its fleet: joining with a code, reports, the settings  |
+// |              the fleet made for it, and its next key.                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/legacy/Commands.h"
@@ -12,59 +19,92 @@
 #include <optional>
 #include <string>
 
-namespace updraft::legacy {
+namespace updraft::legacy
+{
 
-// This computer as a member of its fleet: joining with a code, reports, the settings the fleet made for it, and its next key. All of it goes
-// through SealedPost to the server's port for old clients. The key is worked out, never made from random numbers of this computer:
-// the first one from the code's secret half, the next ones from the one before and random bytes of the server.
-class UPDRAFT_LEGACY_EXPORT Membership {
+// This computer as a member of its fleet: joining with a code, reports, the settings the fleet made for it, and its
+// next key. All of it goes through SealedPost to the server's port for old clients. The key is worked out, never made
+// from random numbers of this computer: the first one from the code's secret half, the next ones from the one before
+// and random bytes of the server.
+class UPDRAFT_LEGACY_EXPORT Membership
+{
 public:
     using Json = base::Json;
-    using Save = std::function<bool(std::string *why)>;
+    using Save = std::function<bool(std::string* why)>;
 
     // `machine`: what the fleet calls this computer.
-    Membership(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, Save save)
-        : m_host(host), m_config(config), m_state(state), m_trust(trust), m_machine(std::move(machine)), m_save(std::move(save)) {}
+    Membership(Host& host, const Config& config, State& state, const Trust& trust, std::string machine, Save save)
+        : m_host(host),
+          m_config(config),
+          m_state(state),
+          m_trust(trust),
+          m_machine(std::move(machine)),
+          m_save(std::move(save))
+    {}
 
-    // Says what is new here and takes what the fleet decided. "" or why it did not work; `newSettings`: some came that have to be read.
+    // Says what is new here and takes what the fleet decided. "" or why it did not work; `newSettings`: some came that
+    // have to be read.
     // `about`: records about this computer as it is now, sent when they changed and once a day.
-    // `commands`: sends what they gave back, and hands over new ones, unless `take` is off or there are new settings to read first.
-    std::string talk(const Json &about, Commands &commands, bool take, bool *newSettings);
+    // `commands`: sends what they gave back, and hands over new ones, unless `take` is off or there are new settings to
+    // read first.
+    std::string talk(const Json& about, Commands& commands, bool take, bool* newSettings);
 
-    // One request to the machine's side of a session at the server's relay, whose ticket came with the command (Desk::Relay).
-    std::string relay(const std::string &session, const Json &body, int *status, Json *answer);
-    std::string ticket(const std::string &session) const { return m_tickets[session].asString(); }
+    // One request to the machine's side of a session at the server's relay, whose ticket came with the command
+    // (Desk::Relay).
+    std::string relay(const std::string& session, const Json& body, int* status, Json* answer);
 
-    std::int64_t signing() const { return m_signing; }              // seconds the last signature took
+    std::string ticket(const std::string& session) const { return m_tickets[session].asString(); }
 
-    static std::string dropCode(Host &host, const std::string &folder);   // takes the code out of config.jsn: "" or why not
-    bool reached() const { return m_reached; }                            // the server answered the last talk(), so the settings in force work
+    std::int64_t signing() const { return m_signing; } // seconds the last signature took
+
+    static std::string dropCode(Host& host,
+                                const std::string& folder); // takes the code out of config.jsn: "" or why not
+
+    bool reached() const { return m_reached; } // the server answered the last talk(), so the settings in force work
 
 private:
-    std::string findServer();
-    std::string ask(const std::string &path, const Json &body, SealedPost::Answer *out);   // and remembers what the next one needs
-    std::string post(const std::string &path, const Json &body, SealedPost::Answer *out);
-    const std::string &sharedWith(const std::string &mySecret);     // Crypto::agree with the server, worked out once for each key
-    std::string join();
-    std::string renew(const std::string &random);
-    std::string send(std::vector<Json> &records);                   // in several requests; those that got there are taken out
-    std::string say(const Json &body, SealedPost::Answer *out);     // a report; once more when this computer's counter was behind
-    bool settings(const Json &answer);                              // true = there are new ones
-    void heard(const Json &answer);                                 // the rules this computer fails, and what became of requests for help
-    std::string authorization(const std::string &path, const std::string &body);
-    std::string save() const { std::string why; m_save(&why); return why; }
+    static Address place(const Config& c);
 
-    Host &m_host;
-    const Config &m_config;
-    State &m_state;
-    const Trust &m_trust;
+    std::string findServer();
+    std::string ask(const std::string& path, const Json& body,
+                    SealedPost::Answer* out); // and remembers what the next one needs
+    std::string post(const std::string& path, const Json& body, SealedPost::Answer* out);
+    const std::string&
+    sharedWith(const std::string& mySecret); // Crypto::agree with the server, worked out once for each key
+    std::string join();
+    std::string renew(const std::string& random);
+    std::string send(std::vector<Json>& records); // in several requests; those that got there are taken out
+    std::string say(const Json& body,
+                    SealedPost::Answer* out); // a report; once more when this computer's counter was behind
+    bool settings(const Json& answer);        // true = there are new ones
+    void heard(const Json& answer);           // the rules this computer fails, and what became of requests for help
+    std::string authorization(const std::string& path, const std::string& body);
+
+    std::string save() const
+    {
+        std::string why;
+        m_save(&why);
+        return why;
+    }
+
+    Host& m_host;
+    const Config& m_config;
+    State& m_state;
+    const Trust& m_trust;
     std::string m_machine;
     Save m_save;
-    std::string m_server;              // its key
-    struct { std::string mine, server, key; } m_shared;
+    std::string m_server; // its key
+
+    struct
+    {
+        std::string mine;
+        std::string server;
+        std::string key;
+    } m_shared;
+
     std::int64_t m_signing = 0;
     bool m_reached = false;
-    Json m_tickets;                    // of the last answer, by session
+    Json m_tickets; // of the last answer, by session
 };
 
 } // namespace updraft::legacy

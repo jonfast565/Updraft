@@ -9,36 +9,64 @@
 #include <utility>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 using base::Fs;
 using base::Text;
 
-namespace {
-constexpr std::size_t kMostText = 1024 * 1024, kMostRule = 1000;
+namespace
+{
+
+constexpr std::size_t kMostText = 1024 * 1024;
+constexpr std::size_t kMostRule = 1000;
 constexpr int kDeepest = 4;
 
-bool startsWord(const std::string &s, std::string_view word) { return s.starts_with(word) && s.size() > word.size() && (s[word.size()] == ' ' || s[word.size()] == '\t'); }
-
-// A '#' starts a comment, unless a number follows: that is a user by number.
-std::string withoutComment(const std::string &s)
-{
-    for (std::size_t at = s.find('#'); at != std::string::npos; at = s.find('#', at + 1))
-        if (at + 1 >= s.size() || s[at + 1] < '0' || s[at + 1] > '9') return s.substr(0, at);
-    return s;
-}
 } // namespace
 
-SudoRules SudoRules::load(const std::string &root)
+bool SudoRules::startsWord(const std::string& s, std::string_view word)
+{
+    return s.starts_with(word) && s.size() > word.size() && (s[word.size()] == ' ' || s[word.size()] == '\t');
+}
+
+// A '#' starts a comment, unless a number follows: that is a user by number.
+std::string SudoRules::withoutComment(const std::string& s)
+{
+    for (std::size_t at = s.find('#'); at != std::string::npos; at = s.find('#', at + 1))
+    {
+        if (at + 1 >= s.size() || s[at + 1] < '0' || s[at + 1] > '9')
+        {
+            return s.substr(0, at);
+        }
+    }
+
+    return s;
+}
+
+SudoRules SudoRules::load(const std::string& root)
 {
     SudoRules r;
-    if (Fs::existsAny(root + "/etc/doas.conf") || Fs::existsAny(root + "/etc/doas.d")) r.m_allUnclear = true;   // another program that does the same
-    if (Fs::existsAny(root + "/etc/sudoers")) r.file(root, "/etc/sudoers", 0);
-    // rules may come from a directory as well
-    for (const std::string &l : Text::split(Fs::readFile(root + "/etc/nsswitch.conf", kMostText).value_or(""), '\n')) {
-        const std::string t = Text::trimmed(withoutComment(l));
-        if (t.starts_with("sudoers:") && Text::trimmed(t.substr(8)) != "files") r.m_allUnclear = true;
+
+    if (Fs::existsAny(root + "/etc/doas.conf") || Fs::existsAny(root + "/etc/doas.d"))
+    {
+        r.m_allUnclear = true; // another program that does the same
     }
+
+    if (Fs::existsAny(root + "/etc/sudoers"))
+    {
+        r.file(root, "/etc/sudoers", 0);
+    }
+
+    // rules may come from a directory as well
+    for (const std::string& l : Text::split(Fs::readFile(root + "/etc/nsswitch.conf", kMostText).value_or(""), '\n'))
+    {
+        const std::string t = Text::trimmed(withoutComment(l));
+        if (t.starts_with("sudoers:") && Text::trimmed(t.substr(8)) != "files")
+        {
+            r.m_allUnclear = true;
+        }
+    }
+
     return r;
 }
 
@@ -49,55 +77,141 @@ SudoRules SudoRules::parse(std::string_view text)
     return r;
 }
 
-void SudoRules::file(const std::string &root, const std::string &path, int depth)
+void SudoRules::file(const std::string& root, const std::string& path, int depth)
 {
     const auto text = Fs::readFile(root + path, kMostText);
-    if (!text || depth > kDeepest) { m_allUnclear = true; return; }
+
+    if (!text || depth > kDeepest)
+    {
+        m_allUnclear = true;
+        return;
+    }
+
     line(root, *text, depth);
 }
 
-void SudoRules::line(const std::string &root, std::string_view text, int depth)
+void SudoRules::line(const std::string& root, std::string_view text, int depth)
 {
     std::string joined;
-    for (const std::string &raw : Text::split(std::string(text), '\n')) {
+
+    for (const std::string& raw : Text::split(std::string(text), '\n'))
+    {
         joined += raw;
-        if (joined.ends_with('\\')) { joined.pop_back(); continue; }
+
+        if (joined.ends_with('\\'))
+        {
+            joined.pop_back();
+            continue;
+        }
+
         const std::string l = Text::trimmed(std::exchange(joined, {}));
         const bool folder = startsWord(l, "#includedir") || startsWord(l, "@includedir");
-        if (!folder && !startsWord(l, "#include") && !startsWord(l, "@include")) { rule(Text::trimmed(withoutComment(l))); continue; }
-        const std::string path = Text::trimmed(l.substr(folder ? 11 : 8));
-        if (!path.starts_with('/') || path.find_first_of("%\"\\ ") != std::string::npos) { m_allUnclear = true; continue; }
-        if (!folder) { file(root, path, depth + 1); continue; }
-        std::error_code ec;
-        for (const auto &e : std::filesystem::directory_iterator(Fs::path(root + path), ec)) {
-            const std::string name = Fs::utf8(e.path().filename());
-            if (name.find('.') == std::string::npos && !name.ends_with('~')) file(root, path + "/" + name, depth + 1);   // sudo skips the others too
+
+        if (!folder && !startsWord(l, "#include") && !startsWord(l, "@include"))
+        {
+            rule(Text::trimmed(withoutComment(l)));
+            continue;
         }
-        if (ec && ec != std::errc::no_such_file_or_directory) m_allUnclear = true;
+
+        const std::string path = Text::trimmed(l.substr(folder ? 11 : 8));
+
+        if (!path.starts_with('/') || path.find_first_of("%\"\\ ") != std::string::npos)
+        {
+            m_allUnclear = true;
+            continue;
+        }
+
+        if (!folder)
+        {
+            file(root, path, depth + 1);
+            continue;
+        }
+
+        std::error_code ec;
+
+        for (const auto& e : std::filesystem::directory_iterator(Fs::path(root + path), ec))
+        {
+            const std::string name = Fs::utf8(e.path().filename());
+            if (name.find('.') == std::string::npos && !name.ends_with('~'))
+            {
+                file(root, path + "/" + name, depth + 1); // sudo skips the others too
+            }
+        }
+
+        if (ec && ec != std::errc::no_such_file_or_directory)
+        {
+            m_allUnclear = true;
+        }
     }
-    if (!Text::trimmed(joined).empty()) m_allUnclear = true;   // it ends in the middle of a rule
+
+    if (!Text::trimmed(joined).empty())
+    {
+        m_allUnclear = true; // it ends in the middle of a rule
+    }
 }
 
-void SudoRules::rule(const std::string &text)
+void SudoRules::rule(const std::string& text)
 {
-    if (text.empty() || text.starts_with("Defaults")) return;
-    for (const char *alias : {"User_Alias", "Runas_Alias", "Host_Alias", "Cmnd_Alias", "Cmd_Alias"}) if (startsWord(text, alias)) return;   // who uses one is unclear below
-    static const std::regex everything(R"(^(%?[A-Za-z_][A-Za-z0-9_.-]*\$?)\s+ALL\s*=\s*(\(\s*(ALL|root)\s*(:\s*(ALL|root)\s*)?\)\s*)?((NOPASSWD|PASSWD|SETENV|NOSETENV|LOG_OUTPUT|NOLOG_OUTPUT)\s*:\s*)*ALL$)");
-    static const std::regex about(R"(^(%?[a-z_][A-Za-z0-9_.-]*\$?)\s+[^,\s])");   // an alias starts with a capital
+    if (text.empty() || text.starts_with("Defaults"))
+    {
+        return;
+    }
+
+    for (const char* alias : { "User_Alias", "Runas_Alias", "Host_Alias", "Cmnd_Alias", "Cmd_Alias" })
+    {
+        if (startsWord(text, alias))
+        {
+            return; // who uses one is unclear below
+        }
+    }
+
+    static const std::regex everything(
+        R"(^(%?[A-Za-z_][A-Za-z0-9_.-]*\$?)\s+ALL\s*=\s*(\(\s*(ALL|root)\s*(:\s*(ALL|root)\s*)?\)\s*)?((NOPASSWD|PASSWD|SETENV|NOSETENV|LOG_OUTPUT|NOLOG_OUTPUT)\s*:\s*)*ALL$)");
+    static const std::regex about(R"(^(%?[a-z_][A-Za-z0-9_.-]*\$?)\s+[^,\s])"); // an alias starts with a capital
     std::smatch m;
-    if (text.size() > kMostRule) { m_allUnclear = true; return; }   // std::regex recurses with the length
-    const bool known = std::regex_search(text, m, about) && text.find('=') != std::string::npos && Text::trimmed(text.substr(std::size_t(m.length(1)), text.find('=') - std::size_t(m.length(1)))).find(',') != 0;
-    if (!known) { m_allUnclear = true; return; }
+
+    if (text.size() > kMostRule)
+    {
+        m_allUnclear = true;
+        return;
+    } // std::regex recurses with the length
+
+    const bool known =
+        std::regex_search(text, m, about) && text.find('=') != std::string::npos &&
+        Text::trimmed(text.substr(std::size_t(m.length(1)), text.find('=') - std::size_t(m.length(1)))).find(',') != 0;
+    if (!known)
+    {
+        m_allUnclear = true;
+        return;
+    }
+
     const std::string who = m[1].str();
-    if (text.find('!') != std::string::npos) m_denied.insert(who);
-    else if (std::regex_match(text, everything)) m_full.insert(who);
-    else m_unclear.insert(who);
+    if (text.find('!') != std::string::npos)
+    {
+        m_denied.insert(who);
+    }
+    else if (std::regex_match(text, everything))
+    {
+        m_full.insert(who);
+    }
+    else
+    {
+        m_unclear.insert(who);
+    }
 }
 
-SudoRules::May SudoRules::of(const std::string &subject) const
+SudoRules::May SudoRules::of(const std::string& subject) const
 {
-    if (m_denied.contains(subject)) return May::Unclear;
-    if (m_full.contains(subject)) return May::Yes;
+    if (m_denied.contains(subject))
+    {
+        return May::Unclear;
+    }
+
+    if (m_full.contains(subject))
+    {
+        return May::Yes;
+    }
+
     return m_unclear.contains(subject) ? May::Unclear : May::No;
 }
 

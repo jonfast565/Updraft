@@ -3,7 +3,9 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/Certificate.h"
+#include "updraft/db/Transaction.h"
 #include "updraft/model/EnrolCode.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <algorithm>
 
@@ -16,271 +18,580 @@ using updraft::base::Text;
 using updraft::base::Time;
 using updraft::certs::Certificate;
 
-namespace {
-constexpr const char *kColumns = "machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger";
-constexpr std::size_t kMaxVouch = 8192, kMaxCertificate = 8192, kMaxLabel = 60;
+namespace
+{
 
-MachineRegister::Json note(const std::string &why, const std::string &code = {})
+constexpr const char* kColumns =
+    "machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger";
+constexpr std::size_t kMaxVouch = 8192;
+constexpr std::size_t kMaxCertificate = 8192;
+constexpr std::size_t kMaxLabel = 60;
+
+bool hash(const std::string& s)
+{
+    return KeyFingerprint::valid(s);
+} // 64 hex digits as well
+
+}
+
+MachineRegister::Json MachineRegister::note(const std::string& why, const std::string& code)
 {
     auto o = updraft::base::Json().set("message", why).set("ok", false);
     return code.empty() ? o : o.set("code", code);
 }
-bool hash(const std::string &s) { return KeyFingerprint::valid(s); }   // 64 hex digits as well
-}
 
-bool MachineRegister::createTables(updraft::db::Database &db)
+bool MachineRegister::createTables(updraft::db::Database& db)
 {
-    return db.execute("CREATE TABLE IF NOT EXISTS enrol_codes (hash TEXT PRIMARY KEY, label TEXT NOT NULL, who TEXT NOT NULL, machine TEXT NOT NULL, uses BIGINT NOT NULL, "
-                                 "used BIGINT NOT NULL, until TEXT NOT NULL, old BIGINT NOT NULL, made TEXT NOT NULL)") &&
-           db.execute("CREATE TABLE IF NOT EXISTS enrolled_machines (machine TEXT PRIMARY KEY, key TEXT NOT NULL, before_key TEXT NOT NULL, access TEXT NOT NULL, code TEXT NOT NULL, "
-                                 "check_value TEXT NOT NULL, chain TEXT NOT NULL, vouch TEXT NOT NULL, certificate TEXT NOT NULL, enrolled TEXT NOT NULL, asked TEXT NOT NULL, ledger TEXT NOT NULL)") &&
+    return db.execute(
+               "CREATE TABLE IF NOT EXISTS enrol_codes (hash TEXT PRIMARY KEY, label TEXT NOT NULL, who TEXT NOT NULL, machine TEXT NOT NULL, uses BIGINT NOT NULL, "
+               "used BIGINT NOT NULL, until TEXT NOT NULL, old BIGINT NOT NULL, made TEXT NOT NULL)") &&
+           db.execute(
+               "CREATE TABLE IF NOT EXISTS enrolled_machines (machine TEXT PRIMARY KEY, key TEXT NOT NULL, before_key TEXT NOT NULL, access TEXT NOT NULL, code TEXT NOT NULL, "
+               "check_value TEXT NOT NULL, chain TEXT NOT NULL, vouch TEXT NOT NULL, certificate TEXT NOT NULL, enrolled TEXT NOT NULL, asked TEXT NOT NULL, ledger TEXT NOT NULL)") &&
            db.execute("CREATE TABLE IF NOT EXISTS enrol_realm (one BIGINT PRIMARY KEY, realm TEXT NOT NULL)");
 }
 
-bool MachineRegister::open(std::string *err)
+bool MachineRegister::open(std::string* err)
 {
     const bool ok = createTables(m_db) &&
-                    m_db.execute("INSERT INTO enrol_realm(one, realm) VALUES (1, ?) ON CONFLICT(one) DO NOTHING", {Crypto::toHex(Crypto::randomBytes(16))});
+                    m_db.execute("INSERT INTO enrol_realm(one, realm) VALUES (1, ?) ON CONFLICT(one) DO NOTHING",
+                                 { Crypto::toHex(Crypto::randomBytes(16)) });
     const auto realm = ok ? m_db.queryRow("SELECT realm FROM enrol_realm WHERE one = 1") : std::nullopt;
-    if (realm) m_realm = realm->text(0);
-    if (m_realm.empty() && err) *err = "the machine register: " + m_db.lastError();
+    if (realm)
+    {
+        m_realm = realm->text(0);
+    }
+
+    if (m_realm.empty() && err)
+    {
+        *err = "the machine register: " + m_db.lastError();
+    }
+
     return !m_realm.empty();
 }
 
-std::optional<MachineRegister::Row> MachineRegister::row(const std::string &machine) const
+std::optional<MachineRegister::Row> MachineRegister::row(const std::string& machine) const
 {
-    const auto q = m_db.queryRow(std::string("SELECT ") + kColumns + " FROM enrolled_machines WHERE machine = ?", {machine});
-    if (!q) return std::nullopt;
-    Row r{q->text(0), Crypto::fromBase64(q->text(1), Crypto::kPublicKeyBytes).value_or(""), Crypto::fromBase64(q->text(2), Crypto::kPublicKeyBytes).value_or(""),
-          q->text(3), q->text(4), q->text(5), q->text(6), q->text(7), q->text(8), q->text(9), q->text(10), {}};
+    const auto q =
+        m_db.queryRow(std::string("SELECT ") + kColumns + " FROM enrolled_machines WHERE machine = ?", { machine });
+
+    if (!q)
+    {
+        return std::nullopt;
+    }
+
+    Row r
+    {
+        q->text(0),
+        Crypto::fromBase64(q->text(1), Crypto::kPublicKeyBytes).value_or(""),
+        Crypto::fromBase64(q->text(2), Crypto::kPublicKeyBytes).value_or(""),
+        q->text(3),
+        q->text(4),
+        q->text(5),
+        q->text(6),
+        q->text(7),
+        q->text(8),
+        q->text(9),
+        q->text(10),
+        {}
+    };
+
     r.ledger = ProofLedger::fromJson(Json::parse(q->text(11)).value_or(Json()));
     return r;
 }
 
-bool MachineRegister::save(const Row &r) const
+bool MachineRegister::save(const Row& r) const
 {
-    return m_db.execute("INSERT INTO enrolled_machines(machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
-                        "ON CONFLICT(machine) DO UPDATE SET key = excluded.key, before_key = excluded.before_key, access = excluded.access, code = excluded.code, check_value = excluded.check_value, "
-                        "chain = excluded.chain, vouch = excluded.vouch, certificate = excluded.certificate, enrolled = excluded.enrolled, asked = excluded.asked, ledger = excluded.ledger",
-                        {r.machine, Crypto::toBase64(r.key), r.before.empty() ? std::string() : Crypto::toBase64(r.before), r.access, r.code, r.check, r.chain, r.vouch, r.certificate, r.enrolled, r.asked,
-                         r.ledger.toJson().dump()});
+    return m_db.execute(
+        "INSERT INTO enrolled_machines(machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(machine) DO UPDATE SET key = excluded.key, before_key = excluded.before_key, access = excluded.access, code = excluded.code, check_value = excluded.check_value, "
+        "chain = excluded.chain, vouch = excluded.vouch, certificate = excluded.certificate, enrolled = excluded.enrolled, asked = excluded.asked, ledger = excluded.ledger",
+        {
+            r.machine, Crypto::toBase64(r.key), r.before.empty() ? std::string() : Crypto::toBase64(r.before), r.access,
+            r.code, r.check, r.chain, r.vouch, r.certificate, r.enrolled, r.asked, r.ledger.toJson().dump()
+        });
 }
 
-// ---- who is this ---------------------------------------------------------------------------------------------------------------
-
-MachineRegister::Admission MachineRegister::admit(const updraft::http::Request &r, TimePoint now)
+MachineRegister::Admission MachineRegister::admit(const updraft::http::Request& r, TimePoint now)
 {
-    const auto no = [&](int status, const char *code, const std::string &why) {
+    const auto no = [&](int status, const char* code, const std::string& why)
+    {
         m_audit.requestRefused(AuditLog::Refusal::Machine, r.path, why, now);
-        return Admission{{}, {status, note(why, code)}};
+
+        return Admission
+        {
+            {},
+            { status, note(why, code) }
+        };
     };
+
     const auto proof = MachineProof::parse(r.header("authorization"));
-    if (!proof) return no(401, "not-enrolled", "this machine has to join the fleet first (updraftd enrol)");
+
+    if (!proof)
+    {
+        return no(401, "not-enrolled", "this machine has to join the fleet first (updraftd enrol)");
+    }
+
     auto known = row(proof->machine);
-    if (!known) return no(401, "not-enrolled", "this machine has to join the fleet first (updraftd enrol)");
-    const MachineProof::Request sent{r.method, r.path, r.body};
+
+    if (!known)
+    {
+        return no(401, "not-enrolled", "this machine has to join the fleet first (updraftd enrol)");
+    }
+
+    const MachineProof::Request sent
+    {
+        r.method,
+        r.path,
+        r.body
+    };
+
     const bool present = proof->by(known->key, sent, m_realm);
-    if (!present && (known->before.empty() || !proof->by(known->before, sent, m_realm))) return no(401, "wrong-key", "the request is not signed with this machine's key");
-    if (known->access == "copied") return no(403, "copied", "another copy of this machine uses the same key: both have to join again");
-    if (known->access != "open") return no(403, "shut-out", "this machine was shut out");
+
+    if (!present && (known->before.empty() || !proof->by(known->before, sent, m_realm)))
+    {
+        return no(401, "wrong-key", "the request is not signed with this machine's key");
+    }
+
+    if (known->access == "copied")
+    {
+        return no(403, "copied", "another copy of this machine uses the same key: both have to join again");
+    }
+
+    if (known->access != "open")
+    {
+        return no(403, "shut-out", "this machine was shut out");
+    }
 
     const auto verdict = known->ledger.take(proof->run, proof->counter);
-    if (verdict == ProofLedger::Verdict::Behind) return {{}, {409, note("a later request was here already", "behind").set("next", known->ledger.next())}};
-    if (verdict == ProofLedger::Verdict::Seen) return no(409, "seen", "this request was here already");
-    if (verdict == ProofLedger::Verdict::Copied) {
+
+    if (verdict == ProofLedger::Verdict::Behind)
+    {
+        return { {}, { 409, note("a later request was here already", "behind").set("next", known->ledger.next()) } };
+    }
+
+    if (verdict == ProofLedger::Verdict::Seen)
+    {
+        return no(409, "seen", "this request was here already");
+    }
+
+    if (verdict == ProofLedger::Verdict::Copied)
+    {
         known->access = "copied";
         save(*known);
         m_audit.changed("machine-copied", known->machine, Json(Json::Object{}), now);
         return no(403, "copied", "another copy of this machine uses the same key: both have to join again");
     }
-    if (present) known->before.clear();
-    if (!save(*known)) return {{}, {500, note("the server could not note this request")}};
-    return {known->machine, {200, Json()}};
+
+    if (present)
+    {
+        known->before.clear();
+    }
+
+    if (!save(*known))
+    {
+        return { {}, { 500, note("the server could not note this request") } };
+    }
+
+    return { known->machine, { 200, Json() } };
 }
 
-std::string MachineRegister::offerRun(const std::string &machine)
+std::string MachineRegister::offerRun(const std::string& machine)
 {
     auto r = row(machine);
     const std::string run = Crypto::toHex(Crypto::randomBytes(8));
-    if (!r) return {};
+
+    if (!r)
+    {
+        return {};
+    }
+
     r->ledger.offer(run);
     return save(*r) ? run : std::string();
 }
 
-bool MachineRegister::isOpen(const std::string &machine) const
+bool MachineRegister::isOpen(const std::string& machine) const
 {
-    const auto q = m_db.queryRow("SELECT access FROM enrolled_machines WHERE machine = ?", {machine});
+    const auto q = m_db.queryRow("SELECT access FROM enrolled_machines WHERE machine = ?", { machine });
     return q && q->text(0) == "open";
 }
 
-// ---- joining and renewing ------------------------------------------------------------------------------------------------------
-
 // One statement decides, so two machines never share the last use.
-bool MachineRegister::use(const std::string &code, TimePoint now) const
+bool MachineRegister::use(const std::string& code, TimePoint now) const
 {
-    return m_db.execute("UPDATE enrol_codes SET used = used + 1 WHERE hash = ? AND used < uses AND until > ?", {code, Time::toIso(now)}) && m_db.changes() == 1;
+    return m_db.execute("UPDATE enrol_codes SET used = used + 1 WHERE hash = ? AND used < uses AND until > ?",
+                        { code, Time::toIso(now) }) &&
+           m_db.changes() == 1;
 }
 
-std::string MachineRegister::certify(Row *r, TimePoint now)
+std::string MachineRegister::certify(Row* r, TimePoint now)
 {
-    const auto made = m_approver.certifyMachine(r->machine, r->key, {now, now + kLasts}, now);
-    if (made) r->certificate = Crypto::toBase64(made->der());
+    const auto made = m_approver.certifyMachine(r->machine, r->key, { now, now + kLasts }, now);
+
+    if (made)
+    {
+        r->certificate = Crypto::toBase64(made->der());
+    }
+
     return made ? r->certificate : std::string();
 }
 
-MachineRegister::Answer MachineRegister::enrol(const Json &body, TimePoint now)
+MachineRegister::Answer MachineRegister::enrol(const Json& body, TimePoint now)
 {
-    const auto no = [&](int status, const char *code, const std::string &why) {
+    const auto no = [&](int status, const char* code, const std::string& why)
+    {
         m_audit.requestRefused(AuditLog::Refusal::Machine, "/v1/enrol", why, now);
-        return Answer{status, note(why, code)};
+
+        return Answer
+        {
+            status,
+            note(why, code)
+        };
     };
+
     std::string why;
     const auto open = Crypto::fromBase64(body["code"].asString(), EnrolCode::kHalf);
     const auto statement = MachineKey::parse(body["statement"].asString(), &why);
-    const std::string &check = body["check"].asString();
-    if (!open || !statement || !hash(check)) return no(400, "malformed", why.empty() ? "expected {\"code\", \"statement\", \"check\"}" : why);
-    const std::string code = EnrolCode::hashOf(*open);
-    const auto known = m_db.queryRow("SELECT machine FROM enrol_codes WHERE hash = ? AND used < uses AND until > ?", {code, Time::toIso(now)});
+    const std::string& check = body["check"].asString();
 
-    const std::string &machine = statement->machine();
+    if (!open || !statement || !hash(check))
+    {
+        return no(400, "malformed", why.empty() ? "expected {\"code\", \"statement\", \"check\"}" : why);
+    }
+
+    const std::string code = EnrolCode::hashOf(*open);
+    const auto known = m_db.queryRow("SELECT machine FROM enrol_codes WHERE hash = ? AND used < uses AND until > ?",
+                                     { code, Time::toIso(now) });
+
+    const std::string& machine = statement->machine();
     auto before = row(machine);
+
     // The answer got lost: the same machine, code and key once more.
-    if (before && before->key == statement->key() && before->code == code && before->access == "open") return {200, Json().set("realm", m_realm).set("certificate", before->certificate).set("ok", true)};
-    if (!known) return no(403, "code", "this code was used up, has ended, or was never made here");
-    if (const std::string only = known->text(0); !only.empty() && only != machine) return no(403, "code", "this code is for another machine");
-    if (before && before->access != "again") {   // or whoever has any code could take another machine's place
+    if (before && before->key == statement->key() && before->code == code && before->access == "open")
+    {
+        return { 200, Json().set("realm", m_realm).set("certificate", before->certificate).set("ok", true) };
+    }
+
+    if (!known)
+    {
+        return no(403, "code", "this code was used up, has ended, or was never made here");
+    }
+
+    if (const std::string only = known->text(0); !only.empty() && only != machine)
+    {
+        return no(403, "code", "this code is for another machine");
+    }
+
+    if (before && before->access != "again")
+    {
+        // or whoever has any code could take another machine's place
         before->asked = Time::toIso(now);
         save(*before);
-        return no(409, "known", before->access == "shut" ? "this machine was shut out" : "this machine is here already: an admin has to let it join again");
+        return no(409, "known",
+                  before->access == "shut" ? "this machine was shut out"
+                                           : "this machine is here already: an admin has to let it join again");
     }
+
     updraft::db::Transaction tx(m_db);
-    if (!tx.started() || !use(code, now)) return no(403, "code", "this code was used up, has ended, or was never made here");
-    Row r{machine, statement->key(), {}, "open", code, check, Json(Json::Array{body["statement"]}).dump(), {}, {}, Time::toIso(now), {}, {}};
+
+    if (!tx.started() || !use(code, now))
+    {
+        return no(403, "code", "this code was used up, has ended, or was never made here");
+    }
+
+    Row r
+    {
+        machine,
+        statement->key(),
+        {},
+        "open",
+        code,
+        check,
+        Json(Json::Array{ body["statement"] }).dump(),
+        {},
+        {},
+        Time::toIso(now),
+        {},
+        {}
+    };
+
     certify(&r, now);
-    if (!save(r) || !tx.commit()) return {500, note("the server could not save this machine")};
+
+    if (!save(r) || !tx.commit())
+    {
+        return { 500, note("the server could not save this machine") };
+    }
+
     m_audit.changed("machine-enrolled", machine, Json().set("key", KeyFingerprint::of(r.key)), now);
-    return {200, Json().set("realm", m_realm).set("certificate", r.certificate).set("ok", true)};
+    return { 200, Json().set("realm", m_realm).set("certificate", r.certificate).set("ok", true) };
 }
 
-MachineRegister::Answer MachineRegister::renew(const std::string &machine, const Json &body, TimePoint now)
+MachineRegister::Answer MachineRegister::renew(const std::string& machine, const Json& body, TimePoint now)
 {
     std::string why;
     const auto next = MachineKey::parse(body["statement"].asString(), &why);
     auto r = row(machine);
-    if (!next || !r || next->machine() != machine) return {400, note(why.empty() ? "expected this machine's own statement" : why)};
-    if (next->key() == r->key) return {200, Json().set("certificate", r->certificate).set("ok", true)};   // the answer got lost
+
+    if (!next || !r || next->machine() != machine)
+    {
+        return { 400, note(why.empty() ? "expected this machine's own statement" : why) };
+    }
+
+    if (next->key() == r->key)
+    {
+        return { 200, Json().set("certificate", r->certificate).set("ok", true) }; // the answer got lost
+    }
+
     Json chain = Json::parse(r->chain).value_or(Json(Json::Array{}));
     // The present key was never used: the machine stopped on the way, and made another one after the key before it.
     const bool instead = !r->before.empty() && next->follows(r->before);
-    if (!instead && !next->follows(r->key)) return {403, note("the new key is not signed with the present one", "wrong-key")};
+
+    if (!instead && !next->follows(r->key))
+    {
+        return { 403, note("the new key is not signed with the present one", "wrong-key") };
+    }
+
     Json::Array links = chain.array();
-    if (instead && !links.empty()) links.pop_back();
-    if (links.size() >= MachineKey::kMaxChain) links.erase(links.begin());
+
+    if (instead && !links.empty())
+    {
+        links.pop_back();
+    }
+
+    if (links.size() >= MachineKey::kMaxChain)
+    {
+        links.erase(links.begin());
+    }
+
     links.push_back(body["statement"]);
-    if (!instead) r->before = r->key;
+
+    if (!instead)
+    {
+        r->before = r->key;
+    }
+
     r->key = next->key();
     r->chain = Json(std::move(links)).dump();
     r->certificate.clear();
     certify(&*r, now);
-    if (!save(*r)) return {500, note("the server could not save the new key")};
+
+    if (!save(*r))
+    {
+        return { 500, note("the server could not save the new key") };
+    }
+
     m_audit.changed("machine-renewed", machine, Json().set("key", KeyFingerprint::of(r->key)), now);
-    return {200, Json().set("certificate", r->certificate).set("ok", true)};
+    return { 200, Json().set("certificate", r->certificate).set("ok", true) };
 }
 
-std::string MachineRegister::freshCertificate(const std::string &machine, TimePoint now)
+std::string MachineRegister::freshCertificate(const std::string& machine, TimePoint now)
 {
     auto r = row(machine);
-    const auto until = m_approver.machinesUntil(now);   // no certificate outlasts the server's own
-    if (!r || !until) return {};
+    const auto until = m_approver.machinesUntil(now); // no certificate outlasts the server's own
+
+    if (!r || !until)
+    {
+        return {};
+    }
+
     const auto der = Crypto::fromBase64Up(r->certificate, kMaxCertificate);
     const auto has = der ? Certificate::parse(*der, nullptr) : std::nullopt;
-    const bool good = has && m_approver.issued(*has, now) && std::min(*until, now + kLasts) < has->until() + std::chrono::hours(24 * 7);
-    if (good || certify(&*r, now).empty() || !save(*r)) return {};
+    const bool good = has && m_approver.issued(*has, now) &&
+                      std::min(*until, now + kLasts) < has->until() + std::chrono::hours(24 * 7);
+    if (good || certify(&*r, now).empty() || !save(*r))
+    {
+        return {};
+    }
+
     return r->certificate;
 }
 
-// ---- for the console -----------------------------------------------------------------------------------------------------------
-
-MachineRegister::Json MachineRegister::shown(const updraft::db::Row &q)
+MachineRegister::Json MachineRegister::shown(const updraft::db::Row& q)
 {
-    Json o = Json().set("machine", q.text(0)).set("key", q.text(1)).set("access", q.text(3)).set("code", q.text(4)).set("check", q.text(5)).set("chain", Json::parse(q.text(6)).value_or(Json(Json::Array{})));
+    Json o = Json()
+                 .set("machine", q.text(0))
+                 .set("key", q.text(1))
+                 .set("access", q.text(3))
+                 .set("code", q.text(4))
+                 .set("check", q.text(5))
+                 .set("chain", Json::parse(q.text(6)).value_or(Json(Json::Array{})));
     o.set("vouch", q.text(7)).set("certificate", q.text(8)).set("enrolled", q.text(9));
     return q.text(10).empty() ? o : o.set("asked", q.text(10));
 }
 
-std::optional<MachineRegister::Json> MachineRegister::entry(const std::string &machine) const
+std::optional<MachineRegister::Json> MachineRegister::entry(const std::string& machine) const
 {
-    const auto q = m_db.queryRow(std::string("SELECT ") + kColumns + " FROM enrolled_machines WHERE machine = ?", {machine});
+    const auto q =
+        m_db.queryRow(std::string("SELECT ") + kColumns + " FROM enrolled_machines WHERE machine = ?", { machine });
     return q ? std::optional(shown(*q)) : std::nullopt;
 }
 
 MachineRegister::Answer MachineRegister::list(TimePoint now) const
 {
-    Json codes = Json::Array{}, machines = Json::Array{};
-    const auto c = m_db.query("SELECT hash, label, who, machine, uses, used, until, old, made FROM enrol_codes ORDER BY made DESC, hash");
+    Json codes = Json::Array{};
+    Json machines = Json::Array{};
+    const auto c = m_db.query(
+        "SELECT hash, label, who, machine, uses, used, until, old, made FROM enrol_codes ORDER BY made DESC, hash");
     const auto m = m_db.query(std::string("SELECT ") + kColumns + " FROM enrolled_machines ORDER BY machine");
-    if (!c || !m) return {500, note("the server could not read its machines")};
-    for (const auto &q : *c) {
-        Json o = Json().set("hash", q.text(0)).set("label", q.text(1)).set("who", q.text(2)).set("uses", q.integer(4)).set("used", q.integer(5)).set("until", q.text(6)).set("made", q.text(8));
-        if (!q.text(3).empty()) o.set("machine", q.text(3));
-        if (q.integer(7)) o.set("old", true);
+
+    if (!c || !m)
+    {
+        return { 500, note("the server could not read its machines") };
+    }
+
+    for (const auto& q : *c)
+    {
+        Json o = Json()
+                     .set("hash", q.text(0))
+                     .set("label", q.text(1))
+                     .set("who", q.text(2))
+                     .set("uses", q.integer(4))
+                     .set("used", q.integer(5))
+                     .set("until", q.text(6))
+                     .set("made", q.text(8));
+
+        if (!q.text(3).empty())
+        {
+            o.set("machine", q.text(3));
+        }
+
+        if (q.integer(7))
+        {
+            o.set("old", true);
+        }
+
         codes.push(o.set("ended", q.text(6) <= Time::toIso(now) || q.integer(5) >= q.integer(4)));
     }
-    for (const auto &q : *m) machines.push(shown(q));
-    return {200, Json().set("codes", codes).set("machines", machines).set("ok", true)};
+
+    for (const auto& q : *m)
+    {
+        machines.push(shown(q));
+    }
+
+    return { 200, Json().set("codes", codes).set("machines", machines).set("ok", true) };
 }
 
-MachineRegister::Answer MachineRegister::addCode(const Json &body, const std::string &who, TimePoint now)
+MachineRegister::Answer MachineRegister::addCode(const Json& body, const std::string& who, TimePoint now)
 {
-    const std::string &h = body["hash"].asString(), &label = body["label"].asString(), &machine = body["machine"].asString();
+    const std::string& h = body["hash"].asString();
+    const std::string& label = body["label"].asString();
+    const std::string& machine = body["machine"].asString();
     const auto uses = body["uses"].integer();
     const auto until = Time::parseIso(body["until"].asString());
-    if (!hash(h) || !uses || *uses < 1 || *uses > kMostUses || !until || *until <= now || *until > now + kLongestCode) return {400, note("a code needs a hash, 1 to 10000 uses and an end within a year")};
-    if (Text::utf16Length(label) > kMaxLabel || label.find('\n') != std::string::npos) return {400, note("a code's name is one line of at most 60 characters")};
-    if (!machine.empty() && !MachineKey::validId(machine)) return {400, note("that is not a machine's id")};
+
+    if (!hash(h) || !uses || *uses < 1 || *uses > kMostUses || !until || *until <= now || *until > now + kLongestCode)
+    {
+        return { 400, note("a code needs a hash, 1 to 10000 uses and an end within a year") };
+    }
+
+    if (Text::utf16Length(label) > kMaxLabel || label.find('\n') != std::string::npos)
+    {
+        return { 400, note("a code's name is one line of at most 60 characters") };
+    }
+
+    if (!machine.empty() && !MachineKey::validId(machine))
+    {
+        return { 400, note("that is not a machine's id") };
+    }
+
     const bool old = body["old"].asBool();
-    if (old && *uses != 1) return {400, note("a code for an old system is for one machine: its key is made from it")};
+
+    if (old && *uses != 1)
+    {
+        return { 400, note("a code for an old system is for one machine: its key is made from it") };
+    }
+
     const auto count = m_db.scalar("SELECT COUNT(*) FROM enrol_codes");
-    m_db.execute("DELETE FROM enrol_codes WHERE until < ?", {Time::toIso(now - std::chrono::hours(90 * 24))});
-    if (const auto *n = count ? std::get_if<std::int64_t>(&*count) : nullptr; n && *n >= kMostCodes) return {409, note("there are too many codes: remove some first")};
-    const bool ok = m_db.execute("INSERT INTO enrol_codes(hash, label, who, machine, uses, used, until, old, made) VALUES (?,?,?,?,?,0,?,?,?) ON CONFLICT(hash) DO NOTHING",
-                                 {h, label, who, machine, *uses, Time::toIso(*until), std::int64_t(old), Time::toIso(now)});
-    if (!ok || m_db.changes() != 1) return {409, note("the server could not save this code")};
-    m_audit.changed("enrol-code-made", h.substr(0, 12), Json().set("uses", *uses).set("until", Time::toIso(*until)), now);
-    return {200, Json().set("ok", true)};
+    m_db.execute("DELETE FROM enrol_codes WHERE until < ?", { Time::toIso(now - std::chrono::hours(90 * 24)) });
+
+    if (const auto* n = count ? std::get_if<std::int64_t>(&*count) : nullptr; n && *n >= kMostCodes)
+    {
+        return { 409, note("there are too many codes: remove some first") };
+    }
+
+    const bool ok = m_db.execute(
+        "INSERT INTO enrol_codes(hash, label, who, machine, uses, used, until, old, made) VALUES (?,?,?,?,?,0,?,?,?) ON CONFLICT(hash) DO NOTHING",
+        { h, label, who, machine, *uses, Time::toIso(*until), std::int64_t(old), Time::toIso(now) });
+    if (!ok || m_db.changes() != 1)
+    {
+        return { 409, note("the server could not save this code") };
+    }
+
+    m_audit.changed("enrol-code-made", h.substr(0, 12), Json().set("uses", *uses).set("until", Time::toIso(*until)),
+                    now);
+    return { 200, Json().set("ok", true) };
 }
 
-MachineRegister::Answer MachineRegister::removeCode(const std::string &h, TimePoint now)
+MachineRegister::Answer MachineRegister::removeCode(const std::string& h, TimePoint now)
 {
-    if (!hash(h) || !m_db.execute("DELETE FROM enrol_codes WHERE hash = ?", {h}) || m_db.changes() != 1) return {404, note("there is no such code")};
+    if (!hash(h) || !m_db.execute("DELETE FROM enrol_codes WHERE hash = ?", { h }) || m_db.changes() != 1)
+    {
+        return { 404, note("there is no such code") };
+    }
+
     m_audit.changed("enrol-code-removed", h.substr(0, 12), Json(Json::Object{}), now);
-    return {200, Json().set("ok", true)};
+    return { 200, Json().set("ok", true) };
 }
 
-MachineRegister::Answer MachineRegister::vouch(const std::string &machine, const Json &body, TimePoint now)
+MachineRegister::Answer MachineRegister::vouch(const std::string& machine, const Json& body, TimePoint now)
 {
     auto r = row(machine);
-    const std::string &text = body["vouch"].asString();
-    if (!r) return {404, note("this machine has not joined")};
-    if (text.empty() || text.size() > kMaxVouch || !Json::parse(text)) return {400, note("expected {\"vouch\"}")};
-    r->vouch = text;   // consoles check it; here it is only kept
-    if (!save(*r)) return {500, note("the server could not save this")};
+    const std::string& text = body["vouch"].asString();
+
+    if (!r)
+    {
+        return { 404, note("this machine has not joined") };
+    }
+
+    if (text.empty() || text.size() > kMaxVouch || !Json::parse(text))
+    {
+        return { 400, note("expected {\"vouch\"}") };
+    }
+
+    r->vouch = text; // consoles check it; here it is only kept
+
+    if (!save(*r))
+    {
+        return { 500, note("the server could not save this") };
+    }
+
     m_audit.changed("machine-vouched", machine, Json().set("key", KeyFingerprint::of(r->key)), now);
-    return {200, Json().set("ok", true)};
+    return { 200, Json().set("ok", true) };
 }
 
-MachineRegister::Answer MachineRegister::access(const std::string &machine, const Json &body, TimePoint now)
+MachineRegister::Answer MachineRegister::access(const std::string& machine, const Json& body, TimePoint now)
 {
-    const std::string &want = body["access"].asString();
+    const std::string& want = body["access"].asString();
     auto r = row(machine);
-    if (!r) return {404, note("this machine has not joined")};
-    if (want != "open" && want != "shut" && want != "again") return {400, note("access is open, shut or again")};
-    if (want == "open" && r->access == "copied") return {409, note("two machines have this key: let it join again instead")};
+
+    if (!r)
+    {
+        return { 404, note("this machine has not joined") };
+    }
+
+    if (want != "open" && want != "shut" && want != "again")
+    {
+        return { 400, note("access is open, shut or again") };
+    }
+
+    if (want == "open" && r->access == "copied")
+    {
+        return { 409, note("two machines have this key: let it join again instead") };
+    }
+
     r->access = want;
     r->asked.clear();
-    if (!save(*r)) return {500, note("the server could not save this")};
+
+    if (!save(*r))
+    {
+        return { 500, note("the server could not save this") };
+    }
+
     m_audit.changed("machine-access", machine, Json().set("access", want), now);
-    return {200, Json().set("ok", true)};
+    return { 200, Json().set("ok", true) };
 }
 
-void MachineRegister::forget(const std::string &machine) const { m_db.execute("DELETE FROM enrolled_machines WHERE machine = ?", {machine}); }
+void MachineRegister::forget(const std::string& machine) const
+{
+    m_db.execute("DELETE FROM enrolled_machines WHERE machine = ?", { machine });
+}

@@ -6,26 +6,40 @@
 
 #include <algorithm>
 
-namespace updraft::legacy {
+namespace updraft::legacy
+{
 
 using base::Text;
 using base::Version;
 
-const char *Shelf::name(By by)
+const char* Shelf::name(By by)
 {
-    static constexpr const char *names[kFilters] = {"Category", "State", "Publisher"};
+    static constexpr const char* names[kFilters] = { "Category", "State", "Publisher" };
     return names[int(by)];
 }
 
 // The choice stays while there is something to choose it for.
 void Shelf::refill(By by, std::vector<std::string> names)
 {
-    Filter &f = m_filters[int(by)];
+    Filter& f = m_filters[int(by)];
     const std::string before = f.names[std::size_t(f.chosen)];
-    std::sort(names.begin(), names.end(), [](const std::string &a, const std::string &b) { return Text::lower(a) < Text::lower(b); });
+    const auto isBefore = [](const std::string& a, const std::string& b)
+    {
+        return Text::lower(a) < Text::lower(b);
+    };
+
+    std::sort(names.begin(), names.end(), isBefore);
     names.erase(std::unique(names.begin(), names.end()), names.end());
     f.names.resize(1);
-    for (std::string &n : names) if (!n.empty()) f.names.push_back(std::move(n));
+
+    for (std::string& n : names)
+    {
+        if (!n.empty())
+        {
+            f.names.push_back(std::move(n));
+        }
+    }
+
     const auto same = std::find(f.names.begin() + 1, f.names.end(), before);
     f.chosen = f.chosen == 0 || same == f.names.end() ? 0 : int(same - f.names.begin());
 }
@@ -33,8 +47,15 @@ void Shelf::refill(By by, std::vector<std::string> names)
 void Shelf::fill(std::vector<Package> packages)
 {
     m_all = std::move(packages);
-    std::vector<std::string> categories, publishers;
-    for (const Package &p : m_all) { categories.push_back(p.category); publishers.push_back(p.publisher); }
+    std::vector<std::string> categories;
+    std::vector<std::string> publishers;
+
+    for (const Package& p : m_all)
+    {
+        categories.push_back(p.category);
+        publishers.push_back(p.publisher);
+    }
+
     refill(By::Category, std::move(categories));
     refill(By::Publisher, std::move(publishers));
     arrange();
@@ -42,33 +63,55 @@ void Shelf::fill(std::vector<Package> packages)
 
 void Shelf::filter(By by, int index)
 {
-    Filter &f = m_filters[int(by)];
+    Filter& f = m_filters[int(by)];
     f.chosen = index >= 0 && index < int(f.names.size()) ? index : 0;
     arrange();
 }
 
 void Shelf::showAll()
 {
-    for (Filter &f : m_filters) f.chosen = 0;
+    for (Filter& f : m_filters)
+    {
+        f.chosen = 0;
+    }
+
     seek({});
 }
 
-std::vector<std::string> Shelf::wrapped(const std::string &name, const std::function<bool(const std::string &)> &fits)
+std::vector<std::string> Shelf::wrapped(const std::string& name, const std::function<bool(const std::string&)>& fits)
 {
-    if (fits(name)) return {name};
+    if (fits(name))
+    {
+        return { name };
+    }
+
     for (std::size_t at = name.rfind(' '); at != std::string::npos && at > 0; at = name.rfind(' ', at - 1))
-        if (fits(name.substr(0, at))) return {name.substr(0, at), name.substr(at + 1)};
-    return {name};
+    {
+        if (fits(name.substr(0, at)))
+        {
+            return { name.substr(0, at), name.substr(at + 1) };
+        }
+    }
+
+    return { name };
 }
 
 std::string Shelf::narrowed() const
 {
     std::vector<std::string> chosen;
-    for (const Filter &f : m_filters) if (f.chosen > 0) chosen.push_back(f.names[std::size_t(f.chosen)]);
+
+    for (const Filter& f : m_filters)
+    {
+        if (f.chosen > 0)
+        {
+            chosen.push_back(f.names[std::size_t(f.chosen)]);
+        }
+    }
+
     return chosen.empty() ? m_filters[0].names[0] : Text::join(chosen, ", ");
 }
 
-void Shelf::seek(const std::string &text)
+void Shelf::seek(const std::string& text)
 {
     m_sought = Text::trimmed(text);
     arrange();
@@ -81,70 +124,146 @@ void Shelf::sort(int column)
     arrange();
 }
 
-bool Shelf::wanted(const Package &p) const
+bool Shelf::wanted(const Package& p) const
 {
-    const auto other = [this](By by, const std::string &has) { return filter(by) > 0 && has != choices(by)[std::size_t(filter(by))]; };
-    if (other(By::Category, p.category) || other(By::Publisher, p.publisher)) return false;
-    if (!SoftwareOffer::wanted(SoftwareOffer::Wanted(filter(By::State)), SoftwareOffer::Standing(p.rank), p.isInstalled)) return false;
+    const auto other = [this](By by, const std::string& has)
+    {
+        return filter(by) > 0 && has != choices(by)[std::size_t(filter(by))];
+    };
+
+    if (other(By::Category, p.category) || other(By::Publisher, p.publisher))
+    {
+        return false;
+    }
+
+    if (!SoftwareOffer::wanted(SoftwareOffer::Wanted(filter(By::State)), SoftwareOffer::Standing(p.rank),
+                               p.isInstalled))
+    {
+        return false;
+    }
+
     return has(p.name + "\n" + p.publisher + "\n" + p.summary + "\n" + p.tags, m_sought);
 }
 
-bool Shelf::has(const std::string &text, const std::string &words)
+bool Shelf::has(const std::string& text, const std::string& words)
 {
     const std::string all = Text::lower(text);
-    for (const std::string &word : Text::split(Text::lower(words), ' '))
-        if (all.find(word) == std::string::npos) return false;
+    for (const std::string& word : Text::split(Text::lower(words), ' '))
+    {
+        if (all.find(word) == std::string::npos)
+        {
+            return false;
+        }
+    }
+
     return true;
 }
 
-int Shelf::compare(const Package &a, const Package &b, int column)
+int Shelf::compare(const Package& a, const Package& b, int column)
 {
-    const auto text = [](const std::string &x, const std::string &y) { return Text::lower(x).compare(Text::lower(y)); };
-    if (column == State) return a.rank - b.rank;
-    if (column == Category) return text(a.category, b.category);
-    if (column == Publisher) return text(a.publisher, b.publisher);
-    if (column == Name) return text(a.name, b.name);
-    const auto x = Version::parse(a.version), y = Version::parse(b.version);
-    if (x && y) return *x < *y ? -1 : *y < *x ? 1 : 0;
+    const auto text = [](const std::string& x, const std::string& y)
+    {
+        return Text::lower(x).compare(Text::lower(y));
+    };
+
+    if (column == State)
+    {
+        return a.rank - b.rank;
+    }
+
+    if (column == Category)
+    {
+        return text(a.category, b.category);
+    }
+
+    if (column == Publisher)
+    {
+        return text(a.publisher, b.publisher);
+    }
+
+    if (column == Name)
+    {
+        return text(a.name, b.name);
+    }
+
+    const auto x = Version::parse(a.version);
+    const auto y = Version::parse(b.version);
+    if (x && y)
+    {
+        return *x < *y ? -1 : *y < *x ? 1 : 0;
+    }
+
     return text(a.version, b.version);
 }
 
 void Shelf::arrange()
 {
     m_shown.clear();
+
     for (std::size_t i = 0; i < m_all.size(); ++i)
-        if (wanted(m_all[i])) m_shown.push_back(i);
-    std::stable_sort(m_shown.begin(), m_shown.end(), [this](std::size_t x, std::size_t y) {
-        const Package &a = m_all[x], &b = m_all[y];
+    {
+        if (wanted(m_all[i]))
+        {
+            m_shown.push_back(i);
+        }
+    }
+
+    const auto isBefore = [this](std::size_t x, std::size_t y)
+    {
+        const Package& a = m_all[x];
+        const Package& b = m_all[y];
         const int c = compare(a, b, m_column);
         return c != 0 ? (m_descending ? c > 0 : c < 0) : compare(a, b, Name) < 0;
-    });
+    };
+
+    std::stable_sort(m_shown.begin(), m_shown.end(), isBefore);
 }
 
 int Shelf::row() const
 {
-    for (int i = 0; i < count(); ++i) if (at(i).id == m_chosen) return i;
+    for (int i = 0; i < count(); ++i)
+    {
+        if (at(i).id == m_chosen)
+        {
+            return i;
+        }
+    }
+
     return -1;
 }
 
-void Shelf::choose(int row) { m_chosen = row >= 0 && row < count() ? at(row).id : std::string(); }
+void Shelf::choose(int row)
+{
+    m_chosen = row >= 0 && row < count() ? at(row).id : std::string();
+}
 
-const Shelf::Package *Shelf::chosen() const
+const Shelf::Package* Shelf::chosen() const
 {
     const int i = row();
     return i < 0 ? nullptr : &at(i);
 }
 
-int Shelf::starting(const std::string &text) const
+int Shelf::starting(const std::string& text) const
 {
     const std::string start = Text::lower(text);
-    for (int i = 0; i < count(); ++i) if (!start.empty() && Text::lower(at(i).name).compare(0, start.size(), start) == 0) return i;
+    for (int i = 0; i < count(); ++i)
+    {
+        if (!start.empty() && Text::lower(at(i).name).compare(0, start.size(), start) == 0)
+        {
+            return i;
+        }
+    }
+
     return -1;
 }
 
 std::string Shelf::nothing() const
 {
-    if (count() > 0) return {};
+    if (count() > 0)
+    {
+        return {};
+    }
+
     return m_all.empty() ? "Nothing is offered to this computer yet." : "Nothing matches.";
 }
 

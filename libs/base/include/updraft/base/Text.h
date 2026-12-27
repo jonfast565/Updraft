@@ -1,15 +1,24 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Text.h                                                                              |
+// | Description: UTF-8 text helpers shared by every layer.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 #include <string_view>
+#include <vector>
 
-namespace updraft::base {
+namespace updraft::base
+{
 
 // UTF-8 text helpers shared by every layer. Std-only.
-class UPDRAFT_BASE_EXPORT Text {
+class UPDRAFT_BASE_EXPORT Text
+{
 public:
     // `s` as one POSIX shell word: single-quoted, embedded quotes escaped.
     static std::string shellQuote(std::string_view s);
@@ -18,7 +27,7 @@ public:
     // The first / last `n` UTF-16 units of valid UTF-8 (Qt's left / right), never splitting a character.
     static std::string leftUtf16(std::string_view utf8, std::size_t n);
     static std::string rightUtf16(std::string_view utf8, std::size_t n);
-    static std::string lower(std::string_view ascii);   // ASCII letters only
+    static std::string lower(std::string_view ascii); // ASCII letters only
     // Unicode lower case, the full mapping Qt gave (invalid UTF-8 becomes U+FFFD first).
     static std::string lowerUnicode(std::string_view utf8);
     // Unicode upper case, the full mapping Qt gave ("stra\u00dfe" is "STRASSE").
@@ -32,16 +41,16 @@ public:
     static std::string nfc(std::string_view utf8);
     static std::string nfd(std::string_view utf8);
     // The n ASCII digits at s[at..at+n) as a number; false if any is missing or not a digit.
-    static bool fixedDigits(std::string_view s, std::size_t at, std::size_t n, int *out);
+    static bool fixedDigits(std::string_view s, std::size_t at, std::size_t n, int* out);
     // A decimal integer as Qt's string-to-number read it: surrounding ASCII white space, one optional sign,
     // digits only, in range; false otherwise.
-    static bool toInt64(std::string_view s, std::int64_t *out, int base = 10);
+    static bool toInt64(std::string_view s, std::int64_t* out, int base = 10);
     // An unsigned decimal as Qt's toULongLong read it: surrounding ASCII white space, an optional '+', digits only.
-    static bool toUInt64(std::string_view s, std::uint64_t *out);
+    static bool toUInt64(std::string_view s, std::uint64_t* out);
     // Qt's chained arg(a), which rescans text already filled in: every lowest-numbered %N (N of one or two digits,
     // "%L" allowed) is replaced, wherever it came from; unchanged when there is none.
     static std::string qtArg(std::string_view s, std::string_view a);
-    static std::string trimmed(std::string_view s);     // without leading and trailing ASCII whitespace
+    static std::string trimmed(std::string_view s); // without leading and trailing ASCII whitespace
     // Without leading and trailing Unicode White_Space (U+00A0, U+3000, ...).
     static std::string trimmedUnicode(std::string_view utf8);
     // The words of a command line: "quotes" keep spaces, three quotes are a quotation mark, "" is an empty word.
@@ -49,9 +58,11 @@ public:
     static bool isUnicodeSpace(char32_t c);
     // Equal ignoring case as Qt::CaseInsensitive compares: each code point by its simple case folding.
     static bool equalsIgnoreCase(std::string_view a, std::string_view b);
+
     static bool contains(std::string_view s, std::string_view part) { return s.find(part) != std::string_view::npos; }
-    static std::string join(const std::vector<std::string> &parts, std::string_view sep);
-    static std::vector<std::string> split(std::string_view s, char sep);        // keeps empty parts
+
+    static std::string join(const std::vector<std::string>& parts, std::string_view sep);
+    static std::vector<std::string> split(std::string_view s, char sep); // keeps empty parts
     static std::string replaceAll(std::string_view s, std::string_view from, std::string_view to);
     // UTF-8 <-> UTF-16. Invalid UTF-8 becomes U+FFFD per bad byte; unpaired surrogates become U+FFFD.
     static std::u16string toUtf16(std::string_view utf8);
@@ -59,7 +70,7 @@ public:
 #ifdef _WIN32
     // A wide string from a Windows call (UTF-16 there) as UTF-8 text, nothing else changed: not Fs::utf8, which gives
     // a path's forward slashes
-    static std::string fromWide(const wchar_t *w);
+    static std::string fromWide(const wchar_t* w);
 #endif
 
     // Binary units (B, KiB, ... TiB): "0 B", "1.50 KiB", "250.0 GiB" (two decimals below 10, else one).
@@ -67,6 +78,11 @@ public:
 
     // Decimal units, whole numbers (KB, MB) with one decimal from GB up: what installers print for disk space.
     static std::string bytesSi(std::int64_t bytes);
+
+private:
+    static std::string formatted(const char* fmt, double v, const char* unit);
+    static char32_t decodeUtf8(std::string_view s, std::size_t& i);
+    static void appendUtf8(std::string& out, char32_t cp);
 };
 
 } // namespace updraft::base

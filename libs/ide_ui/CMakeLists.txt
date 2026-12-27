@@ -1,10 +1,19 @@
 # The installer script IDE: script, wizard pages and requirements as forms, problems, preview and build. Models and QML (module
 # Updraft.Ide), shown by updraft-ide and by the fleet console in a window of its own.
-set(_classes BuildForm FieldForm FileAsk IdeDesk IdeTabs IdeText IdeWindow NeedRow NeedsForm PagesDesk ScriptBuild UdsLanguage)
 set(_sources)
-foreach(class IN LISTS _classes)
-  list(APPEND _sources include/updraft/ide_ui/${class}.h src/${class}.cpp)
-endforeach()
+list(APPEND _sources
+  include/updraft/ide_ui/BuildForm.h src/BuildForm.cpp
+  include/updraft/ide_ui/FieldForm.h src/FieldForm.cpp
+  include/updraft/ide_ui/FileAsk.h src/FileAsk.cpp
+  include/updraft/ide_ui/IdeDesk.h src/IdeDesk.cpp
+  include/updraft/ide_ui/IdeTabs.h src/IdeTabs.cpp
+  include/updraft/ide_ui/IdeText.h src/IdeText.cpp
+  include/updraft/ide_ui/IdeWindow.h src/IdeWindow.cpp
+  include/updraft/ide_ui/NeedRow.h src/NeedRow.cpp
+  include/updraft/ide_ui/NeedsForm.h src/NeedsForm.cpp
+  include/updraft/ide_ui/PagesDesk.h src/PagesDesk.cpp
+  include/updraft/ide_ui/ScriptBuild.h src/ScriptBuild.cpp
+  include/updraft/ide_ui/UdsLanguage.h src/LineColours.cpp src/UdsLanguage.cpp)
 updraft_add_library(ide_ui
   SOURCES ${_sources}
   PUBLIC_LIBS Updraft::code_edit Updraft::uds_lang Updraft::uds_runtime Updraft::setup Updraft::ui_style Updraft::quick_style Qt6::Quick

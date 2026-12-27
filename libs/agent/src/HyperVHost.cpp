@@ -7,7 +7,8 @@
 
 #include <algorithm>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 using base::Fs;
 using base::Text;
@@ -15,7 +16,7 @@ using base::Text;
 // No double quotes in these: the whole script is one argument of powershell.exe -Command.
 // The id is printed as soon as there is a VM, so one that is only half set up can still be deleted by the agent.
 // Secure Boot off: iPXE and wimboot are not signed for it. The disk comes first, then the network.
-const char *const HyperVHost::kCreate = R"($ErrorActionPreference = 'Stop'
+const char* const HyperVHost::kCreate = R"($ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if (Get-VM -ErrorAction Stop | Where-Object { $_.Name -eq $env:UPDRAFT_VM_NAME }) { 'exists'; exit 0 }
 $cpus = [int]$env:UPDRAFT_VM_CPUS
@@ -48,45 +49,49 @@ Set-VMNetworkAdapter -VMNetworkAdapter $nic -StaticMacAddress ($env:UPDRAFT_VM_M
 Set-VMFirmware -VM $vm -EnableSecureBoot Off -BootOrder (Get-VMHardDiskDrive -VM $vm), (Get-VMNetworkAdapter -VM $vm)
 'mac ' + (Get-VMNetworkAdapter -VM $vm).MacAddress)";
 
-const char *const HyperVHost::kStart = R"($ErrorActionPreference = 'Stop'
+const char* const HyperVHost::kStart = R"($ErrorActionPreference = 'Stop'
 Start-VM -VM (Get-VM -Id $env:UPDRAFT_VM_ID))";
 
-const char *const HyperVHost::kStop = R"($ErrorActionPreference = 'Stop'
+const char* const HyperVHost::kStop = R"($ErrorActionPreference = 'Stop'
 Stop-VM -VM (Get-VM -Id $env:UPDRAFT_VM_ID) -TurnOff -Force)";
 
-const char *const HyperVHost::kSuspend = R"($ErrorActionPreference = 'Stop'
+const char* const HyperVHost::kSuspend = R"($ErrorActionPreference = 'Stop'
 Save-VM -VM (Get-VM -Id $env:UPDRAFT_VM_ID))";
 
-const char *const HyperVHost::kDelete = R"($ErrorActionPreference = 'Stop'
+const char* const HyperVHost::kDelete = R"($ErrorActionPreference = 'Stop'
 $vm = Get-VM -Id $env:UPDRAFT_VM_ID
 if ($vm.State -ne 'Off' -and $vm.State -ne 'Saved') { Stop-VM -VM $vm -TurnOff -Force }
 'folder ' + $vm.Path
 Remove-VM -VM $vm -Force)";
 
-const char *const HyperVHost::kPower = R"($ErrorActionPreference = 'Stop'
+const char* const HyperVHost::kPower = R"($ErrorActionPreference = 'Stop'
 'state ' + (Get-VM -Id $env:UPDRAFT_VM_ID).State)";
 
-const char *const HyperVHost::kLook = R"($ErrorActionPreference = 'Stop'
+const char* const HyperVHost::kLook = R"($ErrorActionPreference = 'Stop'
 $disks = @(Get-VMHardDiskDrive -VM (Get-VM -Id $env:UPDRAFT_VM_ID) | ForEach-Object { Get-VHD -Path $_.Path })
 'disk ' + ($disks | Measure-Object -Property Size -Maximum).Maximum
 'files ' + ($disks | Measure-Object -Property FileSize -Sum).Sum
 'free ' + (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot($disks[0].Path))).AvailableFreeSpace)";
 
-const char *const HyperVHost::kList = R"($ErrorActionPreference = 'Stop'
+const char* const HyperVHost::kList = R"($ErrorActionPreference = 'Stop'
 Get-VM | ForEach-Object { 'vm ' + $_.Id + ' ' + $_.State + ' ' + $_.Name })";
 
-namespace {
-
 // "<key> <rest>" from the script's own output lines.
-std::string said(const base::Process::Outcome &o, std::string_view key)
+std::string HyperVHost::said(const base::Process::Outcome& o, std::string_view key)
 {
-    for (const std::string &line : Text::split(o.output, '\n'))
-        if (line.starts_with(std::string(key) + " ")) return Text::trimmed(line.substr(key.size() + 1));
+    for (const std::string& line : Text::split(o.output, '\n'))
+    {
+        if (line.starts_with(std::string(key) + " "))
+        {
+            return Text::trimmed(line.substr(key.size() + 1));
+        }
+    }
+
     return {};
 }
 
 // Hyper-V's cmdlets want Windows' own separators.
-std::string nativePath(const std::string &path)
+std::string HyperVHost::nativePath(const std::string& path)
 {
 #ifdef _WIN32
     return Text::replaceAll(path, "/", "\\");
@@ -96,120 +101,233 @@ std::string nativePath(const std::string &path)
 }
 
 // 00155D001234 -> 00:15:5d:00:12:34
-std::string withColons(const std::string &mac)
+std::string HyperVHost::withColons(const std::string& mac)
 {
-    if (mac.size() != 12) return {};
+    if (mac.size() != 12)
+    {
+        return {};
+    }
+
     std::string out = Text::lower(mac);
-    for (const std::size_t at : {10, 8, 6, 4, 2}) out.insert(at, ":");
+
+    for (const std::size_t at : { 10, 8, 6, 4, 2 })
+    {
+        out.insert(at, ":");
+    }
+
     return out;
 }
-
-} // namespace
 
 std::string HyperVHost::defaultPowerShell()
 {
     std::string root;
-    if (!base::Platform::envVar("SystemRoot", &root) || root.empty()) root = "C:\\Windows";
+
+    if (!base::Platform::envVar("SystemRoot", &root) || root.empty())
+    {
+        root = "C:\\Windows";
+    }
+
     return root + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 }
 
-HyperVHost::Run HyperVHost::powerShell(const std::string &program)
+HyperVHost::Run HyperVHost::powerShell(const std::string& program)
 {
-    return [program](const std::string &script, const Values &values) {
+    return [program](const std::string& script, const Values& values)
+    {
         base::Process::Options o;
-        o.timeoutMs = 30 * 60 * 1000;   // a template's disk is copied whole
+        o.timeoutMs = 30 * 60 * 1000; // a template's disk is copied whole
         o.mergeStderr = false;
         o.captureStderr = true;
         o.environment = base::Environment::system();
-        for (const auto &[name, value] : values) o.environment->insert(kPrefix + name, value);
-        return base::Process::run(program, {"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script}, o);
+
+        for (const auto& [name, value] : values)
+        {
+            o.environment->insert(kPrefix + name, value);
+        }
+
+        return base::Process::run(program, { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script }, o);
     };
 }
 
 bool HyperVHost::validSwitch(std::string_view name)
 {
-    return !name.empty() && name.size() <= 64 && std::all_of(name.begin(), name.end(), [](char c) {
-        return static_cast<unsigned char>(c) >= 0x20 && c != 0x7f && std::string_view("*?[]`").find(c) == std::string_view::npos;
-    });
+    const auto matches = [](char c)
+    {
+        return static_cast<unsigned char>(c) >= 0x20 && c != 0x7f &&
+               std::string_view("*?[]`").find(c) == std::string_view::npos;
+    };
+
+    return !name.empty() && name.size() <= 64 && std::ranges::all_of(name, matches);
 }
 
-VmCreated HyperVHost::create(const VmCreate &c)
+VmCreated HyperVHost::create(const VmCreate& c)
 {
-    const std::string &name = c.entry.name, folder = VmFolder::path(c.dir, name);
-    if (Fs::existsAny(folder)) return {{}, {}, "exists", folder + " is already there"};
-    if (!Fs::makeDirs(folder)) return {{}, {}, "tool", "cannot write to " + folder};
-    const fleet::VmSpec spec = c.entry.spec.value_or(fleet::VmSpec{});
-    const auto o = m_run(kCreate, {{"NAME", name}, {"FOLDER", nativePath(folder)}, {"DISK", nativePath(VmFolder::file(folder, "disk.vhdx"))},
-                                   {"TEMPLATE", c.entry.spec ? std::string() : nativePath(c.templateRef)}, {"SOURCE", c.sourceId}, {"IMAGE", nativePath(c.image)},
-                                   {"GIB", std::to_string(spec.diskGib)}, {"MIB", std::to_string(spec.memoryMib)}, {"CPUS", std::to_string(spec.cpus)},
-                                   {"MAC", c.entry.mac}, {"SWITCH", c.network.hyperv}});
-    const std::string id = said(o, "id");
-    if (id.empty()) {   // no VM: the folder was made above, for it alone
-        Fs::removeTree(folder);
-        if (o.ok() && Text::trimmed(o.output) == "exists") return {{}, {}, "exists", "Hyper-V already has a VM " + name};
-        return {{}, {}, "tool", o.ok() ? "Hyper-V did not say which VM it made" : failure("Hyper-V New-VM", o)};
+    const std::string& name = c.entry.name;
+    const std::string folder = VmFolder::path(c.dir, name);
+
+    if (Fs::existsAny(folder))
+    {
+        return { {}, {}, "exists", folder + " is already there" };
     }
+
+    if (!Fs::makeDirs(folder))
+    {
+        return { {}, {}, "tool", "cannot write to " + folder };
+    }
+
+    const fleet::VmSpec spec = c.entry.spec.value_or(fleet::VmSpec{});
+    const auto o = m_run(kCreate,
+    {
+        { "NAME", name },
+        { "FOLDER", nativePath(folder) },
+        { "DISK", nativePath(VmFolder::file(folder, "disk.vhdx")) },
+        { "TEMPLATE", c.entry.spec ? std::string() : nativePath(c.templateRef) },
+        { "SOURCE", c.sourceId },
+        { "IMAGE", nativePath(c.image) },
+        { "GIB", std::to_string(spec.diskGib) },
+        { "MIB", std::to_string(spec.memoryMib) },
+        { "CPUS", std::to_string(spec.cpus) },
+        { "MAC", c.entry.mac },
+        { "SWITCH", c.network.hyperv }
+    });
+    const std::string id = said(o, "id");
+
+    if (id.empty())
+    {
+        // no VM: the folder was made above, for it alone
+        Fs::removeTree(folder);
+
+        if (o.ok() && Text::trimmed(o.output) == "exists")
+        {
+            return { {}, {}, "exists", "Hyper-V already has a VM " + name };
+        }
+
+        return { {}, {}, "tool", o.ok() ? "Hyper-V did not say which VM it made" : failure("Hyper-V New-VM", o) };
+    }
+
     const bool marked = VmFolder::mark(folder, id);
-    if (!o.ok()) return {id, {}, "tool", failure("Hyper-V New-VM", o)};
-    if (!marked) return {id, {}, "tool", "cannot mark " + folder + " as this VM's"};
-    return {id, withColons(said(o, "mac")), {}, {}};
+
+    if (!o.ok())
+    {
+        return { id, {}, "tool", failure("Hyper-V New-VM", o) };
+    }
+
+    if (!marked)
+    {
+        return { id, {}, "tool", "cannot mark " + folder + " as this VM's" };
+    }
+
+    return { id, withColons(said(o, "mac")), {}, {} };
 }
 
-std::string HyperVHost::simple(const char *script, const std::string &id, const std::string &what)
+std::string HyperVHost::simple(const char* script, const std::string& id, const std::string& what)
 {
-    const auto o = m_run(script, {{"ID", id}});
+    const auto o = m_run(script, { { "ID", id } });
     return o.ok() ? std::string() : failure("Hyper-V " + what, o);
 }
 
-std::string HyperVHost::start(const std::string &id) { return simple(kStart, id, "Start-VM"); }
-std::string HyperVHost::stop(const std::string &id) { return simple(kStop, id, "Stop-VM"); }
-std::string HyperVHost::suspend(const std::string &id) { return simple(kSuspend, id, "Save-VM"); }
-std::string HyperVHost::resume(const std::string &id) { return simple(kStart, id, "Start-VM (resume)"); }
+std::string HyperVHost::start(const std::string& id)
+{
+    return simple(kStart, id, "Start-VM");
+}
+
+std::string HyperVHost::stop(const std::string& id)
+{
+    return simple(kStop, id, "Stop-VM");
+}
+
+std::string HyperVHost::suspend(const std::string& id)
+{
+    return simple(kSuspend, id, "Save-VM");
+}
+
+std::string HyperVHost::resume(const std::string& id)
+{
+    return simple(kStart, id, "Start-VM (resume)");
+}
 
 // Hyper-V names the folder it keeps the VM in, which is one below the agent's or the agent's own.
-std::string HyperVHost::remove(const std::string &id)
+std::string HyperVHost::remove(const std::string& id)
 {
-    const auto o = m_run(kDelete, {{"ID", id}});
-    if (!o.ok()) return failure("Hyper-V Remove-VM", o);
-    const std::string folder = said(o, "folder"), above = folder.empty() ? folder : Fs::utf8(Fs::path(folder).parent_path());
+    const auto o = m_run(kDelete, { { "ID", id } });
+
+    if (!o.ok())
+    {
+        return failure("Hyper-V Remove-VM", o);
+    }
+
+    const std::string folder = said(o, "folder");
+    const std::string above = folder.empty() ? folder : Fs::utf8(Fs::path(folder).parent_path());
     return VmFolder::remove(VmFolder::owns(folder, id) ? folder : above, id);
 }
 
-VmPower HyperVHost::power(const std::string &id)
+VmPower HyperVHost::power(const std::string& id)
 {
-    const auto o = m_run(kPower, {{"ID", id}});
+    const auto o = m_run(kPower, { { "ID", id } });
     const std::string state = o.ok() ? said(o, "state") : std::string();
-    if (state == "Off") return VmPower::Stopped;
-    if (state == "Saved") return VmPower::Suspended;
+
+    if (state == "Off")
+    {
+        return VmPower::Stopped;
+    }
+
+    if (state == "Saved")
+    {
+        return VmPower::Suspended;
+    }
+
     return state == "Running" || state == "Paused" ? VmPower::Running : VmPower::Unknown;
 }
 
-std::optional<std::vector<VmOther>> HyperVHost::others(std::string *why)
+std::optional<std::vector<VmOther>> HyperVHost::others(std::string* why)
 {
     const auto o = m_run(kList, {});
-    if (!o.ok()) { *why = failure("Hyper-V Get-VM", o); return std::nullopt; }
-    std::vector<VmOther> all;
-    for (const std::string &raw : Text::split(o.output, '\n')) {
-        const std::string line = Text::trimmed(raw);
-        const std::size_t a = line.find(' ', 3), b = a == std::string::npos ? a : line.find(' ', a + 1);
-        if (!line.starts_with("vm ") || b == std::string::npos) continue;
-        const std::string state = line.substr(a + 1, b - a - 1);
-        const VmPower power = state == "Off" ? VmPower::Stopped : state == "Saved" ? VmPower::Suspended : state == "Running" || state == "Paused" ? VmPower::Running : VmPower::Unknown;
-        all.push_back({line.substr(b + 1), {}, line.substr(3, a - 3), power});
+
+    if (!o.ok())
+    {
+        *why = failure("Hyper-V Get-VM", o);
+        return std::nullopt;
     }
+
+    std::vector<VmOther> all;
+
+    for (const std::string& raw : Text::split(o.output, '\n'))
+    {
+        const std::string line = Text::trimmed(raw);
+        const std::size_t a = line.find(' ', 3);
+        const std::size_t b = a == std::string::npos ? a : line.find(' ', a + 1);
+
+        if (!line.starts_with("vm ") || b == std::string::npos)
+        {
+            continue;
+        }
+
+        const std::string state = line.substr(a + 1, b - a - 1);
+        const VmPower power = state == "Off"                            ? VmPower::Stopped
+                              : state == "Saved"                        ? VmPower::Suspended
+                              : state == "Running" || state == "Paused" ? VmPower::Running
+                                                                        : VmPower::Unknown;
+        all.push_back({ line.substr(b + 1), {}, line.substr(3, a - 3), power });
+    }
+
     return all;
 }
 
-VmSource HyperVHost::source(const std::string &id)
+VmSource HyperVHost::source(const std::string& id)
 {
-    const auto o = m_run(kLook, {{"ID", id}});
-    const auto bytes = [&](const char *key) {
+    const auto o = m_run(kLook, { { "ID", id } });
+    const auto bytes = [&](const char* key)
+    {
         std::int64_t n = 0;
         return o.ok() && Text::toInt64(said(o, key), &n) && n > 0 ? n : -1;
     };
-    return {bytes("disk"), bytes("files"), bytes("free")};
+
+    return { bytes("disk"), bytes("files"), bytes("free") };
 }
 
-std::string HyperVHost::snapshotsUnsupported() const { return "snapshots of Hyper-V VMs are not supported"; }
+std::string HyperVHost::snapshotsUnsupported() const
+{
+    return "snapshots of Hyper-V VMs are not supported";
+}
 
 } // namespace updraft::agent

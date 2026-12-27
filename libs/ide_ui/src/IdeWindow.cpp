@@ -8,17 +8,37 @@
 #include <QCoreApplication>
 #include <QFileOpenEvent>
 
-namespace updraft::ide_ui {
+namespace updraft::ide_ui
+{
 
-IdeWindow::IdeWindow(QSettings *settings, QObject *parent)
-    : QObject(parent), m_tabs(settings), m_window(quick_style::Engine::shared().window("Updraft.Ide", "IdeMain", {{QStringLiteral("docs"), QVariant::fromValue(&m_tabs)}}))
+IdeWindow::IdeWindow(QSettings* settings, QObject* parent)
+    : QObject(parent),
+      m_tabs(settings),
+      m_window(quick_style::Engine::shared().window("Updraft.Ide", "IdeMain",
+                                                    { { QStringLiteral("docs"), QVariant::fromValue(&m_tabs) } }))
 {
     m_window->setIcon(ui_style::ideIcon());
     quick_style::WindowPlace::keep(settings, "windows/ide", *m_window);
-    connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested()));   // declared in the QML
-    connect(&m_tabs, &IdeTabs::previewEnding, this, [this](const IdeDesk *desk) { if (desk == m_previewed) m_preview.reset(); });
+    connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested())); // declared in the QML
+    const auto onPreviewEnding = [this](const IdeDesk* desk)
+    {
+        if (desk == m_previewed)
+        {
+            m_preview.reset();
+        }
+    };
+
+    connect(&m_tabs, &IdeTabs::previewEnding, this, onPreviewEnding);
     connect(&m_tabs, &IdeTabs::previewMade, this, &IdeWindow::showPreview);
-    connect(m_window.get(), &QWindow::visibleChanged, this, [this](bool shown) { if (!shown && m_preview) m_preview->window()->hide(); });
+    const auto onVisibleChanged = [this](bool shown)
+    {
+        if (!shown && m_preview)
+        {
+            m_preview->window()->hide();
+        }
+    };
+
+    connect(m_window.get(), &QWindow::visibleChanged, this, onVisibleChanged);
 }
 
 IdeWindow::~IdeWindow() = default;
@@ -28,7 +48,7 @@ void IdeWindow::show()
     quick_style::WindowPlace::bring(*m_window);
 }
 
-void IdeWindow::showPreview(IdeDesk *desk)
+void IdeWindow::showPreview(IdeDesk* desk)
 {
     m_previewed = desk;
     m_preview = std::make_unique<setup_ui::SetupWindow>(*desk->session(), setup_ui::Mode::Install);
@@ -36,12 +56,19 @@ void IdeWindow::showPreview(IdeDesk *desk)
     m_preview->show();
 }
 
-void IdeWindow::takeFiles() { qApp->installEventFilter(this); }
-
-bool IdeWindow::eventFilter(QObject *watched, QEvent *e)
+void IdeWindow::takeFiles()
 {
-    if (e->type() != QEvent::FileOpen) return QObject::eventFilter(watched, e);
-    m_tabs.open(static_cast<QFileOpenEvent *>(e)->file());
+    qApp->installEventFilter(this);
+}
+
+bool IdeWindow::eventFilter(QObject* watched, QEvent* e)
+{
+    if (e->type() != QEvent::FileOpen)
+    {
+        return QObject::eventFilter(watched, e);
+    }
+
+    m_tabs.open(static_cast<QFileOpenEvent*>(e)->file());
     return true;
 }
 

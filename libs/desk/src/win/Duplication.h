@@ -1,0 +1,84 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Duplication.h                                                                       |
+// | Description: One monitor's duplication: gets pictures until the desktop changes under it.        |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
+#pragma once
+#include "../PointerTeller.h"
+#include "Com.h"
+#include "Output.h"
+#include "updraft/desk/Picture.h"
+#include "updraft/desk/PointerShape.h"
+
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <wtsapi32.h>
+#include <cmath>
+#include <cstring>
+
+namespace updraft::desk
+{
+
+// One monitor's duplication: gets pictures until the desktop changes under it.
+class Duplication
+{
+public:
+    bool begin(const Output& o);
+
+    enum class Got
+    {
+        Picture,
+        Nothing,
+        Lost
+    };
+
+    // With `apart` the pointer goes there, and is not drawn in.
+    Got next(Frame* out, UINT waitMs, PointerTeller& apart);
+
+private:
+    bool rotated() const
+    {
+        return m_output.desc.Rotation != DXGI_MODE_ROTATION_IDENTITY &&
+               m_output.desc.Rotation != DXGI_MODE_ROTATION_UNSPECIFIED;
+    }
+
+    Rect pointerRect() const
+    {
+        return m_pointerShown ? Rect{ m_pointerX, m_pointerY, m_pointer.width, m_pointer.height } : Rect{};
+    }
+
+    // What changed since the last picture; empty when it is not known (then everything may have).
+    std::vector<Rect> changes(const DXGI_OUTDUPL_FRAME_INFO& info) const;
+
+    bool copy(IDXGIResource* resource, const std::vector<Rect>& dirty);
+
+    // The texture is as the panel scans it; the desktop is turned.
+    void turn(const std::uint8_t* from, int pitch, int w, int h) const;
+
+    void readPointer(const DXGI_OUTDUPL_FRAME_INFO& info);
+
+    // An AND mask over an XOR mask: both set means "invert the screen".
+    static void monoPixel(const std::vector<std::uint8_t>& b, const DXGI_OUTDUPL_POINTER_SHAPE_INFO& s, int x, int y,
+                          std::uint32_t* argb, std::uint8_t* invert);
+
+    static void colourPixel(const std::vector<std::uint8_t>& b, const DXGI_OUTDUPL_POINTER_SHAPE_INFO& s, int x, int y,
+                            std::uint32_t* argb, std::uint8_t* invert);
+
+    Output m_output;
+    ComPtr<ID3D11Device> m_device;
+    ComPtr<ID3D11DeviceContext> m_context;
+    ComPtr<IDXGIOutputDuplication> m_dup;
+    ComPtr<ID3D11Texture2D> m_staging;
+    std::shared_ptr<Picture> m_base; // the desktop without the pointer
+    PointerShape m_pointer;
+    std::shared_ptr<const Pointer::Look> m_look; // not told of yet
+    int m_pointerX = 0;
+    int m_pointerY = 0;
+    int m_hotX = 0;
+    int m_hotY = 0;
+    bool m_pointerShown = false;
+    bool m_first = true;
+};
+
+} // namespace updraft::desk

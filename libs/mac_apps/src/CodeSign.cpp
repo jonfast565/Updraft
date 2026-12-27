@@ -8,96 +8,176 @@
 #include <regex>
 #include <vector>
 
-namespace updraft::mac_apps {
-
-namespace {
-
-constexpr const char *kCodesign = "/usr/bin/codesign", *kPkgutil = "/usr/sbin/pkgutil";
-
-base::Process::Outcome ask(const char *tool, const std::vector<std::string> &args)
+namespace updraft::mac_apps
 {
-    base::Process::Options o;
-    o.timeoutMs = 5 * 60 * 1000;   // every file of a large application is read
-    return Tool::ask(tool, args, o);
-}
 
-bool isPackage(const std::string &path) { return base::Fs::readPrefix(path, 4).value_or("") == "xar!"; }
-
-std::string wrongTeam(const std::string &found, const std::string &wanted)
+namespace
 {
-    return "it is signed by team " + (found.empty() ? std::string("(unknown)") : found) + ", not the " + wanted + " the manifest names";
-}
+
+constexpr const char* kCodesign = "/usr/bin/codesign";
+constexpr const char* kPkgutil = "/usr/sbin/pkgutil";
 
 } // namespace
 
-std::string CodeSign::byTeam(const std::string &path, const std::string &teamId)
+base::Process::Outcome CodeSign::ask(const char* tool, const std::vector<std::string>& args)
 {
-    const auto plain = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); };
-    if (teamId.size() != 10 || !std::ranges::all_of(teamId, plain)) return "'" + teamId + "' is not a Team ID";   // it goes into a requirement below
-    if (isPackage(path)) return packageByTeam(path, teamId);
-    // The Team ID alone is only what the file says about itself: Apple's certificate has to say it, over unchanged contents.
-    const std::string why = codesign(path, "=anchor apple generic and certificate leaf[subject.OU] = \"" + teamId + "\"", "team");
-    return why == "team" ? wrongTeam(teamIdFrom(ask(kCodesign, {"-dv", "--verbose=2", path}).output), teamId) : why;
+    base::Process::Options o;
+    o.timeoutMs = 5 * 60 * 1000; // every file of a large application is read
+    return Tool::ask(tool, args, o);
 }
 
-std::string CodeSign::unchanged(const std::string &app) { return codesign(app, {}, {}); }
+bool CodeSign::isPackage(const std::string& path)
+{
+    return base::Fs::readPrefix(path, 4).value_or("") == "xar!";
+}
 
-std::string CodeSign::notarized(const std::string &app)
+std::string CodeSign::wrongTeam(const std::string& found, const std::string& wanted)
+{
+    return "it is signed by team " + (found.empty() ? std::string("(unknown)") : found) + ", not the " + wanted +
+           " the manifest names";
+}
+
+std::string CodeSign::byTeam(const std::string& path, const std::string& teamId)
+{
+    const auto plain = [](char c)
+    {
+        return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    };
+
+    if (teamId.size() != 10 || !std::ranges::all_of(teamId, plain))
+    {
+        return "'" + teamId + "' is not a Team ID"; // it goes into a requirement below
+    }
+
+    if (isPackage(path))
+    {
+        return packageByTeam(path, teamId);
+    }
+
+    // The Team ID alone is only what the file says about itself: Apple's certificate has to say it, over unchanged
+    // contents.
+    const std::string why =
+        codesign(path, "=anchor apple generic and certificate leaf[subject.OU] = \"" + teamId + "\"", "team");
+    return why == "team" ? wrongTeam(teamIdFrom(ask(kCodesign, { "-dv", "--verbose=2", path }).output), teamId) : why;
+}
+
+std::string CodeSign::unchanged(const std::string& app)
+{
+    return codesign(app, {}, {});
+}
+
+std::string CodeSign::notarized(const std::string& app)
 {
     return codesign(app, "=notarized", "it is not notarized by Apple, or that could not be checked");
 }
 
-std::optional<CodeSign::Signer> CodeSign::signer(const std::string &path)
+std::optional<CodeSign::Signer> CodeSign::signer(const std::string& path)
 {
-    const std::string said = isPackage(path) ? ask(kPkgutil, {"--check-signature", path}).output : ask(kCodesign, {"-dv", "--verbose=2", path}).output;
-    Signer s{teamIdFrom(said), {}};
-    if (s.team.empty() || !byTeam(path, s.team).empty()) return std::nullopt;
+    const std::string said = isPackage(path) ? ask(kPkgutil, { "--check-signature", path }).output
+                                             : ask(kCodesign, { "-dv", "--verbose=2", path }).output;
+
+    Signer s
+    {
+        teamIdFrom(said),
+        {}
+    };
+
+    if (s.team.empty() || !byTeam(path, s.team).empty())
+    {
+        return std::nullopt;
+    }
+
     static const std::regex cert("Developer ID [A-Za-z ]+: ([^\\n]*) \\([A-Z0-9]{10}\\)");
-    if (std::smatch m; std::regex_search(said, m, cert)) s.name = base::Text::sanitizeUtf8(m[1].str());
+    if (std::smatch m; std::regex_search(said, m, cert))
+    {
+        s.name = base::Text::sanitizeUtf8(m[1].str());
+    }
+
     return s;
 }
 
-bool CodeSign::unsealed(const std::string &app)
+bool CodeSign::unsealed(const std::string& app)
 {
-    const auto r = ask(kCodesign, {"-dv", "--verbose=2", app});
-    if (!r.started || r.timedOut || r.crashed) return false;
+    const auto r = ask(kCodesign, { "-dv", "--verbose=2", app });
+
+    if (!r.started || r.timedOut || r.crashed)
+    {
+        return false;
+    }
+
     return base::Text::contains(r.output, r.ok() ? "linker-signed" : "code object is not signed at all");
 }
 
-std::string CodeSign::seal(const std::string &app)
+std::string CodeSign::seal(const std::string& app)
 {
     base::Process::Options o;
     o.timeoutMs = 5 * 60 * 1000;
-    return unsealed(app) ? Tool::run(kCodesign, {"--sign", "-", "--force", "--deep", app}, "it could not be sealed", o) : "it is signed already";
+    return unsealed(app)
+               ? Tool::run(kCodesign, { "--sign", "-", "--force", "--deep", app }, "it could not be sealed", o)
+               : "it is signed already";
 }
 
-std::string CodeSign::teamIdFrom(const std::string &out)
+std::string CodeSign::teamIdFrom(const std::string& out)
 {
-    static const std::regex ident("TeamIdentifier=([A-Z0-9]{10})"), cert("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)");
-    for (const std::regex *re : {&ident, &cert})
-        if (std::smatch m; std::regex_search(out, m, *re)) return m[1].str();
+    static const std::regex ident("TeamIdentifier=([A-Z0-9]{10})");
+    static const std::regex cert("Developer ID [A-Za-z ]+: [^\\n]*\\(([A-Z0-9]{10})\\)");
+    for (const std::regex* re : { &ident, &cert })
+    {
+        if (std::smatch m; std::regex_search(out, m, *re))
+        {
+            return m[1].str();
+        }
+    }
+
     return {};
 }
 
-std::string CodeSign::packageByTeam(const std::string &file, const std::string &teamId)
+std::string CodeSign::packageByTeam(const std::string& file, const std::string& teamId)
 {
-    const auto r = ask(kPkgutil, {"--check-signature", file});
-    if (!r.started || r.timedOut) return "the signature check did not finish";
-    if (!r.ok()) return "it is not validly signed";
+    const auto r = ask(kPkgutil, { "--check-signature", file });
+
+    if (!r.started || r.timedOut)
+    {
+        return "the signature check did not finish";
+    }
+
+    if (!r.ok())
+    {
+        return "it is not validly signed";
+    }
+
     const std::string team = teamIdFrom(r.output);
     return team == teamId ? std::string() : wrongTeam(team, teamId);
 }
 
-std::string CodeSign::codesign(const std::string &path, const std::string &requirement, const std::string &unmet)
+std::string CodeSign::codesign(const std::string& path, const std::string& requirement, const std::string& unmet)
 {
-    constexpr int kUnmet = 3;   // validly signed, but not what was asked for
-    std::vector<std::string> args{"--verify", "--deep", "--strict"};
-    if (!requirement.empty()) args.insert(args.end(), {"-R", requirement});
-    if (requirement == "=notarized") args.push_back("--check-notarization");
+    constexpr int kUnmet = 3; // validly signed, but not what was asked for
+    std::vector<std::string> args{ "--verify", "--deep", "--strict" };
+
+    if (!requirement.empty())
+    {
+        args.insert(args.end(), { "-R", requirement });
+    }
+
+    if (requirement == "=notarized")
+    {
+        args.push_back("--check-notarization");
+    }
+
     args.push_back(path);
     const auto r = ask(kCodesign, args);
-    if (!r.started || r.timedOut) return "the signature check did not finish";
-    if (!r.crashed && r.exitCode == kUnmet) return unmet;
+
+    if (!r.started || r.timedOut)
+    {
+        return "the signature check did not finish";
+    }
+
+    if (!r.crashed && r.exitCode == kUnmet)
+    {
+        return unmet;
+    }
+
     return r.ok() ? std::string() : "it is not validly signed, or it was changed after it was signed";
 }
 

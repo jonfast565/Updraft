@@ -14,7 +14,7 @@
 #   -DUPDRAFT_WINDOWS_INSTALLER=ON  (which requires -DUPDRAFT_WINDOWS_SUPPORT=ON so the installer can really write
 #   the registry, shortcuts and the service when it runs).
 #
-# Everything except the final run can be exercised anywhere: tests/installer/tst_installer.cpp compiles the scripts
+# Everything except the final run can be exercised anywhere: tests/installer/TstInstaller.cpp compiles the scripts
 # and runs the agent's against the sandboxed registry.
 
 set(UPDRAFT_VERSION "${PROJECT_VERSION}")

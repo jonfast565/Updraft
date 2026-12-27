@@ -5,11 +5,11 @@ set(names "\"public_key\"|command_keys|publisherKeys|publisher-key|trusted_keys|
 set(exempt
   "libs/keys/src/KeyRing.cpp"            # its own list of saved keys
   "apps/updraftctl/KeyCommand.cpp"       # key show --json
-  "tests/legacy/tst_legacy.cpp"              # refuses the old setting
-  "tests/keys/tst_keys.cpp"
+  "tests/legacy/TstLegacy.cpp"              # refuses the old setting
+  "tests/keys/TstKeys.cpp"
   "docs/feature-ideas.md"                # history
   "docs/plan-live.md"
-  "tests/gui/setup/tst_activation.cpp"   # refuses the old flag
+  "tests/gui/setup/TstActivation.cpp"   # refuses the old flag
   "tests/old_keys_lint.cmake")
 file(GLOB_RECURSE files "${SRC}/libs/*" "${SRC}/apps/*" "${SRC}/tests/*" "${SRC}/tools/*" "${SRC}/installer/*" "${SRC}/cmake/*" "${SRC}/docs/*.md")
 list(APPEND files "${SRC}/README.md" "${SRC}/CLAUDE.md")

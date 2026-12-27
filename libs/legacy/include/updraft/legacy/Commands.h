@@ -1,6 +1,14 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Commands.h                                                                          |
+// | Description: Signed commands for this computer, which come with its fleet server's answer to a   |
+// |              report.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/CommandDoor.h"
+#include "updraft/fleet/ScheduledTask.h"
 #include "updraft/fleet/TaskBook.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Export.h"
@@ -12,57 +20,97 @@
 #include <string>
 #include <vector>
 
-namespace updraft::legacy {
+namespace updraft::legacy
+{
 
-// Signed commands for this computer, which come with its fleet server's answer to a report. Whether one counts is decided by the code the
-// agent uses (fleet::CommandVerifier). What an old system can't do is refused as "old-system".
-class UPDRAFT_LEGACY_EXPORT Commands {
+// Signed commands for this computer, which come with its fleet server's answer to a report. Whether one counts is
+// decided by the code the agent uses (fleet::CommandVerifier). What an old system can't do is refused as "old-system".
+class UPDRAFT_LEGACY_EXPORT Commands
+{
 public:
-    using Save = std::function<bool(std::string *why)>;
-    struct Outcome { std::string outcome, code; };                          // applied, refused or failed, and the agent's code for why
-    struct Updates {                                                        // the engine's part
+    using Save = std::function<bool(std::string* why)>;
+
+    struct Outcome
+    {
+        std::string outcome;
+        std::string code;
+    }; // applied, refused or failed, and the agent's code for why
+
+    // the engine's part
+    struct Updates
+    {
         std::function<bool()> check;
         std::function<bool(bool)> pause;
-        std::function<Outcome(const fleet::Command &)> install, rollBack, uninstall;   // outcome "": known after the next start, code = the client's version by then
-        std::function<Outcome(const fleet::Command &, const fleet::ApprovedBy &, std::string *said)> desktop;   // `said`: for whoever asked
+        // outcome "": known after the next start, code = the client's version by then
+        std::function<Outcome(const fleet::Command&)> install;
+        std::function<Outcome(const fleet::Command&)> rollBack;
+        std::function<Outcome(const fleet::Command&)> uninstall;
+        std::function<Outcome(const fleet::Command&, const fleet::ApprovedBy&, std::string* said)>
+            desktop; // `said`: for whoever asked
     };
 
-    Commands(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, std::string folder, Save save)
-        : m_host(host), m_config(config), m_state(state), m_trust(trust), m_machine(std::move(machine)), m_folder(std::move(folder)), m_save(std::move(save)) { m_tasks.restore(m_state.tasks); }   // a damaged record is none: nothing of it runs
+    Commands(Host& host, const Config& config, State& state, const Trust& trust, std::string machine,
+             std::string folder, Save save)
+        : m_host(host),
+          m_config(config),
+          m_state(state),
+          m_trust(trust),
+          m_machine(std::move(machine)),
+          m_folder(std::move(folder)),
+          m_save(std::move(save))
+    {
+        m_tasks.restore(m_state.tasks);
+    } // a damaged record is none: nothing of it runs
 
-    void interrupted(const std::string &version);                           // after a start of this version: what was not finished before is reported so
-    void describe(base::Json *report) const;                                // what the server has to know to send the right ones
-    void take(const base::Json &envelopes);                                 // each is remembered before it runs, so none runs twice
+    void interrupted(
+        const std::string& version); // after a start of this version: what was not finished before is reported so
+    void describe(base::Json* report) const; // what the server has to know to send the right ones
+    void take(const base::Json& envelopes);  // each is remembered before it runs, so none runs twice
+
     bool waiting() const { return !m_waiting.empty(); }
-    void run(const Updates &updates);                                       // all that wait
-    void runTasks();                                                        // scheduled scripts whose time has come
-    void tellPeople();                                                      // the messages nobody has seen yet
-    // What scripts printed and files that were asked for, sealed, as reports. Sent before the results (State::unsent), and not kept on the disk.
-    std::vector<base::Json> &output() { return m_output; }
+
+    void run(const Updates& updates); // all that wait
+    void runTasks();                  // scheduled scripts whose time has come
+    void tellPeople();                // the messages nobody has seen yet
+
+    // What scripts printed and files that were asked for, sealed, as reports. Sent before the results (State::unsent),
+    // and not kept on the disk.
+    std::vector<base::Json>& output() { return m_output; }
 
 private:
-    struct Waiting { fleet::Command command; fleet::ApprovedBy by; };
-    Outcome obey(Waiting &w, const Updates &updates, base::Json *result);
-    Outcome script(const Waiting &w, base::Json *result);
-    Outcome schedule(const Waiting &w);
-    Outcome message(const Waiting &w);
-    Outcome control(const fleet::JobControl &job);                          // of a scheduled script: nothing else goes on while commands are read
-    void runTask(const fleet::ScheduledTask &task);
-    void endTask(const std::string &id, const Outcome &o);
-    bool keepTasks();
-    void tell(const std::string &id, const Outcome &o);
-    Outcome collect(const Waiting &w);
-    std::string scriptRefusal(const fleet::Script &s, std::string *file) const;
-    std::string open(fleet::Command *c) const;
-    void put(const Waiting &w, std::string_view stream, std::string_view text);   // one sealed piece, the next of this command
-    void finish(const Waiting &w, const Outcome &o, base::Json result);
-    std::string printed(const std::string &file, std::int64_t *bytes) const;
+    struct Waiting
+    {
+        fleet::Command command;
+        fleet::ApprovedBy by;
+    };
 
-    Host &m_host;
-    const Config &m_config;
-    State &m_state;
-    const Trust &m_trust;
-    std::string m_machine, m_folder;
+    static bool has(const std::vector<std::string>& all, const std::string& one);
+    static std::string fileBytes(const std::string& interpreter, const std::string& body);
+
+    Outcome obey(Waiting& w, const Updates& updates, base::Json* result);
+    Outcome script(const Waiting& w, base::Json* result);
+    Outcome schedule(const Waiting& w);
+    Outcome message(const Waiting& w);
+    Outcome
+    control(const fleet::JobControl& job); // of a scheduled script: nothing else goes on while commands are read
+    void runTask(const fleet::ScheduledTask& task);
+    void endTask(const std::string& id, const Outcome& o);
+    bool keepTasks();
+    void tell(const std::string& id, const Outcome& o);
+    Outcome collect(const Waiting& w);
+    std::string scriptRefusal(const fleet::Script& s, std::string* file) const;
+    std::string open(fleet::Command* c) const;
+    void put(const Waiting& w, std::string_view stream,
+             std::string_view text); // one sealed piece, the next of this command
+    void finish(const Waiting& w, const Outcome& o, base::Json result);
+    std::string printed(const std::string& file, std::int64_t* bytes) const;
+
+    Host& m_host;
+    const Config& m_config;
+    State& m_state;
+    const Trust& m_trust;
+    std::string m_machine;
+    std::string m_folder;
     Save m_save;
     fleet::TaskBook m_tasks;
     std::vector<Waiting> m_waiting;

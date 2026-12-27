@@ -8,7 +8,7 @@
 
 int main(void)
 {
-    const Rect where = {120, 160, 200, 480};
+    const Rect where = { 120, 160, 200, 480 };
     EventRecord e;
     unsigned long end;
     WindowPtr w;
@@ -21,7 +21,12 @@ int main(void)
     SetPort(w);
     MoveTo(20, 45);
     DrawString("\pInstalling...");
-    HCreate(0, 0, "\p:::Installed by TestSetup", 'ttxt', 'TEXT');   /* from <disk>:<client's folder>:work */
-    for (end = TickCount() + 120; TickCount() < end;) WaitNextEvent(everyEvent, &e, 10, 0);
+    HCreate(0, 0, "\p:::Installed by TestSetup", 'ttxt', 'TEXT'); /* from <disk>:<client's folder>:work */
+
+    for (end = TickCount() + 120; TickCount() < end;)
+    {
+        WaitNextEvent(everyEvent, &e, 10, 0);
+    }
+
     return 0;
 }

@@ -1,0 +1,180 @@
+// The fleet server's settings file: every key read, anything else refused with a reason, paths beside the file, and a
+// first file made private with fresh tokens and never overwritten.
+#include "../../apps/updraft-fleet-server/ServerConfig.h"
+#include "support/TempDir.h"
+#include "support/Test.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/JsonParseOptions.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/TrustedPath.h"
+
+#include <string>
+
+using updraft::base::Fs;
+
+class TstServerConfig
+{
+    ::updraft::test::TempDir m_dir;
+
+public:
+    void readsEveryKeyAndResolvesPathsBesideTheFile()
+    {
+        FleetServer::Options o;
+        std::string why;
+        const std::string text = R"({"bind":"0.0.0.0","port":9443,"data":"fleet.sqlite","db_url":"",)"
+                                 R"("admin_token":"A","tls":"/etc/c.pem","tls_key":"k.pem"})";
+        REQUIRE_MESSAGE(ServerConfig::parse(text, "/srv/fleet", &o, &why), why.c_str());
+        UPDRAFT_COMPARE(o.http.bindAddress, std::string("0.0.0.0"));
+        UPDRAFT_COMPARE(int(o.http.port), 9443);
+        UPDRAFT_COMPARE(o.dataFile, std::string("/srv/fleet/fleet.sqlite"));
+        UPDRAFT_COMPARE(o.http.tlsCert, std::string("/etc/c.pem"));
+        UPDRAFT_COMPARE(o.http.tlsKey, std::string("/srv/fleet/k.pem"));
+        UPDRAFT_COMPARE(o.adminToken, std::string("A"));
+    }
+
+    void readsWhatItApprovesAs()
+    {
+        FleetServer::Options o;
+        std::string why;
+        REQUIRE_MESSAGE(
+            ServerConfig::parse(R"({"approver":{"account":"server-berlin","keys":"signer"}})", "/srv/fleet", &o, &why),
+            why.c_str());
+        UPDRAFT_COMPARE(o.approver.account, std::string("server-berlin"));
+        UPDRAFT_COMPARE(o.approver.keys, std::string("/srv/fleet/signer"));
+
+        for (const char* bad :
+        {
+            R"({"approver":"server-berlin"})", R"({"approver":{"account":"server-berlin"}})",
+            R"({"approver":{"account":1,"keys":"k"}})", R"({"approver":{"account":"a","keys":"k","may":["release"]}})"
+        })
+        {
+            FleetServer::Options fresh;
+            REQUIRE_MESSAGE(!ServerConfig::parse(bad, "/d", &fresh, &why), bad);
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "'approver' takes"), why.c_str());
+        }
+    }
+
+    // Ageing out and the record take the command line's names and limits, the 30 days staged rollouts need included.
+    void readsTheHousekeepingKeys()
+    {
+        FleetServer::Options o;
+        std::string why;
+        REQUIRE_MESSAGE(
+            ServerConfig::parse(
+                R"({"keep_output_days":30,"max_output_mib":"10","keep_reports_days":0,"keep_commands_days":90,"syslog":true,)"
+                R"("webhook":"https://hooks.example.com/x"})",
+                "/d", &o, &why),
+            why.c_str());
+        UPDRAFT_COMPARE(*o.retention.outputDays, 30);
+        UPDRAFT_COMPARE(*o.retention.outputCapBytes, std::int64_t(10) * 1024 * 1024);
+        UPDRAFT_COMPARE(*o.retention.reportsDays, 0);
+        UPDRAFT_COMPARE(*o.retention.commandsDays, 90);
+        REQUIRE(o.auditExport.syslog);
+
+        const std::pair<const char*, const char*> bad[] =
+        {
+            {
+                R"({"keep_commands_days":7})",
+                "staged rollout"
+            },
+            {
+                R"({"keep-output-days":7})",
+                "unknown key"
+            },
+            {
+                R"({"keep_output_days":1.5})",
+                "'keep_output_days'"
+            },
+            {
+                R"({"syslog":"yes"})",
+                "true or false"
+            },
+            {
+                R"({"webhook_secret_file":"missing"})",
+                "cannot read"
+            },
+            {
+                R"({"metrics_token_file":"missing"})",
+                "metrics-token-file"
+            }
+        };
+
+        for (const auto& [text, reason] : bad)
+        {
+            FleetServer::Options fresh;
+            why.clear();
+            REQUIRE_MESSAGE(!ServerConfig::parse(text, "/d", &fresh, &why), text);
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(why, reason), why.c_str());
+        }
+    }
+
+    void refusesTheWholeFileWithAReason()
+    {
+        const std::pair<const char*, const char*> bad[] =
+        {
+            {
+                "[]",
+                "JSON object"
+            },
+            {
+                "{",
+                "not JSON"
+            },
+            {
+                R"({"admin-token":"A"})",
+                "unknown key 'admin-token'"
+            },
+            {
+                R"({"port":"8444"})",
+                "'port'"
+            },
+            {
+                R"({"port":70000})",
+                "'port'"
+            },
+            {
+                R"({"port":1.5})",
+                "'port'"
+            },
+            {
+                R"({"tls":"c.pem"})",
+                "tls and tls_key go together"
+            },
+        };
+
+        for (const auto& [text, reason] : bad)
+        {
+            FleetServer::Options o;
+            o.adminToken = "kept";
+            std::string why;
+            REQUIRE_MESSAGE(!ServerConfig::parse(text, "/d", &o, &why), text);
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(why, reason), why.c_str());
+            UPDRAFT_COMPARE(o.adminToken, std::string("kept")); // nothing applied from a refused file
+        }
+    }
+
+    void firstConfigIsPrivateWithFreshTokensAndIsKept()
+    {
+        const std::string dir = m_dir.path() + "/Updraft Fleet Server";
+        const std::string file = dir + "/server.json";
+        std::string why;
+        REQUIRE_MESSAGE(ServerConfig::createIfMissing(file, &why), why.c_str());
+        REQUIRE(::updraft::base::TrustedPath::isPrivate(dir));
+        FleetServer::Options o;
+        REQUIRE_MESSAGE(ServerConfig::load(file, &o, &why), why.c_str());
+        UPDRAFT_COMPARE(o.http.bindAddress, std::string("127.0.0.1")); // nothing reachable from the network yet
+        UPDRAFT_COMPARE(o.adminToken.size(), std::size_t(64));
+        UPDRAFT_COMPARE(o.dataFile, Fs::cleanPath(Fs::absolutePath(dir) + "/fleet.sqlite"));
+
+        const auto before = Fs::readFile(file, 1 << 16);
+        REQUIRE_MESSAGE(ServerConfig::createIfMissing(file, &why), why.c_str());
+        UPDRAFT_COMPARE(*Fs::readFile(file, 1 << 16), *before); // an existing file is never replaced
+    }
+};
+
+UPDRAFT_CASE(TstServerConfig, readsEveryKeyAndResolvesPathsBesideTheFile)
+UPDRAFT_CASE(TstServerConfig, readsWhatItApprovesAs)
+UPDRAFT_CASE(TstServerConfig, readsTheHousekeepingKeys)
+UPDRAFT_CASE(TstServerConfig, refusesTheWholeFileWithAReason)
+UPDRAFT_CASE(TstServerConfig, firstConfigIsPrivateWithFreshTokensAndIsKept)

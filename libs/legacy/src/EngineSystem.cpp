@@ -1,47 +1,88 @@
-// How the operating system is to be, by the settings below `system`: looked at once in each run, before the fleet server hears from this computer.
+// How the operating system is to be, by the settings below `system`: looked at once in each run, before the fleet
+// server hears from this computer.
 #include "updraft/legacy/Engine.h"
 
 #include "updraft/legacy/Computer.h"
 #include "updraft/legacy/SystemSettings.h"
-#include "updraft/model/MachineSettings.h"
+#include "updraft/model/SettingsKeeper.h"
 #include "updraft/model/SystemReport.h"
 
 #include <chrono>
 #include <utility>
 
-namespace updraft::legacy {
+namespace updraft::legacy
+{
 
 using base::Json;
 
 SystemKeeper Engine::systemKeeper()
 {
-    const SystemKeeper::Store store{[this] { return m_state.kept; }, [this](const std::string &text) {
-        State next = m_state;
-        next.kept = text;
-        std::string why;
-        return save(std::move(next), &why);
-    }};
-    const SystemAccess *a = m_host.system();
-    Computer *c = m_host.computer();
-    if (!a || !c || !c->administrator()) return {store, {}, a ? a->system() : "", a ? "own-user" : "not-here"};
-    return {store, SystemSettings::parts(m_host, m_folder), a->system()};
+    const SystemKeeper::Store store
+    {
+        [this]
+        {
+            return m_state.kept;
+        },
+        [this](const std::string& text)
+        {
+            State next = m_state;
+            next.kept = text;
+            std::string why;
+            return save(std::move(next), &why);
+        }
+    };
+
+    const SystemAccess* a = m_host.system();
+
+    Computer* c = m_host.computer();
+    if (!a || !c || !c->administrator())
+    {
+        return { store, {}, a ? a->system() : "", a ? "own-user" : "not-here" };
+    }
+
+    return { store, SystemSettings::parts(m_host, m_folder), a->system() };
 }
 
 void Engine::keepSystem()
 {
-    if (m_takesOver || std::exchange(m_looked, true)) return;
-    if (m_config.system.apply == SystemItems::Apply::Off && m_state.kept.empty()) return forgetSystem();
+    if (m_takesOver || std::exchange(m_looked, true))
+    {
+        return;
+    }
+
+    if (m_config.system.apply == SystemItems::Apply::Off && m_state.kept.empty())
+    {
+        return forgetSystem();
+    }
+
     m_host.working("Looking at the system's settings");
-    const SystemKeeper::Wish wish{m_config.system, SystemKeeper::locked(m_config.locks), SettingsKeeper::parse(m_state.settings).onTrial()};
-    const auto out = systemKeeper().pass(wish, std::chrono::duration_cast<std::chrono::seconds>(m_host.now().time_since_epoch()).count());
-    if (m_config.system.apply == SystemItems::Apply::Off) return forgetSystem();
+
+    const SystemKeeper::Wish wish
+    {
+        m_config.system,
+        SystemKeeper::locked(m_config.locks),
+        SettingsKeeper::parse(m_state.settings).onTrial()
+    };
+
+    const auto out = systemKeeper().pass(
+        wish, std::chrono::duration_cast<std::chrono::seconds>(m_host.now().time_since_epoch()).count());
+
+    if (m_config.system.apply == SystemItems::Apply::Off)
+    {
+        return forgetSystem();
+    }
+
     noteSystem(out);
 }
 
 // Nothing is kept, so nothing is told any more.
 void Engine::forgetSystem()
 {
-    if (m_state.system.empty()) return;
+    if (m_state.system.empty())
+    {
+        return;
+    }
+
     State next = m_state;
     next.system.clear();
     std::string why;
@@ -49,13 +90,33 @@ void Engine::forgetSystem()
 }
 
 // What the server hasn't heard yet stays in it. Nothing new is the same report: it is not told again.
-void Engine::noteSystem(const SystemKeeper::Outcome &out)
+void Engine::noteSystem(const SystemKeeper::Outcome& out)
 {
     const auto before = SystemReport::read(Json::parse(m_state.system).value_or(Json()));
-    SystemReport now{base::Time::toIso(m_host.now()), out.states, before ? before->events : std::vector<SystemReport::Event>()};
+
+    SystemReport now
+    {
+        base::Time::toIso(m_host.now()), out.states, before ? before->events : std::vector<SystemReport::Event>()
+    };
+
     const std::size_t had = now.events.size();
-    if (m_membership) for (const auto &c : out.changes) if (SystemReport::tells(c.what) && now.events.size() < SystemReport::kMostEvents) now.events.push_back({c.id, c.what, c.why});
-    if (before && before->states == now.states && now.events.size() == had) return;
+
+    if (m_membership)
+    {
+        for (const auto& c : out.changes)
+        {
+            if (SystemReport::tells(c.what) && now.events.size() < SystemReport::kMostEvents)
+            {
+                now.events.push_back({ c.id, c.what, c.why });
+            }
+        }
+    }
+
+    if (before && before->states == now.states && now.events.size() == had)
+    {
+        return;
+    }
+
     State next = m_state;
     next.system = now.states.empty() && now.events.empty() ? std::string() : now.toJson().dump();
     std::string why;
@@ -66,9 +127,26 @@ void Engine::noteSystem(const SystemKeeper::Outcome &out)
 void Engine::systemTold()
 {
     std::string why;
-    SystemKeeper::confirm({[this] { return m_state.kept; }, [this, &why](const std::string &text) { State next = m_state; next.kept = text; return save(std::move(next), &why); }});
+    const auto l1 = [this]
+    {
+        return m_state.kept;
+    };
+
+    const auto l2 = [this, &why](const std::string& text)
+    {
+        State next = m_state;
+        next.kept = text;
+        return save(std::move(next), &why);
+    };
+
+    SystemKeeper::confirm({ l1, l2 });
     auto told = SystemReport::read(Json::parse(m_state.system).value_or(Json()));
-    if (!told || told->events.empty()) return;
+
+    if (!told || told->events.empty())
+    {
+        return;
+    }
+
     told->events.clear();
     State next = m_state;
     next.system = told->toJson().dump();

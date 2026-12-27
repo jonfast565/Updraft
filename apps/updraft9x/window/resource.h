@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        resource.h                                                                          |
+// | Description: Windows: the resource numbers of the old client's icons, menus, dialogs and         |
+// |              commands.                                                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-26                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #define IDI_UPDRAFT 1
 #define IDA_KEYS 2

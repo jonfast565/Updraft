@@ -1,28 +1,35 @@
 #include "updraft/keys/ApprovalKey.h"
 
+#include "updraft/keys/KeyRef.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/Text.h"
+#include "updraft/keys/KeyRing.h"
 
 #include <cstdlib>
 
-namespace updraft::keys {
+namespace updraft::keys
+{
 
 using base::Crypto;
 
-namespace {
-std::string fromEnvironment()
+std::string ApprovalKey::fromEnvironment()
 {
-    const char *env = std::getenv("UPDRAFT_APPROVAL_KEY");
+    const char* env = std::getenv("UPDRAFT_APPROVAL_KEY");
     return env ? env : "";
 }
-}
 
-// The public half is the second half of the secret key; a pair that does not belong together approves nothing that verifies.
+// The public half is the second half of the secret key; a pair that does not belong together approves nothing that
+// verifies.
 std::string ApprovalKey::publicKeyOf(std::string_view key)
 {
-    if (key.size() != Crypto::kSecretKeyBytes) return {};
+    if (key.size() != Crypto::kSecretKeyBytes)
+    {
+        return {};
+    }
+
     std::string pub(key.substr(Crypto::kSecretKeyBytes - Crypto::kPublicKeyBytes));
     return Crypto::verify("updraft", Crypto::sign("updraft", key), pub) ? pub : std::string();
 }
@@ -30,51 +37,102 @@ std::string ApprovalKey::publicKeyOf(std::string_view key)
 ApprovalKey ApprovalKey::parse(std::string_view base64)
 {
     auto raw = Crypto::fromBase64(base::Text::trimmed(std::string(base64)), Crypto::kSecretKeyBytes);
-    if (!raw) return {{}, "That isn't a base64 Ed25519 secret key (64 bytes)."};
-    return {std::move(*raw), {}};
+
+    if (!raw)
+    {
+        return { {}, "That isn't a base64 Ed25519 secret key (64 bytes)." };
+    }
+
+    return { std::move(*raw), {} };
 }
 
-ApprovalKey ApprovalKey::load(const KeyRef &which)
+ApprovalKey ApprovalKey::load(const KeyRef& which)
 {
-    if (which.isSaved()) {
+    if (which.isSaved())
+    {
         auto l = KeyRing::shared().approvalKey();
-        return {std::move(l.key), std::move(l.error)};
+        return { std::move(l.key), std::move(l.error) };
     }
-    if (which.none()) {
+
+    if (which.none())
+    {
         const std::string env = fromEnvironment();
-        return env.empty() ? ApprovalKey{{}, "Choose an approval key file (or set UPDRAFT_APPROVAL_KEY)."} : parse(env);
+        return env.empty() ? ApprovalKey{ {}, "Choose an approval key file (or set UPDRAFT_APPROVAL_KEY)." }
+                           : parse(env);
     }
+
     auto bytes = base::Fs::readFile(which.path(), 4096);
-    if (!bytes) return {{}, "Can't read the key file."};
+
+    if (!bytes)
+    {
+        return { {}, "Can't read the key file." };
+    }
+
     ApprovalKey k = parse(*bytes);
     base::Secret::wipe(*bytes);
     return k;
 }
 
-bool ApprovalKey::available(const std::string &file)
+bool ApprovalKey::available(const std::string& file)
 {
     return !file.empty() || !fromEnvironment().empty() || !KeyRing::shared().all().empty();
 }
 
-ApprovalKey ApprovalKey::find(const std::string &file)
+ApprovalKey ApprovalKey::find(const std::string& file)
 {
-    if (!file.empty()) return load(KeyRef::file(file));
-    if (!fromEnvironment().empty()) return load({});
+    if (!file.empty())
+    {
+        return load(KeyRef::file(file));
+    }
+
+    if (!fromEnvironment().empty())
+    {
+        return load({});
+    }
+
     std::string damaged;
     KeyRing::shared().all(&damaged);
-    if (!damaged.empty()) return {{}, damaged};
-    if (!KeyRing::shared().approver()) return {{}, "Choose an approval key: --key FILE, UPDRAFT_APPROVAL_KEY, or save one with: updraftctl key import FILE"};
+
+    if (!damaged.empty())
+    {
+        return { {}, damaged };
+    }
+
+    if (!KeyRing::shared().approver())
+    {
+        return
+        {
+            {},
+            "Choose an approval key: --key FILE, UPDRAFT_APPROVAL_KEY, or save one with: updraftctl key import FILE"
+        };
+    }
+
     ApprovalKey k = load(KeyRef::saved());
-    if (!k.ok()) k.error += " Or give it with --key FILE.";
+
+    if (!k.ok())
+    {
+        k.error += " Or give it with --key FILE.";
+    }
+
     return k;
 }
 
-std::vector<std::string> ApprovalKey::opening(const std::string &file, std::string *why)
+std::vector<std::string> ApprovalKey::opening(const std::string& file, std::string* why)
 {
-    if (file.empty() && fromEnvironment().empty() && !KeyRing::shared().all(why).empty()) return KeyRing::shared().openingKeys(why);
+    if (file.empty() && fromEnvironment().empty() && !KeyRing::shared().all(why).empty())
+    {
+        return KeyRing::shared().openingKeys(why);
+    }
+
     ApprovalKey k = find(file);
-    if (!k.ok()) { *why = k.error; return {}; }
-    return {std::move(k.key)};
+
+    if (!k.ok())
+    {
+        *why = k.error;
+        return {};
+    }
+
+    return { std::move(k.key) };
 }
 
 } // namespace updraft::keys

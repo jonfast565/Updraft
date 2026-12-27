@@ -10,58 +10,126 @@
 
 #include <algorithm>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 using base::Json;
 using keys::MachineDesk;
 using ui_style::Tone;
 
-namespace {
+namespace
+{
+
 const QString kPath = QStringLiteral("/admin/machine-settings");
-QString q(const std::string &s) { return QString::fromStdString(s); }
+
+}
+
+QString FleetSettings::q(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 // Answers for somebody who has signed out since are dropped.
-void FleetSettings::ask(const QString &path, By by, std::function<void(const Json &)> take, std::function<void(const QString &)> fail)
+void FleetSettings::ask(const QString& path, By by, std::function<void(const Json&)> take,
+                        std::function<void(const QString&)> fail)
 {
-    const auto heard = [self = QPointer(this), take = std::move(take), fail = std::move(fail), turn = m_turn](int status, const QJsonObject &body) {
-        if (!self || turn != self->m_turn) return;
-        if (status == 200) return take(QtJson::fromQt(body));
+    const auto heard = [self = QPointer(this), take = std::move(take), fail = std::move(fail),
+                        turn = m_turn](int status, const QJsonObject& body)
+    {
+        if (!self || turn != self->m_turn)
+        {
+            return;
+        }
+
+        if (status == 200)
+        {
+            return take(QtJson::fromQt(body));
+        }
+
         fail(ServerReason::text(status, body.value(u"message").toString()));
     };
-    if (by == By::Timer) m_client->poll(path, heard);
-    else m_client->request("GET", path, {}, heard);
+
+    if (by == By::Timer)
+    {
+        m_client->poll(path, heard);
+    }
+    else
+    {
+        m_client->request("GET", path, {}, heard);
+    }
 }
 
 void FleetSettings::load(By by)
 {
-    ask(kPath, by, [this](const Json &body) {
+    const auto take = [this](const Json& body)
+    {
         m_problem.clear();
         m_known = true;
         m_layers.clear();
-        for (const Json &l : body["layers"].array()) m_layers.push_back({{q(l["scope"].asString()), q(l["name"].asString())}, l["settings"], q(l["by"].asString())});
+
+        for (const Json& l : body["layers"].array())
+        {
+            m_layers.push_back(
+                { { q(l["scope"].asString()), q(l["name"].asString()) }, l["settings"], q(l["by"].asString()) });
+        }
+
         m_waiting = int(body["waiting"].asInt());
-        if (std::any_of(m_layers.begin(), m_layers.end(), [](const Layer &l) { return l.settings["system"].isObject(); })) loadStates();
-        else m_states.clear();
+
+        const auto matches = [](const Layer& l)
+        {
+            return l.settings["system"].isObject();
+        };
+
+        if (std::ranges::any_of(m_layers, matches))
+        {
+            loadStates();
+        }
+        else
+        {
+            m_states.clear();
+        }
+
         emit changed();
-    }, [this, by](const QString &why) {
+    };
+
+    auto fail = [this, by](const QString& why)
+    {
         m_problem = why;
-        if (by == By::Person) emit said(why, Tone::Danger);
+
+        if (by == By::Person)
+        {
+            emit said(why, Tone::Danger);
+        }
+
         emit changed();
-    });
+    };
+
+    ask(kPath, by, take, std::move(fail));
 }
 
 // How those of the operating system stand on each machine. Without an answer, what was known stays.
 void FleetSettings::loadStates()
 {
-    ask(kPath + QStringLiteral("/states"), By::Timer, [this](const Json &body) {
+    const auto take = [this](const Json& body)
+    {
         m_states.clear();
-        for (const auto &[id, states] : body["machines"].object()) if (auto s = SystemReport::statesFrom(states)) m_states.emplace(q(id), std::move(*s));
+
+        for (const auto& [id, states] : body["machines"].object())
+        {
+            if (auto s = SystemReport::statesFrom(states))
+            {
+                m_states.emplace(q(id), std::move(*s));
+            }
+        }
+
         emit statesChanged();
-    }, [](const QString &) {});
+    };
+
+    const auto fail = [](const QString&) {};
+    ask(kPath + QStringLiteral("/states"), By::Timer, take, fail);
 }
 
-SystemReport::States FleetSettings::statesOf(const QString &machine) const
+SystemReport::States FleetSettings::statesOf(const QString& machine) const
 {
     const auto it = m_states.find(machine);
     return it == m_states.end() ? SystemReport::States{} : it->second;
@@ -80,106 +148,235 @@ void FleetSettings::empty()
     emit changed();
 }
 
-Json FleetSettings::settingsOf(const Place &p) const
+Json FleetSettings::settingsOf(const Place& p) const
 {
-    const auto it = std::find_if(m_layers.begin(), m_layers.end(), [&](const Layer &l) { return l.place == p; });
+    const auto hasPlace = [&](const Layer& l)
+    {
+        return l.place == p;
+    };
+
+    const auto it = std::ranges::find_if(m_layers, hasPlace);
     return it == m_layers.end() ? Json(Json::Object{}) : it->settings;
 }
 
 QStringList FleetSettings::groups() const
 {
     QStringList names;
-    for (const Layer &l : m_layers) if (l.place.scope == u"group") names << l.place.name;
+
+    for (const Layer& l : m_layers)
+    {
+        if (l.place.scope == u"group")
+        {
+            names << l.place.name;
+        }
+    }
+
     return names;
 }
 
-void FleetSettings::send(const QByteArray &method, const QString &path, const Json &body, const QString &done, Done heard)
+void FleetSettings::send(const QByteArray& method, const QString& path, const Json& body, const QString& done,
+                         Done heard)
 {
-    m_client->request(method, path, QByteArray::fromStdString(body.dump()), [self = QPointer(this), done, heard = std::move(heard), turn = m_turn](int status, const QJsonObject &answer) {
-        if (!self || turn != self->m_turn) return;
+    auto l1 =
+        [self = QPointer(this), done, heard = std::move(heard), turn = m_turn](int status, const QJsonObject& answer)
+    {
+        if (!self || turn != self->m_turn)
+        {
+            return;
+        }
+
         const QString why = status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString());
-        if (why.isEmpty() || !heard) emit self->said(why.isEmpty() ? done : why, why.isEmpty() ? Tone::Success : Tone::Danger);
-        if (heard) heard(why);
+
+        if (why.isEmpty() || !heard)
+        {
+            emit self->said(why.isEmpty() ? done : why, why.isEmpty() ? Tone::Success : Tone::Danger);
+        }
+
+        if (heard)
+        {
+            heard(why);
+        }
+
         self->load();
-    });
+    };
+
+    m_client->request(method, path, QByteArray::fromStdString(body.dump()), std::move(l1));
 }
 
-void FleetSettings::set(const Place &p, const QString &path, const Json &value, Done heard)
+void FleetSettings::set(const Place& p, const QString& path, const Json& value, Done heard)
 {
-    send("PUT", kPath, Json().set("scope", p.scope.toStdString()).set("name", p.name.toStdString()).set("set", Json().set(path.toStdString(), value)), QStringLiteral("Saved. Machines get it with their next report."), std::move(heard));
+    send("PUT", kPath,
+         Json()
+             .set("scope", p.scope.toStdString())
+             .set("name", p.name.toStdString())
+             .set("set", Json().set(path.toStdString(), value)),
+         QStringLiteral("Saved. Machines get it with their next report."), std::move(heard));
 }
 
-void FleetSettings::setOrder(const QStringList &groups)
+void FleetSettings::setOrder(const QStringList& groups)
 {
     Json order = Json::Array{};
-    for (const QString &g : groups) order.push(g.toStdString());
+
+    for (const QString& g : groups)
+    {
+        order.push(g.toStdString());
+    }
+
     send("PUT", kPath, Json().set("order", std::move(order)), QStringLiteral("Saved."));
 }
 
-void FleetSettings::loadMachine(const QString &id, By by)
+void FleetSettings::loadMachine(const QString& id, By by)
 {
-    if (id != m_machineId) m_machine = Json();
+    if (id != m_machineId)
+    {
+        m_machine = Json();
+    }
+
     m_machineId = id;
-    ask(kPath + QStringLiteral("/machines/") + id, by, [this, id](const Json &body) {
-        if (id != m_machineId) return;
+    auto take = [this, id](const Json& body)
+    {
+        if (id != m_machineId)
+        {
+            return;
+        }
+
         m_machine = body;
         emit machineLoaded(id);
-    }, [this, by](const QString &why) { if (by == By::Person) emit said(why, Tone::Danger); });
+    };
+
+    auto fail = [this, by](const QString& why)
+    {
+        if (by == By::Person)
+        {
+            emit said(why, Tone::Danger);
+        }
+    };
+
+    ask(kPath + QStringLiteral("/machines/") + id, by, std::move(take), std::move(fail));
 }
 
-void FleetSettings::freshOf(const QString &machine, const QString &path, std::function<void(const Json &)> then)
+void FleetSettings::freshOf(const QString& machine, const QString& path, std::function<void(const Json&)> then)
 {
-    ask(kPath + QStringLiteral("/machines/") + machine, By::Person, [this, machine, path, then = std::move(then)](const Json &body) {
+    auto take = [this, machine, path, then = std::move(then)](const Json& body)
+    {
         m_machineId = machine;
         m_machine = body;
         emit machineLoaded(machine);
         then(body["settings"][path.toStdString()]["value"]);
-    }, [this](const QString &why) { emit said(why, Tone::Danger); });
+    };
+
+    const auto fail = [this](const QString& why)
+    {
+        emit said(why, Tone::Danger);
+    };
+
+    ask(kPath + QStringLiteral("/machines/") + machine, By::Person, std::move(take), fail);
 }
 
-QString FleetSettings::noteFor(const Json &machine, const QString &path)
+QString FleetSettings::noteFor(const Json& machine, const QString& path)
 {
-    const Json &seen = machine["seen"];
+    const Json& seen = machine["seen"];
     std::vector<std::string> locks;
-    for (const Json &l : seen["locks"].array()) locks.push_back(l.asString());
-    if (SettingsSchema::locked(path.toStdString(), locks)) return QStringLiteral("Locked there");
-    const auto &no = seen["ignored"].array();
-    return std::any_of(no.begin(), no.end(), [&](const Json &i) { return q(i.asString()) == path; }) ? QStringLiteral("Not possible there") : QString();
+
+    for (const Json& l : seen["locks"].array())
+    {
+        locks.push_back(l.asString());
+    }
+
+    if (SettingsSchema::locked(path.toStdString(), locks))
+    {
+        return QStringLiteral("Locked there");
+    }
+
+    const auto& no = seen["ignored"].array();
+    const auto matches = [&](const Json& i)
+    {
+        return q(i.asString()) == path;
+    };
+
+    return std::ranges::any_of(no, matches) ? QStringLiteral("Not possible there") : QString();
 }
 
-QString FleetSettings::stateOf(const Json &machine)
+QString FleetSettings::stateOf(const Json& machine)
 {
-    const Json &seen = machine["seen"], &files = machine["files"];
-    if (!seen.isObject()) return QStringLiteral("Not reported yet");
-    QString state;
-    for (const char *part : {"everyday", "protected"}) {
-        const Json &f = files[part], &no = seen["refused"][part];
-        if (no.isObject()) return QStringLiteral("Not kept: %1").arg(q(no["why"].asString()));
-        if (!f.isObject()) continue;
-        if (!f["current"].asBool()) return QStringLiteral("Waiting for approval");
-        const bool there = seen[part].asInt() == f["serial"].asInt();
-        if (!there) state = QStringLiteral("On their way");
-        else if (state.isEmpty()) state = seen["trial"].asBool() ? QStringLiteral("Being tried") : QStringLiteral("In force");
+    const Json& seen = machine["seen"];
+    const Json& files = machine["files"];
+
+    if (!seen.isObject())
+    {
+        return QStringLiteral("Not reported yet");
     }
+
+    QString state;
+
+    for (const char* part : { "everyday", "protected" })
+    {
+        const Json& f = files[part];
+
+        const Json& no = seen["refused"][part];
+        if (no.isObject())
+        {
+            return QStringLiteral("Not kept: %1").arg(q(no["why"].asString()));
+        }
+
+        if (!f.isObject())
+        {
+            continue;
+        }
+
+        if (!f["current"].asBool())
+        {
+            return QStringLiteral("Waiting for approval");
+        }
+
+        const bool there = seen[part].asInt() == f["serial"].asInt();
+        if (!there)
+        {
+            state = QStringLiteral("On their way");
+        }
+        else if (state.isEmpty())
+        {
+            state = seen["trial"].asBool() ? QStringLiteral("Being tried") : QStringLiteral("In force");
+        }
+    }
+
     return state;
 }
 
-void FleetSettings::loadWaiting(std::function<void(const Waiting &, const QString &)> done)
+void FleetSettings::loadWaiting(std::function<void(const Waiting&, const QString&)> done)
 {
-    m_client->get((kPath + QStringLiteral("/waiting")).toStdString(), [self = QPointer(this), done = std::move(done)](int status, const Json &body) {
-        if (!self) return;
+    auto key = [self = QPointer(this), done = std::move(done)](int status, const Json& body)
+    {
+        if (!self)
+        {
+            return;
+        }
+
         std::string why;
         const auto all = status == 200 ? MachineDesk::waiting(body, &why) : std::nullopt;
-        done(all.value_or(Waiting{}), all ? QString() : status == 200 ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why)) : ServerReason::text(status, q(body["message"].asString())));
-    });
+        done(all.value_or(Waiting{}), all ? QString()
+                                      : status == 200
+                                          ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why))
+                                          : ServerReason::text(status, q(body["message"].asString())));
+    };
+
+    m_client->get((kPath + QStringLiteral("/waiting")).toStdString(), std::move(key));
 }
 
-void FleetSettings::approve(const Waiting &all)
+void FleetSettings::approve(const Waiting& all)
 {
     std::string why;
-    const auto body = MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).approve(all, base::Time::now(), &why);
-    if (!body) return emit said(ServerReason::text(1, q(why)), Tone::Danger);
-    send("POST", kPath + QStringLiteral("/signed"), *body, all.size() == 1 ? QStringLiteral("Approved for 1 machine.") : QStringLiteral("Approved for %1 machines.").arg(all.size()));
+    const auto body =
+        MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).approve(all, base::Time::now(), &why);
+
+    if (!body)
+    {
+        return emit said(ServerReason::text(1, q(why)), Tone::Danger);
+    }
+
+    send("POST", kPath + QStringLiteral("/signed"), *body,
+         all.size() == 1 ? QStringLiteral("Approved for 1 machine.")
+                         : QStringLiteral("Approved for %1 machines.").arg(all.size()));
 }
 
 } // namespace updraft::fleet_ui

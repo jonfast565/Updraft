@@ -1,0 +1,121 @@
+{
+  "noRanges": ["libs/base/", "libs/bundle/", "libs/desk/", "libs/fleet/", "libs/legacy/", "libs/live/", "libs/model/", "libs/package/",
+               "libs/sealed/", "libs/settings/", "libs/uds_lang/", "libs/uds_runtime/", "apps/updraft9x/", "apps/updraft-macos9/",
+               "apps/updraft-macosx/"],
+  "folders": [
+    "libs",
+    "apps",
+    "tests",
+    "tools"
+  ],
+  "skip": [
+    "libs/legacy/cross/zlib/",
+    "libs/legacy/cross/m68k/private/",
+    "tests/parity/uds/reference/"
+  ],
+  "lists": [
+    "cmake"
+  ],
+  "tests": [
+    "tests"
+  ],
+  "caseMacros": [
+    "UPDRAFT_CASE",
+    "UPDRAFT_DATA_CASE"
+  ],
+  "openNamespaces": [
+    "updraft"
+  ],
+  "includedFrom": {
+    "tests/support": "tests"
+  },
+  "keepApart": {
+    "libs/agent/src/AccountsWindows.cpp": "built for this system only, in place of the other ones",
+    "libs/agent/src/DiskWindows.cpp": "built for this system only, in place of the other ones",
+    "libs/agent/src/PostureWindows.cpp": "built for this system only, in place of the other ones",
+    "libs/agent/src/Software.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/agent/src/SystemWindows.cpp": "built for this system only, in place of the other ones",
+    "libs/agent/src/WindowsMachine.cpp": "built for this system only, in place of the other ones",
+    "libs/agent/src/WorkControl.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/base/src/TextCase.cpp": "needs utf8proc, which the boot helper, run by root, may not load",
+    "libs/desk/src/linux/KmsDesktop.cpp": "built for this system only, in place of the other ones",
+    "libs/desk/src/linux/WaylandDesktop.cpp": "built for this system only, in place of the other ones",
+    "libs/desk/src/linux/X11Desktop.cpp": "built for this system only, in place of the other ones",
+    "libs/fleet/src/NewCopies.cpp": "the programs for old systems have no random source fit for this and are built without it",
+    "libs/fleet/src/NewSession.cpp": "the programs for old systems have no random source fit for this and are built without it",
+    "libs/fleet/src/ScriptPrograms.cpp": "needs std::filesystem, which old systems don't have",
+    "libs/legacy/src/EngineSoftware.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/legacy/src/EngineSystem.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/legacy/src/SelfService.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/legacy/src/setup/ScriptFiles.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/legacy/src/setup/ScriptRemoval.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/legacy/src/setup/ScriptSystem.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/manage/src/ProcessWindows.cpp": "built for this system only, in place of the other ones",
+    "libs/model/src/SealedLetterRandom.cpp": "the programs for old systems have no random source fit for this and are built without it",
+    "libs/package/src/EntryPath.cpp": "the clients for old systems need this and nothing else of the class",
+    "libs/quick_style/src/MotionMac.mm": "built for this system only, in place of the other ones",
+    "libs/secret_store/src/CredentialStore.cpp": "built for this system only, in place of the other ones",
+    "libs/secret_store/src/KeychainStore.cpp": "built for this system only, in place of the other ones",
+    "libs/secret_store/src/SecretServiceStore.cpp": "built for this system only, in place of the other ones",
+    "libs/terminal/src/PtyPosix.cpp": "built for this system only, in place of the other ones",
+    "libs/terminal/src/PtyWindows.cpp": "built for this system only, in place of the other ones",
+    "libs/uds_runtime/src/PlatformMac.mm": "built for this system only, in place of the other ones",
+    "libs/uds_runtime/src/PlatformWin.cpp": "built for this system only, in place of the other ones",
+    "libs/ui/src/StayOnTopHaiku.cpp": "built for this system only, in place of the other ones",
+    "libs/ui/src/StayOnTopMac.mm": "built for this system only, in place of the other ones",
+    "tests/gui/support/GuiTestNetwork.h": "stands in for tests/support/TestNetwork.h, whose class has the same name; only one of the two is ever compiled"
+  },
+  "sharedHelpers": {
+    "apps/updraft-fleet-server/ReportStore.cpp": "ReportFields",
+    "apps/updraft-macos9/src/MacSystem.cpp": "MacFolders",
+    "apps/updraft-macosx/window/PackageGrid.mm": "GridSize",
+    "apps/updraft9x/src/NtSystem.cpp": "NtCalls",
+    "apps/updraft9x/src/ShareWindows.cpp": "ShareText",
+    "libs/accounts/src/IdToken.cpp": "JwtJson",
+    "libs/accounts/src/OidcProvider.cpp": "OidcJson",
+    "libs/agent/src/HostFirewall.cpp": "FirewallText",
+    "libs/agent/src/SystemHost.cpp": "HostTools",
+    "libs/agent/src/SystemWindows.cpp": "RegistryNumbers",
+    "libs/base/src/Crypto.cpp": "SodiumBytes",
+    "libs/base/src/TextCodec.cpp": "BitDigits",
+    "libs/desk/src/TestDesktop.cpp": "TestPaint",
+    "libs/fleet/src/AuditRecord.cpp": "AuditFields",
+    "libs/fleet/src/Command.cpp": "CommandJson",
+    "libs/fleet/src/CommandSigner.cpp": "CommandRefusal",
+    "libs/fleet/src/Macro.cpp": "MacroText",
+    "libs/fleet/src/RuleEngine.cpp": "RuleChecks",
+    "libs/fleet/src/ScriptLanguages.cpp": "LanguageText",
+    "libs/fleet_ui/src/ManageLists.cpp": "MachineText",
+    "libs/fleet_ui/src/ScriptRun.cpp": "RunText",
+    "libs/io/src/Http.cpp": "HeaderList",
+    "libs/keys/src/KeyBackup.cpp": "BackupKeys",
+    "libs/legacy/cross/Authenticode.cpp": "AuthenticodeIds",
+    "libs/legacy/cross/Cms.cpp": "CmsBytes",
+    "libs/live/src/Messages.cpp": "MessageRefusal",
+    "libs/model/src/Catalog.cpp": "CatalogText",
+    "libs/model/src/InstallSchedule.cpp": "ScheduleRefusal",
+    "libs/model/src/MachineKey.cpp": "KeyText",
+    "libs/model/src/SealedOutput.cpp": "OutputCheck",
+    "libs/model/src/SystemItems.cpp": "ItemTables",
+    "libs/model/src/SystemReport.cpp": "ReportTables",
+    "libs/model/src/TrustFile.cpp": "TrustText",
+    "libs/package/src/Package.cpp": "PackageFiles",
+    "libs/package/src/Tar.cpp": "TarFormat",
+    "libs/sealed/src/Channel.cpp": "ChannelBytes",
+    "libs/settings/src/OwnSettings.cpp": "FleetActions",
+    "libs/settings/src/SettingShape.cpp": "ShapeCheck",
+    "libs/swap/src/Swap.cpp": "SwapFiles",
+    "libs/uds_lang/src/Compiler.cpp": "CompilerParts",
+    "libs/uds_lang/src/Program.cpp": "ProgramJson",
+    "libs/uds_runtime/src/Files.cpp": "FileStatus",
+    "libs/uds_runtime/src/RegistryWin.cpp": "RegistryText",
+    "libs/uds_runtime/src/Uninstall.cpp": "UninstallReplay",
+    "tests/support/Runner.cpp": "RunnerState"
+  },
+  "newNames": {
+    "apps/updraft-fleet-server/McpTools.cpp:Kind": "ToolEffect",
+    "tests/boot_helper/tst_boot_helper.cpp:Agent": "StandInAgent",
+    "tests/agent/tst_task_runner.cpp:Runner": "TaskRunnerTrial"
+  },
+  "stayFree": {}
+}

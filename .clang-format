@@ -1,0 +1,51 @@
+# How the C++ code is laid out, applied by cppherd (docs/conventions.md) with LLVM 23.
+BasedOnStyle: LLVM
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 120
+# int* a, for C, too
+PointerAlignment: Left
+DerivePointerAlignment: false
+# Allman: every brace on a line of its own, but {} where there is nothing between them
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: true
+  AfterClass: true
+  AfterControlStatement: Always
+  AfterEnum: true
+  AfterExternBlock: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterObjCDeclaration: true
+  AfterStruct: true
+  AfterUnion: true
+  BeforeCatch: true
+  BeforeElse: true
+  BeforeLambdaBody: true
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+SkipMacroDefinitionBody: true
+MaxEmptyLinesToKeep: 1
+KeepEmptyLines:
+  AtStartOfBlock: false
+  AtStartOfFile: false
+  AtEndOfFile: false
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Empty
+AllowShortEnumsOnASingleLine: true
+# { 1, 2 }: a space inside each brace
+Cpp11BracedListStyle: Block
+BreakStringLiterals: false
+ReflowComments: Never
+SortIncludes: Never
+SortUsingDeclarations: Never
+FixNamespaceComments: false
+PackConstructorInitializers: Never
+SpaceAfterTemplateKeyword: true
+BreakTemplateDeclarations: Yes
+SeparateDefinitionBlocks: Always
+WrapNamespaceBodyWithEmptyLines: Always

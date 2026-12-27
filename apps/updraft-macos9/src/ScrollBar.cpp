@@ -2,19 +2,21 @@
 
 #include <algorithm>
 
-namespace updraft::macos9 {
+namespace updraft::macos9
+{
 
 using namespace platinum;
 
-ScrollBar::ScrollBar(WindowPtr window, ControlHandle inside, std::function<void()> moved) : m_moved(std::move(moved))
+ScrollBar::ScrollBar(WindowPtr window, ControlHandle inside, std::function<void()> moved)
+    : m_moved(std::move(moved))
 {
-    const Rect r = {0, 0, 100, kWidth};
-    const unsigned char none[] = {0};
+    const Rect r = { 0, 0, 100, kWidth };
+    const unsigned char none[] = { 0 };
     m_bar = platinum::control(window, r, none, 0, 0, kLiveScrollBar, long(this));
     EmbedControl(m_bar, inside);
 }
 
-void ScrollBar::place(const Rect &beside)
+void ScrollBar::place(const Rect& beside)
 {
     MoveControl(m_bar, short(beside.right - kWidth), beside.top);
     SizeControl(m_bar, kWidth, short(beside.bottom - beside.top));
@@ -31,7 +33,12 @@ void ScrollBar::range(int all, int shown)
 bool ScrollBar::scrollTo(int to)
 {
     const int now = std::clamp<int>(to, 0, GetControlMaximum(m_bar));
-    if (now == m_drawn) return false;
+
+    if (now == m_drawn)
+    {
+        return false;
+    }
+
     m_drawn = now;
     SetControlValue(m_bar, short(now));
     return true;
@@ -39,10 +46,18 @@ bool ScrollBar::scrollTo(int to)
 
 void ScrollBar::follow(ControlHandle bar, short part)
 {
-    auto *self = reinterpret_cast<ScrollBar *>(GetControlReference(bar));
-    const int page = std::max(1, self->m_shown - 1), at = self->m_drawn;
-    const int to = part == kUpPart ? at - 1 : part == kDownPart ? at + 1 : part == kPageUpPart ? at - page : part == kPageDownPart ? at + page : self->value();
-    if (part != 0 && self->scrollTo(to)) self->m_moved();
+    auto* self = reinterpret_cast<ScrollBar*>(GetControlReference(bar));
+    const int page = std::max(1, self->m_shown - 1);
+    const int at = self->m_drawn;
+    const int to = part == kUpPart         ? at - 1
+                   : part == kDownPart     ? at + 1
+                   : part == kPageUpPart   ? at - page
+                   : part == kPageDownPart ? at + page
+                                           : self->value();
+    if (part != 0 && self->scrollTo(to))
+    {
+        self->m_moved();
+    }
 }
 
 void ScrollBar::click(Point at, short modifiers)

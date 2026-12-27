@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ScriptSealer.h                                                                      |
+// | Description: Makes and opens the script of a run-script command, which travels as a              |
+// |              SealedLetter: only the machines it is for, whoever signs it, and those who may sign |
+// |              it as the second person can read it.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/BuiltCommand.h"
 #include "updraft/fleet/SealedScript.h"
 #include "updraft/model/SealedLetter.h"
 #include "updraft/model/Trust.h"
@@ -9,23 +17,32 @@
 #include <string>
 #include <vector>
 
-namespace updraft::sealed_script {
+namespace updraft::sealed_script
+{
 
-// Makes and opens the script of a run-script command, which travels as a SealedLetter: only the machines it is for, whoever signs it, and
-// those who may sign it as the second person can read it. It is tied to the command and the account, so it opens in no other one.
-class UPDRAFT_SEALED_SCRIPT_EXPORT ScriptSealer {
+// Makes and opens the script of a run-script command, which travels as a SealedLetter: only the machines it is for,
+// whoever signs it, and those who may sign it as the second person can read it. It is tied to the command and the
+// account, so it opens in no other one.
+class UPDRAFT_SEALED_SCRIPT_EXPORT ScriptSealer
+{
 public:
     static constexpr std::size_t kMaxMachines = 256;
     static constexpr std::size_t kMaxPeople = 64;
-    struct Machine { std::string id, key; };             // key: 32 raw bytes
 
-    // `c` has its account and its script. c.script stays, for the caller's own use; it is not in the encoded command. `people`: more keys that
-    // may read it.
-    static fleet::BuiltCommand seal(fleet::Command c, const std::vector<Machine> &machines, const std::vector<std::string> &people, std::string_view mySecret);
+    struct Machine
+    {
+        std::string id;
+        std::string key;
+    }; // key: 32 raw bytes
+
+    // `c` has its account and its script. c.script stays, for the caller's own use; it is not in the encoded command.
+    // `people`: more keys that may read it.
+    static fleet::BuiltCommand seal(fleet::Command c, const std::vector<Machine>& machines,
+                                    const std::vector<std::string>& people, std::string_view mySecret);
     // The script of a command whose signature was checked, or of one that waits for a second signature.
-    static std::optional<fleet::Script> open(const fleet::Command &c, std::string_view mySecret, std::string *why);
+    static std::optional<fleet::Script> open(const fleet::Command& c, std::string_view mySecret, std::string* why);
     // Whoever may sign such a command, by the trust file: the second person has to be able to read it.
-    static std::vector<std::string> approvers(const Trust &trust, base::TimePoint now);
+    static std::vector<std::string> approvers(const Trust& trust, base::TimePoint now);
 };
 
 } // namespace updraft::sealed_script

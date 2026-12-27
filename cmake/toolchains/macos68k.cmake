@@ -1,0 +1,11 @@
+# System 6 to Mac OS 9 on 68K Macs, with the compiler tools/macos9/build-toolchain.sh makes.
+include("${CMAKE_CURRENT_LIST_DIR}/Shared.cmake")
+if(DEFINED ENV{MACOS9_TOOLCHAIN_DIR})
+  set(_tools "$ENV{MACOS9_TOOLCHAIN_DIR}")
+else()
+  updraft_shared_tools(macos9-toolchain _tools)
+endif()
+if(NOT EXISTS "${_tools}/built")
+  message(FATAL_ERROR "no compiler in ${_tools}: run tools/macos9/build-toolchain.sh")
+endif()
+include("${_tools}/toolchain/m68k-apple-macos/cmake/retro68.toolchain.cmake")

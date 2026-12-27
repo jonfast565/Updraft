@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        AssignCommand.h                                                                     |
+// | Description: updraftctl fleet assign|requests: which software of the catalogue is put on which   |
+// |              machines, and answers to those who asked for some (Assignments.h of the fleet       |
+// |              server, which signs what follows).                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
@@ -6,33 +14,45 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet assign|requests: which software of the catalogue is put on which machines, and answers to those who asked for some
-// (Assignments.h of the fleet server, which signs what follows).
-class AssignCommand {
+// updraftctl fleet assign|requests: which software of the catalogue is put on which machines, and answers to those who
+// asked for some (Assignments.h of the fleet server, which signs what follows).
+class AssignCommand
+{
 public:
-    static bool owns(const std::string &verb);
-    static int run(const std::vector<std::string> &args);   // the verb and its arguments
+    static bool owns(const std::string& verb);
+    static int run(const std::vector<std::string>& args); // the verb and its arguments
 
 private:
     using Json = updraft::base::Json;
-    explicit AssignCommand(const updraft::base::CommandLine &p) : m_p(p), m_args(p.positional().begin() + 1, p.positional().end()) {}
+
+    static updraft::base::CommandLine options();
+    static std::string machines(std::int64_t n);
+    static std::string joined(const updraft::base::Json& list);
+    static bool number(const std::string& s);
+
+    explicit AssignCommand(const updraft::base::CommandLine& p)
+        : m_p(p),
+          m_args(p.positional().begin() + 1, p.positional().end())
+    {}
+
     int list() const;
-    int show(const std::string &id) const;
-    int add(const std::vector<std::string> &packages) const;
-    int confirm(const std::string &id) const;
-    int retry(const std::string &id) const;
-    int end(const std::string &id) const;
+    int show(const std::string& id) const;
+    int add(const std::vector<std::string>& packages) const;
+    int confirm(const std::string& id) const;
+    int retry(const std::string& id) const;
+    int end(const std::string& id) const;
     int requests() const;
-    int answer(const std::string &id, bool approve) const;
+    int answer(const std::string& id, bool approve) const;
 
-    Json target() const;                                      // null: no machines were named
-    bool agreed(const std::string &question) const;           // --yes, or typed
-    std::optional<Json> call(const std::string &method, const std::string &path, const Json &body, std::string *why) const;
-    static std::string who(const Json &target);
-    static std::string what(const Json &assignment);
-    static int bad(const std::string &why);    // a usage mistake
-    static int fail(const std::string &why);
+    Json target() const;                            // null: no machines were named
+    bool agreed(const std::string& question) const; // --yes, or typed
+    std::optional<Json> call(const std::string& method, const std::string& path, const Json& body,
+                             std::string* why) const;
+    static std::string who(const Json& target);
+    static std::string what(const Json& assignment);
+    static int bad(const std::string& why); // a usage mistake
+    static int fail(const std::string& why);
 
-    const updraft::base::CommandLine &m_p;
+    const updraft::base::CommandLine& m_p;
     std::vector<std::string> m_args;
 };

@@ -7,7 +7,8 @@
 #include <chrono>
 #include <set>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 using base::Text;
 
@@ -28,38 +29,74 @@ std::optional<std::vector<OsUpdates::MacItem>> OsUpdates::macList(std::string_vi
 {
     std::vector<MacItem> items;
     bool titled = true;
-    for (const std::string &raw : Text::split(std::string(text), '\n')) {
+
+    for (const std::string& raw : Text::split(std::string(text), '\n'))
+    {
         const std::string line = Text::trimmed(raw);
-        const bool star = line.starts_with("* Label: "), dash = line.starts_with("- Label: ");
-        if (star || dash) {
+        const bool star = line.starts_with("* Label: ");
+        const bool dash = line.starts_with("- Label: ");
+        if (star || dash)
+        {
             const std::string label = Text::trimmed(line.substr(9));
-            if (!titled || label.empty() || label.front() == '-') return std::nullopt;   // never one that reads as an option
-            items.push_back({label, {}, false});
+
+            if (!titled || label.empty() || label.front() == '-')
+            {
+                return std::nullopt; // never one that reads as an option
+            }
+
+            items.push_back({ label, {}, false });
             titled = false;
-        } else if (line.starts_with("Title: ")) {
-            if (titled) return std::nullopt;
-            items.back().title = line.substr(7, line.find(", Version:") == std::string::npos ? std::string::npos : line.find(", Version:") - 7);
-            items.back().restart = Text::contains(line, "Action:");   // restart, or one this does not know
+        }
+        else if (line.starts_with("Title: "))
+        {
+            if (titled)
+            {
+                return std::nullopt;
+            }
+
+            items.back().title = line.substr(
+                7, line.find(", Version:") == std::string::npos ? std::string::npos : line.find(", Version:") - 7);
+            items.back().restart = Text::contains(line, "Action:"); // restart, or one this does not know
             titled = true;
         }
     }
-    if (!titled) return std::nullopt;
+
+    if (!titled)
+    {
+        return std::nullopt;
+    }
+
     const bool none = Text::contains(std::string(text), "No new software available");
-    if (none == !items.empty()) return std::nullopt;   // neither or both: not the wording this knows
+    if (none == !items.empty())
+    {
+        return std::nullopt; // neither or both: not the wording this knows
+    }
+
     return items;
 }
 
 PostureFact OsUpdates::macWaiting(std::string_view count, std::string_view lastCheck, base::TimePoint now)
 {
     std::int64_t n = 0;
-    if (!Text::toInt64(Text::trimmed(std::string(count)), &n) || n < 0) return PostureFact::unknown("output");
+
+    if (!Text::toInt64(Text::trimmed(std::string(count)), &n) || n < 0)
+    {
+        return PostureFact::unknown("output");
+    }
+
     const auto at = base::Time::parseIso(Text::trimmed(std::string(lastCheck)));
-    if (!at) return PostureFact::unknown("output");
+
+    if (!at)
+    {
+        return PostureFact::unknown("output");
+    }
+
     return now - *at > std::chrono::hours(24 * kFreshDays) ? PostureFact::unknown("stale") : PostureFact::of(double(n));
 }
 
-// Left out on purpose: what asks questions, what has a licence nobody here accepted, and new versions of Windows (their category).
-const char *const OsUpdates::kWindowsInstall = R"PS($ErrorActionPreference = 'Stop'
+// Left out on purpose: what asks questions, what has a licence nobody here accepted, and new versions of Windows (their
+// category).
+const char* const OsUpdates::kWindowsInstall = R"PS($ErrorActionPreference = 'Stop'
 $only = @($env:UPDRAFT_WU_ONLY -split ';' | Where-Object { $_ })
 $skip = @($env:UPDRAFT_WU_SKIP -split ';' | Where-Object { $_ })
 $session = New-Object -ComObject Microsoft.Update.Session
@@ -110,11 +147,11 @@ if ($todo.Count -gt 0) {
 'updraft-updates installed=' + $installed + ' failed=' + $failed + ' left=' + $left + ' missing=' + $missing + ' restart=' + $restart
 )PS";
 
-const char *const OsUpdates::kWindowsPolicy = "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate";
+const char* const OsUpdates::kWindowsPolicy = "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate";
 
-// The pause is the one group policy sets, for monthly fixes (Quality) and new versions (Feature) alike. A setting that is
-// not one of OURS belongs to somebody else and stays as it is.
-const char *const OsUpdates::kWindowsHolds = R"PS($ErrorActionPreference = 'Stop'
+// The pause is the one group policy sets, for monthly fixes (Quality) and new versions (Feature) alike. A setting that
+// is not one of OURS belongs to somebody else and stays as it is.
+const char* const OsUpdates::kWindowsHolds = R"PS($ErrorActionPreference = 'Stop'
 $hide = @($env:UPDRAFT_WU_HIDE -split ';' | Where-Object { $_ })
 $show = @($env:UPDRAFT_WU_SHOW -split ';' | Where-Object { $_ })
 $ours = @($env:UPDRAFT_WU_OURS -split ';' | Where-Object { $_ })
@@ -169,7 +206,7 @@ foreach ($kb in $hide) { if ($seen -notcontains $kb) { 'not offered here now: ' 
 'updraft-holds held=' + $held + ' waiting=' + $waiting + ' failed=' + $failed + ' pause=' + $pause
 )PS";
 
-const char *const OsUpdates::kWindowsWaiting = R"PS($ErrorActionPreference = 'Stop'
+const char* const OsUpdates::kWindowsWaiting = R"PS($ErrorActionPreference = 'Stop'
 $last = (New-Object -ComObject Microsoft.Update.AutoUpdate).Results.LastSearchSuccessDate
 if (-not $last -or ((Get-Date).ToUniversalTime() - $last).TotalDays -gt 7) { 'updraft-stale'; exit 0 }
 $searcher = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
@@ -179,77 +216,145 @@ foreach ($u in $found) { foreach ($kb in $u.KBArticleIDs) { 'updraft-kb KB' + $k
 'updraft-waiting ' + $found.Count
 )PS";
 
-std::vector<std::string> OsUpdates::powerShellArgs(const std::string &script)
+std::vector<std::string> OsUpdates::powerShellArgs(const std::string& script)
 {
-    return {"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script};
+    return { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script };
 }
 
-namespace {
-
 // "name=12" off the front of `words`; nullopt for anything else.
-std::optional<int> numbered(const std::string &word, const std::string &name)
+std::optional<int> OsUpdates::numbered(const std::string& word, const std::string& name)
 {
     std::int64_t n = 0;
-    if (!word.starts_with(name + "=") || !Text::toInt64(word.substr(name.size() + 1), &n) || n < 0 || n > 100000) return std::nullopt;
+
+    if (!word.starts_with(name + "=") || !Text::toInt64(word.substr(name.size() + 1), &n) || n < 0 || n > 100000)
+    {
+        return std::nullopt;
+    }
+
     return int(n);
 }
 
-std::string lastLine(std::string_view output)
+std::string OsUpdates::lastLine(std::string_view output)
 {
     const std::string all = Text::trimmed(std::string(output));
     const std::size_t nl = all.find_last_of('\n');
     return Text::trimmed(nl == std::string::npos ? all : all.substr(nl + 1));
 }
 
-} // namespace
-
 std::optional<OsUpdates::WindowsResult> OsUpdates::windowsResult(std::string_view output)
 {
     const auto words = Text::split(lastLine(output), ' ');
-    if (words.size() != 6 || words[0] != "updraft-updates") return std::nullopt;
-    const auto installed = numbered(words[1], "installed"), failed = numbered(words[2], "failed"), left = numbered(words[3], "left"),
-               missing = numbered(words[4], "missing"), restart = numbered(words[5], "restart");
-    if (!installed || !failed || !left || !missing || !restart || *restart > 1) return std::nullopt;
-    return WindowsResult{*installed, *failed, *left, *missing, *restart == 1};
+
+    if (words.size() != 6 || words[0] != "updraft-updates")
+    {
+        return std::nullopt;
+    }
+
+    const auto installed = numbered(words[1], "installed");
+    const auto failed = numbered(words[2], "failed");
+    const auto left = numbered(words[3], "left");
+    const auto missing = numbered(words[4], "missing");
+    const auto restart = numbered(words[5], "restart");
+
+    if (!installed || !failed || !left || !missing || !restart || *restart > 1)
+    {
+        return std::nullopt;
+    }
+
+    return WindowsResult
+    {
+        *installed,
+        *failed,
+        *left,
+        *missing,
+        *restart == 1
+    };
 }
 
 std::optional<OsUpdates::WindowsHolds> OsUpdates::windowsHolds(std::string_view output)
 {
     const auto words = Text::split(lastLine(output), ' ');
-    if (words.size() != 5 || words[0] != "updraft-holds" || !words[4].starts_with("pause=")) return std::nullopt;
-    const auto held = numbered(words[1], "held"), waiting = numbered(words[2], "waiting"), failed = numbered(words[3], "failed");
+
+    if (words.size() != 5 || words[0] != "updraft-holds" || !words[4].starts_with("pause="))
+    {
+        return std::nullopt;
+    }
+
+    const auto held = numbered(words[1], "held");
+    const auto waiting = numbered(words[2], "waiting");
+    const auto failed = numbered(words[3], "failed");
     const std::string pause = words[4].substr(6);
-    if (!held || !waiting || !failed || (pause != "none" && pause != "set" && pause != "cleared" && pause != "managed")) return std::nullopt;
-    return WindowsHolds{*held, *waiting, *failed, pause};
+
+    if (!held || !waiting || !failed || (pause != "none" && pause != "set" && pause != "cleared" && pause != "managed"))
+    {
+        return std::nullopt;
+    }
+
+    return WindowsHolds
+    {
+        *held,
+        *waiting,
+        *failed,
+        pause
+    };
 }
 
-PostureFact OsUpdates::windowsPaused(std::optional<std::int64_t> status, std::string_view policyStart, std::string_view settingsEnd, base::TimePoint now)
+PostureFact OsUpdates::windowsPaused(std::optional<std::int64_t> status, std::string_view policyStart,
+                                     std::string_view settingsEnd, base::TimePoint now)
 {
     const auto start = base::Time::parseIso(std::string(policyStart) + "T00:00:00Z");
     const auto end = base::Time::parseIso(settingsEnd);
-    return PostureFact::yesNo((status && *status == 1) || (start && now >= *start && now - *start < std::chrono::hours(24 * UpdateHolds::kPauseDays)) || (end && now < *end));
+    return PostureFact::yesNo(
+        (status && *status == 1) ||
+        (start && now >= *start && now - *start < std::chrono::hours(24 * UpdateHolds::kPauseDays)) ||
+        (end && now < *end));
 }
 
 PostureFact OsUpdates::windowsWaitingKbs(int exitCode, std::string_view output)
 {
     const PostureFact count = windowsWaiting(exitCode, output);
-    if (!count.known()) return count;
-    std::set<std::string> kbs;
-    for (const std::string &raw : Text::split(std::string(output), '\n')) {
-        const std::string line = Text::trimmed(raw), head = "updraft-kb ";
-        if (line.starts_with(head) && fleet::Packages::validKb(line.substr(head.size())) && kbs.size() < kMaxKbs) kbs.insert(line.substr(head.size()));
+    if (!count.known())
+    {
+        return count;
     }
-    return PostureFact::of(kbs.empty() ? std::string("none") : Text::join({kbs.begin(), kbs.end()}, ", "));
+
+    std::set<std::string> kbs;
+
+    for (const std::string& raw : Text::split(std::string(output), '\n'))
+    {
+        const std::string line = Text::trimmed(raw);
+        const std::string head = "updraft-kb ";
+        if (line.starts_with(head) && fleet::Packages::validKb(line.substr(head.size())) && kbs.size() < kMaxKbs)
+        {
+            kbs.insert(line.substr(head.size()));
+        }
+    }
+
+    return PostureFact::of(kbs.empty() ? std::string("none") : Text::join({ kbs.begin(), kbs.end() }, ", "));
 }
 
 PostureFact OsUpdates::windowsWaiting(int exitCode, std::string_view output)
 {
-    if (exitCode != 0) return PostureFact::unknown("failed");
+    if (exitCode != 0)
+    {
+        return PostureFact::unknown("failed");
+    }
+
     const std::string line = lastLine(output);
-    if (line == "updraft-stale") return PostureFact::unknown("stale");
+
+    if (line == "updraft-stale")
+    {
+        return PostureFact::unknown("stale");
+    }
+
     std::int64_t n = 0;
+
     const std::string head = "updraft-waiting ";
-    if (!line.starts_with(head) || !Text::toInt64(line.substr(head.size()), &n) || n < 0) return PostureFact::unknown("output");
+    if (!line.starts_with(head) || !Text::toInt64(line.substr(head.size()), &n) || n < 0)
+    {
+        return PostureFact::unknown("output");
+    }
+
     return PostureFact::of(double(n));
 }
 

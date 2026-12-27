@@ -5,31 +5,69 @@
 
 #include <algorithm>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
-BundleRunner::BundleRunner(io::Scheduler &scheduler, Options options, Host host) : m_scheduler(scheduler), m_opt(std::move(options)), m_host(std::move(host)) {}
+BundleRunner::BundleRunner(io::Scheduler& scheduler, Options options, Host host)
+    : m_scheduler(scheduler),
+      m_opt(std::move(options)),
+      m_host(std::move(host))
+{}
 
 BundleRunner::~BundleRunner()
 {
     *m_alive = false;
     m_cancel = true;
-    if (m_worker.joinable()) m_worker.join();
+
+    if (m_worker.joinable())
+    {
+        m_worker.join();
+    }
 }
 
-std::string BundleRunner::refusal(const fleet::Collect &c) const
+std::string BundleRunner::refusal(const fleet::Collect& c) const
 {
-    if (!c.names.empty() && !m_opt.config.enabled) return "collect-off";
-    for (const std::string &vm : c.vms)
-        if (const std::string why = m_host.picture ? m_host.picture(vm, nullptr) : "pictures-off"; !why.empty()) return why;
-    for (const std::string &n : c.names) if (!m_opt.config.entries.count(n)) return "not-listed";
+    if (!c.names.empty() && !m_opt.config.enabled)
+    {
+        return "collect-off";
+    }
+
+    for (const std::string& vm : c.vms)
+    {
+        if (const std::string why = m_host.picture ? m_host.picture(vm, nullptr) : "pictures-off"; !why.empty())
+        {
+            return why;
+        }
+    }
+
+    for (const std::string& n : c.names)
+    {
+        if (!m_opt.config.entries.count(n))
+        {
+            return "not-listed";
+        }
+    }
+
     return idle() ? "" : "busy";
 }
 
-std::string BundleRunner::start(const std::string &id, const fleet::Collect &c, std::vector<std::string> readers)
+std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, std::vector<std::string> readers)
 {
-    if (const std::string why = refusal(c); !why.empty()) return why;
-    if (!m_opt.identity || !m_opt.identity->joined()) return "key";
-    if (m_worker.joinable()) m_worker.join();   // the last one has already posted its result
+    if (const std::string why = refusal(c); !why.empty())
+    {
+        return why;
+    }
+
+    if (!m_opt.identity || !m_opt.identity->joined())
+    {
+        return "key";
+    }
+
+    if (m_worker.joinable())
+    {
+        m_worker.join(); // the last one has already posted its result
+    }
+
     m_id = id;
     m_seq = 0;
     m_cancel = false;
@@ -40,42 +78,91 @@ std::string BundleRunner::start(const std::string &id, const fleet::Collect &c, 
     o.machine = m_opt.machine;
     o.never = m_opt.stateDir;
     o.readers = std::move(readers);
-    o.sign = [me = MachineIdentity(*m_opt.identity)](std::string_view text) { return me.sign(DocumentKind::Output, text); };   // a copy: it is another thread's
+    o.sign = [me = MachineIdentity(*m_opt.identity)](std::string_view text)
+    {
+        return me.sign(DocumentKind::Output, text);
+    }; // a copy: it is another thread's
+
     o.maxSealed = std::size_t(m_opt.config.maxKib) * 1024;
     o.cancel = &m_cancel;
     Pictures pictures;
-    for (const std::string &vm : c.vms) (void)m_host.picture(vm, &pictures[vm]);
-    m_worker = std::thread([this, o = std::move(o), pictures = std::move(pictures), wanted = fleet::Collect(c), alive = m_alive]() mutable {
+
+    for (const std::string& vm : c.vms)
+    {
+        (void)m_host.picture(vm, &pictures[vm]);
+    }
+
+    auto work =
+        [this, o = std::move(o), pictures = std::move(pictures), wanted = fleet::Collect(c), alive = m_alive]() mutable
+    {
         std::string missed;
-        if (!pictures.empty()) {   // else the owner may have a file list of that name
+
+        if (!pictures.empty())
+        {
+            // else the owner may have a file list of that name
             missed = take(pictures, m_cancel, &o.whole[fleet::Collect::kPictures]);
             wanted.names.push_back(fleet::Collect::kPictures);
         }
+
         auto r = bundle::BundleMaker::make(wanted, o);
         r.summary = missed + r.summary;
-        m_scheduler.post([this, alive, made = Made{r.code, std::move(r.sealed), std::move(r.summary)}] { if (*alive) done(made); });
-    });
+        auto path = [this, alive, made = Made
+        {
+            r.code,
+            std::move(r.sealed),
+            std::move(r.summary)
+        }]
+        {
+            if (*alive)
+            {
+                done(made);
+            }
+        };
+
+        m_scheduler.post(std::move(path));
+    };
+
+    m_worker = std::thread(std::move(work));
     return {};
 }
 
 // The pictures by file name, and a line for each VM that gave none.
-std::string BundleRunner::take(const Pictures &pictures, const std::atomic<bool> &cancel, std::map<std::string, std::string> *files)
+std::string BundleRunner::take(const Pictures& pictures, const std::atomic<bool>& cancel,
+                               std::map<std::string, std::string>* files)
 {
     std::string missed;
-    for (const auto &[vm, picture] : pictures) {
-        if (cancel) return missed;
+
+    for (const auto& [vm, picture] : pictures)
+    {
+        if (cancel)
+        {
+            return missed;
+        }
+
         std::string image;
         const std::string why = picture(&image);
-        if (why.empty()) (*files)[vm + "." + VmRunner::pictureType(image)] = std::move(image);
-        else missed += vm + ": no picture: " + why + "\n";
+        if (why.empty())
+        {
+            (*files)[vm + "." + VmRunner::pictureType(image)] = std::move(image);
+        }
+        else
+        {
+            missed += vm + ": no picture: " + why + "\n";
+        }
     }
+
     return missed;
 }
 
-void BundleRunner::done(const Made &made)
+void BundleRunner::done(const Made& made)
 {
     const std::string id = m_id;
-    if (!made.summary.empty()) m_host.chunk(id, {++m_seq, "out", made.summary});
+
+    if (!made.summary.empty())
+    {
+        m_host.chunk(id, { ++m_seq, "out", made.summary });
+    }
+
     const std::string code = !made.code.empty() ? made.code : m_cancel ? "cancelled" : send(made.sealed);
     m_id.clear();
     m_host.running({});
@@ -83,19 +170,30 @@ void BundleRunner::done(const Made &made)
 }
 
 // All of it or nothing: a full outbox would push the oldest reports out.
-std::string BundleRunner::send(const std::string &sealed)
+std::string BundleRunner::send(const std::string& sealed)
 {
     const std::size_t pieces = (sealed.size() + kPiece - 1) / kPiece;
-    if (std::int64_t(pieces) + 50 > m_host.room()) return "backlog";
+    if (std::int64_t(pieces) + 50 > m_host.room())
+    {
+        return "backlog";
+    }
+
     for (std::size_t at = 0; at < sealed.size(); at += kPiece)
-        m_host.chunk(m_id, {++m_seq, "file", base::Crypto::toBase64(std::string_view(sealed).substr(at, kPiece))});
+    {
+        m_host.chunk(m_id, { ++m_seq, "file", base::Crypto::toBase64(std::string_view(sealed).substr(at, kPiece)) });
+    }
+
     return {};
 }
 
-void BundleRunner::interrupted(const std::string &id)
+void BundleRunner::interrupted(const std::string& id)
 {
     m_host.running({});
-    if (!id.empty()) m_host.result(id, "failed", "interrupted");
+
+    if (!id.empty())
+    {
+        m_host.result(id, "failed", "interrupted");
+    }
 }
 
 } // namespace updraft::agent

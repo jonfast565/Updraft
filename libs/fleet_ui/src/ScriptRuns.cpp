@@ -1,0 +1,63 @@
+#include "updraft/fleet_ui/ScriptRuns.h"
+
+#include "RunText.h"
+#include "updraft/base/Text.h"
+#include "updraft/code_edit/ScriptText.h"
+#include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet_ui/ScriptRunRequest.h"
+
+#include <QJsonObject>
+
+namespace updraft::fleet_ui
+{
+
+using code_edit::ScriptText;
+
+QString ScriptRuns::key(const ScriptRunRequest& r, const QString& machine)
+{
+    fleet::Command
+        // everything that decides what the script does, as it is approved; the rest of the command is left at its
+        // defaults
+        c;
+    c.action = fleet::CommandAction::RunScript;
+    c.script = r.script;
+    return machine + u'/' + ScriptText::fingerprint(QByteArray::fromStdString(fleet::CommandCodec::encode(c)));
+}
+
+void ScriptRuns::sent(const QString& command, const ScriptRunRequest& r)
+{
+    m_sent.insert(command, r);
+}
+
+void ScriptRuns::results(const QString& command, const QJsonArray& machines)
+{
+    const auto it = m_sent.constFind(command);
+
+    if (it == m_sent.constEnd())
+    {
+        return;
+    }
+
+    for (const QJsonValue& v : machines)
+    {
+        const QJsonObject m = v.toObject();
+        const bool ran = m.value(u"code").toString() == u"started" ||
+                         (m.value(u"exit_code").isDouble() && m.value(u"code").toString() != u"start");
+        if (m.value(u"outcome").toString() != u"refused" && ran)
+        {
+            m_ran.insert(key(*it, m.value(u"machine").toString()));
+        }
+    }
+}
+
+bool ScriptRuns::mayRunAgain(const ScriptRunRequest& r) const
+{
+    if (r.target.all || !r.target.groups.empty() || r.target.machines.size() != 1)
+    {
+        return false;
+    }
+
+    return m_ran.contains(key(r, RunText::q(r.target.machines[0])));
+}
+
+} // namespace updraft::fleet_ui

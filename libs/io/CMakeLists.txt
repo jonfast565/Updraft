@@ -1,13 +1,13 @@
 # Standard C++20 (and the OS where a seam needs it: the system proxy settings): the I/O seams that backend code
 # programs against. HTTP backends live in io_qt (QNetworkAccessManager) and io_curl.
 updraft_add_library(io STATIC_TWIN
-  SOURCES src/Http.cpp include/updraft/io/Http.h src/EventLoop.cpp include/updraft/io/EventLoop.h
+  SOURCES src/HeaderList.cpp src/HttpClient.cpp src/HttpRequest.cpp src/HttpResponse.cpp include/updraft/io/HttpCall.h include/updraft/io/HttpClient.h include/updraft/io/HttpHeader.h include/updraft/io/HttpRequest.h include/updraft/io/HttpResponse.h include/updraft/io/Proxy.h src/EventLoop.cpp include/updraft/io/EventLoop.h
           src/Termination.cpp include/updraft/io/Termination.h
-          include/updraft/io/Scheduler.h include/updraft/io/Reactor.h src/Timer.cpp include/updraft/io/Timer.h include/updraft/io/Task.h src/Await.cpp include/updraft/io/Await.h
-          src/PublicAddress.cpp include/updraft/io/PublicAddress.h
-          src/Scoped.cpp include/updraft/io/Scoped.h
-          src/ProxyRules.cpp include/updraft/io/ProxyRules.h src/SystemProxy.cpp include/updraft/io/SystemProxy.h
-          src/Metered.cpp include/updraft/io/Metered.h
+          include/updraft/io/Scheduler.h include/updraft/io/Reactor.h src/Timer.cpp include/updraft/io/Timer.h include/updraft/io/Task.h include/updraft/io/TaskPromise.h include/updraft/io/TaskPromiseBase.h src/Fetch.cpp src/Sleep.cpp include/updraft/io/Fetch.h include/updraft/io/FetchResult.h include/updraft/io/Sleep.h
+          src/PublicAddress.cpp src/Range.cpp include/updraft/io/PublicAddress.h
+          src/ScopedHttpClient.cpp src/ScopedScheduler.cpp include/updraft/io/ScopedHttpClient.h include/updraft/io/ScopedScheduler.h
+          src/ProxyRules.cpp include/updraft/io/ProxyChoice.h include/updraft/io/ProxyRules.h include/updraft/io/ProxySettings.h src/SystemProxy.cpp include/updraft/io/SystemProxy.h
+          src/Metered.cpp src/PathMonitor.cpp include/updraft/io/Metered.h
   PUBLIC_LIBS Updraft::base)
 if(WIN32)
   # EventLoop: WSAPoll and the wake socket; SystemProxy: WinHTTP; Metered: the Network List Manager (COM)

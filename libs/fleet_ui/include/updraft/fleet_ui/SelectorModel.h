@@ -1,44 +1,68 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SelectorModel.h                                                                     |
+// | Description: What a fleet::MachineSelector can go by, in one list to tick: host groups, values   |
+// |              of categories, tags, smart groups and single machines.                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/MachineSelector.h"
 #include "updraft/fleet_ui/FleetSorting.h"
 #include "updraft/fleet_ui/RowsModel.h"
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
-// What a fleet::MachineSelector can go by, in one list to tick: host groups, values of categories, tags, smart groups and single machines.
-class UPDRAFT_FLEET_UI_EXPORT SelectorModel : public QObject {
+// What a fleet::MachineSelector can go by, in one list to tick: host groups, values of categories, tags, smart groups
+// and single machines.
+class UPDRAFT_FLEET_UI_EXPORT SelectorModel : public QObject
+{
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by AssignForm")
-    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)       // group, text, ticked: those shown
+    Q_PROPERTY(updraft::quick_style::RowsModel* rows READ rows CONSTANT FINAL) // group, text, ticked: those shown
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
-    Q_PROPERTY(int count READ count NOTIFY changed FINAL)                         // ticked, shown or not
+    Q_PROPERTY(int count READ count NOTIFY changed FINAL) // ticked, shown or not
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)
-    Q_PROPERTY(QString text READ text NOTIFY changed FINAL)                       // what is ticked, in words
+    Q_PROPERTY(QString text READ text NOTIFY changed FINAL) // what is ticked, in words
 public:
     using Part = fleet::MachineSelector::Part;
-    explicit SelectorModel(QObject *parent = nullptr);
-    void offer(const QJsonArray &machines, const FleetSorting &sorting);          // what is ticked stays, unless it is gone
-    void choose(const Part &part);
+    explicit SelectorModel(QObject* parent = nullptr);
+    void offer(const QJsonArray& machines, const FleetSorting& sorting); // what is ticked stays, unless it is gone
+    void choose(const Part& part);
     Part part() const;
-    static QString said(const Part &part, const QJsonArray &machines, const FleetSorting &sorting);   // "Host group lab, Kiosk", for any selector
+    static QString said(const Part& part, const QJsonArray& machines,
+                        const FleetSorting& sorting); // "Host group lab, Kiosk", for any selector
 
-    RowsModel *rows() { return &m_rows; }
+    RowsModel* rows() { return &m_rows; }
+
     QString search() const { return m_search; }
-    void setSearch(const QString &s);
+
+    void setSearch(const QString& s);
+
     int count() const { return int(m_on.size()); }
+
     int total() const { return int(m_all.size()); }
+
     QString text() const;
-    Q_INVOKABLE void toggle(const QString &key);
+    Q_INVOKABLE void toggle(const QString& key);
 
 signals:
     void changed();
 
 private:
-    struct One { QString key, group, text; };
-    static QList<One> known(const QJsonArray &machines, const FleetSorting &sorting);
-    static QStringList keysOf(const Part &part);
-    static QString words(const QStringList &names);
+    struct One
+    {
+        QString key;
+        QString group;
+        QString text;
+    };
+
+    static QString q(const std::string& s);
+
+    static QList<One> known(const QJsonArray& machines, const FleetSorting& sorting);
+    static QStringList keysOf(const Part& part);
+    static QString words(const QStringList& names);
     void put();
     QList<One> m_all;
     QStringList m_on;

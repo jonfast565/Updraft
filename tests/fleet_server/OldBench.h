@@ -1,0 +1,130 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OldBench.h                                                                          |
+// | Description: A fleet server that hands software and updates to clients for old systems, with a   |
+// |              catalogue of its own.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
+#pragma once
+#include "ApprovalBench.h"
+#include "support/TestCatalogue.h"
+#include "updraft/certs/EnrolledMachine.h"
+#include "updraft/model/EnrolCode.h"
+
+#include <string>
+
+// The real fleet server with its port for old systems, and the real client code on a machine that only pretends to run
+// things.
+
+namespace updraft::test
+{
+
+using base::Crypto;
+using base::Fs;
+using base::Json;
+using base::Time;
+
+struct OldBench : ApprovalBench
+{
+    std::string sam = fleet.person("sam", { "enrol", "protected-settings" });
+    std::string gwen = fleet.person("gwen", { "grant", "software" });
+
+    OldBench()
+    {
+        oldClientsPort = 0;
+        open();
+        admit();
+        publishFleet();
+        REQUIRE(change(promote("1.0.0")).status == 200);
+        offer("app", TestCatalogue::vendor());
+    }
+
+    // The catalogue, as a person who may do so signs it; each change is published at once.
+    TestCatalogue software;
+
+    void offer(const std::string& id, Grant g, const std::function<void(Catalog::Package&)>& with = {})
+    {
+        software.offer(id, std::move(g), gwen, justNow(), with);
+        publishCatalogue();
+    }
+
+    void withdraw(const std::string& id)
+    {
+        software.drop(id);
+        publishCatalogue();
+    }
+
+    void publishCatalogue()
+    {
+        const auto [text, sig] = software.next(gwen, justNow());
+        REQUIRE((Fs::writeFileAtomic(updates + "/catalog.json", text) &&
+                 Fs::writeFileAtomic(updates + "/catalog.json.sig", sig)));
+    }
+
+    static base::TimePoint justNow()
+    {
+        return std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::minutes(1);
+    }
+
+    std::string url() { return "http://127.0.0.1:" + std::to_string(s->server().oldClientsPort()); }
+
+    std::string code()
+    {
+        const auto c = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), sam);
+        const auto a =
+            post("/admin/enrolment/codes", Json()
+                                               .set("hash", c.hash())
+                                               .set("uses", 1)
+                                               .set("until", Time::toIso(Time::now() + std::chrono::hours(24)))
+                                               .set("old", true));
+        REQUIRE_MESSAGE(a.status == 200, a.text);
+        return c.text();
+    }
+
+    Json machines() { return s->call("GET", "/admin/enrolment", admin).body["machines"]; }
+
+    certs::EnrolledMachine machine()
+    {
+        const auto m = certs::EnrolledMachine::read(machines()[0], now(), fleet.root, { sam });
+        REQUIRE(m);
+        return *m;
+    }
+
+    Json settings(const std::string& id)
+    {
+        return s->call("GET", "/admin/machine-settings/machines/" + id, admin).body;
+    }
+
+    void set(const Json& what)
+    {
+        const auto a = s->call("PUT", "/admin/machine-settings", admin,
+                               Json().set("scope", "fleet").set("name", "").set("set", what));
+        REQUIRE_MESSAGE(a.status == 200, a.text);
+    }
+
+    std::int64_t assign(const char* body)
+    {
+        const auto a = post("/admin/assignments", Json::parse(body)->set("reach", 1));
+        REQUIRE_MESSAGE(a.status == 200, a.text);
+        return a.body["id"].asInt();
+    }
+
+    void sign() // what waits for a person
+    {
+        Json files = Json::Array{};
+
+        const Json waiting = s->call("GET", "/admin/machine-settings/waiting", admin).body["files"];
+        for (const Json& one : waiting.array())
+        {
+            files.push(Json()
+                           .set("file", one["file"])
+                           .set("signature", Signatures::file(DocumentKind::Settings, one["file"].asString(), sam)));
+        }
+
+        REQUIRE(files.size() > 0);
+        const auto a = post("/admin/machine-settings/signed", Json().set("files", files));
+        REQUIRE_MESSAGE(a.status == 200, a.text);
+    }
+};
+
+} // namespace updraft::test

@@ -1,5 +1,13 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        input16.h                                                                           |
+// | Description: Windows: the window messages between the 32-bit client and its 16-bit helper that   |
+// |              moves mouse and keys.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-// What updraft3.exe (src/InputHelper) and updinput.exe (updinput.S) say to each other, as window messages. #define only: the assembler reads it, too.
+// What updraft3.exe (src/InputHelper) and updinput.exe (updinput.S) say to each other, as window messages. #define
+// only: the assembler reads it, too.
 #define INPUT16_FILE "updinput.exe"
 #define INPUT16_CLASS "UpdraftInput16"
 #define INPUT16_VERSION 1

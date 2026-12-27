@@ -1,6 +1,6 @@
 # The boot helper (libs/boot_helper): root's part of a boot server whose agent is a user's. Root must load nothing that other people can
 # change, and on a Mac Homebrew's libraries belong to a person: this program brings everything it needs beyond the system's own.
-add_executable(updraft-boot-helper main.cpp)
+add_executable(updraft-boot-helper Program.cpp main.cpp)
 updraft_program_version(updraft-boot-helper "Updraft boot helper")
 target_link_libraries(updraft-boot-helper PRIVATE Updraft::boot_helper_static)
 set_target_properties(updraft-boot-helper PROPERTIES SKIP_BUILD_RPATH ON INSTALL_RPATH "")   # no folder of a person's to look for libraries in

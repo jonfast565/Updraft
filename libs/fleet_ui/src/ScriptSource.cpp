@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/ScriptSource.h"
+
+#include "Indentation.h"
 #include "updraft/fleet/ScriptLanguages.h"
 
 #include <QFile>
@@ -9,30 +11,65 @@
 #include <iterator>
 #include <utility>
 
-namespace updraft::fleet_ui {
+namespace updraft::fleet_ui
+{
 
 using code_edit::ScriptText;
 using fleet::ScriptLanguages;
 using ui_style::Tone;
 
-namespace {
-QString q(const std::string &s) { return QString::fromStdString(s); }
+namespace
+{
+
 constexpr int kDraftEveryMs = 1500;
-struct Indentation { int width; bool tabs; };
-constexpr Indentation kIndents[] = {{4, false}, {2, false}, {8, false}, {4, true}};   // as indents() lists them
+constexpr Indentation kIndents[] =
+{
+    {
+        4,
+        false
+    },
+    {
+        2,
+        false
+    },
+    {
+        8,
+        false
+    },
+    {
+        4,
+        true
+    }
+}; // as indents() lists them
+
 }
 
-ScriptSource::ScriptSource(const QString &draftsDir, QObject *parent) : QObject(parent), m_drafts(draftsDir)
+QString ScriptSource::q(const std::string& s)
 {
-    m_askSave = [](const QString &now) { return QFileDialog::getSaveFileName(nullptr, tr("Save script"), now); };
+    return QString::fromStdString(s);
+}
+
+ScriptSource::ScriptSource(const QString& draftsDir, QObject* parent)
+    : QObject(parent),
+      m_drafts(draftsDir)
+{
+    m_askSave = [](const QString& now)
+    {
+        return QFileDialog::getSaveFileName(nullptr, tr("Save script"), now);
+    };
+
     m_draftSoon.setSingleShot(true);
     m_draftSoon.setInterval(kDraftEveryMs);
     connect(&m_draftSoon, &QTimer::timeout, this, &ScriptSource::keepDraft);
 }
 
-void ScriptSource::attach(code_edit::ScriptDocument *document)
+void ScriptSource::attach(code_edit::ScriptDocument* document)
 {
-    if (m_document || !document || !document->document()) return;
+    if (m_document || !document || !document->document())
+    {
+        return;
+    }
+
     m_document = document;
     connect(document->document(), &QTextDocument::contentsChanged, this, &ScriptSource::onEdited);
     connect(document->document(), &QTextDocument::modificationChanged, this, &ScriptSource::changed);
@@ -40,15 +77,13 @@ void ScriptSource::attach(code_edit::ScriptDocument *document)
     newScript(m_interpreter);
 }
 
-// ---- the text -------------------------------------------------------------------------------------------------------
-
-ScriptSource::Eol ScriptSource::usualEol(const QString &interpreter)
+ScriptSource::Eol ScriptSource::usualEol(const QString& interpreter)
 {
-    const auto *d = ScriptLanguages::find(interpreter.toStdString());
+    const auto* d = ScriptLanguages::find(interpreter.toStdString());
     return d ? d->eol : Eol::Lf;
 }
 
-void ScriptSource::put(const Content &c)
+void ScriptSource::put(const Content& c)
 {
     m_putting = true;
     dropDraft();
@@ -65,27 +100,56 @@ void ScriptSource::put(const Content &c)
     emit moved();
 }
 
-void ScriptSource::newScript(const QString &interpreter, const std::string &body)
+void ScriptSource::newScript(const QString& interpreter, const std::string& body)
 {
     const auto loaded = ScriptText::load(QByteArray::fromStdString(body), usualEol(interpreter));
-    put({loaded.text, interpreter, {}, {}, loaded.eol, false});
+    put({ loaded.text, interpreter, {}, {}, loaded.eol, false });
 }
 
-QString ScriptSource::openFile(const QString &path, const QString &otherwise)
+QString ScriptSource::openFile(const QString& path, const QString& otherwise)
 {
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return tr("Can't open %1: %2.").arg(path, f.errorString());
+
+    if (!f.open(QIODevice::ReadOnly))
+    {
+        return tr("Can't open %1: %2.").arg(path, f.errorString());
+    }
+
     const QByteArray bytes = f.read(ScriptText::kMaxOpen + 1);
-    const auto detected = ScriptLanguages::detect(path.toStdString(), std::string_view(bytes.constData(), std::size_t(bytes.size())));
+    const auto detected =
+        ScriptLanguages::detect(path.toStdString(), std::string_view(bytes.constData(), std::size_t(bytes.size())));
     const QString language = detected.id.empty() ? otherwise : q(detected.id);
     const auto loaded = ScriptText::load(bytes, usualEol(language));
-    if (!loaded.error.isEmpty()) return tr("%1 can't be edited here. %2").arg(QFileInfo(path).fileName(), loaded.error);
+
+    if (!loaded.error.isEmpty())
+    {
+        return tr("%1 can't be edited here. %2").arg(QFileInfo(path).fileName(), loaded.error);
+    }
+
     QStringList notes;
-    if (detected.id.empty()) notes << tr("Choose its language: %1.").arg(q(detected.reason()));
-    if (!loaded.note.isEmpty()) notes << loaded.note;
-    if (loaded.bom) notes << tr("It starts with a byte order mark, which is kept in the file but never sent.");
-    put({loaded.text, language, path, notes.join(u' '), loaded.eol, loaded.bom});
-    if (!loaded.note.isEmpty()) m_document->document()->setModified(true);   // it is no longer what the file holds
+
+    if (detected.id.empty())
+    {
+        notes << tr("Choose its language: %1.").arg(q(detected.reason()));
+    }
+
+    if (!loaded.note.isEmpty())
+    {
+        notes << loaded.note;
+    }
+
+    if (loaded.bom)
+    {
+        notes << tr("It starts with a byte order mark, which is kept in the file but never sent.");
+    }
+
+    put({ loaded.text, language, path, notes.join(u' '), loaded.eol, loaded.bom });
+
+    if (!loaded.note.isEmpty())
+    {
+        m_document->document()->setModified(true); // it is no longer what the file holds
+    }
+
     m_drafts.addRecent(path);
     emit recentChanged();
     return {};
@@ -97,59 +161,121 @@ bool ScriptSource::outdated() const
     return !modified() && f.open(QIODevice::ReadOnly) && f.read(ScriptText::kMaxOpen + 1) != fileBytes();
 }
 
-QString ScriptSource::openText(const QString &interpreter, const QByteArray &body, const QString &origin)
+QString ScriptSource::openText(const QString& interpreter, const QByteArray& body, const QString& origin)
 {
     const auto loaded = ScriptText::load(body, Eol::Lf);
-    if (!loaded.error.isEmpty()) return tr("That script can't be edited here. %1").arg(loaded.error);
-    put({loaded.text, interpreter, {}, loaded.note.isEmpty() ? origin : origin + u' ' + loaded.note, loaded.eol, false});
+
+    if (!loaded.error.isEmpty())
+    {
+        return tr("That script can't be edited here. %1").arg(loaded.error);
+    }
+
+    put(
+    {
+        loaded.text,
+        interpreter,
+        {},
+        loaded.note.isEmpty() ? origin : origin + u' ' + loaded.note,
+        loaded.eol,
+        false
+    });
     return {};
 }
 
 void ScriptSource::onEdited()
 {
-    if (m_putting) return;
-    if (modified() && !m_draftSoon.isActive()) m_draftSoon.start();
+    if (m_putting)
+    {
+        return;
+    }
+
+    if (modified() && !m_draftSoon.isActive())
+    {
+        m_draftSoon.start();
+    }
+
     emit edited();
 }
 
-QByteArray ScriptSource::body() const { return m_document ? ScriptText::bytes(*m_document->document(), m_eol) : QByteArray(); }
-QString ScriptSource::name() const { return m_path.isEmpty() ? QString() : QFileInfo(m_path).fileName(); }
-QString ScriptSource::title() const { return m_path.isEmpty() ? tr("Untitled") : name(); }
-QString ScriptSource::origin() const { return modified() && !m_origin.isEmpty() ? m_origin + u' ' + tr("Edited since.") : m_origin; }
+QByteArray ScriptSource::body() const
+{
+    return m_document ? ScriptText::bytes(*m_document->document(), m_eol) : QByteArray();
+}
+
+QString ScriptSource::name() const
+{
+    return m_path.isEmpty() ? QString() : QFileInfo(m_path).fileName();
+}
+
+QString ScriptSource::title() const
+{
+    return m_path.isEmpty() ? tr("Untitled") : name();
+}
+
+QString ScriptSource::origin() const
+{
+    return modified() && !m_origin.isEmpty() ? m_origin + u' ' + tr("Edited since.") : m_origin;
+}
 
 QString ScriptSource::position() const
 {
-    if (!m_document) return {};
+    if (!m_document)
+    {
+        return {};
+    }
+
     const QTextCursor c = m_document->cursor();
     return tr("Line %1, column %2").arg(c.blockNumber() + 1).arg(c.positionInBlock() + 1);
 }
 
-// ---- how it is written ----------------------------------------------------------------------------------------------
-
 QStringList ScriptSource::languages()
 {
     QStringList out;
-    for (const auto &d : ScriptLanguages::all()) out << q(d.name);
+
+    for (const auto& d : ScriptLanguages::all())
+    {
+        out << q(d.name);
+    }
+
     return out;
 }
 
 int ScriptSource::language() const
 {
-    const auto &all = ScriptLanguages::all();
-    for (std::size_t i = 0; i < all.size(); ++i) if (all[i].id == m_interpreter.toStdString()) return int(i);
+    const auto& all = ScriptLanguages::all();
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        if (all[i].id == m_interpreter.toStdString())
+        {
+            return int(i);
+        }
+    }
+
     return -1;
 }
 
 void ScriptSource::setLanguage(int i)
 {
-    if (i >= 0 && i < int(ScriptLanguages::all().size())) setInterpreter(q(ScriptLanguages::all()[std::size_t(i)].id));
+    if (i >= 0 && i < int(ScriptLanguages::all().size()))
+    {
+        setInterpreter(q(ScriptLanguages::all()[std::size_t(i)].id));
+    }
 }
 
-void ScriptSource::setInterpreter(const QString &interpreter)
+void ScriptSource::setInterpreter(const QString& interpreter)
 {
-    if (interpreter == m_interpreter || !ScriptLanguages::find(interpreter.toStdString())) return;
+    if (interpreter == m_interpreter || !ScriptLanguages::find(interpreter.toStdString()))
+    {
+        return;
+    }
+
     m_interpreter = interpreter;
-    if (m_document) m_document->setInterpreter(interpreter);
+
+    if (m_document)
+    {
+        m_document->setInterpreter(interpreter);
+    }
+
     emit changed();
     emit edited();
 }
@@ -157,7 +283,12 @@ void ScriptSource::setInterpreter(const QString &interpreter)
 void ScriptSource::setLineEnd(int i)
 {
     const Eol eol = i == 1 ? Eol::Crlf : Eol::Lf;
-    if (eol == m_eol || !m_document) return;
+
+    if (eol == m_eol || !m_document)
+    {
+        return;
+    }
+
     m_eol = eol;
     m_document->document()->setModified(true);
     onEdited();
@@ -166,7 +297,11 @@ void ScriptSource::setLineEnd(int i)
 
 void ScriptSource::setIndent(int i)
 {
-    if (i < 0 || i >= int(std::size(kIndents)) || !m_document) return;
+    if (i < 0 || i >= int(std::size(kIndents)) || !m_document)
+    {
+        return;
+    }
+
     m_indent = i;
     m_document->setIndent(kIndents[i].width, kIndents[i].tabs);
     emit changed();
@@ -175,35 +310,51 @@ void ScriptSource::setIndent(int i)
 QStringList ScriptSource::templates() const
 {
     QStringList out;
-    for (const fleet::ScriptTemplate &t : fleet::ScriptTemplate::of(m_interpreter.toStdString())) out << q(t.name);
+
+    for (const fleet::ScriptTemplate& t : fleet::ScriptTemplate::of(m_interpreter.toStdString()))
+    {
+        out << q(t.name);
+    }
+
     return out;
 }
 
-// ---- files ----------------------------------------------------------------------------------------------------------
-
-void ScriptSource::tell(const QString &problem)
+void ScriptSource::tell(const QString& problem)
 {
-    if (!problem.isEmpty()) emit said(problem, Tone::Danger);
+    if (!problem.isEmpty())
+    {
+        emit said(problem, Tone::Danger);
+    }
 }
 
-bool ScriptSource::save() { return m_path.isEmpty() ? saveAs() : saveTo(m_path); }
+bool ScriptSource::save()
+{
+    return m_path.isEmpty() ? saveAs() : saveTo(m_path);
+}
 
 bool ScriptSource::saveAs()
 {
-    const auto *d = ScriptLanguages::find(m_interpreter.toStdString());
+    const auto* d = ScriptLanguages::find(m_interpreter.toStdString());
     const QString path = m_askSave(m_path.isEmpty() ? QStringLiteral("script.") + q(d->extensions[0]) : m_path);
     return !path.isEmpty() && saveTo(path);
 }
 
-bool ScriptSource::saveTo(const QString &path)
+bool ScriptSource::saveTo(const QString& path)
 {
-    if (m_taken && m_taken(path)) { tell(tr("%1 is open in another tab.").arg(QFileInfo(path).fileName())); return false; }
+    if (m_taken && m_taken(path))
+    {
+        tell(tr("%1 is open in another tab.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+
     QSaveFile f(path);
     const QByteArray bytes = fileBytes();
-    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
+    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
+    {
         tell(tr("Couldn't save %1: %2.").arg(path, f.errorString()));
         return false;
     }
+
     m_path = path;
     m_document->document()->setModified(false);
     dropDraft();
@@ -213,19 +364,34 @@ bool ScriptSource::saveTo(const QString &path)
     return true;
 }
 
-// ---- unsaved text ---------------------------------------------------------------------------------------------------
-
 void ScriptSource::answer(int unsaved)
 {
-    if (!std::exchange(m_asking, false) || unsaved == Cancel) return;
-    if (unsaved == Save && !save()) return;
-    if (modified()) newScript(m_interpreter);   // thrown away on purpose: no draft of it stays
+    if (!std::exchange(m_asking, false) || unsaved == Cancel)
+    {
+        return;
+    }
+
+    if (unsaved == Save && !save())
+    {
+        return;
+    }
+
+    if (modified())
+    {
+        newScript(m_interpreter); // thrown away on purpose: no draft of it stays
+    }
+
     emit freed();
 }
 
 bool ScriptSource::mayClose()
 {
-    if (!modified()) { dropDraft(); return true; }
+    if (!modified())
+    {
+        dropDraft();
+        return true;
+    }
+
     m_asking = true;
     emit unsavedAsked();
     return false;
@@ -235,9 +401,19 @@ bool ScriptSource::mayClose()
 bool ScriptSource::recover()
 {
     const auto draft = m_document ? m_drafts.recover() : std::nullopt;
-    if (!draft) return false;
-    put({draft->text, draft->interpreter, draft->path, tr("Recovered unsaved text%1. Save it, or close it to discard it.").arg(draft->path.isEmpty() ? QString() : tr(" (from %1)").arg(draft->path)),
-         draft->crlf ? Eol::Crlf : Eol::Lf, draft->bom});
+
+    if (!draft)
+    {
+        return false;
+    }
+
+    put(
+    {
+        draft->text, draft->interpreter, draft->path,
+        tr("Recovered unsaved text%1. Save it, or close it to discard it.")
+            .arg(draft->path.isEmpty() ? QString() : tr(" (from %1)").arg(draft->path)),
+        draft->crlf ? Eol::Crlf : Eol::Lf, draft->bom
+    });
     m_document->document()->setModified(true);
     keepDraft();
     return true;
@@ -245,7 +421,14 @@ bool ScriptSource::recover()
 
 void ScriptSource::keepDraft()
 {
-    if (modified()) m_drafts.save({QString::fromUtf8(ScriptText::bytes(*m_document->document(), Eol::Lf)), m_interpreter, m_path, m_eol == Eol::Crlf, m_bom});
+    if (modified())
+    {
+        m_drafts.save(
+        {
+            QString::fromUtf8(ScriptText::bytes(*m_document->document(), Eol::Lf)), m_interpreter, m_path,
+            m_eol == Eol::Crlf, m_bom
+        });
+    }
 }
 
 void ScriptSource::dropDraft()

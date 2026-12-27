@@ -4,68 +4,129 @@
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Lexer.h"
 #include "updraft/uds/ScriptWords.h"
+#include "updraft/uds/Token.h"
 
 #include <algorithm>
 
-namespace updraft::uds {
+namespace updraft::uds
+{
 
-namespace {
+namespace
+{
 
 using T = ScriptText;
 using base::Text;
 using Tokens = std::vector<Lexer::Token16>;
 using View = std::u16string_view;
 
-std::string utf8(View s) { return Text::fromUtf16(s); }
+} // namespace
 
-bool nameChar(char16_t c) { return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') || c == u'_'; }
-
-bool validName(const std::string &s)
+std::string FormSource::utf8(View s)
 {
-    return !s.empty() && !T::asciiDigit(s[0]) && std::all_of(s.begin(), s.end(), [](char c) { return T::asciiLetter(c) || T::asciiDigit(c) || c == '_'; });
+    return Text::fromUtf16(s);
 }
 
-// `text` between the quotes that need the fewest escapes. A text no quotes can hold comes out wrong, which written() notices.
-std::string quoted(const std::string &text)
+bool FormSource::nameChar(char16_t c)
 {
-    const auto holds = [&text](char quote) {
-        for (std::size_t i = 0; i < text.size(); ++i) {
-            if (text[i] == '$' && i + 2 < text.size() && text[i + 1] == '\\') { i += 2; continue; }
-            if (text[i] == quote) return true;
+    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') || c == u'_';
+}
+
+bool FormSource::validName(const std::string& s)
+{
+    const auto matches = [](char c)
+    {
+        return T::asciiLetter(c) || T::asciiDigit(c) || c == '_';
+    };
+
+    return !s.empty() && !T::asciiDigit(s[0]) && std::all_of(s.begin(), s.end(), matches);
+}
+
+// `text` between the quotes that need the fewest escapes. A text no quotes can hold comes out wrong, which written()
+// notices.
+std::string FormSource::quoted(const std::string& text)
+{
+    const auto holds = [&text](char quote)
+    {
+        for (std::size_t i = 0; i < text.size(); ++i)
+        {
+            if (text[i] == '$' && i + 2 < text.size() && text[i + 1] == '\\')
+            {
+                i += 2;
+                continue;
+            }
+
+            if (text[i] == quote)
+            {
+                return true;
+            }
         }
+
         return false;
     };
-    for (const char q : {'"', '\'', '`'}) if (!holds(q)) return q + text + q;
+
+    for (const char q : { '"', '\'', '`' })
+    {
+        if (!holds(q))
+        {
+            return q + text + q;
+        }
+    }
+
     return '"' + Text::replaceAll(text, "\"", "$\\\"") + '"';
 }
 
 // The places in `code` that name the variable: $NAME and $(NAME), not $$NAME or an escape.
-std::vector<std::size_t> references(View code, const std::string &variable)
+std::vector<std::size_t> FormSource::references(View code, const std::string& variable)
 {
     std::vector<std::size_t> out;
-    for (std::size_t i = 0; i + 1 < code.size(); ++i) {
-        if (code[i] != u'$') continue;
-        if (code[i + 1] == u'$') { ++i; continue; }
-        if (code[i + 1] == u'\\') { i += 2; continue; }
+
+    for (std::size_t i = 0; i + 1 < code.size(); ++i)
+    {
+        if (code[i] != u'$')
+        {
+            continue;
+        }
+
+        if (code[i + 1] == u'$')
+        {
+            ++i;
+            continue;
+        }
+
+        if (code[i + 1] == u'\\')
+        {
+            i += 2;
+            continue;
+        }
+
         const std::size_t from = i + (code[i + 1] == u'(' ? 2 : 1);
         std::size_t to = from;
-        while (to < code.size() && nameChar(code[to])) ++to;
-        if (T::ieq(utf8(code.substr(from, to - from)), variable)) out.push_back(from);
+
+        while (to < code.size() && nameChar(code[to]))
+        {
+            ++to;
+        }
+
+        if (T::ieq(utf8(code.substr(from, to - from)), variable))
+        {
+            out.push_back(from);
+        }
+
         i = to > from ? to - 1 : i;
     }
+
     return out;
 }
 
-} // namespace
-
-struct FormSource::Line {
+struct FormSource::Line
+{
     std::u16string raw;
-    Tokens tokens;             // of its code
-    std::size_t code = 0;      // how much of `raw` is code: a comment may follow
-    std::string command;       // lower case, without an OS suffix
-    bool whole = true;         // one logical line, with no block comment in it
+    Tokens tokens;        // of its code
+    std::size_t code = 0; // how much of `raw` is code: a comment may follow
+    std::string command;  // lower case, without an OS suffix
+    bool whole = true;    // one logical line, with no block comment in it
     bool inMacro = false;
-    int conditions = 0;        // the !if it is inside of
+    int conditions = 0; // the !if it is inside of
 
     void parse(View text)
     {
@@ -73,10 +134,16 @@ struct FormSource::Line {
         tokens = Lexer::tokenize16(text, &open);
         whole = open.empty() && raw.starts_with(text);
         code = whole ? text.size() : 0;
-        while (code > 0 && Lexer::isSpace(raw[code - 1])) --code;
+
+        while (code > 0 && Lexer::isSpace(raw[code - 1]))
+        {
+            --code;
+        }
+
         command = T::lower(word(0)).substr(0, word(0).find('.'));
     }
-    static Line of(const std::string &text)
+
+    static Line of(const std::string& text)
     {
         Line l;
         l.raw = Text::toUtf16(text);
@@ -86,22 +153,54 @@ struct FormSource::Line {
     }
 
     std::string word(std::size_t i) const { return i < tokens.size() ? utf8(tokens[i].text) : std::string(); }
+
     View codeText() const { return View(raw).substr(0, code); }
-    std::string indent() const { return tokens.empty() ? std::string() : utf8(View(raw).substr(0, std::size_t(tokens[0].col) - 1)); }
+
+    std::string indent() const
+    {
+        return tokens.empty() ? std::string() : utf8(View(raw).substr(0, std::size_t(tokens[0].col) - 1));
+    }
+
     std::string tail() const { return utf8(View(raw).substr(code)); }
 
     // Where the variable is named, bare (Var, Field, Activation) or after a '$'.
-    std::vector<std::size_t> uses(const std::string &variable) const
+    std::vector<std::size_t> uses(const std::string& variable) const
     {
-        if (!whole) return references(raw, variable);
-        std::vector<std::size_t> at = references(codeText(), variable);
-        const auto bare = [&](std::size_t i) { if (i < tokens.size() && !tokens[i].startsQuoted && T::ieq(word(i), variable)) at.push_back(std::size_t(tokens[i].col) - 1); };
-        if (command == "field") bare(2);
-        for (std::size_t i = 1; i < tokens.size(); ++i) {
-            const std::string before = T::lower(word(i - 1));
-            if (command == "var" || (command == "field" && before == "/if") || (command == "activation" && before == "/key")) bare(i);
-            if (command == "activation" && before == "/out") listed(i, variable, &at);
+        if (!whole)
+        {
+            return references(raw, variable);
         }
+
+        std::vector<std::size_t> at = references(codeText(), variable);
+        const auto bare = [&](std::size_t i)
+        {
+            if (i < tokens.size() && !tokens[i].startsQuoted && T::ieq(word(i), variable))
+            {
+                at.push_back(std::size_t(tokens[i].col) - 1);
+            }
+        };
+
+        if (command == "field")
+        {
+            bare(2);
+        }
+
+        for (std::size_t i = 1; i < tokens.size(); ++i)
+        {
+            const std::string before = T::lower(word(i - 1));
+
+            if (command == "var" || (command == "field" && before == "/if") ||
+                (command == "activation" && before == "/key"))
+            {
+                bare(i);
+            }
+
+            if (command == "activation" && before == "/out")
+            {
+                listed(i, variable, &at);
+            }
+        }
+
         std::sort(at.begin(), at.end());
         at.erase(std::unique(at.begin(), at.end()), at.end());
         return at;
@@ -109,58 +208,99 @@ struct FormSource::Line {
 
 private:
     // /out "A|B"
-    void listed(std::size_t token, const std::string &variable, std::vector<std::size_t> *at) const
+    void listed(std::size_t token, const std::string& variable, std::vector<std::size_t>* at) const
     {
         const std::size_t from = std::size_t(tokens[token].col) - 1;
-        for (std::size_t i = from; i < code; ++i) {
+        for (std::size_t i = from; i < code; ++i)
+        {
             std::size_t to = i;
-            while (to < code && nameChar(raw[to])) ++to;
-            if (to > i && T::ieq(utf8(View(raw).substr(i, to - i)), variable)) at->push_back(i);
+
+            while (to < code && nameChar(raw[to]))
+            {
+                ++to;
+            }
+
+            if (to > i && T::ieq(utf8(View(raw).substr(i, to - i)), variable))
+            {
+                at->push_back(i);
+            }
+
             i = std::max(i, to);
-            if (i < code && Lexer::isSpace(raw[i])) return;
+
+            if (i < code && Lexer::isSpace(raw[i]))
+            {
+                return;
+            }
         }
     }
 };
 
 // Lines as they are going to be; the ones nobody touched are not in it.
-class FormSource::Draft {
+class FormSource::Draft
+{
 public:
-    explicit Draft(const std::vector<Line> &lines) : m_lines(lines) {}
-    std::vector<std::string> &at(int line)
+    explicit Draft(const std::vector<Line>& lines)
+        : m_lines(lines)
+    {}
+
+    std::vector<std::string>& at(int line)
     {
         const auto [it, fresh] = m_changed.try_emplace(line);
-        if (fresh) it->second = {utf8(m_lines[std::size_t(line) - 1].raw)};
+
+        if (fresh)
+        {
+            it->second = { utf8(m_lines[std::size_t(line) - 1].raw) };
+        }
+
         return it->second;
     }
+
     bool changed(int line) const { return m_changed.contains(line); }
+
     std::vector<std::string> now(int line) const
     {
         const auto it = m_changed.find(line);
-        return it == m_changed.end() ? std::vector<std::string>{utf8(m_lines[std::size_t(line) - 1].raw)} : it->second;
+        return it == m_changed.end() ? std::vector<std::string>{ utf8(m_lines[std::size_t(line) - 1].raw) }
+                                     : it->second;
     }
+
     void remove(int line) { at(line).clear(); }
-    void insertBefore(int line, const std::string &text) { auto &l = at(line); l.insert(l.begin(), text); }
-    void insertAfter(int line, const std::string &text) { at(line).push_back(text); }
+
+    void insertBefore(int line, const std::string& text)
+    {
+        auto& l = at(line);
+        l.insert(l.begin(), text);
+    }
+
+    void insertAfter(int line, const std::string& text) { at(line).push_back(text); }
+
     Change done() const
     {
         Change c;
-        for (const auto &[line, lines] : m_changed) c.edits.push_back({line, lines});
+
+        for (const auto& [line, lines] : m_changed)
+        {
+            c.edits.push_back({ line, lines });
+        }
+
         return c;
     }
 
 private:
-    const std::vector<Line> &m_lines;
+    const std::vector<Line>& m_lines;
     std::map<int, std::vector<std::string>> m_changed;
 };
 
 FormSource::FormSource(std::string_view script)
 {
     const std::u16string all = Text::toUtf16(script);
-    for (std::size_t at = 0; at <= all.size();) {
+    for (std::size_t at = 0; at <= all.size();)
+    {
         const std::size_t end = std::min(all.find(u'\n', at), all.size());
         m_lines.emplace_back().raw = all.substr(at, end - at);
         at = end + 1;
     }
+
     read();
 }
 
@@ -168,98 +308,223 @@ FormSource::~FormSource() = default;
 
 void FormSource::read()
 {
-    bool comment = false, continued = false, macro = false;
+    bool comment = false;
+    bool continued = false;
+    bool macro = false;
     int conditions = 0;
-    for (Line &l : m_lines) {
+    for (Line& l : m_lines)
+    {
         const bool inside = comment;
         const std::u16string code = Lexer::stripComments16(l.raw, &comment);
         const bool goesOn = Lexer::endsWithContinuation16(code);
         l.parse(code);
         l.whole = l.whole && !inside && !comment && !continued && !goesOn;
-        if (!l.whole) l.code = 0;
-        if (continued) l.command.clear();
-        if (l.command == "!macro") macro = true;
-        if (l.command == "!endif") conditions = std::max(0, conditions - 1);
+
+        if (!l.whole)
+        {
+            l.code = 0;
+        }
+
+        if (continued)
+        {
+            l.command.clear();
+        }
+
+        if (l.command == "!macro")
+        {
+            macro = true;
+        }
+
+        if (l.command == "!endif")
+        {
+            conditions = std::max(0, conditions - 1);
+        }
+
         l.inMacro = macro;
         l.conditions = conditions;
-        if (l.command == "!if" || l.command == "!ifdef" || l.command == "!ifndef") ++conditions;
-        if (l.command == "!macroend") macro = false;
+
+        if (l.command == "!if" || l.command == "!ifdef" || l.command == "!ifndef")
+        {
+            ++conditions;
+        }
+
+        if (l.command == "!macroend")
+        {
+            macro = false;
+        }
+
         continued = goesOn;
     }
+
     for (int i = 1; i <= int(m_lines.size()); ++i)
-        if (const Line &l = m_lines[std::size_t(i) - 1]; l.command == "page" && T::ieq(l.word(1), "custom")) readPage(i);
-        else if (l.command == "requires") readRequirement(i);
+    {
+        if (const Line& l = m_lines[std::size_t(i) - 1]; l.command == "page" && T::ieq(l.word(1), "custom"))
+        {
+            readPage(i);
+        }
+        else if (l.command == "requires")
+        {
+            readRequirement(i);
+        }
+    }
 }
 
 void FormSource::readPage(int line)
 {
-    const Line &head = m_lines[std::size_t(line) - 1];
+    const Line& head = m_lines[std::size_t(line) - 1];
     Page p;
     p.first = p.last = line;
     p.id = head.word(2);
-    p.title = head.tokens.size() > 3 && (head.tokens[3].startsQuoted || !T::ieq(head.word(3), "/validate")) ? head.word(3) : p.id;
+    p.title = head.tokens.size() > 3 && (head.tokens[3].startsQuoted || !T::ieq(head.word(3), "/validate"))
+                  ? head.word(3)
+                  : p.id;
     p.editable = head.whole && !head.inMacro;
-    for (int i = line + 1; i <= int(m_lines.size()) && p.last == line; ++i) {
-        const Line &l = m_lines[std::size_t(i) - 1];
-        if (l.command == "pageend") p.last = i;
-        if (l.command == "field") readField(i, &p);
-        if (l.command == "page" || l.command == "section" || l.command == "function") break;
+
+    for (int i = line + 1; i <= int(m_lines.size()) && p.last == line; ++i)
+    {
+        const Line& l = m_lines[std::size_t(i) - 1];
+
+        if (l.command == "pageend")
+        {
+            p.last = i;
+        }
+
+        if (l.command == "field")
+        {
+            readField(i, &p);
+        }
+
+        if (l.command == "page" || l.command == "section" || l.command == "function")
+        {
+            break;
+        }
     }
-    if (p.last == line) p.editable = false;
-    if (!p.editable) for (Field &f : p.fields) f.editable = false;
+
+    if (p.last == line)
+    {
+        p.editable = false;
+    }
+
+    if (!p.editable)
+    {
+        for (Field& f : p.fields)
+        {
+            f.editable = false;
+        }
+    }
+
     m_pages.push_back(std::move(p));
 }
 
-void FormSource::readField(int line, Page *page) const
+void FormSource::readField(int line, Page* page) const
 {
-    const Line &l = m_lines[std::size_t(line) - 1];
+    const Line& l = m_lines[std::size_t(line) - 1];
     Field f;
     f.line = line;
     f.editable = l.whole;
     std::vector<std::string> words;
-    for (std::size_t i = 1; i < l.tokens.size(); ++i) {
-        const std::string w = l.word(i), flag = T::lower(w);
+
+    for (std::size_t i = 1; i < l.tokens.size(); ++i)
+    {
+        const std::string w = l.word(i);
+        const std::string flag = T::lower(w);
         const bool value = i + 1 < l.tokens.size();
-        if (l.tokens[i].startsQuoted || !w.starts_with('/')) words.push_back(w);
-        else if (flag == "/required") f.ir.required = true;
-        else if (flag == "/if" && value) f.ir.showIf = T::upper(l.word(++i));
-        else if (flag == "/pattern" && value) f.ir.pattern = l.word(++i);
-        else if (flag == "/options" && value) f.ir.options = T::splitNonEmpty(l.word(++i), '|');
-        else f.editable = false;
+        if (l.tokens[i].startsQuoted || !w.starts_with('/'))
+        {
+            words.push_back(w);
+        }
+        else if (flag == "/required")
+        {
+            f.ir.required = true;
+        }
+        else if (flag == "/if" && value)
+        {
+            f.ir.showIf = T::upper(l.word(++i));
+        }
+        else if (flag == "/pattern" && value)
+        {
+            f.ir.pattern = l.word(++i);
+        }
+        else if (flag == "/options" && value)
+        {
+            f.ir.options = T::splitNonEmpty(l.word(++i), '|');
+        }
+        else
+        {
+            f.editable = false;
+        }
     }
-    if (words.size() < 3 || words.size() > 4) f.editable = false;
+
+    if (words.size() < 3 || words.size() > 4)
+    {
+        f.editable = false;
+    }
+
     words.resize(4);
     f.ir.kind = T::lower(words[0]);
     f.ir.var = T::upper(words[1]);
     f.ir.label = words[2];
     f.ir.def = words[3];
-    if (!T::has(ScriptWords::fieldKinds(), f.ir.kind) || !validName(f.ir.var)) f.editable = false;
+
+    if (!T::has(ScriptWords::fieldKinds(), f.ir.kind) || !validName(f.ir.var))
+    {
+        f.editable = false;
+    }
+
     page->fields.push_back(std::move(f));
 }
 
 void FormSource::readRequirement(int line)
 {
-    const Line &l = m_lines[std::size_t(line) - 1];
+    const Line& l = m_lines[std::size_t(line) - 1];
     Requirement r;
     r.line = line;
     r.kind = T::lower(l.word(1));
     r.always = l.conditions == 0;
     r.editable = l.whole && !l.inMacro && T::has(ScriptWords::firstArgument("requires"), r.kind);
+
     const auto known = ScriptWords::flags("requires");
-    for (std::size_t i = 2; i < l.tokens.size(); ++i) {
+    for (std::size_t i = 2; i < l.tokens.size(); ++i)
+    {
         const std::string w = l.word(i);
-        if (Text::contains(w, "${")) r.editable = false;
-        if (l.tokens[i].startsQuoted || !w.starts_with('/')) { r.values.push_back(w); continue; }
-        if (!T::has(known, T::lower(w)) || i + 1 >= l.tokens.size()) r.editable = false;
+
+        if (Text::contains(w, "${"))
+        {
+            r.editable = false;
+        }
+
+        if (l.tokens[i].startsQuoted || !w.starts_with('/'))
+        {
+            r.values.push_back(w);
+            continue;
+        }
+
+        if (!T::has(known, T::lower(w)) || i + 1 >= l.tokens.size())
+        {
+            r.editable = false;
+        }
+
         r.flags.emplace_back(w, l.word(++i));
     }
-    if (r.values.empty()) r.editable = false;
+
+    if (r.values.empty())
+    {
+        r.editable = false;
+    }
+
     m_requirements.push_back(std::move(r));
 }
 
-std::string FormSource::header(const char *command) const
+std::string FormSource::header(const char* command) const
 {
-    for (const Line &l : m_lines) if (l.command == command && !l.inMacro && l.tokens.size() > 1) return l.word(1);
+    for (const Line& l : m_lines)
+    {
+        if (l.command == command && !l.inMacro && l.tokens.size() > 1)
+        {
+            return l.word(1);
+        }
+    }
+
     return {};
 }
 
@@ -269,370 +534,817 @@ std::string FormSource::programName() const
     return shown(name.empty() ? header("product") : name);
 }
 
-std::string FormSource::shown(const std::string &text) const
+std::string FormSource::shown(const std::string& text) const
 {
     std::string out = text;
-    for (int depth = 0; depth < 4 && Text::contains(out, "$"); ++depth) {   // one define may be made of another
+
+    for (int depth = 0; depth < 4 && Text::contains(out, "$"); ++depth)
+    {
+        // one define may be made of another
         const std::string before = out;
-        for (const auto &[variable, command] : {std::pair{"$NAME", "name"}, std::pair{"$VERSION", "version"}})
-            if (Text::contains(out, variable)) out = Text::replaceAll(out, variable, header(command));
-        for (const Line &l : m_lines)
-            if (l.command == "!define" && l.tokens.size() > 2) out = Text::replaceAll(out, "${" + l.word(1) + "}", l.word(2));
-        if (out == before || out.size() > 4096) return before;
+
+        for (const auto& [variable, command] : { std::pair{ "$NAME", "name" }, std::pair{ "$VERSION", "version" } })
+        {
+            if (Text::contains(out, variable))
+            {
+                out = Text::replaceAll(out, variable, header(command));
+            }
+        }
+
+        for (const Line& l : m_lines)
+        {
+            if (l.command == "!define" && l.tokens.size() > 2)
+            {
+                out = Text::replaceAll(out, "${" + l.word(1) + "}", l.word(2));
+            }
+        }
+
+        if (out == before || out.size() > 4096)
+        {
+            return before;
+        }
     }
+
     return out;
 }
 
-// ---- names ----------------------------------------------------------------------------------------------------------
-
-bool FormSource::declared(const std::string &variable) const
+bool FormSource::declared(const std::string& variable) const
 {
-    return std::any_of(m_lines.begin(), m_lines.end(), [&](const Line &l) {
-        if (l.command != "var" && l.command != "langstring") return false;
-        for (std::size_t i = 1; i < l.tokens.size(); ++i) if (T::ieq(l.word(i), variable)) return true;
+    const auto matches = [&](const Line& l)
+    {
+        if (l.command != "var" && l.command != "langstring")
+        {
+            return false;
+        }
+
+        for (std::size_t i = 1; i < l.tokens.size(); ++i)
+        {
+            if (T::ieq(l.word(i), variable))
+            {
+                return true;
+            }
+        }
+
         return false;
-    });
+    };
+
+    return std::any_of(m_lines.begin(), m_lines.end(), matches);
 }
 
-std::string FormSource::freeVariable(const std::string &kind) const
+std::string FormSource::freeVariable(const std::string& kind) const
 {
-    static const std::map<std::string, std::string> stems = {{"text", "TEXT"}, {"check", "CHECK"}, {"dir", "FOLDER"}, {"combo", "LIST"}, {"radio", "CHOICE"}};
+    static const std::map<std::string, std::string> stems =
+    {
+        {
+            "text",
+            "TEXT"
+        },
+        {
+            "check",
+            "CHECK"
+        },
+        {
+            "dir",
+            "FOLDER"
+        },
+        {
+            "combo",
+            "LIST"
+        },
+        {
+            "radio",
+            "CHOICE"
+        }
+    };
+
     const auto it = stems.find(kind);
     for (int n = 1;; ++n)
-        if (const std::string name = (it == stems.end() ? "FIELD" : it->second) + std::to_string(n); !declared(name)) return name;
+    {
+        if (const std::string name = (it == stems.end() ? "FIELD" : it->second) + std::to_string(n); !declared(name))
+        {
+            return name;
+        }
+    }
 }
 
 std::string FormSource::freePageId() const
 {
-    for (int n = 1;; ++n) {
+    for (int n = 1;; ++n)
+    {
         const std::string id = n == 1 ? "options" : "options" + std::to_string(n);
-        if (std::none_of(m_pages.begin(), m_pages.end(), [&](const Page &p) { return T::ieq(p.id, id); })) return id;
+        const auto matches = [&](const Page& p)
+        {
+            return T::ieq(p.id, id);
+        };
+
+        if (std::none_of(m_pages.begin(), m_pages.end(), matches))
+        {
+            return id;
+        }
     }
 }
 
-const FormSource::Page *FormSource::pageAt(int page) const { return page >= 0 && page < int(m_pages.size()) ? &m_pages[std::size_t(page)] : nullptr; }
-
-const FormSource::Field *FormSource::fieldAt(int page, int field) const
+const FormSource::Page* FormSource::pageAt(int page) const
 {
-    const Page *p = pageAt(page);
+    return page >= 0 && page < int(m_pages.size()) ? &m_pages[std::size_t(page)] : nullptr;
+}
+
+const FormSource::Field* FormSource::fieldAt(int page, int field) const
+{
+    const Page* p = pageAt(page);
     return p && field >= 0 && field < int(p->fields.size()) ? &p->fields[std::size_t(field)] : nullptr;
 }
 
-namespace {
+namespace
+{
 
-FormSource::Change refused(std::string why)
+const char* const kByHand = "Change this one in the script.";
+
+} // namespace
+
+FormSource::Change FormSource::refused(std::string why)
 {
     FormSource::Change c;
     c.error = std::move(why);
     return c;
 }
 
-const char *const kByHand = "Change this one in the script.";
-
 // A field as a line of script, without its indent.
-std::string fieldText(const std::string &command, const FieldIR &f)
+std::string FormSource::fieldText(const std::string& command, const FieldIR& f)
 {
     std::string s = command + " " + f.kind + " " + f.var + " " + quoted(f.label);
-    if (!f.def.empty()) s += " " + quoted(f.def);
-    if (!f.options.empty()) s += " /options " + quoted(Text::join(f.options, "|"));
-    if (!f.pattern.empty()) s += " /pattern " + quoted(f.pattern);
-    if (f.required) s += " /required";
-    if (!f.showIf.empty()) s += " /if " + f.showIf;
+
+    if (!f.def.empty())
+    {
+        s += " " + quoted(f.def);
+    }
+
+    if (!f.options.empty())
+    {
+        s += " /options " + quoted(Text::join(f.options, "|"));
+    }
+
+    if (!f.pattern.empty())
+    {
+        s += " /pattern " + quoted(f.pattern);
+    }
+
+    if (f.required)
+    {
+        s += " /required";
+    }
+
+    if (!f.showIf.empty())
+    {
+        s += " /if " + f.showIf;
+    }
+
     return s;
 }
 
 // Whether a line reads back as the words it was made of: some texts, like one that ends in "$\", can't be written.
-bool readsBack(const std::string &line, const std::vector<std::string> &words)
+bool FormSource::readsBack(const std::string& line, const std::vector<std::string>& words)
 {
     std::string open;
     const auto tokens = Lexer::tokenize(line, &open);
     std::size_t found = 0;
-    for (const Token &t : tokens) if (found < words.size() && t.text == words[found]) ++found;
+
+    for (const Token& t : tokens)
+    {
+        if (found < words.size() && t.text == words[found])
+        {
+            ++found;
+        }
+    }
+
     return open.empty() && line.find('\n') == std::string::npos && found == words.size();
 }
 
-std::vector<std::string> wordsOf(const FieldIR &f)
+std::vector<std::string> FormSource::wordsOf(const FieldIR& f)
 {
-    std::vector<std::string> w = {f.kind, f.var, f.label};
-    if (!f.def.empty()) w.push_back(f.def);
-    if (!f.options.empty()) w.push_back(Text::join(f.options, "|"));
-    if (!f.pattern.empty()) w.push_back(f.pattern);
+    std::vector<std::string> w = { f.kind, f.var, f.label };
+
+    if (!f.def.empty())
+    {
+        w.push_back(f.def);
+    }
+
+    if (!f.options.empty())
+    {
+        w.push_back(Text::join(f.options, "|"));
+    }
+
+    if (!f.pattern.empty())
+    {
+        w.push_back(f.pattern);
+    }
+
     return w;
 }
 
-} // namespace
-
-std::string FormSource::checkField(const FieldIR &f) const
+std::string FormSource::checkField(const FieldIR& f) const
 {
-    if (!validName(f.var)) return "A variable is letters, digits and _, and doesn't start with a digit.";
-    if (isBuiltinVariable(T::upper(f.var))) return "$" + f.var + " is one of Updraft's own variables.";
+    if (!validName(f.var))
+    {
+        return "A variable is letters, digits and _, and doesn't start with a digit.";
+    }
+
+    if (isBuiltinVariable(T::upper(f.var)))
+    {
+        return "$" + f.var + " is one of Updraft's own variables.";
+    }
+
     const bool choice = f.kind == "combo" || f.kind == "radio";
-    if (choice && f.options.size() < 2) return "It needs at least two choices.";
-    if (!readsBack(fieldText("Field", f), wordsOf(f))) return "That text can't be written in a script.";
+    if (choice && f.options.size() < 2)
+    {
+        return "It needs at least two choices.";
+    }
+
+    if (!readsBack(fieldText("Field", f), wordsOf(f)))
+    {
+        return "That text can't be written in a script.";
+    }
+
     return {};
 }
 
-// ---- changes --------------------------------------------------------------------------------------------------------
-
 // After the last variable that is always declared, else before the first page or section.
-void FormSource::declare(const std::string &variable, Draft *d) const
+void FormSource::declare(const std::string& variable, Draft* d) const
 {
-    int after = 0, before = 0;
-    for (int i = 1; i <= int(m_lines.size()); ++i) {
-        const Line &l = m_lines[std::size_t(i) - 1];
-        if (l.inMacro || l.conditions || !l.whole) continue;
-        if (l.command == "var") after = i;
-        if (!before && (l.command == "page" || l.command == "section" || l.command == "function")) before = i;
+    int after = 0;
+    int before = 0;
+
+    for (int i = 1; i <= int(m_lines.size()); ++i)
+    {
+        const Line& l = m_lines[std::size_t(i) - 1];
+
+        if (l.inMacro || l.conditions || !l.whole)
+        {
+            continue;
+        }
+
+        if (l.command == "var")
+        {
+            after = i;
+        }
+
+        if (!before && (l.command == "page" || l.command == "section" || l.command == "function"))
+        {
+            before = i;
+        }
     }
+
     const std::string text = "Var " + variable;
-    if (after) d->insertAfter(after, m_lines[std::size_t(after) - 1].indent() + text);
-    else if (before) { d->insertBefore(before, ""); d->insertBefore(before, text); }
-    else d->insertAfter(int(m_lines.size()), text);
+    if (after)
+    {
+        d->insertAfter(after, m_lines[std::size_t(after) - 1].indent() + text);
+    }
+    else if (before)
+    {
+        d->insertBefore(before, "");
+        d->insertBefore(before, text);
+    }
+    else
+    {
+        d->insertAfter(int(m_lines.size()), text);
+    }
 }
 
-void FormSource::undeclare(const std::string &variable, Draft *d) const
+void FormSource::undeclare(const std::string& variable, Draft* d) const
 {
     std::vector<int> declarations;
-    for (int i = 1; i <= int(m_lines.size()); ++i) {
-        const Line &l = m_lines[std::size_t(i) - 1];
-        if (!l.whole && Text::contains(T::upper(utf8(l.raw)), variable)) return;   // can't tell
-        for (const std::string &text : d->now(i)) {
+
+    for (int i = 1; i <= int(m_lines.size()); ++i)
+    {
+        const Line& l = m_lines[std::size_t(i) - 1];
+
+        if (!l.whole && Text::contains(T::upper(utf8(l.raw)), variable))
+        {
+            return; // can't tell
+        }
+
+        for (const std::string& text : d->now(i))
+        {
             const Line now = d->changed(i) ? Line::of(text) : l;
-            if (now.uses(variable).empty()) continue;
-            if (now.command != "var") return;
+
+            if (now.uses(variable).empty())
+            {
+                continue;
+            }
+
+            if (now.command != "var")
+            {
+                return;
+            }
+
             declarations.push_back(i);
         }
     }
-    for (const int i : declarations) {
+
+    for (const int i : declarations)
+    {
         const Line l = Line::of(d->now(i).front());
         std::string rest;
-        for (std::size_t t = 1; t < l.tokens.size(); ++t) if (!T::ieq(l.word(t), variable)) rest += " " + l.word(t);
+
+        for (std::size_t t = 1; t < l.tokens.size(); ++t)
+        {
+            if (!T::ieq(l.word(t), variable))
+            {
+                rest += " " + l.word(t);
+            }
+        }
+
         const bool others = !rest.empty() && !T::ieq(rest, " /GLOBAL");
-        if (others) d->at(i) = {l.indent() + l.word(0) + rest + l.tail()};
-        else d->remove(i);
+        if (others)
+        {
+            d->at(i) = { l.indent() + l.word(0) + rest + l.tail() };
+        }
+        else
+        {
+            d->remove(i);
+        }
     }
 }
 
-void FormSource::rename(const std::string &from, const std::string &to, Draft *d) const
+void FormSource::rename(const std::string& from, const std::string& to, Draft* d) const
 {
     const std::u16string name = Text::toUtf16(to);
-    for (int i = 1; i <= int(m_lines.size()); ++i) {
-        const Line &l = m_lines[std::size_t(i) - 1];
+    for (int i = 1; i <= int(m_lines.size()); ++i)
+    {
+        const Line& l = m_lines[std::size_t(i) - 1];
         const auto places = l.uses(from);
-        if (places.empty()) continue;
+
+        if (places.empty())
+        {
+            continue;
+        }
+
         std::u16string text = l.raw;
-        for (auto at = places.rbegin(); at != places.rend(); ++at) text.replace(*at, from.size(), name);
-        d->at(i) = {utf8(text)};
+
+        for (auto at = places.rbegin(); at != places.rend(); ++at)
+        {
+            text.replace(*at, from.size(), name);
+        }
+
+        d->at(i) = { utf8(text) };
     }
 }
 
-FormSource::Change FormSource::addPage(const std::string &title) const
+FormSource::Change FormSource::addPage(const std::string& title) const
 {
-    const std::string id = freePageId(), variable = freeVariable("text");
+    const std::string id = freePageId();
+    const std::string variable = freeVariable("text");
     FieldIR f;
     f.kind = "text";
     f.var = variable;
     f.label = "New text";
     const std::string head = "Page custom \"" + id + "\" " + quoted(title);
-    if (!readsBack(head, {id, title})) return refused("That title can't be written in a script.");
-    std::vector<std::string> block = {head, "  " + fieldText("Field", f), "PageEnd"};
 
-    int install = 0, lastPage = 0, firstBlock = 0;
-    for (int i = 1; i <= int(m_lines.size()); ++i) {
-        const Line &l = m_lines[std::size_t(i) - 1];
-        if (l.inMacro || !l.whole) continue;
-        if (l.command == "page" && T::ieq(l.word(1), "instfiles") && !install) install = i;
-        if (l.command == "page" || l.command == "pageend") lastPage = i;
-        if (!firstBlock && (l.command == "section" || l.command == "function")) firstBlock = i;
+    if (!readsBack(head, { id, title }))
+    {
+        return refused("That title can't be written in a script.");
     }
-    if (!lastPage) {   // the pages a script without any gets, which naming one would take away
-        block.insert(block.begin(), {"Page welcome", "Page directory", "Page components"});
-        block.insert(block.end(), {"Page instfiles", "Page finish", ""});
+
+    std::vector<std::string> block = { head, "  " + fieldText("Field", f), "PageEnd" };
+
+    int install = 0;
+    int lastPage = 0;
+    int firstBlock = 0;
+
+    for (int i = 1; i <= int(m_lines.size()); ++i)
+    {
+        const Line& l = m_lines[std::size_t(i) - 1];
+
+        if (l.inMacro || !l.whole)
+        {
+            continue;
+        }
+
+        if (l.command == "page" && T::ieq(l.word(1), "instfiles") && !install)
+        {
+            install = i;
+        }
+
+        if (l.command == "page" || l.command == "pageend")
+        {
+            lastPage = i;
+        }
+
+        if (!firstBlock && (l.command == "section" || l.command == "function"))
+        {
+            firstBlock = i;
+        }
     }
+
+    if (!lastPage)
+    {
+        // the pages a script without any gets, which naming one would take away
+        block.insert(block.begin(), { "Page welcome", "Page directory", "Page components" });
+        block.insert(block.end(), { "Page instfiles", "Page finish", "" });
+    }
+
     Draft d(m_lines);
     declare(variable, &d);
-    if (install || (!lastPage && firstBlock)) {
-        auto &at = d.at(install ? install : firstBlock);
+
+    if (install || (!lastPage && firstBlock))
+    {
+        auto& at = d.at(install ? install : firstBlock);
         at.insert(at.end() - 1, block.begin(), block.end());
-    } else {
-        for (const std::string &l : block) d.insertAfter(lastPage ? lastPage : int(m_lines.size()), l);
     }
+    else
+    {
+        for (const std::string& l : block)
+        {
+            d.insertAfter(lastPage ? lastPage : int(m_lines.size()), l);
+        }
+    }
+
     return d.done();
 }
 
-FormSource::Change FormSource::retitle(int page, const std::string &title) const
+FormSource::Change FormSource::retitle(int page, const std::string& title) const
 {
-    const Page *p = pageAt(page);
-    if (!p || !p->editable) return refused(kByHand);
-    const Line &l = m_lines[std::size_t(p->first) - 1];
+    const Page* p = pageAt(page);
+
+    if (!p || !p->editable)
+    {
+        return refused(kByHand);
+    }
+
+    const Line& l = m_lines[std::size_t(p->first) - 1];
     std::string rest;
+
     const bool titled = l.tokens.size() > 3 && (l.tokens[3].startsQuoted || !T::ieq(l.word(3), "/validate"));
-    for (std::size_t i = titled ? 4 : 3; i < l.tokens.size(); ++i) rest += " " + (l.tokens[i].startsQuoted ? quoted(l.word(i)) : l.word(i));
+    for (std::size_t i = titled ? 4 : 3; i < l.tokens.size(); ++i)
+    {
+        rest += " " + (l.tokens[i].startsQuoted ? quoted(l.word(i)) : l.word(i));
+    }
+
     const std::string text = l.word(0) + " " + l.word(1) + " " + quoted(p->id) + " " + quoted(title) + rest;
-    if (title.empty()) return refused("A page needs a title.");
-    if (!readsBack(text, {p->id, title})) return refused("That title can't be written in a script.");
+
+    if (title.empty())
+    {
+        return refused("A page needs a title.");
+    }
+
+    if (!readsBack(text, { p->id, title }))
+    {
+        return refused("That title can't be written in a script.");
+    }
+
     Draft d(m_lines);
-    d.at(p->first) = {l.indent() + text + l.tail()};
+    d.at(p->first) = { l.indent() + text + l.tail() };
     return d.done();
 }
 
 FormSource::Change FormSource::removePage(int page) const
 {
-    const Page *p = pageAt(page);
-    if (!p || !p->editable) return refused(kByHand);
+    const Page* p = pageAt(page);
+
+    if (!p || !p->editable)
+    {
+        return refused(kByHand);
+    }
+
     Draft d(m_lines);
-    for (int i = p->first; i <= p->last; ++i) d.remove(i);
-    for (const Field &f : p->fields) undeclare(f.ir.var, &d);
+
+    for (int i = p->first; i <= p->last; ++i)
+    {
+        d.remove(i);
+    }
+
+    for (const Field& f : p->fields)
+    {
+        undeclare(f.ir.var, &d);
+    }
+
     return d.done();
 }
 
-FormSource::Change FormSource::addField(int page, const std::string &kind) const
+FormSource::Change FormSource::addField(int page, const std::string& kind) const
 {
-    static const std::map<std::string, std::string> labels = {{"text", "New text"}, {"check", "New checkbox"}, {"dir", "New folder"}, {"combo", "New dropdown"}, {"radio", "New choice"}};
-    const Page *p = pageAt(page);
+    static const std::map<std::string, std::string> labels =
+    {
+        {
+            "text",
+            "New text"
+        },
+        {
+            "check",
+            "New checkbox"
+        },
+        {
+            "dir",
+            "New folder"
+        },
+        {
+            "combo",
+            "New dropdown"
+        },
+        {
+            "radio",
+            "New choice"
+        }
+    };
+
+    const Page* p = pageAt(page);
     const auto label = labels.find(kind);
-    if (!p || !p->editable || label == labels.end()) return refused(kByHand);
+
+    if (!p || !p->editable || label == labels.end())
+    {
+        return refused(kByHand);
+    }
+
     FieldIR f;
     f.kind = kind;
     f.var = freeVariable(kind);
     f.label = label->second;
-    if (kind == "combo" || kind == "radio") f.options = {"First", "Second"};
-    if (kind == "check") f.def = "0";
-    if (kind == "dir") f.def = "$INSTDIR/data";
-    const Line &above = m_lines[std::size_t(p->fields.empty() ? p->first : p->fields.back().line) - 1];
+
+    if (kind == "combo" || kind == "radio")
+    {
+        f.options = { "First", "Second" };
+    }
+
+    if (kind == "check")
+    {
+        f.def = "0";
+    }
+
+    if (kind == "dir")
+    {
+        f.def = "$INSTDIR/data";
+    }
+
+    const Line& above = m_lines[std::size_t(p->fields.empty() ? p->first : p->fields.back().line) - 1];
     Draft d(m_lines);
     declare(f.var, &d);
     d.insertBefore(p->last, above.indent() + (p->fields.empty() ? "  " : "") + fieldText("Field", f));
     return d.done();
 }
 
-FormSource::Change FormSource::change(int page, int field, const FieldIR &to) const
+FormSource::Change FormSource::change(int page, int field, const FieldIR& to) const
 {
-    const Field *f = fieldAt(page, field);
-    if (!f || !f->editable) return refused(kByHand);
+    const Field* f = fieldAt(page, field);
+
+    if (!f || !f->editable)
+    {
+        return refused(kByHand);
+    }
+
     FieldIR next = to;
     next.var = T::upper(next.var);
-    if (const std::string why = checkField(next); !why.empty()) return refused(why);
+
+    if (const std::string why = checkField(next); !why.empty())
+    {
+        return refused(why);
+    }
+
     const bool renamed = next.var != f->ir.var;
-    if (renamed && declared(next.var)) return refused("There is a variable " + next.var + " already.");
+
+    if (renamed && declared(next.var))
+    {
+        return refused("There is a variable " + next.var + " already.");
+    }
+
     Draft d(m_lines);
-    if (renamed) rename(f->ir.var, next.var, &d);
-    const Line &l = m_lines[std::size_t(f->line) - 1];
-    d.at(f->line) = {l.indent() + fieldText(l.word(0), next) + l.tail()};
+
+    if (renamed)
+    {
+        rename(f->ir.var, next.var, &d);
+    }
+
+    const Line& l = m_lines[std::size_t(f->line) - 1];
+    d.at(f->line) = { l.indent() + fieldText(l.word(0), next) + l.tail() };
     return d.done();
 }
 
 FormSource::Change FormSource::move(int page, int field, int by) const
 {
-    const Field *a = fieldAt(page, field), *b = fieldAt(page, field + by);
-    if (!a || !b) return refused("It is at the end already.");
-    if (!a->editable || !b->editable) return refused(kByHand);
+    const Field* a = fieldAt(page, field);
+    const Field* b = fieldAt(page, field + by);
+
+    if (!a || !b)
+    {
+        return refused("It is at the end already.");
+    }
+
+    if (!a->editable || !b->editable)
+    {
+        return refused(kByHand);
+    }
+
     const Field *upper = by < 0 ? b : a, *lower = by < 0 ? a : b;
-    if (lower->ir.showIf == upper->ir.var) return refused("\"" + lower->ir.label + "\" has to stay below the checkbox it depends on.");
+
+    if (lower->ir.showIf == upper->ir.var)
+    {
+        return refused("\"" + lower->ir.label + "\" has to stay below the checkbox it depends on.");
+    }
+
     for (int i = upper->line; i <= lower->line; ++i)
-        if (m_lines[std::size_t(i) - 1].command.starts_with('!')) return refused(kByHand);   // in or out of an !if
+    {
+        if (m_lines[std::size_t(i) - 1].command.starts_with('!'))
+        {
+            return refused(kByHand); // in or out of an !if
+        }
+    }
+
     Draft d(m_lines);
-    d.at(a->line) = {utf8(m_lines[std::size_t(b->line) - 1].raw)};
-    d.at(b->line) = {utf8(m_lines[std::size_t(a->line) - 1].raw)};
+    d.at(a->line) = { utf8(m_lines[std::size_t(b->line) - 1].raw) };
+    d.at(b->line) = { utf8(m_lines[std::size_t(a->line) - 1].raw) };
     return d.done();
 }
 
 FormSource::Change FormSource::removeField(int page, int field) const
 {
-    const Page *p = pageAt(page);
-    const Field *f = fieldAt(page, field);
-    if (!f || !f->editable) return refused(kByHand);
-    if (p->fields.size() == 1) return refused("A page needs a field. Remove the page instead.");
+    const Page* p = pageAt(page);
+    const Field* f = fieldAt(page, field);
+
+    if (!f || !f->editable)
+    {
+        return refused(kByHand);
+    }
+
+    if (p->fields.size() == 1)
+    {
+        return refused("A page needs a field. Remove the page instead.");
+    }
+
     Draft d(m_lines);
     d.remove(f->line);
-    for (const Field &other : p->fields) {
-        if (other.ir.showIf != f->ir.var) continue;
-        if (!other.editable) return refused("\"" + other.ir.label + "\" depends on it.");
+
+    for (const Field& other : p->fields)
+    {
+        if (other.ir.showIf != f->ir.var)
+        {
+            continue;
+        }
+
+        if (!other.editable)
+        {
+            return refused("\"" + other.ir.label + "\" depends on it.");
+        }
+
         FieldIR free = other.ir;
         free.showIf.clear();
-        const Line &l = m_lines[std::size_t(other.line) - 1];
-        d.at(other.line) = {l.indent() + fieldText(l.word(0), free) + l.tail()};
+        const Line& l = m_lines[std::size_t(other.line) - 1];
+        d.at(other.line) = { l.indent() + fieldText(l.word(0), free) + l.tail() };
     }
+
     undeclare(f->ir.var, &d);
     return d.done();
 }
 
-// ---- requirements ---------------------------------------------------------------------------------------------------
-
-namespace {
-
-std::string requirementText(const std::string &command, const FormSource::Requirement &r)
+std::string FormSource::requirementText(const std::string& command, const FormSource::Requirement& r)
 {
-    const auto plain = [](const std::string &s) {
-        return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return T::asciiLetter(c) || T::asciiDigit(c) || c == '.' || c == '-' || c == '_'; });
+    const auto plain = [](const std::string& s)
+    {
+        const auto matches = [](char c)
+        {
+            return T::asciiLetter(c) || T::asciiDigit(c) || c == '.' || c == '-' || c == '_';
+        };
+
+        return !s.empty() && std::all_of(s.begin(), s.end(), matches);
     };
+
     std::string s = command + " " + r.kind;
-    for (const std::string &v : r.values) s += " " + (plain(v) ? v : quoted(v));
-    for (const auto &[flag, value] : r.flags) s += " " + flag + " " + quoted(value);
+
+    for (const std::string& v : r.values)
+    {
+        s += " " + (plain(v) ? v : quoted(v));
+    }
+
+    for (const auto& [flag, value] : r.flags)
+    {
+        s += " " + flag + " " + quoted(value);
+    }
+
     return s;
 }
 
 // What the compiler has against the line, by itself; "" when nothing.
-std::string checkRequirement(const FormSource::Requirement &r)
+std::string FormSource::checkRequirement(const FormSource::Requirement& r)
 {
-    if (r.kind == "check") return {};   // its function is in the script
+    if (r.kind == "check")
+    {
+        return {}; // its function is in the script
+    }
+
     const std::string text = requirementText("Requires", r);
-    std::vector<std::string> words = {r.kind};
+    std::vector<std::string> words = { r.kind };
     words.insert(words.end(), r.values.begin(), r.values.end());
-    if (!readsBack(text, words)) return "That text can't be written in a script.";
-    const std::string script = text + "\nProduct \"a\"\nName \"A\"\nVersion 1.0.0\nInstallDir \"$TEMP/a\"\nSection \"s\"\nSectionEnd\n";
+
+    if (!readsBack(text, words))
+    {
+        return "That text can't be written in a script.";
+    }
+
+    const std::string script =
+        text + "\nProduct \"a\"\nName \"A\"\nVersion 1.0.0\nInstallDir \"$TEMP/a\"\nSection \"s\"\nSectionEnd\n";
     const auto compiled = compileSource("requirement", script, {});
-    for (const Diagnostic &d : compiled.diagnostics) if (d.severity == Diagnostic::Severity::Error && d.line == 1) return d.message;
+    for (const Diagnostic& d : compiled.diagnostics)
+    {
+        if (d.severity == Diagnostic::Severity::Error && d.line == 1)
+        {
+            return d.message;
+        }
+    }
+
     return {};
 }
 
-} // namespace
-
 // After the last one that always counts, else after the lines that say what the program is.
-FormSource::Change FormSource::addRequirement(const Requirement &r) const
+FormSource::Change FormSource::addRequirement(const Requirement& r) const
 {
-    if (const std::string why = checkRequirement(r); !why.empty()) return refused(why);
-    static const std::vector<std::string> head = {"product", "name", "version", "installdir", "requestexecutionlevel", "wizardicon", "wizardimage", "wizardcolor", "macbundleid"};
-    int after = 0, last = 0;
-    for (int i = 1; i <= int(m_lines.size()); ++i) {
-        const Line &l = m_lines[std::size_t(i) - 1];
-        if (l.inMacro || l.conditions || !l.whole) continue;
-        if (T::has(head, l.command)) after = i;
-        if (l.command == "requires") last = i;
+    if (const std::string why = checkRequirement(r); !why.empty())
+    {
+        return refused(why);
     }
+
+    static const std::vector<std::string> head =
+    {
+        "product", "name", "version", "installdir", "requestexecutionlevel", "wizardicon", "wizardimage", "wizardcolor",
+        "macbundleid"
+    };
+
+    int after = 0;
+    int last = 0;
+
+    for (int i = 1; i <= int(m_lines.size()); ++i)
+    {
+        const Line& l = m_lines[std::size_t(i) - 1];
+
+        if (l.inMacro || l.conditions || !l.whole)
+        {
+            continue;
+        }
+
+        if (T::has(head, l.command))
+        {
+            after = i;
+        }
+
+        if (l.command == "requires")
+        {
+            last = i;
+        }
+    }
+
     Draft d(m_lines);
+
     const std::string text = requirementText("Requires", r);
-    if (last || after) d.insertAfter(last ? last : after, text);
-    else d.insertBefore(1, text);
+    if (last || after)
+    {
+        d.insertAfter(last ? last : after, text);
+    }
+    else
+    {
+        d.insertBefore(1, text);
+    }
+
     return d.done();
 }
 
-FormSource::Change FormSource::changeRequirement(int index, const Requirement &to) const
+FormSource::Change FormSource::changeRequirement(int index, const Requirement& to) const
 {
-    if (index < 0 || index >= int(m_requirements.size()) || !m_requirements[std::size_t(index)].editable) return refused(kByHand);
-    if (const std::string why = checkRequirement(to); !why.empty()) return refused(why);
+    if (index < 0 || index >= int(m_requirements.size()) || !m_requirements[std::size_t(index)].editable)
+    {
+        return refused(kByHand);
+    }
+
+    if (const std::string why = checkRequirement(to); !why.empty())
+    {
+        return refused(why);
+    }
+
     const int line = m_requirements[std::size_t(index)].line;
-    const Line &l = m_lines[std::size_t(line) - 1];
+    const Line& l = m_lines[std::size_t(line) - 1];
     Draft d(m_lines);
-    d.at(line) = {l.indent() + requirementText(l.word(0), to) + l.tail()};
+    d.at(line) = { l.indent() + requirementText(l.word(0), to) + l.tail() };
     return d.done();
 }
 
 FormSource::Change FormSource::removeRequirement(int index) const
 {
-    if (index < 0 || index >= int(m_requirements.size()) || !m_requirements[std::size_t(index)].editable) return refused(kByHand);
+    if (index < 0 || index >= int(m_requirements.size()) || !m_requirements[std::size_t(index)].editable)
+    {
+        return refused(kByHand);
+    }
+
     Draft d(m_lines);
     d.remove(m_requirements[std::size_t(index)].line);
     return d.done();
 }
 
-std::string FormSource::apply(std::string_view script, const std::vector<Edit> &edits)
+std::string FormSource::apply(std::string_view script, const std::vector<Edit>& edits)
 {
     std::vector<std::string> lines = Text::split(script, '\n');
-    for (auto e = edits.rbegin(); e != edits.rend(); ++e) {
+
+    for (auto e = edits.rbegin(); e != edits.rend(); ++e)
+    {
         const auto at = lines.erase(lines.begin() + (e->line - 1));
         lines.insert(at, e->lines.begin(), e->lines.end());
     }
+
     return Text::join(lines, "\n");
 }
 

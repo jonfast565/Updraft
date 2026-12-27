@@ -6,60 +6,100 @@
 
 #include <fstream>
 
-namespace updraft::tls {
-
-namespace {
-
-bool readable(const std::string &path) { return std::ifstream(path, std::ios::binary).good(); }
-
-} // namespace
-
-ssl_ctx_st *OpenSsl::serverContext(const std::string &certFile, const std::string &keyFile, std::string *err)
+namespace updraft::tls
 {
-    if (!readable(certFile) || !readable(keyFile)) { *err = "cannot read the TLS certificate or key"; return nullptr; }
+
+bool OpenSsl::readable(const std::string& path)
+{
+    return std::ifstream(path, std::ios::binary).good();
+}
+
+ssl_ctx_st* OpenSsl::serverContext(const std::string& certFile, const std::string& keyFile, std::string* err)
+{
+    if (!readable(certFile) || !readable(keyFile))
+    {
+        *err = "cannot read the TLS certificate or key";
+        return nullptr;
+    }
+
     Handles::Ctx ctx(SSL_CTX_new(TLS_server_method()));
-    if (!ctx) { *err = Handles::lastError("cannot create a TLS context"); return nullptr; }
+
+    if (!ctx)
+    {
+        *err = Handles::lastError("cannot create a TLS context");
+        return nullptr;
+    }
+
     SSL_CTX_set_min_proto_version(ctx.get(), TLS1_2_VERSION);
     SSL_CTX_set_options(ctx.get(), SSL_OP_NO_COMPRESSION | SSL_OP_NO_RENEGOTIATION | SSL_OP_CIPHER_SERVER_PREFERENCE);
-    const auto refuse = [err](std::string text) {
+    const auto refuse = [err](std::string text)
+    {
         ERR_clear_error();
         *err = std::move(text);
-        return static_cast<ssl_ctx_st *>(nullptr);
+        return static_cast<ssl_ctx_st*>(nullptr);
     };
-    if (SSL_CTX_use_certificate_chain_file(ctx.get(), certFile.c_str()) != 1) return refuse("no certificate in " + certFile);
+
+    if (SSL_CTX_use_certificate_chain_file(ctx.get(), certFile.c_str()) != 1)
+    {
+        return refuse("no certificate in " + certFile);
+    }
+
     if (SSL_CTX_use_PrivateKey_file(ctx.get(), keyFile.c_str(), SSL_FILETYPE_PEM) != 1)
+    {
         return refuse("cannot read the private key " + keyFile + " (RSA or EC, PEM)");
-    if (SSL_CTX_check_private_key(ctx.get()) != 1) return refuse("the private key " + keyFile + " does not match " + certFile);
+    }
+
+    if (SSL_CTX_check_private_key(ctx.get()) != 1)
+    {
+        return refuse("the private key " + keyFile + " does not match " + certFile);
+    }
+
     return ctx.release();
 }
 
-bool OpenSsl::writeSelfSigned(const std::string &certFile, const std::string &keyFile, std::string *err, KeyType type)
+bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& keyFile, std::string* err, KeyType type)
 {
     Handles::Key key(type == KeyType::Ec ? EVP_EC_gen("P-256") : EVP_RSA_gen(2048));
     Handles::Cert x(X509_new());
-    if (!key || !x) { *err = Handles::lastError("cannot make a key"); return false; }
+
+    if (!key || !x)
+    {
+        *err = Handles::lastError("cannot make a key");
+        return false;
+    }
+
     X509_set_version(x.get(), 2);
     ASN1_INTEGER_set(X509_get_serialNumber(x.get()), 1);
     X509_gmtime_adj(X509_getm_notBefore(x.get()), -3600);
     X509_gmtime_adj(X509_getm_notAfter(x.get()), 30L * 24 * 3600);
     X509_set_pubkey(x.get(), key.get());
-    X509_NAME *name = X509_get_subject_name(x.get());
-    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>("localhost"), -1, -1, 0);
+    X509_NAME* name = X509_get_subject_name(x.get());
+    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("localhost"), -1, -1,
+                               0);
     X509_set_issuer_name(x.get(), name);
     X509V3_CTX v3;
     X509V3_set_ctx_nodb(&v3);
     X509V3_set_ctx(&v3, x.get(), x.get(), nullptr, nullptr, 0);
+
     Handles::Ext san(X509V3_EXT_conf_nid(nullptr, &v3, NID_subject_alt_name, "DNS:localhost,IP:127.0.0.1"));
-    Handles::Ext use(X509V3_EXT_conf_nid(nullptr, &v3, NID_ext_key_usage, "serverAuth"));   // macOS trusts no server certificate without it
-    if (!san || !use || !X509_add_ext(x.get(), san.get(), -1) || !X509_add_ext(x.get(), use.get(), -1) || !X509_sign(x.get(), key.get(), EVP_sha256())) {
+    Handles::Ext use(X509V3_EXT_conf_nid(nullptr, &v3, NID_ext_key_usage,
+                                         "serverAuth")); // macOS trusts no server certificate without it
+    if (!san || !use || !X509_add_ext(x.get(), san.get(), -1) || !X509_add_ext(x.get(), use.get(), -1) ||
+        !X509_sign(x.get(), key.get(), EVP_sha256()))
+    {
         *err = Handles::lastError("cannot sign the certificate");
         return false;
     }
-    Handles::Bio c(BIO_new_file(certFile.c_str(), "w")), k(BIO_new_file(keyFile.c_str(), "w"));
-    if (!c || !k || !PEM_write_bio_X509(c.get(), x.get()) || !PEM_write_bio_PrivateKey(k.get(), key.get(), nullptr, nullptr, 0, nullptr, nullptr)) {
+
+    Handles::Bio c(BIO_new_file(certFile.c_str(), "w"));
+    Handles::Bio k(BIO_new_file(keyFile.c_str(), "w"));
+    if (!c || !k || !PEM_write_bio_X509(c.get(), x.get()) ||
+        !PEM_write_bio_PrivateKey(k.get(), key.get(), nullptr, nullptr, 0, nullptr, nullptr))
+    {
         *err = Handles::lastError("cannot write the certificate or key");
         return false;
     }
+
     return true;
 }
 

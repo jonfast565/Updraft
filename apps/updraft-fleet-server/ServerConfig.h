@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        ServerConfig.h                                                                      |
+// | Description: The server's settings in a JSON file, for an installed service: its tokens stay out |
+// |              of the command line, where any local user could read them (`sc qc`, `ps`).          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FleetServer.h"
 
@@ -5,23 +12,30 @@
 
 // The server's settings in a JSON file, for an installed service: its tokens stay out of the command line, where any
 // local user could read them (`sc qc`, `ps`). Keys mirror the options: bind, port, data, db_url,
-// admin_token, tls, tls_key, trusted_proxies (addresses and networks whose X-Forwarded-For counts), live (the transports of the live channel, best first), desk, desk_port, desk_url, updates (a folder), root (a file), old_clients_port, updates_port,
-// gopher_port, updates_bind, sso (accounts::SsoConfig), and the housekeeping ones: keep_output_days, max_output_mib, keep_reports_days,
-// keep_commands_days, keep_audit_days, webhook, webhook_secret_file, metrics_token_file, syslog. A relative path is beside the file.
+// admin_token, tls, tls_key, trusted_proxies (addresses and networks whose X-Forwarded-For counts), live (the
+// transports of the live channel, best first), desk, desk_port, desk_url, updates (a folder), root (a file),
+// old_clients_port, updates_port, gopher_port, updates_bind, sso (accounts::SsoConfig), and the housekeeping ones:
+// keep_output_days, max_output_mib, keep_reports_days, keep_commands_days, keep_audit_days, webhook,
+// webhook_secret_file, metrics_token_file, syslog. A relative path is beside the file.
 //
 //   {"bind": "127.0.0.1", "port": 8444, "data": "fleet.sqlite", "admin_token": "..."}
-class ServerConfig {
+class ServerConfig
+{
 public:
     // The file's settings into *o; false and *why for an unknown key, a wrong type, a bad port or half a TLS pair.
-    static bool parse(const std::string &text, const std::string &dir, FleetServer::Options *o, std::string *why);
+    static bool parse(const std::string& text, const std::string& dir, FleetServer::Options* o, std::string* why);
     // Reads `path` (refused when another user could have written it, or its folder) and parses it.
-    static bool load(const std::string &path, FleetServer::Options *o, std::string *why);
+    static bool load(const std::string& path, FleetServer::Options* o, std::string* why);
     // A first config when there is none: the folder made private to this account (and SYSTEM and Administrators),
     // then localhost only, a SQLite file beside it and fresh random tokens. An existing file is left as it is.
-    static bool createIfMissing(const std::string &path, std::string *why);
+    static bool createIfMissing(const std::string& path, std::string* why);
 
-    static std::string freshToken();   // 32 random bytes, hex
+    static std::string freshToken(); // 32 random bytes, hex
 
 private:
-    static bool fail(std::string *why, const std::string &msg);
+    static bool housekeeping(const std::string& key, const updraft::base::Json& v, const std::string& dir,
+                             FleetServer::Options* o, std::string* why);
+    static bool sso(const updraft::base::Json& v, FleetServer::Options* o, std::string* why);
+
+    static bool fail(std::string* why, const std::string& msg);
 };

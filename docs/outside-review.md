@@ -30,9 +30,9 @@ Not in it: installers of vendors, the old systems' clients (`libs/legacy`), scre
 
 ## Tests to start from
 
-- `tests/fleet_server/tst_stolen_server.cpp`: the server's keys, database and answers against a real agent.
+- `tests/fleet_server/TstStolenServer.cpp`: the server's keys, database and answers against a real agent.
 - `tests/support/LyingServer.h`: a server that answers what you like, for the console's models (`tst_console_core`) and the real `updraftctl`.
-- `tests/fleet_server/tst_server_approver.cpp`, `tst_automation_approver.cpp`; `tests/agent/tst_two_people.cpp`, `tst_trust_file.cpp`; `tests/model/tst_trust.cpp`, `tst_step_back.cpp`; `tests/certs/tst_certs.cpp`; `tests/sealed_script/tst_sealed_script.cpp`.
+- `tests/fleet_server/TstServerApprover.cpp`, `TstAutomationApprover.cpp`; `tests/agent/TstTwoPeople.cpp`, `TstTrustFile.cpp`; `tests/model/TstTrust.cpp`, `TstStepBack.cpp`; `tests/certs/TstCerts.cpp`; `tests/sealed_script/TstSealedScript.cpp`.
 - Mutation fuzzing of the parsers: `tests/fuzz`.
 
 `tests/support/TestFleet.h` makes a whole fleet with keys in a few lines, so an attack is quickly written as a test. How to build and run them is in [CLAUDE.md](../CLAUDE.md#build-and-test).

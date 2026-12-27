@@ -11,50 +11,102 @@
 #include <QTemporaryDir>
 #include <QThreadPool>
 
-namespace updraft::ui {
+namespace updraft::ui
+{
 
 using base::Elevated;
 using base::Fs;
 
-AgentHelper::Result AgentHelper::run(const Job &job)
+AgentHelper::Result AgentHelper::run(const Job& job)
 {
-    const auto fail = [](const std::string &why) { return Result{false, false, -1, why}; };
-    if (job.program.empty()) return fail("updraftd is not on this computer.");
-    const bool asks = job.everybody && !Elevated::isElevated();
-    if (asks && !base::TrustedPath::onlyAdministratorsChange(job.program)) return fail(job.program + " could be changed by others than administrators, so it is not started as one.");
-    const QTemporaryDir dir;                                                  // only for this person, gone afterwards
-    const std::string file = dir.filePath(QStringLiteral("request.json")).toStdString();
-    std::string why;
-    if (!dir.isValid() || !Fs::writeFileAtomic(file, job.text, Fs::Access::Private, &why)) return fail("Cannot write a temporary file: " + why);
-    std::vector<std::string> args{job.verb};
-    args.insert(args.end(), job.args.begin(), job.args.end());
-    for (const std::string &a : {job.option, file, std::string("--sha256"), base::Crypto::sha256Hex(job.text)}) args.push_back(a);
-    if (!asks) {
-        const auto r = base::Process::run(job.program, args);
-        return {r.exitCode == 0, false, r.exitCode, base::Text::trimmed(r.output)};
+    const auto fail = [](const std::string& why)
+    {
+        return Result
+        {
+            false,
+            false,
+            -1,
+            why
+        };
+    };
+
+    if (job.program.empty())
+    {
+        return fail("updraftd is not on this computer.");
     }
+
+    const bool asks = job.everybody && !Elevated::isElevated();
+
+    if (asks && !base::TrustedPath::onlyAdministratorsChange(job.program))
+    {
+        return fail(job.program + " could be changed by others than administrators, so it is not started as one.");
+    }
+
+    const QTemporaryDir dir; // only for this person, gone afterwards
+    const std::string file = dir.filePath(QStringLiteral("request.json")).toStdString();
+
+    std::string why;
+    if (!dir.isValid() || !Fs::writeFileAtomic(file, job.text, Fs::Access::Private, &why))
+    {
+        return fail("Cannot write a temporary file: " + why);
+    }
+
+    std::vector<std::string> args{ job.verb };
+    args.insert(args.end(), job.args.begin(), job.args.end());
+
+    for (const std::string& a : { job.option, file, std::string("--sha256"), base::Crypto::sha256Hex(job.text) })
+    {
+        args.push_back(a);
+    }
+
+    if (!asks)
+    {
+        const auto r = base::Process::run(job.program, args);
+        return { r.exitCode == 0, false, r.exitCode, base::Text::trimmed(r.output) };
+    }
+
     const auto r = Elevated::run(job.program, args, false, job.prompt);
-    return {r.ran && r.exitCode == 0, r.denied, r.exitCode, base::Text::trimmed(r.ran ? r.output : r.why)};
+    return { r.ran && r.exitCode == 0, r.denied, r.exitCode, base::Text::trimmed(r.ran ? r.output : r.why) };
 }
 
 std::string AgentHelper::installed()
 {
     const std::string beside = QCoreApplication::applicationDirPath().toStdString();
 #ifdef _WIN32
-    const std::vector<std::string> places{beside + "/updraftd.exe"};
+    const std::vector<std::string> places{ beside + "/updraftd.exe" };
 #else
-    const std::vector<std::string> places{beside + "/updraftd", "/usr/local/bin/updraftd", "/usr/sbin/updraftd", "/usr/bin/updraftd", "/opt/updraft/bin/updraftd"};
+    const std::vector<std::string> places
+    {
+        beside + "/updraftd", "/usr/local/bin/updraftd", "/usr/sbin/updraftd", "/usr/bin/updraftd",
+        "/opt/updraft/bin/updraftd"
+    };
 #endif
-    for (const std::string &p : places) if (Fs::existsAny(p)) return p;
+
+    for (const std::string& p : places)
+    {
+        if (Fs::existsAny(p))
+        {
+            return p;
+        }
+    }
+
     return {};
 }
 
-void AgentHelper::start(const Run &run, Job job, std::function<void(const Result &)> then)
+void AgentHelper::start(const Run& run, Job job, std::function<void(const Result&)> then)
 {
-    QThreadPool::globalInstance()->start([run, job = std::move(job), then = std::move(then)] {
+    auto l1 = [run, job = std::move(job), then = std::move(then)]
+    {
         const Result r = run(job);
-        QMetaObject::invokeMethod(qApp, [then, r] { then(r); }, Qt::QueuedConnection);
-    });
+        auto l2 = [then, r]
+        {
+            then(r);
+        };
+
+        QMetaObject::invokeMethod(qApp, std::move(l2), Qt::QueuedConnection);
+    };
+
+    QThreadPool::globalInstance()->start(std::move(l1));
 }
 
 } // namespace updraft::ui

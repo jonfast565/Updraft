@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Undo.h                                                                              |
+// | Description: Undo actions are small JSON objects so the journal can be persisted and replayed    |
+// |              after a crash.                                                                      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_runtime/Export.h"
 
@@ -6,7 +13,8 @@
 #include <functional>
 #include <string>
 
-namespace updraft::uds {
+namespace updraft::uds
+{
 
 // Undo actions are small JSON objects so the journal can be persisted and replayed after a crash.
 // Every action is idempotent: applying it twice, or applying it when the forward step never ran,
@@ -22,23 +30,24 @@ namespace updraft::uds {
 //
 // Command pattern: an action is data ({"k": kind, ...}) executed by the handler registered for its kind. New op
 // families register their own kinds without touching this file (Open/Closed).
-class UPDRAFT_UDS_RUNTIME_EXPORT Undo {
+class UPDRAFT_UDS_RUNTIME_EXPORT Undo
+{
 public:
     using Action = base::Json;
     using List = base::Json::Array;
-    using Handler = std::function<std::string(const Action &)>;   // "" on success, else why it failed
+    using Handler = std::function<std::string(const Action&)>; // "" on success, else why it failed
 
-    static Action removeFile(const std::string &path);
-    static Action removeDir(const std::string &path);
-    static Action restoreFile(const std::string &path, const std::string &backup, int mode);
-    static Action restoreMove(const std::string &from, const std::string &to);
-    static Action chmod(const std::string &path, int mode);
-    static Action restoreSymlink(const std::string &path, const std::string &target);
-    static Action makeDir(const std::string &path, int mode);
+    static Action removeFile(const std::string& path);
+    static Action removeDir(const std::string& path);
+    static Action restoreFile(const std::string& path, const std::string& backup, int mode);
+    static Action restoreMove(const std::string& from, const std::string& to);
+    static Action chmod(const std::string& path, int mode);
+    static Action restoreSymlink(const std::string& path, const std::string& target);
+    static Action makeDir(const std::string& path, int mode);
 
-    static void registerKind(const std::string &kind, Handler handler);
+    static void registerKind(const std::string& kind, Handler handler);
     // "" on success, else why it failed.
-    static std::string apply(const Action &action);
+    static std::string apply(const Action& action);
 };
 
 } // namespace updraft::uds

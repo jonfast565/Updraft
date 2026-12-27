@@ -1,0 +1,411 @@
+#include "ExternalCommand.h"
+
+#include "HttpSync.h"
+#include "Measured.h"
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Sha256.h"
+#include "updraft/base/Text.h"
+#include "updraft/packager/InstallerSniffer.h"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+using namespace updraft;
+using base::Json;
+
+namespace
+{
+
+constexpr int kOk = 0;
+constexpr int kFail = 1;
+constexpr int kUsage = 2;
+constexpr std::int64_t kMaxDownload = 8LL << 30;
+
+}
+
+std::string ExternalCommand::absolute(const std::string& path)
+{
+    std::error_code ec;
+    return base::Fs::utf8(std::filesystem::absolute(base::Fs::path(path), ec).lexically_normal());
+}
+
+// One pass over a download: size and hash, nothing kept on disk.
+std::optional<Measured> ExternalCommand::measureUrl(const std::string& url, std::string* why)
+{
+    base::Sha256 hash;
+    std::int64_t size = 0;
+    std::int64_t total = -1;
+    bool tooBig = false;
+    io::HttpRequest req;
+    req.url = url;
+    HttpSync::Options o;
+    o.followRedirects = true; // vendor links usually redirect to a CDN; never to plain http
+    o.onHead = [&](const io::HttpResponse& r)
+    {
+        const std::string n = base::Text::trimmed(r.header("Content-Length"));
+        total = !n.empty() && n.find_first_not_of("0123456789") == std::string::npos ? std::atoll(n.c_str()) : -1;
+    };
+
+    o.onChunk = [&](std::string_view b)
+    {
+        size += std::int64_t(b.size());
+        hash.add(b);
+        std::cerr << "\r  " << (size >> 20) << " MiB"
+                  << (total > 0 ? " of " + std::to_string(total >> 20) + " MiB" : "") << "   " << std::flush;
+        tooBig = size > kMaxDownload;
+        return !tooBig;
+    };
+
+    const HttpSync::Reply r = HttpSync::run(std::move(req), o);
+    std::cerr << "\n";
+
+    if (tooBig)
+    {
+        *why = "the download is larger than 8 GiB";
+        return std::nullopt;
+    }
+
+    if (!r.error.empty())
+    {
+        *why = r.error;
+        return std::nullopt;
+    }
+
+    if (r.status != 200)
+    {
+        *why = "HTTP " + std::to_string(r.status);
+        return std::nullopt;
+    }
+
+    return Measured
+    {
+        base::Crypto::toHex(hash.finish()),
+        size
+    };
+}
+
+std::optional<Json> ExternalCommand::codes(const std::vector<std::string>& values, std::string* why)
+{
+    Json out = Json::Array();
+
+    for (const std::string& v : values)
+    {
+        const bool digits = !v.empty() && v.size() <= 5 && v.find_first_not_of("0123456789") == std::string::npos;
+        const int c = digits ? std::atoi(v.c_str()) : -1;
+
+        if (c < 0 || c > 65535)
+        {
+            *why = "'" + v + "' is not an exit code";
+            return std::nullopt;
+        }
+
+        out.push(c);
+    }
+
+    return out;
+}
+
+Json ExternalCommand::strings(const std::vector<std::string>& values)
+{
+    Json a = Json::Array();
+
+    for (const std::string& v : values)
+    {
+        a.push(v);
+    }
+
+    return a;
+}
+
+base::CommandLine ExternalCommand::options()
+{
+    base::CommandLine p("updraftctl external", "Vendor installers as release artifacts");
+    p.add({ "url", "url", "Pinned vendor download (https); the file is measured once, not stored", "" })
+        .add({ "sha256", "hex", "With --url: the SHA-256 you already know (otherwise it is measured)", "" })
+        .add({ "size", "n", "With --url: the size in bytes", "" })
+        .add({ "platform", "id", "Platform id, e.g. windows-x64, macos-arm64 (required)", "" })
+        .add({ "type", "type", "auto (default), msi, nsis, inno, pkg, dmg, qtifw or custom", "" })
+        .add(
+        {
+            "arg",
+            "arg",
+            "Replace the type's default arguments; repeat for each ({file} and {root} are filled in)",
+            "",
+            {},
+            true
+        })
+        .add({ "success-code", "n", "Exit code that means success (repeatable; default 0)", "", {}, true })
+        .add({ "reboot-code", "n", "Exit code that means restart needed (repeatable)", "", {}, true })
+        .add({ "timeout-min", "n", "Give up after this many minutes (default 60)", "" })
+        .add({ "root", "path", "Where {root} points", "" })
+        .add({ "attended", "", "The user runs it (installers that sign in or ask questions)", "" })
+        .add(
+        {
+            "uninstall", "", "Rollback support: msi is removed with msiexec /x; other types need --uninstall-program",
+            ""
+        })
+        .add({ "uninstall-program", "path", "Absolute path of the vendor's uninstaller ({root} is filled in)", "" })
+        .add({ "uninstall-arg", "arg", "Its arguments (repeatable)", "", {}, true })
+        .add(
+        {
+            "signer-subject", "text",
+            "Certificate name the file must be signed with, exactly: its common name or whole subject (Windows)", ""
+        })
+        .add({ "signer-team", "id", "Apple team id the file must carry (macOS)", "" })
+        .add({ "license-name", "name", "Licence the installer asks the user to accept", "" })
+        .add({ "license-url", "url", "https address of its text", "" })
+        .add({ "license-sha256", "hex", "SHA-256 of that text", "" })
+        .add({ "output", "file", "Write the description here (then: release create --external FILE)", "", { "o" } })
+        .positionals(1, 2, "add [FILE]");
+    return p;
+}
+
+// The "installer" object from the options; nullopt (and *why) when a value is wrong.
+std::optional<Json> ExternalCommand::installerOf(const base::CommandLine& p, const std::string& typeName,
+                                                 std::string* why)
+{
+    Json inst;
+    inst.set("type", typeName);
+
+    if (p.isSet("arg"))
+    {
+        inst.set("args", strings(p.values("arg")));
+    }
+
+    for (const std::string key : { "success-code", "reboot-code" })
+    {
+        const auto c = codes(p.values(key), why);
+
+        if (!c)
+        {
+            return std::nullopt;
+        }
+
+        if (!c->array().empty())
+        {
+            inst.set(base::Text::replaceAll(key, "-", "_") + "s", *c);
+        }
+    }
+
+    if (p.isSet("timeout-min"))
+    {
+        inst.set("timeout_min", std::atoi(p.value("timeout-min").c_str()));
+    }
+
+    if (p.isSet("attended"))
+    {
+        inst.set("attended", true);
+    }
+
+    if (p.isSet("uninstall") || p.isSet("uninstall-program") || p.isSet("uninstall-arg"))
+    {
+        Json u = Json::Object();
+
+        if (p.isSet("uninstall-program"))
+        {
+            u.set("program", p.value("uninstall-program"));
+        }
+
+        if (p.isSet("uninstall-arg"))
+        {
+            u.set("args", strings(p.values("uninstall-arg")));
+        }
+
+        inst.set("uninstall", u);
+    }
+
+    if (p.isSet("root"))
+    {
+        inst.set("root", p.value("root"));
+    }
+
+    if (p.isSet("signer-subject") || p.isSet("signer-team"))
+    {
+        inst.set("signer", Json().set("subject", p.value("signer-subject")).set("team_id", p.value("signer-team")));
+    }
+
+    if (p.isSet("license-name"))
+    {
+        inst.set("license", Json()
+                                .set("name", p.value("license-name"))
+                                .set("text_url", p.value("license-url"))
+                                .set("sha256", p.value("license-sha256")));
+    }
+
+    if (!InstallerSpec::fromJson(inst, why))
+    {
+        return std::nullopt;
+    }
+
+    return inst;
+}
+
+std::optional<std::vector<publish::ExternalInput>> ExternalCommand::load(const std::vector<std::string>& specFiles,
+                                                                         std::string* why)
+{
+    std::vector<publish::ExternalInput> result;
+
+    for (const std::string& path : specFiles)
+    {
+        const auto text = base::Fs::readFile(path, 1 << 20);
+
+        if (!text)
+        {
+            *why = "cannot read " + path;
+            return std::nullopt;
+        }
+
+        std::string pe;
+        const auto doc = Json::parse(*text, &pe);
+
+        if (!doc || !doc->isObject())
+        {
+            *why = path + ": not a JSON object: " + (pe.empty() ? "not an object" : pe);
+            return std::nullopt;
+        }
+
+        std::string parseWhy;
+        const auto installer = InstallerSpec::fromJson((*doc)["installer"], &parseWhy);
+
+        if (!installer)
+        {
+            *why = path + ": " + parseWhy;
+            return std::nullopt;
+        }
+
+        publish::ExternalInput e;
+        e.platform = (*doc)["platform"].asString();
+        e.installer = *installer;
+        e.url = (*doc)["url"].asString();
+        e.sha256 = (*doc)["sha256"].asString();
+        e.size = (*doc)["size"].asInt();
+
+        if (const std::string& file = (*doc)["file"].asString(); !file.empty())
+        {
+            e.file = base::Fs::path(file).is_relative()
+                         ? base::Fs::utf8(base::Fs::path(path).parent_path() / base::Fs::path(file))
+                         : file;
+        }
+
+        if (!e.url.empty() && (e.sha256.empty() || e.size <= 0))
+        {
+            std::cerr << "measuring " << e.url << " (once, at publish time)…\n";
+            std::string mwhy;
+            const auto m = measureUrl(e.url, &mwhy);
+
+            if (!m)
+            {
+                *why = e.url + ": " + mwhy;
+                return std::nullopt;
+            }
+
+            e.sha256 = m->sha256;
+            e.size = m->size;
+        }
+
+        result.push_back(std::move(e));
+    }
+
+    return result;
+}
+
+int ExternalCommand::run(const std::vector<std::string>& args)
+{
+    base::CommandLine p = options();
+    std::string why;
+    const bool parsed = p.parse(args, &why);
+    const auto& pos = p.positional();
+
+    if (!parsed || p.helpRequested() || pos[0] != "add" || !p.isSet("output") || !p.isSet("platform") ||
+        (pos.size() == 2) == p.isSet("url"))
+    {
+        if (!why.empty())
+        {
+            std::cerr << "error: " << why << "\n";
+        }
+
+        std::cerr
+            << "usage: updraftctl external add (FILE | --url URL) --platform ID [--type T] [--arg A]... [--success-code N]... -o SPEC.json\n";
+
+        if (p.helpRequested())
+        {
+            std::cerr << "\n" << p.helpText();
+        }
+
+        return p.helpRequested() ? kOk : kUsage;
+    }
+
+    const std::string file = pos.size() == 2 ? pos[1] : std::string();
+    std::string typeName = p.value("type").empty() ? "auto" : p.value("type");
+
+    if (typeName == "auto")
+    {
+        if (file.empty())
+        {
+            std::cerr << "error: --type is needed with --url (nothing local to look at)\n";
+            return kUsage;
+        }
+
+        const auto t = packager::InstallerSniffer::typeOf(file, p.value("platform"), &why);
+
+        if (!t)
+        {
+            std::cerr << "error: " << why << "\n";
+            return kFail;
+        }
+
+        typeName = InstallerSpec::typeName(*t);
+    }
+
+    const auto inst = installerOf(p, typeName, &why);
+
+    if (!inst)
+    {
+        std::cerr << "error: " << why << "\n";
+        return kUsage;
+    }
+
+    Json spec;
+    spec.set("platform", p.value("platform")).set("installer", *inst);
+
+    if (!file.empty())
+    {
+        spec.set("file", absolute(file));
+    }
+    else
+    {
+        spec.set("url", p.value("url"));
+
+        if (p.isSet("sha256"))
+        {
+            spec.set("sha256", base::Text::lower(p.value("sha256")));
+        }
+
+        if (p.isSet("size"))
+        {
+            spec.set("size", std::int64_t(std::atoll(p.value("size").c_str())));
+        }
+    }
+
+    const std::string output = p.value("output");
+    std::ofstream o(base::Fs::path(output + ".tmp"), std::ios::binary | std::ios::trunc);
+    o << spec.dump(4) << "\n";
+
+    std::error_code ec;
+    if (!o.flush() ||
+        (o.close(), std::filesystem::rename(base::Fs::path(output + ".tmp"), base::Fs::path(output), ec), ec))
+    {
+        std::cerr << "error: cannot write " << output << "\n";
+        return kFail;
+    }
+
+    std::cout << "wrote " << output << " (" << typeName
+              << (file.empty() ? ", pinned to the vendor's address" : ", hosted with the release") << ")\n"
+              << "next: updraftctl release create ... --product P --version V --external " << output << "\n";
+    return kOk;
+}

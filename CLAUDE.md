@@ -62,6 +62,11 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `tests/fuzz` for every parser.
 
 ## Coding conventions
+- The rules are in `docs/conventions.md`, and `cppherd` applies those marked *tool*. **After every change to C++ code, before the build and the commit**: `cppherd fix .`, then `cppherd check .`, which must find nothing.
+  Commit what `fix` changed along with your change. It moves types and helpers into files of their own and updates the CMake lists, so read `git diff --stat` afterwards.
+- `cppherd` is at `~/Documents/GitHub/cppherd/build/cppherd` (https://github.com/jonfast565/cppherd; its README says how to build it, with LLVM 23). Where it can't run, say so to the user instead of imitating it by hand.
+- When it stops and says that a person has to decide, put the decision with its reason into `.cppherd.json`. A rule that does harm is changed in `cppherd`, with a test, never worked around here.
+- A new class gets a comment above it that says what it is for: its first sentence becomes the description in the header's box. The box itself is `cppherd`'s to write.
 - Everything that can be modelled is a class; use static members of the class that needs a helper, not free functions.
 - Guard clauses, keep nesting to about two levels; small functions (15-20 lines); prefer a table of handlers to long if/else chains.
 - Short explanatory comments, never change-log comments.

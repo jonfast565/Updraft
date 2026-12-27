@@ -5,33 +5,71 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/swap/Phases.h"
 
 #include <filesystem>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 using namespace selfswap;
 
-SelfUpdate::SelfUpdate(const AgentConfig &config, StateDb &db, io::Scheduler &scheduler, Host &host)
-    : m_config(config), m_db(db), m_host(host), m_confirm(scheduler), m_poll(scheduler)
+SelfUpdate::SelfUpdate(const AgentConfig& config, StateDb& db, io::Scheduler& scheduler, Host& host)
+    : m_config(config),
+      m_db(db),
+      m_host(host),
+      m_confirm(scheduler),
+      m_poll(scheduler)
 {
-    m_confirm.setCallback([this] { confirm(); });
-    m_poll.setCallback([this] { poll(); });
+    const auto callback = [this]
+    {
+        confirm();
+    };
+
+    m_confirm.setCallback(callback);
+    const auto l1 = [this]
+    {
+        poll();
+    };
+
+    m_poll.setCallback(l1);
     m_poll.setRepeating(true);
 }
 
-void SelfUpdate::remove(const SwapDir &dir)
+void SelfUpdate::remove(const SwapDir& dir)
 {
     base::Fs::removeTree(dir.path);
 }
 
-bool SelfUpdate::handOff(const SwapPlan &plan, int jobId, std::string *err)
+bool SelfUpdate::handOff(const SwapPlan& plan, int jobId, std::string* err)
 {
     const SwapDir d = dir();
-    if (const auto st = d.readState(); st && !Phases::isTerminal(st->phase)) { *err = "a self-update is already in progress"; return false; }
-    if (!prepareDir(d, err) || !runsHere(d, err)) { remove(d); return false; }
-    if (!d.writePlan(plan, err) || !d.writeState(SwapState{}, err)) { remove(d); return false; }
-    if (!startHelper(d)) { remove(d); *err = "cannot start the self-update helper"; return false; }
+
+    if (const auto st = d.readState(); st && !Phases::isTerminal(st->phase))
+    {
+        *err = "a self-update is already in progress";
+        return false;
+    }
+
+    if (!prepareDir(d, err) || !runsHere(d, err))
+    {
+        remove(d);
+        return false;
+    }
+
+    if (!d.writePlan(plan, err) || !d.writeState(SwapState{}, err))
+    {
+        remove(d);
+        return false;
+    }
+
+    if (!startHelper(d))
+    {
+        remove(d);
+        *err = "cannot start the self-update helper";
+        return false;
+    }
+
     m_db.updateJob(jobId, "handedoff", "install", 0.5, {});
     m_holding = true;
     return true;
@@ -39,10 +77,15 @@ bool SelfUpdate::handOff(const SwapPlan &plan, int jobId, std::string *err)
 
 // A fresh private swap directory with a copy of the helper: it runs from the state directory, never from the
 // directory it is about to replace.
-bool SelfUpdate::prepareDir(const SwapDir &d, std::string *err) const
+bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
 {
     remove(d);
-    if (!base::TrustedPath::makePrivateDir(d.path, 0700, err)) return false;
+
+    if (!base::TrustedPath::makePrivateDir(d.path, 0700, err))
+    {
+        return false;
+    }
+
 #ifdef _WIN32
     const std::string exe = "/updraft-swap.exe";
 #else
@@ -51,91 +94,142 @@ bool SelfUpdate::prepareDir(const SwapDir &d, std::string *err) const
     const std::string helper = m_config.swapHelper.empty() ? base::Process::executableDir() + exe : m_config.swapHelper;
     std::error_code ec;
     namespace fs = std::filesystem;
-    if (!fs::copy_file(base::Fs::path(helper), base::Fs::path(d.helperCopy()), fs::copy_options::overwrite_existing, ec)) {
+
+    if (!fs::copy_file(base::Fs::path(helper), base::Fs::path(d.helperCopy()), fs::copy_options::overwrite_existing,
+                       ec))
+    {
         *err = "cannot copy the self-update helper " + helper;
         return false;
     }
-    fs::permissions(base::Fs::path(d.helperCopy()), fs::perms::owner_read | fs::perms::owner_write | fs::perms::owner_exec, fs::perm_options::replace, ec);
+
+    fs::permissions(base::Fs::path(d.helperCopy()),
+                    fs::perms::owner_read | fs::perms::owner_write | fs::perms::owner_exec, fs::perm_options::replace,
+                    ec);
     std::string from = base::Fs::utf8(base::Fs::path(helper).parent_path());
 #ifdef __APPLE__
     from = base::Fs::utf8(base::Fs::path(from).parent_path() / "lib");
 #endif
-    for (const std::string &file : runtimeFiles(from)) {
-        if (!fs::copy_file(base::Fs::path(from + "/" + file), base::Fs::path(d.path + "/" + file), fs::copy_options::overwrite_existing, ec)) {
+
+    for (const std::string& file : runtimeFiles(from))
+    {
+        if (!fs::copy_file(base::Fs::path(from + "/" + file), base::Fs::path(d.path + "/" + file),
+                           fs::copy_options::overwrite_existing, ec))
+        {
             *err = "cannot copy " + file + " beside the self-update helper";
             return false;
         }
     }
+
     return true;
 }
 
-// What the helper needs and a fresh system may lack goes with its copy, and it looks for that beside itself. Windows: the MSVC runtime,
-// from the agent's own folder. A Mac: the libraries of others that the agent's package brings, from lib/ beside bin/. Elsewhere none.
-// Our own libraries are in the helper itself: it is about to replace them.
-std::vector<std::string> SelfUpdate::runtimeFiles(const std::string &dir)
+// What the helper needs and a fresh system may lack goes with its copy, and it looks for that beside itself. Windows:
+// the MSVC runtime, from the agent's own folder. A Mac: the libraries of others that the agent's package brings, from
+// lib/ beside bin/. Elsewhere none. Our own libraries are in the helper itself: it is about to replace them.
+std::vector<std::string> SelfUpdate::runtimeFiles(const std::string& dir)
 {
     std::vector<std::string> out;
+
     std::error_code ec;
-    for (std::filesystem::directory_iterator it(base::Fs::path(dir), ec), end; !ec && it != end; it.increment(ec)) {
+    for (std::filesystem::directory_iterator it(base::Fs::path(dir), ec), end; !ec && it != end; it.increment(ec))
+    {
         const std::string file = base::Fs::utf8(it->path().filename());
+
 #if defined(_WIN32)
         const std::string name = base::Text::lower(file);
-        if (name.ends_with(".dll") && (name.starts_with("vcruntime") || name.starts_with("msvcp"))) out.push_back(name);
+        if (name.ends_with(".dll") && (name.starts_with("vcruntime") || name.starts_with("msvcp")))
+        {
+            out.push_back(name);
+        }
 #elif defined(__APPLE__)
-        if (file.ends_with(".dylib") && !file.starts_with("libupdraft_")) out.push_back(file);
+        if (file.ends_with(".dylib") && !file.starts_with("libupdraft_"))
+        {
+            out.push_back(file);
+        }
 #else
         (void)file;
 #endif
     }
+
     return out;
 }
 
 // Once the agent has ended for a helper that can't run, nothing is updated and the next check does the same again.
-bool SelfUpdate::runsHere(const SwapDir &d, std::string *err)
+bool SelfUpdate::runsHere(const SwapDir& d, std::string* err)
 {
     base::Process::Options o;
     o.timeoutMs = 20000;
-    const auto said = base::Process::run(d.helperCopy(), {"--version"}, o);
-    if (said.started && said.exitCode == 0) return true;
-    *err = "the self-update helper doesn't run here (" + (said.started ? "exit code " + std::to_string(said.exitCode) : said.error) + "); nothing was changed";
+    const auto said = base::Process::run(d.helperCopy(), { "--version" }, o);
+
+    if (said.started && said.exitCode == 0)
+    {
+        return true;
+    }
+
+    *err = "the self-update helper doesn't run here (" +
+           (said.started ? "exit code " + std::to_string(said.exitCode) : said.error) + "); nothing was changed";
     return false;
 }
 
-bool SelfUpdate::startHelper(const SwapDir &d)
+bool SelfUpdate::startHelper(const SwapDir& d)
 {
-    return base::Process::startDetached(d.helperCopy(), {"--dir", d.path}, d.path, nullptr);
+    return base::Process::startDetached(d.helperCopy(), { "--dir", d.path }, d.path, nullptr);
 }
 
 // Never run a helper, or follow a plan, that someone else could have put there.
-bool SelfUpdate::trusted(const SwapDir &d)
+bool SelfUpdate::trusted(const SwapDir& d)
 {
     std::string why;
-    std::vector<std::string> files{d.path, d.plan(), d.state(), d.helperCopy()};
-    for (const std::string &file : runtimeFiles(d.path)) files.push_back(d.path + "/" + file);
-    for (const std::string &p : files) {
-        if (base::Fs::existsAny(p) && !base::TrustedPath::isTrusted(p, &why)) {
+    std::vector<std::string> files{ d.path, d.plan(), d.state(), d.helperCopy() };
+
+    for (const std::string& file : runtimeFiles(d.path))
+    {
+        files.push_back(d.path + "/" + file);
+    }
+
+    for (const std::string& p : files)
+    {
+        if (base::Fs::existsAny(p) && !base::TrustedPath::isTrusted(p, &why))
+        {
             m_host.selfUpdateLog("error", {}, "ignoring the self-update in " + d.path + ": " + why);
             return false;
         }
     }
+
     return true;
 }
 
 void SelfUpdate::resume()
 {
     const SwapDir d = dir();
-    if (!d.exists() || !trusted(d)) return;
+
+    if (!d.exists() || !trusted(d))
+    {
+        return;
+    }
+
     std::string err;
     auto st = d.readState();
     const auto plan = d.readPlan(&err);
-    if (!st || !plan) {
-        m_host.selfUpdateLog("error", {}, "unreadable self-update state in " + d.path + " (" + err + "); discarding it");
+
+    if (!st || !plan)
+    {
+        m_host.selfUpdateLog("error", {},
+                             "unreadable self-update state in " + d.path + " (" + err + "); discarding it");
         remove(d);
         return;
     }
-    if (Phases::isTerminal(st->phase)) { reconcile(); return; }
-    if (!base::Process::isAlive(st->helperPid)) {
-        if (st->phase == Phase::Planned || st->phase == Phase::Waiting) {
+
+    if (Phases::isTerminal(st->phase))
+    {
+        reconcile();
+        return;
+    }
+
+    if (!base::Process::isAlive(st->helperPid))
+    {
+        if (st->phase == Phase::Planned || st->phase == Phase::Waiting)
+        {
             // The helper never got to change anything.
             st->phase = Phase::Failed;
             st->error = "the self-update helper stopped before installing; nothing was changed";
@@ -143,19 +237,37 @@ void SelfUpdate::resume()
             reconcile();
             return;
         }
+
         // It died mid-swap: start it again; it resumes from the recorded phase (rolling back or re-confirming).
-        m_host.selfUpdateLog("warn", plan->product, "the self-update helper stopped in phase " + Phases::name(st->phase) + "; resuming it");
+        m_host.selfUpdateLog("warn", plan->product,
+                             "the self-update helper stopped in phase " + Phases::name(st->phase) + "; resuming it");
+
         if (!startHelper(d))
-            m_host.selfUpdateLog("error", plan->product, "cannot restart " + d.helperCopy() + ": run it by hand with --dir " + d.path);
+        {
+            m_host.selfUpdateLog("error", plan->product,
+                                 "cannot restart " + d.helperCopy() + ": run it by hand with --dir " + d.path);
+        }
     }
+
     m_holding = true;
+
     // Only a process that *started* while the helper waits for confirmation is the new version. One that the service
     // manager restarted earlier (during the install) is the old binary and must never confirm.
-    if (st->phase == Phase::Starting) {
+    if (st->phase == Phase::Starting)
+    {
         int ms = m_config.ownUpdate.confirmMs;
-        for (const ProductConfig &p : m_config.products) if (p.name == plan->product) ms = p.selfConfirmMs;
+
+        for (const ProductConfig& p : m_config.products)
+        {
+            if (p.name == plan->product)
+            {
+                ms = p.selfConfirmMs;
+            }
+        }
+
         m_confirm.start(std::chrono::milliseconds(ms));
     }
+
     m_poll.start(std::chrono::milliseconds(250));
 }
 
@@ -168,7 +280,11 @@ void SelfUpdate::confirm()
 void SelfUpdate::poll()
 {
     const auto st = dir().readState();
-    if (st && !Phases::isTerminal(st->phase)) return;
+    if (st && !Phases::isTerminal(st->phase))
+    {
+        return;
+    }
+
     m_poll.stop();
     m_confirm.stop();
     reconcile();
@@ -181,56 +297,104 @@ void SelfUpdate::reconcile()
     const auto st = d.readState();
     const auto plan = d.readPlan(nullptr);
     m_holding = false;
-    if (!st || !plan) { remove(d); return; }
+
+    if (!st || !plan)
+    {
+        remove(d);
+        return;
+    }
+
     std::optional<JobRecord> job;
-    for (const JobRecord &j : m_db.jobsInState("handedoff"))
-        if (j.product == plan->product && j.toVer == plan->to) job = j;
+
+    for (const JobRecord& j : m_db.jobsInState("handedoff"))
+    {
+        if (j.product == plan->product && j.toVer == plan->to)
+        {
+            job = j;
+        }
+    }
+
     ProductRecord rec = m_db.product(plan->product).value_or(ProductRecord{});
     rec.name = plan->product;
     rec.state = "idle";
-    if (st->phase == Phase::Committed) recordCommitted(*plan, *st, job, rec);
-    else recordFailed(*plan, *st, job);
-    for (const std::string &w : st->warnings) m_host.selfUpdateLog("warn", plan->product, w);
+
+    if (st->phase == Phase::Committed)
+    {
+        recordCommitted(*plan, *st, job, rec);
+    }
+    else
+    {
+        recordFailed(*plan, *st, job);
+    }
+
+    for (const std::string& w : st->warnings)
+    {
+        m_host.selfUpdateLog("warn", plan->product, w);
+    }
+
     m_db.upsertProduct(rec);
     remove(d);
     m_host.selfUpdateSettled();
 }
 
-void SelfUpdate::recordCommitted(const SwapPlan &plan, const SwapState &st, const std::optional<JobRecord> &job, ProductRecord &rec)
+void SelfUpdate::recordCommitted(const SwapPlan& plan, const SwapState& st, const std::optional<JobRecord>& job,
+                                 ProductRecord& rec)
 {
-    const std::string &product = plan.product, &from = plan.from, &to = plan.to;
+    const std::string& product = plan.product;
+    const std::string& from = plan.from;
+    const std::string& to = plan.to;
     const InstallLog oldLog = from.empty() ? InstallLog() : InstallLogs::read(m_db, product, from);
     InstallLogs::replace(m_db, product, to, st.installLog);
-    if (!from.empty() && from != to) {
+
+    if (!from.empty() && from != to)
+    {
         removeStaleFiles(product, oldLog, st.installLog);
         m_db.clearInstallLog(product, from);
         rec.previousVersion = from;
     }
+
     rec.installedVersion = to;
     m_db.setSetting("self.bad." + product, {});
     m_host.selfUpdateBadVersion(product, {});
-    if (job) m_db.updateJob(job->id, "succeeded", "done", 1.0, {});
+
+    if (job)
+    {
+        m_db.updateJob(job->id, "succeeded", "done", 1.0, {});
+    }
+
     m_host.selfUpdateLog("info", product, "self-update to " + to + " confirmed");
     m_host.selfUpdateEvent("selfUpdateConfirmed", base::Json().set("product", product).set("version", to));
 }
 
-void SelfUpdate::recordFailed(const SwapPlan &plan, const SwapState &st, const std::optional<JobRecord> &job)
+void SelfUpdate::recordFailed(const SwapPlan& plan, const SwapState& st, const std::optional<JobRecord>& job)
 {
     const bool rolledBack = st.phase == Phase::RolledBack;
-    if (rolledBack) {
+
+    if (rolledBack)
+    {
         // An automatic retry would only loop: remember the bad version across restarts until someone asks for it.
         m_db.setSetting("self.bad." + plan.product, plan.to);
         m_host.selfUpdateBadVersion(plan.product, plan.to);
     }
-    if (job) m_db.updateJob(job->id, rolledBack ? "rolledback" : "failed", "install", 0, st.error);
-    m_host.selfUpdateLog("error", plan.product, "self-update to " + plan.to + (rolledBack ? " was rolled back: " : " failed: ") + st.error);
-    m_host.selfUpdateEvent("selfUpdateFailed", base::Json().set("product", plan.product).set("version", plan.to).set("error", st.error));
+
+    if (job)
+    {
+        m_db.updateJob(job->id, rolledBack ? "rolledback" : "failed", "install", 0, st.error);
+    }
+
+    m_host.selfUpdateLog("error", plan.product,
+                         "self-update to " + plan.to + (rolledBack ? " was rolled back: " : " failed: ") + st.error);
+    m_host.selfUpdateEvent("selfUpdateFailed",
+                           base::Json().set("product", plan.product).set("version", plan.to).set("error", st.error));
 }
 
-void SelfUpdate::removeStaleFiles(const std::string &product, const InstallLog &oldLog, const InstallLog &newLog)
+void SelfUpdate::removeStaleFiles(const std::string& product, const InstallLog& oldLog, const InstallLog& newLog)
 {
     if (const int n = InstallLogs::removeStale(oldLog, newLog))
-        m_host.selfUpdateLog("info", product, "removed " + std::to_string(n) + " file(s) the new version no longer ships");
+    {
+        m_host.selfUpdateLog("info", product,
+                             "removed " + std::to_string(n) + " file(s) the new version no longer ships");
+    }
 }
 
 } // namespace updraft::agent

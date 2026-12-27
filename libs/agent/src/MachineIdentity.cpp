@@ -8,7 +8,8 @@
 
 #include <chrono>
 
-namespace updraft::agent {
+namespace updraft::agent
+{
 
 using base::Crypto;
 using base::Fs;
@@ -16,28 +17,67 @@ using base::Json;
 using base::Secret;
 using base::Time;
 
-namespace {
-constexpr std::size_t kMaxFile = 32 * 1024, kMaxCertificate = 8192;
+namespace
+{
 
-std::string secretOf(const Json &v) { return Crypto::fromBase64(v.asString(), Crypto::kSecretKeyBytes).value_or(""); }
-bool fail(std::string *why, const std::string &text) { if (why) *why = text; return false; }
+constexpr std::size_t kMaxFile = 32 * 1024;
+constexpr std::size_t kMaxCertificate = 8192;
+
+}
+
+std::string MachineIdentity::secretOf(const Json& v)
+{
+    return Crypto::fromBase64(v.asString(), Crypto::kSecretKeyBytes).value_or("");
+}
+
+bool MachineIdentity::fail(std::string* why, const std::string& text)
+{
+    if (why)
+    {
+        *why = text;
+    }
+
+    return false;
 }
 
 void MachineIdentity::wipe()
 {
-    for (std::string *key : {&m_key, &m_next, &m_before}) Secret::wipe(*key);
+    for (std::string* key : { &m_key, &m_next, &m_before })
+    {
+        Secret::wipe(*key);
+    }
 }
 
-bool MachineIdentity::load(std::string *why)
+bool MachineIdentity::load(std::string* why)
 {
-    if (m_run.empty()) m_run = Crypto::toHex(Crypto::randomBytes(8));
+    if (m_run.empty())
+    {
+        m_run = Crypto::toHex(Crypto::randomBytes(8));
+    }
+
     const std::string file = m_dir + kFile;
-    if (!Fs::existsAny(file)) { Secret::wipe(m_key); return true; }
+
+    if (!Fs::existsAny(file))
+    {
+        Secret::wipe(m_key);
+        return true;
+    }
+
     auto text = Fs::readFile(file, kMaxFile, why);
-    if (!text) return false;
+
+    if (!text)
+    {
+        return false;
+    }
+
     const Json o = Json::parse(*text).value_or(Json());
     Secret::wipe(*text);
-    if (o["format"].integer() != 1) return fail(why, file + " is damaged: this machine has to join the fleet again");
+
+    if (o["format"].integer() != 1)
+    {
+        return fail(why, file + " is damaged: this machine has to join the fleet again");
+    }
+
     m_machine = o["machine"].asString();
     m_realm = o["realm"].asString();
     m_key = secretOf(o["key"]);
@@ -48,32 +88,59 @@ bool MachineIdentity::load(std::string *why)
     return true;
 }
 
-bool MachineIdentity::belongsTo(const std::string &machine)
+bool MachineIdentity::belongsTo(const std::string& machine)
 {
-    if (!joined() || m_machine == machine) return true;
+    if (!joined() || m_machine == machine)
+    {
+        return true;
+    }
+
     wipe();
     return false;
 }
 
-bool MachineIdentity::save(std::string *why) const
+bool MachineIdentity::save(std::string* why) const
 {
-    Json o = Json().set("format", 1).set("machine", m_machine).set("realm", m_realm).set("made", Time::toIso(m_made)).set("certificate", Crypto::toBase64(m_certificate));
-    if (!m_key.empty()) o.set("key", Crypto::toBase64(m_key));
-    if (!m_next.empty()) o.set("next", Crypto::toBase64(m_next));
-    if (!m_before.empty()) o.set("before", Crypto::toBase64(m_before));
+    Json o = Json()
+                 .set("format", 1)
+                 .set("machine", m_machine)
+                 .set("realm", m_realm)
+                 .set("made", Time::toIso(m_made))
+                 .set("certificate", Crypto::toBase64(m_certificate));
+
+    if (!m_key.empty())
+    {
+        o.set("key", Crypto::toBase64(m_key));
+    }
+
+    if (!m_next.empty())
+    {
+        o.set("next", Crypto::toBase64(m_next));
+    }
+
+    if (!m_before.empty())
+    {
+        o.set("before", Crypto::toBase64(m_before));
+    }
+
     return Fs::writeFileAtomic(m_dir + kFile, o.dump(1) + "\n", Fs::Access::Private, why);
 }
 
-std::string MachineIdentity::authorization(const std::string &method, const std::string &url, const std::string &body)
+std::string MachineIdentity::authorization(const std::string& method, const std::string& url, const std::string& body)
 {
     const auto u = base::Url::parse(url);
-    if (!joined() || !u) return {};
+
+    if (!joined() || !u)
+    {
+        return {};
+    }
+
     MachineProof p;
     p.machine = m_machine;
     p.run = m_run;
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(Time::now().time_since_epoch()).count();
     p.counter = m_counter = std::max<std::int64_t>(m_counter + 1, now);
-    return p.header({method, u->path(), body}, m_realm, m_key);
+    return p.header({ method, u->path(), body }, m_realm, m_key);
 }
 
 std::string MachineIdentity::sign(DocumentKind kind, std::string_view text) const
@@ -85,37 +152,71 @@ std::string MachineIdentity::sign(DocumentKind kind, std::string_view text) cons
 SealedLetter::Opened MachineIdentity::open(std::string_view about, std::string_view letter) const
 {
     const auto now = SealedLetter::open(m_key, about, letter);
-    if (now.mine || m_before.empty() || !MachineKey::beforeOpens(m_made, Time::now())) return now;
+    if (now.mine || m_before.empty() || !MachineKey::beforeOpens(m_made, Time::now()))
+    {
+        return now;
+    }
+
     return SealedLetter::open(m_before, about, letter);
 }
 
-std::optional<Json> MachineIdentity::join(const EnrolCode &code, const std::string &machine, std::string *why)
+std::optional<Json> MachineIdentity::join(const EnrolCode& code, const std::string& machine, std::string* why)
 {
-    if (m_next.empty() || m_machine != machine) m_next = Crypto::generateKeyPair().secretKey;
+    if (m_next.empty() || m_machine != machine)
+    {
+        m_next = Crypto::generateKeyPair().secretKey;
+    }
+
     m_machine = machine;
-    if (!save(why)) return std::nullopt;
+
+    if (!save(why))
+    {
+        return std::nullopt;
+    }
+
     return code.request(machine, m_next);
 }
 
-bool MachineIdentity::accepted(const Json &answer, const std::string &machine, std::string *why)
+bool MachineIdentity::accepted(const Json& answer, const std::string& machine, std::string* why)
 {
-    const std::string &realm = answer["realm"].asString();
-    if (realm.empty() || m_next.empty() || machine != m_machine) return fail(why, "the server's answer is not valid");
+    const std::string& realm = answer["realm"].asString();
+
+    if (realm.empty() || m_next.empty() || machine != m_machine)
+    {
+        return fail(why, "the server's answer is not valid");
+    }
+
     m_realm = realm;
     return renewed(answer, why);
 }
 
-std::optional<Json> MachineIdentity::renewal(base::TimePoint now, std::string *why)
+std::optional<Json> MachineIdentity::renewal(base::TimePoint now, std::string* why)
 {
-    if (!joined() || (m_next.empty() && now < m_made + MachineKey::kRenewAfter)) return std::nullopt;
-    if (m_next.empty()) m_next = Crypto::generateKeyPair().secretKey;
-    if (!save(why)) return std::nullopt;
+    if (!joined() || (m_next.empty() && now < m_made + MachineKey::kRenewAfter))
+    {
+        return std::nullopt;
+    }
+
+    if (m_next.empty())
+    {
+        m_next = Crypto::generateKeyPair().secretKey;
+    }
+
+    if (!save(why))
+    {
+        return std::nullopt;
+    }
+
     return Json().set("statement", MachineKey::make(m_machine, m_next, m_key));
 }
 
-bool MachineIdentity::renewed(const Json &answer, std::string *why)
+bool MachineIdentity::renewed(const Json& answer, std::string* why)
 {
-    if (m_next.empty()) return fail(why, "no key was asked for");
+    if (m_next.empty())
+    {
+        return fail(why, "no key was asked for");
+    }
+
     m_before = std::exchange(m_key, std::exchange(m_next, {}));
     m_made = Time::now();
     m_certificate = Crypto::fromBase64Up(answer["certificate"].asString(), kMaxCertificate).value_or("");
@@ -123,11 +224,16 @@ bool MachineIdentity::renewed(const Json &answer, std::string *why)
 }
 
 // Only one for the key it has. Whether the server may issue it is for whoever this machine shows it to.
-bool MachineIdentity::keepCertificate(const std::string &base64, std::string *why)
+bool MachineIdentity::keepCertificate(const std::string& base64, std::string* why)
 {
     const auto der = Crypto::fromBase64Up(base64, kMaxCertificate);
+
     const auto c = der ? certs::Certificate::parse(*der, why) : std::nullopt;
-    if (!c || c->kind() != certs::Certificate::Kind::Machine || c->key() != key() || c->name() != m_machine) return fail(why, "the server sent a certificate that is not this machine's");
+    if (!c || c->kind() != certs::Certificate::Kind::Machine || c->key() != key() || c->name() != m_machine)
+    {
+        return fail(why, "the server sent a certificate that is not this machine's");
+    }
+
     m_certificate = *der;
     return save(why);
 }

@@ -1,0 +1,254 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FakeMachine.h                                                                       |
+// | Description: The host of a pretend old computer: clock, network, character set and programs run  |
+// |              are what the test says.                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
+#pragma once
+#include "updraft/base/Fs.h"
+#include "updraft/legacy/Address.h"
+#include "updraft/legacy/Charset.h"
+#include "updraft/legacy/Host.h"
+#include "updraft/legacy/Screen.h"
+#include "updraft/model/ComputerDetails.h"
+
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+#include <system_error>
+#include <vector>
+
+// A signed update folder and a machine that only pretends to run what it is given.
+namespace updraft::test
+{
+
+class FakeMachine : public legacy::Host
+{
+public:
+    legacy::Paths paths() const override { return legacy::Paths(legacy::Paths::Style::Posix); }
+
+    std::string platform() const override { return "windows9x-x86"; }
+
+    std::string machineName() const override { return name; }
+
+    std::string name = "OLDPC";
+
+    base::TimePoint now() const override { return time; }
+
+    std::int64_t uptimeSeconds() const override { return uptime; }
+
+    bool makeFolder(const std::string& path) override { return base::Fs::makeDirs(path); }
+
+    std::string refusal(const InstallerSpec& spec, const std::string& extension) const override
+    {
+        if (spec.type == InstallerSpec::Type::Msi)
+        {
+            return "No msi here";
+        }
+
+        return extension == ".exe" || extension == ".bat" ? std::string() : "Cannot run " + extension;
+    }
+
+    bool listsPrograms() const override { return programs; }
+
+    bool restartsServices() const override { return services; }
+
+    bool programs = true;
+    bool services = false;
+
+    std::unique_ptr<legacy::Stream> connect(const std::string& server, int port, std::string* why) override
+    {
+        return onConnect ? onConnect(server, port, why) : Host::connect(server, port, why);
+    }
+
+    std::function<std::unique_ptr<legacy::Stream>(const std::string&, int, std::string*)> onConnect;
+
+    legacy::Charset::Name charset() const override { return characters; }
+
+    legacy::Charset::Name characters = legacy::Charset::Name::Ascii;
+
+    legacy::RunResult run(const legacy::RunRequest& request) override
+    {
+        runs.push_back(request);
+
+        if (onRun)
+        {
+            onRun(request);
+        }
+
+        return result;
+    }
+
+    std::vector<Listed> list(const std::string& folder) override
+    {
+        std::vector<Listed> out;
+
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator(folder, ec))
+        {
+            if (e.is_regular_file() && !e.is_symlink())
+            {
+                out.push_back(
+                {
+                    e.path().filename().string(), std::int64_t(e.file_size()),
+                    std::int64_t(e.last_write_time().time_since_epoch().count())
+                });
+            }
+        }
+
+        return out;
+    }
+
+    legacy::Computer* computer() override { return ground; }
+
+    const legacy::SystemAccess* system() const override { return keeps; }
+
+    const legacy::SystemAccess* keeps = nullptr; // null: nothing of the system itself can be kept
+
+    std::string program() const override { return client; }
+
+    bool replacesRunning() const override { return replacesOpen; }
+
+    std::string client = "/opt/updraft/client";
+    bool replacesOpen = true;
+
+    legacy::Screen* screen() override { return shown; }
+
+    legacy::Screen* shown = nullptr;    // null: a system whose screen can't be read
+    legacy::Computer* ground = nullptr; // null: no Updraft packages
+
+    // What a system may or may not have.
+    bool tellsEnds = true;
+    bool replacesAll = false;
+    bool https = false;
+    bool ownHttps = false;
+    bool approvers = false;
+    std::string signer = "ACME";
+    legacy::ProxySettings systemProxies;
+    legacy::RunResult installedResult
+    {
+        legacy::RunResult::End::Exited,
+        0,
+        {}
+    };
+    std::vector<legacy::RunRequest> installedRuns;
+    std::vector<std::string> fetched;
+    std::function<std::unique_ptr<legacy::Stream>(const legacy::Address&)> onFetch;
+    std::string elsewhere;               // what the system's own fetch reports with its refusal
+    std::vector<std::string> securedFor; // the servers whose certificate was asked for
+    std::string distrusted;
+
+    bool tellsHowItEnded(const std::string&) const override { return tellsEnds; }
+
+    bool replaces(const std::string&) const override { return replacesAll; }
+
+    bool secure() const override { return https; }
+
+    bool securesItself() const override { return ownHttps; }
+
+    std::unique_ptr<legacy::Stream> secured(std::unique_ptr<legacy::Stream> plain, const std::string& server,
+                                            std::string* why) override
+    {
+        securedFor.push_back(server);
+
+        if (server != distrusted)
+        {
+            return plain;
+        }
+
+        *why = "its certificate is for another server";
+        return nullptr;
+    }
+
+    std::vector<std::pair<std::string, int>> bar; // what a window would show
+
+    void working(const std::string& what) override
+    {
+        if (!what.empty())
+        {
+            bar.push_back({ what, -1 });
+        }
+    }
+
+    void step(const legacy::Step& step) override { steps.push_back(step); }
+
+    void progress(int percent) override { bar.push_back({ bar.empty() ? "" : bar.back().first, percent }); }
+
+    bool checksSigner(const InstallerSpec::Signer&, const std::string&) const override { return approvers; }
+
+    std::string signerProblem(const std::string&, const InstallerSpec::Signer& by) override
+    {
+        return by.subject == signer ? "" : "It is signed by " + signer;
+    }
+
+    legacy::ProxySettings proxies() const override { return systemProxies; }
+
+    legacy::RunResult runInstalled(const legacy::RunRequest& r) override
+    {
+        installedRuns.push_back(r);
+        return installedResult;
+    }
+
+    std::unique_ptr<legacy::Stream> fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& proxy,
+                                          Answer* answer, std::string* why) override
+    {
+        fetched.push_back((proxy ? proxy->text() + " " : "") + file.text());
+        answer->length = -1;
+        auto s = onFetch ? onFetch(file) : nullptr;
+
+        if (!s)
+        {
+            *why = "it does not have that file";
+            answer->elsewhere = elsewhere;
+        }
+
+        return s;
+    }
+
+    bool tellsPeople() const override { return tells; }
+
+    bool canTell() override { return somebody; }
+
+    bool tell(const Notice& n) override
+    {
+        told.push_back(n.who + ": " + n.title + "\n" + n.text);
+        return closes;
+    }
+
+    bool tells = true;
+    bool somebody = true;
+    bool closes = true;
+    std::vector<std::string> told;
+
+    ComputerDetails details() const override { return computerDetails; }
+
+    ComputerDetails computerDetails;
+
+    std::vector<Volume> volumes() const override { return someVolumes; }
+
+    std::vector<Volume> someVolumes;
+
+    base::TimePoint time = *base::Time::parseIso("2026-12-22T12:00:00Z");
+    std::int64_t uptime = 3600;
+    bool diskFull = false;
+    legacy::RunResult result
+    {
+        legacy::RunResult::End::Exited,
+        0,
+        {}
+    };
+    std::function<void(const legacy::RunRequest&)> onRun;
+    std::vector<legacy::RunRequest> runs;
+    std::vector<legacy::Step> steps; // which of how many packages
+
+protected:
+    bool commit(std::FILE*) override { return !diskFull; }
+};
+
+} // namespace updraft::test

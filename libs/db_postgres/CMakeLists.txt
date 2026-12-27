@@ -14,7 +14,7 @@ if(NOT PostgreSQL_FOUND)
   return()
 endif()
 updraft_add_library(db_postgres
-  SOURCES src/PostgresDatabase.cpp src/PostgresDatabase.h include/updraft/db_postgres/PostgresDriver.h
+  SOURCES src/PostgresDatabase.cpp src/PostgresDriver.cpp src/PostgresDatabase.h include/updraft/db_postgres/PostgresDriver.h
   PUBLIC_LIBS Updraft::db
   PRIVATE_LIBS PostgreSQL::PostgreSQL)
 target_include_directories(updraft_db_postgres PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../db/src)

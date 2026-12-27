@@ -5,19 +5,67 @@
 
 #include <cstdlib>
 
-namespace updraft::uds {
+namespace updraft::uds
+{
 
 std::span<const SystemContext::Field> SystemContext::fields()
 {
-    static constexpr Field all[] = {
-        {"home", &SystemContext::home}, {"temp", &SystemContext::temp},
-        {"programFiles", &SystemContext::programFiles}, {"programFiles64", &SystemContext::programFiles64},
-        {"appData", &SystemContext::appData}, {"localAppData", &SystemContext::localAppData},
-        {"desktop", &SystemContext::desktop}, {"startMenuPrograms", &SystemContext::startMenuPrograms},
-        {"commonStartMenuPrograms", &SystemContext::commonStartMenuPrograms},
-        {"appDirAdmin", &SystemContext::appDirAdmin}, {"appDirUser", &SystemContext::appDirUser},
-        {"programData", &SystemContext::programData}, {"sysRoot", &SystemContext::sysRoot},
+    static constexpr Field all[] =
+    {
+        {
+            "home",
+            &SystemContext::home
+        },
+        {
+            "temp",
+            &SystemContext::temp
+        },
+        {
+            "programFiles",
+            &SystemContext::programFiles
+        },
+        {
+            "programFiles64",
+            &SystemContext::programFiles64
+        },
+        {
+            "appData",
+            &SystemContext::appData
+        },
+        {
+            "localAppData",
+            &SystemContext::localAppData
+        },
+        {
+            "desktop",
+            &SystemContext::desktop
+        },
+        {
+            "startMenuPrograms",
+            &SystemContext::startMenuPrograms
+        },
+        {
+            "commonStartMenuPrograms",
+            &SystemContext::commonStartMenuPrograms
+        },
+        {
+            "appDirAdmin",
+            &SystemContext::appDirAdmin
+        },
+        {
+            "appDirUser",
+            &SystemContext::appDirUser
+        },
+        {
+            "programData",
+            &SystemContext::programData
+        },
+        {
+            "sysRoot",
+            &SystemContext::sysRoot
+        },
     };
+
     // a new member must be listed above too
     static_assert(sizeof(SystemContext) == std::size(all) * sizeof(std::string));
     return all;
@@ -29,10 +77,13 @@ SystemContext SystemContext::host()
     c.home = base::Platform::homeDir();
     c.temp = base::Platform::tempDir();
 #if defined(_WIN32)
-    auto env = [](const char *n, const std::string &d) {
-        const char *v = std::getenv(n);
-        return base::Text::replaceAll(v ? std::string(v) : d, "\\", "/");   // qEnvironmentVariable: set-but-empty stays empty
+    auto env = [](const char* n, const std::string& d)
+    {
+        const char* v = std::getenv(n);
+        return base::Text::replaceAll(v ? std::string(v) : d, "\\",
+                                      "/"); // qEnvironmentVariable: set-but-empty stays empty
     };
+
     c.programFiles = env("ProgramFiles(x86)", std::string("C:/Program Files (x86)"));
     c.programFiles64 = env("ProgramW6432", env("ProgramFiles", std::string("C:/Program Files")));
     c.appData = env("APPDATA", c.home + std::string("/AppData/Roaming"));
@@ -70,7 +121,7 @@ SystemContext SystemContext::host()
     return c;
 }
 
-SystemContext SystemContext::sandbox(const std::string &root)
+SystemContext SystemContext::sandbox(const std::string& root)
 {
     SystemContext c;
     c.home = root + std::string("/home");

@@ -1,5 +1,6 @@
 #include "SchedulesCommand.h"
-#include "Fleet.h"
+
+#include "FleetCommand.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -16,20 +17,38 @@ using updraft::base::LocalTime;
 using updraft::base::Time;
 using updraft::fleet::TaskSchedule;
 
-namespace {
-const char *const kText = "usage: updraftctl fleet schedules --server URL [--token-file FILE] [--ended] [--json]\n";
+namespace
+{
+
+const char* const kText = "usage: updraftctl fleet schedules --server URL [--token-file FILE] [--ended] [--json]\n";
+
 }
 
-std::string SchedulesCommand::machines(const Json &counts)
+std::string SchedulesCommand::machines(const Json& counts)
 {
     std::vector<std::string> out;
-    for (const auto &[key, word] : {std::pair{"scheduled", "active"}, {"paused", "paused"}, {"stopped", "stopped"}, {"ended", "ended"}, {"refused", "refused"}, {"silent", "not answered"}})
-        if (const auto n = counts[key].asInt(); n > 0) out.push_back(std::to_string(n) + " " + word);
+
+    for (const auto& [key, word] :
+    {
+        std::pair{ "scheduled", "active" },
+        { "paused", "paused" },
+        { "stopped", "stopped" },
+        { "ended", "ended" },
+        { "refused", "refused" },
+        { "silent", "not answered" }
+    })
+    {
+        if (const auto n = counts[key].asInt(); n > 0)
+        {
+            out.push_back(std::to_string(n) + " " + word);
+        }
+    }
+
     return out.empty() ? "no machine yet" : updraft::base::Text::join(out, ", ");
 }
 
 // One this version can't read is listed all the same: it runs.
-std::string SchedulesCommand::line(const Json &o)
+std::string SchedulesCommand::line(const Json& o)
 {
     const auto now = Time::now();
     const auto issued = Time::parseIso(o["issued"].asString());
@@ -37,29 +56,81 @@ std::string SchedulesCommand::line(const Json &o)
     std::string why;
     const bool readable = issued && TaskSchedule::read(o["schedule"], *issued, &s, &why);
     const auto next = readable && o["active"].asBool() ? s.next(now, *issued) : std::nullopt;
-    std::string out = o["id"].asString() + "  " + o["name"].asString() + "\n    " + (readable ? s.describe() : "times this version can't read") + "\n    " + machines(o["machines"]);
-    if (next) out += "\n    next " + LocalTime::text(*next) + ", by each machine's own clock";
-    if (const auto failed = o["last"]["failed"].asInt(); failed > 0) out += "\n    the latest run failed on " + std::to_string(failed);
+    std::string out = o["id"].asString() + "  " + o["name"].asString() + "\n    " +
+                      (readable ? s.describe() : "times this version can't read") + "\n    " + machines(o["machines"]);
+
+    if (next)
+    {
+        out += "\n    next " + LocalTime::text(*next) + ", by each machine's own clock";
+    }
+
+    if (const auto failed = o["last"]["failed"].asInt(); failed > 0)
+    {
+        out += "\n    the latest run failed on " + std::to_string(failed);
+    }
+
     return out + "\n";
 }
 
-int SchedulesCommand::run(const std::vector<std::string> &args)
+int SchedulesCommand::run(const std::vector<std::string>& args)
 {
     CommandLine p("updraftctl fleet schedules", "The scripts that run by themselves");
-    p.add({"server", "url", "Fleet server base URL", ""})
-        .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
-        .add({"ended", "", "Those that have ended", ""})
-        .add({"json", "", "Print JSON", ""});
+    p.add({ "server", "url", "Fleet server base URL", "" })
+        .add(
+            {
+                "token-file", "file",
+                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
+                ""
+            })
+        .add({ "ended", "", "Those that have ended", "" })
+        .add({ "json", "", "Print JSON", "" });
     std::string why;
-    if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << kText; return 2; }
-    if (p.helpRequested()) { std::cout << kText << "\n" << p.helpText(); return 0; }
+
+    if (!p.parse(args, &why))
+    {
+        std::cerr << "error: " << why << "\n" << kText;
+        return 2;
+    }
+
+    if (p.helpRequested())
+    {
+        std::cout << kText << "\n" << p.helpText();
+        return 0;
+    }
+
     FleetProfile::fill(&p);
-    if (!p.isSet("server")) { std::cerr << kText; return 2; }
+
+    if (!p.isSet("server"))
+    {
+        std::cerr << kText;
+        return 2;
+    }
+
     const std::string server = p.value("server");
-    const auto r = FleetCommand::call(server, FleetCommand::tokenFor(server, p.value("token-file")), "GET", p.isSet("ended") ? "/admin/schedules?ended=1" : "/admin/schedules", {}, &why);
-    if (!r) { std::cerr << "error: " << why << "\n"; return 1; }
-    if (p.isSet("json")) { std::cout << r->dump() << "\n"; return 0; }
-    for (const Json &o : (*r)["schedules"].array()) std::cout << line(o);
-    if ((*r)["schedules"].size() == 0) std::cout << (p.isSet("ended") ? "none has ended\n" : "no script runs by itself\n");
+    const auto r = FleetCommand::call(server, FleetCommand::tokenFor(server, p.value("token-file")), "GET",
+                                      p.isSet("ended") ? "/admin/schedules?ended=1" : "/admin/schedules", {}, &why);
+
+    if (!r)
+    {
+        std::cerr << "error: " << why << "\n";
+        return 1;
+    }
+
+    if (p.isSet("json"))
+    {
+        std::cout << r->dump() << "\n";
+        return 0;
+    }
+
+    for (const Json& o : (*r)["schedules"].array())
+    {
+        std::cout << line(o);
+    }
+
+    if ((*r)["schedules"].size() == 0)
+    {
+        std::cout << (p.isSet("ended") ? "none has ended\n" : "no script runs by itself\n");
+    }
+
     return 0;
 }

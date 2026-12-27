@@ -1,8 +1,9 @@
 # Updraft for System 6 to Mac OS 9: one windowed application, built once for PowerPC and once for 68K (docs/old-systems.md). A project of its own, because it needs its
 # own compiler, Retro68:
-#   cmake -S apps/updraft-macos9 -B build/macos9 -DCMAKE_TOOLCHAIN_FILE=<Retro68>/powerpc-apple-macos/cmake/retroppc.toolchain.cmake
+#   tools/macos9/build-toolchain.sh
+#   cmake -S apps/updraft-macos9 -B build/macos9 -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos9.cmake
 #   cmake --build build/macos9
-#   cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/m68k-apple-macos/cmake/retro68.toolchain.cmake
+#   cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos68k.cmake
 cmake_minimum_required(VERSION 3.24)
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/UpdraftVersion.cmake")
 project(UpdraftMacOS9 VERSION ${UPDRAFT_RELEASE} LANGUAGES C CXX)
@@ -27,10 +28,10 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 list(APPEND REZ_INCLUDE_PATH "${CMAKE_CURRENT_BINARY_DIR}/version")   # for updraft.r
 add_application(Updraft CREATOR "UpDr" FILES
-  src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
+  src/Application.cpp src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
   src/ShelfPane.cpp src/ShelfPane.h src/IconPane.cpp src/IconPane.h src/IconPainter.cpp src/IconPainter.h src/Ink.cpp src/Ink.h src/Controls.cpp src/Controls.h
-  src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Platinum.cpp src/Platinum.h src/Classic.cpp src/Classic.h src/MacSystem.cpp src/MacSystem.h src/Mixed.h src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacArchive.h src/MacScript.cpp src/MacScript.h
-  src/MacPrograms.cpp src/MacPrograms.h src/InFront.cpp src/InFront.h src/Mac9Screen.cpp src/Mac9Screen.h src/MacInput.cpp src/MacInput.h src/ShareBanner.cpp src/ShareBanner.h src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h src/LinePane.cpp src/LinePane.h src/SettingsWindow.cpp src/SettingsWindow.h ${_resources} src/icons.r)
+  src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/WhitePaper.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Appearance.cpp src/Platinum.cpp src/AlertButtons.h src/ButtonLook.h src/FontStyle.h src/Platinum.h src/TabInfo.h src/Classic.cpp src/Port.cpp src/Classic.h src/Hfs.cpp src/MacSystem.cpp src/Hfs.h src/MacSystem.h src/Mixed.h src/Forward.cpp src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacFolder.cpp src/Writer.cpp src/MacArchive.h src/MacFolder.h src/AppleScript.cpp src/MacScript.cpp src/ScriptError.cpp src/MacScript.h
+  src/MacPrograms.cpp src/MacPrograms.h src/InFront.cpp src/InFront.h src/Mac9Screen.cpp src/Mac9Screen.h src/MacInput.cpp src/Queue.cpp src/MacInput.h src/ShareBanner.cpp src/ShareBanner.h src/MacTcp.cpp src/Resolver.cpp src/Socket.cpp src/MacTcp.h src/InternetConfig.cpp src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/LineDialog.cpp src/Question.cpp src/Question.h src/LinePane.cpp src/LinePane.h src/SettingsWindow.cpp src/SettingsWindow.h ${_resources} src/icons.r)
 if(_resources MATCHES "68k")   # it includes the other, which Retro68's rule does not see
   add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/updraft68k.r.rsrc.bin" APPEND DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/updraft.r")
 endif()
@@ -39,7 +40,7 @@ target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}" 
   UPDRAFT_APPEARANCE=$<BOOL:${UPDRAFT_APPEARANCE}> $<$<BOOL:${UPDRAFT_TEST_SYSTEM6}>:UPDRAFT_TEST_SYSTEM6>)
 target_compile_options(Updraft PRIVATE -Wall -Wno-multichar -ffunction-sections -fdata-sections)
 # The system's variables are at the very beginning of the memory, which the compiler takes for a mistake.
-set_source_files_properties(src/MacInput.cpp src/Mac9Screen.cpp PROPERTIES COMPILE_OPTIONS "--param=min-pagesize=0")
+set_source_files_properties(src/MacInput.cpp src/Queue.cpp src/Mac9Screen.cpp PROPERTIES COMPILE_OPTIONS "--param=min-pagesize=0")
 add_custom_command(TARGET Updraft POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} "${_symbols}"
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} "${_symbols}")

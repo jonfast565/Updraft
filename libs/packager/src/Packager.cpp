@@ -5,17 +5,23 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
+#include "updraft/package/BuildOptions.h"
 #include "updraft/package/Package.h"
 #include "updraft/packager/Platforms.h"
+#include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/ReleaseFolder.h"
+#include "updraft/uds/CompileOptions.h"
 #include "updraft/uds/Compiler.h"
+#include "updraft/uds/Target.h"
 
 #include <filesystem>
 
-namespace updraft::packager {
+namespace updraft::packager
+{
 
 using base::Fs;
 using base::Json;
@@ -30,34 +36,63 @@ Packager::Made Packager::failed(std::string why)
     return m;
 }
 
-std::string Packager::fileName(const Finding &found, const Recipe &recipe)
+std::string Packager::fileName(const Finding& found, const Recipe& recipe)
 {
-    const std::string ending = recipe.way == Way::Image ? ".dmg" : recipe.way == Way::Installer ? Fs::utf8(Fs::path(found.path).extension()) : ".upkg";
+    const std::string ending = recipe.way == Way::Image       ? ".dmg"
+                               : recipe.way == Way::Installer ? Fs::utf8(Fs::path(found.path).extension())
+                                                              : ".upkg";
     return recipe.product + "-" + recipe.version + "-" + recipe.platform + base::Text::lower(ending);
 }
 
-std::string Packager::folderProblem(const std::string &folder)
+std::string Packager::folderProblem(const std::string& folder)
 {
-    if (folder.empty()) return "Choose a folder";
+    if (folder.empty())
+    {
+        return "Choose a folder";
+    }
+
     fs::path at = Fs::path(folder);
-    if (!at.is_absolute()) return "Give a whole path";
+
+    if (!at.is_absolute())
+    {
+        return "Give a whole path";
+    }
+
     std::error_code ec;
-    while (!fs::exists(at, ec) && at.has_parent_path() && at.parent_path() != at) at = at.parent_path();   // the rest is made
-    if (!fs::exists(at, ec)) return "There is no such drive";
+
+    while (!fs::exists(at, ec) && at.has_parent_path() && at.parent_path() != at)
+    {
+        at = at.parent_path(); // the rest is made
+    }
+
+    if (!fs::exists(at, ec))
+    {
+        return "There is no such drive";
+    }
+
     return fs::is_directory(at, ec) ? std::string() : Fs::utf8(at.filename()) + " is a file";
 }
 
 // Tells about whole percents only: a package has many small pieces.
-bool Packager::went(std::int64_t done, std::int64_t total, int *percent) const
+bool Packager::went(std::int64_t done, std::int64_t total, int* percent) const
 {
-    if (m_host.cancelled && m_host.cancelled()) return false;
+    if (m_host.cancelled && m_host.cancelled())
+    {
+        return false;
+    }
+
     const int now = total > 0 ? int(100 * (double(done) / double(total))) : 100;
-    if (m_host.part && now != *percent) m_host.part(now / 100.0);
+
+    if (m_host.part && now != *percent)
+    {
+        m_host.part(now / 100.0);
+    }
+
     *percent = now;
     return true;
 }
 
-publish::ExternalInput Packager::described(const Finding &found, const Recipe &recipe, const std::string &file)
+publish::ExternalInput Packager::described(const Finding& found, const Recipe& recipe, const std::string& file)
 {
     publish::ExternalInput e;
     e.platform = recipe.platform;
@@ -66,139 +101,307 @@ publish::ExternalInput Packager::described(const Finding &found, const Recipe &r
     return e;
 }
 
-Packager::Made Packager::build(const Finding &found, const Recipe &recipe, const std::string &folder, bool replace) const
+Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const std::string& folder,
+                               bool replace) const
 {
-    if (const auto p = recipe.problem(found)) return failed(p->text);
-    if (std::string why = folderProblem(folder); !why.empty()) return failed(why);
-    const std::string file = folder + "/" + fileName(found, recipe), description = file + ".json";
+    if (const auto p = recipe.problem(found))
+    {
+        return failed(p->text);
+    }
+
+    if (std::string why = folderProblem(folder); !why.empty())
+    {
+        return failed(why);
+    }
+
+    const std::string file = folder + "/" + fileName(found, recipe);
+    const std::string description = file + ".json";
     const bool vendor = recipe.way == Way::Installer || recipe.way == Way::Image;
     std::error_code ec;
-    if (fs::equivalent(Fs::path(file), Fs::path(found.path), ec)) return failed("That is the file itself. Choose another folder.");
-    if (!replace && (Fs::existsAny(file) || (vendor && Fs::existsAny(description)))) {
+
+    if (fs::equivalent(Fs::path(file), Fs::path(found.path), ec))
+    {
+        return failed("That is the file itself. Choose another folder.");
+    }
+
+    if (!replace && (Fs::existsAny(file) || (vendor && Fs::existsAny(description))))
+    {
         Made m = failed(fileName(found, recipe) + " is there already.");
         m.there = true;
         return m;
     }
+
     std::string why;
-    if (!Fs::makeDirs(folder, &why)) return failed("Can't write to that folder: " + why);
+
+    if (!Fs::makeDirs(folder, &why))
+    {
+        return failed("Can't write to that folder: " + why);
+    }
+
     const std::string unfinished = file + ".part";
     why = make(found, recipe, unfinished);
-    if (why.empty()) fs::rename(Fs::path(unfinished), Fs::path(file), ec);
-    if (why.empty() && ec) why = "cannot write " + file + ": " + ec.message();
+
+    if (why.empty())
+    {
+        fs::rename(Fs::path(unfinished), Fs::path(file), ec);
+    }
+
+    if (why.empty() && ec)
+    {
+        why = "cannot write " + file + ": " + ec.message();
+    }
+
     fs::remove(Fs::path(unfinished), ec);
-    if (!why.empty()) return failed(why);
+
+    if (!why.empty())
+    {
+        return failed(why);
+    }
+
     Made m;
     m.folder = folder;
-    m.files = {file};
-    if (!vendor) return m;
+    m.files = { file };
+
+    if (!vendor)
+    {
+        return m;
+    }
+
     // What "updraftctl release create --external" reads.
-    const Json spec = Json().set("platform", recipe.platform).set("installer", recipe.installer(found).toJson()).set("file", fileName(found, recipe));
-    if (!Fs::writeFileAtomic(description, spec.dump(4) + "\n", Fs::Access::KeepOrShared, &why)) return failed(why);
+    const Json spec = Json()
+                          .set("platform", recipe.platform)
+                          .set("installer", recipe.installer(found).toJson())
+                          .set("file", fileName(found, recipe));
+    if (!Fs::writeFileAtomic(description, spec.dump(4) + "\n", Fs::Access::KeepOrShared, &why))
+    {
+        return failed(why);
+    }
+
     m.files.push_back(description);
     return m;
 }
 
 // The file and what its release says, ready to be signed.
-std::string Packager::makeIn(const std::string &folder, const Finding &found, const Recipe &recipe, const std::string &notes, publish::ManifestInput *in, std::string *file) const
+std::string Packager::makeIn(const std::string& folder, const Finding& found, const Recipe& recipe,
+                             const std::string& notes, publish::ManifestInput* in, std::string* file) const
 {
     *file = folder + "/" + fileName(found, recipe);
-    if (std::string why = make(found, recipe, *file); !why.empty()) return why;
+
+    if (std::string why = make(found, recipe, *file); !why.empty())
+    {
+        return why;
+    }
+
     in->product = recipe.product;
     in->version = recipe.version;
     in->notesMarkdown = notes;
-    if (recipe.way == Way::Installer || recipe.way == Way::Image) in->externals.push_back(described(found, recipe, *file));
-    else in->packages.push_back(*file);
+
+    if (recipe.way == Way::Installer || recipe.way == Way::Image)
+    {
+        in->externals.push_back(described(found, recipe, *file));
+    }
+    else
+    {
+        in->packages.push_back(*file);
+    }
+
     return {};
 }
 
-Packager::Made Packager::release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &key, const std::string &notes) const
+Packager::Made Packager::release(const Finding& found, const Recipe& recipe, const std::string& updates,
+                                 const std::string& key, const std::string& notes) const
 {
-    if (const auto p = recipe.problem(found)) return failed(p->text);
-    if (std::string why = folderProblem(updates); !why.empty()) return failed(why);
+    if (const auto p = recipe.problem(found))
+    {
+        return failed(p->text);
+    }
+
+    if (std::string why = folderProblem(updates); !why.empty())
+    {
+        return failed(why);
+    }
+
     const base::ScratchDir work;
     publish::ManifestInput in;
+
     std::string file;
-    if (std::string why = makeIn(work.path(), found, recipe, notes, &in, &file); !why.empty()) return failed(why);
+    if (std::string why = makeIn(work.path(), found, recipe, notes, &in, &file); !why.empty())
+    {
+        return failed(why);
+    }
+
     step("Approving");
     const auto folder = publish::ReleaseFolder::add(updates, in, key);
-    if (!folder) return failed(folder.error().message);
+
+    if (!folder)
+    {
+        return failed(folder.error().message);
+    }
+
     Made m;
     m.folder = *folder;
-    m.files = {*folder + "/" + fileName(found, recipe), *folder + "/manifest.json"};
+    m.files = { *folder + "/" + fileName(found, recipe), *folder + "/manifest.json" };
     return m;
 }
 
-Packager::Made Packager::toServer(const Finding &found, const Recipe &recipe, const publish::ServerPublisher::Place &to, const std::string &key, const std::string &notes) const
+Packager::Made Packager::toServer(const Finding& found, const Recipe& recipe, const publish::ServerPublisher::Place& to,
+                                  const std::string& key, const std::string& notes) const
 {
-    if (const auto p = recipe.problem(found)) return failed(p->text);
-    if (std::string why = publish::ServerPublisher::problem(to); !why.empty()) return failed(why);
+    if (const auto p = recipe.problem(found))
+    {
+        return failed(p->text);
+    }
+
+    if (std::string why = publish::ServerPublisher::problem(to); !why.empty())
+    {
+        return failed(why);
+    }
+
     const base::ScratchDir work;
     publish::ManifestInput in;
     std::string file;
-    if (std::string why = makeIn(work.path(), found, recipe, notes, &in, &file); !why.empty()) return failed(why);
+
+    if (std::string why = makeIn(work.path(), found, recipe, notes, &in, &file); !why.empty())
+    {
+        return failed(why);
+    }
+
     step("Approving");
     auto built = publish::ManifestBuilder::build(in, key);
-    if (!built) return failed(built.error().message);
+
+    if (!built)
+    {
+        return failed(built.error().message);
+    }
+
     step("Uploading");
-    const auto progress = [this](std::int64_t sent, std::int64_t all) { if (m_host.part && all > 0) m_host.part(double(sent) / double(all)); };
-    const auto r = publish::ServerPublisher(to, {progress, m_host.cancelled}).release(std::move(*built), {file}, key);
-    if (!r) return failed(r.error().message);
+    const auto progress = [this](std::int64_t sent, std::int64_t all)
+    {
+        if (m_host.part && all > 0)
+        {
+            m_host.part(double(sent) / double(all));
+        }
+    };
+
+    const auto r =
+        publish::ServerPublisher(to, { progress, m_host.cancelled }).release(std::move(*built), { file }, key);
+    if (!r)
+    {
+        return failed(r.error().message);
+    }
+
     Made m;
-    m.files = {fileName(found, recipe)};
+    m.files = { fileName(found, recipe) };
     return m;
 }
 
-std::string Packager::make(const Finding &found, const Recipe &recipe, const std::string &file) const
+std::string Packager::make(const Finding& found, const Recipe& recipe, const std::string& file) const
 {
-    if (m_host.cancelled && m_host.cancelled()) return "cancelled";
-    if (recipe.way == Way::Package) return makePackage(found, recipe, file);
-    if (recipe.way == Way::Image) return makeImage(found, recipe, file);
+    if (m_host.cancelled && m_host.cancelled())
+    {
+        return "cancelled";
+    }
+
+    if (recipe.way == Way::Package)
+    {
+        return makePackage(found, recipe, file);
+    }
+
+    if (recipe.way == Way::Image)
+    {
+        return makeImage(found, recipe, file);
+    }
+
     step("Copying");
     std::error_code ec;
     fs::copy_file(Fs::path(found.path), Fs::path(file), fs::copy_options::overwrite_existing, ec);
     return ec ? "cannot copy it: " + ec.message() : std::string();
 }
 
-std::string Packager::makePackage(const Finding &found, const Recipe &recipe, const std::string &file) const
+std::string Packager::makePackage(const Finding& found, const Recipe& recipe, const std::string& file) const
 {
     const auto target = uds::Target::parse(recipe.platform);
-    if (!target) return "packages can't be made for " + recipe.platform;
+
+    if (!target)
+    {
+        return "packages can't be made for " + recipe.platform;
+    }
+
     const base::ScratchDir files;
-    std::string only, why;
+    std::string only;
+    std::string why;
     step("Copying");
-    if (why = Payload::gather(found, files.path(), &only, m_host.cancelled); !why.empty()) return why;
+
+    if (why = Payload::gather(found, files.path(), &only, m_host.cancelled); !why.empty())
+    {
+        return why;
+    }
+
     uds::CompileOptions options;
     options.target = *target;
     options.payloadDir = files.path();
     const auto script = uds::compileSource("install.uds", InstallScript::text(found, recipe, only), options);
-    if (!script.ok()) return "its install script is not right: " + (script.diagnostics.empty() ? std::string("unknown") : script.diagnostics.front().toString());
-    if (m_host.cancelled && m_host.cancelled()) return "cancelled";
+
+    if (!script.ok())
+    {
+        return "its install script is not right: " +
+               (script.diagnostics.empty() ? std::string("unknown") : script.diagnostics.front().toString());
+    }
+
+    if (m_host.cancelled && m_host.cancelled())
+    {
+        return "cancelled";
+    }
+
     step("Compressing");
     pkg::BuildOptions build;
-    if (Platforms::old(recipe.platform)) build.compression = pkg::BuildOptions::Compression::Gzip;
+
+    if (Platforms::old(recipe.platform))
+    {
+        build.compression = pkg::BuildOptions::Compression::Gzip;
+    }
+
     int percent = -1;
-    build.progress = [&](std::int64_t done, std::int64_t total) { return went(done, total, &percent); };
-    const auto built = pkg::Package::build(file, {1, recipe.product, recipe.version, recipe.platform}, script.program->dump(), {}, files.path(), build);
+    build.progress = [&](std::int64_t done, std::int64_t total)
+    {
+        return went(done, total, &percent);
+    };
+
+    const auto built = pkg::Package::build(file, { 1, recipe.product, recipe.version, recipe.platform },
+                                           script.program->dump(), {}, files.path(), build);
     return built ? std::string() : built.error().message;
 }
 
-std::string Packager::makeImage(const Finding &found, const Recipe &recipe, const std::string &file) const
+std::string Packager::makeImage(const Finding& found, const Recipe& recipe, const std::string& file) const
 {
 #ifndef __APPLE__
-    (void)found; (void)recipe; (void)file;
+    (void)found;
+    (void)recipe;
+    (void)file;
     return "a disk image can only be made on a Mac";
 #else
-    if (!Platforms::old(recipe.platform) && CodeSign::unsealed(found.path)) {
+    if (!Platforms::old(recipe.platform) && CodeSign::unsealed(found.path))
+    {
         step("Sealing");
-        if (const std::string why = CodeSign::seal(found.path); !why.empty()) return why;   // a copy, never the original
+
+        if (const std::string why = CodeSign::seal(found.path); !why.empty())
+        {
+            return why; // a copy, never the original
+        }
     }
+
     step("Making a disk image");
     const base::ScratchDir work;
     base::Process::Options o;
     o.timeoutMs = 60 * 60 * 1000;
     o.cancelled = m_host.cancelled;
-    const std::string made = work.path() + "/made.dmg";   // hdiutil insists on the ending
-    if (const std::string why = mac_apps::DiskImage::make(found.path, made, work.path(), o); !why.empty()) return why;
+    const std::string made = work.path() + "/made.dmg"; // hdiutil insists on the ending
+
+    if (const std::string why = mac_apps::DiskImage::make(found.path, made, work.path(), o); !why.empty())
+    {
+        return why;
+    }
+
     std::error_code ec;
     fs::copy_file(Fs::path(made), Fs::path(file), fs::copy_options::overwrite_existing, ec);
     return ec ? "cannot write the disk image: " + ec.message() : std::string();

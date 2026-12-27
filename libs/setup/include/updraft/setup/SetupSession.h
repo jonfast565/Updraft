@@ -1,156 +1,202 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SetupSession.h                                                                      |
+// | Description: Everything a front-end (silent CLI, wizard, tests) needs, without any UI            |
+// |              dependency: opens the package (a file or the one embedded in this executable),      |
+// |              exposes pages/sections, runs install or uninstall, and keeps the on-disk record     |
+// |              (<installDir>/.updraft) that makes `--uninstall` possible.                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/base/Fs.h"
-#include "updraft/package/Package.h"
+#include "updraft/base/ScratchDir.h"
+#include "updraft/package/PackageListing.h"
 #include "updraft/setup/ActivationClient.h"
+#include "updraft/setup/ActivationOutcome.h"
+#include "updraft/setup/LoggingHost.h"
 #include "updraft/setup/SetupOptions.h"
-#include "updraft/uds/Interpreter.h"
+#include "updraft/uds/ActivationIR.h"
+#include "updraft/uds/FaultInjection.h"
+#include "updraft/uds/Host.h"
+#include "updraft/uds/PageIR.h"
+#include "updraft/uds/Program.h"
+#include "updraft/uds/RequirementStatus.h"
+#include "updraft/uds/RunOptions.h"
+#include "updraft/uds/RunResult.h"
 
-#include <cstdint>
 #include <functional>
-#include <memory>
 #include <string>
 #include <vector>
 
-namespace updraft::setup {
-
-// Decorator (GoF): forwards to another Host and appends every line to a log file.
-class UPDRAFT_SETUP_EXPORT LoggingHost : public uds::Host {
-public:
-    // `redact` rewrites each line before it is written (the session masks the license key).
-    LoggingHost(uds::Host *inner, std::string logFile, std::function<std::string(const std::string &)> redact = {})
-        : m_inner(inner), m_log(std::move(logFile)), m_redact(std::move(redact)) {}
-    void detail(const std::string &line) override;
-    void progress(int i, int n, const std::string &d) override;
-    void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { if (m_inner) m_inner->stepProgress(done, total, item); }
-    void prerequisite(const std::string &what) override { if (m_inner) m_inner->prerequisite(what); }
-    void finished(const uds::RunResult &r, bool uninstall) { for (const std::string &l : resultLines(r, uninstall)) write(l); }
-    std::string messageBox(const std::string &type, const std::string &text, const std::string &sd) override;
-    bool cancelled() override { return m_inner && m_inner->cancelled(); }
-    void betweenOps() override { if (m_inner) m_inner->betweenOps(); }
-
-    // The activity log's lines, shared by the --log file and the wizard's log pane so both read the same:
-    // one line per step ("" for DetailPrint, whose own text follows), then what happened at the end (warnings,
-    // rollback, the result).
-    static std::string stepLine(int index, int count, const std::string &detail);
-    static std::vector<std::string> resultLines(const uds::RunResult &r, bool uninstall = false);
-
-private:
-    void write(const std::string &line);
-    uds::Host *m_inner;
-    std::string m_log;
-    std::function<std::string(const std::string &)> m_redact;
-};
+namespace updraft::setup
+{
 
 // Everything a front-end (silent CLI, wizard, tests) needs, without any UI dependency: opens the package
 // (a file or the one embedded in this executable), exposes pages/sections, runs install or uninstall, and keeps
 // the on-disk record (<installDir>/.updraft) that makes `--uninstall` possible.
-class UPDRAFT_SETUP_EXPORT SetupSession {
+class UPDRAFT_SETUP_EXPORT SetupSession
+{
 public:
     explicit SetupSession(SetupOptions options);
     ~SetupSession();
 
-    bool load(std::string *err);                              // open + extract the package, read install.udsc
+    bool load(std::string* err); // open + extract the package, read install.udsc
+
     // Told how far load() is (0..1) and what it is doing; load() can take a while for a large package.
-    void setLoadProgress(std::function<void(double fraction, const std::string &stage)> f) { m_loadProgress = std::move(f); }
-    bool loadInstalled(const std::string &installDir, std::string *err);   // uninstall mode: read the record
-    // The same from a record its caller keeps: the program text that recordedProgram() gave after the install, and the log.
-    bool loadRecorded(const std::string &installDir, const std::string &programText, InstallLog log, std::string *err);
+    void setLoadProgress(std::function<void(double fraction, const std::string& stage)> f)
+    {
+        m_loadProgress = std::move(f);
+    }
+
+    bool loadInstalled(const std::string& installDir, std::string* err); // uninstall mode: read the record
+    // The same from a record its caller keeps: the program text that recordedProgram() gave after the install, and the
+    // log.
+    bool loadRecorded(const std::string& installDir, const std::string& programText, InstallLog log, std::string* err);
+
     std::string recordedProgram() const { return uninstallProgram().dump(); }
     // Modify / Repair an installation: reads its record (what was installed, with which sections and answers) and
     // loads the package: options().package if given, else the copy the record keeps (scripts whose
     // AddUninstallEntry has /modify keep one). install() then changes the sections (modify) or runs the
     // install again with the recorded answers (repair). Activation is not asked again.
-    enum class Maintenance { Modify, Repair };
-    bool loadForMaintenance(const std::string &installDir, Maintenance kind, std::string *err);
+    enum class Maintenance
+    {
+        Modify,
+        Repair
+    };
+    bool loadForMaintenance(const std::string& installDir, Maintenance kind, std::string* err);
+
     bool maintaining() const { return m_mode == "modify" || m_mode == "repair"; }
-    const std::string &mode() const { return m_mode; }
+
+    const std::string& mode() const { return m_mode; }
+
     // Section keys (id, else name) that are installed now (modify) or will be (install).
-    const std::vector<std::string> &installedSections() const { return m_installedSections; }
+    const std::vector<std::string>& installedSections() const { return m_installedSections; }
+
     std::vector<std::string> selectedSections() const;
 
-    const uds::Program &program() const { return m_program; }
-    std::string language() const;                              // --lang / system locale
-    std::string text(const std::string &scriptText) const;     // wizard text with LangStrings expanded
-    const pkg::PackageListing &listing() const { return m_listing; }
-    const SetupOptions &options() const { return m_options; }
+    const uds::Program& program() const { return m_program; }
 
-    std::string installDir() const;                           // explicit choice, else the script's default
-    const std::string &packageSha256() const { return m_packageSha256; }   // of the private copy that was loaded
+    std::string language() const;                          // --lang / system locale
+    std::string text(const std::string& scriptText) const; // wizard text with LangStrings expanded
+
+    const pkg::PackageListing& listing() const { return m_listing; }
+
+    const SetupOptions& options() const { return m_options; }
+
+    std::string installDir() const; // explicit choice, else the script's default
+
+    const std::string& packageSha256() const { return m_packageSha256; } // of the private copy that was loaded
+
     // How the package was authenticated: "signature", "manifest" (an embedder's trusted hash) or "" (not at all).
-    const std::string &packageTrust() const { return m_packageTrust; }
-    void setInstallDir(const std::string &dir) { m_options.instDir = dir; }
+    const std::string& packageTrust() const { return m_packageTrust; }
+
+    void setInstallDir(const std::string& dir) { m_options.instDir = dir; }
+
     // Custom pages: the wizard stores each page's answers here; fillPageAnswers() adds defaults for unanswered fields
     // (silent runs) and validates everything, so a script cannot start with an unacceptable value.
-    void setAnswer(const std::string &var, const std::string &value);
-    bool fillPageAnswers(std::string *err);
-    bool checkPage(const uds::PageIR &page, std::string *why) const;
-    std::string expand(const std::string &scriptText) const;  // $INSTDIR etc. as the install would see them now
+    void setAnswer(const std::string& var, const std::string& value);
+    bool fillPageAnswers(std::string* err);
+    bool checkPage(const uds::PageIR& page, std::string* why) const;
+    std::string expand(const std::string& scriptText) const; // $INSTDIR etc. as the install would see them now
 
     // License activation (`Activation` in the script). The wizard checks the key when its page is left; install()
     // checks it first if that has not happened (silent runs). An approved key fills the /out variables and $ACTIVATION.
-    const uds::ActivationIR &activation() const { return m_program.activation; }
-    bool activationPending() const;                          // needed and not yet done for the key as it is now
+    const uds::ActivationIR& activation() const { return m_program.activation; }
+
+    bool activationPending() const; // needed and not yet done for the key as it is now
     ActivationClient::Request activationRequest() const;
     // Applies an outcome: true when the install may go ahead (approved, or unreachable with /offline allow).
-    bool acceptActivation(const ActivationOutcome &o, std::string *why);
-    bool activationFailed() const { return m_activationFailed; }   // install() stopped because of it (exit code)
+    bool acceptActivation(const ActivationOutcome& o, std::string* why);
+
+    bool activationFailed() const { return m_activationFailed; } // install() stopped because of it (exit code)
+
     // `Requires` against this computer (nothing is installed). install() stops before any op when one is unmet and
     // the package has no installer for it; requirementsFailed() then says so (exit code 6).
     std::vector<uds::RequirementStatus> requirements() const;
+
     bool requirementsFailed() const { return m_requirementsFailed; }
+
     std::string activationKey() const;
     // A log line with the license key masked (every log path goes through this).
-    std::string redact(const std::string &line) const;
+    std::string redact(const std::string& line) const;
 
-    void setSections(const std::vector<std::string> &ids) { m_options.sections = ids; m_options.sectionsGiven = true; }
-    std::string licenseText() const;                          // first `Page license <file>` (read from the payload)
+    void setSections(const std::vector<std::string>& ids)
+    {
+        m_options.sections = ids;
+        m_options.sectionsGiven = true;
+    }
+
+    std::string licenseText() const; // first `Page license <file>` (read from the payload)
     // Absolute path of a payload file named by the script (WizardIcon / WizardImage), or "" when it is missing or would
     // lead outside the payload.
-    std::string payloadFile(const std::string &rel) const;
-    // Hooks for the agent: a durable journal (with a persistent backup dir) and the run mode.
-    void setJournal(uds::JournalSink *sink, const std::string &backupDir) { m_sink = sink; m_backupDir = backupDir; }
-    void setMode(const std::string &mode, const std::string &prevVersion) { m_mode = mode; m_prev = prevVersion; }
-    void setCommitOnSuccess(bool c) { m_commitOnSuccess = c; }    // false: keep the journal for a later rollback (updraft-swap)
-    void setFaults(const uds::FaultInjection &f) { m_faults = f; }
-    bool needsElevation() const;                              // script asks for admin and this process is not elevated
-    bool offersModify() const;                                // an AddUninstallEntry with /modify (the record keeps the package)
-    static std::string bundledPackage();                      // <App>.app/Contents/Resources/setup.upkg, when run from one
+    std::string payloadFile(const std::string& rel) const;
 
-    uds::RunResult install(uds::Host *host);
-    uds::RunResult uninstall(uds::Host *host);
-    // After uninstall() with setCommitOnSuccess(false), once its caller has made it final: the parts that can't be taken back.
-    void finishUninstall(uds::Host *host, uds::RunResult *r);
+    // Hooks for the agent: a durable journal (with a persistent backup dir) and the run mode.
+    void setJournal(uds::JournalSink* sink, const std::string& backupDir)
+    {
+        m_sink = sink;
+        m_backupDir = backupDir;
+    }
+
+    void setMode(const std::string& mode, const std::string& prevVersion)
+    {
+        m_mode = mode;
+        m_prev = prevVersion;
+    }
+
+    void setCommitOnSuccess(bool c)
+    {
+        m_commitOnSuccess = c;
+    } // false: keep the journal for a later rollback (updraft-swap)
+
+    void setFaults(const uds::FaultInjection& f) { m_faults = f; }
+
+    bool needsElevation() const;         // script asks for admin and this process is not elevated
+    bool offersModify() const;           // an AddUninstallEntry with /modify (the record keeps the package)
+    static std::string bundledPackage(); // <App>.app/Contents/Resources/setup.upkg, when run from one
+
+    uds::RunResult install(uds::Host* host);
+    uds::RunResult uninstall(uds::Host* host);
+    // After uninstall() with setCommitOnSuccess(false), once its caller has made it final: the parts that can't be
+    // taken back.
+    void finishUninstall(uds::Host* host, uds::RunResult* r);
 
 private:
-    std::string workFile(const std::string &name) const { return m_work.isValid() ? m_work.path() + "/" + name : std::string(); }
-    bool authenticate(const std::string &pkgPath, std::string *err);
-    bool recordIsOf(const std::string &dir, const std::string &program, const std::string &log, std::string *err) const;
-    bool readRecord(const std::string &dir, std::string *programText, std::string *logText, std::string *err) const;
-    uds::RunOptions runOptions(uds::Host *host) const;
-    uds::RunResult checkBeforeInstall(uds::Host *host, LoggingHost *logging);
-    void writeRecord(const uds::RunOptions &o, uds::RunResult &r);
-    const uds::Program &uninstallProgram() const;   // the script that removes it: its own, else the installing one
-    void deactivateSeat(uds::Host *host, uds::RunResult *r);
+    static bool containsNoCase(const std::vector<std::string>& list, const std::string& s);
+    static std::string orNothing(const std::vector<std::string>& l);
+
+    std::string workFile(const std::string& name) const
+    {
+        return m_work.isValid() ? m_work.path() + "/" + name : std::string();
+    }
+
+    bool authenticate(const std::string& pkgPath, std::string* err);
+    bool recordIsOf(const std::string& dir, const std::string& program, const std::string& log, std::string* err) const;
+    bool readRecord(const std::string& dir, std::string* programText, std::string* logText, std::string* err) const;
+    uds::RunOptions runOptions(uds::Host* host) const;
+    uds::RunResult checkBeforeInstall(uds::Host* host, LoggingHost* logging);
+    void writeRecord(const uds::RunOptions& o, uds::RunResult& r);
+    const uds::Program& uninstallProgram() const; // the script that removes it: its own, else the installing one
+    void deactivateSeat(uds::Host* host, uds::RunResult* r);
 
     SetupOptions m_options;
     base::ScratchDir m_work;
     std::string m_packageSha256;
     std::string m_packageTrust;
-    std::string m_rootKey;               // of the publisher's fleet, "" = none known
-    std::function<void(double, const std::string &)> m_loadProgress;
+    std::string m_rootKey; // of the publisher's fleet, "" = none known
+    std::function<void(double, const std::string&)> m_loadProgress;
     uds::Program m_program;
-    uds::Program m_uninstallProgram;   // from uninstall.udsc when the package has one
+    uds::Program m_uninstallProgram; // from uninstall.udsc when the package has one
     pkg::PackageListing m_listing;
     std::string m_payloadDir;
     InstallLog m_installedLog;
     std::vector<std::string> m_installedSections;
     std::string m_installedDir;
-    uds::JournalSink *m_sink = nullptr;
+    uds::JournalSink* m_sink = nullptr;
     std::string m_backupDir;
     std::string m_mode = "install";
     std::string m_prev;
-    std::string m_activatedKey;          // the key the server approved (or accepted offline)
-    std::string m_activationState;       // "online" | "offline"
+    std::string m_activatedKey;    // the key the server approved (or accepted offline)
+    std::string m_activationState; // "online" | "offline"
     bool m_activationFailed = false;
     bool m_requirementsFailed = false;
     bool m_pageAnswersApplied = false;

@@ -11,11 +11,13 @@
 #include <unistd.h>
 #endif
 
-namespace updraft::uds {
+namespace updraft::uds
+{
 
-namespace {
+namespace
+{
 
-OpOutcome opRebootRequired(OpEnv &env, const OpArgs &)
+OpOutcome opRebootRequired(OpEnv& env, const OpArgs&)
 {
     env.setVar("REBOOT_REQUIRED", "1");
     env.note("A restart is required to finish this installation");
@@ -23,26 +25,31 @@ OpOutcome opRebootRequired(OpEnv &env, const OpArgs &)
 }
 
 // Free MiB where the path is, or at its nearest existing ancestor.
-OpOutcome opCheckDiskSpace(OpEnv &env, const OpArgs &a)
+OpOutcome opCheckDiskSpace(OpEnv& env, const OpArgs& a)
 {
     const std::int64_t free = base::Fs::freeBytes(env.path(a.a[1]));
-    if (free < 0) return OpOutcome::fail("cannot determine free space for " + a.a[1]);
+
+    if (free < 0)
+    {
+        return OpOutcome::fail("cannot determine free space for " + a.a[1]);
+    }
+
     env.setVar(a.a[0], std::to_string(free / (1024 * 1024)));
     return {};
 }
 
-OpOutcome opOSVersion(OpEnv &env, const OpArgs &a)
+OpOutcome opOSVersion(OpEnv& env, const OpArgs& a)
 {
     env.setVar(a.a[0], SystemProbe::productVersion());
     return {};
 }
 
-OpOutcome opIsUserAdmin(OpEnv &env, const OpArgs &a)
+OpOutcome opIsUserAdmin(OpEnv& env, const OpArgs& a)
 {
 #ifndef _WIN32
     const bool admin = ::geteuid() == 0;
 #else
-    const bool admin = false;   // elevation is checked by the setup front-end on Windows
+    const bool admin = false; // elevation is checked by the setup front-end on Windows
 #endif
     env.setVar(a.a[0], admin ? "1" : "0");
     return {};
@@ -50,7 +57,7 @@ OpOutcome opIsUserAdmin(OpEnv &env, const OpArgs &a)
 
 } // namespace
 
-void registerSystemOps(OpRegistry &m)
+void registerSystemOps(OpRegistry& m)
 {
     m.add("rebootrequired", opRebootRequired);
     m.add("checkdiskspace", opCheckDiskSpace);

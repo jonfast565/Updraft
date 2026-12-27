@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Idn.h                                                                               |
+// | Description: Internationalised host names (IDNA 2008, through libidn2).                          |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-27                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
@@ -5,10 +11,12 @@
 #include <string>
 #include <string_view>
 
-namespace updraft::base {
+namespace updraft::base
+{
 
 // Internationalised host names (IDNA 2008, through libidn2).
-class UPDRAFT_BASE_EXPORT Idn {
+class UPDRAFT_BASE_EXPORT Idn
+{
 public:
     // The ASCII form of a host name ("bücher.de" -> "xn--bcher-kva.de"), lower-cased; an ASCII name comes back
     // lower-cased as it is. nullopt when the name is not valid under IDNA 2008.

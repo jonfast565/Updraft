@@ -7,12 +7,20 @@
 
 #include <TextUtils.h>
 
-namespace updraft::macos9 {
+namespace updraft::macos9
+{
 
-void Ink::use(RGBColor color) { MacSystem::color() ? RGBForeColor(&color) : ForeColor(color.red ? whiteColor : blackColor); }
-RGBColor Ink::paper(bool chosen) { return MacSystem::color() && chosen ? LMGetHiliteRGB() : kWhite; }
+void Ink::use(RGBColor color)
+{
+    MacSystem::color() ? RGBForeColor(&color) : ForeColor(color.red ? whiteColor : blackColor);
+}
 
-int Ink::width(const std::string &text)
+RGBColor Ink::paper(bool chosen)
+{
+    return MacSystem::color() && chosen ? LMGetHiliteRGB() : kWhite;
+}
+
+int Ink::width(const std::string& text)
 {
     Str255 s;
     MacFile::pstring(text, s);
@@ -20,14 +28,14 @@ int Ink::width(const std::string &text)
     return StringWidth(s);
 }
 
-int Ink::text(const std::string &text, int left, int baseline, int width, bool centred)
+int Ink::text(const std::string& text, int left, int baseline, int width, bool centred)
 {
     Str255 s;
     MacFile::pstring(text, s);
     platinum::UseThemeFont(platinum::kViewsFont, platinum::kSystemScript);
     TextMode(srcOr);
     use(kBlack);
-    TruncString(short(width), s, TruncCode(0));   // at the end
+    TruncString(short(width), s, TruncCode(0)); // at the end
     const int wide = std::min<int>(StringWidth(s), width);
     MoveTo(short(centred ? left + (width - wide) / 2 : left), short(baseline));
     DrawString(s);
